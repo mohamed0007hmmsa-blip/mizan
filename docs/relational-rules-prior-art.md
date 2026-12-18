@@ -20,8 +20,8 @@ Dynamic per-seed relational rules between named symbols on a
 variable-size board (direction/distance, allowed/forbidden
 sides, counts, betweenness, closeness), interlocked with a
 colour law (colour forced by position + symbol index), witness-
-first generation, CSP-count uniqueness certificate before
-issuance, plan/execution diagnostic modes, adaptive level
+first generation, propagation uniqueness certificate by construction
+(exact counting audit-only), plan/execution diagnostic modes, adaptive level
 ladder, branch leaderboard track, Lean boundary proofs with
 refutations. No surveyed system combines all of these; that is
 a combination claim, not "first/only" proof.

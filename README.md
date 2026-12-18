@@ -484,9 +484,11 @@ generated per seed — dynamic relations between symbols
 row/column and neighbour counts, betweenness, closeness)
 interlocked with a colour law that forces each cell's colour
 from its position and symbol index. Board size, symbol count
-and rule count scale with `level` (0..=20). A task is emitted
-only when a CSP solution counter certifies exactly one
-placement satisfies every stated rule, so exactly one board
+and rule count scale with `level` (0..=20). Question and solution are produced simultaneously
+(witness-first); an anchor + exact-relative spanning skeleton
+certifies uniqueness by deterministic propagation — no
+brute-force search in generation (exact counting is audit-only
+in tests) — so exactly one board
 scores verdict 1 (`lean/RelationalRules.lean`). Modes separate
 plan inference from execution: `board`, `plan`, `plan-board`,
 `oracle-plan`, `repair`. The UI reserves a quarter of each run

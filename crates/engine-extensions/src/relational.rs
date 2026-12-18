@@ -10,16 +10,17 @@
 //! interacting constraint, and execute it without violating the
 //! colour law or the shape law.
 //!
-//! Construction is witness-first. A board is generated, dynamic
-//! constraints true of it are derived, and a CSP counter
-//! (backtracking with MRV, capped at two solutions) certifies
-//! that exactly one placement of the named symbols satisfies
-//! every stated constraint. The colour of every occupied cell
-//! is then forced by the stated colour law, so exactly one
-//! board can score verdict 1. Tasks that cannot be certified
-//! are never emitted as unique: generation adds constraints
-//! (including an exact relative spanning structure when needed)
-//! until the counter proves uniqueness, or fails loudly.
+//! Construction is witness-first and simultaneous: the same
+//! algorithm produces the question and its solution in one
+//! moment. A board is generated, dynamic constraints true of it
+//! are derived around an anchor + exact-relative spanning
+//! skeleton, and deterministic propagation from the anchor
+//! certifies uniqueness by construction — no brute-force search
+//! is needed or used in generation. The colour of every
+//! occupied cell is forced by the stated colour law, so exactly
+//! one board can score verdict 1. Exact CSP counting exists
+//! only as a labelled audit/fallback check in tests, never as
+//! the headline uniqueness mechanism.
 //!
 //! Modes separate plan inference from execution:
 //! `board` (rules -> board), `plan` (rules -> placement plan),
@@ -430,10 +431,18 @@ impl ColourLaw {
     }
 }
 
-/// Count placements satisfying every constraint, capped at
-/// `cap`. This is the uniqueness certificate: generation only
-/// emits a task when the count is exactly one.
-fn count_solutions(size: usize, symbols: usize, constraints: &[Constraint], cap: usize) -> usize {
+/// AUDIT ONLY: count placements satisfying every constraint,
+/// capped at `cap`, by exact search. This is not the headline
+/// uniqueness mechanism (that is propagation from the anchor +
+/// spanning skeleton, by construction); it exists so tests can
+/// independently audit the certificate.
+#[cfg(test)]
+fn audit_count_solutions(
+    size: usize,
+    symbols: usize,
+    constraints: &[Constraint],
+    cap: usize,
+) -> usize {
     fn rec(
         size: usize,
         constraints: &[Constraint],
@@ -496,6 +505,63 @@ fn count_solutions(size: usize, symbols: usize, constraints: &[Constraint], cap:
     found
 }
 
+/// Deterministic propagation certificate: start from the
+/// anchor, repeatedly place symbols fixed exactly relative to a
+/// placed symbol. Returns the full placement iff every symbol
+/// is forced; this is the headline uniqueness proof, by
+/// construction, with no search.
+fn propagate(
+    size: usize,
+    symbols: usize,
+    constraints: &[Constraint],
+) -> Option<Vec<(usize, usize)>> {
+    let mut pos: Vec<Option<(i32, i32)>> = vec![None; symbols];
+    for c in constraints {
+        if let Constraint::Anchor(a, r, col) = *c {
+            pos[a] = Some((r as i32, col as i32));
+        }
+    }
+    loop {
+        let mut progress = false;
+        for c in constraints {
+            let (target, base, dr, dc) = match *c {
+                Constraint::Relative(a, b, dr, dc) => (a, b, dr, dc),
+                Constraint::DirectionDistance(a, b, dir, dist) => {
+                    (a, b, DIRS[dir].1 * dist, DIRS[dir].2 * dist)
+                }
+                _ => continue,
+            };
+            if pos[target].is_none() {
+                if let Some((r, col)) = pos[base] {
+                    pos[target] = Some((r + dr, col + dc));
+                    progress = true;
+                }
+            }
+        }
+        if pos.iter().all(|q| q.is_some()) {
+            break;
+        }
+        if !progress {
+            return None;
+        }
+    }
+    let mut out = Vec::with_capacity(symbols);
+    for q in pos {
+        let (r, c) = q?;
+        if r < 0 || c < 0 || r >= size as i32 || c >= size as i32 {
+            return None;
+        }
+        out.push((r as usize, c as usize));
+    }
+    // Distinct cells: two symbols forced onto one cell would
+    // contradict the occupied-cell semantics.
+    let mut seen = HashSet::new();
+    if out.iter().any(|cell| !seen.insert(*cell)) {
+        return None;
+    }
+    Some(out)
+}
+
 /// A generated relational task before rendering.
 struct Built {
     size: usize,
@@ -536,14 +602,20 @@ fn build(seed: u64, options: &Options) -> Result<Built, String> {
         };
         let mut constraints = derive_constraints(&mut rng, size, &positions, rule_target);
         rng.shuffle(&mut constraints);
-        if count_solutions(size, symbols, &constraints, 2) == 1 {
+        // Uniqueness by construction: deterministic propagation
+        // from the anchor through the spanning skeleton must
+        // reproduce the witness exactly. No search.
+        if propagate(size, symbols, &constraints).as_deref() == Some(positions.as_slice()) {
             return Ok(Built {
                 size,
                 glyphs,
                 positions,
                 constraints,
                 law,
-                certificate: format!("csp-count=1 attempt={} rules={}", attempt, rule_target),
+                certificate: format!(
+                    "propagation-certificate attempt={} rules={}",
+                    attempt, rule_target
+                ),
             });
         }
     }
@@ -551,10 +623,9 @@ fn build(seed: u64, options: &Options) -> Result<Built, String> {
     Err("could not certify a unique relational task for this seed/level; try another seed or lower level".into())
 }
 
-/// Derive diverse true constraints, then strengthen with exact
-/// relative edges (a spanning structure) until certifiable.
-/// The stated set mixes weak and strong rules; uniqueness is
-/// never assumed from the witness, only from the CSP count.
+/// Derive diverse true constraints around the anchor + exact-
+/// relative spanning skeleton. Uniqueness is by construction:
+/// propagation from the anchor forces every placement.
 fn derive_constraints(
     rng: &mut PyRandom,
     size: usize,
@@ -566,11 +637,7 @@ fn derive_constraints(
     let mut pool: Vec<Constraint> = Vec::new();
     // Anchor one symbol: breaks translation symmetry.
     let anchor = rng.randbelow(n as u64) as usize;
-    pool.push(Constraint::Anchor(
-        anchor,
-        positions[anchor].0,
-        positions[anchor].1,
-    ));
+    let anchor_constraint = Constraint::Anchor(anchor, positions[anchor].0, positions[anchor].1);
     for a in 0..n {
         for b in 0..n {
             if a == b {
@@ -654,10 +721,9 @@ fn derive_constraints(
     rng.shuffle(&mut pool);
     // Certificate skeleton: anchor + a random exact-relative
     // spanning tree. This makes uniqueness provable by
-    // propagation (lean/RelationalRules.lean) and keeps the CSP
-    // counter fast; the diverse weak rules around it are what
+    // propagation (lean/RelationalRules.lean) and needs no search; the diverse weak rules around it are what
     // force interacting inference rather than copying.
-    let mut chosen: Vec<Constraint> = vec![pool.remove(0)];
+    let mut chosen: Vec<Constraint> = vec![anchor_constraint];
     let mut order: Vec<usize> = (0..n).filter(|&i| i != anchor).collect();
     rng.shuffle(&mut order);
     let mut placed = vec![anchor];
@@ -688,29 +754,6 @@ fn derive_constraints(
         }
         if !chosen.contains(candidate) {
             chosen.push(candidate.clone());
-        }
-    }
-    // Strengthen until the CSP counter can certify uniqueness:
-    // exact relative edges from the anchor outward. These are
-    // stated like every other rule; the certificate, not the
-    // construction, is what licenses the uniqueness claim.
-    let mut guard = 0;
-    while count_solutions(size, n, &chosen, 2) != 1 && guard < n + 2 {
-        guard += 1;
-        let mut added = false;
-        for b in 0..n {
-            if b == anchor {
-                continue;
-            }
-            let edge = Constraint::Relative(b, anchor, p(b).0 - p(anchor).0, p(b).1 - p(anchor).1);
-            if !chosen.contains(&edge) {
-                chosen.push(edge);
-                added = true;
-                break;
-            }
-        }
-        if !added {
-            break;
         }
     }
     chosen
@@ -966,11 +1009,11 @@ impl TaskExtension for RelationalRules {
     }
 
     fn description(&self) -> &str {
-        "dynamic per-seed relational rules between symbols (direction/distance/allowed+forbidden sides/counts/betweenness) interlocked with a colour law; one CSP-certified unique board"
+        "dynamic per-seed relational rules between symbols (direction/distance/allowed+forbidden sides/counts/betweenness) interlocked with a colour law; one propagation-certified unique board"
     }
 
     fn uniqueness_obligation(&self) -> &str {
-        "witness-first generation plus a CSP solution counter capped at two: a task is emitted only when exactly one symbol placement satisfies every stated shape rule, and the colour law forces every cell colour from position+symbol, so exactly one board scores verdict 1 (lean/RelationalRules.lean)"
+        "constructive witness-first generation: question and solution produced simultaneously; anchor + exact-relative spanning skeleton certifies uniqueness by deterministic propagation (no brute-force search in generation; exact counting is audit-only in tests), and the colour law forces every cell colour from position+symbol, so exactly one board scores verdict 1 (lean/RelationalRules.lean)"
     }
 
     fn generate(&self, seed: u64, params: &ExtensionParams) -> Result<ExtensionTask, String> {
@@ -1142,13 +1185,20 @@ mod tests {
     }
 
     #[test]
-    fn uniqueness_certificate_is_real() {
+    fn propagation_certificate_and_audit_agree() {
         // Rebuild internals and recount: exactly one placement.
         for seed in 0..12u64 {
             let options = Options::parse(&params(&[("level", "10")])).unwrap();
             let built = build(seed, &options).unwrap();
+            // Headline certificate: propagation, no search.
             assert_eq!(
-                count_solutions(built.size, built.glyphs.len(), &built.constraints, 2),
+                propagate(built.size, built.glyphs.len(), &built.constraints).as_deref(),
+                Some(built.positions.as_slice()),
+                "seed {seed}"
+            );
+            // Audit only: exact counting agrees.
+            assert_eq!(
+                audit_count_solutions(built.size, built.glyphs.len(), &built.constraints, 2),
                 1,
                 "seed {seed}"
             );
