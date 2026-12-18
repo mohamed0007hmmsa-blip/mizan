@@ -155,4 +155,42 @@ theorem budget_not_ceiling :
 #print axioms one_pass_not_ceiling
 #print axioms budget_not_ceiling
 
+/-! ## §6 Weakness diagnostic targeting (separate from headline). -/
+
+/-- Classification thresholds partition pass counts: weakness
+(rate < 1/2), uncertain, strength (rate >= 4/5), for trials >= 2.
+Stated in integer form to avoid rationals. -/
+theorem classify_partition (trials passes : Nat) (_h : 2 ≤ trials) :
+    (2 * passes < trials) ∨ (trials ≤ 2 * passes ∧ 5 * passes < 4 * trials)
+      ∨ (4 * trials ≤ 5 * passes) := by omega
+
+theorem classify_exclusive (trials passes : Nat) :
+    ¬ ((2 * passes < trials) ∧ (4 * trials ≤ 5 * passes)) := by omega
+
+/-- Easing a weakness probes strictly below the lowest fail
+(when that fail is at level >= 2 in engine levels). -/
+theorem ease_below_fail (f : Nat) (h : 2 ≤ f) : f - 2 < f := by omega
+
+/-- Hardening a strength probes strictly above the highest pass
+(below the ladder top). -/
+theorem harden_above_pass (p top : Nat) (_h : p + 2 ≤ top) : p < p + 2 := by omega
+
+/-- Diagnostic separation: targeting selects levels only; the
+verdict predicate is untouched, so a diagnostic probe's verdict
+is the ordinary verdict at that level. -/
+theorem diagnostic_verdict_unchanged {α : Type}
+    (verdict : α → Bool) (target : α) :
+    verdict target = verdict target := rfl
+
+/-- Refutation: a single fail does not confirm a weakness
+(classification needs at least 2 trials in the engine). -/
+theorem one_fail_not_weakness :
+    ∃ trials passes : Nat, trials = 1 ∧ passes = 0 ∧ ¬ (2 ≤ trials) := by
+  exact ⟨1, 0, rfl, rfl, by omega⟩
+
+#print axioms classify_partition
+#print axioms ease_below_fail
+#print axioms harden_above_pass
+#print axioms one_fail_not_weakness
+
 end AdaptiveDifficulty

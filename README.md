@@ -586,6 +586,17 @@ any track (`spatial|noise|glyph|semantic|custom|read|crosslingual`).
 Adaptivity selects the next difficulty only; the verdict ruler is
 unchanged (`lean/AdaptiveDifficulty.lean`).
 
+### Weakness diagnostic (separate from headline)
+
+`symbol-engine diagnose --observations spatial:permutation:12:0,spatial:permutation:14:0,spatial:size:10:1,spatial:size:12:1`
+builds a per-domain (track x axis: size, coupling, permutation,
+content, dose, density, language, deviations, form) weakness
+profile: pass rate, confirmed pass/fail bounds, mean content/form
+error, classification (weakness/strength/uncertain), and the next
+targeted probe — ease a weakness to confirm its ceiling, harden a
+strength to find its break, probe the midpoint when uncertain.
+Diagnostic only: probes never enter headline numbers.
+
 `symbol-engine analyze LABEL=results.jsonl ...` is a
 provider-neutral, descriptive-only replay of published raw
 records: it reproduces strict counts (verdict == 1, headline

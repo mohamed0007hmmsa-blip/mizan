@@ -109,6 +109,7 @@ use engine::battery::{generate_battery, BatteryProfile};
 use engine::compositional::{generate_compositional_task, CompositionalOptions};
 use engine::custom::{generate_custom_task, JsonValue};
 use engine::dataset::{builtin_dataset, distinct_count, load_user_dataset};
+use engine::diagnostic::{parse_observations, profile_json};
 use engine::drawing::{generate_propagation_task, PropagationOptions};
 use engine::extension::{ExtensionParams, Registry};
 use engine::json_str;
@@ -147,8 +148,9 @@ fn run(args: &[String]) -> Result<String, String> {
         Some("leaderboard") => cmd_leaderboard(&args[1..]),
         Some("analyze") => cmd_analyze(&args[1..]),
         Some("adaptive") => cmd_adaptive(&args[1..]),
+        Some("diagnose") => cmd_diagnose(&args[1..]),
         _ => Err(
-            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...] | adaptive --track T [--budget N] [--outcomes 1010] [--ladder]"
+            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...] | adaptive --track T [--budget N] [--outcomes 1010] [--ladder] | diagnose --observations track:axis:level:outcome,..."
                 .into(),
         ),
     }
@@ -176,6 +178,13 @@ fn cmd_adaptive(args: &[String]) -> Result<String, String> {
         "{{\"probed_levels\":[{}],\"report\":{}}}",
         probed_json, report
     ))
+}
+
+fn cmd_diagnose(args: &[String]) -> Result<String, String> {
+    let text = flag(args, "--observations")
+        .ok_or("diagnose requires --observations track:axis:level:outcome,...")?;
+    let rows = parse_observations(&text)?;
+    Ok(profile_json(&rows))
 }
 
 fn cmd_leaderboard(args: &[String]) -> Result<String, String> {

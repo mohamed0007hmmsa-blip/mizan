@@ -13,6 +13,7 @@
 
 pub mod adaptive;
 pub mod complexity;
+pub mod diagnostic;
 pub mod held_out;
 pub mod inference;
 pub mod levels;

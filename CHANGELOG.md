@@ -17,6 +17,10 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
 ### Added
 
+- **Weakness diagnostic mode.** Per-domain (track x axis) weakness
+  profile with ease-to-confirm / harden-strength / midpoint targeting,
+  explicitly separate from headline measurement
+  (`symbol-engine diagnose`).
 - **Dynamic difficulty / adaptive ceiling finding.** 21 monotone
   levels per track, binary-search staircase probe, uncertainty-aware
   stopping with explicit residual width and stop reason
