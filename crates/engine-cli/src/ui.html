@@ -13,6 +13,9 @@ button{background:#2f6fed;color:#fff;border:0;border-radius:8px;padding:11px 18p
 button.secondary{background:#3a465e} button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ffd166}
 .score{font-size:22px} pre{white-space:pre-wrap;background:#0f1420;border-radius:8px;padding:10px;max-height:300px;overflow:auto}
 .small{color:#a9b4c8;font-size:14px} .ok{color:#5fd68b} .bad{color:#ff8a8a}
+#model-results{display:grid;gap:6px;margin-top:8px;max-height:280px;overflow:auto}
+#model-results button{margin:0;text-align:right;background:#24314a;font-size:15px;overflow-wrap:anywhere}
+#model-results button:hover,#model-results button:focus-visible{background:#2f6fed}
 </style>
 </head>
 <body>
@@ -44,8 +47,11 @@ button.secondary{background:#3a465e} button:focus-visible,input:focus-visible,se
 <option value="paid">المدفوعة فقط</option>
 </select>
 <button id="models" class="secondary">اجلب قائمة النماذج من المزود</button>
-<label for="model">اسم النموذج</label>
-<input id="model" list="model-list" placeholder="اختر من القائمة أو اكتب اسم النموذج عند المزود" autocomplete="off">
+<label for="model-search">ابحث في النماذج المتاحة لمفتاحك</label>
+<input id="model-search" type="search" placeholder="اكتب أول حرفين أو أي جزء من اسم النموذج" autocomplete="off" aria-describedby="model-count">
+<div id="model-results" role="listbox" aria-label="نتائج بحث النماذج"></div>
+<label for="model">النموذج المختار</label>
+<input id="model" list="model-list" placeholder="اختر من نتائج البحث أو اكتب اسم النموذج يدويًا" autocomplete="off">
 <datalist id="model-list"></datalist>
 <p id="model-count" aria-live="polite" class="small"></p>
 <button id="connect">اربط</button>
@@ -86,14 +92,48 @@ $('detect').onclick=async()=>{
   if(d.base_url)$('base').value=d.base_url;
   $('detected').textContent=d.provider==='unknown'?'لم يُكشف مزود معروف — أدخل رابط نظام متوافق مع أوبن إيه آي يدويًا، وهو مدعوم بالكامل.':('المزود المكتشف: '+d.provider+' — رابط النظام: '+d.base_url+' — ثقة الكشف: '+d.confidence);
 };
+let allModels=[],modelCounts=null;
+const kindLabel=k=>k==='free'?'مجاني':k==='paid'?'مدفوع':'سعر غير معلن';
+const norm=s=>s.toLowerCase().replace(/[\s_-]+/g,'');
+function modelRank(id,q){
+  if(!q)return 3;
+  const raw=id.toLowerCase(),n=norm(id),parts=raw.split(/[^a-z0-9]+/).filter(Boolean);
+  if(raw===q)return 0;
+  if(raw.startsWith(q)||parts.some(p=>p.startsWith(q)))return 1;
+  if(n.startsWith(norm(q)))return 2;
+  if(raw.includes(q)||n.includes(norm(q)))return 3;
+  return -1;
+}
+function renderModels(){
+  const q=$('model-search').value.trim().toLowerCase(),f=$('filter').value;
+  const shown=allModels.filter(m=>f==='all'||m.kind===f)
+    .map(m=>({m,r:modelRank(m.id,q)})).filter(x=>x.r>=0)
+    .sort((a,b)=>a.r-b.r||a.m.id.localeCompare(b.m.id)).map(x=>x.m);
+  $('model-list').innerHTML=shown.slice(0,100).map(()=>'<option value=""></option>').join('');
+  [...$('model-list').options].forEach((o,i)=>{o.value=shown[i].id;o.label=shown[i].id+' ('+kindLabel(shown[i].kind)+')';});
+  $('model-results').innerHTML=shown.slice(0,50).map(()=>'<button type="button" role="option"></button>').join('');
+  [...$('model-results').children].forEach((b,i)=>{
+    b.textContent=shown[i].id+' — '+kindLabel(shown[i].kind);
+    b.onclick=()=>{$('model').value=shown[i].id;$('model-search').value=shown[i].id;renderModels();$('model').focus();};
+  });
+  if(modelCounts)$('model-count').textContent='المتاح لمفتاحك: '+modelCounts.total+' نموذج — مجاني '+modelCounts.free+'، مدفوع '+modelCounts.paid+'، سعر غير معلن '+modelCounts.unknown+' — نتائج البحث والفلتر الآن '+shown.length+(shown.length>50?'، يعرض أول ٥٠':'')+'. اضغط نتيجة لاختيارها مباشرة.';
+  return shown;
+}
+$('model-search').oninput=renderModels;
+$('model-search').onkeydown=e=>{
+  if(e.key==='Enter'){const shown=renderModels();if(shown.length){$('model').value=shown[0].id;e.preventDefault();}}
+  if(e.key==='ArrowDown'&&$('model-results').firstChild){$('model-results').firstChild.focus();e.preventDefault();}
+  if(e.key==='Escape'){$('model-search').value='';renderModels();}
+};
+$('filter').onchange=()=>{if(allModels.length)renderModels();};
 $('models').onclick=async()=>{
   $('model-count').textContent='جارٍ جلب النماذج من المزود…';
-  const r=await post('/api/models',{api_key:$('key').value,site_url:$('site').value,base_url:$('base').value,filter:$('filter').value});
+  const r=await post('/api/models',{api_key:$('key').value,site_url:$('site').value,base_url:$('base').value,filter:'all',search:''});
   if(r.error){$('model-count').textContent='تعذر جلب القائمة: '+r.error+' — يمكنك كتابة اسم النموذج يدويًا.';return;}
-  $('model-list').innerHTML=r.models.map(m=>'<option value=""></option>').join('');
-  [...$('model-list').options].forEach((o,i)=>{o.value=r.models[i].id;o.label=r.models[i].id+' ('+(r.models[i].kind==='free'?'مجاني':r.models[i].kind==='paid'?'مدفوع':'سعر غير معلن')+')';});
-  if(r.models.length&&!$('model').value)$('model').value=r.models[0].id;
-  $('model-count').textContent='المتاح عند المزود: '+r.counts.total+' نموذج — مجاني '+r.counts.free+'، مدفوع '+r.counts.paid+'، سعر غير معلن '+r.counts.unknown+' — المعروض الآن '+r.models.length+' حسب اختيارك.';
+  allModels=r.models;modelCounts=r.counts;
+  const shown=renderModels();
+  if(shown.length&&!$('model').value)$('model').value=shown[0].id;
+  $('model-search').focus();
 };
 $('connect').onclick=async()=>{
   const demo=$('provider').value==='demo';

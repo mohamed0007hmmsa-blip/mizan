@@ -541,8 +541,39 @@ fn classify_model(id: &str, entry: &JsonValue, base_url: &str) -> &'static str {
     }
     "unknown"
 }
-/// Parse an OpenAI-compatible /models body and filter.
-fn models_json(body: &str, base_url: &str, filter: &str) -> Result<String, String> {
+/// Rank a model id against a search query: exact, prefix of the
+/// id or any name segment, normalized prefix, then substring.
+/// `None` means no match. Empty query matches everything.
+fn model_search_rank(id: &str, query: &str) -> Option<usize> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return Some(3);
+    }
+    let raw = id.to_lowercase();
+    let norm = |s: &str| {
+        s.chars()
+            .filter(|c| !matches!(c, ' ' | '_' | '-'))
+            .collect::<String>()
+    };
+    if raw == q {
+        Some(0)
+    } else if raw.starts_with(&q)
+        || raw
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|part| part.starts_with(&q))
+    {
+        Some(1)
+    } else if norm(&raw).starts_with(&norm(&q)) {
+        Some(2)
+    } else if raw.contains(&q) || norm(&raw).contains(&norm(&q)) {
+        Some(3)
+    } else {
+        None
+    }
+}
+/// Parse an OpenAI-compatible /models body, filter by free/paid/all
+/// and by a name search query, best matches first.
+fn models_json(body: &str, base_url: &str, filter: &str, search: &str) -> Result<String, String> {
     let v = JsonValue::parse(body).map_err(|e| format!("provider returned non-JSON: {e}"))?;
     if let Some(err) = v.get("error") {
         return Err(err
@@ -555,7 +586,7 @@ fn models_json(body: &str, base_url: &str, filter: &str) -> Result<String, Strin
         Some(JsonValue::Arr(a)) => a,
         _ => return Err("provider model list has no data array".into()),
     };
-    let mut out = Vec::new();
+    let mut ranked: Vec<(usize, String, &'static str)> = Vec::new();
     let (mut free, mut paid, mut unknown) = (0usize, 0usize, 0usize);
     for e in data {
         let id = match e.get("id").and_then(|x| x.as_str()) {
@@ -569,14 +600,18 @@ fn models_json(body: &str, base_url: &str, filter: &str) -> Result<String, Strin
             _ => unknown += 1,
         }
         if filter == "all" || filter == kind {
-            out.push(format!(
-                "{{\"id\":{},\"kind\":{}}}",
-                json_str(id),
-                json_str(kind)
-            ));
+            if let Some(rank) = model_search_rank(id, search) {
+                ranked.push((rank, id.to_string(), kind));
+            }
         }
     }
-    Ok(format!("{{\"models\":[{}],\"counts\":{{\"free\":{},\"paid\":{},\"unknown\":{},\"total\":{}}},\"filter\":{}}}",out.join(","),free,paid,unknown,free+paid+unknown,json_str(filter)))
+    ranked.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let shown = ranked.len();
+    let out: Vec<String> = ranked
+        .iter()
+        .map(|(_, id, kind)| format!("{{\"id\":{},\"kind\":{}}}", json_str(id), json_str(kind)))
+        .collect();
+    Ok(format!("{{\"models\":[{}],\"counts\":{{\"free\":{},\"paid\":{},\"unknown\":{},\"total\":{}}},\"filter\":{},\"search\":{},\"shown\":{}}}",out.join(","),free,paid,unknown,free+paid+unknown,json_str(filter),json_str(search.trim()),shown))
 }
 /// Generic provider HTTP via curl stdin config; key never in argv.
 fn provider_http(
@@ -622,7 +657,12 @@ fn provider_http(
     }
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
 }
-fn fetch_models(base_url: &str, api_key: &str, filter: &str) -> Result<String, String> {
+fn fetch_models(
+    base_url: &str,
+    api_key: &str,
+    filter: &str,
+    search: &str,
+) -> Result<String, String> {
     let base = guess_base_url(base_url);
     if base.is_empty() {
         return Err("base_url or site URL is required".into());
@@ -633,7 +673,7 @@ fn fetch_models(base_url: &str, api_key: &str, filter: &str) -> Result<String, S
         api_key,
         None,
     )?;
-    models_json(&body, &base, filter)
+    models_json(&body, &base, filter, search)
 }
 
 fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64) {
@@ -831,7 +871,8 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                     err_json("filter must be free, paid, or all"),
                 );
             }
-            match fetch_models(&base, &key, filter) {
+            let search = v.get("search").and_then(|x| x.as_str()).unwrap_or("");
+            match fetch_models(&base, &key, filter, search) {
                 Ok(j) => (200, "application/json", j),
                 Err(e) => (502, "application/json", err_json(&e)),
             }
@@ -1094,16 +1135,39 @@ mod tests {
           {"id":"a:free","pricing":{"prompt":"0","completion":"0"}},
           {"id":"b","pricing":{"prompt":"0.000001","completion":"0.000002"}},
           {"id":"c"}]}"#;
-        let free = models_json(body, "https://openrouter.ai/api/v1", "free").unwrap();
+        let free = models_json(body, "https://openrouter.ai/api/v1", "free", "").unwrap();
         assert!(free.contains("a:free") && !free.contains("\"b\""));
-        let paid = models_json(body, "https://openrouter.ai/api/v1", "paid").unwrap();
+        let paid = models_json(body, "https://openrouter.ai/api/v1", "paid", "").unwrap();
         assert!(paid.contains("\"b\"") && !paid.contains("a:free"));
-        let all = models_json(body, "https://openrouter.ai/api/v1", "all").unwrap();
+        let all = models_json(body, "https://openrouter.ai/api/v1", "all", "").unwrap();
         assert!(all.contains("\"unknown\":1") && all.contains("\"total\":3"));
         // Local models are free; known paid provider defaults paid.
-        assert!(models_json(body, "http://localhost:11434/v1", "free")
+        assert!(models_json(body, "http://localhost:11434/v1", "free", "")
             .unwrap()
             .contains("\"c\""));
+    }
+
+    #[test]
+    fn model_search_narrows_and_ranks_with_filter() {
+        let body = r#"{"data":[
+          {"id":"deepseek/deepseek-v4:free","pricing":{"prompt":"0","completion":"0"}},
+          {"id":"openai/gpt-5","pricing":{"prompt":"1","completion":"2"}},
+          {"id":"deepseek/deepseek-r2","pricing":{"prompt":"1","completion":"2"}},
+          {"id":"meta/llama-deep","pricing":{"prompt":"0","completion":"0"}}]}"#;
+        // First letters narrow to the matching family, prefix first.
+        let r = models_json(body, "https://openrouter.ai/api/v1", "all", "de").unwrap();
+        assert!(r.contains("\"shown\":3"), "{r}");
+        assert!(r.find("deepseek/deepseek-r2").unwrap() < r.find("meta/llama-deep").unwrap());
+        // Search composes with the free/paid filter.
+        let free = models_json(body, "https://openrouter.ai/api/v1", "free", "deep").unwrap();
+        assert!(free.contains("deepseek-v4:free") && !free.contains("deepseek-r2"));
+        let paid = models_json(body, "https://openrouter.ai/api/v1", "paid", "gpt").unwrap();
+        assert!(paid.contains("openai/gpt-5") && paid.contains("\"shown\":1"));
+        // No match is an empty shown list, counts still complete.
+        let none = models_json(body, "https://openrouter.ai/api/v1", "all", "zzz").unwrap();
+        assert!(none.contains("\"shown\":0") && none.contains("\"total\":4"));
+        assert_eq!(model_search_rank("openai/gpt-5", "gpt"), Some(1));
+        assert_eq!(model_search_rank("openai/gpt-5", ""), Some(3));
     }
 
     #[test]
@@ -1111,5 +1175,9 @@ mod tests {
         assert!(PAGE.contains("dir=\"rtl\""));
         assert!(PAGE.contains("aria-live"));
         assert!(PAGE.contains("ميزان"));
+        // Model search box: type first letters, narrow, click to pick.
+        assert!(PAGE.contains("model-search"));
+        assert!(PAGE.contains("model-results"));
+        assert!(PAGE.contains("renderModels"));
     }
 }
