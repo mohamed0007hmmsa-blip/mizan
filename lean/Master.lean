@@ -26,6 +26,7 @@ import MixedLanguage
 import NecessaryGate
 import NoiseChannel
 import Propagation
+import RelationalRules
 import RedCounterexamples
 import RustCorrespondence
 import SeedCoverage

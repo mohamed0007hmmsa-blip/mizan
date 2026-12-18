@@ -35,15 +35,16 @@ evidence. In particular, **no file proves that engine performance
 named, bounded, and shown irreducible in `Identification.lean`.
 
 **Totals (audited 2026-12-18, unified structure;
-`MeasurementAnalysis.lean` added the same day):** 37 files
-(35 family files + `Foundation.lean` + `Master.lean`), 1,871
-theorems, 42,306 lines. The original 35 files compile with
+`MeasurementAnalysis.lean` and `RelationalRules.lean` added the
+same day):** 38 files
+(36 family files + `Foundation.lean` + `Master.lean`), 1,996
+theorems, 44,236 lines. The original 35 files compile with
 exit 0 and zero `sorryAx` in output (Lean 4.36.0,
 `./build.sh`); `MeasurementAnalysis.lean` (63 theorems, 817
 lines) compiles standalone with exit 0, zero `sorryAx`, zero
 warnings, and is not yet imported by `Master.lean` (pending
 integration; `./build.sh`'s glob does compile it).
-`#print axioms` coverage is 1,700 lines;
+`#print axioms` coverage is 1,812 lines;
 14 files print only their main theorems (see notes), so for those
 the no-`sorryAx` check rests on the printed subset plus the absence
 of any `sorry` token in code.
@@ -183,3 +184,5 @@ about a minute); the rest are a few seconds each. Five files emit
 (`AuditConditional`, `Fluctuation`, `Identification`,
 `MemorizationCollapse`, `RedCounterexamples`); they do not affect
 the proofs.
+
+| `RelationalRules.lean` | 125 | Dynamic relational rules: direction/distance/allowed+forbidden sides, colour law interlocked with shape law, anchor+spanning certificate implies unique board, verdict iff all rules, plan/execution separation, memorisation counting bounds under explicit premises; refuted: size/one-constraint/colour-alone/shape-alone/anchor-alone/spanning-without-anchor uniqueness, schema-learning impossibility. |
