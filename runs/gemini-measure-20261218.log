@@ -1,0 +1,43 @@
+spatial til25 verdict 1 cerr 0
+spatial sym25 verdict 1 cerr 0
+spatial pyr25 verdict 0 cerr 0.0048
+spatial irr25 verdict 1 cerr 0
+spatial symtil25 verdict 0 cerr 1
+spatial comp21 ERROR HTTP Error 503: {
+  "error": {
+    "code": 503,
+    "message": "This model is currently experiencing high demand. Spikes in demand are usual
+spatial sem_arith ERROR HTTP Error 503: {
+  "error": {
+    "code": 503,
+    "message": "This model is currently experiencing high demand. Spikes in demand are usual
+spatial symirr25 verdict 0 cerr 1
+spatial cust_mult ERROR HTTP Error 503: {
+  "error": {
+    "code": 503,
+    "message": "This model is currently experiencing high demand. Spikes in demand are usual
+spatial sym33 ERROR HTTP Error 429: {
+  "error": {
+    "code": 429,
+    "message": "You exceeded your current quota, please check your plan and billing details.
+spatial til33 ERROR stopped: provider rate limit
+spatial irr33 ERROR stopped: provider rate limit
+spatial pyr33 ERROR stopped: provider rate limit
+spatial symtil33 ERROR stopped: provider rate limit
+spatial sem_glyph_ya ERROR stopped: provider rate limit
+spatial comp23 ERROR stopped: provider rate limit
+spatial cust_word ERROR stopped: provider rate limit
+spatial sym41 ERROR stopped: provider rate limit
+spatial til41 ERROR stopped: provider rate limit
+spatial irr41 ERROR stopped: provider rate limit
+spatial pyr41 ERROR stopped: provider rate limit
+spatial sem_word ERROR stopped: provider rate limit
+spatial cust_multi ERROR stopped: provider rate limit
+spatial sym25m ERROR stopped: provider rate limit
+spatial til25m ERROR stopped: provider rate limit
+spatial irr25b ERROR stopped: provider rate limit
+spatial pyr25m ERROR stopped: provider rate limit
+spatial sym33m ERROR stopped: provider rate limit
+spatial perm_sym25m verdict 0 cerr 0.96
+spatial perm_til25m verdict 0 cerr 1
+SPATIAL DONE stop= True
