@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   NoiseChannel.lean — noisy-channel tasks + extension-contract
   invariant preservation (Mohamed order 2026-12-18).
@@ -205,25 +207,12 @@ theorem contract_verdict_iff {κ α : Type} [DecidableEq α]
 (same builder as SeedDistinctness §1): accept a key only when
 not already accepted; duplicates are skipped — in the engine
 the seed advances deterministically instead. -/
-def strictBuild {κ : Type} [DecidableEq κ] :
-    List κ → List κ → List κ
-  | seen, [] => seen
-  | seen, x :: xs =>
-      if x ∈ seen then strictBuild seen xs
-      else strictBuild (x :: seen) xs
-
-theorem strictBuild_nodup {κ : Type} [DecidableEq κ]
-    (seen : List κ) (hseen : seen.Nodup) (candidates : List κ) :
-    (strictBuild seen candidates).Nodup := by
-  induction candidates generalizing seen with
-  | nil => exact hseen
-  | cons x xs ih =>
-      unfold strictBuild
-      by_cases hx : x ∈ seen
-      · simp only [hx, ite_true]; exact ih seen hseen
-      · simp only [hx, ite_false]
-        exact ih (x :: seen) (List.nodup_cons.mpr ⟨hx, hseen⟩)
-
+abbrev strictBuild {α : Type} [DecidableEq α] :
+    List α → List α → List α := MizanFoundation.strictBuild
+theorem strictBuild_nodup {α : Type} [DecidableEq α]
+    (seen : List α) (hseen : seen.Nodup) (candidates : List α) :
+    (strictBuild seen candidates).Nodup :=
+  MizanFoundation.strictBuild_nodup seen hseen candidates
 /-- Distinctness is preserved when a new extension joins: a
 strict-distinct battery over the extension's own candidate
 stream is pairwise distinct, whatever the extension generates. -/

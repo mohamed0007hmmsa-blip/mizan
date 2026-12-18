@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   ComplexityMechanisms.lean — Project 2, 2026-12-18.
 
@@ -71,24 +73,8 @@ theorem permuted_variants_multiply (k P : Nat) :
 theorem nodup_subset_length_le {α : Type} [DecidableEq α]
     (succ seen : List α) (hnd : succ.Nodup)
     (hsub : ∀ t ∈ succ, t ∈ seen) :
-    succ.length ≤ seen.length := by
-  induction succ generalizing seen with
-  | nil => simp
-  | cons t ts ih =>
-    have ht : t ∈ seen := hsub t (by simp)
-    obtain ⟨l₁, l₂, rfl⟩ := List.append_of_mem ht
-    have hnd' : ts.Nodup := (List.nodup_cons.mp hnd).2
-    have hsub' : ∀ u ∈ ts, u ∈ l₁ ++ l₂ := by
-      intro u hu
-      have hu' := hsub u (List.mem_cons_of_mem t hu)
-      simp only [List.mem_append, List.mem_cons] at hu' ⊢
-      rcases hu' with h | rfl | h
-      · exact Or.inl h
-      · exact absurd hu (List.nodup_cons.mp hnd).1
-      · exact Or.inr h
-    have := ih (l₁ ++ l₂) hnd' hsub'
-    simp only [List.length_cons, List.length_append] at this ⊢
-    omega
+    succ.length ≤ seen.length :=
+  MizanFoundation.nodup_subset_length_le succ seen hnd hsub
 #print axioms nodup_subset_length_le
 
 /-- PROVEN: a memorizer whose table is smaller than the
@@ -171,23 +157,10 @@ theorem identity_permutation_no_freshness (g : List (List Nat)) :
 
 /-! ## §2. Bundle breadth: the spec-cost argument, reused. -/
 
-def sumRat : List Rat → Rat
-  | [] => 0
-  | v :: vs => v + sumRat vs
-
+abbrev sumRat : List Rat → Rat := MizanFoundation.sumRat
 theorem sumRat_ge_of_all_ge (vs : List Rat) (c : Rat)
-    (h : ∀ v ∈ vs, c ≤ v) : c * vs.length ≤ sumRat vs := by
-  induction vs with
-  | nil => simp [sumRat]
-  | cons v vs ih =>
-    simp only [sumRat, List.length_cons]
-    have hv : c ≤ v := h v (by simp)
-    have hvs : c * vs.length ≤ sumRat vs :=
-      ih (fun w hw => h w (List.mem_cons_of_mem v hw))
-    have hlen : ((vs.length + 1 : Nat) : Rat) = (vs.length : Rat) + 1 := by
-      simp
-    rw [hlen]; grind
-
+    (h : ∀ v ∈ vs, c ≤ v) : c * vs.length ≤ sumRat vs :=
+  MizanFoundation.sumRat_ge_of_all_ge vs c h
 /-- PROVEN (bundle breadth cost): a model with shared factor
     L passing all k bundle families at level T needs total
     specific component at least k * (T - L).  Breadth k is
@@ -216,7 +189,7 @@ theorem bundle_budget_bounds_breadth (specs : List Rat) (c B : Rat)
 theorem single_family_fakeable (L T : Rat) :
     ∃ specs : List Rat, specs.length = 1 ∧
       (∀ s ∈ specs, T ≤ L + s) ∧ sumRat specs = T - L := by
-  refine ⟨[T - L], rfl, ?_, by simp only [sumRat]; grind⟩
+  refine ⟨[T - L], rfl, ?_, by simp only [MizanFoundation.sumRat]; grind⟩
   intro s hs; simp at hs; rw [hs]; grind
 #print axioms single_family_fakeable
 

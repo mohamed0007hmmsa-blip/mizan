@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   MixedLanguage.lean — mixed-language noisy tasks: wordwise
   Arabic/English/German rendering, separator-glyph interleaving
@@ -405,52 +407,20 @@ theorem dataset_1000_distinct_count {ε : Type} {entry : Nat → ε}
 a candidate only when not already accepted; duplicates are
 rejected (in the engine the seed advances deterministically
 instead). Same builder as the seed-distinctness rounds. -/
-def strictBuild {κ : Type} [DecidableEq κ] :
-    List κ → List κ → List κ
-  | seen, [] => seen
-  | seen, x :: xs =>
-      if x ∈ seen then strictBuild seen xs
-      else strictBuild (x :: seen) xs
-
+abbrev strictBuild {α : Type} [DecidableEq α] :
+    List α → List α → List α := MizanFoundation.strictBuild
 /-- Strict-distinct acceptance always emits a pairwise-distinct
 battery, whatever the candidate stream. -/
-theorem strictBuild_nodup {κ : Type} [DecidableEq κ]
-    (seen : List κ) (hseen : seen.Nodup) (candidates : List κ) :
-    (strictBuild seen candidates).Nodup := by
-  induction candidates generalizing seen with
-  | nil => exact hseen
-  | cons x xs ih =>
-      unfold strictBuild
-      by_cases hx : x ∈ seen
-      · simp only [hx, ite_true]; exact ih seen hseen
-      · simp only [hx, ite_false]
-        exact ih (x :: seen) (List.nodup_cons.mpr ⟨hx, hseen⟩)
-
+theorem strictBuild_nodup {α : Type} [DecidableEq α]
+    (seen : List α) (hseen : seen.Nodup) (candidates : List α) :
+    (strictBuild seen candidates).Nodup :=
+  MizanFoundation.strictBuild_nodup seen hseen candidates
 /-- Everything strict acceptance emits came from the seen list
 or the candidate stream — it manufactures nothing. -/
-theorem strictBuild_subset {κ : Type} [DecidableEq κ]
-    (seen candidates : List κ) :
-    ∀ x ∈ strictBuild seen candidates, x ∈ seen ∨ x ∈ candidates := by
-  induction candidates generalizing seen with
-  | nil =>
-      intro x hx
-      exact Or.inl hx
-  | cons c cs ih =>
-      intro x hx
-      unfold strictBuild at hx
-      by_cases hc : c ∈ seen
-      · simp only [hc, ite_true] at hx
-        rcases ih seen x hx with h | h
-        · exact Or.inl h
-        · exact Or.inr (List.mem_cons_of_mem c h)
-      · simp only [hc, ite_false] at hx
-        rcases ih (c :: seen) x hx with h | h
-        · rw [List.mem_cons] at h
-          rcases h with rfl | h
-          · exact Or.inr List.mem_cons_self
-          · exact Or.inl h
-        · exact Or.inr (List.mem_cons_of_mem c h)
-
+theorem strictBuild_subset {α : Type} [DecidableEq α]
+    (seen candidates : List α) :
+    ∀ x ∈ strictBuild seen candidates, x ∈ seen ∨ x ∈ candidates :=
+  MizanFoundation.strictBuild_subset seen candidates
 /-- Pigeonhole: a pairwise-distinct battery drawn from an
 `N`-entry dataset has at most `N` entries. -/
 theorem battery_length_le_dataset {ε : Type} {entry : Nat → ε}

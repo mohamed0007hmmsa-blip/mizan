@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   SeedCoverage.lean — customizable task/difficulty profiles:
   parameter-space coverage and seed distinctness (Mohamed,
@@ -163,25 +165,8 @@ whose pattern space at fixed size is finite. -/
 theorem finite_range_seed_map_collides {Task : Type}
     (f : Nat → Task) (range : List Task)
     (hrange : ∀ s, f s ∈ range) :
-    ∃ a b, a ≠ b ∧ f a = f b := by
-  -- seeds 0..range.length map into range; pigeonhole via nodup length
-  apply Classical.byContradiction
-  intro hcon
-  have hinj : Function.Injective f := by
-    intro a b hab
-    apply Classical.byContradiction
-    intro hne
-    exact hcon ⟨a, b, hne, hab⟩
-  have hnd : ((List.range (range.length + 1)).map f).Nodup :=
-    nodup_map_inj List.nodup_range (fun a _ b _ hab => hinj hab)
-  have hsub : (List.range (range.length + 1)).map f ⊆ range := by
-    intro x hx
-    obtain ⟨s, _, rfl⟩ := List.mem_map.mp hx
-    exact hrange s
-  have hlen := List.Nodup.length_le_of_subset hnd hsub
-  simp at hlen
-  omega
-
+    ∃ a b, a ≠ b ∧ f a = f b :=
+  MizanFoundation.finite_range_seed_map_collides f range hrange
 /-- Collision-rate bound: drawing `count` seeds into a range of
 size `m` gives at most `m` distinct tasks, so at least
 `count - m` draws collide with an earlier one. -/

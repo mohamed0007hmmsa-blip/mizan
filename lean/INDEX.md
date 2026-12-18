@@ -1,10 +1,18 @@
 # Lean proofs — index (Mizan)
 
-Every file in this directory is a **standalone** Lean 4.36.0 file:
-no imports, no Mathlib. Each one can be checked on its own:
+The corpus is one **linked** Lean 4.36.0 structure (no Mathlib):
+`Foundation.lean` holds the shared helpers once (strict-distinct
+acceptance, rational sums, counting/pigeonhole), eight family
+files import it and keep their public names as aliases, and
+`Master.lean` imports every module and composes the strongest
+results into one master theorem (`MizanMaster.mizan_master`:
+engine correctness + certified uniqueness + verdict exactness +
+infinite task space + strict distinctness + conditional
+identification + the hH boundary + necessary gate, every premise
+visible). Build and check everything, failing on any `sorryAx`:
 
 ```sh
-lean <File>.lean        # exit 0, and no `sorryAx` in the output
+./build.sh              # Foundation, then all modules, Master last
 ```
 
 Most theorems carry a `#print axioms` line; the printed dependency
@@ -26,9 +34,11 @@ evidence. In particular, **no file proves that engine performance
 *is* general intelligence**: that identification premise (hH) is
 named, bounded, and shown irreducible in `Identification.lean`.
 
-**Totals (audited 2026-12-18):** 33 files, 1,775 theorems,
-41,121 lines. All 33 files compile with exit 0 and zero `sorryAx`
-in output (Lean 4.36.0). `#print axioms` coverage is 1,589 lines;
+**Totals (audited 2026-12-18, unified structure):** 35 files
+(33 family files + `Foundation.lean` + `Master.lean`), 1,786
+theorems, 41,291 lines. All 35 files compile with exit 0 and
+zero `sorryAx` in output (Lean 4.36.0, `./build.sh`).
+`#print axioms` coverage is 1,625 lines;
 14 files print only their main theorems (see notes), so for those
 the no-`sorryAx` check rests on the printed subset plus the absence
 of any `sorry` token in code.

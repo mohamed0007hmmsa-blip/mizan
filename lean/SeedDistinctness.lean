@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   SeedDistinctness.lean — guaranteed seed distinctness by
   construction (Mohamed order 2026-12-18: no seed collision
@@ -38,37 +40,24 @@ namespace SeedDistinctness
 only when it is not already accepted; otherwise skip it (the
 engine advances the seed deterministically and examines the
 next candidate). -/
-def strictBuild {α : Type} [DecidableEq α] :
-    List α → List α → List α
-  | seen, [] => seen
-  | seen, x :: xs =>
-      if x ∈ seen then strictBuild seen xs
-      else strictBuild (x :: seen) xs
-
+abbrev strictBuild {α : Type} [DecidableEq α] :
+    List α → List α → List α := MizanFoundation.strictBuild
 /-- The accepted list is pairwise distinct whenever the initial
 accepted list is: the invariant is maintained at every step,
 for a candidate stream of any length. -/
 theorem strictBuild_nodup {α : Type} [DecidableEq α]
     (seen : List α) (hseen : seen.Nodup) (candidates : List α) :
-    (strictBuild seen candidates).Nodup := by
-  induction candidates generalizing seen with
-  | nil => exact hseen
-  | cons x xs ih =>
-      unfold strictBuild
-      by_cases hx : x ∈ seen
-      · simp only [hx, ite_true]; exact ih seen hseen
-      · simp only [hx, ite_false]
-        exact ih (x :: seen) (List.nodup_cons.mpr ⟨hx, hseen⟩)
-
+    (strictBuild seen candidates).Nodup :=
+  MizanFoundation.strictBuild_nodup seen hseen candidates
 /-- Every accepted key was either already accepted or examined
 as a candidate: strict mode invents nothing. -/
 theorem strictBuild_mem {α : Type} [DecidableEq α]
     (seen : List α) (candidates : List α) (y : α) :
     y ∈ strictBuild seen candidates ↔ y ∈ seen ∨ y ∈ candidates := by
   induction candidates generalizing seen with
-  | nil => simp [strictBuild]
+  | nil => simp [MizanFoundation.strictBuild]
   | cons x xs ih =>
-      unfold strictBuild
+      unfold MizanFoundation.strictBuild
       by_cases hx : x ∈ seen
       · simp only [hx, ite_true, ih]
         constructor
@@ -107,10 +96,12 @@ theorem strictBuild_length_le {α : Type} [DecidableEq α]
     (seen : List α) (candidates : List α) :
     (strictBuild seen candidates).length
       ≤ seen.length + candidates.length := by
+  show (MizanFoundation.strictBuild seen candidates).length
+      ≤ seen.length + candidates.length
   induction candidates generalizing seen with
-  | nil => simp [strictBuild]
+  | nil => simp [MizanFoundation.strictBuild]
   | cons x xs ih =>
-      unfold strictBuild
+      unfold MizanFoundation.strictBuild
       by_cases hx : x ∈ seen
       · simp only [hx, ite_true]
         have := ih seen
@@ -191,24 +182,8 @@ distinctness; strict acceptance (section 1) is what does. -/
 theorem finite_range_seed_map_collides {Task : Type}
     (f : Nat → Task) (range : List Task)
     (hrange : ∀ s, f s ∈ range) :
-    ∃ a b, a ≠ b ∧ f a = f b := by
-  apply Classical.byContradiction
-  intro hcon
-  have hinj : Function.Injective f := by
-    intro a b hab
-    apply Classical.byContradiction
-    intro hne
-    exact hcon ⟨a, b, hne, hab⟩
-  have hnd : ((List.range (range.length + 1)).map f).Nodup :=
-    nodup_map_inj List.nodup_range (fun a _ b _ hab => hinj hab)
-  have hsub : (List.range (range.length + 1)).map f ⊆ range := by
-    intro x hx
-    obtain ⟨s, _, rfl⟩ := List.mem_map.mp hx
-    exact hrange s
-  have hlen := List.Nodup.length_le_of_subset hnd hsub
-  simp at hlen
-  omega
-
+    ∃ a b, a ≠ b ∧ f a = f b :=
+  MizanFoundation.finite_range_seed_map_collides f range hrange
 end SeedDistinctness
 
 #print axioms SeedDistinctness.strict_battery_pairwise_distinct

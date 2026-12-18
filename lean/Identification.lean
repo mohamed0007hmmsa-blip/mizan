@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   Identification.lean — Project 2, proof progress round 2026-12-18.
 
@@ -174,38 +176,15 @@ theorem combined_monotone (x : Model) (ε1 ε2 ε3 δ1 δ2 δ3 : Rat)
   abstracted here as e i = K - c i for a fixed ceiling K; the algebra
   is identical. Mean over a list of tasks. -/
 
-def sumRat : List Rat → Rat
-  | [] => 0
-  | v :: vs => v + sumRat vs
-
+abbrev sumRat : List Rat → Rat := MizanFoundation.sumRat
 theorem sumRat_le_of_all_le (vs : List Rat) (ε : Rat)
-    (h : ∀ v ∈ vs, v ≤ ε) : sumRat vs ≤ ε * vs.length := by
-  induction vs with
-  | nil => simp [sumRat]
-  | cons v vs ih =>
-    simp only [sumRat, List.length_cons]
-    have hv : v ≤ ε := h v (by simp)
-    have hvs : sumRat vs ≤ ε * vs.length :=
-      ih (fun w hw => h w (List.mem_cons_of_mem v hw))
-    have hlen : ((vs.length + 1 : Nat) : Rat) = (vs.length : Rat) + 1 := by
-      simp
-    rw [hlen]
-    grind
+    (h : ∀ v ∈ vs, v ≤ ε) : sumRat vs ≤ ε * vs.length :=
+  MizanFoundation.sumRat_le_of_all_le vs ε h
 #print axioms sumRat_le_of_all_le
 
-theorem sumRat_ge_of_all_ge (vs : List Rat) (ε : Rat)
-    (h : ∀ v ∈ vs, ε ≤ v) : ε * vs.length ≤ sumRat vs := by
-  induction vs with
-  | nil => simp [sumRat]
-  | cons v vs ih =>
-    simp only [sumRat, List.length_cons]
-    have hv : ε ≤ v := h v (by simp)
-    have hvs : ε * vs.length ≤ sumRat vs :=
-      ih (fun w hw => h w (List.mem_cons_of_mem v hw))
-    have hlen : ((vs.length + 1 : Nat) : Rat) = (vs.length : Rat) + 1 := by
-      simp
-    rw [hlen]
-    grind
+theorem sumRat_ge_of_all_ge (vs : List Rat) (c : Rat)
+    (h : ∀ v ∈ vs, c ≤ v) : c * vs.length ≤ sumRat vs :=
+  MizanFoundation.sumRat_ge_of_all_ge vs c h
 #print axioms sumRat_ge_of_all_ge
 
 /-- PROVEN: if every fresh task's specific factor lies in [0, ε], the
@@ -241,7 +220,7 @@ theorem mean_error_unconditional_refuted :
       ss₁.length * L₁ + sumRat ss₁ = ss₂.length * L₂ + sumRat ss₂ ∧
       L₁ ≠ L₂ := by
   refine ⟨0, 10, [10, 10], [0, 0], ?_⟩
-  simp [sumRat]; grind
+  simp [MizanFoundation.sumRat]; grind
 #print axioms mean_error_unconditional_refuted
 
 /-- REFUTATION: form error does not identify content/L. Two answers,
@@ -356,7 +335,7 @@ theorem zero_mean_average_identifies (L : Rat) (ss : List Rat)
 theorem zero_mean_per_family_refuted :
     ∃ (L : Rat) (ss : List Rat), sumRat ss = 0 ∧
       ∃ s ∈ ss, L + s ≠ L ∧ (L + s) - L = 10 := by
-  refine ⟨0, [10, -10], by simp only [sumRat]; grind, 10, by simp, by grind⟩
+  refine ⟨0, [10, -10], by simp only [MizanFoundation.sumRat]; grind, 10, by simp, by grind⟩
 #print axioms zero_mean_per_family_refuted
 
 /-- REFUTATION: zero correlation with L alone insufficient.
@@ -379,7 +358,7 @@ theorem boundedness_alone_average_not_exact :
     ∃ (L : Rat) (ss : List Rat),
       (∀ s ∈ ss, 0 ≤ s ∧ s ≤ 5) ∧ 0 < ss.length ∧
       ss.length * L + sumRat ss ≠ ss.length * L := by
-  refine ⟨0, [5, 5], ?_, by simp, ?_⟩ <;> simp [sumRat] <;> grind
+  refine ⟨0, [5, 5], ?_, by simp, ?_⟩ <;> simp [MizanFoundation.sumRat] <;> grind
 #print axioms boundedness_alone_average_not_exact
 
 /-! ## §5. Cross-domain channel. -/

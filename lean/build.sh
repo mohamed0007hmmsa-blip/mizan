@@ -1,0 +1,37 @@
+#!/bin/sh
+# Build the whole Mizan proof corpus as one linked structure.
+# Foundation first (shared helpers), then every module, Master
+# last (imports all). Fails if any file fails to compile or any
+# #print axioms output mentions sorryAx.
+set -eu
+cd "$(dirname "$0")"
+LEAN="${LEAN:-lean}"
+OUT="${OUT:-.olean-out}"
+mkdir -p "$OUT"
+export LEAN_PATH="$OUT"
+
+compile() {
+  f="$1"
+  m=$(basename "$f" .lean)
+  if ! "$LEAN" -R . -o "$OUT/$m.olean" "$f" > "$OUT/$m.log" 2>&1; then
+    echo "FAIL compile: $f" >&2
+    cat "$OUT/$m.log" >&2
+    exit 1
+  fi
+  if grep -q sorryAx "$OUT/$m.log"; then
+    echo "FAIL sorryAx: $f" >&2
+    grep sorryAx "$OUT/$m.log" >&2
+    exit 1
+  fi
+  echo "ok $m"
+}
+
+compile Foundation.lean
+for f in *.lean; do
+  case "$f" in
+    Foundation.lean|Master.lean) ;;
+    *) compile "$f" ;;
+  esac
+done
+compile Master.lean
+echo "ALL PROOFS COMPILED, ZERO sorryAx"

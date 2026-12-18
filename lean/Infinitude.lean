@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   Infinitude.lean — compositional semantic generator
   (Mohamed refinement, 2026-12-18).  Engine:
@@ -65,39 +67,15 @@ deriving DecidableEq, Repr
 theorem nodup_subset_length_le {α : Type} [DecidableEq α]
     (succ seen : List α) (hnd : succ.Nodup)
     (hsub : ∀ t ∈ succ, t ∈ seen) :
-    succ.length ≤ seen.length := by
-  induction succ generalizing seen with
-  | nil => simp
-  | cons t ts ih =>
-    have ht : t ∈ seen := hsub t (by simp)
-    obtain ⟨l₁, l₂, rfl⟩ := List.append_of_mem ht
-    have hnd' : ts.Nodup := (List.nodup_cons.mp hnd).2
-    have hsub' : ∀ u ∈ ts, u ∈ l₁ ++ l₂ := by
-      intro u hu
-      have hu' := hsub u (List.mem_cons_of_mem t hu)
-      simp only [List.mem_append, List.mem_cons] at hu' ⊢
-      rcases hu' with h | rfl | h
-      · exact Or.inl h
-      · exact absurd hu (List.nodup_cons.mp hnd).1
-      · exact Or.inr h
-    have := ih (l₁ ++ l₂) hnd' hsub'
-    simp only [List.length_cons, List.length_append] at this ⊢
-    omega
+    succ.length ≤ seen.length :=
+  MizanFoundation.nodup_subset_length_le succ seen hnd hsub
 #print axioms nodup_subset_length_le
 
 /-- Mapping an injective function preserves duplicate-freedom. -/
 theorem nodup_map_of_injective {α β : Type} (f : α → β)
     (hf : Function.Injective f) :
-    ∀ l : List α, l.Nodup → (l.map f).Nodup
-  | [], _ => by simp
-  | a :: l, hnd => by
-      have hnd' := (List.nodup_cons.mp hnd)
-      simp only [List.map_cons, List.nodup_cons]
-      constructor
-      · intro hmem
-        obtain ⟨b, hb, hfb⟩ := List.mem_map.mp hmem
-        exact hnd'.1 (hf hfb.symm ▸ hb)
-      · exact nodup_map_of_injective f hf l hnd'.2
+    ∀ l : List α, l.Nodup → (l.map f).Nodup :=
+  MizanFoundation.nodup_map_of_injective f hf
 #print axioms nodup_map_of_injective
 
 /-- Appending duplicate-free disjoint lists stays

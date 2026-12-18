@@ -1,0 +1,168 @@
+import Foundation
+import AuditConditional
+import AxesCardinality
+import Bridge
+import BundleJoint
+import CappedScores
+import ComplexityMechanisms
+import ConfigurableScoring
+import CustomQuestions
+import DescriptionDSL
+import DescriptionEconomy
+import Dominance
+import EngineVerification
+import EvaluationSoundness
+import FinalTraining
+import Fluctuation
+import GeneralTheorems
+import Identification
+import Infinitude
+import Leaderboard
+import LetterDistortion
+import MemorizationCollapse
+import MixedLanguage
+import NecessaryGate
+import NoiseChannel
+import Propagation
+import RedCounterexamples
+import RustCorrespondence
+import SeedCoverage
+import SeedDistinctness
+import SemanticDrawing
+import SymbolLanguage
+import UnboundedEngine
+import Uniqueness
+
+/-
+  Master.lean — the unified Mizan proof (2026-12-18).
+
+  This module imports every proof file in the corpus and composes
+  their strongest results into ONE master theorem, so the whole
+  theory is checked as a single linked structure instead of 33
+  isolated files. Shared helpers live once in Foundation.lean;
+  each family file proves its own point once; this file only
+  composes — it proves no point a second time.
+
+  Honest scope, unchanged by composition: the components are
+  theorems about explicit mathematical models of the engine and
+  of measurement. The master theorem keeps every premise visible
+  (derived rules, propagator soundness/contracting, certification,
+  channel bounds, and the hH core `Idn.hHCore`). In particular it
+  does NOT prove that engine performance IS general intelligence:
+  the boundary component proves no finite in-engine evidence
+  package eliminates that premise. Composition strengthens
+  linkage and checkability, not the claim.
+
+  Build: ./build.sh in this directory (Foundation first, then
+  every module with LEAN_PATH, Master last; fails on any
+  sorryAx in any output).
+-/
+
+namespace MizanMaster
+
+/-- THE MASTER THEOREM. One conjunction, eight components:
+
+1. Engine correctness at every size: the generated ideal
+   satisfies every rule derived from it, for all w, h.
+2. Certified uniqueness at every size: a sound, contracting
+   propagator whose loop certifies singletons forces exactly
+   one solution (the ideal).
+3. Verdict exactness: verdict = 1 iff reply = ideal and the
+   form is clean.
+4. Infinite task space: any finite list of tasks misses a
+   generated family member; no uniform size bound exists.
+5. Strict distinctness: strict acceptance emits a pairwise
+   distinct battery from any candidate stream.
+6. Conditional identification: with shortcut, memorization and
+   noise channels bounded and the hH core assumed, the score
+   pins the latent factor L within the exact channel sum.
+7. The hH boundary: for any channel bounds and any gap D,
+   two models agree on every channel observation and the score
+   yet differ in L by D — no finite evidence package inside
+   the model class eliminates hH.
+8. Necessary gate: failing far below threshold forces low L
+   or a very negative specific component, while passing alone
+   does not certify L (necessary, not sufficient). -/
+theorem mizan_master :
+    (∀ (w h : Nat) (ideal : UnboundedEngine.Drawing)
+        (rules : List UnboundedEngine.Rule),
+        ideal.length = w * h →
+        (∀ r ∈ rules, UnboundedEngine.Derived ideal r) →
+        ∀ r ∈ rules, UnboundedEngine.Satisfies r ideal)
+    ∧ (∀ (w h : Nat) {P : UnboundedEngine.Step}
+          {Sat : UnboundedEngine.Asg → Prop}
+          {ideal c : UnboundedEngine.Asg} {D0 : UnboundedEngine.Dom},
+          UnboundedEngine.Sound (w * h) P Sat →
+          UnboundedEngine.MeasureContracting (w * h) P →
+          Sat ideal →
+          UnboundedEngine.Certified (w * h)
+            (UnboundedEngine.runLoop P
+              (UnboundedEngine.measure (w * h) D0 + 1) D0) c →
+          Sat c →
+          (∀ i, i < w * h → c i = ideal i) →
+          Sat ideal ∧ ∀ b, Sat b →
+            UnboundedEngine.Mem (w * h) b D0 →
+            ∀ i, i < w * h → b i = ideal i)
+    ∧ (∀ (reply ideal : UnboundedEngine.Drawing) (formIssues : Nat),
+          UnboundedEngine.verdict reply ideal formIssues = 1 ↔
+            reply = ideal ∧ formIssues = 0)
+    ∧ ((∀ tasks : List Inf.CTask, ∃ n : Nat, Inf.family n ∉ tasks)
+        ∧ ¬ ∃ B, ∀ t : UnboundedEngine.GeneratedTask,
+            t.w * t.h ≤ B)
+    ∧ (∀ {α : Type} [DecidableEq α] (candidates : List α),
+          (SeedDistinctness.strictBuild [] candidates).Nodup)
+    ∧ (∀ (x : Idn.Model) (ε1 ε2 ε3 : Rat),
+          0 ≤ x.a → x.a ≤ ε1 →
+          0 ≤ x.m → x.m ≤ ε2 →
+          -ε3 ≤ x.n → x.n ≤ ε3 →
+          Idn.hHCore x →
+          Idn.score x - (ε1 + ε2 + ε3) ≤ x.L ∧
+            x.L ≤ Idn.score x + ε3)
+    ∧ (∀ (ε1 ε2 ε3 D : Rat), 0 ≤ ε1 → 0 ≤ ε2 → 0 ≤ ε3 →
+          ∃ x y : Idn.Model,
+            0 ≤ x.a ∧ x.a ≤ ε1 ∧ 0 ≤ x.m ∧ x.m ≤ ε2 ∧
+            -ε3 ≤ x.n ∧ x.n ≤ ε3 ∧
+            0 ≤ y.a ∧ y.a ≤ ε1 ∧ 0 ≤ y.m ∧ y.m ≤ ε2 ∧
+            -ε3 ≤ y.n ∧ y.n ≤ ε3 ∧
+            Idn.score x = Idn.score y ∧ y.L - x.L = D ∧
+            ¬ Idn.hHCore x)
+    ∧ (∀ (T d : Rat),
+          (∀ x : Gate.Model, Gate.score x < T - d →
+            x.L < T ∨ x.spec < -d) ∧
+          (∃ x : Gate.Model, x.L = 0 ∧ T ≤ Gate.score x)) :=
+  ⟨UnboundedEngine.generator_ideal_correct_all_sizes,
+   fun w h {P} {Sat} {ideal} {c} {D0} hs hc hideal hcert hcSat hcIdeal =>
+     UnboundedEngine.certified_exactly_one_all_sizes w h
+       hs hc hideal hcert hcSat hcIdeal,
+   UnboundedEngine.verdict_eq_one_iff,
+   ⟨Inf.task_space_infinite, UnboundedEngine.no_uniform_size_bound⟩,
+   SeedDistinctness.strict_battery_pairwise_distinct,
+   Idn.combined_identification,
+   Idn.boundary_no_finite_package_eliminates_hH,
+   Gate.necessary_not_sufficient⟩
+#print axioms mizan_master
+
+/-- The gate's cost face, composed: faking a pass across a
+breadth of families costs total specific component at least
+c per family — breadth is priced, in the same units as the
+identification pin above. -/
+theorem mizan_master_gate_cost :
+    ∀ (L T c B : Rat) (specs : List Rat),
+      0 < c → L ≤ T - c →
+      (∀ s ∈ specs, T ≤ L + s) →
+      Gate.sumRat specs ≤ B →
+      c * specs.length ≤ B :=
+  Gate.combined_separation
+#print axioms mizan_master_gate_cost
+
+/-- Freshness face, composed: a strict battery longer than
+everything seen before must contain an unseen task — instance
+memorization cannot cover a fresh battery. -/
+theorem mizan_master_freshness :
+    ∀ {α : Type} [DecidableEq α] (tasks seen : List α),
+      tasks.Nodup → seen.length < tasks.length →
+      ∃ t ∈ tasks, t ∉ seen :=
+  Gate.freshness_beyond_memory
+#print axioms mizan_master_freshness
+
+end MizanMaster
