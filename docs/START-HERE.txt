@@ -1,0 +1,35 @@
+Mizan (ميزان) — start here / ابدأ من هنا
+========================================
+
+No programming, no Rust, no terminal needed.
+لا برمجة ولا راست ولا طرفية.
+
+1. Run the program in this folder:
+   - Windows: double-click symbol-engine.exe
+     (if Windows SmartScreen warns because the file is unsigned:
+      More info -> Run anyway)
+   - macOS: right-click symbol-engine -> Open -> Open
+     (needed once because the file is unsigned)
+   - Linux: run ./symbol-engine in this folder
+     (chmod +x symbol-engine first if needed)
+2. Your browser opens http://127.0.0.1:7878 by itself.
+   If it does not, open that address manually.
+
+3. Connect your model: paste your API key (the page detects the
+   provider and fills its address; you can edit it), or pick a
+   local model, or the demo model with no key. Fetch the model
+   list, filter free / paid / all, search by the first letters,
+   and pick one.
+
+4. Choose difficulty and task count, press Start, watch the live
+   score, and read the final report: strength range, weakness
+   range, and the score of every test.
+
+Your key stays in the program's memory only: never saved to disk,
+never logged, never shown. Disconnecting or closing the program
+erases it. The program listens on your own machine only
+(127.0.0.1) by default.
+
+Verify your download (optional): compare the SHA-256 of the
+archive you downloaded with the matching .sha256 file on the
+release page.

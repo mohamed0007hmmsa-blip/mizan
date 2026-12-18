@@ -1014,6 +1014,7 @@ pub fn cmd_ui(args: &[String]) -> Result<String, String> {
     let listener = TcpListener::bind((host.as_str(), port))
         .map_err(|e| format!("cannot bind {host}:{port}: {e}"))?;
     println!("Mizan UI: http://{host}:{port}  (Ctrl-C to stop; the API key stays in memory only)");
+    open_browser(&format!("http://{host}:{port}"));
     let app = Arc::new(App {
         session: Mutex::new(None),
         run: Mutex::new(RunState::default()),
@@ -1028,6 +1029,26 @@ pub fn cmd_ui(args: &[String]) -> Result<String, String> {
         }
     }
     Ok(String::new())
+}
+
+/// Best-effort: open the UI in the default browser so a
+/// double-clicked download lands on the page with no typing.
+/// Failure is silent — the printed URL always works manually.
+/// Only ever called with our own loopback URL, never user input.
+fn open_browser(url: &str) {
+    fn quiet(cmd: &mut std::process::Command) {
+        let _ = cmd
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+    #[cfg(target_os = "windows")]
+    quiet(std::process::Command::new("cmd").args(["/C", "start", "", url]));
+    #[cfg(target_os = "macos")]
+    quiet(std::process::Command::new("open").arg(url));
+    #[cfg(all(unix, not(target_os = "macos")))]
+    quiet(std::process::Command::new("xdg-open").arg(url));
 }
 
 /// Embedded Arabic-first accessible page. No external assets.

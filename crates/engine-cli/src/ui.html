@@ -10,7 +10,15 @@ main{max-width:900px;margin:auto;padding:20px}
 h1{font-size:28px} section{background:#1a2233;border-radius:12px;padding:16px;margin:14px 0}
 label{display:block;margin:10px 0 4px} input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #3a465e;background:#0f1420;color:#e8ecf4;box-sizing:border-box}
 button{background:#2f6fed;color:#fff;border:0;border-radius:8px;padding:11px 18px;margin:10px 4px 0 0;cursor:pointer;font-size:16px}
-button.secondary{background:#3a465e} button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ffd166}
+button.secondary{background:#3a465e} button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+button:disabled{opacity:.55;cursor:not-allowed}
+.skip{position:absolute;inset-inline-start:12px;top:-60px;background:#ffd166;color:#111;padding:10px 14px;border-radius:8px;z-index:10}
+.skip:focus{top:12px}
+.progress{height:14px;background:#0f1420;border:1px solid #3a465e;border-radius:999px;overflow:hidden;margin-top:10px}
+.progress>div{height:100%;width:0;background:#5fd68b;transition:width .4s ease}
+@media (prefers-reduced-motion:reduce){.progress>div{transition:none}}
+@media (max-width:640px){main{padding:12px}h1{font-size:23px}button{width:100%;margin-inline:0}}
+@media (prefers-contrast:more){section{border:2px solid #e8ecf4}.small{color:#e8ecf4}}
 .score{font-size:22px} pre{white-space:pre-wrap;background:#0f1420;border-radius:8px;padding:10px;max-height:300px;overflow:auto}
 .small{color:#a9b4c8;font-size:14px} .ok{color:#5fd68b} .bad{color:#ff8a8a}
 #model-results{display:grid;gap:6px;margin-top:8px;max-height:280px;overflow:auto}
@@ -19,6 +27,7 @@ button.secondary{background:#3a465e} button:focus-visible,input:focus-visible,se
 </style>
 </head>
 <body>
+<a class="skip" href="#connect-h">تخطَّ إلى ربط النموذج</a>
 <main>
 <h1>ميزان — قياس قدرات النماذج</h1>
 <p>واجهة سهلة لغير المبرمجين: اربط نموذجك بمفتاحك أو نموذج محلي، شغّل القياس، وشاهد النتيجة أثناء التشغيل والتقرير النهائي. المفتاح يبقى في ذاكرة البرنامج فقط ولا يُحفظ ولا يُسجَّل.</p>
@@ -69,6 +78,7 @@ button.secondary{background:#3a465e} button:focus-visible,input:focus-visible,se
 <label for="count">عدد المهام</label>
 <input id="count" type="number" value="12" min="1" max="200">
 <button id="run">ابدأ القياس</button>
+<div class="progress" role="progressbar" aria-label="تقدم القياس" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar-wrap"><div id="bar"></div></div>
 <p class="score" aria-live="polite" id="live">النتيجة: —</p>
 <p id="progress" aria-live="polite" class="small"></p>
 </section>
@@ -144,18 +154,20 @@ $('connect').onclick=async()=>{
 $('disconnect').onclick=async()=>{await post('/api/disconnect',{});$('conn').textContent='غير مرتبط — مُسح المفتاح من الذاكرة';};
 let timer=null;
 $('run').onclick=async()=>{
+  $('run').disabled=true;$('run').textContent='القياس جارٍ…';
   const r=await post('/api/run',{preset:$('preset').value,count:+$('count').value,seed_start:Math.floor(Math.random()*1000000)+1});
-  if(r.error){$('live').textContent='خطأ: '+r.error;return;}
+  if(r.error){$('live').textContent='خطأ: '+r.error;$('run').disabled=false;$('run').textContent='ابدأ القياس';return;}
   clearInterval(timer);timer=setInterval(poll,1000);poll();
 };
 async function poll(){
   const s=await (await fetch('/api/run/status')).json();
   $('live').textContent='النتيجة أثناء التشغيل: '+s.strict+' صحيحة تمامًا من '+s.scored+' مقاسة';
+  const pct=s.total?Math.round(100*s.completed/s.total):0;$('bar').style.width=pct+'%';$('bar-wrap').setAttribute('aria-valuenow',pct);
   $('progress').textContent='اكتمل '+s.completed+' من '+s.total+' مهمة، أخطاء مزود: '+s.provider_errors+'، متوسط خطأ المحتوى: '+(100*s.mean_content_error).toFixed(1)+'%';
   $('transcript').innerHTML=s.transcript.map((t,i)=>'<h3>مهمة '+(i+1)+' — '+t.family+' '+t.size+'×'+t.size+' — '+(t.provider_error?'<span class="bad">خطأ مزود</span>':t.verdict===1?'<span class="ok">صحيحة تمامًا</span>':'<span class="bad">غير صحيحة، خطأ محتوى '+(100*t.content_error).toFixed(1)+'%</span>')+'</h3><pre></pre><pre></pre>').join('')||'<p class="small">لا مهام بعد</p>';
   [...$('transcript').querySelectorAll('pre')].forEach((p,i)=>{const t=s.transcript[Math.floor(i/2)];p.textContent=i%2===0?('أُرسل:\n'+t.prompt):('رد النموذج:\n'+(t.provider_error||t.reply));});
   if(s.done){
-    clearInterval(timer);
+    clearInterval(timer);$('run').disabled=false;$('run').textContent='ابدأ قياسًا جديدًا';
     $('live').textContent='النتيجة النهائية: '+s.strict+' صحيحة تمامًا من '+s.scored+' مقاسة';
     $('report').innerHTML='<p><strong>نطاق القوة:</strong> '+(s.strength_range.join('، ')||'لا شيء بعد')+'</p>'
       +'<p><strong>نطاق الضعف:</strong> '+(s.weakness_range.join('، ')||'لا شيء')+'</p>'

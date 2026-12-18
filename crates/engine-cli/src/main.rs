@@ -150,6 +150,10 @@ fn run(args: &[String]) -> Result<String, String> {
         Some("adaptive") => cmd_adaptive(&args[1..]),
         Some("diagnose") => cmd_diagnose(&args[1..]),
         Some("ui") => engine::ui::cmd_ui(&args[1..]),
+        // Double-clicking the downloaded binary (no arguments)
+        // opens the easy UI directly: non-programmers never see
+        // a usage error or need a terminal (Mohamed, 2026-12-18).
+        None => engine::ui::cmd_ui(&[]),
         _ => Err(
             "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...] | adaptive --track T [--budget N] [--outcomes 1010] [--ladder] | diagnose --observations track:axis:level:outcome,... | ui [--host H] [--port P]"
                 .into(),
