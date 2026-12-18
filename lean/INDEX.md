@@ -35,16 +35,17 @@ evidence. In particular, **no file proves that engine performance
 named, bounded, and shown irreducible in `Identification.lean`.
 
 **Totals (audited 2026-12-18, unified structure;
-`MeasurementAnalysis.lean` and `RelationalRules.lean` added the
-same day):** 38 files
-(36 family files + `Foundation.lean` + `Master.lean`), 1,996
-theorems, 44,236 lines. The original 35 files compile with
+`MeasurementAnalysis.lean`, `RelationalRules.lean`,
+`NestedAttack.lean` and `GeneralTrainingNecessity.lean` added
+the same day):** 40 files
+(38 family files + `Foundation.lean` + `Master.lean`), 2,033
+theorems, 44,773 lines. The original 35 files compile with
 exit 0 and zero `sorryAx` in output (Lean 4.36.0,
 `./build.sh`); `MeasurementAnalysis.lean` (63 theorems, 817
 lines) compiles standalone with exit 0, zero `sorryAx`, zero
 warnings, and is not yet imported by `Master.lean` (pending
 integration; `./build.sh`'s glob does compile it).
-`#print axioms` coverage is 1,812 lines;
+`#print axioms` coverage is 1,857 lines;
 14 files print only their main theorems (see notes), so for those
 the no-`sorryAx` check rests on the printed subset plus the absence
 of any `sorry` token in code.
@@ -97,6 +98,7 @@ of any `sorry` token in code.
 | `AdaptiveDifficulty.lean` | 22 | Dynamic-difficulty staircase: bounds move inward only, uncertainty width strictly shrinks per outcome and at least halves at the midpoint probe, adjacent bracket iff ceiling located; refuted: one pass locates a ceiling, wider ladder alone narrows uncertainty, budget exhaustion = location, selection flips verdicts; weakness-diagnostic classification partition, ease-below-fail / harden-above-pass targeting, diagnostic verdict separation, one fail ≠ weakness. |
 | `MeasurementAnalysis.lean` | 63 | Reporting-layer invariants: Wilson score set contains the estimate (percent + `z2 ≥ 0` hypotheses load-bearing, refuted outside; containment ≠ coverage); correctness-gated Pareto frontier is sound for the full set and a gated nondominated point exists whenever the gate is passable (nondominated ≠ max correctness / min cost, incomparability kept); difficulty bands partition scores (exhaustive, disjoint, exactly one, counts sum, rank monotone); paired invariance delta/spread/total zero iff verdicts agree (delta zero ≠ same answers); dose area monotone in doses and curve with `n*lo`/`n*hi` and endpoint bounds, strict improvement detected (equal area ≠ equal shape). Standalone; not yet imported by `Master.lean`. |
 | `FinalTraining.lean` | 41 | Training on these tasks: absolute "gain with no side effects" **refuted** (KL protects the total, not each capability); conditional boundary iff, harm bound, replay and stopping rules proven. 4 empirical axioms, unused. |
+| `GeneralTrainingNecessity.lean` | 28 | Mohamed's general-training argument formalised: bounded narrow/noise channels + high score force general component at threshold (tight); score gain beyond narrow room forces general gain; breadth multiplies narrow cost; fresh battery defeats finite table; gate failure refutes GI only under named necessary-component definition + two-sided channel bounds. Refuted: unbounded narrow buys pass at zero general, high general can fail, pass ≠ GI, equal score ≠ equal general, gain without general gain. Plus Rust verdict-shape mirrors (all-rules conjunction, nested layers, attack separation, break threshold). |
 
 ## D. Adversarial
 
@@ -186,3 +188,4 @@ about a minute); the rest are a few seconds each. Five files emit
 the proofs.
 
 | `RelationalRules.lean` | 125 | Dynamic relational rules: direction/distance/allowed+forbidden sides, colour law interlocked with shape law, anchor+spanning certificate implies unique board, verdict iff all rules, plan/execution separation, memorisation counting bounds under explicit premises; refuted: size/one-constraint/colour-alone/shape-alone/anchor-alone/spanning-without-anchor uniqueness, schema-learning impossibility. |
+| `NestedAttack.lean` | 9 | Nested request-in-request composition uniqueness, six attack criteria distinct and separated from headline, composition space growth; refuted: attack success proves absolute superiority/GI, depth alone proves validity. |
