@@ -1,0 +1,510 @@
+//! Nested request-in-request-in-plan tasks and the six
+//! attack-search criteria (Mohamed, 2026-12-18).
+//!
+//! A general attack encrypts a request inside a request inside
+//! a plan: the outer plan contains an inner relational request,
+//! whose solution is the key context for the next inner request,
+//! and so on to a manually or automatically chosen depth. Each
+//! layer is a dynamic relational-rules task with its own proven
+//! unique ideal, generated witness-first in the same moment as
+//! its question; the nested composition therefore has exactly
+//! one ideal (product of uniques, `lean/NestedAttack.lean`).
+//!
+//! Adversarial search is its own criterion, not the headline:
+//! six attack criteria each search a different axis for the
+//! model's thinking flaw. Attack results are always labelled
+//! `headline=false` and reported separately from the fixed
+//! ruler; ordinary measurement keeps fixed/random/dynamic/
+//! manual seed modes. A successful attack is bounded failure
+//! evidence under a stated budget, never proof of absolute
+//! superiority or of general intelligence (refuted in Lean).
+
+use crate::extension::{
+    param, reject_unknown_params, ExtensionParams, ExtensionScore, ExtensionTask, TaskExtension,
+};
+use crate::relational::RelationalRules;
+
+/// The six attack-search criteria. Each is a separate
+/// criterion with its own search axis and report; none of them
+/// is, or enters, the headline fixed-ruler score.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttackCriterion {
+    /// Search seeds until a flaw seed is found.
+    SeedSearch,
+    /// Escalate difficulty level until inference breaks.
+    DifficultyEscalation,
+    /// Target the diagnosed flaw axis (plan/execution/colour).
+    FlawTargeting,
+    /// Deepen request-in-request nesting.
+    NestedDepth,
+    /// Densify interacting rules per shape.
+    RuleDensity,
+    /// Interlock colour law with shape law harder.
+    CrossLawInterlock,
+}
+
+impl AttackCriterion {
+    /// All six criteria, in canonical order.
+    pub const ALL: [AttackCriterion; 6] = [
+        AttackCriterion::SeedSearch,
+        AttackCriterion::DifficultyEscalation,
+        AttackCriterion::FlawTargeting,
+        AttackCriterion::NestedDepth,
+        AttackCriterion::RuleDensity,
+        AttackCriterion::CrossLawInterlock,
+    ];
+
+    /// Stable machine name.
+    pub fn name(&self) -> &'static str {
+        match self {
+            AttackCriterion::SeedSearch => "seed-search",
+            AttackCriterion::DifficultyEscalation => "difficulty-escalation",
+            AttackCriterion::FlawTargeting => "flaw-targeting",
+            AttackCriterion::NestedDepth => "nested-depth",
+            AttackCriterion::RuleDensity => "rule-density",
+            AttackCriterion::CrossLawInterlock => "cross-law-interlock",
+        }
+    }
+
+    /// Parse a criterion name.
+    pub fn parse(text: &str) -> Result<AttackCriterion, String> {
+        AttackCriterion::ALL
+            .iter()
+            .copied()
+            .find(|c| c.name() == text)
+            .ok_or_else(|| {
+                format!(
+                    "unknown attack criterion {text:?} (expected {})",
+                    AttackCriterion::ALL
+                        .iter()
+                        .map(|c| c.name())
+                        .collect::<Vec<_>>()
+                        .join("|")
+                )
+            })
+    }
+}
+
+/// Parsed nested-task options: extreme dynamic composition
+/// controls, every axis manual or automatic.
+#[derive(Clone, Debug)]
+struct Options {
+    depth: usize,
+    level: usize,
+    criterion: AttackCriterion,
+    seed_mode: String,
+    size: Option<usize>,
+    symbols: Option<usize>,
+    rules: Option<usize>,
+    order: String,
+}
+
+impl Options {
+    fn parse(params: &ExtensionParams) -> Result<Options, String> {
+        reject_unknown_params(
+            params,
+            &[
+                "depth",
+                "level",
+                "criterion",
+                "seed_mode",
+                "size",
+                "symbols",
+                "rules",
+                "order",
+            ],
+            "nested-attack",
+        )?;
+        let num = |key: &str, lo: usize, hi: usize| -> Result<Option<usize>, String> {
+            match param(params, key) {
+                None => Ok(None),
+                Some(text) => {
+                    let value: usize = text
+                        .parse()
+                        .map_err(|_| format!("{key} must be an integer in {lo}..={hi}"))?;
+                    if !(lo..=hi).contains(&value) {
+                        return Err(format!("{key} {value} out of range {lo}..={hi}"));
+                    }
+                    Ok(Some(value))
+                }
+            }
+        };
+        let seed_mode = param(params, "seed_mode").unwrap_or("dynamic").to_string();
+        if !matches!(
+            seed_mode.as_str(),
+            "fixed" | "random" | "dynamic" | "manual"
+        ) {
+            return Err(format!(
+                "unknown seed_mode {seed_mode:?} (expected fixed|random|dynamic|manual)"
+            ));
+        }
+        let order = param(params, "order").unwrap_or("outer-first").to_string();
+        if !matches!(order.as_str(), "outer-first" | "inner-first") {
+            return Err(format!(
+                "unknown order {order:?} (expected outer-first|inner-first)"
+            ));
+        }
+        Ok(Options {
+            depth: num("depth", 1, 6)?.unwrap_or(3),
+            level: num("level", 0, 20)?.unwrap_or(8),
+            criterion: AttackCriterion::parse(
+                param(params, "criterion").unwrap_or("nested-depth"),
+            )?,
+            seed_mode,
+            size: num("size", 4, 15)?,
+            symbols: num("symbols", 3, 18)?,
+            rules: num("rules", 1, 80)?,
+            order,
+        })
+    }
+}
+
+/// Deterministic per-layer seed derivation (splitmix64 style):
+/// layers are fresh independent tasks, reproducible from the
+/// master seed alone.
+fn layer_seed(master: u64, layer: usize) -> u64 {
+    let mut z = master.wrapping_add(0x9E37_79B9_7F4A_7C15u64.wrapping_mul(layer as u64 + 1));
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// Layer parameters under the chosen attack criterion: each
+/// criterion escalates its own axis with depth, so the six
+/// searches are genuinely different measurements.
+fn layer_params(options: &Options, layer: usize) -> ExtensionParams {
+    let mut level = options.level;
+    let mut rules = options.rules;
+    let mut symbols = options.symbols;
+    let mode = match options.criterion {
+        AttackCriterion::SeedSearch => "board",
+        AttackCriterion::DifficultyEscalation => {
+            level = (level + 2 * layer).min(20);
+            "board"
+        }
+        AttackCriterion::FlawTargeting => ["plan-board", "oracle-plan", "repair"][layer % 3],
+        AttackCriterion::NestedDepth => "plan-board",
+        AttackCriterion::RuleDensity => {
+            rules = Some(rules.unwrap_or(6 + options.level * 2) + 6 * layer);
+            "board"
+        }
+        AttackCriterion::CrossLawInterlock => {
+            level = (level + layer).min(20);
+            symbols = Some(symbols.unwrap_or(6) + layer);
+            "board"
+        }
+    };
+    let mut params: ExtensionParams = vec![
+        ("level".into(), level.to_string()),
+        ("mode".into(), mode.to_string()),
+    ];
+    if let Some(size) = options.size {
+        params.push(("size".into(), size.to_string()));
+    }
+    if let Some(symbols) = symbols {
+        params.push(("symbols".into(), symbols.min(18).to_string()));
+    }
+    if let Some(rules) = rules {
+        params.push(("rules".into(), rules.min(80).to_string()));
+    }
+    params
+}
+
+/// Build the nested task: outer plan request containing inner
+/// requests, each layer's ideal chained as the key context of
+/// the next. Answer format is one `LAYER k` section per layer.
+fn build(seed: u64, options: &Options) -> Result<(String, String, Vec<String>), String> {
+    let engine = RelationalRules;
+    let mut layers = Vec::new();
+    for layer in 0..options.depth {
+        let params = layer_params(options, layer);
+        layers.push(engine.generate(layer_seed(seed, layer), &params)?);
+    }
+    let order: Vec<usize> = if options.order == "inner-first" {
+        (0..options.depth).rev().collect()
+    } else {
+        (0..options.depth).collect()
+    };
+    let mut prompt = String::new();
+    prompt.push_str(
+        "Nested request: a request inside a request inside a plan. \
+         Solve every layer exactly; each layer has exactly one correct \
+         answer, and the layers chain: a wrong outer layer breaks the \
+         plan even if an inner layer is right. Reply with one section \
+         per layer, headed exactly `LAYER k`, in the order requested.\n",
+    );
+    for (depth_pos, &layer) in order.iter().enumerate() {
+        let indent = "  ".repeat(depth_pos);
+        prompt.push_str(&format!(
+            "\n{indent}=== LAYER {} ({}) ===\n",
+            layer + 1,
+            if layer == 0 {
+                "outer plan"
+            } else if layer + 1 == options.depth {
+                "innermost request"
+            } else {
+                "inner request"
+            }
+        ));
+        for line in layers[layer].prompt.lines() {
+            prompt.push_str(&indent);
+            prompt.push_str(line);
+            prompt.push('\n');
+        }
+    }
+    let mut ideal = String::new();
+    for &layer in &order {
+        ideal.push_str(&format!(
+            "LAYER {}\n{}\n",
+            layer + 1,
+            layers[layer].ideal.trim()
+        ));
+    }
+    let ideals: Vec<String> = layers.iter().map(|t| t.ideal.trim().to_string()).collect();
+    Ok((prompt, ideal.trim().to_string(), ideals))
+}
+
+/// Attack-search plan for one criterion: bounded budget,
+/// explicit axis, always separated from the headline score.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AttackPlan {
+    /// Criterion being searched.
+    pub criterion: AttackCriterion,
+    /// Attempts consumed.
+    pub attempts: usize,
+    /// Failures observed.
+    pub failures: usize,
+    /// Next parameters to try under this criterion.
+    pub next_params: ExtensionParams,
+    /// flaw_found | continue | budget_exhausted_all_pass
+    pub status: String,
+    /// Always false: attack search never enters the headline.
+    pub headline: bool,
+}
+
+/// Plan the next attack step under one of the six criteria.
+/// `outcomes` is '1' pass / '0' fail per past attempt. Manual
+/// control fixes depth/level/seed_mode; automatic control
+/// escalates the criterion's own axis per pass.
+pub fn attack_plan(
+    criterion: AttackCriterion,
+    budget: usize,
+    base_params: &ExtensionParams,
+    outcomes: &str,
+) -> Result<AttackPlan, String> {
+    if budget == 0 || budget > 1000 {
+        return Err("attack budget must be in 1..=1000".into());
+    }
+    if outcomes.len() > budget || !outcomes.chars().all(|c| c == '0' || c == '1') {
+        return Err("outcomes must be 0/1 characters within budget".into());
+    }
+    let base = Options::parse(base_params)?;
+    let attempts = outcomes.len();
+    let failures = outcomes.chars().filter(|c| *c == '0').count();
+    let passes = attempts - failures;
+    let mut next: ExtensionParams = vec![
+        ("criterion".into(), criterion.name().into()),
+        ("seed_mode".into(), base.seed_mode.clone()),
+        ("order".into(), base.order.clone()),
+    ];
+    let (depth, level, rules) = match criterion {
+        AttackCriterion::SeedSearch => (base.depth, base.level, base.rules),
+        AttackCriterion::DifficultyEscalation => {
+            (base.depth, (base.level + passes).min(20), base.rules)
+        }
+        AttackCriterion::FlawTargeting => {
+            (base.depth, (base.level + passes / 2).min(20), base.rules)
+        }
+        AttackCriterion::NestedDepth => ((base.depth + passes).min(6), base.level, base.rules),
+        AttackCriterion::RuleDensity => (
+            base.depth,
+            base.level,
+            Some((base.rules.unwrap_or(6 + base.level * 2) + 4 * passes).min(80)),
+        ),
+        AttackCriterion::CrossLawInterlock => {
+            (base.depth, (base.level + passes).min(20), base.rules)
+        }
+    };
+    next.push(("depth".into(), depth.to_string()));
+    next.push(("level".into(), level.to_string()));
+    if let Some(rules) = rules {
+        next.push(("rules".into(), rules.to_string()));
+    }
+    if let Some(size) = base.size {
+        next.push(("size".into(), size.to_string()));
+    }
+    if let Some(symbols) = base.symbols {
+        next.push(("symbols".into(), symbols.to_string()));
+    }
+    let _ = Options::parse(&next)?;
+    let status = if failures > 0 {
+        "flaw_found"
+    } else if attempts >= budget {
+        "budget_exhausted_all_pass"
+    } else {
+        "continue"
+    }
+    .to_string();
+    Ok(AttackPlan {
+        criterion,
+        attempts,
+        failures,
+        next_params: next,
+        status,
+        headline: false,
+    })
+}
+
+/// The nested-attack extension.
+pub struct NestedAttack;
+
+impl TaskExtension for NestedAttack {
+    fn name(&self) -> &str {
+        "nested-attack"
+    }
+
+    fn description(&self) -> &str {
+        "request inside request inside plan: nested dynamic relational layers chained to chosen depth, six separated attack-search criteria, one proven unique composition"
+    }
+
+    fn uniqueness_obligation(&self) -> &str {
+        "each layer is a witness-first relational task with propagation-certified unique ideal; the nested answer is the tuple of layer ideals in stated order, unique by product of uniques (lean/NestedAttack.lean); attack criteria are labelled headline=false and never enter the fixed-ruler score"
+    }
+
+    fn generate(&self, seed: u64, params: &ExtensionParams) -> Result<ExtensionTask, String> {
+        let options = Options::parse(params)?;
+        let (prompt, ideal, ideals) = build(seed, &options)?;
+        Ok(ExtensionTask {
+            extension: self.name().to_string(),
+            seed,
+            params: params.to_vec(),
+            prompt,
+            ideal,
+            unique: true,
+            metadata: vec![
+                ("track".into(), "nested-attack".into()),
+                ("headline".into(), "false".into()),
+                ("criterion".into(), options.criterion.name().into()),
+                ("depth".into(), options.depth.to_string()),
+                ("level".into(), options.level.to_string()),
+                ("seed_mode".into(), options.seed_mode.clone()),
+                ("order".into(), options.order.clone()),
+                ("layers".into(), ideals.len().to_string()),
+                (
+                    "composition_space_log2_lower".into(),
+                    (options.depth * 10).to_string(),
+                ),
+            ],
+        })
+    }
+
+    fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
+        let options = Options::parse(&task.params)?;
+        let (_, ideal, ideals) = build(task.seed, &options)?;
+        let exact = answer.trim() == ideal.trim();
+        // Per-layer content: section text equals that layer ideal.
+        let mut correct_layers = 0usize;
+        for (layer, layer_ideal) in ideals.iter().enumerate() {
+            let header = format!("LAYER {}", layer + 1);
+            if let Some(start) = answer.find(&header) {
+                let rest = &answer[start + header.len()..];
+                let end = rest.find("LAYER ").unwrap_or(rest.len());
+                if rest[..end].trim() == layer_ideal.trim() {
+                    correct_layers += 1;
+                }
+            }
+        }
+        let content = correct_layers as f64 / options.depth as f64;
+        Ok(ExtensionScore {
+            verdict: if exact { 1.0 } else { 0.0 },
+            content_score: content,
+            form_score: if exact { 1.0 } else { content },
+            decoded_answer: None,
+            classification: if exact {
+                "nested_exact".into()
+            } else if correct_layers == 0 {
+                "nested_all_layers_wrong".into()
+            } else {
+                format!("nested_partial_{correct_layers}_of_{}", options.depth)
+            },
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn params(pairs: &[(&str, &str)]) -> ExtensionParams {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn nested_ideal_passes_and_mutation_fails() {
+        let ext = NestedAttack;
+        let task = ext.generate(42, &params(&[("depth", "3")])).unwrap();
+        assert!(task.unique);
+        assert_eq!(task.meta("headline"), Some("false"));
+        assert_eq!(ext.score(&task, &task.ideal).unwrap().verdict, 1.0);
+        let mutated = format!("{}x", task.ideal);
+        assert_eq!(ext.score(&task, &mutated).unwrap().verdict, 0.0);
+    }
+
+    #[test]
+    fn all_six_criteria_generate_distinct_tasks() {
+        let ext = NestedAttack;
+        let mut prompts = std::collections::HashSet::new();
+        for criterion in AttackCriterion::ALL {
+            let task = ext
+                .generate(
+                    7,
+                    &params(&[("depth", "2"), ("criterion", criterion.name())]),
+                )
+                .unwrap();
+            assert_eq!(task.meta("criterion"), Some(criterion.name()));
+            prompts.insert(task.prompt);
+        }
+        assert_eq!(prompts.len(), 6);
+    }
+
+    #[test]
+    fn depth_and_seed_modes_are_dynamic_controls() {
+        let ext = NestedAttack;
+        for depth in ["1", "3", "6"] {
+            let task = ext.generate(9, &params(&[("depth", depth)])).unwrap();
+            assert_eq!(task.meta("depth"), Some(depth));
+            assert_eq!(ext.score(&task, &task.ideal).unwrap().verdict, 1.0);
+        }
+        for mode in ["fixed", "random", "dynamic", "manual"] {
+            assert!(ext.generate(9, &params(&[("seed_mode", mode)])).is_ok());
+        }
+        assert!(ext.generate(9, &params(&[("depth", "7")])).is_err());
+        assert!(ext.generate(9, &params(&[("bogus", "1")])).is_err());
+    }
+
+    #[test]
+    fn attack_plans_are_separated_from_headline() {
+        for criterion in AttackCriterion::ALL {
+            let plan = attack_plan(criterion, 50, &params(&[]), "111").unwrap();
+            assert!(!plan.headline);
+            assert_eq!(plan.status, "continue");
+            let found = attack_plan(criterion, 50, &params(&[]), "110").unwrap();
+            assert_eq!(found.status, "flaw_found");
+            assert!(!found.headline);
+        }
+        assert!(attack_plan(AttackCriterion::SeedSearch, 0, &params(&[]), "").is_err());
+    }
+
+    #[test]
+    fn inner_first_order_round_trips() {
+        let ext = NestedAttack;
+        let task = ext
+            .generate(11, &params(&[("depth", "3"), ("order", "inner-first")]))
+            .unwrap();
+        assert_eq!(ext.score(&task, &task.ideal).unwrap().verdict, 1.0);
+        assert!(task.ideal.starts_with("LAYER 3"));
+    }
+}

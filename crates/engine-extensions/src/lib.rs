@@ -43,5 +43,6 @@ pub mod distort;
 pub mod extension;
 pub mod glyph;
 pub mod mixed;
+pub mod nested;
 pub mod noise;
 pub mod relational;
