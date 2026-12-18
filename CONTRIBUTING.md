@@ -15,8 +15,7 @@ welcome.
 - For anything larger than a small fix, open an issue first so the design
   can be agreed before code is written.
 - By contributing, you agree that your contribution will be licensed under
-  the same terms as the project (see the license files in this
-  repository).
+  the Apache License, Version 2.0 (see `LICENSE`).
 
 ## The gates
 

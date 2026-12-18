@@ -514,7 +514,4 @@ invariants that never change. No star count is promised.
 
 ## License
 
-Dual-licensed under MIT OR Apache-2.0 — see `LICENSE-MIT` and
-`LICENSE-APACHE`. The final licensing decision is the owner's
-at upload time. This workspace is not published
-(`publish = false`); the owner uploads it himself.
+Licensed under the Apache License, Version 2.0 — see `LICENSE`.

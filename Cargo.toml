@@ -29,9 +29,8 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.87"
 publish = false
-# Dual license texts in LICENSE-MIT / LICENSE-APACHE; final
-# choice is the owner's before upload (Mohamed, 2026-12-18).
-license = "MIT OR Apache-2.0"
+# Licensed under Apache-2.0 only (Mohamed, 2026-12-18); see LICENSE.
+license = "Apache-2.0"
 # Placeholder: replace OWNER with the owner's GitHub account
 # at upload time; nothing is published from here.
 repository = "https://github.com/mohamed0007hmmsa-blip/mizan"

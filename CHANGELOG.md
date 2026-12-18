@@ -15,6 +15,8 @@ solution, generated together with its ideal reference answer.
 
 ### Added
 
+- **Licensed under the Apache License, Version 2.0** (see `LICENSE`).
+
 - **Rust workspace of 9 crates** (`engine-core`, `engine-rules`,
   `engine-generation`, `engine-text`, `engine-uniqueness`, `engine-verify`,
   `engine-complexity`, `engine-audit`, `engine-cli`), each with a single
