@@ -481,8 +481,48 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                 .ok_or("extension score input needs an \"answer\" string")?;
             Ok(extension.score(&task, answer)?.to_json())
         }
+        "hunt" => {
+            // Adversarial weakness hunting (relational-rules):
+            // manual seed/budget/params, auto escalation and
+            // flaw targeting; emits the next certified task.
+            let name = flag(rest, "--name").ok_or("--name required")?;
+            if name != "relational-rules" {
+                return Err("hunt is currently defined for relational-rules".into());
+            }
+            let seed_start: u64 = flag(rest, "--seed-start")
+                .unwrap_or_else(|| "1".to_string())
+                .parse()
+                .map_err(|_| "bad --seed-start".to_string())?;
+            let budget: usize = flag(rest, "--budget")
+                .unwrap_or_else(|| "20".to_string())
+                .parse()
+                .map_err(|_| "bad --budget".to_string())?;
+            let outcomes = flag(rest, "--outcomes").unwrap_or_default();
+            let flaw = flag(rest, "--flaw").unwrap_or_else(|| "unknown".to_string());
+            let plan = engine::relational::hunt_plan(
+                seed_start,
+                budget,
+                &extension_params(rest)?,
+                &outcomes,
+                &flaw,
+            )?;
+            let extension = registry.get(&name).unwrap();
+            let task = extension.generate(plan.next_seed, &plan.next_params)?;
+            Ok(format!(
+                "{{\"status\": {}, \"attempts\": {}, \"failures\": {}, \"flaw_seed\": {}, \"next_seed\": {}, \"budget\": {}, \"fairness\": \"fresh seeds, ideal never in prompt, bounded budget; flaw_found is bounded failure evidence, not absolute superiority\", \"task\": {}}}",
+                json_str(&plan.status),
+                plan.attempts,
+                plan.failures,
+                plan.flaw_seed
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "null".into()),
+                plan.next_seed,
+                budget,
+                task.to_json()
+            ))
+        }
         _ => Err(
-            "usage: symbol-engine extension list|validate|gen|battery|score|dataset --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...]"
+            "usage: symbol-engine extension list|validate|gen|battery|score|dataset|hunt --name N [--seed S] [--count C] [--seed-start S] [--budget B] [--outcomes 101] [--flaw plan|execution|colour|form] [--param k=v ...]"
                 .into(),
         ),
     }

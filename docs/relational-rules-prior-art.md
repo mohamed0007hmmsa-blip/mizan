@@ -66,3 +66,18 @@ predict general capability remains the open hH premise.
   (both, diagnosed), repair (violation detection). A valid
   plan with a wrong board is an execution error; an invalid
   plan is a thinking/inference error.
+
+## Adversarial weakness hunting
+`extension hunt --name relational-rules --seed-start S
+--budget B --outcomes 101 --flaw plan|execution|colour|form
+[--param level=.. --param rules=.. ...]`: manual control of
+seed, budget and every dynamic parameter; automatic escalation
+(level/rules rise per pass), seed search, and flaw targeting
+(plan -> plan-board, execution -> oracle-plan, colour ->
+board, form -> plan). Fairness: fresh seeds, ideal never in
+the prompt, explicit bounded budget. A caught flaw is bounded
+failure evidence on certified tasks; it does not prove the
+model absolutely weaker than the engine in all intelligence
+(finite failure does not imply universal failure, proven in
+Lean). Exhausting the budget with all passes bounds the
+attack, not the model.

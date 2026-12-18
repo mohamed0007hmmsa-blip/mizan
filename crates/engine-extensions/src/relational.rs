@@ -1100,6 +1100,110 @@ pub fn diagnose(
     })
 }
 
+/// Adversarial weakness-hunting plan (Mohamed, 2026-12-18,
+/// general direction): the engine itself raises difficulty,
+/// searches seeds manually or automatically, and targets the
+/// diagnosed flaw until the model fails or the bounded attack
+/// budget is exhausted. Fairness: fresh seeds only, the ideal
+/// never enters the prompt, budget is explicit and bounded,
+/// and a successful attack is bounded failure evidence — it
+/// proves the model failed these certified tasks, not that it
+/// is absolutely weaker than the engine in all intelligence
+/// (refuted in lean/RelationalRules.lean).
+#[derive(Clone, Debug, PartialEq)]
+pub struct HuntPlan {
+    /// Attempts consumed (outcomes supplied).
+    pub attempts: usize,
+    /// Failures observed.
+    pub failures: usize,
+    /// First failing seed, if the flaw was caught.
+    pub flaw_seed: Option<u64>,
+    /// Next seed to try (auto search) or the flaw seed.
+    pub next_seed: u64,
+    /// Escalated/targeted parameters for the next task.
+    pub next_params: ExtensionParams,
+    /// flaw_found | continue | budget_exhausted_all_pass
+    pub status: String,
+}
+
+/// Plan the next attack step. `outcomes` is one char per past
+/// attempt ('1' pass, '0' fail) at seeds seed_start..; `flaw`
+/// is the diagnosed axis: plan|execution|colour|form|unknown.
+/// Manual control: caller fixes seed_start, budget and any
+/// base params (level/size/symbols/rules/mode); auto control:
+/// level/rules escalate per pass and mode retargets the flaw.
+pub fn hunt_plan(
+    seed_start: u64,
+    budget: usize,
+    base_params: &ExtensionParams,
+    outcomes: &str,
+    flaw: &str,
+) -> Result<HuntPlan, String> {
+    if budget == 0 || budget > 1000 {
+        return Err("hunt budget must be in 1..=1000".into());
+    }
+    if outcomes.len() > budget {
+        return Err("outcomes exceed hunt budget".into());
+    }
+    if !outcomes.chars().all(|c| c == '0' || c == '1') {
+        return Err("outcomes must be 0/1 characters".into());
+    }
+    if !matches!(flaw, "plan" | "execution" | "colour" | "form" | "unknown") {
+        return Err(format!(
+            "unknown flaw {flaw:?} (expected plan|execution|colour|form|unknown)"
+        ));
+    }
+    let base = Options::parse(base_params)?;
+    let attempts = outcomes.len();
+    let failures = outcomes.chars().filter(|c| *c == '0').count();
+    let flaw_seed = outcomes
+        .chars()
+        .position(|c| c == '0')
+        .map(|i| seed_start + i as u64);
+    let passes = attempts - failures;
+    // Escalate difficulty with every pass; retarget the flaw.
+    let level = (base.level + passes).min(20);
+    let mut next_params: ExtensionParams = base_params
+        .iter()
+        .filter(|(k, _)| k != "level" && k != "mode" && k != "rules")
+        .cloned()
+        .collect();
+    next_params.push(("level".into(), level.to_string()));
+    let mode = match flaw {
+        "plan" => "plan-board",
+        "execution" => "oracle-plan",
+        "colour" => "board",
+        "form" => "plan",
+        _ => base.mode.as_str(),
+    };
+    next_params.push(("mode".into(), mode.to_string()));
+    if flaw == "plan" || flaw == "unknown" {
+        let (_, _, base_rules) = base.dims();
+        next_params.push((
+            "rules".into(),
+            (base_rules + 2 * passes).min(80).to_string(),
+        ));
+    }
+    // Validate the escalated parameter set is feasible.
+    let _ = Options::parse(&next_params)?;
+    let status = if flaw_seed.is_some() {
+        "flaw_found"
+    } else if attempts >= budget {
+        "budget_exhausted_all_pass"
+    } else {
+        "continue"
+    }
+    .to_string();
+    Ok(HuntPlan {
+        attempts,
+        failures,
+        flaw_seed,
+        next_seed: flaw_seed.unwrap_or(seed_start + attempts as u64),
+        next_params,
+        status,
+    })
+}
+
 /// The relational-rules extension.
 pub struct RelationalRules;
 
@@ -1404,6 +1508,28 @@ mod tests {
         assert!(m.kinds >= 5, "{m:?}");
         assert!(m.edges >= built.glyphs.len(), "{m:?}");
         assert!(m.cycles >= 1, "{m:?}");
+    }
+
+    #[test]
+    fn hunt_escalates_targets_and_bounds() {
+        let plan = hunt_plan(100, 10, &params(&[("level", "8")]), "111", "plan").unwrap();
+        assert_eq!(plan.status, "continue");
+        assert_eq!(plan.next_seed, 103);
+        assert!(plan.next_params.contains(&("level".into(), "11".into())));
+        assert!(plan
+            .next_params
+            .contains(&("mode".into(), "plan-board".into())));
+        let caught = hunt_plan(100, 10, &params(&[("level", "8")]), "110", "execution").unwrap();
+        assert_eq!(caught.status, "flaw_found");
+        assert_eq!(caught.flaw_seed, Some(102));
+        assert!(caught
+            .next_params
+            .contains(&("mode".into(), "oracle-plan".into())));
+        let exhausted = hunt_plan(7, 3, &params(&[]), "111", "unknown").unwrap();
+        assert_eq!(exhausted.status, "budget_exhausted_all_pass");
+        assert!(hunt_plan(7, 0, &params(&[]), "", "unknown").is_err());
+        assert!(hunt_plan(7, 3, &params(&[]), "1111", "unknown").is_err());
+        assert!(hunt_plan(7, 3, &params(&[]), "1x", "unknown").is_err());
     }
 
     #[test]
