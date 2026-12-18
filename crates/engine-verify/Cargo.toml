@@ -1,0 +1,31 @@
+[package]
+name = "engine-verify"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Scoring: binary verdict, content score, form score, answer parsing"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# `cfg(kani)` gates the bounded-model-checking harnesses in
+# src/kani_proofs.rs; declare it so normal builds do not warn
+# about an unexpected cfg. Kani itself is an external tool
+# (cargo install kani-verifier), not a crate dependency.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+[dependencies]
+engine-core = { workspace = true }
+engine-rules = { workspace = true }
+
+# Property-based tests only (tests/proptest_scoring.rs). The
+# runtime stays std-only: proptest is a dev-dependency, never
+# linked into the engine. proptest is dual-licensed
+# MIT OR Apache-2.0; the exact resolved version is pinned in
+# the workspace Cargo.lock (see README.md in this crate).
+[dev-dependencies]
+# Minimal features: no fork/timeout/bit-set strategies needed,
+# so their transitive crates stay out of the lockfile too.
+proptest = { version = "1", default-features = false, features = ["std", "handle-panics"] }

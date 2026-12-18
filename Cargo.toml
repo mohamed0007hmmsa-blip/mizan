@@ -1,0 +1,50 @@
+# Rust workspace of the symbol-intelligence-2 engine (Mohamed's
+# order, 2026-12-18): >30k lines in one crate compiles slowly and
+# hides responsibilities, so the engine is a workspace of small
+# single-responsibility crates with an acyclic dependency graph
+# (see ARCHITECTURE.md). The ruler must not change: divergence
+# from the Python engine in ../engine/ is a bug, checked by the
+# equivalence*.py harnesses. Runtime std only (offline safety):
+# normal dependencies only between workspace crates. The sole
+# external crate is proptest (MIT OR Apache-2.0), a
+# dev-dependency of engine-verify for property tests; it is
+# never linked into the engine.
+[workspace]
+resolver = "2"
+members = [
+    "crates/engine-core",
+    "crates/engine-rules",
+    "crates/engine-verify",
+    "crates/engine-uniqueness",
+    "crates/engine-text",
+    "crates/engine-generation",
+    "crates/engine-audit",
+    "crates/engine-complexity",
+    "crates/engine-extensions",
+    "crates/engine-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+publish = false
+# Dual license texts in LICENSE-MIT / LICENSE-APACHE; final
+# choice is the owner's before upload (Mohamed, 2026-12-18).
+license = "MIT OR Apache-2.0"
+# Placeholder: replace OWNER with the owner's GitHub account
+# at upload time; nothing is published from here.
+repository = "https://github.com/mohamed0007hmmsa-blip/mizan"
+description = "Mizan: fixed-ruler, proof-first measurement of language-model general capabilities through symbol-drawing tasks"
+keywords = ["benchmark", "evaluation", "symbol-drawing", "formal-verification"]
+
+[workspace.dependencies]
+engine-core = { path = "crates/engine-core" }
+engine-rules = { path = "crates/engine-rules" }
+engine-verify = { path = "crates/engine-verify" }
+engine-uniqueness = { path = "crates/engine-uniqueness" }
+engine-text = { path = "crates/engine-text" }
+engine-generation = { path = "crates/engine-generation" }
+engine-audit = { path = "crates/engine-audit" }
+engine-complexity = { path = "crates/engine-complexity" }
+engine-extensions = { path = "crates/engine-extensions" }

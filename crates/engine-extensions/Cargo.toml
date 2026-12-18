@@ -1,0 +1,14 @@
+[package]
+name = "engine-extensions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Extension contract, registry and complexity extensions (noisy-channel, mixed-language, glyph-drawing) for the Mizan engine"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+engine-core = { workspace = true }
+engine-text = { workspace = true }

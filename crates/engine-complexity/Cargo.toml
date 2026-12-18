@@ -1,0 +1,19 @@
+[package]
+name = "engine-complexity"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Complexity, held-out measurement, inference, levels and planning"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+engine-core = { workspace = true }
+engine-rules = { workspace = true }
+engine-verify = { workspace = true }
+engine-uniqueness = { workspace = true }
+engine-text = { workspace = true }
+engine-generation = { workspace = true }
+engine-audit = { workspace = true }

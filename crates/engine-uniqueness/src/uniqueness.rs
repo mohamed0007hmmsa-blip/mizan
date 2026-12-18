@@ -1,0 +1,2759 @@
+//! Engineered-rules uniqueness: GENERATE -> CHECK -> ADD RULE.
+//! Faithful port of `engine/uniqueness.py` (1789 lines); the
+//! ruler must not change, so every decision here is a function
+//! of the inputs and the NODE budgets alone, exactly as in
+//! Python (Round 6 determinism: the `time_budget_s` /
+//! `loop_time_budget_s` parameters are accepted for call
+//! compatibility but NEVER cut a search or end the loop; the
+//! `seconds` fields still measure elapsed wall time, as
+//! reporting only).
+//!
+//! How the check works ([`count_solutions`]): exhaustive
+//! backtracking over the cell space, with pruning, capped at
+//! `cap` solutions. Symmetry rules collapse cells into mirror
+//! classes; tiling is enforced by pruning. The per-cell domain
+//! is the reduced domain (mentioned colours/symbols plus one
+//! representative unmentioned value each), and the freedom
+//! analysis (`freedom_witness`) catches the collapse case
+//! where two real drawings differ only in unmentioned
+//! attributes. The leaf check is the ONE rule checker
+//! ([`engine_rules::rules::check_rule`]).
+//!
+//! How the loop works ([`enforce_uniqueness`]): count; if a
+//! second solution exists, add a discriminating rule that holds
+//! on the ideal and fails on the other solution (ranked:
+//! structural, equal division, counts/percentages/mixed,
+//! adjacency, exclusion, per-cell `position` LAST), chosen by
+//! a density probe; repeat until unique or the addition budget
+//! is spent. A non-unique task is never issued as unique.
+//!
+//! Python exceptions become `Err(String)` with the same
+//! message where Python raises (`check_uniqueness` on an ideal
+//! violating its own rules; the internal AssertionErrors for a
+//! broken counter / freedom witness). Unknown rule kinds panic
+//! with Python's `UnknownRuleKind` message, matching
+//! [`engine_rules::rules::check_rule`].
+
+use crate::propagate::prove_unique;
+use engine_core::blocks::{Block, Drawing};
+use engine_core::program::{Rule, Task, RULE_KINDS};
+use engine_core::py_repr_str;
+use engine_rules::rules::{
+    check_rule, check_rules, percent_to_count, pyramid_cells, rule_identity,
+};
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+/// Minimum task strength: at least this many rules.
+pub const MIN_RULES: usize = 2;
+/// Minimum task strength: at least this many filled cells.
+pub const MIN_FILLED_CELLS: usize = 3;
+
+/// How many discriminating rules the loop may add before
+/// giving up and labelling the task non-unique.
+pub const MAX_DISCRIMINATORS: usize = 20;
+
+/// Default node budget for one uniqueness count. Only the NODE
+/// budget binds (Round 6 determinism).
+pub const DEFAULT_NODE_BUDGET: u64 = 100000;
+/// Default value of the accepted-but-ignored `time_budget_s`
+/// parameter (call compatibility); never cuts a search.
+pub const DEFAULT_TIME_BUDGET_S: f64 = 10.0;
+
+/// Density-probe budgets for ranking discriminator candidates
+/// (see the Python module comment): cap effectively infinite,
+/// node budget binds.
+const SCORE_CAP: usize = 1_000_000_000;
+const SCORE_NODE_BUDGET: u64 = 800;
+
+/// Uniqueness methods that count as a PROOF for the confirmed
+/// policy: exhaustive enumeration, or deterministic forced
+/// propagation. "unproven" / "not-unique" / "not-checked"
+/// never confirm a task.
+pub const CONFIRMED_UNIQUENESS_METHODS: [&str; 2] = ["exhaustive", "propagation"];
+
+fn int_param(rule: &Rule, key: &str) -> i64 {
+    let raw = rule.get(key);
+    raw.parse::<i64>().unwrap_or_else(|_| {
+        panic!(
+            "invalid literal for int() with base 10: {}",
+            py_repr_str(raw)
+        )
+    })
+}
+
+/// Python `side.partition(":")`: (before, after); no colon
+/// gives (side, "").
+fn partition_side(side: &str) -> (&str, &str) {
+    match side.split_once(':') {
+        Some((k, v)) => (k, v),
+        None => (side, ""),
+    }
+}
+
+/// Python `_rect_cells`: row-major rectangle cells.
+fn rect_cells(rect: (i64, i64, i64, i64)) -> Vec<(i64, i64)> {
+    let (x0, y0, x1, y1) = rect;
+    let mut out = Vec::new();
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            out.push((x, y));
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Reports
+// ---------------------------------------------------------------------------
+
+/// Result of [`count_solutions`]. `count` is capped at `cap`
+/// (2 by default): a count of 2 means "at least 2".
+/// `solutions` holds up to `cap` distinct satisfying drawings.
+/// `exhausted` is true only when the whole search space was
+/// visited within budget -- a count from an unexhausted search
+/// is a lower bound, never a verdict.
+#[derive(Clone, Debug)]
+pub struct CountOutcome {
+    /// Count.
+    pub count: usize,
+    /// Solutions found.
+    pub solutions: Vec<Drawing>,
+    /// Search nodes visited.
+    pub nodes: u64,
+    /// Elapsed wall-clock seconds (reporting only; never cuts a search).
+    pub seconds: f64,
+    /// Whether the budget was exhausted.
+    pub exhausted: bool,
+}
+
+/// Result of [`check_uniqueness`] / [`enforce_uniqueness`].
+/// `unique` is true only when the check proved exactly one
+/// satisfying drawing. `method` names how that was decided:
+/// "exhaustive", "propagation", "unproven", or "not-unique".
+#[derive(Clone, Debug)]
+pub struct UniquenessReport {
+    /// Whether uniqueness was proven for this task.
+    pub unique: bool,
+    /// Method tag.
+    pub method: String,
+    /// Detail record.
+    pub detail: String,
+    /// Second solution, when found.
+    pub second_solution: Option<Drawing>,
+    /// Number added.
+    pub n_added: usize,
+    /// Search nodes visited.
+    pub nodes: u64,
+    /// Elapsed wall-clock seconds (reporting only; never cuts a search).
+    pub seconds: f64,
+    /// Position-rule fraction.
+    pub position_rule_fraction: f64,
+    /// Whether uniqueness holds only via global rules.
+    pub global_only_unique: bool,
+}
+
+impl UniquenessReport {
+    fn new(unique: bool, method: &str, detail: String) -> UniquenessReport {
+        UniquenessReport {
+            unique,
+            method: method.to_string(),
+            detail,
+            second_solution: None,
+            n_added: 0,
+            nodes: 0,
+            seconds: 0.0,
+            position_rule_fraction: 0.0,
+            global_only_unique: false,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Mentioned values and the reduced domain
+// ---------------------------------------------------------------------------
+
+/// Colours and symbols any rule mentions (sorted, deduplicated
+/// -- Python keeps sets and only ever tests membership or
+/// sorts them), plus one representative unmentioned colour /
+/// symbol (or None when every value is mentioned).
+fn mentioned_values(
+    rules: &[Rule],
+    alphabet: &[String],
+    colors: &[String],
+) -> (Vec<String>, Vec<String>, Option<String>, Option<String>) {
+    let mut mentioned_colors: Vec<String> = Vec::new();
+    let mut mentioned_symbols: Vec<String> = Vec::new();
+    let add_color = |v: &str, mc: &mut Vec<String>| {
+        if !mc.iter().any(|c| c == v) {
+            mc.push(v.to_string());
+        }
+    };
+    for rule in rules {
+        match rule.kind.as_str() {
+            "count" | "percentage" => {
+                if rule.get("target") == "color" {
+                    add_color(rule.get("value"), &mut mentioned_colors);
+                } else {
+                    add_color(rule.get("value"), &mut mentioned_symbols);
+                }
+            }
+            "mixed" => {
+                let target = rule.get("target");
+                for value in [rule.get("value1"), rule.get("value2")] {
+                    if target == "color" {
+                        add_color(value, &mut mentioned_colors);
+                    } else {
+                        add_color(value, &mut mentioned_symbols);
+                    }
+                }
+            }
+            "equal_division" => {
+                let target = rule.get("target");
+                for value in rule.get("values").split(',') {
+                    if target == "color" {
+                        add_color(value, &mut mentioned_colors);
+                    } else {
+                        add_color(value, &mut mentioned_symbols);
+                    }
+                }
+            }
+            "adjacency_ban" | "adjacency_require" => {
+                for side in [rule.get("first"), rule.get("second")] {
+                    let (skind, value) = partition_side(side);
+                    if skind == "color" {
+                        add_color(value, &mut mentioned_colors);
+                    } else {
+                        add_color(value, &mut mentioned_symbols);
+                    }
+                }
+            }
+            "position" => {
+                add_color(rule.get("color"), &mut mentioned_colors);
+                add_color(rule.get("symbol"), &mut mentioned_symbols);
+            }
+            _ => {}
+        }
+    }
+    mentioned_colors.sort();
+    mentioned_symbols.sort();
+    let other_color = colors
+        .iter()
+        .find(|c| !mentioned_colors.contains(c))
+        .cloned();
+    let other_symbol = alphabet
+        .iter()
+        .find(|s| !mentioned_symbols.contains(s))
+        .cloned();
+    (
+        mentioned_colors,
+        mentioned_symbols,
+        other_color,
+        other_symbol,
+    )
+}
+
+/// The reduced pair domain: the cross product of {mentioned
+/// colours, one unmentioned representative} x {mentioned
+/// symbols, one unmentioned representative}, sorted.
+fn domain_pairs(
+    rules: &[Rule],
+    alphabet: &[String],
+    colors: &[String],
+) -> (Vec<(String, String)>, Option<String>, Option<String>) {
+    let (mc, ms, other_c, other_s) = mentioned_values(rules, alphabet, colors);
+    let mut color_choices = mc;
+    if let Some(c) = &other_c {
+        if !color_choices.contains(c) {
+            color_choices.push(c.clone());
+        }
+    }
+    color_choices.sort();
+    let mut symbol_choices = ms;
+    if let Some(s) = &other_s {
+        if !symbol_choices.contains(s) {
+            symbol_choices.push(s.clone());
+        }
+    }
+    symbol_choices.sort();
+    let pairs = color_choices
+        .iter()
+        .flat_map(|c| symbol_choices.iter().map(move |s| (c.clone(), s.clone())))
+        .collect();
+    (pairs, other_c, other_s)
+}
+
+// ---------------------------------------------------------------------------
+// Symmetry classes
+// ---------------------------------------------------------------------------
+
+struct UnionFind {
+    parent: BTreeMap<(i64, i64), (i64, i64)>,
+}
+
+impl UnionFind {
+    fn new(items: &[(i64, i64)]) -> UnionFind {
+        UnionFind {
+            parent: items.iter().map(|&i| (i, i)).collect(),
+        }
+    }
+    fn find(&mut self, item: (i64, i64)) -> (i64, i64) {
+        let mut item = item;
+        while self.parent[&item] != item {
+            let grand = self.parent[&self.parent[&item]];
+            self.parent.insert(item, grand);
+            item = self.parent[&item];
+        }
+        item
+    }
+    fn union(&mut self, a: (i64, i64), b: (i64, i64)) {
+        let ra = self.find(a);
+        let rb = self.find(b);
+        if ra != rb {
+            self.parent.insert(rb, ra);
+        }
+    }
+}
+
+/// Mirror orbits: cells linked by a symmetry rule must hold
+/// the same block (and emptiness mirrors too). Returns the
+/// classes in deterministic order (Python
+/// `_symmetry_classes`).
+pub fn symmetry_classes(rules: &[Rule], width: usize, height: usize) -> Vec<Vec<(i64, i64)>> {
+    let (w, h) = (width as i64, height as i64);
+    let cells: Vec<(i64, i64)> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).collect();
+    let mut uf = UnionFind::new(&cells);
+    for rule in rules {
+        if rule.kind != "symmetry" {
+            continue;
+        }
+        let axis = rule.get("axis");
+        let axes: Vec<&str> = if axis == "both" {
+            vec!["vertical", "horizontal"]
+        } else {
+            vec![axis]
+        };
+        for &(x, y) in &cells {
+            for ax in &axes {
+                if *ax == "vertical" {
+                    uf.union((x, y), (w - 1 - x, y));
+                } else {
+                    uf.union((x, y), (x, h - 1 - y));
+                }
+            }
+        }
+    }
+    let mut groups: BTreeMap<(i64, i64), Vec<(i64, i64)>> = BTreeMap::new();
+    for &cell in &cells {
+        let root = uf.find(cell);
+        groups.entry(root).or_default().push(cell);
+    }
+    let mut classes: Vec<Vec<(i64, i64)>> = groups
+        .into_values()
+        .map(|mut g| {
+            g.sort();
+            g
+        })
+        .collect();
+    classes.sort_by(|a, b| (a.len(), a[0]).cmp(&(b.len(), b[0])));
+    classes
+}
+
+// ---------------------------------------------------------------------------
+// The counter
+// ---------------------------------------------------------------------------
+
+/// Compiled rule for the hot path (Python's plain tuples):
+/// integer indices only, no `Rule.get` per node.
+enum Compiled {
+    Count {
+        pidx: usize,
+        n: i64,
+        op: String,
+    },
+    Percentage {
+        pidx: usize,
+        p: i64,
+        op: String,
+    },
+    Mixed {
+        pidx1: usize,
+        n1: i64,
+        pidx2: usize,
+        p2: i64,
+    },
+    EqualDivision {
+        pidxs: Vec<usize>,
+        each: i64,
+    },
+    Adjacency {
+        ban: bool,
+        first_is_color: bool,
+        first_val: String,
+        second_is_color: bool,
+        second_val: String,
+        direction: String,
+        radius: i64,
+    },
+    Position {
+        cell_idx: usize,
+        value_id: i64,
+    },
+    Exclusion {
+        cells: Vec<usize>,
+    },
+    Construction {
+        cells: Vec<usize>,
+    },
+    Symmetry,
+    Tiling,
+}
+
+const MISSING: i64 = -2; // unassigned cell (distinct from -1 = empty)
+
+struct Counter {
+    rules: Vec<Rule>,
+    width: usize,
+    cap: usize,
+    node_budget: u64,
+    order: Vec<usize>,
+    class_domain_ids: Vec<Vec<i64>>,
+    class_cells_idx: Vec<Vec<usize>>,
+    class_check_idx: Vec<Vec<usize>>,
+    /// Sorted changed-cell indices per class (Python's set;
+    /// membership only).
+    class_changed_idx: Vec<Vec<usize>>,
+    class_possible_idx: Vec<Vec<usize>>,
+    neigh_by_dr: BTreeMap<(String, i64), Vec<Vec<usize>>>,
+    tile_idx: Vec<Vec<usize>>,
+    compiled: Vec<Compiled>,
+    val_color: Vec<String>,
+    val_symbol: Vec<String>,
+    val_color_pair: Vec<i64>,
+    val_symbol_pair: Vec<i64>,
+    obs: Vec<i64>,
+    can_hold: Vec<i64>,
+    fillable: i64,
+    filled_now: i64,
+    assignment: Vec<i64>,
+    solutions: Vec<Drawing>,
+    nodes: u64,
+    budget_hit: bool,
+}
+
+impl Counter {
+    fn assign_class(&mut self, ci: usize, val: i64) {
+        let size = self.class_cells_idx[ci].len() as i64;
+        for k in 0..self.class_cells_idx[ci].len() {
+            let idx = self.class_cells_idx[ci][k];
+            self.assignment[idx] = val;
+        }
+        for k in 0..self.class_possible_idx[ci].len() {
+            let pidx = self.class_possible_idx[ci][k];
+            self.can_hold[pidx] -= size;
+        }
+        if !self.class_possible_idx[ci].is_empty() {
+            self.fillable -= size;
+        }
+        if val >= 0 {
+            self.filled_now += size;
+            let pc = self.val_color_pair[val as usize];
+            if pc >= 0 {
+                self.obs[pc as usize] += size;
+            }
+            let ps = self.val_symbol_pair[val as usize];
+            if ps >= 0 {
+                self.obs[ps as usize] += size;
+            }
+        }
+    }
+
+    fn unassign_class(&mut self, ci: usize, val: i64) {
+        let size = self.class_cells_idx[ci].len() as i64;
+        for k in 0..self.class_cells_idx[ci].len() {
+            let idx = self.class_cells_idx[ci][k];
+            self.assignment[idx] = MISSING;
+        }
+        for k in 0..self.class_possible_idx[ci].len() {
+            let pidx = self.class_possible_idx[ci][k];
+            self.can_hold[pidx] += size;
+        }
+        if !self.class_possible_idx[ci].is_empty() {
+            self.fillable += size;
+        }
+        if val >= 0 {
+            self.filled_now -= size;
+            let pc = self.val_color_pair[val as usize];
+            if pc >= 0 {
+                self.obs[pc as usize] -= size;
+            }
+            let ps = self.val_symbol_pair[val as usize];
+            if ps >= 0 {
+                self.obs[ps as usize] -= size;
+            }
+        }
+    }
+
+    /// Monotone-safe pruning on the current partial assignment
+    /// (Python `_partial_ok`, branch for branch). Returns false
+    /// only when no completion can satisfy every rule.
+    fn partial_ok(&self, ci: usize) -> bool {
+        let filled = self.filled_now;
+        let to_check = &self.class_check_idx[ci];
+        let changed = &self.class_changed_idx[ci];
+        let in_changed = |idx: usize| changed.binary_search(&idx).is_ok();
+
+        for entry in &self.compiled {
+            match entry {
+                Compiled::Position { cell_idx, value_id } => {
+                    if in_changed(*cell_idx) && self.assignment[*cell_idx] != *value_id {
+                        return false;
+                    }
+                }
+                Compiled::Exclusion { cells } => {
+                    for &idx in cells {
+                        if in_changed(idx) && self.assignment[idx] >= 0 {
+                            return false;
+                        }
+                    }
+                }
+                Compiled::Count { pidx, n, op } => {
+                    let observed = self.obs[*pidx];
+                    match op.as_str() {
+                        "==" => {
+                            if observed > *n || observed + self.can_hold[*pidx] < *n {
+                                return false;
+                            }
+                        }
+                        "<=" => {
+                            if observed > *n {
+                                return false;
+                            }
+                        }
+                        ">=" if observed + self.can_hold[*pidx] < *n => {
+                            return false;
+                        }
+                        _ => {}
+                    }
+                }
+                Compiled::EqualDivision { pidxs, each } => {
+                    let total = pidxs.len() as i64 * each;
+                    if filled > total {
+                        return false;
+                    }
+                    if filled + self.fillable < total {
+                        return false;
+                    }
+                    for &pidx in pidxs {
+                        let observed = self.obs[pidx];
+                        if observed > *each || observed + self.can_hold[pidx] < *each {
+                            return false;
+                        }
+                    }
+                }
+                Compiled::Percentage { pidx, p, op } => {
+                    let observed = self.obs[*pidx];
+                    let max_v = self.can_hold[*pidx];
+                    let max_fill = self.fillable;
+                    // O(1) bound by monotonicity of
+                    // percent_to_count (see Python comment).
+                    let mut lo_total = filled;
+                    let hi_total = filled + max_fill;
+                    if *p > 0 {
+                        lo_total = lo_total.max(1);
+                    }
+                    if lo_total > hi_total {
+                        return false;
+                    }
+                    let possible = if *p == 0 {
+                        match op.as_str() {
+                            "==" => observed == 0,
+                            ">=" => true,
+                            _ => observed == 0, // "<="
+                        }
+                    } else if op == "==" {
+                        percent_to_count(*p, lo_total) <= observed + max_v
+                            && percent_to_count(*p, hi_total) >= observed
+                    } else if op == ">=" {
+                        percent_to_count(*p, lo_total) <= observed + max_v
+                    } else {
+                        // "<="
+                        observed <= percent_to_count(*p, hi_total)
+                    };
+                    if !possible {
+                        return false;
+                    }
+                }
+                Compiled::Mixed {
+                    pidx1,
+                    n1,
+                    pidx2,
+                    p2,
+                } => {
+                    let observed1 = self.obs[*pidx1];
+                    if observed1 > *n1 || observed1 + self.can_hold[*pidx1] < *n1 {
+                        return false;
+                    }
+                    let observed2 = self.obs[*pidx2];
+                    let max_v2 = self.can_hold[*pidx2];
+                    let max_fill = self.fillable;
+                    let lo_rest = (filled - n1).max(0);
+                    let hi_rest = filled + max_fill - n1;
+                    if hi_rest < lo_rest {
+                        return false;
+                    }
+                    let possible = if *p2 == 0 {
+                        observed2 == 0
+                    } else {
+                        percent_to_count(*p2, lo_rest) <= observed2 + max_v2
+                            && percent_to_count(*p2, hi_rest) >= observed2
+                    };
+                    if !possible {
+                        return false;
+                    }
+                }
+                Compiled::Adjacency {
+                    ban,
+                    first_is_color,
+                    first_val,
+                    second_is_color,
+                    second_val,
+                    direction,
+                    radius,
+                } => {
+                    let neigh_lists = &self.neigh_by_dr[&(direction.clone(), *radius)];
+                    for &pos in to_check {
+                        let val = self.assignment[pos];
+                        if val < 0 {
+                            continue;
+                        }
+                        let first = if *first_is_color {
+                            &self.val_color[val as usize]
+                        } else {
+                            &self.val_symbol[val as usize]
+                        };
+                        if first != first_val {
+                            continue;
+                        }
+                        let neigh = &neigh_lists[pos];
+                        if *ban {
+                            for &nb in neigh {
+                                let other = self.assignment[nb];
+                                if other < 0 {
+                                    continue;
+                                }
+                                let second = if *second_is_color {
+                                    &self.val_color[other as usize]
+                                } else {
+                                    &self.val_symbol[other as usize]
+                                };
+                                if second == second_val {
+                                    return false;
+                                }
+                            }
+                        } else {
+                            let mut all_decided = true;
+                            let mut found = false;
+                            for &nb in neigh {
+                                let other = self.assignment[nb];
+                                if other == MISSING {
+                                    all_decided = false;
+                                    break;
+                                }
+                                if other >= 0 {
+                                    let second = if *second_is_color {
+                                        &self.val_color[other as usize]
+                                    } else {
+                                        &self.val_symbol[other as usize]
+                                    };
+                                    if second == second_val {
+                                        found = true;
+                                    }
+                                }
+                            }
+                            if all_decided && !found {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                Compiled::Tiling => {
+                    for &pos in to_check {
+                        let val = self.assignment[pos];
+                        if val < 0 {
+                            continue;
+                        }
+                        for &partner in &self.tile_idx[pos] {
+                            let other = self.assignment[partner];
+                            if other < 0 {
+                                continue;
+                            }
+                            if other != val {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                Compiled::Construction { cells } => {
+                    for &idx in cells {
+                        if in_changed(idx) && self.assignment[idx] == -1 {
+                            return false;
+                        }
+                    }
+                }
+                Compiled::Symmetry => {}
+            }
+        }
+        true
+    }
+
+    fn build(&self) -> Drawing {
+        let height = self.assignment.len() / self.width;
+        let filled_blocks: Vec<Block> = self
+            .assignment
+            .iter()
+            .enumerate()
+            .filter(|(_, &val)| val >= 0)
+            .map(|(idx, &val)| {
+                Block::new(
+                    idx % self.width,
+                    idx / self.width,
+                    self.val_color[val as usize].clone(),
+                    self.val_symbol[val as usize].clone(),
+                )
+            })
+            .collect();
+        Drawing::from_cells(self.width, height, filled_blocks)
+    }
+
+    fn search(&mut self, i: usize) {
+        self.nodes += 1;
+        // Node budget ONLY bounds the search (Round 6).
+        if self.nodes > self.node_budget {
+            self.budget_hit = true;
+            return;
+        }
+        if self.solutions.len() >= self.cap {
+            return;
+        }
+        if i == self.order.len() {
+            let drawing = self.build();
+            if self
+                .rules
+                .iter()
+                .all(|rule| check_rule(rule, &drawing).satisfied)
+            {
+                self.solutions.push(drawing);
+            }
+            return;
+        }
+        let ci = self.order[i];
+        for k in 0..self.class_domain_ids[ci].len() {
+            if self.budget_hit || self.solutions.len() >= self.cap {
+                return;
+            }
+            let val = self.class_domain_ids[ci][k];
+            self.assign_class(ci, val);
+            if self.partial_ok(ci) {
+                self.search(i + 1);
+            }
+            self.unassign_class(ci, val);
+        }
+    }
+}
+
+/// Count satisfying drawings, capped at `cap`. Exhaustive
+/// backtracking with monotone-safe pruning. `exhausted=false`
+/// when a budget ran out first -- the count is then only a
+/// lower bound. Panics on a rule kind with no checker
+/// (Python raises `UnknownRuleKind`). Deterministic: fixed
+/// variable order, fixed value order, bounded by the NODE
+/// budget only (`time_budget_s` accepted, never cuts).
+///
+/// `ideal` (when given) only orders the search: each class's
+/// domain tries the ideal's mapped value first. Pure ordering
+/// heuristic -- it cannot change the count.
+// Signature mirrors the Python original parameter-for-parameter;
+// grouping into a struct would diverge from the ported API.
+#[allow(clippy::too_many_arguments)]
+pub fn count_solutions(
+    rules: &[Rule],
+    width: usize,
+    height: usize,
+    alphabet: &[String],
+    colors: &[String],
+    cap: usize,
+    node_budget: u64,
+    _time_budget_s: f64,
+    ideal: Option<&Drawing>,
+) -> CountOutcome {
+    let t0 = Instant::now();
+    for rule in rules {
+        if !RULE_KINDS.contains(&rule.kind.as_str()) {
+            panic!(
+                "no checker registered for rule kind {}",
+                py_repr_str(&rule.kind)
+            );
+        }
+    }
+    let (pairs, other_c, other_s) = domain_pairs(rules, alphabet, colors);
+    let (mentioned_colors, mentioned_symbols, _, _) = mentioned_values(rules, alphabet, colors);
+    let mut domain_values: Vec<Option<(String, String)>> = pairs.into_iter().map(Some).collect();
+    domain_values.push(None);
+
+    // Static value filter: some rules forbid a value
+    // EVERYWHERE (see Python comment for soundness).
+    let mut forbidden: Vec<(String, String)> = Vec::new();
+    let forbid = |target: &str, value: &str, f: &mut Vec<(String, String)>| {
+        let key = (target.to_string(), value.to_string());
+        if !f.contains(&key) {
+            f.push(key);
+        }
+    };
+    for rule in rules {
+        match rule.kind.as_str() {
+            "count" => {
+                if matches!(rule.get("op"), "==" | "<=") && int_param(rule, "n") == 0 {
+                    forbid(rule.get("target"), rule.get("value"), &mut forbidden);
+                }
+            }
+            "percentage" => {
+                if matches!(rule.get("op"), "==" | "<=") && int_param(rule, "p") == 0 {
+                    forbid(rule.get("target"), rule.get("value"), &mut forbidden);
+                }
+            }
+            "mixed" => {
+                if int_param(rule, "n1") == 0 {
+                    forbid(rule.get("target"), rule.get("value1"), &mut forbidden);
+                }
+                if int_param(rule, "p2") == 0 {
+                    forbid(rule.get("target"), rule.get("value2"), &mut forbidden);
+                }
+            }
+            "equal_division" => {
+                let target = rule.get("target");
+                let listed: Vec<&str> = rule.get("values").split(',').collect();
+                let pool: &[String] = if target == "color" { colors } else { alphabet };
+                for value in pool {
+                    if !listed.contains(&value.as_str()) {
+                        forbid(target, value, &mut forbidden);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if !forbidden.is_empty() {
+        domain_values.retain(|v| match v {
+            None => true,
+            Some((c, s)) => {
+                !forbidden.contains(&("color".to_string(), c.clone()))
+                    && !forbidden.contains(&("symbol".to_string(), s.clone()))
+            }
+        });
+    }
+
+    let classes = symmetry_classes(rules, width, height);
+    let mut cell_class: BTreeMap<(i64, i64), usize> = BTreeMap::new();
+    for (i, members) in classes.iter().enumerate() {
+        for &cell in members {
+            cell_class.insert(cell, i);
+        }
+    }
+
+    // Fixed values per class: position pins, exclusion empties,
+    // pyramid cells forbid empty.
+    let mut fixed: BTreeMap<usize, Option<(String, String)>> = BTreeMap::new();
+    for rule in rules {
+        if rule.kind == "position" {
+            let pos = (int_param(rule, "x"), int_param(rule, "y"));
+            let want = (
+                rule.get("color").to_string(),
+                rule.get("symbol").to_string(),
+            );
+            let ci = cell_class[&pos];
+            if let Some(existing) = fixed.get(&ci) {
+                if existing.as_ref() != Some(&want) {
+                    return CountOutcome {
+                        count: 0,
+                        solutions: vec![],
+                        nodes: 0,
+                        seconds: t0.elapsed().as_secs_f64(),
+                        exhausted: true,
+                    };
+                }
+            }
+            fixed.insert(ci, Some(want));
+        } else if rule.kind == "exclusion" {
+            for pos in rect_cells((
+                int_param(rule, "x0"),
+                int_param(rule, "y0"),
+                int_param(rule, "x1"),
+                int_param(rule, "y1"),
+            )) {
+                let Some(&ci) = cell_class.get(&pos) else {
+                    continue;
+                };
+                if let Some(existing) = fixed.get(&ci) {
+                    if existing.is_some() {
+                        return CountOutcome {
+                            count: 0,
+                            solutions: vec![],
+                            nodes: 0,
+                            seconds: t0.elapsed().as_secs_f64(),
+                            exhausted: true,
+                        };
+                    }
+                }
+                fixed.insert(ci, None);
+            }
+        }
+    }
+    let mut pyramid: Vec<(i64, i64)> = Vec::new();
+    for rule in rules {
+        if rule.kind == "construction" {
+            for cell in pyramid_cells(
+                int_param(rule, "apex_x"),
+                int_param(rule, "apex_y"),
+                int_param(rule, "rows"),
+            ) {
+                if !pyramid.contains(&cell) {
+                    pyramid.push(cell);
+                }
+            }
+        }
+    }
+
+    let mut class_domain: Vec<Vec<Option<(String, String)>>> = Vec::new();
+    for (i, members) in classes.iter().enumerate() {
+        if let Some(v) = fixed.get(&i) {
+            class_domain.push(vec![v.clone()]);
+        } else {
+            let mut values = domain_values.clone();
+            if members.iter().any(|cell| pyramid.contains(cell)) {
+                values.retain(|v| v.is_some());
+            }
+            class_domain.push(values);
+        }
+    }
+    if class_domain.iter().any(|d| d.is_empty()) {
+        return CountOutcome {
+            count: 0,
+            solutions: vec![],
+            nodes: 0,
+            seconds: t0.elapsed().as_secs_f64(),
+            exhausted: true,
+        };
+    }
+
+    // Ideal-first value ordering.
+    if let Some(ideal) = ideal {
+        for (i, members) in classes.iter().enumerate() {
+            let (mx, my) = members[0];
+            // Outer None: mapped value cannot be in the domain
+            // (Python builds a tuple holding None, which never
+            // matches a domain entry).
+            let mapped: Option<Option<(String, String)>> = match ideal.at(mx as usize, my as usize)
+            {
+                None => Some(None),
+                Some(block) => {
+                    let color = if mentioned_colors.contains(&block.color) {
+                        Some(block.color.clone())
+                    } else {
+                        other_c.clone()
+                    };
+                    let symbol = if mentioned_symbols.contains(&block.symbol) {
+                        Some(block.symbol.clone())
+                    } else {
+                        other_s.clone()
+                    };
+                    match (color, symbol) {
+                        (Some(c), Some(s)) => Some(Some((c, s))),
+                        _ => None,
+                    }
+                }
+            };
+            if let Some(mapped) = mapped {
+                let dom = &mut class_domain[i];
+                if let Some(pos) = dom.iter().position(|v| *v == mapped) {
+                    let v = dom.remove(pos);
+                    dom.insert(0, v);
+                }
+            }
+        }
+    }
+
+    // Variable order: smallest domain first, then largest
+    // class, then first cell.
+    let mut order: Vec<usize> = (0..classes.len()).collect();
+    order.sort_by(|&a, &b| {
+        (
+            class_domain[a].len(),
+            std::cmp::Reverse(classes[a].len()),
+            classes[a][0],
+        )
+            .cmp(&(
+                class_domain[b].len(),
+                std::cmp::Reverse(classes[b].len()),
+                classes[b][0],
+            ))
+    });
+
+    // Integer encoding for the hot path.
+    let n_cells = width * height;
+    let cell_idx = |x: i64, y: i64| -> usize { (y as usize) * width + x as usize };
+
+    let mut all_pairs: Vec<(String, String)> = Vec::new();
+    for dom in &class_domain {
+        for pair in dom.iter().flatten() {
+            if !all_pairs.contains(pair) {
+                all_pairs.push(pair.clone());
+            }
+        }
+    }
+    let pair_to_id = |pair: &(String, String)| -> i64 {
+        all_pairs.iter().position(|p| p == pair).unwrap() as i64
+    };
+    let val_color: Vec<String> = all_pairs.iter().map(|p| p.0.clone()).collect();
+    let val_symbol: Vec<String> = all_pairs.iter().map(|p| p.1.clone()).collect();
+    let class_domain_ids: Vec<Vec<i64>> = class_domain
+        .iter()
+        .map(|dom| {
+            dom.iter()
+                .map(|v| match v {
+                    None => -1,
+                    Some(pair) => pair_to_id(pair),
+                })
+                .collect()
+        })
+        .collect();
+
+    let class_cells_idx: Vec<Vec<usize>> = classes
+        .iter()
+        .map(|members| members.iter().map(|&(x, y)| cell_idx(x, y)).collect())
+        .collect();
+
+    // Neighbour lists per (direction, radius); tiling partners.
+    let mut neigh_by_dr: BTreeMap<(String, i64), Vec<Vec<usize>>> = BTreeMap::new();
+    for direction in ["any", "left", "right"] {
+        for radius in [1i64, 2] {
+            let mut per_cell: Vec<Vec<usize>> = Vec::new();
+            for y in 0..height as i64 {
+                for x in 0..width as i64 {
+                    per_cell.push(
+                        engine_rules::rules::cells_in_direction(
+                            width as i64,
+                            height as i64,
+                            x,
+                            y,
+                            radius,
+                            direction,
+                        )
+                        .unwrap_or_else(|e| panic!("{e}"))
+                        .into_iter()
+                        .map(|(nx, ny)| cell_idx(nx, ny))
+                        .collect(),
+                    );
+                }
+            }
+            neigh_by_dr.insert((direction.to_string(), radius), per_cell);
+        }
+    }
+    let mut tile_idx: Vec<Vec<usize>> = vec![Vec::new(); n_cells];
+    for rule in rules {
+        if rule.kind != "tiling" {
+            continue;
+        }
+        let (px, py) = (int_param(rule, "period_x"), int_param(rule, "period_y"));
+        for y in 0..height as i64 {
+            for x in 0..width as i64 {
+                for (ox, oy) in [(px, 0), (0, py), (px, py)] {
+                    let (nx, ny) = (x + ox, y + oy);
+                    if nx >= 0 && nx < width as i64 && ny >= 0 && ny < height as i64 {
+                        let (a, b) = (cell_idx(x, y), cell_idx(nx, ny));
+                        if !tile_idx[a].contains(&b) {
+                            tile_idx[a].push(b);
+                        }
+                        if !tile_idx[b].contains(&a) {
+                            tile_idx[b].push(a);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Per-class pairwise check set, computed once.
+    let mut class_check_idx: Vec<Vec<usize>> = Vec::new();
+    let mut class_changed_idx: Vec<Vec<usize>> = Vec::new();
+    for idxs in &class_cells_idx {
+        let mut check_set: Vec<usize> = idxs.clone();
+        for &idx in idxs {
+            for per_cell in neigh_by_dr.values() {
+                for &nb in &per_cell[idx] {
+                    if !check_set.contains(&nb) {
+                        check_set.push(nb);
+                    }
+                }
+            }
+            for &partner in &tile_idx[idx] {
+                if !check_set.contains(&partner) {
+                    check_set.push(partner);
+                }
+            }
+        }
+        check_set.sort();
+        class_check_idx.push(check_set);
+        let mut changed = idxs.clone();
+        changed.sort();
+        class_changed_idx.push(changed);
+    }
+
+    // Pair index for the incremental counters, insertion order
+    // as in Python.
+    let mut pair_index: Vec<(String, String)> = Vec::new();
+    let pair_idx_of = |target: &str, value: &str, pi: &mut Vec<(String, String)>| {
+        let key = (target.to_string(), value.to_string());
+        match pi.iter().position(|k| *k == key) {
+            Some(i) => i,
+            None => {
+                pi.push(key);
+                pi.len() - 1
+            }
+        }
+    };
+    for rule in rules {
+        match rule.kind.as_str() {
+            "count" | "percentage" => {
+                pair_idx_of(rule.get("target"), rule.get("value"), &mut pair_index);
+            }
+            "mixed" => {
+                pair_idx_of(rule.get("target"), rule.get("value1"), &mut pair_index);
+                pair_idx_of(rule.get("target"), rule.get("value2"), &mut pair_index);
+            }
+            "equal_division" => {
+                for v in rule.get("values").split(',') {
+                    pair_idx_of(rule.get("target"), v, &mut pair_index);
+                }
+            }
+            _ => {}
+        }
+    }
+    let n_pairs = pair_index.len();
+    let lookup_pair = |target: &str, value: &str| -> i64 {
+        pair_index
+            .iter()
+            .position(|k| k.0 == target && k.1 == value)
+            .map(|i| i as i64)
+            .unwrap_or(-1)
+    };
+    let val_color_pair: Vec<i64> = val_color.iter().map(|c| lookup_pair("color", c)).collect();
+    let val_symbol_pair: Vec<i64> = val_symbol
+        .iter()
+        .map(|s| lookup_pair("symbol", s))
+        .collect();
+
+    let mut compiled: Vec<Compiled> = Vec::new();
+    for rule in rules {
+        match rule.kind.as_str() {
+            "count" => compiled.push(Compiled::Count {
+                pidx: lookup_pair(rule.get("target"), rule.get("value")) as usize,
+                n: int_param(rule, "n"),
+                op: rule.get("op").to_string(),
+            }),
+            "percentage" => compiled.push(Compiled::Percentage {
+                pidx: lookup_pair(rule.get("target"), rule.get("value")) as usize,
+                p: int_param(rule, "p"),
+                op: rule.get("op").to_string(),
+            }),
+            "mixed" => compiled.push(Compiled::Mixed {
+                pidx1: lookup_pair(rule.get("target"), rule.get("value1")) as usize,
+                n1: int_param(rule, "n1"),
+                pidx2: lookup_pair(rule.get("target"), rule.get("value2")) as usize,
+                p2: int_param(rule, "p2"),
+            }),
+            "equal_division" => compiled.push(Compiled::EqualDivision {
+                pidxs: rule
+                    .get("values")
+                    .split(',')
+                    .map(|v| lookup_pair(rule.get("target"), v) as usize)
+                    .collect(),
+                each: int_param(rule, "each"),
+            }),
+            "adjacency_ban" | "adjacency_require" => {
+                let (first_kind, first_val) = partition_side(rule.get("first"));
+                let (second_kind, second_val) = partition_side(rule.get("second"));
+                compiled.push(Compiled::Adjacency {
+                    ban: rule.kind == "adjacency_ban",
+                    first_is_color: first_kind == "color",
+                    first_val: first_val.to_string(),
+                    second_is_color: second_kind == "color",
+                    second_val: second_val.to_string(),
+                    direction: rule.get("direction").to_string(),
+                    radius: int_param(rule, "radius"),
+                });
+            }
+            "position" => {
+                let want = (
+                    rule.get("color").to_string(),
+                    rule.get("symbol").to_string(),
+                );
+                compiled.push(Compiled::Position {
+                    cell_idx: cell_idx(int_param(rule, "x"), int_param(rule, "y")),
+                    value_id: pair_to_id(&want),
+                });
+            }
+            "exclusion" => {
+                let mut cells: Vec<usize> = rect_cells((
+                    int_param(rule, "x0"),
+                    int_param(rule, "y0"),
+                    int_param(rule, "x1"),
+                    int_param(rule, "y1"),
+                ))
+                .into_iter()
+                .filter(|&(x, y)| x >= 0 && x < width as i64 && y >= 0 && y < height as i64)
+                .map(|(x, y)| cell_idx(x, y))
+                .collect();
+                cells.sort();
+                cells.dedup();
+                compiled.push(Compiled::Exclusion { cells });
+            }
+            "construction" => {
+                let mut cells: Vec<usize> = pyramid_cells(
+                    int_param(rule, "apex_x"),
+                    int_param(rule, "apex_y"),
+                    int_param(rule, "rows"),
+                )
+                .into_iter()
+                .filter(|&(x, y)| x >= 0 && x < width as i64 && y >= 0 && y < height as i64)
+                .map(|(x, y)| cell_idx(x, y))
+                .collect();
+                cells.sort();
+                cells.dedup();
+                compiled.push(Compiled::Construction { cells });
+            }
+            "symmetry" => compiled.push(Compiled::Symmetry),
+            "tiling" => compiled.push(Compiled::Tiling),
+            other => panic!("unknown rule kind {}", py_repr_str(other)),
+        }
+    }
+
+    // Incremental counters.
+    let mut class_possible_idx: Vec<Vec<usize>> = Vec::new();
+    for ids in &class_domain_ids {
+        let mut possible: Vec<usize> = Vec::new();
+        for &vid in ids {
+            if vid < 0 {
+                continue;
+            }
+            let pc = val_color_pair[vid as usize];
+            if pc >= 0 && !possible.contains(&(pc as usize)) {
+                possible.push(pc as usize);
+            }
+            let ps = val_symbol_pair[vid as usize];
+            if ps >= 0 && !possible.contains(&(ps as usize)) {
+                possible.push(ps as usize);
+            }
+        }
+        possible.sort();
+        class_possible_idx.push(possible);
+    }
+    let obs = vec![0i64; n_pairs];
+    let mut can_hold = vec![0i64; n_pairs];
+    for (i, idxs) in class_cells_idx.iter().enumerate() {
+        for &pidx in &class_possible_idx[i] {
+            can_hold[pidx] += idxs.len() as i64;
+        }
+    }
+    let mut fillable: i64 = 0;
+    for (i, idxs) in class_cells_idx.iter().enumerate() {
+        if !class_possible_idx[i].is_empty() {
+            fillable += idxs.len() as i64;
+        }
+    }
+
+    let mut counter = Counter {
+        rules: rules.to_vec(),
+        width,
+        cap,
+        node_budget,
+        order,
+        class_domain_ids,
+        class_cells_idx,
+        class_check_idx,
+        class_changed_idx,
+        class_possible_idx,
+        neigh_by_dr,
+        tile_idx,
+        compiled,
+        val_color,
+        val_symbol,
+        val_color_pair,
+        val_symbol_pair,
+        obs,
+        can_hold,
+        fillable,
+        filled_now: 0,
+        assignment: vec![MISSING; n_cells],
+        solutions: Vec::new(),
+        nodes: 0,
+        budget_hit: false,
+    };
+    // Recursion depth is the class count; on a large grid that
+    // can exceed a test thread's stack (Python hits its
+    // recursion limit there). Run deep searches on a big-stack
+    // scoped thread so the search itself, not the stack,
+    // decides; shallow searches (the common case) run inline.
+    if counter.order.len() <= 256 {
+        counter.search(0);
+        let exhausted = !counter.budget_hit && counter.solutions.len() < cap;
+        return CountOutcome {
+            count: counter.solutions.len(),
+            solutions: counter.solutions,
+            nodes: counter.nodes,
+            seconds: t0.elapsed().as_secs_f64(),
+            exhausted,
+        };
+    }
+    let counter = std::thread::scope(|scope| {
+        match std::thread::Builder::new()
+            .stack_size(512 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                counter.search(0);
+                counter
+            }) {
+            Ok(handle) => handle
+                .join()
+                .unwrap_or_else(|e| std::panic::resume_unwind(e)),
+            Err(_) => {
+                // Spawn failed before moving: cannot recover the
+                // counter; this path is unreachable in practice
+                // (512MB is virtual reservation only).
+                panic!("could not spawn counter thread");
+            }
+        }
+    });
+    let exhausted = !counter.budget_hit && counter.solutions.len() < cap;
+    CountOutcome {
+        count: counter.solutions.len(),
+        solutions: counter.solutions,
+        nodes: counter.nodes,
+        seconds: t0.elapsed().as_secs_f64(),
+        // Exact only when the search ran to completion: hitting
+        // the cap means the count is a LOWER BOUND.
+        exhausted,
+    }
+}
+
+/// [`count_solutions`] with Python's defaults (cap 2, default
+/// budgets, no ideal ordering).
+pub fn count_solutions_default(
+    rules: &[Rule],
+    width: usize,
+    height: usize,
+    alphabet: &[String],
+    colors: &[String],
+) -> CountOutcome {
+    count_solutions(
+        rules,
+        width,
+        height,
+        alphabet,
+        colors,
+        2,
+        DEFAULT_NODE_BUDGET,
+        DEFAULT_TIME_BUDGET_S,
+        None,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Freedom analysis (unmentioned-attribute collapse)
+// ---------------------------------------------------------------------------
+
+/// Cells that must change together with `cell` when one of its
+/// attributes is swapped: the closure under mirror orbits
+/// (symmetry rules) and filled shifted partners (tiling
+/// rules). Python `_freedom_orbit`.
+fn freedom_orbit(cell: (i64, i64), ideal: &Drawing, rules: &[Rule]) -> Vec<(i64, i64)> {
+    let (width, height) = (ideal.width as i64, ideal.height as i64);
+    let filled: Vec<(i64, i64)> = ideal
+        .filled_cells()
+        .iter()
+        .map(|b| (b.x as i64, b.y as i64))
+        .collect();
+    let mut orbit: Vec<(i64, i64)> = vec![cell];
+    let mut stack: Vec<(i64, i64)> = vec![cell];
+    while let Some((x, y)) = stack.pop() {
+        let mut linked: Vec<(i64, i64)> = Vec::new();
+        for rule in rules {
+            if rule.kind == "symmetry" {
+                let axis = rule.get("axis");
+                let axes: Vec<&str> = if axis == "both" {
+                    vec!["vertical", "horizontal"]
+                } else {
+                    vec![axis]
+                };
+                for ax in axes {
+                    linked.push(if ax == "vertical" {
+                        (width - 1 - x, y)
+                    } else {
+                        (x, height - 1 - y)
+                    });
+                }
+            } else if rule.kind == "tiling" {
+                let (px, py) = (int_param(rule, "period_x"), int_param(rule, "period_y"));
+                for (ox, oy) in [(px, 0), (0, py), (px, py), (-px, 0), (0, -py), (-px, -py)] {
+                    let (nx, ny) = (x + ox, y + oy);
+                    if nx >= 0 && nx < width && ny >= 0 && ny < height && filled.contains(&(nx, ny))
+                    {
+                        linked.push((nx, ny));
+                    }
+                }
+            }
+        }
+        for nxt in linked {
+            if !orbit.contains(&nxt) {
+                orbit.push(nxt);
+                stack.push(nxt);
+            }
+        }
+    }
+    orbit.sort();
+    orbit
+}
+
+/// A second real solution built from the ideal by swapping one
+/// unmentioned attribute on a whole freedom orbit, or None.
+/// `Err` mirrors Python's AssertionError when the witness
+/// violates a rule (the reduced-domain argument is broken).
+fn freedom_witness(
+    ideal: &Drawing,
+    rules: &[Rule],
+    alphabet: &[String],
+    colors: &[String],
+) -> Result<Option<Drawing>, String> {
+    let (mentioned_colors, mentioned_symbols, _, _) = mentioned_values(rules, alphabet, colors);
+    let unmentioned_colors: Vec<&String> = colors
+        .iter()
+        .filter(|c| !mentioned_colors.contains(c))
+        .collect();
+    let unmentioned_symbols: Vec<&String> = alphabet
+        .iter()
+        .filter(|s| !mentioned_symbols.contains(s))
+        .collect();
+    let spec: BTreeMap<(i64, i64), (String, String)> = ideal
+        .filled_cells()
+        .iter()
+        .map(|b| {
+            (
+                (b.x as i64, b.y as i64),
+                (b.color.clone(), b.symbol.clone()),
+            )
+        })
+        .collect();
+    let build = |changed: &BTreeMap<(i64, i64), (String, String)>| -> Drawing {
+        Drawing::from_cells(
+            ideal.width,
+            ideal.height,
+            changed
+                .iter()
+                .map(|(&(x, y), (c, s))| Block::new(x as usize, y as usize, c.clone(), s.clone()))
+                .collect::<Vec<_>>(),
+        )
+    };
+    for block in ideal.filled_cells() {
+        if unmentioned_colors.contains(&&block.color) && unmentioned_colors.len() >= 2 {
+            let alt = unmentioned_colors
+                .iter()
+                .find(|c| c.as_str() != block.color)
+                .unwrap()
+                .to_string();
+            let mut changed = spec.clone();
+            for pos in freedom_orbit((block.x as i64, block.y as i64), ideal, rules) {
+                let entry = changed
+                    .get_mut(&pos)
+                    .expect("freedom orbit cell is filled in the ideal");
+                entry.0 = alt.clone();
+            }
+            let witness = build(&changed);
+            if rules.iter().all(|r| check_rule(r, &witness).satisfied) {
+                return Ok(Some(witness));
+            }
+            return Err("freedom witness violates a rule: the reduced-domain \
+                 argument is broken for this rule set"
+                .to_string());
+        }
+        if unmentioned_symbols.contains(&&block.symbol) && unmentioned_symbols.len() >= 2 {
+            let alt = unmentioned_symbols
+                .iter()
+                .find(|s| s.as_str() != block.symbol)
+                .unwrap()
+                .to_string();
+            let mut changed = spec.clone();
+            for pos in freedom_orbit((block.x as i64, block.y as i64), ideal, rules) {
+                let entry = changed
+                    .get_mut(&pos)
+                    .expect("freedom orbit cell is filled in the ideal");
+                entry.1 = alt.clone();
+            }
+            let witness = build(&changed);
+            if rules.iter().all(|r| check_rule(r, &witness).satisfied) {
+                return Ok(Some(witness));
+            }
+            return Err("freedom witness violates a rule: the reduced-domain \
+                 argument is broken for this rule set"
+                .to_string());
+        }
+    }
+    Ok(None)
+}
+
+/// The ideal mapped into the reduced domain: unmentioned
+/// attributes replaced by their representatives.
+fn mapped_ideal(
+    ideal: &Drawing,
+    rules: &[Rule],
+    alphabet: &[String],
+    colors: &[String],
+) -> Drawing {
+    let (mentioned_colors, mentioned_symbols, other_c, other_s) =
+        mentioned_values(rules, alphabet, colors);
+    let blocks: Vec<Block> = ideal
+        .filled_cells()
+        .iter()
+        .map(|b| {
+            let color = if mentioned_colors.contains(&b.color) {
+                b.color.clone()
+            } else {
+                other_c.clone().expect(
+                    "unmentioned colour with no representative: \
+                     ideal colour outside the palette",
+                )
+            };
+            let symbol = if mentioned_symbols.contains(&b.symbol) {
+                b.symbol.clone()
+            } else {
+                other_s.clone().expect(
+                    "unmentioned symbol with no representative: \
+                     ideal symbol outside the alphabet",
+                )
+            };
+            Block::new(b.x, b.y, color, symbol)
+        })
+        .collect();
+    Drawing::from_cells(ideal.width, ideal.height, blocks)
+}
+
+/// Whether the exhaustive counter can still decide this grid +
+/// rule set (mirrors `engine/drawing.py`
+/// `_uniqueness_attemptable` bounds).
+fn enumeration_feasible(rules: &[Rule], width: usize, height: usize) -> bool {
+    let n_cells = width * height;
+    if n_cells <= 25 {
+        return true;
+    }
+    if symmetry_classes(rules, width, height).len() <= 12 {
+        return true;
+    }
+    if n_cells <= 49 && rules.iter().any(|r| r.kind == "tiling") {
+        return true;
+    }
+    false
+}
+
+/// Decide whether the rule set admits exactly one drawing.
+/// Propagation is tried FIRST (plain fixpoint, no probing);
+/// where enumeration can still decide, its verdict is the one
+/// reported; where it cannot, a propagation proof is reported
+/// (method "propagation"). `Err` mirrors Python raising
+/// ValueError when the ideal itself violates a rule, and the
+/// AssertionError when the counter finds 0 solutions although
+/// the ideal satisfies every rule. `time_budget_s` is accepted
+/// but never cuts the count (Round 6 determinism).
+// Signature mirrors the Python original parameter-for-parameter;
+// grouping into a struct would diverge from the ported API.
+#[allow(clippy::too_many_arguments)]
+pub fn check_uniqueness(
+    rules: &[Rule],
+    ideal: &Drawing,
+    width: usize,
+    height: usize,
+    alphabet: &[String],
+    colors: &[String],
+    cap: usize,
+    node_budget: u64,
+    time_budget_s: f64,
+) -> Result<UniquenessReport, String> {
+    let bad: Vec<String> = check_rules(rules, ideal)
+        .into_iter()
+        .filter(|r| !r.satisfied)
+        .map(|r| format!("{}: {}", r.rule_id, r.evidence))
+        .collect();
+    if !bad.is_empty() {
+        return Err(format!(
+            "ideal drawing violates its own rules: {}",
+            bad.join("; ")
+        ));
+    }
+    let frac = position_rule_fraction(rules);
+    let t_prop = Instant::now();
+    let prop_result = prove_unique(rules, ideal, width, height, colors, alphabet, false);
+    let prop_seconds = t_prop.elapsed().as_secs_f64();
+    if prop_result.status == "proven" && !enumeration_feasible(rules, width, height) {
+        let mut report = UniquenessReport::new(
+            true,
+            "propagation",
+            format!(
+                "exactly one satisfying drawing, proven by deterministic \
+                 forced propagation in {} steps, {prop_seconds:.2}s",
+                prop_result.n_steps
+            ),
+        );
+        report.nodes = prop_result.n_steps as u64;
+        report.seconds = prop_seconds;
+        report.position_rule_fraction = frac;
+        return Ok(report);
+    }
+    let outcome = count_solutions(
+        rules,
+        width,
+        height,
+        alphabet,
+        colors,
+        cap,
+        node_budget,
+        time_budget_s,
+        Some(ideal),
+    );
+    let frac = position_rule_fraction(rules);
+    // Two or more distinct satisfying drawings prove
+    // non-unique whether or not the search exhausted.
+    if outcome.count >= 2 {
+        let mapped = mapped_ideal(ideal, rules, alphabet, colors);
+        let second = outcome
+            .solutions
+            .iter()
+            .find(|s| **s != mapped)
+            .unwrap_or(&outcome.solutions[0])
+            .clone();
+        let mut report = UniquenessReport::new(
+            false,
+            "not-unique",
+            format!(
+                "{}+ satisfying drawings found (capped at {cap}) in {} \
+                 nodes, {:.2}s; a second solution differs from the ideal",
+                outcome.count, outcome.nodes, outcome.seconds
+            ),
+        );
+        report.second_solution = Some(second);
+        report.nodes = outcome.nodes;
+        report.seconds = outcome.seconds;
+        report.position_rule_fraction = frac;
+        return Ok(report);
+    }
+    if !outcome.exhausted {
+        let mut report = UniquenessReport::new(
+            false,
+            "unproven",
+            format!(
+                "exhaustive check unproven: budget hit after {} nodes in \
+                 {:.2}s (cap {cap} solutions, found {})",
+                outcome.nodes, outcome.seconds, outcome.count
+            ),
+        );
+        report.nodes = outcome.nodes;
+        report.seconds = outcome.seconds;
+        report.position_rule_fraction = frac;
+        return Ok(report);
+    }
+    if outcome.count == 0 {
+        return Err("uniqueness counter found 0 solutions although the ideal \
+             satisfies every rule: the counter is broken for this rule set"
+            .to_string());
+    }
+    // Exactly one domain solution: check the freedom collapse.
+    if let Some(witness) = freedom_witness(ideal, rules, alphabet, colors)? {
+        let mut report = UniquenessReport::new(
+            false,
+            "not-unique",
+            "exactly one domain solution, but a second real drawing \
+             exists: an unmentioned attribute of the ideal can be \
+             swapped without breaking any rule"
+                .to_string(),
+        );
+        report.second_solution = Some(witness);
+        report.nodes = outcome.nodes;
+        report.seconds = outcome.seconds;
+        report.position_rule_fraction = frac;
+        return Ok(report);
+    }
+    let mut report = UniquenessReport::new(
+        true,
+        "exhaustive",
+        format!(
+            "exactly one satisfying drawing, proven by exhaustive \
+             enumeration in {} nodes, {:.2}s",
+            outcome.nodes, outcome.seconds
+        ),
+    );
+    report.nodes = outcome.nodes;
+    report.seconds = outcome.seconds;
+    report.position_rule_fraction = frac;
+    Ok(report)
+}
+
+/// [`check_uniqueness`] with Python's defaults (cap 2, default
+/// budgets).
+pub fn check_uniqueness_default(
+    rules: &[Rule],
+    ideal: &Drawing,
+    width: usize,
+    height: usize,
+    alphabet: &[String],
+    colors: &[String],
+) -> Result<UniquenessReport, String> {
+    check_uniqueness(
+        rules,
+        ideal,
+        width,
+        height,
+        alphabet,
+        colors,
+        2,
+        DEFAULT_NODE_BUDGET,
+        DEFAULT_TIME_BUDGET_S,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Pinning ratio
+// ---------------------------------------------------------------------------
+
+/// Share of the rule set that is per-cell `position` rules.
+/// Uniqueness must come from interacting global rules, so this
+/// must stay a minority (< 0.5).
+pub fn position_rule_fraction(rules: &[Rule]) -> f64 {
+    if rules.is_empty() {
+        return 0.0;
+    }
+    let n_position = rules.iter().filter(|r| r.kind == "position").count();
+    n_position as f64 / rules.len() as f64
+}
+
+/// True iff adding ONE more `position` rule to `rules` keeps
+/// position rules a minority (< 0.5) of the rule set.
+pub fn position_add_allowed(rules: &[Rule]) -> bool {
+    let n_position = rules.iter().filter(|r| r.kind == "position").count();
+    2 * (n_position + 1) < rules.len() + 1
+}
+
+// ---------------------------------------------------------------------------
+// Confirmed tasks (benchmark policy, 2026-12-10)
+// ---------------------------------------------------------------------------
+
+/// True iff the (unique, method) pair is CONFIRMED: unique is
+/// true AND the method is one of
+/// [`CONFIRMED_UNIQUENESS_METHODS`]. Python `is_confirmed`
+/// also accepts dicts; this is the field-level form.
+pub fn is_confirmed_fields(unique: bool, uniqueness_method: &str) -> bool {
+    unique && CONFIRMED_UNIQUENESS_METHODS.contains(&uniqueness_method)
+}
+
+/// True iff `task` is CONFIRMED: its ideal is proven correct
+/// (discharged at generation time by the feasibility gate +
+/// same-checker verification + never-asks-without-ideal gate)
+/// AND its uniqueness is proven (`unique` true and method
+/// "exhaustive" or "propagation").
+pub fn is_confirmed(task: &Task) -> bool {
+    is_confirmed_fields(task.unique, &task.uniqueness_method)
+}
+
+/// The confirmed tasks among `tasks`, in order. Only confirmed
+/// tasks go into headline benchmark numbers.
+pub fn filter_confirmed(tasks: &[Task]) -> Vec<&Task> {
+    tasks.iter().filter(|task| is_confirmed(task)).collect()
+}
+
+// ---------------------------------------------------------------------------
+// Discriminating rules
+// ---------------------------------------------------------------------------
+
+fn rule_holds(rule: &Rule, drawing: &Drawing) -> bool {
+    check_rule(rule, drawing).satisfied
+}
+
+/// Python `_combinations_sorted`: combinations of the sorted
+/// values, in itertools order.
+fn combinations_sorted(values: &[String], n: usize) -> Vec<Vec<String>> {
+    let mut sorted = values.to_vec();
+    sorted.sort();
+    fn rec(
+        sorted: &[String],
+        start: usize,
+        n: usize,
+        cur: &mut Vec<String>,
+        out: &mut Vec<Vec<String>>,
+    ) {
+        if cur.len() == n {
+            out.push(cur.clone());
+            return;
+        }
+        for i in start..sorted.len() {
+            cur.push(sorted[i].clone());
+            rec(sorted, i + 1, n, cur, out);
+            cur.pop();
+        }
+    }
+    let mut out = Vec::new();
+    rec(&sorted, 0, n, &mut Vec::new(), &mut out);
+    out
+}
+
+fn side_matches(side: &str, block: &Block) -> bool {
+    let (kind, value) = partition_side(side);
+    (if kind == "color" {
+        &block.color
+    } else {
+        &block.symbol
+    }) == value
+}
+
+/// The ranked candidate list shared by [`find_discriminator`]
+/// and [`find_discriminators`]: (rank, canonical text, rule),
+/// sorted best-first.
+// Signature mirrors the Python original parameter-for-parameter;
+// grouping into a struct would diverge from the ported API.
+#[allow(clippy::too_many_arguments)]
+fn discriminator_candidates(
+    ideal: &Drawing,
+    other: &Drawing,
+    existing_rules: &[Rule],
+    width: usize,
+    height: usize,
+    alphabet: &[String],
+    colors: &[String],
+    shape_kind: &str,
+) -> Vec<(i64, String, Rule)> {
+    let existing: Vec<String> = existing_rules.iter().map(rule_identity).collect();
+    let mut candidates: Vec<(i64, String, Rule)> = Vec::new();
+    let offer = |rank: i64, rule: Rule, cands: &mut Vec<(i64, String, Rule)>| {
+        let identity = rule_identity(&rule);
+        if existing.contains(&identity) {
+            return;
+        }
+        if !rule_holds(&rule, ideal) {
+            return;
+        }
+        if rule_holds(&rule, other) {
+            return;
+        }
+        cands.push((rank, identity, rule));
+    };
+    let is_symmetric = |drawing: &Drawing, axis: &str| -> bool {
+        if axis == "both" {
+            drawing.is_symmetric("vertical") && drawing.is_symmetric("horizontal")
+        } else {
+            drawing.is_symmetric(axis)
+        }
+    };
+
+    // Rank 0 -- structural.
+    for axis in ["vertical", "horizontal", "both"] {
+        if is_symmetric(ideal, axis) && !is_symmetric(other, axis) {
+            offer(
+                0,
+                Rule::from_pairs("symmetry", &[("axis", axis)]),
+                &mut candidates,
+            );
+        }
+    }
+    for px in [1i64, 2, 3] {
+        for py in [1i64, 2, 3] {
+            if px >= width as i64 && py >= height as i64 {
+                continue;
+            }
+            offer(
+                0,
+                Rule::from_pairs(
+                    "tiling",
+                    &[("period_x", &px.to_string()), ("period_y", &py.to_string())],
+                ),
+                &mut candidates,
+            );
+        }
+    }
+    if shape_kind == "pyramid" {
+        let top = ideal.filled_cells().iter().map(|b| b.y).min();
+        if let Some(top) = top {
+            let top_cells: Vec<&Block> = ideal
+                .filled_cells()
+                .into_iter()
+                .filter(|b| b.y == top)
+                .collect();
+            if top_cells.len() == 1 {
+                let apex = top_cells[0];
+                let mut rows: i64 = 0;
+                loop {
+                    let y = apex.y as i64 + rows;
+                    let want: Vec<(i64, i64)> = (0..2 * rows + 1)
+                        .map(|k| (apex.x as i64 - rows + k, y))
+                        .collect();
+                    let have: Vec<(i64, i64)> = ideal
+                        .filled_cells()
+                        .iter()
+                        .filter(|b| b.y as i64 == y)
+                        .map(|b| (b.x as i64, b.y as i64))
+                        .collect();
+                    if want.iter().all(|c| have.contains(c)) {
+                        rows += 1;
+                    } else {
+                        break;
+                    }
+                }
+                if rows >= 1 {
+                    offer(
+                        0,
+                        Rule::from_pairs(
+                            "construction",
+                            &[
+                                ("shape", "pyramid"),
+                                ("apex_x", &apex.x.to_string()),
+                                ("apex_y", &apex.y.to_string()),
+                                ("rows", &rows.to_string()),
+                            ],
+                        ),
+                        &mut candidates,
+                    );
+                }
+            }
+        }
+    }
+
+    // Rank 1 -- whole-multiset (equal division).
+    for target in ["color", "symbol"] {
+        let used = if target == "color" {
+            ideal.colors_used()
+        } else {
+            ideal.symbols_used()
+        };
+        let pick = |v: &str| -> usize {
+            if target == "color" {
+                ideal.count_by_color(v)
+            } else {
+                ideal.count_by_symbol(v)
+            }
+        };
+        for n_values in [2usize, 3] {
+            if used.len() < n_values {
+                continue;
+            }
+            for values in combinations_sorted(&used, n_values) {
+                let counts: Vec<usize> = values.iter().map(|v| pick(v)).collect();
+                if counts.iter().any(|&c| c != counts[0]) || counts[0] < 1 {
+                    continue;
+                }
+                let each = counts[0];
+                if each * n_values > ideal.n_filled() {
+                    continue;
+                }
+                offer(
+                    1,
+                    Rule::from_pairs(
+                        "equal_division",
+                        &[
+                            ("target", target),
+                            ("values", &values.join(",")),
+                            ("each", &each.to_string()),
+                        ],
+                    ),
+                    &mut candidates,
+                );
+            }
+        }
+    }
+
+    // Rank 2 -- counts / percentages / mixed.
+    for target in ["color", "symbol"] {
+        let used = if target == "color" {
+            ideal.colors_used()
+        } else {
+            ideal.symbols_used()
+        };
+        let pick = |v: &str| -> usize {
+            if target == "color" {
+                ideal.count_by_color(v)
+            } else {
+                ideal.count_by_symbol(v)
+            }
+        };
+        let mut pool: Vec<String> = used.clone();
+        for v in if target == "color" { colors } else { alphabet } {
+            if !pool.contains(v) {
+                pool.push(v.clone());
+            }
+        }
+        pool.sort();
+        for value in &pool {
+            let n = pick(value);
+            offer(
+                2,
+                Rule::from_pairs(
+                    "count",
+                    &[
+                        ("target", target),
+                        ("value", value),
+                        ("n", &n.to_string()),
+                        ("op", "=="),
+                    ],
+                ),
+                &mut candidates,
+            );
+            let total = ideal.n_filled();
+            if total > 0 {
+                for p in 1..100i64 {
+                    if percent_to_count(p, total as i64) == n as i64 {
+                        offer(
+                            2,
+                            Rule::from_pairs(
+                                "percentage",
+                                &[
+                                    ("target", target),
+                                    ("value", value),
+                                    ("p", &p.to_string()),
+                                    ("op", "=="),
+                                ],
+                            ),
+                            &mut candidates,
+                        );
+                        break;
+                    }
+                }
+            }
+        }
+        for value1 in &used {
+            for value2 in &used {
+                if value1 == value2 {
+                    continue;
+                }
+                let n1 = pick(value1);
+                let rest = ideal.n_filled() as i64 - n1 as i64;
+                if rest <= 0 {
+                    continue;
+                }
+                let n2 = pick(value2);
+                for p2 in 1..100i64 {
+                    if percent_to_count(p2, rest) == n2 as i64 {
+                        offer(
+                            2,
+                            Rule::from_pairs(
+                                "mixed",
+                                &[
+                                    ("target", target),
+                                    ("value1", value1),
+                                    ("n1", &n1.to_string()),
+                                    ("value2", value2),
+                                    ("p2", &p2.to_string()),
+                                ],
+                            ),
+                            &mut candidates,
+                        );
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // Rank 3 -- adjacency.
+    let mut sides: Vec<String> = Vec::new();
+    for c in ideal.colors_used() {
+        sides.push(format!("color:{c}"));
+    }
+    for s in ideal.symbols_used() {
+        sides.push(format!("symbol:{s}"));
+    }
+    for c in other.colors_used() {
+        let side = format!("color:{c}");
+        if !sides.contains(&side) {
+            sides.push(side);
+        }
+    }
+    for s in other.symbols_used() {
+        let side = format!("symbol:{s}");
+        if !sides.contains(&side) {
+            sides.push(side);
+        }
+    }
+    sides.sort();
+    sides.dedup();
+    for first in &sides {
+        // Vacuous on the ideal: the first side never appears.
+        if !ideal.filled_cells().iter().any(|b| side_matches(first, b)) {
+            continue;
+        }
+        for second in &sides {
+            for direction in ["any", "left", "right"] {
+                for radius in [1i64, 2] {
+                    for kind in ["adjacency_ban", "adjacency_require"] {
+                        offer(
+                            3,
+                            Rule::from_pairs(
+                                kind,
+                                &[
+                                    ("first", first),
+                                    ("second", second),
+                                    ("direction", direction),
+                                    ("radius", &radius.to_string()),
+                                ],
+                            ),
+                            &mut candidates,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // Rank 4 -- exclusion of a cell the other fills but the
+    // ideal leaves empty.
+    let ideal_filled: Vec<(usize, usize)> =
+        ideal.filled_cells().iter().map(|b| (b.x, b.y)).collect();
+    for block in other.filled_cells() {
+        let pos = (block.x, block.y);
+        if !ideal_filled.contains(&pos) {
+            offer(
+                4,
+                Rule::from_pairs(
+                    "exclusion",
+                    &[
+                        ("x0", &pos.0.to_string()),
+                        ("y0", &pos.1.to_string()),
+                        ("x1", &pos.0.to_string()),
+                        ("y1", &pos.1.to_string()),
+                    ],
+                ),
+                &mut candidates,
+            );
+        }
+    }
+
+    // Rank 5 -- position: LAST resort only.
+    for block in ideal.filled_cells() {
+        let other_block = other.at(block.x, block.y);
+        let differs = match other_block {
+            None => true,
+            Some(o) => {
+                (o.color.as_str(), o.symbol.as_str())
+                    != (block.color.as_str(), block.symbol.as_str())
+            }
+        };
+        if differs {
+            offer(
+                5,
+                Rule::from_pairs(
+                    "position",
+                    &[
+                        ("x", &block.x.to_string()),
+                        ("y", &block.y.to_string()),
+                        ("color", &block.color),
+                        ("symbol", &block.symbol),
+                    ],
+                ),
+                &mut candidates,
+            );
+        }
+    }
+
+    if candidates.is_empty() {
+        return Vec::new();
+    }
+    candidates.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    candidates
+}
+
+/// One rule that holds on `ideal` and fails on `other`,
+/// ranked structural first and per-cell `position` LAST.
+/// None when no candidate discriminates the pair.
+/// Deterministic.
+// Signature mirrors the Python original parameter-for-parameter;
+// grouping into a struct would diverge from the ported API.
+#[allow(clippy::too_many_arguments)]
+pub fn find_discriminator(
+    ideal: &Drawing,
+    other: &Drawing,
+    existing_rules: &[Rule],
+    width: usize,
+    height: usize,
+    alphabet: &[String],
+    colors: &[String],
+    shape_kind: &str,
+) -> Option<Rule> {
+    discriminator_candidates(
+        ideal,
+        other,
+        existing_rules,
+        width,
+        height,
+        alphabet,
+        colors,
+        shape_kind,
+    )
+    .into_iter()
+    .next()
+    .map(|(_, _, rule)| rule)
+}
+
+/// All discriminating rules, ranked best-first (same ranking
+/// as [`find_discriminator`]).
+// Signature mirrors the Python original parameter-for-parameter;
+// grouping into a struct would diverge from the ported API.
+#[allow(clippy::too_many_arguments)]
+pub fn find_discriminators(
+    ideal: &Drawing,
+    other: &Drawing,
+    existing_rules: &[Rule],
+    width: usize,
+    height: usize,
+    alphabet: &[String],
+    colors: &[String],
+    shape_kind: &str,
+) -> Vec<Rule> {
+    discriminator_candidates(
+        ideal,
+        other,
+        existing_rules,
+        width,
+        height,
+        alphabet,
+        colors,
+        shape_kind,
+    )
+    .into_iter()
+    .map(|(_, _, rule)| rule)
+    .collect()
+}
+
+// ---------------------------------------------------------------------------
+// The GENERATE -> CHECK -> ADD RULE loop
+// ---------------------------------------------------------------------------
+
+/// Run the loop: check uniqueness, and while a second solution
+/// exists, add one discriminating rule and check again. The
+/// discriminator added each round is CHOSEN BY MEASUREMENT:
+/// the shortlist (best 2 per rank for ranks 0-2, best 1 per
+/// rank for ranks 3-5) is scored by a density probe (counting
+/// with each candidate added under a fixed node budget).
+///
+/// Returns the final rule list and the report; `unique` is
+/// true only when the loop proved exactly one solution.
+/// `global_only_unique` is computed at the end for a unique
+/// task by re-running the check with every `position` rule
+/// removed. Bounded by `max_additions` and the node budgets
+/// alone -- never wall-clock (`loop_time_budget_s` accepted,
+/// never ends the loop). `Err` mirrors Python raising from
+/// [`check_uniqueness`].
+// Signature mirrors the Python original parameter-for-parameter;
+// grouping into a struct would diverge from the ported API.
+#[allow(clippy::too_many_arguments)]
+pub fn enforce_uniqueness(
+    rules: &[Rule],
+    ideal: &Drawing,
+    width: usize,
+    height: usize,
+    alphabet: &[String],
+    colors: &[String],
+    shape_kind: &str,
+    max_additions: usize,
+    node_budget: u64,
+    time_budget_s: f64,
+    _loop_time_budget_s: f64,
+) -> Result<(Vec<Rule>, UniquenessReport), String> {
+    let mut rules: Vec<Rule> = rules.to_vec();
+    let mut total_nodes: u64 = 0;
+    let mut total_seconds: f64 = 0.0;
+    let mut n_added: usize = 0;
+    let mut report: UniquenessReport;
+    loop {
+        report = check_uniqueness(
+            &rules,
+            ideal,
+            width,
+            height,
+            alphabet,
+            colors,
+            2,
+            node_budget,
+            time_budget_s,
+        )?;
+        total_nodes += report.nodes;
+        total_seconds += report.seconds;
+        report.nodes = total_nodes;
+        report.seconds = total_seconds;
+        report.n_added = n_added;
+        report.position_rule_fraction = position_rule_fraction(&rules);
+        if report.unique {
+            break;
+        }
+        if report.method == "unproven" {
+            report.detail += &format!(
+                "; giving up after {n_added} added rule(s): the \
+                 exhaustive check itself is infeasible"
+            );
+            break;
+        }
+        if report.second_solution.is_none() {
+            report.detail += &format!("; giving up after {n_added} added rule(s)");
+            break;
+        }
+        if n_added >= max_additions {
+            report.detail +=
+                &format!("; discriminator budget spent ({max_additions} added rule(s))");
+            break;
+        }
+        let second = report.second_solution.clone().unwrap();
+        let ranked = discriminator_candidates(
+            ideal, &second, &rules, width, height, alphabet, colors, shape_kind,
+        );
+        if ranked.is_empty() {
+            report.detail +=
+                &format!("; no discriminating rule found after {n_added} added rule(s)");
+            break;
+        }
+        // Shortlist: best 2 per rank for ranks 0-2, best 1 per
+        // rank for ranks 3-5. Position candidates are dropped
+        // when adding one would breach the pinning cap.
+        let limits: BTreeMap<i64, usize> = [(0, 2), (1, 2), (2, 2), (3, 1), (4, 1), (5, 1)]
+            .into_iter()
+            .collect();
+        let mut seen_rank: BTreeMap<i64, usize> = BTreeMap::new();
+        let mut shortlist: Vec<(i64, Rule)> = Vec::new();
+        for (rank, _ident, rule) in ranked {
+            if rule.kind == "position" && !position_add_allowed(&rules) {
+                continue;
+            }
+            let seen = seen_rank.get(&rank).copied().unwrap_or(0);
+            if seen < limits.get(&rank).copied().unwrap_or(0) {
+                shortlist.push((rank, rule));
+                seen_rank.insert(rank, seen + 1);
+            }
+        }
+        if shortlist.is_empty() {
+            report.detail += &format!(
+                "; pinning cap: only position rules discriminate and \
+                 they would be half or more of the rule set after \
+                 {n_added} added rule(s)"
+            );
+            break;
+        }
+        // Score each candidate by counting with it added (the
+        // density probe; node budget alone bounds it).
+        let mut best: Option<Rule> = None;
+        let mut best_key: Option<((i64, usize), i64, u64)> = None;
+        for (rank, cand) in &shortlist {
+            let mut trial = rules.clone();
+            trial.push(cand.clone());
+            let outcome = count_solutions(
+                &trial,
+                width,
+                height,
+                alphabet,
+                colors,
+                SCORE_CAP,
+                SCORE_NODE_BUDGET,
+                DEFAULT_TIME_BUDGET_S,
+                Some(ideal),
+            );
+            total_nodes += outcome.nodes;
+            total_seconds += outcome.seconds;
+            // An exact count ranks ahead of a probe count of
+            // the same value; among probes, fewer solutions
+            // found = stronger cut.
+            let key = (
+                if outcome.exhausted {
+                    (0, outcome.count)
+                } else {
+                    (1, outcome.count)
+                },
+                *rank,
+                outcome.nodes,
+            );
+            if best_key.is_none() || key < best_key.unwrap() {
+                best_key = Some(key);
+                best = Some(cand.clone());
+                if outcome.exhausted && outcome.count <= 1 {
+                    break; // cannot do better than unique
+                }
+            }
+        }
+        let Some(best) = best else {
+            report.detail += &format!(
+                "; no discriminator candidate could be scored after \
+                 {n_added} added rule(s)"
+            );
+            break;
+        };
+        rules.push(best);
+        n_added += 1;
+    }
+    if report.unique {
+        // Pinning proof: does the task stay unique with every
+        // position rule removed?
+        let global_rules: Vec<Rule> = rules
+            .iter()
+            .filter(|r| r.kind != "position")
+            .cloned()
+            .collect();
+        if !global_rules.is_empty() && global_rules.len() < rules.len() {
+            match check_uniqueness(
+                &global_rules,
+                ideal,
+                width,
+                height,
+                alphabet,
+                colors,
+                2,
+                node_budget,
+                time_budget_s,
+            ) {
+                Ok(sub) => {
+                    report.global_only_unique = sub.unique;
+                    total_nodes += sub.nodes;
+                    total_seconds += sub.seconds;
+                    report.nodes = total_nodes;
+                    report.seconds = total_seconds;
+                }
+                Err(_) => {
+                    report.global_only_unique = false;
+                }
+            }
+        } else if global_rules.is_empty() {
+            report.global_only_unique = false;
+        } else {
+            // No position rules at all: pinning is global by
+            // construction.
+            report.global_only_unique = true;
+        }
+    }
+    Ok((rules, report))
+}
+
+/// [`enforce_uniqueness`] with Python's defaults (shape_kind
+/// "", max additions [`MAX_DISCRIMINATORS`], default budgets,
+/// loop time budget 30s).
+pub fn enforce_uniqueness_default(
+    rules: &[Rule],
+    ideal: &Drawing,
+    width: usize,
+    height: usize,
+    alphabet: &[String],
+    colors: &[String],
+) -> Result<(Vec<Rule>, UniquenessReport), String> {
+    enforce_uniqueness(
+        rules,
+        ideal,
+        width,
+        height,
+        alphabet,
+        colors,
+        "",
+        MAX_DISCRIMINATORS,
+        DEFAULT_NODE_BUDGET,
+        DEFAULT_TIME_BUDGET_S,
+        30.0,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Difficulty floor: minimum task strength, measured
+// ---------------------------------------------------------------------------
+
+/// Every one-cell neighbour of the task's ideal drawing:
+/// recolour one filled cell, re-symbol one filled cell, empty
+/// one filled cell, fill one empty cell. Each mutant differs
+/// from the ideal in exactly one cell, in Python's order.
+pub fn one_cell_mutants(task: &Task) -> Vec<Drawing> {
+    let ideal = &task.ideal;
+    let (width, height) = (ideal.width, ideal.height);
+    let colors = &task.allowed_colors;
+    let symbols = &task.allowed_symbols;
+    let spec: BTreeMap<(usize, usize), (String, String)> = ideal
+        .filled_cells()
+        .iter()
+        .map(|b| ((b.x, b.y), (b.color.clone(), b.symbol.clone())))
+        .collect();
+    let build = |changed: &BTreeMap<(usize, usize), (String, String)>| -> Drawing {
+        Drawing::from_cells(
+            width,
+            height,
+            changed
+                .iter()
+                .map(|(&(x, y), (c, s))| Block::new(x, y, c.clone(), s.clone()))
+                .collect::<Vec<_>>(),
+        )
+    };
+    let mut mutants: Vec<Drawing> = Vec::new();
+    for (pos, (color, symbol)) in &spec {
+        for alt_color in colors {
+            if alt_color != color {
+                let mut changed = spec.clone();
+                changed.insert(*pos, (alt_color.clone(), symbol.clone()));
+                mutants.push(build(&changed));
+            }
+        }
+        for alt_symbol in symbols {
+            if alt_symbol != symbol {
+                let mut changed = spec.clone();
+                changed.insert(*pos, (color.clone(), alt_symbol.clone()));
+                mutants.push(build(&changed));
+            }
+        }
+        let mut changed = spec.clone();
+        changed.remove(pos);
+        mutants.push(build(&changed));
+    }
+    for y in 0..height {
+        for x in 0..width {
+            if !spec.contains_key(&(x, y)) {
+                let mut changed = spec.clone();
+                changed.insert((x, y), (colors[0].clone(), symbols[0].clone()));
+                mutants.push(build(&changed));
+            }
+        }
+    }
+    mutants
+}
+
+/// The measured difficulty floor: at least [`MIN_RULES`]
+/// rules, at least [`MIN_FILLED_CELLS`] filled cells, and NO
+/// one-cell neighbour of the ideal is a correct solution
+/// (binary verdict 1.0). Returns (ok, reason,
+/// n_mutants_checked, failing_mutant).
+pub fn difficulty_floor_ok(task: &Task) -> (bool, String, usize, Option<Drawing>) {
+    if task.rules.len() < MIN_RULES {
+        return (
+            false,
+            format!("only {} rule(s), floor is {MIN_RULES}", task.rules.len()),
+            0,
+            None,
+        );
+    }
+    if task.ideal.n_filled() < MIN_FILLED_CELLS {
+        return (
+            false,
+            format!(
+                "only {} filled cell(s), floor is {MIN_FILLED_CELLS}",
+                task.ideal.n_filled()
+            ),
+            0,
+            None,
+        );
+    }
+    let mutants = one_cell_mutants(task);
+    let n_mutants = mutants.len();
+    for mutant in mutants {
+        let result = engine_verify::verify::verify_drawing(task, &mutant);
+        if result.verdict >= 1.0 {
+            let reason = format!(
+                "one-cell mutant solves the task (verdict 1.0): {}",
+                engine_core::py_repr_str_list(&mutant.rows_as_text())
+            );
+            return (false, reason, n_mutants, Some(mutant));
+        }
+    }
+    (true, "floor met".to_string(), n_mutants, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strings(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn count_solutions_caps_and_exhausts() {
+        // 2x1, exactly one red and exactly one '*' cell: the
+        // red* block sits in either cell, the other empty.
+        let rules = vec![
+            Rule::from_pairs(
+                "count",
+                &[
+                    ("target", "color"),
+                    ("value", "red"),
+                    ("n", "1"),
+                    ("op", "=="),
+                ],
+            ),
+            Rule::from_pairs(
+                "count",
+                &[
+                    ("target", "symbol"),
+                    ("value", "*"),
+                    ("n", "1"),
+                    ("op", "=="),
+                ],
+            ),
+        ];
+        let alphabet = strings(&["*"]);
+        let colors = strings(&["red", "blue"]);
+        let capped = count_solutions(&rules, 2, 1, &alphabet, &colors, 2, 100000, 10.0, None);
+        assert_eq!(capped.count, 2);
+        assert!(!capped.exhausted); // cap hit = lower bound
+        let exact = count_solutions(&rules, 2, 1, &alphabet, &colors, 10, 100000, 10.0, None);
+        assert_eq!(exact.count, 2);
+        assert!(exact.exhausted);
+        // Node budget binds: 1 node cannot exhaust.
+        let starved = count_solutions(&rules, 2, 1, &alphabet, &colors, 10, 1, 10.0, None);
+        assert!(!starved.exhausted);
+    }
+
+    #[test]
+    fn check_uniqueness_exhaustive_and_freedom() {
+        let alphabet = strings(&["*"]);
+        let colors = strings(&["red", "blue"]);
+        let rules = vec![
+            Rule::from_pairs(
+                "position",
+                &[("x", "0"), ("y", "0"), ("color", "red"), ("symbol", "*")],
+            ),
+            Rule::from_pairs(
+                "exclusion",
+                &[("x0", "1"), ("y0", "0"), ("x1", "1"), ("y1", "0")],
+            ),
+        ];
+        let ideal = Drawing::from_cells(2, 1, [Block::new(0, 0, "red", "*")]);
+        let report = check_uniqueness_default(&rules, &ideal, 2, 1, &alphabet, &colors).unwrap();
+        assert!(report.unique);
+        assert_eq!(report.method, "exhaustive");
+        assert!(is_confirmed_fields(report.unique, &report.method));
+
+        // Freedom collapse: only the symbol is mentioned, the
+        // colour can swap red -> blue freely.
+        let colors3 = strings(&["red", "blue", "green"]);
+        let rules2 = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "symbol"),
+                ("value", "*"),
+                ("n", "1"),
+                ("op", "=="),
+            ],
+        )];
+        let ideal2 = Drawing::from_cells(1, 1, [Block::new(0, 0, "red", "*")]);
+        let report2 =
+            check_uniqueness_default(&rules2, &ideal2, 1, 1, &alphabet, &colors3).unwrap();
+        assert!(!report2.unique);
+        assert_eq!(report2.method, "not-unique");
+        let second = report2.second_solution.unwrap();
+        assert_eq!(second.at(0, 0).unwrap().color, "blue");
+
+        // Ideal violating its own rules is an error, not a verdict.
+        let bad = Drawing::from_cells(2, 1, [Block::new(1, 0, "red", "*")]);
+        assert!(check_uniqueness_default(&rules, &bad, 2, 1, &alphabet, &colors).is_err());
+    }
+
+    #[test]
+    fn discriminator_and_pinning() {
+        let alphabet = strings(&["*", "#"]);
+        let colors = strings(&["red", "blue"]);
+        let ideal = Drawing::from_cells(2, 1, [Block::new(0, 0, "red", "*")]);
+        let other = Drawing::empty(2, 1);
+        let disc = find_discriminator(&ideal, &other, &[], 2, 1, &alphabet, &colors, "")
+            .expect("a discriminator exists");
+        assert!(rule_holds(&disc, &ideal));
+        assert!(!rule_holds(&disc, &other));
+        // Position is last resort: a count discriminates here.
+        assert_eq!(disc.kind, "count");
+        let all = find_discriminators(&ideal, &other, &[], 2, 1, &alphabet, &colors, "");
+        assert_eq!(all[0], disc);
+        assert!(all
+            .iter()
+            .all(|r| rule_holds(r, &ideal) && !rule_holds(r, &other)));
+
+        let pos = Rule::from_pairs(
+            "position",
+            &[("x", "0"), ("y", "0"), ("color", "red"), ("symbol", "*")],
+        );
+        let cnt = Rule::from_pairs(
+            "count",
+            &[
+                ("target", "color"),
+                ("value", "red"),
+                ("n", "1"),
+                ("op", "=="),
+            ],
+        );
+        assert_eq!(position_rule_fraction(&[]), 0.0);
+        assert_eq!(position_rule_fraction(&[pos.clone(), cnt.clone()]), 0.5);
+        assert!(!position_add_allowed(&[pos.clone(), cnt.clone()]));
+        assert!(position_add_allowed(&[cnt.clone(), cnt]));
+        assert!(!is_confirmed_fields(true, "unproven"));
+        assert!(is_confirmed_fields(true, "propagation"));
+        assert!(!is_confirmed_fields(false, "exhaustive"));
+    }
+
+    #[test]
+    fn enforce_and_floor() {
+        // Loose 3x3: two red* cells; the loop must either prove
+        // unique (then re-check agrees) or label non-unique --
+        // never claim unique falsely. Position fraction < 0.5.
+        let alphabet = strings(&["*", "#"]);
+        let colors = strings(&["red", "blue"]);
+        let ideal = Drawing::from_cells(
+            3,
+            3,
+            [Block::new(0, 0, "red", "*"), Block::new(2, 2, "red", "*")],
+        );
+        let rules = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "color"),
+                ("value", "red"),
+                ("n", "2"),
+                ("op", "=="),
+            ],
+        )];
+        let (final_rules, report) =
+            enforce_uniqueness_default(&rules, &ideal, 3, 3, &alphabet, &colors).unwrap();
+        assert!(report.position_rule_fraction < 0.5);
+        if report.unique {
+            let recheck =
+                check_uniqueness_default(&final_rules, &ideal, 3, 3, &alphabet, &colors).unwrap();
+            assert!(recheck.unique);
+        }
+
+        // Difficulty floor: unique 2x1 task above has < 3 filled
+        // cells, so the floor fails on cell count.
+        let task = Task::new(
+            "T-test",
+            1,
+            2,
+            1,
+            "line",
+            "constrained",
+            alphabet.clone(),
+            colors.clone(),
+            vec![
+                Rule::from_pairs(
+                    "position",
+                    &[("x", "0"), ("y", "0"), ("color", "red"), ("symbol", "*")],
+                ),
+                Rule::from_pairs(
+                    "exclusion",
+                    &[("x0", "1"), ("y0", "0"), ("x1", "1"), ("y1", "0")],
+                ),
+            ],
+            Drawing::from_cells(2, 1, [Block::new(0, 0, "red", "*")]),
+        );
+        let (ok, reason, n, mutant) = difficulty_floor_ok(&task);
+        assert!(!ok);
+        assert!(reason.contains("filled cell"));
+        assert_eq!(n, 0);
+        assert!(mutant.is_none());
+        // Mutants: recolour(1) + re-symbol(1) + remove(1) +
+        // fill empty(1) = 4.
+        assert_eq!(one_cell_mutants(&task).len(), 4);
+    }
+}

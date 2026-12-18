@@ -1,0 +1,52 @@
+// Crate dependency graph of the symbol-engine workspace.
+// Generated 2026-12-18 10:54 UTC by tools/gen_code_map.py from
+// `cargo metadata --format-version 1` (cargo 1.100.1 (3acc79c0c 2026-11-05)).
+// cargo-depgraph was evaluated and rejected (GPL-3.0-or-later);
+// this DOT is generated from metadata instead.
+// Render: dot -Tsvg depgraph.dot -o depgraph.svg
+digraph workspace {
+  rankdir=BT; node [shape=box, style=rounded];
+  "engine-audit" [label="engine-audit\n1068 lines"];
+  "engine-cli" [label="engine-cli\n1607 lines"];
+  "engine-complexity" [label="engine-complexity\n6579 lines"];
+  "engine-core" [label="engine-core\n1966 lines"];
+  "engine-generation" [label="engine-generation\n3436 lines"];
+  "engine-rules" [label="engine-rules\n1911 lines"];
+  "engine-text" [label="engine-text\n10866 lines"];
+  "engine-uniqueness" [label="engine-uniqueness\n3925 lines"];
+  "engine-verify" [label="engine-verify\n1349 lines"];
+  "engine-audit" -> "engine-core";
+  "engine-audit" -> "engine-generation" [style=dashed, label="dev"];
+  "engine-audit" -> "engine-rules";
+  "engine-audit" -> "engine-text";
+  "engine-audit" -> "engine-verify";
+  "engine-cli" -> "engine-audit";
+  "engine-cli" -> "engine-complexity";
+  "engine-cli" -> "engine-core";
+  "engine-cli" -> "engine-generation";
+  "engine-cli" -> "engine-rules";
+  "engine-cli" -> "engine-text";
+  "engine-cli" -> "engine-uniqueness";
+  "engine-cli" -> "engine-verify";
+  "engine-complexity" -> "engine-audit";
+  "engine-complexity" -> "engine-core";
+  "engine-complexity" -> "engine-generation";
+  "engine-complexity" -> "engine-rules";
+  "engine-complexity" -> "engine-text";
+  "engine-complexity" -> "engine-uniqueness";
+  "engine-complexity" -> "engine-verify";
+  "engine-generation" -> "engine-core";
+  "engine-generation" -> "engine-rules";
+  "engine-generation" -> "engine-text";
+  "engine-generation" -> "engine-uniqueness";
+  "engine-generation" -> "engine-verify";
+  "engine-rules" -> "engine-core";
+  "engine-text" -> "engine-core";
+  "engine-text" -> "engine-uniqueness";
+  "engine-text" -> "engine-verify";
+  "engine-uniqueness" -> "engine-core";
+  "engine-uniqueness" -> "engine-rules";
+  "engine-uniqueness" -> "engine-verify";
+  "engine-verify" -> "engine-core";
+  "engine-verify" -> "engine-rules";
+}

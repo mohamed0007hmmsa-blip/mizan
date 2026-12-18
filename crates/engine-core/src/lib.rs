@@ -1,0 +1,20 @@
+//! Core vocabulary of the symbol engine: blocks, task model, CPython-exact RNG and set table.
+//!
+//! **Responsibility.** The shared vocabulary every other layer speaks: `Block`/`Drawing` (one cell = colour + symbol), `Rule`/`Task` (the task model), `PyRandom` (bit-exact CPython `random.Random`), `PySet`/`CellSet` (CPython set-table order, which is part of the ruler), and the Python/JSON string helpers.
+//!
+//! **Depends on.** none (std only). No dependencies: this is the bottom of the graph. Everything else depends on it, so it must depend on nothing (std only).
+//!
+//! **Must not.** Must NOT know what a rule means, how a task is generated, scored or described. If it needs a checker or a generator, it belongs in a higher crate.
+//!
+//! See `../../ARCHITECTURE.md` for the workspace dependency
+//! graph and module map. Std only.
+
+#![warn(missing_docs)]
+
+pub mod blocks;
+pub mod helpers;
+pub mod program;
+pub mod pyrng;
+pub mod pyset;
+
+pub use helpers::{json_escape, json_str, py_repr_str, py_repr_str_list, py_splitlines};

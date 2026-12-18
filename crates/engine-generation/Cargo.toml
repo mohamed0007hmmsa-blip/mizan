@@ -1,0 +1,17 @@
+[package]
+name = "engine-generation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Drawing task generators: propagation path and legacy exhaustive path"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+engine-core = { workspace = true }
+engine-rules = { workspace = true }
+engine-verify = { workspace = true }
+engine-uniqueness = { workspace = true }
+engine-text = { workspace = true }

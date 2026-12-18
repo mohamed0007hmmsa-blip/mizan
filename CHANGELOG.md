@@ -1,0 +1,70 @@
+# Changelog
+
+All notable changes to Mizan are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - Unreleased
+
+First public release of Mizan (ميزان), a fixed-ruler engine for measuring
+language models' general capabilities textually through symbol-drawing tasks.
+The ruler does not change between runs: tasks are generated fresh from seeds,
+and every task admitted to headline measurement carries a proven-unique
+solution, generated together with its ideal reference answer.
+
+### Added
+
+- **Rust workspace of 9 crates** (`engine-core`, `engine-rules`,
+  `engine-generation`, `engine-text`, `engine-uniqueness`, `engine-verify`,
+  `engine-complexity`, `engine-audit`, `engine-cli`), each with a single
+  responsibility. Rust is the only runtime requirement; Python appears only
+  in internal equivalence checks and measurement drivers.
+- **Fixed ruler with proven-unique tasks.** Constructive generation: a task
+  and its ideal solution are generated together, and uniqueness is proven by
+  deterministic forced propagation that scales to any size. Only confirmed
+  tasks (ideal proven correct and uniqueness proven) enter headline numbers;
+  unproven tasks are reported as secondary diagnostics only.
+- **Semantic, custom, and compositional tasks.**
+  - Semantic drawing: knowledge and reasoning embedded inside the drawing
+    (compute the answer, then plan its spatial rendering), separating
+    knowing-but-misdrawing from drawing a wrong answer correctly.
+  - Custom input: user-supplied questions of any type, entered in the
+    engine's format together with their known correct answer, alongside
+    seeded random questions the engine generates itself.
+  - Compositional tasks: letters, words, and full texts interwoven with
+    symbols in one grid, verified as a whole composition, across languages
+    and symbol types, with adjacency/meeting conditions between elements.
+- **Scoring profiles.** The headline binary verdict (1.0 if and only if the
+  drawing is the unique solution and all rules are satisfied, else 0.0) is
+  reported together with content score, form score, error rate, and a
+  closeness ordering, so a near-perfect answer measures differently from a
+  far one. Drawing correctness and general-rule application are scored and
+  reported separately.
+- **Battery profiles, stratified.** Predefined measurement batteries with
+  stratified task selection across families, sizes, and difficulty, so runs
+  are comparable and difficulty adapts to find each model's ceiling. Level
+  is a first-class result.
+- **Proofs and quality certificate.** Lean proofs (kept separate from the
+  Rust engine) cover the measurement claims in their exact conditional
+  scope, including explicit refutations of the unconditional forms. A
+  quality certificate records what was verified — compilation, axiom
+  checks, test suites, and Python–Rust equivalence — so every reported
+  number can be re-checked against the actual files and test output.
+- **Shortcut audit.** Shortcut baselines are measured per task and the
+  score is reported with its audit, including shortcut-removed variants
+  that expose memorization.
+- **CI gates:** `cargo fmt --check`, `cargo clippy` with warnings as
+  errors, `cargo test`, and `cargo doc` with warnings as errors.
+
+### Notes
+
+- TASK ids and SEEDs are engine-private bookkeeping for regenerating a
+  task; they are never shown to the tested model and are never required by
+  scoring.
+- Tested models get no internet, no tools, and no thinking limits; model
+  score and harness score are measured separately.
+- Claims are stated only within their proven scope. Held-out performance
+  being general capability itself (rather than narrow skill or
+  memorization) remains an explicitly named, unproven premise; evidence
+  for it accumulates over time.

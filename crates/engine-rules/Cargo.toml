@@ -1,0 +1,13 @@
+[package]
+name = "engine-rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "The one rule system: checkers, canonical rule text, feasibility"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+engine-core = { workspace = true }

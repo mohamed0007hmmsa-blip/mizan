@@ -1,0 +1,158 @@
+flowchart LR
+  subgraph g0["crates/engine-audit/src"]
+    n0["audit.rs"]
+    n1["lib.rs"]
+  end
+  subgraph g1["crates/engine-cli/examples"]
+    n2["axes_dump.rs"]
+    n3["legacy_dump.rs"]
+  end
+  subgraph g2["crates/engine-cli/src"]
+    n4["lib.rs"]
+    n5["main.rs"]
+  end
+  subgraph g3["crates/engine-complexity/src"]
+    n6["complexity.rs"]
+    n7["held_out.rs"]
+    n8["inference.rs"]
+    n9["levels.rs"]
+    n10["lib.rs"]
+    n11["planning.rs"]
+  end
+  subgraph g4["crates/engine-core/src"]
+    n12["blocks.rs"]
+    n13["helpers.rs"]
+    n14["lib.rs"]
+    n15["program.rs"]
+    n16["pyrng.rs"]
+    n17["pyset.rs"]
+  end
+  subgraph g5["crates/engine-generation/src"]
+    n18["drawing.rs"]
+    n19["lib.rs"]
+  end
+  subgraph g6["crates/engine-rules/src"]
+    n20["lib.rs"]
+    n21["rules.rs"]
+  end
+  subgraph g7["crates/engine-text/src"]
+    n22["axes.rs"]
+    n23["compositional.rs"]
+    n24["custom.rs"]
+    n25["lib.rs"]
+    n26["semantic.rs"]
+    n27["textgen.rs"]
+  end
+  subgraph g8["crates/engine-uniqueness/src"]
+    n28["lib.rs"]
+    n29["propagate.rs"]
+    n30["uniqueness.rs"]
+  end
+  subgraph g9["crates/engine-verify/src"]
+    n31["kani_proofs.rs"]
+    n32["lib.rs"]
+    n33["scoring.rs"]
+    n34["verify.rs"]
+  end
+  n0 -->|"calls: cand_block calls Block::new; greedy_local_drawing calls Block::new; greedy_local_drawing calls Drawing::from_cells; grid_drawing calls Drawing::new; relabel_task calls Block::new; relabel_task calls Drawing::from_cells; template_drawing calls Block::new; template_drawing calls Drawing::from_cells"| n12
+  n0 -->|"calls: ShortcutAudit::to_json calls json_str"| n13
+  n0 -->|"calls: ban_violated calls Rule::get; map_rule calls Rule::from_pairs; relabel_task calls Task::new"| n15
+  n0 -->|"calls: deranged_perm calls PyRandom::shuffle; relabel_task calls PyRandom::new"| n16
+  n0 -->|"calls: ban_violated calls cells_in_direction; local_search_sat calls check_rules"| n21
+  n0 -->|"calls: relabel_task calls describe; relabel_task calls prompt"| n27
+  n2 -->|"calls: main calls Drawing::from_cells"| n12
+  n2 -->|"calls: js calls json_str"| n13
+  n2 -->|"calls: propagation calls generate_propagation_task"| n18
+  n2 -->|"calls: task_json calls describe_rule"| n21
+  n2 -->|"calls: arithmetic calls generate_arithmetic_task; glyph calls generate_glyph_task; main calls SemanticTask::ideal; main calls plain_rows"| n26
+  n3 -->|"calls: task_json calls json_str"| n13
+  n3 -->|"calls: options_from calls GenerateOptions::default; run_spec calls generate_full_task; run_spec calls generate_tasks"| n18
+  n5 -->|"calls: Json::to_json calls json_str; cmd_compositional calls json_str; cmd_custom calls json_str; cmd_gen calls json_str; cmd_semantic calls json_str; rows_json calls json_str"| n13
+  n5 -->|"calls: cmd_gen calls generate_propagation_task"| n18
+  n5 -->|"calls: cmd_compositional calls CompositionalOptions::default; cmd_compositional calls generate_compositional_task"| n23
+  n5 -->|"calls: cmd_compositional calls JsonValue::parse; cmd_custom calls JsonValue::parse; cmd_custom calls generate_custom_task"| n24
+  n5 -->|"calls: cmd_semantic calls SemanticOptions::default; cmd_semantic calls generate_arithmetic_task; cmd_semantic calls generate_glyph_task; cmd_semantic calls generate_word_task; cmd_semantic calls plain_rows"| n26
+  n5 -->|"calls: cmd_score calls parse_description"| n27
+  n5 -->|"calls: cmd_score calls ScoringProfile::default; cmd_score calls ScoringProfile::from_json; cmd_score calls score_with_profile"| n33
+  n5 -->|"calls: cmd_score calls verify_answer"| n34
+  n6 -->|"calls: measure_audit_gain calls audit_task; select_by_audit calls audit_task"| n0
+  n6 -->|"calls: ComposedTask::base_region calls Drawing::filled_cells; ComposedTask::base_region calls Drawing::from_cells; NestedTask::score calls Block::new; NestedTask::score calls Drawing::from_cells; bbox calls Drawing::filled_cells; compose_semantic calls Block::new; compose_semantic calls Drawing::from_cells; decoy_patterns calls Block::new; decoy_patterns calls Drawing::from_cells; measure_single_cell_detection calls Block::new; measure_single_cell_detection calls Drawing::colors_used; measure_single_cell_detection calls Drawing::filled_cells; measure_single_cell_detection calls Drawing::from_cells; measure_single_cell_detection calls Drawing::n_filled; measure_single_cell_detection calls Drawing::symbols_used; nested_semantic calls Block::new; nested_semantic calls Drawing::from_cells; parse_plain_grid calls Block::new; parse_plain_grid calls Drawing::from_cells; permute_task calls Block::new; permute_task calls Drawing::from_cells; semantic_private_rules calls Drawing::count_by_symbol; semantic_private_rules calls Drawing::filled_cells; semantic_private_rules calls Drawing::n_filled; semantic_private_rules calls Drawing::symbols_used; transform_drawing calls Block::new; transform_drawing calls Drawing::from_cells"| n12
+  n6 -->|"calls: AuditSelection::to_json calls json_str; BundleResult::to_json calls json_str; ChecksumResult::to_json calls json_str; ComposedResult::to_json calls json_str; NestedResult::to_json calls json_str; ParamValue::to_json calls json_str; py_repr_str_tuple calls py_repr_str"| n13
+  n6 -->|"calls: compose_semantic calls Rule::from_pairs; compose_semantic calls Task::new; map_rule calls Rule::from_pairs; nested_semantic calls Task::new; semantic_private_rules calls Rule::from_pairs"| n15
+  n6 -->|"calls: bundle_item calls PyRandom::choice; bundle_item calls PyRandom::randint; bundle_item calls PyRandom::randrange; decoy_patterns calls PyRandom::shuffle; generate_audit_candidates calls PyRandom::new; generate_audit_candidates calls PyRandom::randrange; generate_bundle calls PyRandom::new; generate_bundle calls PyRandom::shuffle; permute_task calls PyRandom::seed_i128; permute_task calls PyRandom::shuffle; prime_task calls PyRandom::new"| n16
+  n6 -->|"calls: bundle_item calls generate_propagation_task; estimate_freshness_battery calls generate_propagation_task; generate_audit_candidates calls generate_propagation_task"| n18
+  n6 -->|"calls: NestedTask::final_maps calls internal_token; NestedTask::score calls internal_token; nested_semantic calls internal_token"| n22
+  n6 -->|"calls: ComposedTask::score calls decode_semantic; NestedTask::score calls decode_semantic; bundle_item calls arabic_glyphs; bundle_item calls generate_arithmetic_task; bundle_item calls generate_glyph_task; bundle_item calls generate_word_task; compose_semantic calls SemanticTask::ideal; nested_semantic calls SemanticTask::ideal; prime_semantic_task calls SemanticTask::candidate_ideal; prime_semantic_task calls SemanticTask::ideal; prime_semantic_task calls leak_check; verify_semantic_with_checksum calls SemanticTask::verify_semantic_answer"| n26
+  n6 -->|"calls: permute_task calls describe; permute_task calls prompt; prime_task calls describe"| n27
+  n6 -->|"calls: certify_private calls prove_unique"| n29
+  n6 -->|"calls: ComposedTask::score calls verify_drawing; NestedTask::score calls verify_drawing; permute_task calls verify_drawing; prime_task calls verify_drawing; score_bundle calls verify_answer; score_bundle calls verify_drawing"| n34
+  n7 -->|"calls: measure_held_out calls family_audit_gain"| n0
+  n7 -->|"calls: HeldOutMeasurement::to_json calls json_str"| n13
+  n7 -->|"calls: build_held_out_pair_with calls PyRandom::new; build_held_out_pair_with calls PyRandom::seed_i128; measure_held_out_repeated_with calls PyRandom::new; measure_held_out_repeated_with calls PyRandom::seed_i128"| n16
+  n7 -->|"calls: build_held_out_pair_with calls fresh_seed; generate_from_spec calls GenerateOptions::default; generate_from_spec calls generate_task; measure_held_out_repeated_with calls fresh_seed"| n18
+  n7 -->|"calls: measure_held_out calls verify_drawing"| n34
+  n8 -->|"calls: InferenceResult::to_json calls json_str; InferenceTask::to_json calls json_str"| n13
+  n8 -->|"calls: make_inference_task_inner calls describe_rule; verify_general_rule_answer calls parse_rule_text; verify_general_rule_answer calls rule_identity; verify_rule_answer calls parse_rule_text; verify_rule_answer calls rule_identity"| n21
+  n8 -->|"calls: answer_lines calls normalise_text; make_inference_task_inner calls format_drawing; verify_resemblance_answer calls normalise_text"| n34
+  n9 -->|"calls: ladder_tasks_with calls PyRandom::new; ladder_tasks_with calls PyRandom::seed_i128"| n16
+  n9 -->|"calls: ladder_tasks calls GenerateOptions::default; ladder_tasks_opts calls generate_task; ladder_tasks_with calls fresh_seed"| n18
+  n11 -->|"calls: Expected::to_json calls json_str; parse_maze_moves calls py_splitlines"| n13
+  n11 -->|"calls: PlanningTaskGenerator::new calls PyRandom::seed_i128; carve_maze calls PyRandom::choice; random_partition calls PyRandom::random; random_partition calls PyRandom::randrange; random_partition calls PyRandom::shuffle"| n16
+  n15 -->|"calls: Task::try_new calls Drawing::n_filled; Task::try_new calls is_valid_token"| n12
+  n15 -->|"calls: Task::to_json calls json_str; py_repr_tuple calls py_repr_str"| n13
+  n18 -->|"calls: derive_count_rule calls Drawing::colors_used; derive_count_rule calls Drawing::count_by_color; derive_count_rule calls Drawing::count_by_symbol; derive_count_rule calls Drawing::symbols_used; derive_equal_division_rule calls Drawing::colors_used; derive_equal_division_rule calls Drawing::count_by_color; derive_equal_division_rule calls Drawing::count_by_symbol; derive_equal_division_rule calls Drawing::n_filled; derive_equal_division_rule calls Drawing::symbols_used; derive_exclusion_rule calls Drawing::at; derive_mixed_rule calls Drawing::colors_used; derive_mixed_rule calls Drawing::count_by_color; derive_mixed_rule calls Drawing::count_by_symbol; derive_mixed_rule calls Drawing::n_filled; derive_mixed_rule calls Drawing::symbols_used; derive_percentage_rule calls Drawing::colors_used; derive_percentage_rule calls Drawing::count_by_color; derive_percentage_rule calls Drawing::count_by_symbol; derive_percentage_rule calls Drawing::n_filled; derive_percentage_rule calls Drawing::symbols_used; derive_position_rule calls Drawing::filled_cells; fill calls Block::new; fill calls Drawing::from_cells; find_adjacency_ban calls Drawing::colors_used; find_adjacency_ban calls Drawing::symbols_used; find_adjacency_require calls Drawing::at; find_adjacency_require calls Drawing::filled_cells; prop_checkerboard_ideal calls Block::new; prop_checkerboard_ideal calls Drawing::from_cells; prop_irregular_candidate calls Block::new; prop_irregular_candidate calls Drawing::from_cells; prop_position_rules calls Drawing::at; prop_pyramid_candidate calls Block::new; prop_pyramid_candidate calls Drawing::from_cells; prop_symmetry_candidate calls Block::new; prop_symmetry_candidate calls Drawing::from_cells; prop_tiling_candidate calls Block::new; prop_tiling_candidate calls Drawing::from_cells"| n12
+  n18 -->|"calls: generate_propagation_task calls Task::new; rule calls Rule::from_pairs; try_generate_task calls Task::new"| n15
+  n18 -->|"calls: derive_count_rule calls PyRandom::choice; derive_equal_division_rule calls PyRandom::choice; derive_equal_division_rule calls PyRandom::sample; derive_exclusion_rule calls PyRandom::randrange; derive_exclusion_rule calls PyRandom::randrange_range; derive_mixed_rule calls PyRandom::choice; derive_mixed_rule calls PyRandom::sample; derive_percentage_rule calls PyRandom::choice; derive_position_rule calls PyRandom::choice_index; fill calls PyRandom::choice; fill calls PyRandom::shuffle; find_adjacency_ban calls PyRandom::shuffle; find_adjacency_require calls PyRandom::choice_index; find_adjacency_require calls PyRandom::random; generate_tasks calls PyRandom::new; generate_tasks calls PyRandom::randrange; prop_irregular_candidate calls PyRandom::choice; prop_irregular_candidate calls PyRandom::randint; prop_irregular_candidate calls PyRandom::sample; prop_irregular_candidate calls PyRandom::shuffle; prop_multi_tokens calls PyRandom::sample; prop_pyramid_candidate calls PyRandom::choice; prop_pyramid_candidate calls PyRandom::randint; prop_pyramid_candidate calls PyRandom::randrange; prop_pyramid_candidate calls PyRandom::randrange_range; prop_pyramid_multi_candidate calls PyRandom::choice; prop_pyramid_multi_candidate calls PyRandom::randrange; prop_pyramid_multi_candidate calls PyRandom::randrange_range; prop_symmetry_candidate calls PyRandom::choice; prop_symmetry_candidate calls PyRandom::randint; prop_symmetry_candidate calls PyRandom::randrange; prop_symmetry_candidate calls PyRandom::sample; prop_symmetry_irregular_candidate calls PyRandom::choice; prop_symmetry_irregular_candidate calls PyRandom::randint; prop_symmetry_irregular_candidate calls PyRandom::sample; prop_symmetry_irregular_candidate calls PyRandom::shuffle; prop_symmetry_multi_candidate calls PyRandom::choice; prop_symmetry_multi_candidate calls PyRandom::randint; prop_symmetry_multi_candidate calls PyRandom::randrange; prop_symmetry_multi_candidate calls PyRandom::sample; prop_symmetry_multi_candidate calls PyRandom::shuffle; prop_tiling_candidate calls PyRandom::choice; prop_tiling_candidate calls PyRandom::randint; prop_tiling_candidate calls PyRandom::random; prop_tiling_multi_candidate calls PyRandom::choice; prop_tiling_multi_candidate calls PyRandom::random; prop_tiling_multi_candidate calls PyRandom::sample; prop_tiling_multi_candidate calls PyRandom::shuffle; rng_for calls PyRandom::new; shape_cells calls PyRandom::choice; shape_cells calls PyRandom::randint; shape_cells calls PyRandom::random; shape_cells calls PyRandom::randrange; shape_cells calls PyRandom::randrange_range; structural_candidates calls PyRandom::choice; structural_candidates calls PyRandom::randint; structural_candidates calls PyRandom::sample; try_generate_task calls PyRandom::choice; try_generate_task calls PyRandom::randint; try_generate_task calls PyRandom::random; try_generate_task calls PyRandom::shuffle"| n16
+  n18 -->|"calls: prop_irregular_candidate calls PySet#60;T#62;::len; prop_symmetry_irregular_candidate calls PySet#60;T#62;::len"| n17
+  n18 -->|"calls: exact_percentage calls percent_to_count; fill calls check_rule; find_adjacency_ban calls check_rule; find_adjacency_require calls check_rule; generate_propagation_task calls validate_rule_set; prop_pyramid_candidate calls pyramid_cells; prop_pyramid_multi_candidate calls pyramid_cells; try_generate_task calls check_rule; try_generate_task calls validate_rule_set"| n21
+  n18 -->|"calls: generate_from_description calls parse_description; generate_propagation_task calls describe; generate_propagation_task calls prompt; generate_task calls describe; generate_task calls prompt"| n27
+  n18 -->|"calls: generate_propagation_task calls prove_unique"| n29
+  n18 -->|"calls: try_generate_task calls check_uniqueness; try_generate_task calls difficulty_floor_ok; try_generate_task calls enforce_uniqueness; try_generate_task calls find_discriminators; try_generate_task calls position_add_allowed; try_generate_task calls position_rule_fraction; uniqueness_attemptable calls symmetry_classes"| n30
+  n18 -->|"calls: generate_propagation_task calls validate_task_complete; generate_task calls validate_task_complete"| n34
+  n21 -->|"calls: check_adjacency calls Drawing::at; check_adjacency calls Drawing::filled_cells; check_construction calls Drawing::at; check_count calls Drawing::filled_cells; check_equal_division calls Drawing::filled_cells; check_equal_division calls Drawing::n_filled; check_exclusion calls Drawing::at; check_mixed calls Drawing::filled_cells; check_percentage calls Drawing::filled_cells; check_percentage calls Drawing::n_filled; check_position calls Drawing::at; check_symmetry calls Drawing::is_symmetric; check_tiling calls Drawing::at; check_tiling calls Drawing::filled_cells; partial_ok calls Block::new; rule_has_witness calls Drawing::at; rule_has_witness calls Drawing::filled_cells; rule_has_witness calls Drawing::n_filled"| n12
+  n21 -->|"calls: DetailValue::to_json calls json_str"| n13
+  n21 -->|"calls: check_adjacency calls Rule::get; check_construction calls Rule::get; check_count calls Rule::get; check_equal_division calls Rule::get; check_mixed calls Rule::get; check_percentage calls Rule::get; check_position calls Rule::get; check_symmetry calls Rule::get; describe_rule calls rule_param_order; int_param calls Rule::get; mentioned_pairs calls Rule::get; parse_rule_line calls Rule::try_new; parse_rule_line calls try_rule_params; rule_has_witness calls Rule::get"| n15
+  n22 -->|"calls: AxesTask::score calls Drawing::at; AxesTask::score calls Drawing::filled_cells; AxesTask::verify_axes_answer calls Block::new; AxesTask::verify_axes_answer calls Drawing::from_cells; build_axes_task calls Block::new; build_axes_task calls Drawing::from_cells; build_axes_task calls is_valid_token; internal_token calls is_valid_token; private_rules calls Drawing::count_by_symbol; private_rules calls Drawing::filled_cells; private_rules calls Drawing::n_filled; private_rules calls Drawing::symbols_used"| n12
+  n22 -->|"calls: AxesDiagnostics::to_json calls json_str; AxesResult::to_json calls json_str; AxisSummary::to_json calls json_str; build_axes_task calls py_repr_str; py_repr_str_tuple calls py_repr_str"| n13
+  n22 -->|"calls: build_axes_task calls Task::new; private_rules calls Rule::from_pairs"| n15
+  n22 -->|"calls: generate_axes_task calls PyRandom::choice; generate_axes_task calls PyRandom::randint; generate_axes_task calls PyRandom::random; generate_axes_task calls PyRandom::sample; generate_axes_task calls PyRandom::seed_i128; generate_axes_task calls PyRandom::shuffle"| n16
+  n22 -->|"calls: auto_segments calls arabic_glyphs; digit_glyphs calls glyph_rows; upper_glyphs calls glyph_rows"| n26
+  n22 -->|"calls: build_axes_task calls prove_unique"| n29
+  n22 -->|"calls: AxesTask::score calls verify_drawing"| n34
+  n23 -->|"calls: CompositionalTask::verify_compositional_answer calls Block::new; CompositionalTask::verify_compositional_answer calls Drawing::from_cells; assemble calls Block::new; assemble calls Drawing::from_cells; assemble calls Drawing::symbols_used; private_rules calls Drawing::count_by_symbol; private_rules calls Drawing::filled_cells; private_rules calls Drawing::n_filled; private_rules calls Drawing::symbols_used"| n12
+  n23 -->|"calls: CompositionalResult::to_json calls json_str"| n13
+  n23 -->|"calls: assemble calls Task::new; private_rules calls Rule::from_pairs"| n15
+  n23 -->|"calls: generate_compositional_task calls PyRandom::choice; generate_compositional_task calls PyRandom::new; generate_compositional_task calls PyRandom::random; generate_compositional_task calls PyRandom::randrange; random_part calls PyRandom::choice; random_part calls PyRandom::randint; random_part calls PyRandom::random"| n16
+  n23 -->|"calls: PartSpec::from_dict calls JsonValue::get; assemble calls internal_token; measure_distinctness calls sha256_hex; part_local_ink calls py_strip; private_rules calls exclusion_cover_rules; validate_symbol calls internal_token"| n24
+  n23 -->|"calls: is_arabic_char calls arabic_glyphs; parameter_space_estimate calls arabic_glyphs; part_local_ink calls compose_text; part_local_ink calls glyph_rows; random_part calls arabic_glyphs"| n26
+  n23 -->|"calls: assemble calls prove_unique"| n29
+  n23 -->|"calls: CompositionalTask::verify_compositional_answer calls verify_drawing"| n34
+  n24 -->|"calls: CustomTask::verify_semantic_answer calls Block::new; CustomTask::verify_semantic_answer calls Drawing::from_cells; exclusion_cover_rules calls Drawing::filled_cells; internal_token calls is_valid_token; render calls Block::new; render calls Drawing::from_cells; semantic_private_rules calls Drawing::count_by_symbol; semantic_private_rules calls Drawing::filled_cells; semantic_private_rules calls Drawing::n_filled; semantic_private_rules calls Drawing::symbols_used"| n12
+  n24 -->|"calls: CustomResult::to_json calls json_str; JsonValue::py_repr calls py_repr_str; normalize_answer_inner calls py_repr_str; py_repr_tuple calls py_repr_str"| n13
+  n24 -->|"calls: exclusion_cover_rules calls Rule::from_pairs; finish_task calls Task::new; semantic_private_rules calls Rule::from_pairs"| n15
+  n24 -->|"calls: auto_candidates calls arabic_glyphs; custom_glyph_chars calls glyph_chars; custom_glyph_rows calls glyph_rows; is_arabic_char calls arabic_glyphs"| n26
+  n24 -->|"calls: finish_task calls prove_unique"| n29
+  n24 -->|"calls: CustomTask::verify_semantic_answer calls verify_drawing"| n34
+  n26 -->|"calls: SemanticTask::verify_semantic_answer calls Block::new; SemanticTask::verify_semantic_answer calls Drawing::from_cells; internal_token calls is_valid_token; private_rules calls Drawing::count_by_symbol; private_rules calls Drawing::filled_cells; private_rules calls Drawing::n_filled; private_rules calls Drawing::symbols_used; render_text_drawing calls Block::new; render_text_drawing calls Drawing::from_cells"| n12
+  n26 -->|"calls: SemanticResult::to_json calls json_str"| n13
+  n26 -->|"calls: build_semantic_task calls Task::new; exclusion_cover calls Rule::from_pairs; private_rules calls Rule::from_pairs"| n15
+  n26 -->|"calls: build_semantic_task calls prove_unique"| n29
+  n26 -->|"calls: SemanticTask::verify_semantic_answer calls verify_drawing"| n34
+  n27 -->|"calls: parse_description calls Block::try_new; parse_description calls Drawing::try_from_cells; row_runs calls Drawing::at; try_format_drawing_symbol calls Drawing::at"| n12
+  n27 -->|"calls: parse_description calls py_splitlines; strip_task_seed_lines calls py_splitlines"| n13
+  n27 -->|"calls: describe calls rule_sort_key; parse_description calls Task::try_new; parse_rule_line calls Rule::try_new; parse_rule_line calls try_rule_params; rule_line calls rule_param_order; rule_sentence calls Rule::get"| n15
+  n27 -->|"calls: parse_symbol_answer calls parse_symbol_answer"| n34
+  n29 -->|"calls: Propagator::reconstruction calls Block::new; Propagator::reconstruction calls Drawing::from_cells"| n12
+  n29 -->|"calls: PropagationResult::to_json calls json_str"| n13
+  n29 -->|"calls: Propagator::compile calls Rule::get"| n15
+  n29 -->|"calls: Propagator::compile calls cells_in_direction; Propagator::compile calls pyramid_cells; prove_unique calls check_rules"| n21
+  n30 -->|"calls: Counter::build calls Block::new; Counter::build calls Drawing::from_cells; discriminator_candidates calls Drawing::at; discriminator_candidates calls Drawing::colors_used; discriminator_candidates calls Drawing::count_by_color; discriminator_candidates calls Drawing::count_by_symbol; discriminator_candidates calls Drawing::filled_cells; discriminator_candidates calls Drawing::is_symmetric; discriminator_candidates calls Drawing::n_filled; discriminator_candidates calls Drawing::symbols_used; freedom_orbit calls Drawing::filled_cells; freedom_witness calls Block::new; freedom_witness calls Drawing::filled_cells; freedom_witness calls Drawing::from_cells; mapped_ideal calls Block::new; mapped_ideal calls Drawing::filled_cells; mapped_ideal calls Drawing::from_cells; one_cell_mutants calls Block::new; one_cell_mutants calls Drawing::from_cells"| n12
+  n30 -->|"calls: discriminator_candidates calls Rule::from_pairs; int_param calls Rule::get"| n15
+  n30 -->|"calls: Counter::partial_ok calls percent_to_count; Counter::search calls check_rule; check_uniqueness calls check_rules; count_solutions calls cells_in_direction; count_solutions calls pyramid_cells; discriminator_candidates calls percent_to_count; discriminator_candidates calls rule_identity; freedom_witness calls check_rule; rule_holds calls check_rule"| n21
+  n30 -->|"calls: check_uniqueness calls prove_unique"| n29
+  n30 -->|"calls: difficulty_floor_ok calls verify_drawing"| n34
+  n31 -->|"calls: profile_from_json_no_panic calls ScoringProfile::from_json; profile_from_json_weight_slot_no_panic calls ScoringProfile::from_json; score_invariants_with_rule_and_form_entries calls score_violations; score_monotone_in_cell_mismatches calls score_violations; score_violations_invariants calls score_violations"| n33
+  n31 -->|"calls: parse_answer_text_no_panic calls parse_answer_text"| n34
+  n34 -->|"calls: format_drawing calls Drawing::rows_as_text; parse_answer_lines calls Block::try_new; parse_answer_lines calls Drawing::new; parse_answer_lines calls is_valid_token; parse_symbol_lines calls Block::try_new; parse_symbol_lines calls Drawing::new; parse_symbol_lines calls is_valid_token; symbol_row_clean calls is_valid_token; verify_drawing calls Drawing::n_filled; word_row_clean calls is_valid_token"| n12
+  n34 -->|"calls: ReadResult::to_json calls json_str; WriteResult::to_json calls json_str; normalise_text calls py_splitlines; parse_answer_text calls py_splitlines; parse_symbol_answer calls py_splitlines; strip_task_seed_lines calls py_splitlines; verify_answer calls py_splitlines"| n13
+  n34 -->|"calls: verify_drawing calls check_rules; verify_drawing calls rule_has_witness"| n21

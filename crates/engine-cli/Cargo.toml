@@ -1,0 +1,29 @@
+[package]
+name = "engine-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "CLI binary `symbol-engine` plus the `engine` facade re-exporting every crate"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+engine-core = { workspace = true }
+engine-rules = { workspace = true }
+engine-verify = { workspace = true }
+engine-uniqueness = { workspace = true }
+engine-text = { workspace = true }
+engine-generation = { workspace = true }
+engine-audit = { workspace = true }
+engine-complexity = { workspace = true }
+engine-extensions = { workspace = true }
+
+[lib]
+name = "engine"
+path = "src/lib.rs"
+
+[[bin]]
+name = "symbol-engine"
+path = "src/main.rs"

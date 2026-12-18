@@ -1,0 +1,923 @@
+//! CLI for the Rust engine port.
+//!
+//! * `gen --seed N --family F --size WxH [--content multi]
+//!   [--deviations D]` -- one JSON object
+//!   `{seed,family,width,height,unique,ideal_rows,rules,prompt,
+//!   prompt_symbol,description}` (`ideal_rows` are the canonical
+//!   `color=symbol` rows; `rules` are `{kind,params}` objects).
+//!   When no attempt proves, prints
+//!   `{"seed":N,"family":F,"generated":false}`.
+//! * `semantic --kind arithmetic --a 47 --b 58 --op +` -- similar
+//!   JSON (`--kind glyph --ch ي`, `--kind word --word AB`).
+//! * `custom` -- reads a custom-question JSON spec from stdin
+//!   (engine/custom.py format) and prints the task JSON
+//!   `{kind,task_id,seed,width,height,unique,answer_text,
+//!   answer_type,candidates,bbox,part_bboxes,filled,ideal_rows,
+//!   prompt,prompt_style,leak_allowed,description}`. Input may
+//!   instead be a wrapper `{"spec": {...}, "answers": [...]}`;
+//!   then `verdicts` (verify_custom_answer per answer) is added.
+//!   Invalid specs exit nonzero with the spec errors on stderr.
+//! * `compositional --seed N [--answers-stdin]` -- compositional
+//!   task JSON `{kind,task_id,seed,width,height,unique,filled,
+//!   ideal_rows,prompt,description,parts:[...]}`; with
+//!   `--answers-stdin`, stdin is a JSON array of answer strings
+//!   and `verdicts` (joint verdict + per-part diagnostics) is
+//!   added.
+//! * `battery (--preset easy|medium|hard|extreme | --profile
+//!   profile.json) [--count N] [--seed-start S]
+//!   [--strict-distinct | --allow-collisions]
+//!   [--seed-encoding slot|grid_index]
+//!   [--max-attempts-per-slot N]` -- customizable
+//!   task/difficulty battery: rotates through every combination
+//!   of the declared parameter grid (families x sizes x contents
+//!   x symbols) with fresh seeds, stratified execution order.
+//!   Strict-distinct is the default: duplicate prompt+ideal
+//!   candidates advance the seed deterministically and are
+//!   counted (`seeds_consumed`/`seeds_skipped`); exhaustion of a
+//!   finite task space is a loud error, never an emitted
+//!   collision. `grid_index` encoding derives the parameter
+//!   combination from the seed (`grid[seed % grid_size]`).
+//!   Profile JSON keys: preset, families, sizes, contents,
+//!   symbols, permutation, seed_start, count, custom_specs,
+//!   strict_distinct, seed_encoding, max_attempts_per_slot.
+//! * `score [--profile profile.json]` -- reads JSON from stdin
+//!   `{task:{...gen output...}, answer:"..."}` and prints
+//!   `{verdict,content_score,form_score,content_error_rate,
+//!   form_error_rate,profile,exact_ideal,penalty,relative_score}`.
+//!   The task is rebuilt from its canonical `description`; the
+//!   answer format is word format when it contains `=` or `,`,
+//!   else symbol format. The optional scoring profile (file via
+//!   `--profile`, or a `"profile"` object in the stdin JSON)
+//!   adjusts only the relative layer: verdict and the proven
+//!   ideal are fixed core and cannot be configured. An optional
+//!   `"semantic_correct"` boolean feeds the semantic weight.
+//!
+//! * `extension list|validate|gen|battery|score` -- complexity
+//!   extensions on the extension contract (engine-extensions):
+//!   `list` names registered extensions with their uniqueness
+//!   obligations; `validate --name N` probes the contract
+//!   invariants; `gen --name N --seed S [--param k=v ...]` emits
+//!   one task `{extension,seed,params,unique,prompt,ideal,
+//!   metadata}`; `battery --name N --count C --seed-start S
+//!   [--param k=v ...]` emits a strict-distinct battery from a
+//!   validated extension; `score --name N --seed S [--param k=v
+//!   ...]` reads `{"answer": "..."}` from stdin, regenerates the
+//!   task deterministically and prints verdict + content/form +
+//!   classification. Extensions: `noise-channel`
+//!   (style|density|language|kind|question|answer),
+//!   `mixed-language` (style|languages|source|data_file|form|
+//!   separator|question|answer) over a built-in dataset of
+//!   over 1000 entries plus optional user data files, and
+//!   `glyph-drawing` (letter|alphabet|mode|ink|dot|empty|
+//!   margin). `extension dataset [--data-file path]` reports
+//!   built-in (and user) dataset size, distinct count, forms.
+//!
+//! * `leaderboard [--format md|json] LABEL=results.jsonl
+//!   [--note LABEL=text] ...` -- leaderboard by capability
+//!   track (spatial 2D, noise/multilingual, glyph drawing,
+//!   semantic/compositional, custom question, READ economy)
+//!   from result JSONL files; per-track strict/content/error
+//!   first, overall only alongside them, never one merged
+//!   number alone. Duplicate scored rows collapse only when
+//!   identical; provider errors are counted separately.
+//!
+//! Std only: JSON emit/parse is hand-rolled below.
+
+use engine::battery::{generate_battery, BatteryProfile};
+use engine::compositional::{generate_compositional_task, CompositionalOptions};
+use engine::custom::{generate_custom_task, JsonValue};
+use engine::dataset::{builtin_dataset, distinct_count, load_user_dataset};
+use engine::drawing::{generate_propagation_task, PropagationOptions};
+use engine::extension::{ExtensionParams, Registry};
+use engine::json_str;
+use engine::scoring::{score_with_profile, ScoringProfile};
+use engine::semantic::{
+    generate_arithmetic_task, generate_glyph_task, generate_word_task, plain_rows, SemanticOptions,
+};
+use engine::textgen;
+use engine::verify::verify_answer;
+use std::io::Read;
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match run(&args) {
+        Ok(out) => {
+            println!("{out}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(args: &[String]) -> Result<String, String> {
+    match args.first().map(|s| s.as_str()) {
+        Some("gen") => cmd_gen(&args[1..]),
+        Some("semantic") => cmd_semantic(&args[1..]),
+        Some("score") => cmd_score(&args[1..]),
+        Some("custom") => cmd_custom(),
+        Some("compositional") => cmd_compositional(&args[1..]),
+        Some("battery") => cmd_battery(&args[1..]),
+        Some("extension") => cmd_extension(&args[1..]),
+        Some("leaderboard") => cmd_leaderboard(&args[1..]),
+        _ => Err(
+            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] LABEL=results.jsonl [--note LABEL=text]"
+                .into(),
+        ),
+    }
+}
+
+fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
+    let format = flag(args, "--format").unwrap_or_else(|| "md".to_string());
+    if format != "md" && format != "json" {
+        return Err(format!("bad --format {format:?} (expected md|json)"));
+    }
+    let mut notes: Vec<(String, String)> = Vec::new();
+    let mut inputs: Vec<(String, String)> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--format" => i += 2,
+            "--note" => {
+                let spec = args.get(i + 1).ok_or("--note needs LABEL=text")?;
+                let (label, text) = spec.split_once('=').ok_or("--note needs LABEL=text")?;
+                notes.push((label.to_string(), text.to_string()));
+                i += 2;
+            }
+            spec => {
+                let (label, path) = spec
+                    .split_once('=')
+                    .ok_or("leaderboard inputs are LABEL=results.jsonl")?;
+                inputs.push((label.to_string(), path.to_string()));
+                i += 1;
+            }
+        }
+    }
+    if inputs.is_empty() {
+        return Err("leaderboard needs at least one LABEL=results.jsonl".into());
+    }
+    let mut entries = Vec::new();
+    for (label, path) in &inputs {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+        let note = notes
+            .iter()
+            .find(|(l, _)| l == label)
+            .map(|(_, t)| t.as_str())
+            .unwrap_or("");
+        entries.push(engine::leaderboard::entry_from_jsonl(label, note, &text)?);
+    }
+    Ok(if format == "json" {
+        engine::leaderboard::render_json(&entries)
+    } else {
+        engine::leaderboard::render_markdown(&entries)
+    })
+}
+
+fn flag(args: &[String], name: &str) -> Option<String> {
+    args.windows(2).find(|w| w[0] == name).map(|w| w[1].clone())
+}
+
+fn cmd_gen(args: &[String]) -> Result<String, String> {
+    let seed: u64 = flag(args, "--seed")
+        .ok_or("--seed required")?
+        .parse()
+        .map_err(|_| "bad --seed".to_string())?;
+    let family = flag(args, "--family").ok_or("--family required")?;
+    let size = flag(args, "--size").unwrap_or_else(|| "13x13".to_string());
+    let (w, h) = size
+        .split_once('x')
+        .ok_or_else(|| format!("bad --size {size:?} (expected WxH)"))?;
+    let width: usize = w.parse().map_err(|_| "bad --size width".to_string())?;
+    let height: usize = h.parse().map_err(|_| "bad --size height".to_string())?;
+    let opts = PropagationOptions {
+        seed: Some(seed),
+        width: Some(width),
+        height: Some(height),
+        family: Some(family.clone()),
+        content: flag(args, "--content"),
+        deviations: match flag(args, "--deviations") {
+            Some(d) => Some(d.parse().map_err(|_| "bad --deviations".to_string())?),
+            None => None,
+        },
+        ..Default::default()
+    };
+    let task = generate_propagation_task(&opts)?;
+    match task {
+        None => Ok(format!(
+            "{{\"seed\": {seed}, \"family\": {}, \"generated\": false}}",
+            json_str(&family)
+        )),
+        Some(task) => {
+            let ideal_rows: Vec<String> = task
+                .ideal
+                .rows_as_text()
+                .iter()
+                .map(|r| json_str(r))
+                .collect();
+            let rules: Vec<String> = task.rules.iter().map(|r| r.to_json()).collect();
+            Ok(format!(
+                "{{\"seed\": {}, \"family\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"ideal_rows\": [{}], \"rules\": [{}], \"prompt\": {}, \"prompt_symbol\": {}, \"description\": {}}}",
+                seed,
+                json_str(&family),
+                task.width,
+                task.height,
+                task.unique,
+                ideal_rows.join(", "),
+                rules.join(", "),
+                json_str(&task.prompt),
+                json_str(&textgen::prompt_symbol(&task)),
+                json_str(&task.description)
+            ))
+        }
+    }
+}
+
+fn cmd_battery(args: &[String]) -> Result<String, String> {
+    let mut profile = if let Some(path) = flag(args, "--profile") {
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| format!("cannot read profile {path:?}: {e}"))?;
+        BatteryProfile::from_json(&text)?
+    } else if let Some(name) = flag(args, "--preset") {
+        BatteryProfile::preset(&name)?
+    } else {
+        return Err("battery requires --preset or --profile".into());
+    };
+    if let Some(c) = flag(args, "--count") {
+        profile.count = c.parse().map_err(|_| "bad --count".to_string())?;
+    }
+    if let Some(s) = flag(args, "--seed-start") {
+        profile.seed_start = s.parse().map_err(|_| "bad --seed-start".to_string())?;
+    }
+    if args.iter().any(|a| a == "--strict-distinct") {
+        profile.strict_distinct = true;
+    }
+    if args.iter().any(|a| a == "--allow-collisions") {
+        profile.strict_distinct = false;
+    }
+    if let Some(enc) = flag(args, "--seed-encoding") {
+        profile.seed_encoding = enc;
+    }
+    if let Some(n) = flag(args, "--max-attempts-per-slot") {
+        profile.max_attempts_per_slot = n
+            .parse()
+            .map_err(|_| "bad --max-attempts-per-slot".to_string())?;
+    }
+    let battery = generate_battery(&profile)?;
+    Ok(battery.to_json(&profile))
+}
+
+fn extension_params(args: &[String]) -> Result<ExtensionParams, String> {
+    let mut params = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--param" {
+            let pair = args.get(i + 1).ok_or("--param needs a k=v value")?;
+            let (key, value) = pair
+                .split_once('=')
+                .ok_or_else(|| format!("bad --param {pair:?} (expected k=v)"))?;
+            params.push((key.to_string(), value.to_string()));
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    Ok(params)
+}
+
+fn cmd_extension(args: &[String]) -> Result<String, String> {
+    let registry = Registry::with_builtins();
+    let sub = args.first().map(|s| s.as_str()).unwrap_or("");
+    let rest = if args.is_empty() { &[][..] } else { &args[1..] };
+    match sub {
+        "dataset" => {
+            let builtin = builtin_dataset();
+            let mut forms: Vec<(String, usize)> = Vec::new();
+            for entry in &builtin {
+                match forms.iter_mut().find(|(form, _)| *form == entry.form) {
+                    Some((_, count)) => *count += 1,
+                    None => forms.push((entry.form.clone(), 1)),
+                }
+            }
+            let forms_json: Vec<String> = forms
+                .iter()
+                .map(|(form, count)| format!("{}: {}", json_str(form), count))
+                .collect();
+            let user_json = match flag(rest, "--data-file") {
+                Some(path) => {
+                    let user = load_user_dataset(&path)?;
+                    format!(
+                        ", \"user\": {{\"count\": {}, \"distinct\": {}}}",
+                        user.len(),
+                        distinct_count(&user)
+                    )
+                }
+                None => String::new(),
+            };
+            Ok(format!(
+                "{{\"builtin\": {{\"count\": {}, \"distinct\": {}, \"forms\": {{{}}}}}{}}}",
+                builtin.len(),
+                distinct_count(&builtin),
+                forms_json.join(", "),
+                user_json
+            ))
+        }
+        "list" => {
+            let entries: Vec<String> = registry
+                .names()
+                .iter()
+                .map(|name| {
+                    let ext = registry.get(name).expect("registered name resolves");
+                    format!(
+                        "{{\"name\": {}, \"description\": {}, \"uniqueness_obligation\": {}}}",
+                        json_str(ext.name()),
+                        json_str(ext.description()),
+                        json_str(ext.uniqueness_obligation())
+                    )
+                })
+                .collect();
+            Ok(format!("{{\"extensions\": [{}]}}", entries.join(", ")))
+        }
+        "validate" => {
+            let name = flag(rest, "--name").ok_or("--name required")?;
+            let seed_start: u64 = flag(rest, "--seed-start")
+                .unwrap_or_else(|| "1000".to_string())
+                .parse()
+                .map_err(|_| "bad --seed-start".to_string())?;
+            Ok(registry.validate(&name, seed_start, 8)?.to_json())
+        }
+        "gen" => {
+            let name = flag(rest, "--name").ok_or("--name required")?;
+            let seed: u64 = flag(rest, "--seed")
+                .ok_or("--seed required")?
+                .parse()
+                .map_err(|_| "bad --seed".to_string())?;
+            let extension = registry
+                .get(&name)
+                .ok_or_else(|| format!("unknown extension {name:?}"))?;
+            Ok(extension.generate(seed, &extension_params(rest)?)?.to_json())
+        }
+        "battery" => {
+            let name = flag(rest, "--name").ok_or("--name required")?;
+            let count: usize = flag(rest, "--count")
+                .unwrap_or_else(|| "10".to_string())
+                .parse()
+                .map_err(|_| "bad --count".to_string())?;
+            let seed_start: u64 = flag(rest, "--seed-start")
+                .unwrap_or_else(|| "1".to_string())
+                .parse()
+                .map_err(|_| "bad --seed-start".to_string())?;
+            Ok(registry
+                .generate_battery(&name, seed_start, count, &extension_params(rest)?, 4096)?
+                .to_json())
+        }
+        "score" => {
+            let name = flag(rest, "--name").ok_or("--name required")?;
+            let seed: u64 = flag(rest, "--seed")
+                .ok_or("--seed required")?
+                .parse()
+                .map_err(|_| "bad --seed".to_string())?;
+            let extension = registry
+                .get(&name)
+                .ok_or_else(|| format!("unknown extension {name:?}"))?;
+            let task = extension.generate(seed, &extension_params(rest)?)?;
+            let input = read_stdin()?;
+            let value = Json::parse(&input)?;
+            let answer = value
+                .get("answer")
+                .and_then(|v| v.as_str())
+                .ok_or("extension score input needs an \"answer\" string")?;
+            Ok(extension.score(&task, answer)?.to_json())
+        }
+        _ => Err(
+            "usage: symbol-engine extension list|validate|gen|battery|score|dataset --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...]"
+                .into(),
+        ),
+    }
+}
+
+fn cmd_semantic(args: &[String]) -> Result<String, String> {
+    let kind = flag(args, "--kind").ok_or("--kind required")?;
+    let opts = SemanticOptions::default();
+    let sem = match kind.as_str() {
+        "arithmetic" => {
+            let a: i64 = flag(args, "--a")
+                .ok_or("--a required")?
+                .parse()
+                .map_err(|_| "bad --a".to_string())?;
+            let b: i64 = flag(args, "--b")
+                .ok_or("--b required")?
+                .parse()
+                .map_err(|_| "bad --b".to_string())?;
+            let op = flag(args, "--op").unwrap_or_else(|| "+".to_string());
+            generate_arithmetic_task(a, b, &op, &opts)?
+        }
+        "glyph" => {
+            let ch = flag(args, "--ch").ok_or("--ch required")?;
+            generate_glyph_task(&ch, &opts)?
+        }
+        "word" => {
+            let word = flag(args, "--word").ok_or("--word required")?;
+            generate_word_task(&word, &opts)?
+        }
+        other => return Err(format!("unknown semantic kind {other:?}")),
+    };
+    let ideal_rows: Vec<String> = plain_rows(&sem).iter().map(|r| json_str(r)).collect();
+    Ok(format!(
+        "{{\"kind\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"answer_text\": {}, \"ideal_rows\": [{}], \"prompt\": {}, \"bbox\": [{}, {}, {}, {}], \"filled\": {}}}",
+        json_str(&sem.kind),
+        sem.task.width,
+        sem.task.height,
+        sem.task.unique,
+        json_str(&sem.answer_text),
+        ideal_rows.join(", "),
+        json_str(sem.prompt()),
+        sem.bbox.0,
+        sem.bbox.1,
+        sem.bbox.2,
+        sem.bbox.3,
+        sem.ideal().n_filled()
+    ))
+}
+
+fn cmd_score(args: &[String]) -> Result<String, String> {
+    // Reject unknown flags loudly: a mistyped profile flag must
+    // never silently fall back to the default measurement.
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--profile" && i + 1 < args.len() {
+            i += 2;
+        } else {
+            return Err(format!(
+                "unknown score argument {:?} (expected --profile profile.json)",
+                args[i]
+            ));
+        }
+    }
+    let mut input = String::new();
+    std::io::stdin()
+        .read_to_string(&mut input)
+        .map_err(|e| e.to_string())?;
+    let value = Json::parse(&input)?;
+    let task_json = value
+        .get("task")
+        .ok_or("score input needs a \"task\" object")?;
+    let description = task_json
+        .get("description")
+        .and_then(|v| v.as_str())
+        .ok_or("task.description required to rebuild the task")?;
+    let answer = value
+        .get("answer")
+        .and_then(|v| v.as_str())
+        .ok_or("score input needs an \"answer\" string")?;
+    // Profile precedence: --profile file, then stdin "profile"
+    // object, then the default profile (historical behaviour).
+    let profile = if let Some(path) = flag(args, "--profile") {
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| format!("cannot read profile {path:?}: {e}"))?;
+        ScoringProfile::from_json(&text)
+            .map_err(|e| format!("invalid scoring profile {path:?}: {e}"))?
+    } else if let Some(profile_json) = value.get("profile") {
+        ScoringProfile::from_json(&profile_json.to_json())
+            .map_err(|e| format!("invalid scoring profile in stdin: {e}"))?
+    } else {
+        ScoringProfile::default()
+    };
+    let semantic_correct = match value.get("semantic_correct") {
+        Some(Json::Bool(b)) => Some(*b),
+        Some(_) => return Err("\"semantic_correct\" must be a boolean".into()),
+        None => None,
+    };
+    let task = textgen::parse_description(description)?;
+    let format = if answer.contains('=') || answer.contains(',') {
+        "word"
+    } else {
+        "symbol"
+    };
+    let result = verify_answer(&task, answer, format);
+    let n_answer_lines = answer.lines().count();
+    let scored = score_with_profile(
+        &result,
+        semantic_correct,
+        task.height.max(n_answer_lines),
+        &profile,
+    )?;
+    Ok(format!(
+        "{{\"verdict\": {}, \"content_score\": {}, \"form_score\": {}, \"content_error_rate\": {}, \"form_error_rate\": {}, \"profile\": {}, \"exact_ideal\": {}, \"penalty\": {}, \"relative_score\": {}}}",
+        fmt_f64(result.verdict),
+        fmt_f64(result.content_score),
+        fmt_f64(result.form_score),
+        fmt_f64(result.content_error_rate()),
+        fmt_f64(result.form_error_rate()),
+        json_str(&scored.profile_name),
+        scored.exact_ideal,
+        fmt_f64(scored.penalty),
+        fmt_f64(scored.relative_score)
+    ))
+}
+
+fn read_stdin() -> Result<String, String> {
+    let mut input = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut input).map_err(|e| e.to_string())?;
+    Ok(input)
+}
+
+fn rows_json(rows: &[String]) -> String {
+    let inner: Vec<String> = rows.iter().map(|r| json_str(r)).collect();
+    format!("[{}]", inner.join(", "))
+}
+
+fn cmd_custom() -> Result<String, String> {
+    let input = read_stdin()?;
+    let value = JsonValue::parse(&input).map_err(|e| format!("invalid JSON: {e}"))?;
+    // Wrapper {"spec": ..., "answers": [...]} vs a bare spec
+    // (a bare spec can never carry those keys: unknown-key error).
+    let (spec, answers): (JsonValue, Option<Vec<String>>) =
+        match (value.get("spec"), value.get("answers")) {
+            (Some(spec), answers) => {
+                let answers = match answers {
+                    Some(JsonValue::Arr(items)) => Some(
+                        items
+                            .iter()
+                            .map(|v| {
+                                v.as_str()
+                                    .map(|s| s.to_string())
+                                    .ok_or_else(|| "answers must be strings".to_string())
+                            })
+                            .collect::<Result<Vec<String>, String>>()?,
+                    ),
+                    Some(_) => return Err("answers must be a list of strings".into()),
+                    None => None,
+                };
+                (spec.clone(), answers)
+            }
+            _ => (value, None),
+        };
+    let task = generate_custom_task(&spec, true, 2).map_err(|e| e.to_string())?;
+    let candidates: Vec<String> = task.candidates.iter().map(|c| json_str(c)).collect();
+    let part_bboxes: Vec<String> = task
+        .part_bboxes
+        .iter()
+        .map(|b| format!("[{}, {}, {}, {}]", b.0, b.1, b.2, b.3))
+        .collect();
+    let verdicts = match &answers {
+        Some(answers) => {
+            let inner: Vec<String> = answers
+                .iter()
+                .map(|a| task.verify_custom_answer(a).to_json())
+                .collect();
+            format!(", \"verdicts\": [{}]", inner.join(", "))
+        }
+        None => String::new(),
+    };
+    Ok(format!(
+        "{{\"kind\": \"custom\", \"task_id\": {}, \"seed\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"answer_text\": {}, \"answer_type\": {}, \"candidates\": [{}], \"bbox\": [{}, {}, {}, {}], \"part_bboxes\": [{}], \"filled\": {}, \"ideal_rows\": {}, \"prompt\": {}, \"prompt_style\": {}, \"leak_allowed\": {}, \"description\": {}{}}}",
+        json_str(&task.task.task_id),
+        task.task.seed,
+        task.task.width,
+        task.task.height,
+        task.task.unique,
+        json_str(&task.answer_text),
+        json_str(&task.answer_type),
+        candidates.join(", "),
+        task.bbox.0,
+        task.bbox.1,
+        task.bbox.2,
+        task.bbox.3,
+        part_bboxes.join(", "),
+        task.ideal().n_filled(),
+        rows_json(&task.ideal_plain_rows()),
+        json_str(task.prompt()),
+        json_str(&task.prompt_style),
+        task.leak_allowed,
+        json_str(&task.task.description),
+        verdicts
+    ))
+}
+
+fn cmd_compositional(args: &[String]) -> Result<String, String> {
+    let seed: u64 = flag(args, "--seed")
+        .ok_or("--seed required")?
+        .parse()
+        .map_err(|_| "bad --seed".to_string())?;
+    let comp = generate_compositional_task(seed, &CompositionalOptions::default())?;
+    let answers: Option<Vec<String>> = if args.iter().any(|a| a == "--answers-stdin") {
+        let input = read_stdin()?;
+        match JsonValue::parse(&input).map_err(|e| format!("invalid JSON: {e}"))? {
+            JsonValue::Arr(items) => Some(
+                items
+                    .iter()
+                    .map(|v| {
+                        v.as_str()
+                            .map(|s| s.to_string())
+                            .ok_or_else(|| "answers must be strings".to_string())
+                    })
+                    .collect::<Result<Vec<String>, String>>()?,
+            ),
+            _ => return Err("answers stdin must be a JSON array".into()),
+        }
+    } else {
+        None
+    };
+    let opt_str = |v: &Option<String>| match v {
+        Some(s) => json_str(s),
+        None => "null".to_string(),
+    };
+    let opt_int = |v: &Option<i64>| match v {
+        Some(n) => n.to_string(),
+        None => "null".to_string(),
+    };
+    let parts: Vec<String> = comp
+        .parts
+        .iter()
+        .map(|p| {
+            let inner = match &p.inner_bbox {
+                Some(b) => format!("[{}, {}, {}, {}]", b.0, b.1, b.2, b.3),
+                None => "null".to_string(),
+            };
+            format!(
+                "{{\"index\": {}, \"kind\": {}, \"request\": {}, \"answer_text\": {}, \"relation\": {}, \"anchor\": {}, \"anchor2\": {}, \"symbol\": {}, \"dot_symbol\": {}, \"language\": {}, \"bbox\": [{}, {}, {}, {}], \"inner_bbox\": {}}}",
+                p.index,
+                json_str(&p.kind),
+                json_str(&p.request),
+                opt_str(&p.answer_text),
+                opt_str(&p.relation),
+                opt_int(&p.anchor),
+                opt_int(&p.anchor2),
+                json_str(&p.symbol),
+                opt_str(&p.dot_symbol),
+                opt_str(&p.language),
+                p.bbox.0,
+                p.bbox.1,
+                p.bbox.2,
+                p.bbox.3,
+                inner
+            )
+        })
+        .collect();
+    let verdicts = match &answers {
+        Some(answers) => {
+            let inner: Vec<String> = answers
+                .iter()
+                .map(|a| comp.verify_compositional_answer(a).to_json())
+                .collect();
+            format!(", \"verdicts\": [{}]", inner.join(", "))
+        }
+        None => String::new(),
+    };
+    Ok(format!(
+        "{{\"kind\": \"compositional\", \"task_id\": {}, \"seed\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"filled\": {}, \"ideal_rows\": {}, \"prompt\": {}, \"description\": {}, \"parts\": [{}]{}}}",
+        json_str(&comp.task.task_id),
+        comp.task.seed,
+        comp.task.width,
+        comp.task.height,
+        comp.task.unique,
+        comp.ideal().n_filled(),
+        rows_json(&comp.plain_rows()),
+        json_str(comp.prompt()),
+        json_str(&comp.task.description),
+        parts.join(", "),
+        verdicts
+    ))
+}
+
+/// JSON number for an f64 (Rust Display is shortest-round-trip;
+/// integral values print without `.0`, which JSON reads identically).
+fn fmt_f64(x: f64) -> String {
+    if x == x.trunc() && x.abs() < 1e15 {
+        format!("{}", x as i64)
+    } else {
+        format!("{x}")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Minimal JSON parser (objects, arrays, strings, numbers, bool, null)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+// Full JSON value model for stdin specs; not every variant's
+// payload is read by every subcommand.
+#[allow(dead_code)]
+enum Json {
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(String),
+    Arr(Vec<Json>),
+    Obj(Vec<(String, Json)>),
+}
+
+impl Json {
+    fn get(&self, key: &str) -> Option<&Json> {
+        match self {
+            Json::Obj(pairs) => pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+    fn as_str(&self) -> Option<&str> {
+        match self {
+            Json::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// Re-serialise (used to hand a stdin `"profile"` object to
+    /// the profile parser, which validates it strictly).
+    fn to_json(&self) -> String {
+        match self {
+            Json::Null => "null".into(),
+            Json::Bool(b) => b.to_string(),
+            Json::Num(n) => fmt_f64(*n),
+            Json::Str(s) => json_str(s),
+            Json::Arr(items) => {
+                let inner: Vec<String> = items.iter().map(|v| v.to_json()).collect();
+                format!("[{}]", inner.join(", "))
+            }
+            Json::Obj(pairs) => {
+                let inner: Vec<String> = pairs
+                    .iter()
+                    .map(|(k, v)| format!("{}: {}", json_str(k), v.to_json()))
+                    .collect();
+                format!("{{{}}}", inner.join(", "))
+            }
+        }
+    }
+
+    fn parse(text: &str) -> Result<Json, String> {
+        let chars: Vec<char> = text.chars().collect();
+        let mut pos = 0usize;
+        let value = Self::parse_value(&chars, &mut pos)?;
+        Self::skip_ws(&chars, &mut pos);
+        if pos != chars.len() {
+            return Err(format!("trailing characters at {pos} in JSON input"));
+        }
+        Ok(value)
+    }
+
+    fn skip_ws(chars: &[char], pos: &mut usize) {
+        while *pos < chars.len() && chars[*pos].is_whitespace() {
+            *pos += 1;
+        }
+    }
+
+    fn parse_value(chars: &[char], pos: &mut usize) -> Result<Json, String> {
+        Self::skip_ws(chars, pos);
+        match chars.get(*pos) {
+            Some('{') => {
+                *pos += 1;
+                let mut pairs = Vec::new();
+                Self::skip_ws(chars, pos);
+                if chars.get(*pos) == Some(&'}') {
+                    *pos += 1;
+                    return Ok(Json::Obj(pairs));
+                }
+                loop {
+                    let key = match Self::parse_value(chars, pos)? {
+                        Json::Str(s) => s,
+                        _ => return Err("object key must be a string".into()),
+                    };
+                    Self::skip_ws(chars, pos);
+                    if chars.get(*pos) != Some(&':') {
+                        return Err("expected ':' in object".into());
+                    }
+                    *pos += 1;
+                    let value = Self::parse_value(chars, pos)?;
+                    pairs.push((key, value));
+                    Self::skip_ws(chars, pos);
+                    match chars.get(*pos) {
+                        Some(',') => *pos += 1,
+                        Some('}') => {
+                            *pos += 1;
+                            return Ok(Json::Obj(pairs));
+                        }
+                        _ => return Err("expected ',' or '}' in object".into()),
+                    }
+                }
+            }
+            Some('[') => {
+                *pos += 1;
+                let mut items = Vec::new();
+                Self::skip_ws(chars, pos);
+                if chars.get(*pos) == Some(&']') {
+                    *pos += 1;
+                    return Ok(Json::Arr(items));
+                }
+                loop {
+                    items.push(Self::parse_value(chars, pos)?);
+                    Self::skip_ws(chars, pos);
+                    match chars.get(*pos) {
+                        Some(',') => *pos += 1,
+                        Some(']') => {
+                            *pos += 1;
+                            return Ok(Json::Arr(items));
+                        }
+                        _ => return Err("expected ',' or ']' in array".into()),
+                    }
+                }
+            }
+            Some('"') => Ok(Json::Str(Self::parse_string(chars, pos)?)),
+            Some('t') => Self::parse_literal(chars, pos, "true", Json::Bool(true)),
+            Some('f') => Self::parse_literal(chars, pos, "false", Json::Bool(false)),
+            Some('n') => Self::parse_literal(chars, pos, "null", Json::Null),
+            Some(c) if *c == '-' || c.is_ascii_digit() => {
+                let start = *pos;
+                while *pos < chars.len()
+                    && (chars[*pos].is_ascii_digit()
+                        || matches!(chars[*pos], '-' | '+' | '.' | 'e' | 'E'))
+                {
+                    *pos += 1;
+                }
+                let text: String = chars[start..*pos].iter().collect();
+                text.parse::<f64>()
+                    .map(Json::Num)
+                    .map_err(|_| format!("bad number {text:?}"))
+            }
+            _ => Err(format!("unexpected character at {pos} in JSON input")),
+        }
+    }
+
+    fn parse_literal(
+        chars: &[char],
+        pos: &mut usize,
+        literal: &str,
+        value: Json,
+    ) -> Result<Json, String> {
+        let lit: Vec<char> = literal.chars().collect();
+        if chars.len() >= *pos + lit.len() && chars[*pos..*pos + lit.len()] == lit[..] {
+            *pos += lit.len();
+            Ok(value)
+        } else {
+            Err(format!("bad literal at {pos} in JSON input"))
+        }
+    }
+
+    fn parse_string(chars: &[char], pos: &mut usize) -> Result<String, String> {
+        // chars[*pos] == '"'
+        *pos += 1;
+        let mut out = String::new();
+        loop {
+            match chars.get(*pos) {
+                None => return Err("unterminated string in JSON input".into()),
+                Some('"') => {
+                    *pos += 1;
+                    return Ok(out);
+                }
+                Some('\\') => {
+                    *pos += 1;
+                    match chars.get(*pos) {
+                        Some('"') => out.push('"'),
+                        Some('\\') => out.push('\\'),
+                        Some('/') => out.push('/'),
+                        Some('b') => out.push('\u{8}'),
+                        Some('f') => out.push('\u{c}'),
+                        Some('n') => out.push('\n'),
+                        Some('r') => out.push('\r'),
+                        Some('t') => out.push('\t'),
+                        Some('u') => {
+                            let hex: String = chars
+                                .get(*pos + 1..*pos + 5)
+                                .unwrap_or(&[])
+                                .iter()
+                                .collect();
+                            let code = u32::from_str_radix(&hex, 16)
+                                .map_err(|_| "bad \\u escape".to_string())?;
+                            *pos += 4;
+                            if (0xD800..0xDC00).contains(&code) {
+                                // Surrogate pair.
+                                if chars.get(*pos + 1) == Some(&'\\')
+                                    && chars.get(*pos + 2) == Some(&'u')
+                                {
+                                    let hex2: String = chars
+                                        .get(*pos + 3..*pos + 7)
+                                        .unwrap_or(&[])
+                                        .iter()
+                                        .collect();
+                                    let low = u32::from_str_radix(&hex2, 16)
+                                        .map_err(|_| "bad \\u escape".to_string())?;
+                                    *pos += 6;
+                                    let c = 0x10000
+                                        + ((code - 0xD800) << 10)
+                                        + (low.wrapping_sub(0xDC00) & 0x3FF);
+                                    out.push(char::from_u32(c).unwrap_or('\u{FFFD}'));
+                                } else {
+                                    out.push('\u{FFFD}');
+                                }
+                            } else {
+                                out.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
+                            }
+                        }
+                        _ => return Err("bad escape in JSON string".into()),
+                    }
+                    *pos += 1;
+                }
+                Some(c) => {
+                    out.push(*c);
+                    *pos += 1;
+                }
+            }
+        }
+    }
+}

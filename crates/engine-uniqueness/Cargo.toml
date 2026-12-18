@@ -1,0 +1,15 @@
+[package]
+name = "engine-uniqueness"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Uniqueness proofs: forced propagation and exhaustive solution counting"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+engine-core = { workspace = true }
+engine-rules = { workspace = true }
+engine-verify = { workspace = true }

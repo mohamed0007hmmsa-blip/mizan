@@ -1,0 +1,173 @@
+# Mizan (ميزان) — Roadmap
+
+## Stars are encouragement, not the goal
+
+Mizan exists to measure language-model general capabilities with a
+fixed ruler: fresh tasks from seeds, a proven unique ideal
+solution, deterministic verdicts, and honest limits. GitHub stars
+are welcome because they tell us the work is useful and encourage
+continued development — they are **not** the goal in themselves,
+and no milestone below is a promise that any star count will be
+reached. Adoption depends on clarity, usefulness, and trust, not
+on code size or marketing.
+
+The milestones below use community growth as a *signal* for when
+larger investments become worthwhile: each threshold unlocks work
+that needs users, data, or maintainers to be done honestly. Work
+that correctness requires is never gated on stars — bug fixes,
+proof repairs, and fairness fixes ship whenever they are found.
+
+## Invariants every milestone must preserve
+
+Whatever ships, these do not change:
+
+- **Fixed ruler.** The verdict is deterministic right/wrong
+  against one explicit proven solution. Relative scoring points
+  stay adjustable; the verdict never is.
+- **Proven uniqueness for headline tasks.** A task enters
+  headline measurement only when its ideal is proven correct and
+  its solution proven unique. Unproven tasks are diagnostics,
+  labelled as such.
+- **Fresh, distinct tasks.** Seeds generate new tasks; emitted
+  batteries are pairwise distinct by construction
+  (strict-distinct rejection), with loud failure on exhaustion
+  instead of silent collisions.
+- **Fair measurement.** No internet, no tools, no harness for the
+  tested model; no thinking limits; model score and harness gain
+  reported separately; routed/relay identity and hidden
+  instructions labelled.
+- **Format clarity.** The engine format is taught explicitly
+  before measurement. Knowing it is not cheating — tasks and
+  seeds are fresh and answers unknown — and following it is
+  measured rule-following intelligence.
+- **Honest limits.** Premise hH (held-out performance is general
+  capability itself, not narrow skill or memorisation) stays
+  explicit until evidence, not assertion, discharges it. Every
+  claim is proven, refuted, or labelled partial with exact
+  conditions.
+- **Extension contract.** New complexity plugs in through the
+  registry (generate from seed + ideal, score, uniqueness
+  obligation) and is validated before it may enter a battery, so
+  additions never break seed fairness or the unique-solution
+  guarantee.
+
+## Milestones
+
+### Now — first public release (no threshold)
+
+The starting point, independent of any audience:
+
+- Rust workspace, CLI, difficulty presets and custom profiles,
+  strict-distinct stratified batteries.
+- Tracks: spatial 2D, noise/multilingual decoding, symbolic
+  glyph drawing, semantic/compositional, custom questions, READ
+  description economy — reported per track, never one merged
+  number alone.
+- Lean proof corpus with mandatory refutations, quality
+  certificate and verification matrix.
+- First measured results on the final engine, with partial runs
+  and provider limits labelled.
+
+### First external user — someone installs it from the docs alone
+
+Signal: a person outside the project builds Mizan, generates a
+battery, and scores a model using only the README.
+
+Ships in response to that signal:
+
+- Fix every documentation gap that user hit; a quickstart that
+  works verbatim from a clean checkout.
+- Issue templates and a contribution guide exercised by a real
+  first issue.
+- Leaderboard data for the currently empty tracks
+  (noise/multilingual, READ economy) on at least the models
+  already measured spatially.
+
+Proof obligations: none new for docs; any behaviour change keeps
+the equivalence batteries green and the quality certificate
+updated with commands and counts.
+
+### 100 stars — a small community is watching
+
+Signal: enough users that results and requests arrive regularly.
+
+Unlocked work:
+
+- **More models measured** on identical stratified batteries,
+  including completing partial runs, with per-track leaderboards
+  and error-pattern analysis (where errors are, what is correct,
+  systematic vs random).
+- **READ / noise / multilingual leaderboard data** as first-class
+  published results, not side experiments.
+- **Difficulty calibration data**: measured pass-rate bands per
+  preset and family, published with denominators, so presets mean
+  something empirical.
+
+Proof obligations: calibration claims stated as measurements
+with sample sizes, never as intrinsic difficulty; any new family
+or extension passes registry validation and ships its uniqueness
+argument.
+
+### 500 stars — sustained adoption
+
+Signal: Mizan is used by people we do not know, for comparisons
+we did not run.
+
+Unlocked work:
+
+- **IRT calibration**: fit difficulty/discrimination parameters
+  from accumulated response data (items measure most near the
+  ability midpoint), with the fitted model, data, and uncertainty
+  published. Until then, no IRT parameters are claimed.
+- **Plugin extensions gallery**: community extensions listed with
+  their validation evidence — determinism, ideal passes,
+  mutations fail, distinctness, uniqueness obligation — so a
+  gallery entry is a checked claim, not a link.
+- **Temporal transforms track**: drawings that evolve under a
+  stated rule across steps, measured as its own track through
+  the extension contract.
+
+Proof obligations: extension preservation theorems extended to
+each new track class; temporal tasks need proven unique ideals
+per step and for the whole trajectory before headline use.
+
+### 1000 stars — a reference tool
+
+Signal: Mizan is cited or used as a reference measurement by
+others.
+
+Unlocked work:
+
+- **3D shapes track** (explicitly future until here): textual
+  three-dimensional forms via layers/sections, with the same
+  contract — seed-fresh, proven unique ideal, per-track
+  reporting. Design starts only when the 2D and language tracks
+  are empirically populated.
+- **Training-transfer study**: train a small model on
+  engine-generated data, measure before/after with Mizan itself,
+  and test transfer to held-out families and external tasks —
+  narrowing and side effects measured, not assumed away.
+- **External comparison programme**: systematic comparison with
+  independent and non-independent benchmark sites; superiority
+  claimed only if proven under stated conditions, otherwise the
+  comparison is published as-is.
+
+Proof obligations: 3D uniqueness by construction or propagation
+before any headline 3D number; training claims in conditional
+form with exact premises (absolute no-side-effects forms are
+already refuted); hH evidence accumulated and reported, never
+declared discharged by fiat.
+
+## What stars will never buy
+
+- No change to the ruler to flatter any model, sponsor, or
+  ranking.
+- No headline number from unproven-uniqueness tasks.
+- No merged single score hiding per-track weakness.
+- No claim that passing Mizan certifies general intelligence:
+  strong general capabilities are necessary, not sufficient.
+- No publication of results we cannot re-derive from files.
+
+If the stars never come, the engine still measures what it
+measures, and the proofs still hold. If they do come, they fund
+attention and effort — the milestones above — not conclusions.

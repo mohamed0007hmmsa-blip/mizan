@@ -1,0 +1,848 @@
+//! Text generation: port of `engine/textgen.py`.
+//!
+//! Three texts per task, all derived from the same task:
+//! * [`describe`] -- the canonical text (round-trip surface).
+//! * [`prompt`] -- full-precision WRITE prompt (never states the
+//!   ideal's cells; TASK/SEED never appear in any prompt).
+//! * [`read_prompt`] -- READ prompt with the fixed format example.
+//! * [`prompt_symbol`] / [`format_drawing_symbol`] /
+//!   [`parse_symbol_answer`] -- the symbol-format variant surface
+//!   (colour letter + symbol per cell, `..` empty).
+//!
+//! Strings are byte-identical to the Python engine; divergence is
+//! a bug (the ruler must not change).
+
+use engine_core::blocks::{Block, Drawing, COLORS};
+use engine_core::program::{rule_param_order, rule_sort_key, Rule, Task, RULE_KINDS, SHAPE_KINDS};
+use engine_core::py_repr_str;
+use std::collections::BTreeMap;
+
+/// Worked example of the canonical description format, shown in
+/// every READ prompt. Fixed tiny task, no TASK/SEED lines.
+pub const READ_FORMAT_EXAMPLE: &str = "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *,#\nCOLORS red,blue\nROW 0: 0-1 red *\nRULE count target=color value=red n=2 op==\nUNIQUE no\nEND";
+
+/// Colour name -> single-letter code for the symbol format.
+pub const COLOR_CODES: [(&str, &str); 8] = [
+    ("red", "R"),
+    ("blue", "B"),
+    ("green", "G"),
+    ("yellow", "Y"),
+    ("orange", "O"),
+    ("purple", "P"),
+    ("black", "X"),
+    ("white", "W"),
+];
+
+/// Color code.
+pub fn color_code(color: &str) -> Option<&'static str> {
+    COLOR_CODES
+        .iter()
+        .find(|(c, _)| *c == color)
+        .map(|(_, v)| *v)
+}
+
+/// Code color.
+pub fn code_color(code: char) -> Option<&'static str> {
+    COLOR_CODES
+        .iter()
+        .find(|(_, v)| v.starts_with(code))
+        .map(|(c, _)| *c)
+}
+
+fn range_text(a: usize, b: usize) -> String {
+    if a == b {
+        format!("{a}")
+    } else {
+        format!("{a}-{b}")
+    }
+}
+
+fn row_runs(drawing: &Drawing, y: usize) -> Vec<(usize, usize, Block)> {
+    let mut runs = Vec::new();
+    let mut x = 0;
+    while x < drawing.width {
+        let block = match drawing.at(x, y) {
+            Some(b) => b.clone(),
+            None => {
+                x += 1;
+                continue;
+            }
+        };
+        let x0 = x;
+        while x + 1 < drawing.width {
+            match drawing.at(x + 1, y) {
+                Some(next) if next.color == block.color && next.symbol == block.symbol => {
+                    x += 1;
+                }
+                _ => break,
+            }
+        }
+        runs.push((x0, x, block));
+        x += 1;
+    }
+    runs
+}
+
+fn rule_line(rule: &Rule) -> String {
+    let order = rule_param_order(&rule.kind);
+    let by_key: BTreeMap<&str, &str> = rule
+        .params
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let params: Vec<String> = order.iter().map(|k| format!("{k}={}", by_key[k])).collect();
+    format!("RULE {} {}", rule.kind, params.join(" "))
+        .trim_end()
+        .to_string()
+}
+
+/// Canonical one-line text stating `rule` exactly.
+pub fn describe_rule(rule: &Rule) -> String {
+    rule_line(rule)
+}
+
+/// Python `_PARAM_RE.findall`: `([A-Za-z_][A-Za-z0-9_]*)=(\S+)`
+/// scanned left to right, non-overlapping.
+fn param_findall(text: &str) -> Vec<(String, String)> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_ascii_alphabetic() || c == '_' {
+            let start = i;
+            i += 1;
+            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+                i += 1;
+            }
+            if i < chars.len() && chars[i] == '=' {
+                let key: String = chars[start..i].iter().collect();
+                i += 1;
+                let vstart = i;
+                while i < chars.len() && !chars[i].is_whitespace() {
+                    i += 1;
+                }
+                if i > vstart {
+                    let value: String = chars[vstart..i].iter().collect();
+                    out.push((key, value));
+                    continue;
+                }
+            }
+            // No match at this start; regex engine advances one char.
+            i = start + 1;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Parse one canonical `RULE ...` line back into a Rule. Err on a
+/// malformed line, unknown kind, or non-canonical spelling.
+pub fn parse_rule_line(line: &str) -> Result<Rule, String> {
+    let stripped = line.trim();
+    // re.fullmatch(r"RULE (\S+)(?: (.*))?", line.strip())
+    let rest = stripped
+        .strip_prefix("RULE ")
+        .ok_or_else(|| format!("bad RULE line: {}", py_repr_str(line)))?;
+    let (kind, params_text) = match rest.find(' ') {
+        Some(idx) => {
+            let (k, p) = rest.split_at(idx);
+            if k.is_empty() || k.chars().any(|c| c.is_whitespace()) {
+                return Err(format!("bad RULE line: {}", py_repr_str(line)));
+            }
+            (k, &p[1..])
+        }
+        None => (rest, ""),
+    };
+    if kind.is_empty() || kind.chars().any(|c| c.is_whitespace()) {
+        return Err(format!("bad RULE line: {}", py_repr_str(line)));
+    }
+    if !RULE_KINDS.contains(&kind) {
+        return Err(format!("unknown rule kind {}", py_repr_str(kind)));
+    }
+    let params_map: BTreeMap<String, String> = param_findall(params_text).into_iter().collect();
+    let pairs: Vec<(&str, &str)> = params_map
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let params = engine_core::program::try_rule_params(kind, &pairs)?;
+    let rule = Rule::try_new(kind, params)?;
+    if rule_line(&rule) != stripped {
+        return Err(format!("RULE line is not canonical: {}", py_repr_str(line)));
+    }
+    Ok(rule)
+}
+
+/// The canonical minimal text for `task` (TASK/SEED bookkeeping
+/// lines included; see [`strip_task_seed_lines`]).
+pub fn describe(task: &Task) -> String {
+    let mut lines = vec![
+        format!("TASK {}", task.task_id),
+        format!("SEED {}", task.seed),
+        format!("SIZE {} {}", task.width, task.height),
+        format!("SHAPE {}", task.shape_kind),
+        format!("MODE {}", task.symbol_mode),
+        format!("SYMBOLS {}", task.allowed_symbols.join(",")),
+        format!("COLORS {}", task.allowed_colors.join(",")),
+    ];
+    for y in 0..task.height {
+        let runs = row_runs(&task.ideal, y);
+        if runs.is_empty() {
+            continue;
+        }
+        let parts: Vec<String> = runs
+            .iter()
+            .map(|(x0, x1, block)| {
+                format!("{} {} {}", range_text(*x0, *x1), block.color, block.symbol)
+            })
+            .collect();
+        lines.push(format!("ROW {y}: {}", parts.join(" | ")));
+    }
+    let mut rules: Vec<&Rule> = task.rules.iter().collect();
+    rules.sort_by_key(|r| rule_sort_key(r));
+    for rule in rules {
+        lines.push(rule_line(rule));
+    }
+    lines.push(format!("UNIQUE {}", if task.unique { "yes" } else { "no" }));
+    lines.push("END".to_string());
+    lines.join("\n") + "\n"
+}
+
+/// Remove TASK/SEED bookkeeping lines from a canonical description.
+pub fn strip_task_seed_lines(text: &str) -> String {
+    let kept_owned: Vec<String> = engine_core::py_splitlines(text)
+        .into_iter()
+        .filter(|ln| {
+            let t = ln.trim();
+            !(t.starts_with("TASK ") || t.starts_with("SEED "))
+        })
+        .collect();
+    if kept_owned.is_empty() {
+        String::new()
+    } else {
+        kept_owned.join("\n") + "\n"
+    }
+}
+
+fn rule_sentence(rule: &Rule) -> String {
+    match rule.kind.as_str() {
+        "count" => {
+            if rule.get("op") == "==" {
+                format!(
+                    "Exactly {} blocks hold {} {}",
+                    rule.get("n"),
+                    rule.get("target"),
+                    rule.get("value")
+                )
+            } else {
+                format!(
+                    "{} {} blocks hold {} {}",
+                    if rule.get("op") == ">=" {
+                        "At least"
+                    } else {
+                        "At most"
+                    },
+                    rule.get("n"),
+                    rule.get("target"),
+                    rule.get("value")
+                )
+            }
+        }
+        "percentage" => format!(
+            "{} percent of all filled blocks hold {} {}",
+            rule.get("p"),
+            rule.get("target"),
+            rule.get("value")
+        ),
+        "mixed" => format!(
+            "Exactly {} blocks hold {} {}, and {} percent of the remaining blocks hold {} {}",
+            rule.get("n1"),
+            rule.get("target"),
+            rule.get("value1"),
+            rule.get("p2"),
+            rule.get("target"),
+            rule.get("value2")
+        ),
+        "equal_division" => format!(
+            "The filled blocks are divided equally among {} {}, {} each",
+            rule.get("target"),
+            rule.get("values"),
+            rule.get("each")
+        ),
+        "adjacency_ban" | "adjacency_require" => format!(
+            "A block of {} {} next to a block of {} within {} block(s) to the {}",
+            rule.get("first"),
+            if rule.kind == "adjacency_ban" {
+                "must not be"
+            } else {
+                "must be"
+            },
+            rule.get("second"),
+            rule.get("radius"),
+            rule.get("direction")
+        ),
+        "position" => format!(
+            "The block at x={}, y={} must be {} {}",
+            rule.get("x"),
+            rule.get("y"),
+            rule.get("color"),
+            rule.get("symbol")
+        ),
+        "symmetry" => format!("The drawing is symmetric on the {} axis", rule.get("axis")),
+        "tiling" => format!(
+            "The pattern repeats every {} block(s) in x and every {} block(s) in y",
+            rule.get("period_x"),
+            rule.get("period_y")
+        ),
+        "exclusion" => format!(
+            "The rectangle from x={}, y={} to x={}, y={} is empty",
+            rule.get("x0"),
+            rule.get("y0"),
+            rule.get("x1"),
+            rule.get("y1")
+        ),
+        "construction" => format!(
+            "Build a {} with apex at x={}, y={} and {} rows",
+            rule.get("shape"),
+            rule.get("apex_x"),
+            rule.get("apex_y"),
+            rule.get("rows")
+        ),
+        other => panic!("unknown rule kind {}", py_repr_str(other)),
+    }
+}
+
+/// Full-precision WRITE prompt. Never states the ideal's cells,
+/// TASK, or SEED.
+pub fn prompt(task: &Task) -> String {
+    let mut sentences = vec![
+        format!(
+            "Draw on a {} by {} grid of blocks, x from 0 to {} left to right, y from 0 to {} top to bottom.",
+            task.width,
+            task.height,
+            task.width - 1,
+            task.height - 1
+        ),
+        format!("The shape is a {}.", task.shape_kind.replace('_', " ")),
+    ];
+    if task.symbol_mode == "constrained" {
+        sentences.push(format!(
+            "Use only these symbols: {}. Use only these colours: {}.",
+            task.allowed_symbols.join(", "),
+            task.allowed_colors.join(", ")
+        ));
+    } else {
+        sentences.push(format!(
+            "Any symbol may be used. Use only these colours: {}.",
+            task.allowed_colors.join(", ")
+        ));
+    }
+    let rule_text: Vec<String> = task.rules.iter().map(|r| rule_sentence(r) + ".").collect();
+    sentences.push(format!("General rules: {}", rule_text.join(" ")));
+    if task.unique {
+        sentences.push("There is exactly one drawing that satisfies all the rules.".to_string());
+    }
+    sentences.join(" ")
+}
+
+/// Render `drawing` in the symbol format (colour letter + symbol
+/// per cell, `..` empty). Err if a colour has no code or a symbol
+/// is not a single character.
+pub fn try_format_drawing_symbol(drawing: &Drawing) -> Result<Vec<String>, String> {
+    let mut rows = Vec::new();
+    for y in 0..drawing.height {
+        let mut parts = String::new();
+        for x in 0..drawing.width {
+            match drawing.at(x, y) {
+                None => parts.push_str(".."),
+                Some(block) => {
+                    let code = color_code(&block.color).ok_or_else(|| {
+                        format!(
+                            "colour {} has no symbol-format code",
+                            py_repr_str(&block.color)
+                        )
+                    })?;
+                    if block.symbol.chars().count() != 1 {
+                        return Err(format!(
+                            "symbol {} is not a single character, so it cannot be written in the symbol format",
+                            py_repr_str(&block.symbol)
+                        ));
+                    }
+                    parts.push_str(code);
+                    parts.push_str(&block.symbol);
+                }
+            }
+        }
+        rows.push(parts);
+    }
+    Ok(rows)
+}
+
+/// Format the drawing symbol as text.
+pub fn format_drawing_symbol(drawing: &Drawing) -> Vec<String> {
+    try_format_drawing_symbol(drawing).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Parse a symbol-format answer (total, never panics). Delegates to
+/// the core verifier's port of the same Python function so the two
+/// surfaces cannot drift. `colors=None` allows every engine colour;
+/// `symbols=None` allows any single valid symbol character.
+pub fn parse_symbol_answer(
+    answer: &str,
+    width: usize,
+    height: usize,
+    colors: Option<&[String]>,
+    symbols: Option<&[String]>,
+) -> (Drawing, Vec<String>) {
+    let default_colors: Vec<String> = COLORS.iter().map(|s| s.to_string()).collect();
+    let colors_ref: &[String] = colors.unwrap_or(&default_colors);
+    engine_verify::verify::parse_symbol_answer(answer, width, height, colors_ref, symbols)
+}
+
+/// Replace whole-word colour names with their codes (Python
+/// `_COLOR_WORD_RE` with `\b` boundaries, longest names first).
+fn replace_color_words(text: &str) -> String {
+    let mut names: Vec<&str> = COLOR_CODES.iter().map(|(c, _)| *c).collect();
+    names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    let chars: Vec<char> = text.chars().collect();
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let mut matched: Option<&str> = None;
+        if i == 0 || !is_word(chars[i - 1]) {
+            for name in &names {
+                let nchars: Vec<char> = name.chars().collect();
+                if i + nchars.len() <= chars.len()
+                    && chars[i..i + nchars.len()] == nchars[..]
+                    && (i + nchars.len() == chars.len() || !is_word(chars[i + nchars.len()]))
+                {
+                    matched = Some(name);
+                    break;
+                }
+            }
+        }
+        match matched {
+            Some(name) => {
+                out.push_str(color_code(name).unwrap());
+                i += name.chars().count();
+            }
+            None => {
+                out.push(chars[i]);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// Full-precision WRITE prompt in the symbol format.
+pub fn prompt_symbol(task: &Task) -> String {
+    let mut legend_colors: Vec<&str> = Vec::new();
+    for color in &task.allowed_colors {
+        if color_code(color).is_some() && !legend_colors.contains(&color.as_str()) {
+            legend_colors.push(color.as_str());
+        }
+    }
+    let legend: Vec<String> = legend_colors
+        .iter()
+        .map(|c| format!("{}={}", color_code(c).unwrap(), c))
+        .collect();
+    let head = format!(
+        "You are solving a drawing task. No internet, no tools, no search. \
+         Think as long as you need, then answer with ONLY the drawing: \
+         {} lines, each line exactly {} characters. Each cell is two \
+         characters: a colour letter followed by a symbol, for example \
+         R- or B+. Colour letters: {}. An empty cell is .. (two dots). \
+         No commas, no spaces, no explanation, just the drawing.",
+        task.height,
+        2 * task.width,
+        legend.join(", ")
+    );
+    let body = replace_color_words(&prompt(task));
+    head + "\n\n" + &body
+}
+
+/// READ prompt: drawing rows + canonical-format instruction with
+/// the fixed worked example.
+pub fn read_prompt(task: &Task) -> String {
+    let rows = task.ideal.rows_as_text();
+    let mut lines: Vec<String> = vec![
+        "You are solving a reading task. No internet, no tools, no search.".into(),
+        "Below is a drawing as rows of colour=symbol cells (. means empty). First, the relative description format is taught explicitly; then find the SHORTEST description in this language that the engine understands and that regenerates exactly this drawing. A shorter correct description scores higher economy, reported separately from correctness. Any description in this format that regenerates the drawing exactly is correct.".into(),
+        "".into(),
+        crate::dsl::DSL_V2_RULES.into(),
+        "".into(),
+        crate::description::READ_TAUGHT_EXAMPLE.into(),
+        "".into(),
+        "Now describe THIS drawing:".into(),
+        "".into(),
+    ];
+    lines.extend(rows);
+    lines.push("".into());
+    lines.push("No explanation, no extra text, just the description.".into());
+    lines.join("\n")
+}
+
+// ---------------------------------------------------------------------------
+// Parsing: parse_description (strict, exact inverse of describe)
+// ---------------------------------------------------------------------------
+
+/// Python `int(s)` for the decimal strings the format carries
+/// (optional sign, digits; underscores between digits allowed by
+/// Python -- accepted here too).
+fn py_int(s: &str) -> Option<i64> {
+    let t = s.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let cleaned: String = t.chars().filter(|c| *c != '_').collect();
+    cleaned.parse::<i64>().ok()
+}
+
+/// Parse the description.
+pub fn parse_description(text: &str) -> Result<Task, String> {
+    if text.trim().is_empty() {
+        return Err("description must be a non-empty string".into());
+    }
+    let mut lines: Vec<String> = engine_core::py_splitlines(text.trim())
+        .into_iter()
+        .map(|ln| ln.trim().to_string())
+        .filter(|ln| !ln.is_empty())
+        .collect();
+    if lines.last().map(|s| s.as_str()) != Some("END") {
+        return Err("description must end with an END line".into());
+    }
+    lines.pop();
+
+    let mut fields: BTreeMap<String, String> = BTreeMap::new();
+    let mut rows: BTreeMap<i64, Vec<(i64, i64, String, String)>> = BTreeMap::new();
+    // Python dict preserves insertion order of ROW lines; block
+    // order does not affect the drawing, but keep it anyway.
+    let mut row_order: Vec<i64> = Vec::new();
+    let mut rule_lines: Vec<String> = Vec::new();
+    let mut unique = false;
+    let mut seen_unique = false;
+    let mut seen_headers: Vec<String> = Vec::new();
+
+    for ln in &lines {
+        if let Some(rest) = ln.strip_prefix("ROW ") {
+            // re.fullmatch(r"ROW (\d+): (.+)", ln)
+            let (y_text, runs_text) = rest
+                .split_once(": ")
+                .ok_or_else(|| format!("bad ROW line: {}", py_repr_str(ln)))?;
+            if y_text.is_empty() || !y_text.chars().all(|c| c.is_ascii_digit()) {
+                return Err(format!("bad ROW line: {}", py_repr_str(ln)));
+            }
+            let y: i64 = y_text
+                .parse()
+                .map_err(|_| format!("bad ROW line: {}", py_repr_str(ln)))?;
+            if rows.contains_key(&y) {
+                return Err(format!("duplicate ROW line for y={y}"));
+            }
+            let mut runs = Vec::new();
+            for part in runs_text.split(" | ") {
+                let part = part.trim();
+                // re.fullmatch(r"(\d+)(?:-(\d+))? (\S+) (\S+)", part)
+                let fields_p: Vec<&str> = part.split(' ').collect();
+                if fields_p.len() != 3 {
+                    return Err(format!("bad run in ROW line: {}", py_repr_str(part)));
+                }
+                let (x0, x1) = match fields_p[0].split_once('-') {
+                    Some((a, b)) => {
+                        if a.is_empty()
+                            || b.is_empty()
+                            || !a.chars().all(|c| c.is_ascii_digit())
+                            || !b.chars().all(|c| c.is_ascii_digit())
+                        {
+                            return Err(format!("bad run in ROW line: {}", py_repr_str(part)));
+                        }
+                        (a.parse::<i64>().unwrap(), b.parse::<i64>().unwrap())
+                    }
+                    None => {
+                        if fields_p[0].is_empty()
+                            || !fields_p[0].chars().all(|c| c.is_ascii_digit())
+                        {
+                            return Err(format!("bad run in ROW line: {}", py_repr_str(part)));
+                        }
+                        let v = fields_p[0].parse::<i64>().unwrap();
+                        (v, v)
+                    }
+                };
+                if fields_p[1].is_empty()
+                    || fields_p[2].is_empty()
+                    || fields_p[1].chars().any(|c| c.is_whitespace())
+                    || fields_p[2].chars().any(|c| c.is_whitespace())
+                {
+                    return Err(format!("bad run in ROW line: {}", py_repr_str(part)));
+                }
+                if x1 < x0 {
+                    return Err(format!("bad run range in ROW line: {}", py_repr_str(part)));
+                }
+                runs.push((x0, x1, fields_p[1].to_string(), fields_p[2].to_string()));
+            }
+            row_order.push(y);
+            rows.insert(y, runs);
+        } else if ln.starts_with("RULE ") {
+            rule_lines.push(ln.clone());
+        } else if let Some(rest) = ln.strip_prefix("UNIQUE ") {
+            if seen_unique {
+                return Err("duplicate UNIQUE line".into());
+            }
+            seen_unique = true;
+            match rest.trim() {
+                "yes" => unique = true,
+                "no" => unique = false,
+                other => {
+                    return Err(format!("bad UNIQUE value: {}", py_repr_str(other)));
+                }
+            }
+        } else {
+            let (key, value) = match ln.split_once(' ') {
+                Some((k, v)) => (k.to_string(), v.to_string()),
+                None => (ln.clone(), String::new()),
+            };
+            if seen_headers.contains(&key) {
+                return Err(format!("duplicate header line: {key}"));
+            }
+            if !matches!(
+                key.as_str(),
+                "TASK" | "SEED" | "SIZE" | "SHAPE" | "MODE" | "SYMBOLS" | "COLORS"
+            ) {
+                return Err(format!("unknown header line: {}", py_repr_str(ln)));
+            }
+            seen_headers.push(key.clone());
+            fields.insert(key, value);
+        }
+    }
+
+    for key in ["SIZE", "SHAPE", "MODE", "SYMBOLS", "COLORS"] {
+        if !fields.contains_key(key) {
+            return Err(format!("description is missing the {key} line"));
+        }
+    }
+    let task_id = fields
+        .get("TASK")
+        .cloned()
+        .unwrap_or_else(|| "UNKNOWN".into());
+    if task_id.is_empty() || task_id.chars().any(|c| c.is_whitespace()) {
+        return Err(format!("bad task id {}", py_repr_str(&task_id)));
+    }
+    let seed: u64 = if let Some(seed_text) = fields.get("SEED") {
+        let v = py_int(seed_text)
+            .ok_or_else(|| format!("bad SEED value {}", py_repr_str(seed_text)))?;
+        if v < 0 {
+            return Err(format!("seed must be non-negative, got {v}"));
+        }
+        v as u64
+    } else {
+        0
+    };
+    let size_parts: Vec<&str> = fields["SIZE"].split_whitespace().collect();
+    if size_parts.len() != 2 {
+        return Err(format!("bad SIZE line: {}", py_repr_str(&fields["SIZE"])));
+    }
+    let width_i = py_int(size_parts[0])
+        .ok_or_else(|| format!("bad SIZE line: {}", py_repr_str(&fields["SIZE"])))?;
+    let height_i = py_int(size_parts[1])
+        .ok_or_else(|| format!("bad SIZE line: {}", py_repr_str(&fields["SIZE"])))?;
+    if width_i <= 0 || height_i <= 0 {
+        return Err(format!(
+            "grid size must be positive, got {width_i}x{height_i}"
+        ));
+    }
+    let (width, height) = (width_i as usize, height_i as usize);
+    let shape_kind = fields["SHAPE"].clone();
+    if !SHAPE_KINDS.contains(&shape_kind.as_str()) {
+        return Err(format!("unknown shape kind {}", py_repr_str(&shape_kind)));
+    }
+    let mode = fields["MODE"].clone();
+    if mode != "constrained" && mode != "unconstrained" {
+        return Err(format!("unknown symbol mode {}", py_repr_str(&mode)));
+    }
+    let symbols: Vec<String> = if fields["SYMBOLS"].is_empty() {
+        Vec::new()
+    } else {
+        fields["SYMBOLS"]
+            .split(',')
+            .map(|s| s.to_string())
+            .collect()
+    };
+    let colors: Vec<String> = if fields["COLORS"].is_empty() {
+        Vec::new()
+    } else {
+        fields["COLORS"].split(',').map(|s| s.to_string()).collect()
+    };
+
+    let mut blocks: Vec<Block> = Vec::new();
+    for y in &row_order {
+        let runs = &rows[y];
+        if !(0 <= *y && *y < height_i) {
+            return Err(format!("ROW y={y} is outside the grid"));
+        }
+        for (x0, x1, color, symbol) in runs {
+            if !(0 <= *x0 && *x0 < width_i && 0 <= *x1 && *x1 < width_i) {
+                return Err(format!("run x={x0}-{x1} is outside the grid"));
+            }
+            for x in *x0..=*x1 {
+                blocks.push(Block::try_new(
+                    x as usize,
+                    *y as usize,
+                    color.clone(),
+                    symbol.clone(),
+                )?);
+            }
+        }
+    }
+    let drawing = Drawing::try_from_cells(width, height, blocks)?;
+    if drawing.n_filled() < 1 {
+        return Err("a description must describe at least one filled block".into());
+    }
+
+    let mut rules: Vec<Rule> = Vec::new();
+    for ln in &rule_lines {
+        rules.push(parse_rule_line(ln)?);
+    }
+    rules.sort_by_key(rule_sort_key);
+
+    let mut task = Task::try_new(
+        task_id, seed, width, height, shape_kind, mode, symbols, colors, rules, drawing,
+    )?;
+    task.unique = unique;
+    task.description = describe(&task);
+    task.prompt = prompt(&task);
+    Ok(task)
+}
+
+/// Rebuild a task from its canonical description.
+pub fn generate_from_description(text: &str) -> Result<Task, String> {
+    parse_description(text)
+}
+
+/// Round-trip report (Python `check_round_trip` dict).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoundTripReport {
+    /// Whether this was checked.
+    pub checked: usize,
+    /// Mismatches.
+    pub mismatches: usize,
+    /// Details.
+    pub details: Vec<String>,
+}
+
+/// Check the round trip.
+pub fn check_round_trip(tasks: &[Task]) -> RoundTripReport {
+    let mut details = Vec::new();
+    for task in tasks {
+        let text = describe(task);
+        let back = match parse_description(&text) {
+            Ok(t) => t,
+            Err(e) => {
+                details.push(format!("{}: parse failed: {e}", task.task_id));
+                continue;
+            }
+        };
+        if back != *task {
+            details.push(format!(
+                "{}: parsed task differs from generated task",
+                task.task_id
+            ));
+        }
+        if describe(&back) != text {
+            details.push(format!(
+                "{}: re-described text differs from original text",
+                task.task_id
+            ));
+        }
+        match generate_from_description(&text) {
+            Ok(gen) if gen.description == text => {}
+            _ => details.push(format!("{}: generate(describe) text differs", task.task_id)),
+        }
+    }
+    RoundTripReport {
+        checked: tasks.len(),
+        mismatches: details.len(),
+        details,
+    }
+}
+
+/// Round trip check.
+pub fn round_trip_check(tasks: &[Task]) -> RoundTripReport {
+    check_round_trip(tasks)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_core::blocks::Drawing;
+
+    fn tiny_task() -> Task {
+        let ideal = Drawing::from_cells(
+            2,
+            2,
+            [Block::new(0, 0, "red", "*"), Block::new(1, 0, "red", "*")],
+        );
+        let mut task = Task::new(
+            "T1",
+            7,
+            2,
+            2,
+            "line",
+            "constrained",
+            vec!["*".into(), "#".into()],
+            vec!["red".into(), "blue".into()],
+            vec![Rule::from_pairs(
+                "count",
+                &[
+                    ("target", "color"),
+                    ("value", "red"),
+                    ("n", "2"),
+                    ("op", "=="),
+                ],
+            )],
+            ideal,
+        );
+        task.description = describe(&task);
+        task.prompt = prompt(&task);
+        task
+    }
+
+    #[test]
+    fn describe_round_trips() {
+        let task = tiny_task();
+        assert_eq!(
+            task.description,
+            "TASK T1\nSEED 7\nSIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *,#\nCOLORS red,blue\nROW 0: 0-1 red *\nRULE count target=color value=red n=2 op===\nUNIQUE no\nEND\n"
+        );
+        let back = parse_description(&task.description).unwrap();
+        assert_eq!(back, task);
+        assert_eq!(describe(&back), task.description);
+        let report = check_round_trip(&[task]);
+        assert_eq!(report.mismatches, 0);
+    }
+
+    #[test]
+    fn read_example_parses() {
+        let task = parse_description(READ_FORMAT_EXAMPLE).unwrap();
+        assert_eq!(task.task_id, "UNKNOWN");
+        assert_eq!(task.seed, 0);
+    }
+
+    #[test]
+    fn symbol_format() {
+        let task = tiny_task();
+        assert_eq!(format_drawing_symbol(&task.ideal), vec!["R*R*", "...."]);
+        let (drawing, issues) = parse_symbol_answer(
+            "R*R*\n....",
+            2,
+            2,
+            Some(&task.allowed_colors),
+            Some(&task.allowed_symbols),
+        );
+        assert!(issues.is_empty());
+        assert_eq!(drawing, task.ideal);
+        assert!(prompt_symbol(&task).contains("Colour letters: R=red, B=blue."));
+        assert!(!prompt(&task).contains("TASK"));
+    }
+}

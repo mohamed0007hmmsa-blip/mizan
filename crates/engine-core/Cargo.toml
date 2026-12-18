@@ -1,0 +1,13 @@
+[package]
+name = "engine-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Core vocabulary of the symbol engine: blocks, task model, CPython-exact RNG and set table"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+

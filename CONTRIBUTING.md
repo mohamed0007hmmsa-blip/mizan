@@ -1,0 +1,121 @@
+# Contributing to Mizan
+
+Thank you for your interest in Mizan (ميزان). Mizan is a fixed-ruler,
+proof-first engine for measuring language models' general capabilities
+textually. Contributions are welcome, but the project's standard is
+unusual and strict: **no claim beyond the evidence.** A change that makes
+the engine faster but a measurement claim weaker will not be merged; a
+change that refutes one of our own claims, with proof, is especially
+welcome.
+
+## Before you start
+
+- Read `README.md` and `ARCHITECTURE.md` to understand the crate layout
+  and the measurement rules.
+- For anything larger than a small fix, open an issue first so the design
+  can be agreed before code is written.
+- By contributing, you agree that your contribution will be licensed under
+  the same terms as the project (see the license files in this
+  repository).
+
+## The gates
+
+Every pull request must pass all of the following, locally and in CI
+(`.github/workflows/ci.yml`):
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+```
+
+- **Format:** `cargo fmt` clean; do not hand-format against rustfmt.
+- **Clippy:** zero warnings. Fix the code rather than adding `#[allow]`;
+  if an allow is genuinely correct, justify it in a comment.
+- **Tests:** the full suite passes, and new behavior comes with new tests.
+  A bug fix comes with a regression test that fails without the fix.
+- **Docs:** public items are documented; `cargo doc` builds with no
+  warnings. Documentation must state exact conditions and limits, not
+  approximations.
+
+## Equivalence
+
+The Rust engine must remain equivalent to the reference behavior it
+replaces. If your change touches generation, scoring, parsing, or any
+task semantics:
+
+- Run the Python–Rust equivalence checks (`equivalence*.py`) and report
+  the actual output in your pull request.
+- Any intentional behavioral difference must be named explicitly, with
+  the reason and the evidence that the new behavior is correct. Silent
+  divergence is treated as a bug.
+- Python is internal only (equivalence checks and measurement drivers);
+  it must never become a runtime requirement of the engine.
+
+## One file, one owner
+
+- Keep changes scoped: one concern per pull request, and do not edit
+  files owned by another in-progress change or another proof round.
+- If your change must touch a file outside its scope, say so in the pull
+  request description and explain why.
+- Never overwrite another contributor's work. If a conflict arises,
+  resolve it by discussion, not by replacing their content.
+
+## Refutations are mandatory
+
+Mizan's claims are proven or refuted; there is no third category of
+"probably true."
+
+- Any new measurement or proof claim must be accompanied by an explicit
+  attempt to refute it: counterexamples, edge cases, shortcut baselines,
+  or a Lean refutation where applicable. A round of work with zero
+  refutations attempted is suspicious and will be challenged in review.
+- For Lean work: no theorem counts as proven while `#print axioms` shows
+  `sorryAx`, and no empirical axiom may be used by a proof. State every
+  condition explicitly; label partial results as partial.
+- Only tasks with a proven ideal solution **and** proven uniqueness may
+  enter headline measurement. Unproven tasks are secondary diagnostics
+  and must be labeled as such wherever they appear.
+
+## No claim beyond evidence
+
+- Report numbers re-read from actual files and test output, never copied
+  from a summary — including your own.
+- State limits plainly: what is proven, under which exact conditions;
+  what is refuted; what is open and needs experiment.
+- Do not describe a proof as a built system, a conditional result as
+  unconditional, or a diagnostic as a headline measurement.
+- If a check fails, a test is skipped, or a result could not be verified,
+  disclose it in the pull request. Incidents are reported, not hidden.
+
+## Measurement rules that contributions must not break
+
+- The ruler is fixed: fresh tasks every run, generated from seeds, from a
+  combinatorially huge spec space. No change may make tasks memorizable
+  or the ruler drift between runs.
+- TASK ids and SEEDs are engine-private bookkeeping. They must never be
+  shown to a tested model and never required by scoring.
+- Tested models get no internet, no tools, and no thinking limits. Model
+  score and harness score stay separate, with harness gain reported as
+  its own number.
+- Scoring is mechanism-neutral: only the final drawing and rule
+  compliance are scored, never the generation process.
+- Cells are symbols and patterns, not written words, in the native
+  format.
+
+## Pull requests
+
+- Fill in the pull request template completely, including the gate output
+  and the refutations attempted.
+- Keep the diff reviewable. Large mechanical changes (formatting,
+  renames) go in their own pull request, separate from behavior changes.
+- Respond to review by addressing the evidence, not by restating the
+  claim. If a reviewer refutes part of the change, that is the system
+  working as intended.
+
+## Code of conduct
+
+Participation is governed by `CODE_OF_CONDUCT.md`. Security issues are
+reported privately as described in `SECURITY.md` — never in a public
+issue.

@@ -1,0 +1,22 @@
+[package]
+name = "engine-audit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Shortcut audit: nine no-global-planning baselines and their gain"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+engine-core = { workspace = true }
+engine-rules = { workspace = true }
+engine-verify = { workspace = true }
+engine-text = { workspace = true }
+
+# Tests audit real generated tasks; test-only, so the normal
+# dependency graph stays acyclic (generation does not depend on
+# audit, and audit's library code never calls generation).
+[dev-dependencies]
+engine-generation = { workspace = true }
