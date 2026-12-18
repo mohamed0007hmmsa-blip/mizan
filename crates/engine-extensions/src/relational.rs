@@ -38,12 +38,22 @@ use std::collections::HashSet;
 
 /// Shape glyphs available to dynamic rules. Each task uses a
 /// seed-shuffled prefix, so symbol identity itself varies.
-const GLYPHS: [char; 20] = [
+/// No artificial cap on interlocking (Mohamed, 2026-12-18):
+/// the glyph pool is wide, and the only limits left are
+/// mathematical feasibility (distinct rules that can exist)
+/// and loud safety bounds against computational explosion.
+const GLYPHS: [char; 64] = [
     '+', '#', '@', '%', '&', '*', '=', '~', '^', 'x', 'o', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H',
-    'K',
+    'K', 'L', 'M', 'N', 'Q', 'S', 'T', 'U', 'V', 'X', 'Z', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h',
+    'k', 'm', 'n', 'q', 's', 't', 'u', 'v', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
+    '!', '?', '$', ':', ';', '/', '\\',
 ];
+/// Loud safety bound: board cells per task (allocation guard,
+/// not a difficulty cap; levels keep growing past it via
+/// symbols/rules/interlocking, and asking beyond fails loudly).
+pub const MAX_BOARD_SIZE: usize = 128;
 /// Colour letters available to the colour law.
-const COLOURS: [char; 6] = ['R', 'G', 'B', 'Y', 'P', 'W'];
+const COLOURS: [char; 12] = ['R', 'G', 'B', 'Y', 'P', 'W', 'O', 'C', 'M', 'L', 'N', 'S'];
 /// Cardinal and diagonal directions: (name, drow, dcol).
 const DIRS: [(&str, i32, i32); 8] = [
     ("above", -1, 0),
@@ -97,11 +107,11 @@ impl Options {
             ));
         }
         Ok(Options {
-            level: num("level", 0, 20)?.unwrap_or(8),
+            level: num("level", 0, 1_000_000)?.unwrap_or(8),
             mode,
-            size: num("size", 4, 15)?,
-            symbols: num("symbols", 3, 18)?,
-            rules: num("rules", 1, 80)?,
+            size: num("size", 4, MAX_BOARD_SIZE)?,
+            symbols: num("symbols", 3, GLYPHS.len())?,
+            rules: num("rules", 1, usize::MAX / 4)?,
         })
     }
 
@@ -109,12 +119,21 @@ impl Options {
     /// count, rule count and colour-law complexity together.
     /// Explicit parameters override the ladder per axis.
     fn dims(&self) -> (usize, usize, usize) {
-        let size = self.size.unwrap_or(5 + self.level / 3).min(15);
-        let symbols = self
-            .symbols
-            .unwrap_or((4 + self.level / 2).min(size * size / 2))
-            .min(18);
-        let rules = self.rules.unwrap_or(6 + self.level * 2);
+        // Level grows without an artificial ceiling: size,
+        // symbols and rules keep rising with it until the loud
+        // safety/feasibility bounds in `build` speak.
+        let size = self
+            .size
+            .unwrap_or_else(|| 5usize.saturating_add(self.level / 3));
+        let symbols = self.symbols.unwrap_or_else(|| {
+            4usize
+                .saturating_add(self.level / 2)
+                .min(size.saturating_mul(size) / 2)
+                .min(GLYPHS.len())
+        });
+        let rules = self
+            .rules
+            .unwrap_or_else(|| 6usize.saturating_add(self.level.saturating_mul(2)));
         (size, symbols, rules)
     }
 }
@@ -588,11 +607,15 @@ pub fn max_feasible_rules(size: usize, symbols: usize) -> usize {
     // per ordered pair + direction-distance/forbidden per pair
     // and direction + allowed/neighbour per symbol + row/col
     // counts + between/closer triples.
-    let instance_bound = symbols + pairs * 6 + pairs * 8 * 4 + symbols * 2 + size * 2 + triples * 2;
-    // Practical stated-rule ceiling: beyond roughly six rules
-    // per symbol plus board counts, extra rules are near-
-    // duplicates that add text without adding inference.
-    instance_bound.min(6 * symbols + 4 * size + 20)
+    // The ONLY ceiling is mathematical: distinct rule instances
+    // that can exist. No practical/artificial cap on top of it
+    // (Mohamed: do not hold the interlocking back).
+    symbols
+        .saturating_add(pairs.saturating_mul(6))
+        .saturating_add(pairs.saturating_mul(32))
+        .saturating_add(symbols.saturating_mul(2))
+        .saturating_add(size.saturating_mul(2))
+        .saturating_add(triples.saturating_mul(2))
 }
 
 /// Nonlinear interaction metrics of a rule set: how densely the
@@ -668,6 +691,11 @@ fn interaction_metrics(built: &Built) -> InteractionMetrics {
 
 fn build(seed: u64, options: &Options) -> Result<Built, String> {
     let (size, symbols, rule_target) = options.dims();
+    if size > MAX_BOARD_SIZE {
+        return Err(format!(
+            "size {size} exceeds loud safety bound {MAX_BOARD_SIZE} (allocation guard, not a difficulty cap; raise symbols/rules/interlocking instead)"
+        ));
+    }
     if symbols > size * size {
         return Err("symbols exceed board cells".into());
     }
@@ -692,7 +720,7 @@ fn build(seed: u64, options: &Options) -> Result<Built, String> {
             .collect();
         rng.shuffle(&mut cells);
         let positions: Vec<(usize, usize)> = cells[..symbols].to_vec();
-        let palette_len = 2 + (options.level / 5).min(4);
+        let palette_len = (2 + options.level / 5).min(COLOURS.len());
         let mut palette: Vec<char> = COLOURS.to_vec();
         rng.shuffle(&mut palette);
         palette.truncate(palette_len);
@@ -1162,7 +1190,7 @@ pub fn hunt_plan(
         .map(|i| seed_start + i as u64);
     let passes = attempts - failures;
     // Escalate difficulty with every pass; retarget the flaw.
-    let level = (base.level + passes).min(20);
+    let level = base.level.saturating_add(passes);
     let mut next_params: ExtensionParams = base_params
         .iter()
         .filter(|(k, _)| k != "level" && k != "mode" && k != "rules")
@@ -1181,7 +1209,7 @@ pub fn hunt_plan(
         let (_, _, base_rules) = base.dims();
         next_params.push((
             "rules".into(),
-            (base_rules + 2 * passes).min(80).to_string(),
+            base_rules.saturating_add(2 * passes).to_string(),
         ));
     }
     // Validate the escalated parameter set is feasible.
@@ -1242,7 +1270,7 @@ pub fn break_allocation(count: usize, lo: usize, hi: usize) -> Vec<usize> {
     if count == 0 || lo > hi {
         return Vec::new();
     }
-    let levels: Vec<usize> = (lo..=hi.min(20)).collect();
+    let levels: Vec<usize> = (lo..=hi).collect();
     let mut out = Vec::with_capacity(count);
     // Round-robin from the middle outward: adaptive focus.
     let mid = levels.len() / 2;
@@ -1604,7 +1632,7 @@ mod tests {
         assert!(RelationalRules
             .generate(
                 3,
-                &params(&[("size", "4"), ("symbols", "3"), ("rules", "80")])
+                &params(&[("size", "4"), ("symbols", "3"), ("rules", "100000")])
             )
             .is_err());
         assert!(max_feasible_rules(4, 3) < max_feasible_rules(9, 10));
@@ -1674,8 +1702,16 @@ mod tests {
 
     #[test]
     fn invalid_params_are_loud() {
+        // No artificial level cap: 99 is valid now; only the
+        // loud safety bound speaks.
         assert!(RelationalRules
-            .generate(1, &params(&[("level", "99")]))
+            .generate(
+                1,
+                &params(&[("level", "40"), ("size", "20"), ("symbols", "30")])
+            )
+            .is_ok());
+        assert!(RelationalRules
+            .generate(1, &params(&[("level", "1000001")]))
             .is_err());
         assert!(RelationalRules
             .generate(1, &params(&[("mode", "nope")]))

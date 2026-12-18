@@ -145,15 +145,15 @@ impl Options {
             ));
         }
         Ok(Options {
-            depth: num("depth", 1, 6)?.unwrap_or(3),
-            level: num("level", 0, 20)?.unwrap_or(8),
+            depth: num("depth", 1, 64)?.unwrap_or(3),
+            level: num("level", 0, 1_000_000)?.unwrap_or(8),
             criterion: AttackCriterion::parse(
                 param(params, "criterion").unwrap_or("nested-depth"),
             )?,
             seed_mode,
-            size: num("size", 4, 15)?,
-            symbols: num("symbols", 3, 18)?,
-            rules: num("rules", 1, 80)?,
+            size: num("size", 4, crate::relational::MAX_BOARD_SIZE)?,
+            symbols: num("symbols", 3, 64)?,
+            rules: num("rules", 1, usize::MAX / 4)?,
             order,
         })
     }
@@ -179,7 +179,7 @@ fn layer_params(options: &Options, layer: usize) -> ExtensionParams {
     let mode = match options.criterion {
         AttackCriterion::SeedSearch => "board",
         AttackCriterion::DifficultyEscalation => {
-            level = (level + 2 * layer).min(20);
+            level = level.saturating_add(2 * layer);
             "board"
         }
         AttackCriterion::FlawTargeting => ["plan-board", "oracle-plan", "repair"][layer % 3],
@@ -189,7 +189,7 @@ fn layer_params(options: &Options, layer: usize) -> ExtensionParams {
             "board"
         }
         AttackCriterion::CrossLawInterlock => {
-            level = (level + layer).min(20);
+            level = level.saturating_add(layer);
             symbols = Some(symbols.unwrap_or(6) + layer);
             "board"
         }
@@ -202,10 +202,10 @@ fn layer_params(options: &Options, layer: usize) -> ExtensionParams {
         params.push(("size".into(), size.to_string()));
     }
     if let Some(symbols) = symbols {
-        params.push(("symbols".into(), symbols.min(18).to_string()));
+        params.push(("symbols".into(), symbols.to_string()));
     }
     if let Some(rules) = rules {
-        params.push(("rules".into(), rules.min(80).to_string()));
+        params.push(("rules".into(), rules.to_string()));
     }
     params
 }
@@ -310,19 +310,21 @@ pub fn attack_plan(
     let (depth, level, rules) = match criterion {
         AttackCriterion::SeedSearch => (base.depth, base.level, base.rules),
         AttackCriterion::DifficultyEscalation => {
-            (base.depth, (base.level + passes).min(20), base.rules)
+            (base.depth, base.level.saturating_add(passes), base.rules)
         }
-        AttackCriterion::FlawTargeting => {
-            (base.depth, (base.level + passes / 2).min(20), base.rules)
-        }
-        AttackCriterion::NestedDepth => ((base.depth + passes).min(6), base.level, base.rules),
+        AttackCriterion::FlawTargeting => (
+            base.depth,
+            base.level.saturating_add(passes / 2),
+            base.rules,
+        ),
+        AttackCriterion::NestedDepth => ((base.depth + passes).min(64), base.level, base.rules),
         AttackCriterion::RuleDensity => (
             base.depth,
             base.level,
-            Some((base.rules.unwrap_or(6 + base.level * 2) + 4 * passes).min(80)),
+            Some(base.rules.unwrap_or(6 + base.level * 2) + 4 * passes),
         ),
         AttackCriterion::CrossLawInterlock => {
-            (base.depth, (base.level + passes).min(20), base.rules)
+            (base.depth, base.level.saturating_add(passes), base.rules)
         }
     };
     next.push(("depth".into(), depth.to_string()));
@@ -473,7 +475,7 @@ mod tests {
     #[test]
     fn depth_and_seed_modes_are_dynamic_controls() {
         let ext = NestedAttack;
-        for depth in ["1", "3", "6"] {
+        for depth in ["1", "3", "6", "12"] {
             let task = ext.generate(9, &params(&[("depth", depth)])).unwrap();
             assert_eq!(task.meta("depth"), Some(depth));
             assert_eq!(ext.score(&task, &task.ideal).unwrap().verdict, 1.0);
@@ -481,7 +483,7 @@ mod tests {
         for mode in ["fixed", "random", "dynamic", "manual"] {
             assert!(ext.generate(9, &params(&[("seed_mode", mode)])).is_ok());
         }
-        assert!(ext.generate(9, &params(&[("depth", "7")])).is_err());
+        assert!(ext.generate(9, &params(&[("depth", "65")])).is_err());
         assert!(ext.generate(9, &params(&[("bogus", "1")])).is_err());
     }
 

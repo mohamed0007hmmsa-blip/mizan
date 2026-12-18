@@ -421,4 +421,40 @@ theorem general_training_necessity_composed
       hf' hfail
 #print axioms general_training_necessity_composed
 
+/-! ## §8. No artificial cap on interlocking.
+
+  Mohamed: do not put limits on interlocking dynamic rules.
+  The engine's level-driven rule count `6 + 2 * level`, symbol
+  count and nesting depth grow without a ceiling; the only
+  bounds are mathematical feasibility and loud safety guards.
+  Formally: every finite bound is exceeded at some level. -/
+
+def rulesAtLevel (level : Nat) : Nat := 6 + 2 * level
+
+theorem rules_unbounded (bound : Nat) :
+    ∃ level, bound < rulesAtLevel level := by
+  exact ⟨bound, by simp [rulesAtLevel]; omega⟩
+#print axioms rules_unbounded
+
+theorem rules_strictly_grow (a b : Nat) (h : a < b) :
+    rulesAtLevel a < rulesAtLevel b := by
+  simp [rulesAtLevel]; omega
+#print axioms rules_strictly_grow
+
+/-- Task-space growth is unbounded in interlocking choices:
+    k binary rule choices give 2^k combinations, exceeding
+    every finite bound at some k. -/
+theorem interlocking_space_unbounded (bound : Nat) :
+    ∃ k, bound < 2 ^ k := by
+  have h : ∀ n : Nat, n + 1 ≤ 2 ^ n := by
+    intro n
+    induction n with
+    | zero => simp
+    | succ m ihm =>
+      have h2 : 2 ^ (m + 1) = 2 ^ m + 2 ^ m := by
+        simp [Nat.pow_succ]; omega
+      omega
+  exact ⟨bound, h bound⟩
+#print axioms interlocking_space_unbounded
+
 end GTN

@@ -108,3 +108,39 @@ fn break_report_threshold_semantics() {
     assert_eq!(alloc.len(), 50);
     assert!(alloc.iter().all(|level| *level <= 20));
 }
+
+#[test]
+fn no_artificial_caps_on_interlocking() {
+    // Beyond every old cap: level 40 (was 20), size 24 (was
+    // 15), symbols 40 (was 18), rules 300 (was 80), depth 12
+    // (was 6). Only feasibility/safety bounds remain, loudly.
+    let p = params(&[
+        ("level", "40"),
+        ("size", "24"),
+        ("symbols", "40"),
+        ("rules", "300"),
+    ]);
+    let task = RelationalRules.generate(5, &p).unwrap();
+    assert!(task.unique);
+    assert_eq!(
+        RelationalRules.score(&task, &task.ideal).unwrap().verdict,
+        1.0
+    );
+    let rules: usize = task.meta("rules").unwrap().parse().unwrap();
+    assert!(rules >= 300, "rules {rules}");
+    let nested = NestedAttack
+        .generate(5, &params(&[("depth", "12"), ("level", "30")]))
+        .unwrap();
+    assert_eq!(
+        NestedAttack.score(&nested, &nested.ideal).unwrap().verdict,
+        1.0
+    );
+    // Mathematical infeasibility still fails loudly, never
+    // silently duplicates rules.
+    assert!(RelationalRules
+        .generate(
+            5,
+            &params(&[("size", "4"), ("symbols", "3"), ("rules", "100000")])
+        )
+        .is_err());
+}
