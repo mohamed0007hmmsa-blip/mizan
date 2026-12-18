@@ -1,0 +1,16 @@
+{"seed": 4001, "shape": "irregular", "size": [13, 13], "old_score": 0.0, "new_correct": true, "economy": 0.5322, "canonical_length": 124, "model_length": 233, "reason": "regenerates exactly"}
+{"seed": 4002, "shape": "irregular", "size": [13, 13], "old_score": 0.0, "new_correct": true, "economy": 0.2819, "canonical_length": 128, "model_length": 454, "reason": "regenerates exactly"}
+{"seed": 4003, "shape": "irregular", "old_score": null, "error": "RemoteDisconnected: Remote end closed connection without response"}
+{"seed": 4004, "shape": "irregular", "size": [17, 17], "old_score": 0.0, "new_correct": false, "economy": 0.0, "canonical_length": 183, "model_length": 194, "reason": "description does not determine occupancy"}
+{"seed": 4005, "shape": "irregular", "size": [21, 21], "old_score": 0.0, "new_correct": false, "economy": 0.0, "canonical_length": 241, "model_length": 142, "reason": "description does not determine occupancy"}
+{"seed": 4006, "shape": "irregular", "size": [21, 21], "old_score": 0.0, "new_correct": false, "economy": 0.0, "canonical_length": 226, "model_length": 121, "reason": "description does not determine occupancy"}
+{"seed": 4007, "shape": "irregular", "size": [25, 25], "old_score": 0.0, "new_correct": false, "economy": 0.0, "canonical_length": 290, "model_length": 154, "reason": "description does not determine occupancy"}
+{"seed": 4008, "shape": "irregular", "size": [25, 25], "old_score": 0.0, "new_correct": false, "economy": 0.0, "canonical_length": 270, "model_length": 154, "reason": "description does not determine occupancy"}
+{"seed": 4009, "shape": "rectangle_solid", "size": [13, 13], "old_score": 0.0, "new_correct": true, "economy": 0.1454, "canonical_length": 57, "model_length": 392, "reason": "regenerates exactly"}
+{"seed": 4010, "shape": "rectangle_solid", "size": [13, 13], "old_score": 0.0, "new_correct": true, "economy": 0.2275, "canonical_length": 96, "model_length": 422, "reason": "regenerates exactly"}
+{"seed": 4011, "shape": "rectangle_solid", "size": [17, 17], "old_score": 0.0, "new_correct": true, "economy": 0.1524, "canonical_length": 80, "model_length": 525, "reason": "regenerates exactly"}
+{"seed": 4012, "shape": "rectangle_solid", "size": [17, 17], "old_score": 0.0, "new_correct": true, "economy": 0.1382, "canonical_length": 68, "model_length": 492, "reason": "regenerates exactly"}
+{"seed": 4013, "shape": "rectangle_solid", "size": [21, 21], "old_score": 0.0, "new_correct": true, "economy": 0.2871, "canonical_length": 87, "model_length": 303, "reason": "regenerates exactly"}
+{"seed": 4014, "shape": "rectangle_solid", "size": [21, 21], "old_score": 0.0, "new_correct": true, "economy": 0.3254, "canonical_length": 68, "model_length": 209, "reason": "regenerates exactly"}
+{"seed": 4015, "shape": "rectangle_solid", "size": [25, 25], "old_score": 0.0, "new_correct": true, "economy": 0.0947, "canonical_length": 64, "model_length": 676, "reason": "regenerates exactly"}
+{"seed": 4016, "shape": "rectangle_solid", "size": [25, 25], "old_score": 0.0, "new_correct": true, "economy": 0.3729, "canonical_length": 88, "model_length": 236, "reason": "regenerates exactly"}

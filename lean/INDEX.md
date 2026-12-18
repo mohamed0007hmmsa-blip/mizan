@@ -1,0 +1,168 @@
+# Lean proofs — index (Mizan)
+
+Every file in this directory is a **standalone** Lean 4.36.0 file:
+no imports, no Mathlib. Each one can be checked on its own:
+
+```sh
+lean <File>.lean        # exit 0, and no `sorryAx` in the output
+```
+
+Most theorems carry a `#print axioms` line; the printed dependency
+lists contain only the standard axioms (`propext`, `Classical.choice`,
+`Quot.sound`) or nothing. There is no `sorry`, `admit`, or
+`native_decide` token in any file's code (the words occur only in
+comments). Six files declare *empirical* axioms (23 total, listed
+below); **no theorem depends on any of them** — they name, in the
+open, facts that would have to come from measurement, and the
+`…_has_content` theorems only mention them in their statements.
+
+Scope, stated once for all files: these are theorems about explicit
+mathematical models of the engine and of measurement. Where a file
+mirrors Python/Rust code, the correspondence itself is tested, not
+proven, and each file header says exactly where its boundary is.
+Refutations are kept as theorems alongside the positive results —
+a file that only proved the flattering direction would not be
+evidence. In particular, **no file proves that engine performance
+*is* general intelligence**: that identification premise (hH) is
+named, bounded, and shown irreducible in `Identification.lean`.
+
+**Totals (audited 2026-12-18):** 33 files, 1,775 theorems,
+41,121 lines. All 33 files compile with exit 0 and zero `sorryAx`
+in output (Lean 4.36.0). `#print axioms` coverage is 1,589 lines;
+14 files print only their main theorems (see notes), so for those
+the no-`sorryAx` check rests on the printed subset plus the absence
+of any `sorry` token in code.
+
+## A. Engine correctness — generation, uniqueness, scoring
+
+| File | Theorems | Point it proves |
+|---|---:|---|
+| `Uniqueness.lean` | 29 | Exhaustive checker soundness/completeness: "exactly one solution" iff the checker says so; count rules alone are **not** unique (refuted); uniqueness by interaction of loose rules. Small grids only (2^n). |
+| `Propagation.lean` | 64 | The scalable uniqueness core: a sound + contracting propagator reaching all-singleton domains forces exactly one solution; each concrete propagator (position, exclusion, symmetry, weak tiling, count, equal division, pyramid, adjacency-ban) is sound + contracting; incompleteness and unsound-variant refutations kept. |
+| `EngineVerification.lean` | 76 | Verifier inside the engine: score 1 iff all rules satisfied, no false accept/reject, thinking never scored; A/B test independence; describe↔generate round-trip; generator never asks without an ideal; no prompt leak. 3 empirical axioms declared, unused. |
+| `EvaluationSoundness.lean` | 19 | Verdict = 1 iff content-perfect and form-clean (iff reply = ideal under uniqueness); error rate/closeness monotone in mismatches; form errors never raise the grade; raw counts across different totals and form-vs-content tradeoffs refuted as canonical orders. |
+| `ConfigurableScoring.lean` | 35 | User-adjustable relative scoring cannot move the fixed verdict: verdict invariant under any profile; ideal is the unique maximiser at 1 under any valid (non-negative-weight) profile; negative weights and zero-weight collapse refuted with witnesses. |
+| `UnboundedEngine.lean` | 41 | All-sizes layer: witness-first generation, fixpoint-loop termination, and scoring quantified over every finite grid size — no size bound in any statement. |
+| `RustCorrespondence.lean` | 108 | Executable Lean mirror of the Rust scoring/verify/propagation algorithms, all sizes; float (f64 vs exact Rat) boundary stated as theorems. Model ≠ binary: correspondence is by construction + Rust tests. |
+| `Leaderboard.lean` | 11 | Track separation is a partition: per-track strict counts sum to the overall count, no Simpson reversal from the reporting layer; overall number alone does not determine the per-track profile (refuted). |
+
+## B. Task space — generation families, encodings, distinctness
+
+| File | Theorems | Point it proves |
+|---|---:|---|
+| `Infinitude.lean` | 17 | Compositional task space is infinite (injective Nat family, ≥2^B tasks of width B); joint verification of parts; "distinct seeds always give distinct tasks" refuted in fixed-parameter corners. |
+| `AxesCardinality.lean` | 21 | Orthogonal parameter axes multiply: tuple count = product of axis counts (≥2^k); one unbounded axis gives infinitude; all-bounded axes do **not** (refuted). |
+| `SeedCoverage.lean` | 15 | Parameter-grid product + rotation coverage (every combination visited, period = grid size); finite-range seed maps collide (pigeonhole bound). |
+| `SeedDistinctness.lean` | 9 | Strict-distinct acceptance yields pairwise-distinct batteries by construction at any size; a finite space cannot supply more distinct tasks than it holds — exhaustion must fail loudly, never collide. |
+| `CustomQuestions.lean` | 18 | Any finite question set with known answers converts to symbol-drawing tasks preserving the correct-answer set (injective encoding premise); multi-part answers; non-injective encoding, public-count uniqueness, and answer-leak refuted. |
+| `SemanticDrawing.lean` | 9 | Glyph composition injective ⇒ one correct answer text = one correct ideal; private constraints pin the ideal; public count + bounding box do not (refuted); wrong-perfect vs right-imperfect are disjoint. |
+| `MixedLanguage.lean` | 45 | Separator interleaving uniquely decodable for any separator function; wordwise ar/en/de rendering injective exactly under two named premises (each refuted alone); dataset distinctness and its exact pigeonhole boundary; verdict uniqueness. |
+| `NoiseChannel.lean` | 12 | Noisy-channel encoding round-trips for every noise-run function (positional decoding), incl. permutation style; extension contract preserves verdict + strict distinctness; naive strip-decoding refuted. |
+| `LetterDistortion.lean` | 15 | One-letter distortion: insertion/substitution invertible given known position (hence injective); exact length bounds; without the position, decoding is not unique (refuted) — context is what the task measures. No `#print axioms` lines in this file. |
+| `DescriptionDSL.lean` | 13 | Description language semantics/expressiveness; optimality is provable only *within* a declared language — absolute "shortest description" refuted. |
+| `DescriptionEconomy.lean` | 10 | READ economy capped at 1 and monotone; counting lower bound on description length; canonical description is not claimed absolutely shortest (grouped-rows optimality refuted). |
+| `SymbolLanguage.lean` | 19 | Symbol drawing is an expressive language: injective decodable encoding of any finite-alphabet test, correctness and score invariant under encoding/permutation, memorizer fails on fresh/permuted encodings; difficulty preservation and "models cannot learn it" refuted. |
+| `ComplexityMechanisms.lean` | 28 | The seven complexity mechanisms (permutation variants, bundle breadth, nested transforms, composed coupling, priming, checksum, audit selection): each priced, each overstrong form refuted with a witness in the same file. |
+
+## C. Measurement — what a score does and does not identify
+
+| File | Theorems | Point it proves |
+|---|---:|---|
+| `GeneralTheorems.lean` | 42 | G1/G2 in exact form: unconditional "score measures GI" and "training transfers" **refuted**; conditional forms proven with the bound as the theorem. 4 empirical axioms declared, unused. |
+| `BundleJoint.lean` | 29 | The 9-capability bundle jointly: joint score pins 9L within 9ε iff specs bounded; common-shortcut blind spot; bundle says nothing about capabilities outside it ("bundle = all of GI" refuted). 3 empirical axioms, unused. |
+| `CappedScores.lean` | 54 | Capping scores to [0,1]: ranking survives above the same 9ε threshold, but the upper pin is destroyed — a perfect capped score is compatible with any L (refuted direction kept). 4 empirical axioms, unused. |
+| `AuditConditional.lean` | 122 | The audit-enforced conditional: fresh tasks + shortcut-audit gain ≤ ε ⇒ joint score pins 9L within ε (tight); audit soundness/dominance; where the restated pin becomes tautology or measures the wrong quantity. 5 empirical axioms, unused. |
+| `Bridge.lean` | 185 | Engine↔Lean gain bridge: per-capability spec *is* the engine rules-share gain, bundle factor is exactly 9, pin restated in engine [0,1] units; strengthening the audit widens the pin (direction proven correct); multi-baseline boundary iff. |
+| `Fluctuation.lean` | 69 | Repeated exams: Chebyshev luck bound falls as trials accumulate — low fluctuation + high score rules out *luck*, not systematic narrow skill (stable-but-wrong witness kept). |
+| `MemorizationCollapse.lean` | 20 | Instance/schema/combination memorizers collapse to 0 exactly under freshness / schema-disjointness / unstored-rule complexity; fresh instances alone do not refute schema memorization (kept). |
+| `Identification.lean` | 34 | Strongest conditional identification: shortcut + memorization + noise channels bounded and residual u = 0 ⇒ score pins L within ε1+ε2+ε3, tight; **no finite in-engine evidence package eliminates hH** (boundary theorem). |
+| `NecessaryGate.lean` | 23 | Necessary-gate cost: faking success without L gets provably costlier with breadth/freshness/permutation; single-family excellence and unbounded-memory fakes remain possible (necessary ≠ sufficient). |
+| `Dominance.lean` | 37 | New engine vs old, abstractly: old task types embed injectively and strictly into the new; verdict/content/form refinement and closeness ordering; "measures GI better" stays conditional on hH. |
+| `FinalTraining.lean` | 41 | Training on these tasks: absolute "gain with no side effects" **refuted** (KL protects the total, not each capability); conditional boundary iff, harm bound, replay and stopping rules proven. 4 empirical axioms, unused. |
+
+## D. Adversarial
+
+| File | Theorems | Point it proves |
+|---|---:|---|
+| `RedCounterexamples.lean` | 505 | The red team: counterexamples and boundary attacks against the files above, proved about verbatim copies of their definitions (namespaces `Red1`, `Red7`, `Red8`) so an attack on the copy is an attack on the original definitions. Largest file (12,809 lines); its size is the record of attacks, not of new engine claims. |
+
+## Deduplication audit (2026-12-18)
+
+Method: theorem statements were extracted from all 33 files
+(comments stripped), whitespace-normalised, name excluded, and
+grouped by exact statement text. Result: **76 duplicate-statement
+groups, 173 theorems in them, 97 copies beyond the first per
+group** — 31 of those extra copies are inside the same file as
+another copy, 66 are across files. Statement-text equality is not
+always theorem equality: copies of a model under another namespace
+or file (e.g. `Red7.R6Task` vs `Red1.R6Task`) are different types,
+so those statements are about different definitions by design.
+
+What was done — only genuinely redundant proof bodies inside one
+file were compressed, into one-line aliases that keep the name,
+statement, and `#print axioms` line (names are referenced by later
+proofs and by the round-by-round record, so deleting names would
+break compilation and erase named claims):
+
+- `Bridge.lean`: `bg8_list_sum_nonneg` → alias of `bg7_list_sum_nonneg` (1).
+- `RedCounterexamples.lean`: `red4_map_congr`, `red5_specSum_nonneg`,
+  seven `r7fl_*`/`r7List_map_congr` generic helpers → aliases of the
+  earlier `Red1` proofs, and six `r8fl_*` helpers → aliases of
+  `Red1`/`Red7` proofs (16).
+
+That is 17 proof bodies compressed, **43 lines removed**
+(41,164 → 41,121), theorem count unchanged at 1,775, no statement
+changed. Six further within-file duplicates were already one-line
+aliases (`ev_round_trip_describe_generate`, `fl_cheb_bound`,
+`memorizer_success_bound`, `bg7_witness_fails_hH`,
+`red7_needs_hH_luck_clause_vacuous`,
+`r8_fam3_transport_arbitrary_family`) and were left as the named
+claims they are.
+
+What was deliberately **not** removed, and why:
+
+- **Distinct witnesses, same statement (3 within-file):**
+  `ac7_ideal_channel_free_L`, `red6_ideal_channel_free_L`,
+  `red7_strict_checker_passes_ideal_channel`. The existential
+  statement does not encode the channel; the ideal-channel witness
+  is a different construction from the two-kind one. Aliasing would
+  keep the statement true while making the name's claim false.
+- **Copied-definition copies (5 within-file, most of Red's bulk):**
+  e.g. `Red7.r6FamScore_decomp`, `Red8.r8_r37c_replay` — same text,
+  different copied types. They are the red team's verbatim-core
+  method; they cannot alias the originals (type mismatch) and
+  removing them removes the attack.
+- **Cross-file duplicates (66 extra copies):** generic helpers
+  (`nodup_subset_length_le`, map congruence, Rat square/division
+  lemmas), overlapping family lemmas (`ComplexityMechanisms` /
+  `NecessaryGate` / `SymbolLanguage`, `CustomQuestions` /
+  `SemanticDrawing`, the seed files), and Red's verbatim copies of
+  blue theorems. Removing them requires imports — a shared prelude
+  plus a Lake project — which would end the property every file
+  currently has: checkable alone with `lean <file>`, no build
+  system, no Mathlib. That trade was **not** taken for this upload;
+  it is the obvious future refactor if standalone files ever stop
+  mattering more than size.
+
+## Empirical axioms (declared, used by no theorem)
+
+`AuditConditional` 5 (`ac_emp1`–`ac_emp5`), `BundleJoint` 3
+(`bj_emp1`–`bj_emp3`), `CappedScores` 4 (`cs_emp1`–`cs_emp4`),
+`EngineVerification` 3 (`ev_unc1`–`ev_unc3`), `FinalTraining` 4
+(`ft_u1`–`ft_u4`), `GeneralTheorems` 4 (`gt_u1`–`gt_u4`).
+Verified from the `#print axioms` output of the full compile:
+no dependency list contains any of them.
+
+## Verification record
+
+2026-12-18, Lean 4.36.0
+(`leanprover--lean4---v4.36.0`): every `.lean` file in this
+directory compiled individually, before and after the
+deduplication above — 33/33 exit 0, 0 errors, 0 `sorryAx` in
+output, both times. Slowest files: `Bridge.lean`,
+`RedCounterexamples.lean`, `AuditConditional.lean` (each under
+about a minute); the rest are a few seconds each. Five files emit
+58 pre-existing deprecation/unused-variable warnings
+(`AuditConditional`, `Fluctuation`, `Identification`,
+`MemorizationCollapse`, `RedCounterexamples`); they do not affect
+the proofs.
