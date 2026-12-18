@@ -67,9 +67,11 @@ impl Track {
             "custom" => Track::Custom,
             "read" => Track::Read,
             "crosslingual" | "cross-lingual" => Track::CrossLingual,
-            other => return Err(format!(
+            other => {
+                return Err(format!(
                 "unknown track {other:?} (spatial|noise|glyph|semantic|custom|read|crosslingual)"
-            )),
+            ))
+            }
         })
     }
 
