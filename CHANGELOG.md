@@ -17,6 +17,12 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
 ### Added
 
+- **Dynamic difficulty / adaptive ceiling finding.** 21 monotone
+  levels per track, binary-search staircase probe, uncertainty-aware
+  stopping with explicit residual width and stop reason
+  (`symbol-engine adaptive`, `lean/AdaptiveDifficulty.lean`).
+  Adaptivity selects difficulty only; the verdict ruler is unchanged.
+
 - **Licensed under the Apache License, Version 2.0** (see `LICENSE`).
 
 - **Rust workspace of 10 crates** (`engine-core`, `engine-rules`,

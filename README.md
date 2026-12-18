@@ -129,7 +129,7 @@ the engine itself has no Python runtime dependency.
 
 | Area | Status | Evidence and limits |
 |---|---|---|
-| Rust engine: ten crates, CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`, `analyze`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
+| Rust engine: ten crates, CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`, `analyze`, `adaptive`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
 | Per-task uniqueness for headline tasks | Implemented | `prove_unique` (forced propagation) or the exhaustive counter certifies exactly one solution; unproven tasks stay out of headline measurement. |
 | Python–Rust equivalence | Evidence present in repo | `equivalence*.py` harnesses against `./engine/`; last full match is recorded in `./research/quality-certificate.md`. Not run by the prepared CI workflow; `equivalence.py` re-verified runnable from the repository root on 2026-12-18 (ALL MATCH). |
 | Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` composing all modules into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. The prepared CI workflow includes a Lean job, but its upload is blocked (see CI status). |
@@ -569,6 +569,22 @@ no-data, not zero. Current populated board:
 `./research/leaderboard-20261218.md`.
 
 ### Offline replay and measurement analysis
+
+## Dynamic difficulty: adaptive ceiling finding
+
+`symbol-engine adaptive --track spatial --outcomes 1110010` replays
+recorded strict outcomes (1 = pass, 0 = fail) through a 21-level
+monotone ladder shared by all tracks (size, coupling, permutation,
+multi-content, noise dose/density, languages, length, deviations
+never decrease with level). The controller probes the bracket
+midpoint (binary search), so each outcome at least halves the
+remaining uncertainty; it stops when the ceiling is located
+exactly, when the model is above/below the ladder, or when the
+trial budget ends — always reporting residual uncertainty width
+and stop reason. `--ladder` prints every level's parameters for
+any track (`spatial|noise|glyph|semantic|custom|read|crosslingual`).
+Adaptivity selects the next difficulty only; the verdict ruler is
+unchanged (`lean/AdaptiveDifficulty.lean`).
 
 `symbol-engine analyze LABEL=results.jsonl ...` is a
 provider-neutral, descriptive-only replay of published raw

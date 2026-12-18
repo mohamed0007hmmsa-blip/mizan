@@ -92,8 +92,19 @@
 //!   invariance when language/pair_id fields are present
 //!   (explicit `no_data` otherwise). Output is one JSON object.
 //!
+//! * `adaptive --track T [--budget N] [--outcomes 1010]
+//!   [--ladder]` -- dynamic-difficulty staircase: 21 monotone
+//!   levels per track (size/coupling/permutation/dose/density/
+//!   languages/length/deviations), binary-search ceiling finding,
+//!   uncertainty-aware stopping. `--outcomes` replays recorded
+//!   strict outcomes (1=pass, 0=fail) at the controller's probe
+//!   levels and reports bracket/ceiling/uncertainty/next probe;
+//!   `--ladder` prints every level's parameters. Adaptivity picks
+//!   the next difficulty only; the verdict ruler is unchanged.
+//!
 //! Std only: JSON emit/parse is hand-rolled below.
 
+use engine::adaptive::{ladder_json, AdaptiveState, Track};
 use engine::battery::{generate_battery, BatteryProfile};
 use engine::compositional::{generate_compositional_task, CompositionalOptions};
 use engine::custom::{generate_custom_task, JsonValue};
@@ -135,11 +146,36 @@ fn run(args: &[String]) -> Result<String, String> {
         Some("extension") => cmd_extension(&args[1..]),
         Some("leaderboard") => cmd_leaderboard(&args[1..]),
         Some("analyze") => cmd_analyze(&args[1..]),
+        Some("adaptive") => cmd_adaptive(&args[1..]),
         _ => Err(
-            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...]"
+            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...] | adaptive --track T [--budget N] [--outcomes 1010] [--ladder]"
                 .into(),
         ),
     }
+}
+
+fn cmd_adaptive(args: &[String]) -> Result<String, String> {
+    let track = Track::parse(&flag(args, "--track").unwrap_or_else(|| "spatial".into()))?;
+    if args.iter().any(|a| a == "--ladder") {
+        return Ok(ladder_json(track));
+    }
+    let budget: usize = flag(args, "--budget")
+        .map(|v| v.parse().map_err(|_| "bad --budget".to_string()))
+        .transpose()?
+        .unwrap_or(32);
+    let mut state = AdaptiveState::new(track, budget)?;
+    let outcomes = flag(args, "--outcomes").unwrap_or_default();
+    let probed = state.replay(&outcomes)?;
+    let probed_json = probed
+        .iter()
+        .map(|l| l.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let report = state.to_json();
+    Ok(format!(
+        "{{\"probed_levels\":[{}],\"report\":{}}}",
+        probed_json, report
+    ))
 }
 
 fn cmd_leaderboard(args: &[String]) -> Result<String, String> {

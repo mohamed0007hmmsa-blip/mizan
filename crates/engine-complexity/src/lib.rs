@@ -11,6 +11,7 @@
 
 #![warn(missing_docs)]
 
+pub mod adaptive;
 pub mod complexity;
 pub mod held_out;
 pub mod inference;

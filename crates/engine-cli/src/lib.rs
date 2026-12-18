@@ -36,7 +36,7 @@
 #![warn(missing_docs)]
 
 pub use engine_audit::audit;
-pub use engine_complexity::{complexity, held_out, inference, levels, planning};
+pub use engine_complexity::{adaptive, complexity, held_out, inference, levels, planning};
 pub use engine_core::{blocks, helpers, program, pyrng, pyset};
 pub use engine_core::{json_escape, json_str};
 pub use engine_extensions::{dataset, distort, extension, glyph, mixed, noise};
