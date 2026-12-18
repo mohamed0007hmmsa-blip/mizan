@@ -287,6 +287,7 @@ impl Registry {
         let _ = registry.register(Box::new(crate::mixed::MixedLanguage));
         let _ = registry.register(Box::new(crate::glyph::GlyphDrawing));
         let _ = registry.register(Box::new(crate::distort::LetterDistortion));
+        let _ = registry.register(Box::new(crate::crosslingual::Crosslingual));
         registry
     }
 

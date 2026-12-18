@@ -11,8 +11,11 @@
 //! extension and the worked example of the contract;
 //! [`mixed::MixedLanguage`] adds mixed-language questions with
 //! separator-glyph patterns over a built-in dataset of over
-//! 1000 entries plus user data files ([`dataset`]), and
-//! [`glyph::GlyphDrawing`] adds letter-drawing compositions.
+//! 1000 entries plus user data files ([`dataset`]),
+//! [`glyph::GlyphDrawing`] adds letter-drawing compositions,
+//! and [`crosslingual::Crosslingual`] adds cross-lingual
+//! invariance pairs: one underlying question and ideal rendered
+//! as Arabic, English and German variants sharing a `pair_id`.
 //!
 //! **Depends on.** `engine-core` (the CPython-exact RNG and
 //! JSON helpers) and `engine-text` (the semantic layer's
@@ -34,6 +37,7 @@
 
 #![warn(missing_docs)]
 
+pub mod crosslingual;
 pub mod dataset;
 pub mod distort;
 pub mod extension;

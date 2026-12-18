@@ -19,6 +19,7 @@ import Identification
 import Infinitude
 import Leaderboard
 import LetterDistortion
+import MeasurementAnalysis
 import MemorizationCollapse
 import MixedLanguage
 import NecessaryGate

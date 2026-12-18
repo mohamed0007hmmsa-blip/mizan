@@ -34,11 +34,16 @@ evidence. In particular, **no file proves that engine performance
 *is* general intelligence**: that identification premise (hH) is
 named, bounded, and shown irreducible in `Identification.lean`.
 
-**Totals (audited 2026-12-18, unified structure):** 35 files
-(33 family files + `Foundation.lean` + `Master.lean`), 1,786
-theorems, 41,291 lines. All 35 files compile with exit 0 and
-zero `sorryAx` in output (Lean 4.36.0, `./build.sh`).
-`#print axioms` coverage is 1,625 lines;
+**Totals (audited 2026-12-18, unified structure;
+`MeasurementAnalysis.lean` added the same day):** 36 files
+(34 family files + `Foundation.lean` + `Master.lean`), 1,849
+theorems, 42,108 lines. The original 35 files compile with
+exit 0 and zero `sorryAx` in output (Lean 4.36.0,
+`./build.sh`); `MeasurementAnalysis.lean` (63 theorems, 817
+lines) compiles standalone with exit 0, zero `sorryAx`, zero
+warnings, and is not yet imported by `Master.lean` (pending
+integration; `./build.sh`'s glob does compile it).
+`#print axioms` coverage is 1,688 lines;
 14 files print only their main theorems (see notes), so for those
 the no-`sorryAx` check rests on the printed subset plus the absence
 of any `sorry` token in code.
@@ -88,6 +93,7 @@ of any `sorry` token in code.
 | `Identification.lean` | 34 | Strongest conditional identification: shortcut + memorization + noise channels bounded and residual u = 0 ⇒ score pins L within ε1+ε2+ε3, tight; **no finite in-engine evidence package eliminates hH** (boundary theorem). |
 | `NecessaryGate.lean` | 23 | Necessary-gate cost: faking success without L gets provably costlier with breadth/freshness/permutation; single-family excellence and unbounded-memory fakes remain possible (necessary ≠ sufficient). |
 | `Dominance.lean` | 37 | New engine vs old, abstractly: old task types embed injectively and strictly into the new; verdict/content/form refinement and closeness ordering; "measures GI better" stays conditional on hH. |
+| `MeasurementAnalysis.lean` | 63 | Reporting-layer invariants: Wilson score set contains the estimate (percent + `z2 ≥ 0` hypotheses load-bearing, refuted outside; containment ≠ coverage); correctness-gated Pareto frontier is sound for the full set and a gated nondominated point exists whenever the gate is passable (nondominated ≠ max correctness / min cost, incomparability kept); difficulty bands partition scores (exhaustive, disjoint, exactly one, counts sum, rank monotone); paired invariance delta/spread/total zero iff verdicts agree (delta zero ≠ same answers); dose area monotone in doses and curve with `n*lo`/`n*hi` and endpoint bounds, strict improvement detected (equal area ≠ equal shape). Standalone; not yet imported by `Master.lean`. |
 | `FinalTraining.lean` | 41 | Training on these tasks: absolute "gain with no side effects" **refuted** (KL protects the total, not each capability); conditional boundary iff, harm bound, replay and stopping rules proven. 4 empirical axioms, unused. |
 
 ## D. Adversarial

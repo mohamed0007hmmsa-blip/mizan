@@ -46,6 +46,10 @@ pub use engine_text::{axes, compositional, custom, semantic, textgen};
 pub use engine_uniqueness::{propagate, uniqueness};
 pub use engine_verify::{scoring, verify};
 
+/// Provider-neutral offline replay/report analysis of result
+/// JSONL (descriptive only; headline ruler unchanged).
+pub mod analysis;
+
 /// Customizable task/difficulty profiles + stratified batteries.
 pub mod battery;
 

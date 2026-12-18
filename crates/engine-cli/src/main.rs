@@ -80,6 +80,17 @@
 //!   first, overall only alongside them, never one merged
 //!   number alone. Duplicate scored rows collapse only when
 //!   identical; provider errors are counted separately.
+//! * `analyze LABEL=results.jsonl ...` -- provider-neutral
+//!   offline replay/report over existing result JSONL (no
+//!   provider calls, headline ruler unchanged): per-label
+//!   strict rate + Wilson 95% interval, identical-duplicate
+//!   collapse with partial/error rows counted, repeatability
+//!   across attempts of one id, descriptive difficulty bands
+//!   by family/track/level, noise-dose curve by density/level
+//!   with trapezoidal area, correctness-gated READ Pareto
+//!   frontier (model_length vs economy), and cross-lingual
+//!   invariance when language/pair_id fields are present
+//!   (explicit `no_data` otherwise). Output is one JSON object.
 //!
 //! Std only: JSON emit/parse is hand-rolled below.
 
@@ -123,8 +134,9 @@ fn run(args: &[String]) -> Result<String, String> {
         Some("battery") => cmd_battery(&args[1..]),
         Some("extension") => cmd_extension(&args[1..]),
         Some("leaderboard") => cmd_leaderboard(&args[1..]),
+        Some("analyze") => cmd_analyze(&args[1..]),
         _ => Err(
-            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] LABEL=results.jsonl [--note LABEL=text]"
+            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...]"
                 .into(),
         ),
     }
@@ -174,6 +186,32 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
     } else {
         engine::leaderboard::render_markdown(&entries)
     })
+}
+
+fn cmd_analyze(args: &[String]) -> Result<String, String> {
+    if args.is_empty() {
+        return Err("analyze needs at least one LABEL=results.jsonl".into());
+    }
+    let mut inputs: Vec<(String, String)> = Vec::new();
+    for spec in args {
+        if spec.starts_with('-') {
+            return Err(format!(
+                "unknown analyze argument {spec:?} (expected LABEL=results.jsonl)"
+            ));
+        }
+        let (label, path) = spec
+            .split_once('=')
+            .ok_or("analyze inputs are LABEL=results.jsonl")?;
+        if label.is_empty() || path.is_empty() {
+            return Err(format!(
+                "bad analyze input {spec:?} (expected LABEL=results.jsonl)"
+            ));
+        }
+        let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+        inputs.push((label.to_string(), text));
+    }
+    let analyses = engine::analysis::analyze_inputs(&inputs)?;
+    Ok(engine::analysis::render_json(&analyses))
 }
 
 fn flag(args: &[String], name: &str) -> Option<String> {
