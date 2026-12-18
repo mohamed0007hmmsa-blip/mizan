@@ -462,7 +462,7 @@ Tools evaluated/used, with licenses (2026-12-18):
 | three.js / 3d-force-graph | — | MIT | evaluated for the 3D view; not vendored — a large minified blob was judged worse than the small purpose-written canvas viewer in the generated HTML, fed by the same real metadata |
 | proptest | 1.12.0 (pinned in `Cargo.lock`) | MIT OR Apache-2.0 | property-based tests of the scoring core; **dev-dependency of engine-verify only** (default-features off), never linked into the engine; transitive dev-deps likewise MIT/Apache-2.0 |
 | cargo-arc | 0.6.2 | MIT OR Apache-2.0 (verified in the crate's `Cargo.toml` + `LICENSE-MIT`/`LICENSE-APACHE`) | collapsible arc diagram of crates/modules and their `use` dependencies: `docs/arc-diagram.svg`; also offers `cargo arc check` architecture rules (`arc-rules.toml`) — evaluated, no rules file adopted yet |
-| cargo-atlas | 0.19.1 | MIT OR Apache-2.0 (verified in the crate's `Cargo.toml` + `LICENSE-MIT`/`LICENSE-APACHE`; bundled Pele 1.8.0 renderer MIT, per its `NOTICE`) | file-level call-dependency diagram of the then-nine packages: `docs/atlas-dependencies.svg` (SVG needs Node.js ≥ 20); `cargo atlas census` reported 36 files, 1223 production declarations on 2026-12-18. Generated before `engine-extensions` (the tenth crate) was added — the `docs/` diagrams are stale in that respect and must be regenerated before being cited as current |
+| cargo-atlas | 0.19.1 | MIT OR Apache-2.0 (verified in the crate's `Cargo.toml` + `LICENSE-MIT`/`LICENSE-APACHE`; bundled Pele 1.8.0 renderer MIT, per its `NOTICE`) | file-level call-dependency diagram of all ten packages including `engine-extensions`: `docs/atlas-dependencies.svg` (SVG needs Node.js ≥ 20); regenerated 2026-12-18 from the current workspace (atlas reported: drew all 10 packages) |
 
 The two SVG diagrams are generated from the real workspace
 (not by `tools/gen_code_map.py`) with, from the repository root:
@@ -472,13 +472,13 @@ cargo arc -o docs/arc-diagram.svg
 cargo atlas dependencies --relation calls --as svg --out docs/atlas-dependencies.svg
 ```
 
-`docs/arc-diagram.svg` (342,936 bytes, 709.4×1040) is the
-readable overview; `docs/atlas-dependencies.svg` (131,817
-bytes, 6490×16833) draws every file-level call edge, so it is
+`docs/arc-diagram.svg` (387,640 bytes) is the
+readable overview; `docs/atlas-dependencies.svg` (165,851
+bytes) draws every file-level call edge, so it is
 very tall — scope it (e.g. `cargo atlas dependencies
 crates/engine-complexity/src --as svg`) for a readable view.
 Atlas also writes sidecars beside the SVG: the Mermaid source
-`docs/atlas-dependencies.mmd` (24,959 bytes) is kept; the
+`docs/atlas-dependencies.mmd` (29,519 bytes) is kept; the
 ~11M JSON evidence file is not kept in the repo.
 
 Install the optional tools user-locally with

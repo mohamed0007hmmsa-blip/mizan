@@ -88,7 +88,7 @@ the engine itself has no Python runtime dependency.
 | CI | Workflow present, not yet externally verified | `.github/workflows/ci.yml` (build, fmt, clippy, test, doc) is in the repo; no GitHub Actions run is claimed until one is visible on GitHub. |
 | Model results | One measured round (2026-12-18) | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
 | External replication / adoption | None claimed yet | No external users or independent replication are reported; `ROADMAP.md` milestones are goals, not results. |
-| Generated code maps (`docs/`) | Present but partly stale | The diagrams were generated before `engine-extensions` was added (nine packages then, ten now); regenerate before citing them as current. |
+| Generated code maps (`docs/`) | Current | Regenerated 2026-12-18 from the ten-crate workspace including `engine-extensions` (`python3 tools/gen_code_map.py`, `cargo arc`, `cargo atlas`). |
 
 ## Architecture
 
