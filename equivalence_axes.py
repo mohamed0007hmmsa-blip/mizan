@@ -16,7 +16,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.abspath(__file__))  # repo root
 sys.path.insert(0, ROOT)
 
 from engine.axes import (  # noqa: E402
@@ -387,8 +387,8 @@ def main():
     if "--no-build" not in sys.argv:
         subprocess.run(
             ["cargo", "build", "-p", "engine-cli", "--example", "axes_dump"],
-            cwd=os.path.join(ROOT, "rust"), env=env, check=True)
-    binary = os.path.join(ROOT, "rust", "target", "debug", "examples",
+            cwd=ROOT, env=env, check=True)
+    binary = os.path.join(ROOT, "target", "debug", "examples",
                           "axes_dump")
     out = subprocess.run([binary], capture_output=True, text=True,
                          check=True)

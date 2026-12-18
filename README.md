@@ -9,11 +9,11 @@ unique. Models are measured raw — no internet, no tools, no
 thinking limits — so the score reflects logical inference, not
 memorised tool use or harness engineering.
 
-This workspace is the Rust port of the Python engine (`../engine/*.py`),
+This workspace is the Rust port of the Python engine (`./engine/*.py`),
 ordered by Mohamed on 2026-12-18. The ruler must not change:
 divergence from the Python engine is a bug, and the equivalence
 harness below checks that continuously. Lean proofs stay in
-`../lean/`; the workspace runtime is std-only (normal
+`./lean/`; the workspace runtime is std-only (normal
 dependencies only between its own crates). The sole external
 crate is proptest 1.12.0 (MIT OR Apache-2.0), a
 dev-dependency of engine-verify for property tests of the
@@ -21,31 +21,78 @@ scoring core, never linked into the engine. Python is internal
 only — the equivalence reference below, never a runtime
 requirement.
 
-## Build and test
+## Quickstart
+
+The repository root is the Cargo workspace root — there is no
+`rust/` subdirectory to enter. The Python reference (`./engine/`),
+Lean proofs (`./lean/`), research notes (`./research/`) and
+measurement runs (`./runs/`) sit at the same root, alongside
+`crates/`. From a fresh clone, at the repository root:
 
 ```sh
-cd rust
-cargo build            # workspace: library facade `engine` + binary `symbol-engine`
-cargo test             # unit tests (in-module)
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo doc --no-deps    # public API is fully documented (#![warn(missing_docs)])
+cargo build
+./target/debug/symbol-engine gen --seed 42 --family pyramid --size 7x7 > /tmp/mizan-task.json
+cat /tmp/mizan-task.json
+python3 -c "import json; t=json.load(open('/tmp/mizan-task.json')); print(json.dumps({'task': t, 'answer': '\n'.join(t['ideal_rows'])}))" > /tmp/mizan-score-input.json
+./target/debug/symbol-engine score < /tmp/mizan-score-input.json
 ```
 
-On the development VM, Cargo is user-local:
+The `gen` command prints one JSON object (the task, its proven
+ideal rows, its rules, and the exact prompt a model would see).
+Exact output of the command above:
+
+<details>
+<summary>Exact <code>gen</code> output (seed 42, pyramid, 7x7)</summary>
+
+```json
+{"seed": 42, "family": "pyramid", "width": 7, "height": 7, "unique": true, "ideal_rows": [".,.,.,.,.,.,.", ".,.,red=#,.,.,.,.", ".,red=#,red=#,red=#,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,."], "rules": [{"kind": "construction", "params": {"apex_x": "2", "apex_y": "1", "rows": "2", "shape": "pyramid"}}, {"kind": "count", "params": {"n": "4", "op": "==", "target": "color", "value": "red"}}, {"kind": "count", "params": {"n": "4", "op": "==", "target": "symbol", "value": "#"}}, {"kind": "equal_division", "params": {"each": "4", "target": "color", "values": "red"}}, {"kind": "equal_division", "params": {"each": "4", "target": "symbol", "values": "#"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "1", "y": "2"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "2", "y": "1"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "3", "y": "2"}}], "prompt": "Draw on a 7 by 7 grid of blocks, x from 0 to 6 left to right, y from 0 to 6 top to bottom. The shape is a pyramid. Use only these symbols: -, *, #, +. Use only these colours: red, blue, green, yellow. General rules: Build a pyramid with apex at x=2, y=1 and 2 rows. Exactly 4 blocks hold color red. Exactly 4 blocks hold symbol #. The filled blocks are divided equally among color red, 4 each. The filled blocks are divided equally among symbol #, 4 each. The block at x=1, y=2 must be red #. The block at x=2, y=1 must be red #. The block at x=3, y=2 must be red #. There is exactly one drawing that satisfies all the rules.", "prompt_symbol": "You are solving a drawing task. No internet, no tools, no search. Think as long as you need, then answer with ONLY the drawing: 7 lines, each line exactly 14 characters. Each cell is two characters: a colour letter followed by a symbol, for example R- or B+. Colour letters: R=red, B=blue, G=green, Y=yellow. An empty cell is .. (two dots). No commas, no spaces, no explanation, just the drawing.\n\nDraw on a 7 by 7 grid of blocks, x from 0 to 6 left to right, y from 0 to 6 top to bottom. The shape is a pyramid. Use only these symbols: -, *, #, +. Use only these colours: R, B, G, Y. General rules: Build a pyramid with apex at x=2, y=1 and 2 rows. Exactly 4 blocks hold color R. Exactly 4 blocks hold symbol #. The filled blocks are divided equally among color R, 4 each. The filled blocks are divided equally among symbol #, 4 each. The block at x=1, y=2 must be R #. The block at x=2, y=1 must be R #. The block at x=3, y=2 must be R #. There is exactly one drawing that satisfies all the rules.", "description": "TASK PROP0000002a-pyramid-7x7\nSEED 42\nSIZE 7 7\nSHAPE pyramid\nMODE constrained\nSYMBOLS -,*,#,+\nCOLORS red,blue,green,yellow\nROW 1: 2 red #\nROW 2: 1-3 red #\nRULE construction shape=pyramid apex_x=2 apex_y=1 rows=2\nRULE count target=color value=red n=4 op===\nRULE count target=symbol value=# n=4 op===\nRULE equal_division target=color values=red each=4\nRULE equal_division target=symbol values=# each=4\nRULE position x=1 y=2 color=red symbol=#\nRULE position x=2 y=1 color=red symbol=#\nRULE position x=3 y=2 color=red symbol=#\nUNIQUE yes\nEND\n"}
+```
+
+</details>
+
+The `python3` line only wraps the ideal rows as the answer, so
+the `score` command then scores a perfect reply. Its exact
+output:
+
+```json
+{"verdict": 1, "content_score": 1, "form_score": 1, "content_error_rate": 0, "form_error_rate": 0, "profile": "default", "exact_ideal": true, "penalty": 0, "relative_score": 1}
+```
+
+A real measurement replaces the ideal rows with the model's
+reply; the verdict is 1 only for a fully correct reply.
+
+The full local gates (the same commands CI runs, see
+`.github/workflows/ci.yml`):
 
 ```sh
-export PATH=$HOME/workspace/.cargo/bin:$PATH \
-       RUSTUP_HOME=$HOME/workspace/.rustup \
-       CARGO_HOME=$HOME/workspace/.cargo
+cargo build --all-targets
+cargo test
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
 
 Minimum Rust version: 1.87 (edition 2021), as declared in
-the workspace `Cargo.toml`.
+the workspace `Cargo.toml`. `python3` is needed only for the
+score-input wrapping above and the equivalence harness below;
+the engine itself has no Python runtime dependency.
+
+## Status: what is implemented, what is evidence, what is not yet external
+
+| Area | Status | Evidence and limits |
+|---|---|---|
+| Rust engine: ten crates, CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
+| Per-task uniqueness for headline tasks | Implemented | `prove_unique` (forced propagation) or the exhaustive counter certifies exactly one solution; unproven tasks stay out of headline measurement. |
+| Python–Rust equivalence | Evidence present in repo | `equivalence*.py` harnesses against `./engine/`; last full match is recorded in `./research/quality-certificate.md`. Not run by CI; `equivalence.py` re-verified runnable from the repository root on 2026-12-18 (ALL MATCH). |
+| Lean theory proofs | Evidence present in repo | `./lean/` with the claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. Not checked by the Rust CI. |
+| CI | Workflow present, not yet externally verified | `.github/workflows/ci.yml` (build, fmt, clippy, test, doc) is in the repo; no GitHub Actions run is claimed until one is visible on GitHub. |
+| Model results | One measured round (2026-12-18) | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
+| External replication / adoption | None claimed yet | No external users or independent replication are reported; `ROADMAP.md` milestones are goals, not results. |
+| Generated code maps (`docs/`) | Present but partly stale | The diagrams were generated before `engine-extensions` was added (nine packages then, ten now); regenerate before citing them as current. |
 
 ## Architecture
 
-Nine small single-responsibility crates with an acyclic
+Ten small single-responsibility crates with an acyclic
 dependency graph — see [ARCHITECTURE.md](ARCHITECTURE.md) for
 the graph, module map, data flow and the generated 3D code map
 (`docs/code-map-3d.html`, regenerate with
@@ -99,7 +146,9 @@ issues/`Err` instead of panicking.
 ## CLI
 
 All subcommands print one JSON object on stdout; errors go to
-stderr with a nonzero exit code.
+stderr with a nonzero exit code. Examples below write
+`symbol-engine` for `./target/debug/symbol-engine` (the binary
+`cargo build` produces at the repository root).
 
 ```sh
 # Generate a propagation-proven drawing task.
@@ -165,7 +214,7 @@ families, so any partial run is a fair sample). Combinations the
 engine cannot honour (irregular+multi, combined-family+single)
 are excluded and listed in `excluded_combinations`; coverage of
 the rest is proven for the abstract rotation in
-`lean/SeedCoverage.lean` (Rust implementation tested).
+`./lean/SeedCoverage.lean` (Rust implementation tested).
 Distinctness is guaranteed by construction, not merely
 measured: **strict-distinct mode is the default** — a candidate
 whose prompt+ideal key (or ideal alone, or actual seed)
@@ -173,7 +222,7 @@ duplicates an accepted entry is rejected and the seed advances
 deterministically (`seed+1, seed+2, ...`), counted in
 `seeds_consumed`/`seeds_skipped`, so an emitted battery is
 pairwise distinct at any size (proven for the acceptance
-invariant in `lean/SeedDistinctness.lean`). The honest boundary
+invariant in `./lean/SeedDistinctness.lean`). The honest boundary
 is exhaustion: a finite task space cannot supply more distinct
 tasks than it contains (pigeonhole, also proven), so after
 `max_attempts_per_slot` rejected candidates generation fails
@@ -207,7 +256,7 @@ when family `custom` is included, alongside `semantic` and
 `max_attempts_per_slot`. Unknown keys/families are rejected loudly.
 Concept mapping (PCG quality/diversity/controllability, IRT
 difficulty placement, contamination): see
-`research/pcg-irt-concepts-20261218.md`.
+`./research/pcg-irt-concepts-20261218.md`.
 
 ## Scoring profiles: fixed core, adjustable relative layer
 
@@ -260,7 +309,7 @@ violations never raise the relative score (monotonicity), and
 two imperfect replies may legitimately swap relative order
 under different profiles — that is the dispute space, and it
 never touches the verdict. Proven for the abstract model in
-`../lean/ConfigurableScoring.lean`; fuzz-tested in the code.
+`./lean/ConfigurableScoring.lean`; fuzz-tested in the code.
 
 ## Noisy-channel tasks and the extension contract
 
@@ -273,7 +322,7 @@ uniqueness obligation; the registry validates the invariants
 (determinism, ideal passes, mutations fail, probe-seed
 distinctness, proven-unique claim) before it may enter a
 strict-distinct battery. Preservation is proven in
-`../lean/NoiseChannel.lean`.
+`./lean/NoiseChannel.lean`.
 
 First extension, `noise-channel`: the question is sent
 obfuscated — symbols interleaved between its letters in a
@@ -324,7 +373,7 @@ skill is identifying the intruder letter semantically, not
 counting separators. Brute-forcing distortion sites costs a
 product of word lengths (exponential in sentence length)
 against a linear smart scan — proven in
-`lean/LetterDistortion.lean`.
+`./lean/LetterDistortion.lean`.
 
 ```sh
 symbol-engine extension dataset
@@ -375,7 +424,7 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
   drawing, or the exhaustive counter (`uniqueness::count_solutions`)
   proves it within its node budget. Tasks without proven uniqueness
   stay out of headline measurement.
-- **The theory is proven or refuted in Lean** (`../lean/`), including
+- **The theory is proven or refuted in Lean** (`./lean/`), including
   mandatory refutations: e.g. success without general capability
   gets provably harder/costlier as engine complexity and coverage
   grow (the necessary-gate direction). What is measured is
@@ -397,8 +446,8 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
 ## Quality certificate (summary)
 
 Mizan's evidence layers, full detail in
-`../research/quality-certificate.md` and
-`../research/verification-matrix.md`:
+`./research/quality-certificate.md` and
+`./research/verification-matrix.md`:
 
 - **Unbounded Lean proof (model, all finite sizes)** —
   `RustCorrespondence.lean` (108 theorems) and
@@ -456,12 +505,12 @@ Generate it from runner result files:
 
 ```sh
 symbol-engine leaderboard \
-  "Sol=runs/final-rust-sol-20261218.jsonl" \
+  "Sol=./runs/final-rust-sol-20261218.jsonl" \
   --note "Sol=Relay, xhigh; model + relay" \
-  "Astra=runs/final-rust-astra-20261218.jsonl" \
+  "Astra=./runs/final-rust-astra-20261218.jsonl" \
   --note "Astra=PARTIAL 13/30, spatial slice only" \
-  "DeepSeek=runs/final-rust-deepseek1214-20261218.jsonl" \
-  "Muse=runs/muse-results-20261218.jsonl" \
+  "DeepSeek=./runs/final-rust-deepseek1214-20261218.jsonl" \
+  "Muse=./runs/muse-results-20261218.jsonl" \
   --note "Muse=In-agent; possible context contamination"
 ```
 
@@ -469,7 +518,7 @@ Per track it reports tasks, strict, content-perfect, mean
 content error, and READ economy when present; overall appears
 only alongside the tracks. An unmeasured track is shown as
 no-data, not zero. Current populated board:
-`../research/leaderboard-20261218.md`.
+`./research/leaderboard-20261218.md`.
 
 **Format clarity.** The engine format is taught explicitly
 before measurement. Knowing it is not cheating — tasks and
@@ -492,7 +541,7 @@ economy `min(1, canonical/model)` is reported separately, canonical
 being the encoder's optimum over its declared strategy space
 (rect-union rows, every fill base + deviations, exact primitives,
 symmetry fold, tiling, v1 canonical) with a certificate: no
-description in that space is shorter (`../lean/DescriptionDSL.lean`,
+description in that space is shorter (`./lean/DescriptionDSL.lean`,
 13 theorems, 0 sorryAx; expressiveness and the refutation of
 language-independent shortest included). Shortest is meaningful
 only inside a fixed taught language — that is the provable form.

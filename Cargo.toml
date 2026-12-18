@@ -3,7 +3,7 @@
 # hides responsibilities, so the engine is a workspace of small
 # single-responsibility crates with an acyclic dependency graph
 # (see ARCHITECTURE.md). The ruler must not change: divergence
-# from the Python engine in ../engine/ is a bug, checked by the
+# from the Python engine in ./engine/ is a bug, checked by the
 # equivalence*.py harnesses. Runtime std only (offline safety):
 # normal dependencies only between workspace crates. The sole
 # external crate is proptest (MIT OR Apache-2.0), a

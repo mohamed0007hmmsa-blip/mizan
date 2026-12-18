@@ -11,7 +11,10 @@ welcome.
 ## Before you start
 
 - Read `README.md` and `ARCHITECTURE.md` to understand the crate layout
-  and the measurement rules.
+  and the measurement rules. The repository root is the Cargo workspace
+  root (ten crates under `crates/`); the Python reference (`./engine/`),
+  Lean proofs (`./lean/`), research notes (`./research/`) and runs
+  (`./runs/`) sit at the same root. All commands below run from there.
 - For anything larger than a small fix, open an issue first so the design
   can be agreed before code is written.
 - By contributing, you agree that your contribution will be licensed under
@@ -23,6 +26,7 @@ Every pull request must pass all of the following, locally and in CI
 (`.github/workflows/ci.yml`):
 
 ```sh
+cargo build --all-targets
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
@@ -44,8 +48,10 @@ The Rust engine must remain equivalent to the reference behavior it
 replaces. If your change touches generation, scoring, parsing, or any
 task semantics:
 
-- Run the Python–Rust equivalence checks (`equivalence*.py`) and report
-  the actual output in your pull request.
+- Run the Python–Rust equivalence checks (`equivalence*.py`, against
+  the Python reference in `./engine/`) and report the actual output in
+  your pull request. These harnesses and the Lean proofs in `./lean/`
+  are not run by the Rust CI; a green CI badge does not cover them.
 - Any intentional behavioral difference must be named explicitly, with
   the reason and the evidence that the new behavior is correct. Silent
   divergence is treated as a bug.

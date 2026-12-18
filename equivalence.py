@@ -29,7 +29,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ROOT = HERE  # repo root: engine/ lives beside this script
 sys.path.insert(0, ROOT)
 
 from engine.drawing import generate_propagation_task  # noqa: E402

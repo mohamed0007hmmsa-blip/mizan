@@ -6,13 +6,15 @@ never changes: tasks are generated fresh from a seed, the ideal
 solution is constructed together with the task, and a headline
 task is issued only when its solution is *proven* unique.
 
-The engine is Rust only. Python (`../engine/`) is internal: the
+The engine is Rust only. Python (`./engine/`, at the repository
+root alongside `crates/`) is internal: the
 reference implementation the Rust port is checked against by the
 equivalence harnesses, never a runtime requirement. Lean proofs
-live in `../lean/` and stay Lean.
+live in `./lean/` and stay Lean. The repository root is the
+Cargo workspace root; there is no `rust/` subdirectory.
 
 At >30k lines a single crate compiles slowly and hides who owns
-what, so the engine is a Cargo **workspace of nine small
+what, so the engine is a Cargo **workspace of ten small
 single-responsibility crates** with an acyclic dependency graph.
 Dependencies point one way only: vocabulary at the bottom,
 measurement design at the top, CLI as the composition root. The
@@ -34,7 +36,7 @@ graph BT
     gen["engine-generation<br/>drawing"]
     audit["engine-audit<br/>audit"]
     comp["engine-complexity<br/>complexity · held_out · inference<br/>levels · planning"]
-    ext["engine-extensions<br/>extension contract · registry · noise-channel"]
+    ext["engine-extensions<br/>extension contract · registry · noise-channel<br/>mixed-language · glyph-drawing · noise-distort-letter"]
     cli["engine-cli<br/>symbol-engine binary · engine facade · examples"]
 
     rules --> core
@@ -71,6 +73,7 @@ graph BT
     cli --> audit
     cli --> comp
     ext --> core
+    ext --> text
     cli --> ext
     audit -. "dev only (tests)" .-> gen
 ```
@@ -131,7 +134,7 @@ had to be broken):
   a seed and parameters and returns a task plus its proven
   ideal, so adding one cannot perturb existing families, seeds
   or verdicts. Extensions: `noise-channel`, `mixed-language`,
-  `glyph-drawing`.
+  `glyph-drawing`, `noise-distort-letter`.
 - **engine-cli** is the composition root: the `symbol-engine`
   binary, the equivalence-dump examples, and the `engine`
   library facade that re-exports every crate's modules under
@@ -180,9 +183,11 @@ Line counts as of the workspace restructure (2026-12-18);
 | `crates/engine-extensions/src/noise.rs` | 809 | noisy-channel tasks: obfuscated question, answer re-encoded in the same pattern | core |
 | `crates/engine-extensions/src/dataset.rs` | 538 | built-in question dataset (1638 enumerated distinct entries) + user data files | text (JSON parser) |
 | `crates/engine-extensions/src/mixed.rs` | 691 | mixed-language tasks: per-word Arabic/English/German, separator-glyph patterns | core |
-| `crates/engine-extensions/src/glyph.rs` | 435 | glyph-drawing tasks: letter with symbols only or in a distracting composition | core, text (glyph tables) |
+| `crates/engine-extensions/src/glyph.rs` | 439 | glyph-drawing tasks: letter with symbols only or in a distracting composition | core, text (glyph tables) |
+| `crates/engine-extensions/src/distort.rs` | 595 | noise-distort-letter tasks: one intruder letter per word, donor/positions unstated | core |
 | `crates/engine-cli/src/lib.rs` | 46 | `engine` facade: re-exports all modules | all |
-| `crates/engine-cli/src/leaderboard.rs` | ~430 | leaderboard by capability track from result JSONL; overall only alongside tracks | text (JSON parser), core |
+| `crates/engine-cli/src/battery.rs` | 1041 | strict-distinct task batteries: presets, profiles, seed encoding | via facade |
+| `crates/engine-cli/src/leaderboard.rs` | 474 | leaderboard by capability track from result JSONL; overall only alongside tracks | text (JSON parser), core |
 | `crates/engine-cli/src/main.rs` | ~920 | `symbol-engine` CLI (gen/semantic/custom/compositional/score/battery/extension/leaderboard) | via facade |
 | `crates/engine-cli/examples/legacy_dump.rs` | 350 | equivalence dump for the legacy generator | via facade |
 | `crates/engine-cli/examples/axes_dump.rs` | 619 | equivalence dump for axes/complexity/held-out/inference/levels/planning | via facade |
@@ -258,7 +263,7 @@ one-proven-solution guarantee. The mechanism is
   battery: duplicates advance the seed deterministically and
   are counted; finite-space exhaustion is a loud error, never
   an emitted collision.
-- **Preservation proof.** `../lean/NoiseChannel.lean` §4 proves
+- **Preservation proof.** `./lean/NoiseChannel.lean` §4 proves
   that any contract-satisfying extension keeps the verdict
   invariant (score 1 iff ideal) and that strict-distinct
   acceptance over any candidate stream — the extension's alone
@@ -285,7 +290,7 @@ the prompt). Difficulty axes: `density` 1..=4, style,
 deterministic from the seed and stated exactly in the prompt;
 decoding is positional, proven injective with
 `decode(encode(x)) = x` for every style
-(`../lean/NoiseChannel.lean` §1–§3), so the encoded ideal is
+(`./lean/NoiseChannel.lean` §1–§3), so the encoded ideal is
 the unique verdict-1 answer. Scoring separates knowing from
 encoding: `exact`, `right_answer_wrong_encoding`,
 `wrong_answer_right_encoding`, `both_wrong`, `undecodable`,
@@ -328,7 +333,7 @@ known by construction), from a user data file, or both mixed
 `{"items": [...]}`; duplicates and empty entries are rejected
 loudly. Separator patterns are derived disjoint from the plain
 answer, decoding is positional and proven injective
-(`../lean/MixedLanguage.lean`), and scoring separates
+(`./lean/MixedLanguage.lean`), and scoring separates
 understanding from encoding exactly as in the noisy channel.
 `extension dataset [--data-file path]` reports counts,
 distinct counts and the form distribution.
@@ -364,7 +369,7 @@ drawing, semantic/compositional, custom question, READ
 description economy — with the overall row only alongside them,
 never as a single merged number, because a merged number hides
 the strength/weakness profile (refuted as sufficient in
-`lean/Leaderboard.lean`: models can tie overall while differing
+`./lean/Leaderboard.lean`: models can tie overall while differing
 on every track). `symbol-engine leaderboard LABEL=results.jsonl
 [--note LABEL=text] [--format md|json]` generates it from runner
 JSONL; track assignment is a partition, duplicate scored rows
@@ -388,13 +393,13 @@ clear format plus proven exact regeneration.
   break monotonicity, zero weights collapse relative
   distinctions, profile choice can flip the relative order of
   two imperfect replies) are proven in
-  `../lean/ConfigurableScoring.lean` for the abstract model;
+  `./lean/ConfigurableScoring.lean` for the abstract model;
   the Rust implementation is fuzz-tested against the same
   invariants.
 - **Theory** — that success without general capability gets
   provably harder/costlier as engine complexity and coverage
   grow, symbolic expressive power, refutations of the tempting
-  absolute forms — is proven or refuted in Lean in `../lean/`.
+  absolute forms — is proven or refuted in Lean in `./lean/`.
   What is measured is *general capabilities*: a necessary gate
   for general intelligence, not a proof of it. Premise hH
   (held-out performance = general intelligence itself) is
@@ -404,8 +409,9 @@ clear format plus proven exact regeneration.
 ## Equivalence story
 
 The ruler must not change, so the Rust engine is checked
-field-by-field against the Python reference by four harnesses in
-this directory (Python is only the checker here, never a runtime
+field-by-field against the Python reference (`./engine/`) by
+four harnesses at the repository root (Python is only the
+checker here, never a runtime
 dependency). Build first, then:
 
 ```sh
@@ -456,10 +462,10 @@ Tools evaluated/used, with licenses (2026-12-18):
 | three.js / 3d-force-graph | — | MIT | evaluated for the 3D view; not vendored — a large minified blob was judged worse than the small purpose-written canvas viewer in the generated HTML, fed by the same real metadata |
 | proptest | 1.12.0 (pinned in `Cargo.lock`) | MIT OR Apache-2.0 | property-based tests of the scoring core; **dev-dependency of engine-verify only** (default-features off), never linked into the engine; transitive dev-deps likewise MIT/Apache-2.0 |
 | cargo-arc | 0.6.2 | MIT OR Apache-2.0 (verified in the crate's `Cargo.toml` + `LICENSE-MIT`/`LICENSE-APACHE`) | collapsible arc diagram of crates/modules and their `use` dependencies: `docs/arc-diagram.svg`; also offers `cargo arc check` architecture rules (`arc-rules.toml`) — evaluated, no rules file adopted yet |
-| cargo-atlas | 0.19.1 | MIT OR Apache-2.0 (verified in the crate's `Cargo.toml` + `LICENSE-MIT`/`LICENSE-APACHE`; bundled Pele 1.8.0 renderer MIT, per its `NOTICE`) | file-level call-dependency diagram of all 9 packages: `docs/atlas-dependencies.svg` (SVG needs Node.js ≥ 20); `cargo atlas census` reported 36 files, 1223 production declarations on 2026-12-18 |
+| cargo-atlas | 0.19.1 | MIT OR Apache-2.0 (verified in the crate's `Cargo.toml` + `LICENSE-MIT`/`LICENSE-APACHE`; bundled Pele 1.8.0 renderer MIT, per its `NOTICE`) | file-level call-dependency diagram of the then-nine packages: `docs/atlas-dependencies.svg` (SVG needs Node.js ≥ 20); `cargo atlas census` reported 36 files, 1223 production declarations on 2026-12-18. Generated before `engine-extensions` (the tenth crate) was added — the `docs/` diagrams are stale in that respect and must be regenerated before being cited as current |
 
 The two SVG diagrams are generated from the real workspace
-(not by `tools/gen_code_map.py`) with, from `rust/`:
+(not by `tools/gen_code_map.py`) with, from the repository root:
 
 ```sh
 cargo arc -o docs/arc-diagram.svg
