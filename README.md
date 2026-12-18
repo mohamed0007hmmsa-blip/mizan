@@ -98,12 +98,12 @@ cargo clippy --all-targets -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
 
-**CI status, honestly:** a CI workflow running these same gates
-is prepared (`.github/workflows/ci.yml`), but its upload to
-GitHub is currently blocked by the GitHub App's lack of workflow
-permission. Until the workflow is visible on GitHub and a run is
-green there, no GitHub Actions result is claimed — the gates
-above are locally run evidence (see
+**CI status:** `.github/workflows/ci.yml` runs these same gates
+on push to `main` and on pull requests (Rust
+fmt/clippy/build/test/doc, the four equivalence batteries,
+pinned Lean). The v0.1.0 tagged commit passes all three
+jobs (Actions run #2); see the Actions tab. The gates
+above also remain locally runnable (see
 `research/quality-certificate.md`).
 
 Proof check, one command from the repository root:
@@ -131,9 +131,9 @@ the engine itself has no Python runtime dependency.
 |---|---|---|
 | Rust engine: ten crates, CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
 | Per-task uniqueness for headline tasks | Implemented | `prove_unique` (forced propagation) or the exhaustive counter certifies exactly one solution; unproven tasks stay out of headline measurement. |
-| Python–Rust equivalence | Evidence present in repo | `equivalence*.py` harnesses against `./engine/`; last full match is recorded in `./research/quality-certificate.md`. Not run by the prepared CI workflow; `equivalence.py` re-verified runnable from the repository root on 2026-12-18 (ALL MATCH). |
-| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` composing all modules into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. The prepared CI workflow includes a Lean job, but its upload is blocked (see CI status). |
-| CI | Workflow prepared, upload blocked — not yet on GitHub | `.github/workflows/ci.yml` (build, fmt, clippy, test, doc) is prepared locally, but uploading it is blocked by the GitHub App's lack of workflow permission; no GitHub Actions run is claimed until the workflow is visible and green on GitHub. Local gates above are the current evidence. |
+| Python–Rust equivalence | Evidence present in repo | `equivalence*.py` harnesses against `./engine/`; last full match is recorded in `./research/quality-certificate.md`. Run by CI on push/PR; `equivalence.py` re-verified runnable from the repository root on 2026-12-18 (ALL MATCH). |
+| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` composing all modules into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job with the pinned toolchain (see CI status). |
+| CI | Live on GitHub; v0.1.0 tagged commit green (Actions run #2) | `.github/workflows/ci.yml` runs Rust fmt/clippy/build/test/doc, the four equivalence batteries and pinned Lean on push/PR; the Actions tab for run status. Local gates above remain runnable. |
 | Model results | One measured round (2026-12-18) | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
 | External replication / adoption | None claimed yet | No external users or independent replication are reported; `ROADMAP.md` milestones are goals, not results. |
 | Generated code maps (`docs/`) | Current | Regenerated 2026-12-18 from the ten-crate workspace including `engine-extensions` (`python3 tools/gen_code_map.py`, `cargo arc`, `cargo atlas`). |
