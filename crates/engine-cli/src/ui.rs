@@ -50,6 +50,7 @@ use std::time::Duration;
 use crate::battery::{generate_battery, BatteryProfile};
 use crate::custom::JsonValue;
 use crate::diagnostic::profile_json;
+use crate::extension::Registry;
 use crate::json_str;
 
 /// One connected model session. The key is memory-only.
@@ -173,7 +174,7 @@ impl RunState {
         let obs: Vec<String> = self
             .results
             .iter()
-            .filter(|r| r.provider_error.is_none())
+            .filter(|r| r.provider_error.is_none() && r.family != "relational-rules")
             .map(|r| {
                 let level = match r.size {
                     0..=17 => 4,
@@ -695,7 +696,12 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
             return;
         }
     };
-    profile.count = count.clamp(1, 200);
+    let total_count = count.clamp(1, 200);
+    // Reserve a quarter of the run for dynamic relational-rules
+    // tasks (Mohamed 2026-12-18), scored by the extension itself;
+    // total task count is unchanged.
+    let relational_count = (total_count / 4).max(1).min(total_count);
+    profile.count = total_count - relational_count;
     profile.seed_start = seed_start;
     let battery = match generate_battery(&profile) {
         Ok(b) => b,
@@ -708,7 +714,7 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
     };
     {
         let mut run = app.run.lock().unwrap();
-        run.total = battery.entries.len();
+        run.total = battery.entries.len() + relational_count;
     }
     for entry in &battery.entries {
         let result = if !entry.generated {
@@ -747,6 +753,63 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
             }
         };
         app.run.lock().unwrap().results.push(result);
+    }
+    // Relational-rules share: level follows the preset.
+    let level = match preset.as_str() {
+        "easy" => 4,
+        "medium" => 8,
+        "hard" => 13,
+        _ => 18,
+    };
+    let registry = Registry::with_builtins();
+    let params = vec![
+        ("level".to_string(), level.to_string()),
+        ("mode".to_string(), "board".to_string()),
+    ];
+    match registry.generate_battery(
+        "relational-rules",
+        seed_start.wrapping_add(1_000_003),
+        relational_count,
+        &params,
+        4096,
+    ) {
+        Ok(battery) => {
+            let extension = registry.get("relational-rules").unwrap();
+            for task in &battery.tasks {
+                let result = match call_provider(&session, &task.prompt) {
+                    Ok(reply) => {
+                        let score = extension.score(task, &reply);
+                        let (verdict, content_error) = match score {
+                            Ok(sc) => (sc.verdict, sc.content_error_rate()),
+                            Err(_) => (0.0, 1.0),
+                        };
+                        TaskResult {
+                            family: "relational-rules".into(),
+                            size: task.meta("size").and_then(|v| v.parse().ok()).unwrap_or(0),
+                            prompt: task.prompt.clone(),
+                            reply,
+                            verdict,
+                            content_error,
+                            provider_error: None,
+                        }
+                    }
+                    Err(e) => TaskResult {
+                        family: "relational-rules".into(),
+                        size: 0,
+                        prompt: task.prompt.clone(),
+                        reply: String::new(),
+                        verdict: 0.0,
+                        content_error: 1.0,
+                        provider_error: Some(e),
+                    },
+                };
+                app.run.lock().unwrap().results.push(result);
+            }
+        }
+        Err(e) => {
+            let mut run = app.run.lock().unwrap();
+            run.error = Some(format!("relational-rules: {e}"));
+        }
     }
     let mut run = app.run.lock().unwrap();
     run.running = false;

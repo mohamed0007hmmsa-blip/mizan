@@ -69,7 +69,9 @@
 //!   separator|question|answer) over a built-in dataset of
 //!   over 1000 entries plus optional user data files, and
 //!   `glyph-drawing` (letter|alphabet|mode|ink|dot|empty|
-//!   margin). `extension dataset [--data-file path]` reports
+//!   margin), and `relational-rules` (level|mode|size|symbols|
+//!   rules): dynamic per-seed rules between symbols interlocked
+//!   with a colour law, one CSP-certified unique board. `extension dataset [--data-file path]` reports
 //!   built-in (and user) dataset size, distinct count, forms.
 //!
 //! * `leaderboard [--format md|json] LABEL=results.jsonl

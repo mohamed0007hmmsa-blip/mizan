@@ -49,17 +49,21 @@ pub enum Track {
     /// READ: describe a drawing in the taught format; scored
     /// by exact regeneration plus description economy.
     ReadEconomy,
+    /// Dynamic relational rules between symbols interlocked
+    /// with a colour law (relational-rules extension).
+    RelationalRules,
 }
 
 impl Track {
     /// All tracks, in report order.
-    pub const ALL: [Track; 6] = [
+    pub const ALL: [Track; 7] = [
         Track::Spatial2d,
         Track::NoiseMultilingual,
         Track::GlyphDrawing,
         Track::SemanticCompositional,
         Track::CustomQuestion,
         Track::ReadEconomy,
+        Track::RelationalRules,
     ];
 
     /// Stable machine name.
@@ -71,6 +75,7 @@ impl Track {
             Track::SemanticCompositional => "semantic_compositional",
             Track::CustomQuestion => "custom_question",
             Track::ReadEconomy => "read_economy",
+            Track::RelationalRules => "relational_rules",
         }
     }
 
@@ -83,6 +88,7 @@ impl Track {
             Track::SemanticCompositional => "Semantic / compositional",
             Track::CustomQuestion => "Custom question",
             Track::ReadEconomy => "READ description economy",
+            Track::RelationalRules => "Dynamic relational rules",
         }
     }
 }
@@ -98,6 +104,9 @@ pub fn track_of(family: &str, id: &str, extension: Option<&str>) -> Result<Track
     let fam = family.to_ascii_lowercase();
     let ext = extension.unwrap_or("").to_ascii_lowercase();
     let idl = id.to_ascii_lowercase();
+    if fam.contains("relational") || ext.contains("relational") {
+        return Ok(Track::RelationalRules);
+    }
     if fam.contains("read") || ext.contains("read") || idl.starts_with("read") {
         return Ok(Track::ReadEconomy);
     }

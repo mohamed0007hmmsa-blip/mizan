@@ -41,7 +41,9 @@ pub use engine_complexity::{
 };
 pub use engine_core::{blocks, helpers, program, pyrng, pyset};
 pub use engine_core::{json_escape, json_str};
-pub use engine_extensions::{dataset, distort, extension, glyph, mixed, noise};
+pub use engine_extensions::{
+    crosslingual, dataset, distort, extension, glyph, mixed, noise, relational,
+};
 pub use engine_generation::drawing;
 pub use engine_rules::rules;
 pub use engine_text::{axes, compositional, custom, semantic, textgen};

@@ -1,0 +1,49 @@
+# Dynamic relational rules: prior art, strength, limits
+
+## What is known (prior art)
+- ZebraLogic / LiveBench zebra puzzles: procedurally generated
+  CSP logic puzzles, unique assignment, controllable complexity;
+  accuracy falls as complexity grows ("curse of complexity").
+- ZebraArena: procedural CSP with withheld clues and tool use.
+- EnigmaForge: seeded generated logic puzzles, SAT-proved unique
+  solution, ablation certificates.
+- ARC-AGI: novel coloured-grid rules inferred from examples,
+  private set against memorisation; rule is unstated, inferred
+  from demonstrations, grids capped at 30x30.
+- ClassicLogic: procedural Sudoku/KenKen/Kakuro/Futoshiki with
+  unique solutions and strategy knowledge base.
+- General CSP is NP-complete; unique-solution detection is also
+  hard in general (Valiant-Vazirani line of results).
+
+## What Mizan adds (combination, not a claim of first invention)
+Dynamic per-seed relational rules between named symbols on a
+variable-size board (direction/distance, allowed/forbidden
+sides, counts, betweenness, closeness), interlocked with a
+colour law (colour forced by position + symbol index), witness-
+first generation, CSP-count uniqueness certificate before
+issuance, plan/execution diagnostic modes, adaptive level
+ladder, branch leaderboard track, Lean boundary proofs with
+refutations. No surveyed system combines all of these; that is
+a combination claim, not "first/only" proof.
+
+## Memorisation bound (explicit premises)
+At level with board s x s and n distinct symbols, placements
+alone number P(s^2, n) = s^2!/(s^2-n)!; rule sets, palettes,
+colour laws and symbol subsets multiply this. If tasks are
+drawn uniformly from a space of size N and a model only recalls
+stored answers for k distinct tasks, its recall-only success on
+a fresh uniform task is at most k/N. This bounds instance
+memorisation only. It does NOT rule out schema learning:
+learning the generator grammar / solving procedure is exactly
+the capability being measured, and held-out rule types are
+needed to test transfer beyond the grammar.
+
+## Difficulty honesty
+General CSP is NP-complete, but Mizan instances carry an exact-
+relative spanning skeleton, so a solver that finds the skeleton
+propagates in polynomial time. Difficulty for a language model
+is therefore empirical (inference + working memory + execution
+under interacting stated rules), not a proven NP-hardness claim
+per instance. Enlarging the board alone mainly scales output;
+relational interaction changes the problem kind. Whether scores
+predict general capability remains the open hH premise.

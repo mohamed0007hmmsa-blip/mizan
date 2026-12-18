@@ -478,6 +478,28 @@ symbol-engine extension gen --name glyph-drawing --seed 7 \
     --param letter=ي
 ```
 
+Fifth extension, `relational-rules`: the rules themselves are
+generated per seed — dynamic relations between symbols
+(direction, distance in cells, allowed and forbidden sides,
+row/column and neighbour counts, betweenness, closeness)
+interlocked with a colour law that forces each cell's colour
+from its position and symbol index. Board size, symbol count
+and rule count scale with `level` (0..=20). A task is emitted
+only when a CSP solution counter certifies exactly one
+placement satisfies every stated rule, so exactly one board
+scores verdict 1 (`lean/RelationalRules.lean`). Modes separate
+plan inference from execution: `board`, `plan`, `plan-board`,
+`oracle-plan`, `repair`. The UI reserves a quarter of each run
+for relational tasks; the leaderboard reports them as their
+own track.
+
+```sh
+symbol-engine extension gen --name relational-rules --seed 42 \
+    --param level=12 --param mode=plan-board
+symbol-engine extension battery --name relational-rules \
+    --count 20 --seed-start 7000 --param level=13
+```
+
 ## Equivalence harness
 
 Four Python scripts compare this workspace against the Python engine
