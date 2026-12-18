@@ -47,3 +47,22 @@ under interacting stated rules), not a proven NP-hardness claim
 per instance. Enlarging the board alone mainly scales output;
 relational interaction changes the problem kind. Whether scores
 predict general capability remains the open hH premise.
+
+## Rule-count control, feasibility, interaction, error kind
+- Manual control: `--param rules=N` (with size/symbols/level).
+  Small shapes have a hard feasible maximum
+  (`max_feasible_rules`); exceeding it is a loud error.
+- Task space vs solution space: each added universal rule
+  type/parameter multiplies the generated task space (at least
+  doubling per binary choice, 2^k for k choices, proven in
+  Lean); adding a constraint to one fixed task shrinks its
+  solution set to exactly one by construction. The guarantee
+  is explosive task-space growth, not solution growth.
+- Nonlinear interaction is measured, not asserted: metadata
+  reports rule kinds, coupling edges, independent cycles and
+  mean degree of the symbol-coupling graph.
+- Thinking vs execution errors are separated by mode:
+  plan (inference), oracle-plan (execution only), plan-board
+  (both, diagnosed), repair (violation detection). A valid
+  plan with a wrong board is an execution error; an invalid
+  plan is a thinking/inference error.

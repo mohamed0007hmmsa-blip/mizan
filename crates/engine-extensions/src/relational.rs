@@ -572,10 +572,110 @@ struct Built {
     certificate: String,
 }
 
+/// Hard feasibility ceiling on distinct stated rules for a
+/// board/symbol count: every rule kind has finitely many
+/// instances (ordered symbol pairs, directions, distances,
+/// rows/columns, triples). Small shapes therefore have a real
+/// maximum; asking beyond it is a loud error, never silent
+/// duplication. This bounds one task's rule list, while the
+/// task *space* grows explosively with each added rule choice
+/// (see lean/RelationalRules.lean: at least doubling per binary
+/// rule choice, 2^k for k choices).
+pub fn max_feasible_rules(size: usize, symbols: usize) -> usize {
+    let pairs = symbols * symbols.saturating_sub(1);
+    let triples = pairs * symbols.saturating_sub(2);
+    // anchor + relative/distance/same-row/same-col/row-off/col-off
+    // per ordered pair + direction-distance/forbidden per pair
+    // and direction + allowed/neighbour per symbol + row/col
+    // counts + between/closer triples.
+    let instance_bound = symbols + pairs * 6 + pairs * 8 * 4 + symbols * 2 + size * 2 + triples * 2;
+    // Practical stated-rule ceiling: beyond roughly six rules
+    // per symbol plus board counts, extra rules are near-
+    // duplicates that add text without adding inference.
+    instance_bound.min(6 * symbols + 4 * size + 20)
+}
+
+/// Nonlinear interaction metrics of a rule set: how densely the
+/// rules couple symbols (graph edges, cycles, mean degree).
+/// Dozens of interacting rules are not dozens of independent
+/// facts; cycles are where inference must be joint.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InteractionMetrics {
+    /// Stated rules.
+    pub rules: usize,
+    /// Distinct rule kinds present.
+    pub kinds: usize,
+    /// Symbol-pair couplings (graph edges, deduplicated).
+    pub edges: usize,
+    /// Independent cycles: edges - symbols + components.
+    pub cycles: usize,
+    /// Mean symbol degree x1000 (integer, exact reporting).
+    pub mean_degree_milli: usize,
+}
+
+fn interaction_metrics(built: &Built) -> InteractionMetrics {
+    let n = built.glyphs.len();
+    let mut edges = HashSet::new();
+    let mut kinds = HashSet::new();
+    for c in &built.constraints {
+        kinds.insert(format!("{:?}", std::mem::discriminant(c)));
+        let syms: Vec<usize> = match *c {
+            Constraint::Anchor(a, _, _)
+            | Constraint::AllowedSides(a, _)
+            | Constraint::NeighbourCount(a, _) => vec![a],
+            Constraint::RowCount(_, _) | Constraint::ColCount(_, _) => Vec::new(),
+            Constraint::Between(a, b, cc) | Constraint::Closer(a, b, cc) => vec![a, b, cc],
+            Constraint::Relative(a, b, _, _)
+            | Constraint::DirectionDistance(a, b, _, _)
+            | Constraint::Distance(a, b, _)
+            | Constraint::SameRow(a, b)
+            | Constraint::SameCol(a, b)
+            | Constraint::RowOffset(a, b, _)
+            | Constraint::ColOffset(a, b, _)
+            | Constraint::ForbiddenSide(a, b, _, _) => vec![a, b],
+        };
+        for i in 0..syms.len() {
+            for j in i + 1..syms.len() {
+                edges.insert((syms[i].min(syms[j]), syms[i].max(syms[j])));
+            }
+        }
+    }
+    // Components via union-find over coupled symbols.
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    for &(a, b) in &edges {
+        let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
+        if ra != rb {
+            parent[ra] = rb;
+        }
+    }
+    let components = (0..n).filter(|&i| find(&mut parent, i) == i).count();
+    let cycles = edges.len() + components - n.min(edges.len() + components);
+    InteractionMetrics {
+        rules: built.constraints.len(),
+        kinds: kinds.len(),
+        edges: edges.len(),
+        cycles,
+        mean_degree_milli: (edges.len() * 2000).checked_div(n).unwrap_or(0),
+    }
+}
+
 fn build(seed: u64, options: &Options) -> Result<Built, String> {
     let (size, symbols, rule_target) = options.dims();
     if symbols > size * size {
         return Err("symbols exceed board cells".into());
+    }
+    let max_rules = max_feasible_rules(size, symbols);
+    if rule_target > max_rules {
+        return Err(format!(
+            "rules {rule_target} exceeds feasible maximum {max_rules} for {size}x{size} board with {symbols} symbols; small shapes have a hard rule limit"
+        ));
     }
     let mut rng = PyRandom::new(seed ^ 0x5245_4C41_5449_4F4E);
     // Retry witness layouts deterministically until one can be
@@ -1039,6 +1139,22 @@ impl TaskExtension for RelationalRules {
                 ("symbols".into(), built.glyphs.len().to_string()),
                 ("rules".into(), built.constraints.len().to_string()),
                 ("rule_kinds".into(), kinds.len().to_string()),
+                (
+                    "interaction_edges".into(),
+                    interaction_metrics(&built).edges.to_string(),
+                ),
+                (
+                    "interaction_cycles".into(),
+                    interaction_metrics(&built).cycles.to_string(),
+                ),
+                (
+                    "mean_degree_milli".into(),
+                    interaction_metrics(&built).mean_degree_milli.to_string(),
+                ),
+                (
+                    "max_feasible_rules".into(),
+                    max_feasible_rules(built.size, built.glyphs.len()).to_string(),
+                ),
                 ("certificate".into(), built.certificate.clone()),
                 ("plan".into(), built.plan().replace('\n', "; ")),
             ],
@@ -1259,6 +1375,35 @@ mod tests {
         let registry = Registry::with_builtins();
         let report = registry.validate("relational-rules", 100, 6).unwrap();
         assert!(report.valid, "{:?}", report.violations);
+    }
+
+    #[test]
+    fn rule_count_control_and_feasibility_limit() {
+        let task = RelationalRules
+            .generate(3, &params(&[("level", "8"), ("rules", "25")]))
+            .unwrap();
+        let rules: usize = task.meta("rules").unwrap().parse().unwrap();
+        assert!(rules >= 25);
+        // Small shape, absurd rule demand: loud error.
+        assert!(RelationalRules
+            .generate(
+                3,
+                &params(&[("size", "4"), ("symbols", "3"), ("rules", "80")])
+            )
+            .is_err());
+        assert!(max_feasible_rules(4, 3) < max_feasible_rules(9, 10));
+        assert!(max_feasible_rules(9, 10) < max_feasible_rules(15, 18));
+    }
+
+    #[test]
+    fn interaction_metrics_show_nonlinear_coupling() {
+        let options = Options::parse(&params(&[("level", "16")])).unwrap();
+        let built = build(9, &options).unwrap();
+        let m = interaction_metrics(&built);
+        assert!(m.rules >= 30, "{m:?}");
+        assert!(m.kinds >= 5, "{m:?}");
+        assert!(m.edges >= built.glyphs.len(), "{m:?}");
+        assert!(m.cycles >= 1, "{m:?}");
     }
 
     #[test]
