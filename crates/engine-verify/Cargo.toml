@@ -8,6 +8,8 @@ readme = "README.md"
 publish.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
 
 # `cfg(kani)` gates the bounded-model-checking harnesses in
 # src/kani_proofs.rs; declare it so normal builds do not warn

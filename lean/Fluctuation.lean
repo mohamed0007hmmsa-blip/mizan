@@ -404,7 +404,7 @@ theorem fl_cheb_mul (m δ : Rat) (xs : List Rat) :
     · have hbad : flBad m δ (x :: xs) = 1 + flBad m δ xs := by
         show (if δ ^ 2 ≤ (x - m) ^ 2 then (1 : Rat) else 0) + flBad m δ xs
           = 1 + flBad m δ xs
-        rw [if_pos h]
+        rw [ite_eq_left h]
       have hdev : flSqDev m (x :: xs) = (x - m) ^ 2 + flSqDev m xs := rfl
       rw [hbad, hdev]
       have h1 : (1 + flBad m δ xs) * δ ^ 2
@@ -417,7 +417,7 @@ theorem fl_cheb_mul (m δ : Rat) (xs : List Rat) :
     · have hbad : flBad m δ (x :: xs) = 0 + flBad m δ xs := by
         show (if δ ^ 2 ≤ (x - m) ^ 2 then (1 : Rat) else 0) + flBad m δ xs
           = 0 + flBad m δ xs
-        rw [if_neg h]
+        rw [ite_eq_right h]
       have hdev : flSqDev m (x :: xs) = (x - m) ^ 2 + flSqDev m xs := rfl
       rw [hbad, hdev, Rat.zero_add]
       exact Rat.le_trans ih

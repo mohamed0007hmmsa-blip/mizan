@@ -12,15 +12,21 @@ language models' general capabilities textually through symbol-drawing tasks.
 The ruler does not change between runs: tasks are generated fresh from seeds,
 and every task admitted to headline measurement carries a proven-unique
 solution, generated together with its ideal reference answer.
+Release notes: [`docs/RELEASE-v0.1.0.md`](docs/RELEASE-v0.1.0.md).
+Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
 ### Added
 
 - **Licensed under the Apache License, Version 2.0** (see `LICENSE`).
 
-- **Rust workspace of 9 crates** (`engine-core`, `engine-rules`,
+- **Rust workspace of 10 crates** (`engine-core`, `engine-rules`,
   `engine-generation`, `engine-text`, `engine-uniqueness`, `engine-verify`,
-  `engine-complexity`, `engine-audit`, `engine-cli`), each with a single
-  responsibility. Rust is the only runtime requirement; Python appears only
+  `engine-complexity`, `engine-audit`, `engine-extensions`, `engine-cli`),
+  each with a single responsibility. (History, not rewritten: the workspace
+  first shipped internally as 9 crates; `engine-extensions` — the extension
+  contract, noise-channel, mixed-language, and glyph-drawing extensions —
+  was added as the tenth crate before this release, so v0.1.0 contains 10.)
+  Rust is the only runtime requirement; Python appears only
   in internal equivalence checks and measurement drivers.
 - **Fixed ruler with proven-unique tasks.** Constructive generation: a task
   and its ideal solution are generated together, and uniqueness is proven by
@@ -56,8 +62,12 @@ solution, generated together with its ideal reference answer.
 - **Shortcut audit.** Shortcut baselines are measured per task and the
   score is reported with its audit, including shortcut-removed variants
   that expose memorization.
-- **CI gates:** `cargo fmt --check`, `cargo clippy` with warnings as
-  errors, `cargo test`, and `cargo doc` with warnings as errors.
+- **Local quality gates:** `cargo fmt --check`, `cargo clippy` with
+  warnings as errors, `cargo test`, and `cargo doc` with warnings as
+  errors. A CI workflow running the same gates is prepared
+  (`.github/workflows/ci.yml`), but its upload to GitHub is currently
+  blocked by the GitHub App's lack of workflow permission, so no
+  GitHub Actions run is claimed for this release yet.
 
 ### Notes
 

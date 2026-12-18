@@ -113,7 +113,7 @@ theorem mc_collapse_fresh (M : List (List Nat)) : ∀ F : List (List Nat),
     show mcMemScore M t + (F.map (mcMemScore M)).sum = 0
     rw [ih]
     show (if t ∈ M then (1 : Rat) else 0) + 0 = 0
-    rw [if_neg ht]
+    rw [ite_eq_right ht]
     grind
 #print axioms mc_collapse_fresh
 
@@ -133,7 +133,7 @@ theorem mc_score_full_of_memorized (M : List (List Nat)) :
     rw [ih]
     show (if t ∈ M then (1 : Rat) else 0) + (F.length : Rat) =
       ((t :: F).length : Rat)
-    rw [if_pos ht]
+    rw [ite_eq_left ht]
     simp only [List.length_cons]
     push_cast
     grind
@@ -153,7 +153,7 @@ theorem mc_collapse_schema_disjoint (SM : List Nat) :
     show mcSchemaScore SM t + (F.map (mcSchemaScore SM)).sum = 0
     rw [ih]
     show (if mcKind t ∈ SM then (1 : Rat) else 0) + 0 = 0
-    rw [if_neg ht]
+    rw [ite_eq_right ht]
     grind
 #print axioms mc_collapse_schema_disjoint
 
@@ -174,7 +174,7 @@ theorem mc_schema_memorizer_full (SM : List Nat) :
     rw [ih]
     show (if mcKind t ∈ SM then (1 : Rat) else 0) + (F.length : Rat) =
       ((t :: F).length : Rat)
-    rw [if_pos ht]
+    rw [ite_eq_left ht]
     simp only [List.length_cons]
     push_cast
     grind
@@ -206,7 +206,7 @@ theorem mc_collapse_complex (MR : List Nat) : ∀ F : List (List Nat),
     show mcComboScore MR t + (F.map (mcComboScore MR)).sum = 0
     rw [ih]
     show (if t.all (· ∈ MR) then (1 : Rat) else 0) + 0 = 0
-    rw [if_neg hnot]
+    rw [ite_eq_right hnot]
     grind
 #print axioms mc_collapse_complex
 
@@ -217,15 +217,15 @@ theorem mc_collapse_complex (MR : List Nat) : ∀ F : List (List Nat),
 theorem mc_collapse_bound (M : List (List Nat)) (F : List (List Nat)) :
     (F.map (mcMemScore M)).sum ≤ (mcMemCount M F : Rat) := by
   induction F with
-  | nil => simp [mcMemScore, mcMemCount]
+  | nil => simp [mcMemCount]
   | cons t F ih =>
     show (if t ∈ M then (1 : Rat) else 0) + (F.map (mcMemScore M)).sum ≤
       (((if t ∈ M then 1 else 0) + mcMemCount M F : Nat) : Rat)
     by_cases h : t ∈ M
-    · simp only [if_pos h]
+    · simp only [ite_eq_left h]
       push_cast
       grind
-    · simp only [if_neg h]
+    · simp only [ite_eq_right h]
       push_cast
       grind
 #print axioms mc_collapse_bound
@@ -300,9 +300,9 @@ theorem mc_combo_score_iff (MR : List Nat) (t : List Nat) :
     mcComboScore MR t = 1 ↔ t.all (· ∈ MR) = true := by
   show (if t.all (· ∈ MR) then (1 : Rat) else 0) = 1 ↔ t.all (· ∈ MR) = true
   by_cases h : t.all (· ∈ MR) = true
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     exact ⟨fun _ => h, fun _ => rfl⟩
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     constructor
     · intro h1
       exact absurd h1 (by decide : (0 : Rat) ≠ 1)
@@ -350,8 +350,8 @@ theorem mc_combo_nonneg (MR : List Nat) (t : List Nat) :
     0 ≤ mcComboScore MR t := by
   show 0 ≤ (if t.all (· ∈ MR) then (1 : Rat) else 0)
   by_cases h : t.all (· ∈ MR) = true
-  · rw [if_pos h]; decide
-  · rw [if_neg h]; exact Rat.le_refl
+  · rw [ite_eq_left h]; decide
+  · rw [ite_eq_right h]; exact Rat.le_refl
 #print axioms mc_combo_nonneg
 
 /-- A sum of combo scores is non-negative. -/
@@ -429,7 +429,7 @@ theorem mc_combo_full_of_stored_rules (MR : List Nat) :
     rw [ih]
     show (if t.all (· ∈ MR) then (1 : Rat) else 0) + (F.length : Rat) =
       ((t :: F).length : Rat)
-    rw [if_pos hall]
+    rw [ite_eq_left hall]
     simp only [List.length_cons]
     push_cast
     grind
@@ -451,7 +451,7 @@ theorem mc_schema_is_one_rule :
 theorem mc_schema_scores_novel_tail (SM : List Nat) (t : List Nat)
     (h : mcKind t ∈ SM) : mcSchemaScore SM t = 1 := by
   show (if mcKind t ∈ SM then (1 : Rat) else 0) = 1
-  rw [if_pos h]
+  rw [ite_eq_left h]
 #print axioms mc_schema_scores_novel_tail
 
 end MC

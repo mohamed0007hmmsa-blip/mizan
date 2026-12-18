@@ -1,7 +1,16 @@
 # Mizan (ميزان) — Verification Matrix
 
-Date: 2026-12-18. Scope: Rust engine workspace (`rust/`, 9 crates,
-~35.2k lines incl. tests/examples) + Lean proof corpus (`lean/`).
+Date: 2026-12-18. Scope: Rust engine workspace at the repository
+root (the Cargo workspace root — there is no `rust/` subdirectory
+in the published layout; crates live under `crates/`) + Lean proof
+corpus (`lean/`, also at the root). The workspace now has **10
+crates** (the original nine plus `engine-extensions`, added before
+the v0.1.0 release). Historical note: the evidence counts in this
+matrix were recorded when the workspace had 9 crates
+(~35.2k lines incl. tests/examples, measured on that scope);
+they are kept as recorded rather than silently re-scoped, and the
+tenth crate's own evidence is tracked in its crate documentation
+and `ARCHITECTURE.md` until this matrix is re-issued.
 
 **How to read this matrix.** Three evidence layers, never conflated:
 
@@ -39,7 +48,8 @@ not a task and is not claimed (`UnboundedEngine.lean`:
 ## Kani bounded proofs (code layer)
 
 Kani 0.68.0 / CBMC 6.11.0 (kani-verifier, MIT OR Apache-2.0),
-harnesses in `rust/crates/engine-verify/src/kani_proofs.rs`
+harnesses in `crates/engine-verify/src/kani_proofs.rs`
+(repository-root-relative path)
 (cfg(kani)-gated, not in normal builds). **4 scoring harnesses
 verified, 0 checks failed, 17,133 checks total**:
 `exact_ideal_characterisation` (unwind 6),
@@ -59,13 +69,20 @@ unbounded claims rest on Lean induction layer only.
 lean lean/RustCorrespondence.lean   # exit 0, 108 theorems, 2,095 lines, 0 sorryAx
 lean lean/UnboundedEngine.lean      # exit 0, 41 theorems, 1,077 lines, 0 sorryAx
 ```
-Toolchain Lean 4.36.0, standalone, no Mathlib, no `native_decide`.
-Full corpus: 26 files, ~38.9k lines, 1,660 (theorem declarations, lemmas excluded) theorems (counted
-2026-12-18 after this round).
+Toolchain Lean 4.36.0 (pin: `leanprover/lean4:v4.36.0`, to be
+carried by the `lean-toolchain` file), standalone, no Mathlib,
+no `native_decide`. One-command check of the whole linked corpus
+from the repository root: `sh lean/build.sh`.
+Full corpus at the time of this round: 26 files, ~38.9k lines, 1,660 (theorem declarations, lemmas excluded) theorems (counted
+2026-12-18 after this round). The corpus has since grown into the
+linked `Foundation.lean` + `Master.lean` structure; current totals
+are audited in `lean/INDEX.md`, which supersedes the count above.
 
 ## Exact boundary (what is NOT claimed)
 
-- No unbounded proof of the Rust binary / 35.2k lines as code.
+- No unbounded proof of the Rust binary as code (the 35.2k-line
+  figure above is the historical 9-crate scope of this round; the
+  current 10-crate workspace is larger).
   Unbounded = induction over all finite sizes on the structural
   Lean model; code correspondence is inspection + equivalence +
   fuzz + bounded Kani.

@@ -3673,9 +3673,9 @@ theorem ac7_X_ranking_latent_reverses_without_same_issued :
     show (if (0 : Nat) ∈ ac5Schema t then (100 : Rat) else 90) =
       90 + (if (0 : Nat) ∈ ac5Schema t then (10 : Rat) else 0)
     by_cases h : (0 : Nat) ∈ ac5Schema t
-    · rw [if_pos h, if_pos h]
+    · rw [ite_eq_left h, ite_eq_left h]
       grind
-    · rw [if_neg h, if_neg h]
+    · rw [ite_eq_right h, ite_eq_right h]
       grind
   · intro t _
     rfl

@@ -251,8 +251,8 @@ theorem error_ranking_at_fixed_L (K L : Rat) (ss₁ ss₂ : List Rat)
     form: |score - L| ≤ ε assumed as the packaged premise) and the
     score gap exceeds 2ε, L ranking is correct. -/
 theorem ranking_pair (x y : Model) (ε : Rat)
-    (hx : -ε ≤ score x - x.L) (hx' : score x - x.L ≤ ε)
-    (hy : -ε ≤ score y - y.L) (hy' : score y - y.L ≤ ε)
+    (_hx : -ε ≤ score x - x.L) (hx' : score x - x.L ≤ ε)
+    (hy : -ε ≤ score y - y.L) (_hy' : score y - y.L ≤ ε)
     (hgap : score y + 2 * ε < score x) :
     y.L < x.L := by grind
 #print axioms ranking_pair
@@ -415,10 +415,10 @@ theorem boundary_no_finite_package_eliminates_hH :
     by score difference plus combined ε — the conditional theorem
     is exactly as strong as the premise. -/
 theorem boundary_with_hH (x y : Model) (ε1 ε2 ε3 : Rat)
-    (hax : 0 ≤ x.a) (hax' : x.a ≤ ε1) (hmx : 0 ≤ x.m) (hmx' : x.m ≤ ε2)
-    (hnx : -ε3 ≤ x.n) (hnx' : x.n ≤ ε3) (hux : hHCore x)
-    (hay : 0 ≤ y.a) (hay' : y.a ≤ ε1) (hmy : 0 ≤ y.m) (hmy' : y.m ≤ ε2)
-    (hny : -ε3 ≤ y.n) (hny' : y.n ≤ ε3) (huy : hHCore y) :
+    (_hax : 0 ≤ x.a) (hax' : x.a ≤ ε1) (_hmx : 0 ≤ x.m) (hmx' : x.m ≤ ε2)
+    (_hnx : -ε3 ≤ x.n) (hnx' : x.n ≤ ε3) (hux : hHCore x)
+    (hay : 0 ≤ y.a) (_hay' : y.a ≤ ε1) (_hmy : 0 ≤ y.m) (_hmy' : y.m ≤ ε2)
+    (hny : -ε3 ≤ y.n) (_hny' : y.n ≤ ε3) (huy : hHCore y) :
     y.L - x.L ≤ (score y - score x) + (ε1 + ε2 + 2 * ε3) := by
   simp only [score, hHCore] at *
   grind

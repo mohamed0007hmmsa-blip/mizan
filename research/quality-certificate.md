@@ -4,6 +4,18 @@ Issued 2026-12-18 on evidence below. This certificate states
 exactly what was proven, what was bounded-proven on code, and
 what was tested with counts. It does not claim more.
 
+Layout/scope note (docs correction, same date): all paths below
+are relative to the repository root, which is the Cargo workspace
+root — there is no `rust/` subdirectory in the published layout.
+The workspace has **10 crates** under `crates/` (the original nine
+plus `engine-extensions`, added before the v0.1.0 release); the
+evidence counts below were recorded on the scope stated in each
+section and are kept as recorded, not silently re-scoped to the
+tenth crate. Lean proofs live in `lean/` at the root; toolchain
+pin `leanprover/lean4:v4.36.0` (to be carried by the
+`lean-toolchain` file); one-command proof check from the root:
+`sh lean/build.sh`.
+
 ## Standard
 
 Highest programming standards, ruler precise at the highest
@@ -28,7 +40,10 @@ no size bound. Compile evidence (Lean 4.36.0, exit 0, 0 sorryAx):
 - Prior corpus: `EvaluationSoundness` 19, `ConfigurableScoring`
   35, `Identification` 34, `NecessaryGate` 23, `SymbolLanguage`
   19, `CustomQuestions` 18, `ComplexityMechanisms` 28, and the
-  rest of 26 files / 39,084 lines / 1,660 (theorem declarations, lemmas excluded) theorems total.
+  rest of 26 files / 39,084 lines / 1,660 (theorem declarations, lemmas excluded) theorems total
+  at issuance. The corpus has since grown into the linked
+  `Foundation.lean` + `Master.lean` structure; current audited
+  totals are in `lean/INDEX.md` and supersede this count.
 
 Boundary: this proves the structural model, not the Rust binary.
 Named premises (`Derived`, propagator soundness) and the f64-vs-Rat
@@ -38,7 +53,8 @@ float boundary are stated in `research/verification-matrix.md`.
 
 - **Kani** (bounded model checking, supplementary):
 Kani 0.68.0 / CBMC 6.11.0 (kani-verifier, MIT OR Apache-2.0),
-harnesses in `rust/crates/engine-verify/src/kani_proofs.rs`
+harnesses in `crates/engine-verify/src/kani_proofs.rs`
+(repository-root-relative path)
 (cfg(kani)-gated, not in normal builds). **4 scoring harnesses
 verified, 0 checks failed, 17,133 checks total**:
 `exact_ideal_characterisation` (unwind 6),
@@ -59,7 +75,7 @@ unbounded claims rest on Lean induction layer only.
   found by properties and fixed (deep JSON nesting crash,
   degenerate-vocabulary parse panic), each with regression test.
 - **Differential fuzz Rust vs Python oracle**
-  (`rust/fuzz_differential.py`, deterministic seed): 160 tasks,
+  (`fuzz_differential.py` at the repository root, deterministic seed): 160 tasks,
   4,160 scored cases, 1,031 random-profile cases, 1,280
   monotonicity checks — divergences=0, false_pass=0,
   invariant_breaks=0, monotonicity breaks=0.
@@ -70,15 +86,15 @@ unbounded claims rest on Lean induction layer only.
   81 tasks ideal+mutant ALL MATCH, semantic 4/4, legacy 52/52,
   axes 102/102, custom 24 + 12 rejected.
 
-## Engineering gates (manager-run, 2026-12-18)
+## Engineering gates (manager-run, 2026-12-18, from the repository root)
 
 ```
 cargo fmt --check                                  # exit 0
 cargo clippy --workspace --all-targets -- -D warnings  # exit 0
 cargo test --workspace                             # exit 0, 100 tests (final hardening clean-room run)
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps  # exit 0
-python3 rust/equivalence.py                        # ALL MATCH
-python3 rust/fuzz_differential.py                  # PASS (counts above)
+python3 equivalence.py                        # ALL MATCH
+python3 fuzz_differential.py                  # PASS (counts above)
 ```
 
 ## Project drawing tools (OSS, documented in ARCHITECTURE.md)
@@ -99,5 +115,11 @@ cargo-depgraph rejected (GPL), replaced by metadata DOT.
   stall and are excluded from headline measurement.
 - CLI answer-format auto-detection heuristic is a documented
   surface boundary.
-- License decision remains the owner's before publication;
-  nothing here publishes the project.
+- Licensing/publication (updated after issuance): the project is
+  licensed under the Apache License, Version 2.0 only (see
+  `LICENSE` at the repository root) and is published at
+  <https://github.com/mohamed0007hmmsa-blip/mizan>. The CI workflow
+  is prepared (`.github/workflows/ci.yml`) but its upload is
+  blocked by the GitHub App's lack of workflow permission, so no
+  GitHub Actions run is certified here; the gates above were run
+  locally.

@@ -6,6 +6,15 @@
 set -eu
 cd "$(dirname "$0")"
 LEAN="${LEAN:-lean}"
+# Pinned toolchain (lean-toolchain): fail loudly on mismatch so a
+# stranger reproduces the exact proof check, unless overridden.
+PIN=$(sed 's/.*:v//' lean-toolchain 2>/dev/null || echo "")
+VER=$("$LEAN" --version | sed -E 's/.*version ([0-9.]+).*/\1/')
+if [ -n "$PIN" ] && [ "$VER" != "$PIN" ] && [ -z "${ALLOW_LEAN_VERSION_MISMATCH:-}" ]; then
+  echo "FAIL lean version $VER != pinned $PIN (set ALLOW_LEAN_VERSION_MISMATCH=1 to override)" >&2
+  exit 1
+fi
+echo "lean $VER (pinned $PIN)"
 OUT="${OUT:-.olean-out}"
 mkdir -p "$OUT"
 export LEAN_PATH="$OUT"
@@ -34,4 +43,6 @@ for f in *.lean; do
   esac
 done
 compile Master.lean
+WARNS=$(grep -h "warning:" "$OUT"/*.log | wc -l)
+echo "warnings: $WARNS"
 echo "ALL PROOFS COMPILED, ZERO sorryAx"

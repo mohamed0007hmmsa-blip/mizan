@@ -21,6 +21,33 @@ scoring core, never linked into the engine. Python is internal
 only — the equivalence reference below, never a runtime
 requirement.
 
+Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>
+
+## Documentation
+
+Start here, in this order:
+
+- [Release notes v0.1.0](docs/RELEASE-v0.1.0.md) — what's in the
+  release, verification commands, checksum instructions, and
+  exactly what is and is not claimed (including premise hH).
+- [CHANGELOG.md](CHANGELOG.md) — notable changes per version.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — the ten-crate workspace,
+  dependency graph, module map, data flow, and the generated code
+  maps in [`docs/`](docs/) (including the interactive 3D map,
+  `docs/code-map-3d.html`).
+- [lean/INDEX.md](lean/INDEX.md) — the linked Lean proof corpus,
+  audited totals, and what each file proves or refutes.
+- [research/verification-matrix.md](research/verification-matrix.md)
+  — claim-by-claim evidence layers (unbounded Lean model, bounded
+  Kani code checks, tested counts) and their exact boundaries.
+- [research/quality-certificate.md](research/quality-certificate.md)
+  — what was verified, with counts, and the known limits.
+- [ROADMAP.md](ROADMAP.md) — milestones and the invariants that
+  never change. [CONTRIBUTING.md](CONTRIBUTING.md),
+  [SECURITY.md](SECURITY.md), and
+  [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) cover contributing and
+  project conduct.
+
 ## Quickstart
 
 The repository root is the Cargo workspace root — there is no
@@ -61,8 +88,7 @@ output:
 A real measurement replaces the ideal rows with the model's
 reply; the verdict is 1 only for a fully correct reply.
 
-The full local gates (the same commands CI runs, see
-`.github/workflows/ci.yml`):
+The full local gates:
 
 ```sh
 cargo build --all-targets
@@ -71,6 +97,28 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
+
+**CI status, honestly:** a CI workflow running these same gates
+is prepared (`.github/workflows/ci.yml`), but its upload to
+GitHub is currently blocked by the GitHub App's lack of workflow
+permission. Until the workflow is visible on GitHub and a run is
+green there, no GitHub Actions result is claimed — the gates
+above are locally run evidence (see
+`research/quality-certificate.md`).
+
+Proof check, one command from the repository root:
+
+```sh
+sh lean/build.sh
+```
+
+This compiles the whole Lean corpus in `./lean/` as one linked
+structure (Foundation first, Master last) and fails if any file
+fails to compile or any `#print axioms` output mentions
+`sorryAx`. Lean toolchain pin: `leanprover/lean4:v4.36.0`, carried by the
+`lean-toolchain` files at the repository root and in `lean/`;
+`lean/build.sh` fails loudly if your `lean --version` differs.
+The proofs use no Mathlib and no `native_decide`.
 
 Minimum Rust version: 1.87 (edition 2021), as declared in
 the workspace `Cargo.toml`. `python3` is needed only for the
@@ -83,9 +131,9 @@ the engine itself has no Python runtime dependency.
 |---|---|---|
 | Rust engine: ten crates, CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
 | Per-task uniqueness for headline tasks | Implemented | `prove_unique` (forced propagation) or the exhaustive counter certifies exactly one solution; unproven tasks stay out of headline measurement. |
-| Python–Rust equivalence | Evidence present in repo | `equivalence*.py` harnesses against `./engine/`; last full match is recorded in `./research/quality-certificate.md`. Not run by CI; `equivalence.py` re-verified runnable from the repository root on 2026-12-18 (ALL MATCH). |
-| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` composing all modules into `MizanMaster.mizan_master`; check with `./lean/build.sh`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. Not checked by the Rust CI. |
-| CI | Workflow present, not yet externally verified | `.github/workflows/ci.yml` (build, fmt, clippy, test, doc) is in the repo; no GitHub Actions run is claimed until one is visible on GitHub. |
+| Python–Rust equivalence | Evidence present in repo | `equivalence*.py` harnesses against `./engine/`; last full match is recorded in `./research/quality-certificate.md`. Not run by the prepared CI workflow; `equivalence.py` re-verified runnable from the repository root on 2026-12-18 (ALL MATCH). |
+| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` composing all modules into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. The prepared CI workflow includes a Lean job, but its upload is blocked (see CI status). |
+| CI | Workflow prepared, upload blocked — not yet on GitHub | `.github/workflows/ci.yml` (build, fmt, clippy, test, doc) is prepared locally, but uploading it is blocked by the GitHub App's lack of workflow permission; no GitHub Actions run is claimed until the workflow is visible and green on GitHub. Local gates above are the current evidence. |
 | Model results | One measured round (2026-12-18) | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
 | External replication / adoption | None claimed yet | No external users or independent replication are reported; `ROADMAP.md` milestones are goals, not results. |
 | Generated code maps (`docs/`) | Current | Regenerated 2026-12-18 from the ten-crate workspace including `engine-extensions` (`python3 tools/gen_code_map.py`, `cargo arc`, `cargo atlas`). |

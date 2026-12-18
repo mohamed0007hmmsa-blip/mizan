@@ -9888,7 +9888,7 @@ theorem r7mc_collapse_fresh (M : List (List Nat)) : ∀ F : List (List Nat),
     show r7mcMemScore M t + (F.map (r7mcMemScore M)).sum = 0
     rw [ih]
     show (if t ∈ M then (1 : Rat) else 0) + 0 = 0
-    rw [if_neg ht]
+    rw [ite_eq_right ht]
     grind
 #print axioms r7mc_collapse_fresh
 
@@ -9906,7 +9906,7 @@ theorem r7mc_score_full_of_memorized (M : List (List Nat)) :
     rw [ih]
     show (if t ∈ M then (1 : Rat) else 0) + (F.length : Rat) =
       ((t :: F).length : Rat)
-    rw [if_pos ht]
+    rw [ite_eq_left ht]
     simp only [List.length_cons]
     push_cast
     grind
@@ -9925,7 +9925,7 @@ theorem r7mc_collapse_schema_disjoint (SM : List Nat) :
     show r7mcSchemaScore SM t + (F.map (r7mcSchemaScore SM)).sum = 0
     rw [ih]
     show (if r7mcKind t ∈ SM then (1 : Rat) else 0) + 0 = 0
-    rw [if_neg ht]
+    rw [ite_eq_right ht]
     grind
 #print axioms r7mc_collapse_schema_disjoint
 
@@ -9944,7 +9944,7 @@ theorem r7mc_schema_memorizer_full (SM : List Nat) :
     rw [ih]
     show (if r7mcKind t ∈ SM then (1 : Rat) else 0) + (F.length : Rat) =
       ((t :: F).length : Rat)
-    rw [if_pos ht]
+    rw [ite_eq_left ht]
     simp only [List.length_cons]
     push_cast
     grind
@@ -9967,7 +9967,7 @@ theorem r7mc_collapse_complex (MR : List Nat) : ∀ F : List (List Nat),
     show r7mcComboScore MR t + (F.map (r7mcComboScore MR)).sum = 0
     rw [ih]
     show (if t.all (· ∈ MR) then (1 : Rat) else 0) + 0 = 0
-    rw [if_neg hnot]
+    rw [ite_eq_right hnot]
     grind
 #print axioms r7mc_collapse_complex
 
@@ -10088,7 +10088,7 @@ theorem red7_schema_is_one_rule :
 theorem red7_schema_scores_novel_tail (SM : List Nat) (t : List Nat)
     (h : r7mcKind t ∈ SM) : r7mcSchemaScore SM t = 1 := by
   show (if r7mcKind t ∈ SM then (1 : Rat) else 0) = 1
-  rw [if_pos h]
+  rw [ite_eq_left h]
 #print axioms red7_schema_scores_novel_tail
 
 /-- R36l'' — THE EMPTY TASK'S KIND IS 0. Target
@@ -10109,10 +10109,10 @@ theorem red7_collapse_brittle :
   refine ⟨[[1]], [[1], [2]], ⟨[1], by decide, by decide⟩, ?_⟩
   have h1 : r7mcMemScore [[1]] [1] = 1 := by
     show (if [1] ∈ ([[1]] : List (List Nat)) then (1 : Rat) else 0) = 1
-    rw [if_pos (by decide)]
+    rw [ite_eq_left (by decide)]
   have h2 : r7mcMemScore [[1]] [2] = 0 := by
     show (if [2] ∈ ([[1]] : List (List Nat)) then (1 : Rat) else 0) = 0
-    rw [if_neg (by decide)]
+    rw [ite_eq_right (by decide)]
   show r7mcMemScore [[1]] [1] + (r7mcMemScore [[1]] [2] + 0) = 1
   rw [h1, h2, Rat.add_zero, Rat.add_zero]
 #print axioms red7_collapse_brittle
@@ -10125,7 +10125,7 @@ theorem red7_collapse_brittle :
     grows — and NO theorem in the file states the fraction. -/
 theorem red7_collapse_bound_compatible_with_full_score (F : List (List Nat)) :
     (F.map (r7mcMemScore F)).sum = (F.length : Rat) :=
-  r7mc_score_full_of_memorized F F (fun t ht => ht)
+  r7mc_score_full_of_memorized F F (fun _t ht => ht)
 #print axioms red7_collapse_bound_compatible_with_full_score
 
 /-- R36n — THE GAP DOES NOT IDENTIFY MEMORIZATION. Target
@@ -10147,11 +10147,11 @@ theorem red7_gap_does_not_identify (F Hf : List (List Nat)) (σ : List Nat → R
   · intro t ht
     rw [hF t ht]
     show (1 : Rat) = (if t ∈ F then (1 : Rat) else 0)
-    rw [if_pos ht]
+    rw [ite_eq_left ht]
   · intro t ht
     rw [hHf t ht]
     show (0 : Rat) = (if t ∈ F then (1 : Rat) else 0)
-    rw [if_neg (hdisj t ht)]
+    rw [ite_eq_right (hdisj t ht)]
 #print axioms red7_gap_does_not_identify
 
 /-- R36o, CONFIRMATION WITH A NON-DEGENERATE WITNESS — THE
@@ -10204,7 +10204,7 @@ theorem red7_complexity_irrelevant_schema (K : Nat) :
     intro i _
     show r7mcSchemaScore [1] (List.replicate (i + 1) 1) = 1
     show (if r7mcKind (List.replicate (i + 1) 1) ∈ [1] then (1 : Rat) else 0) = 1
-    rw [if_pos (by simp [r7mcKind_replicate_succ i])]
+    rw [ite_eq_left (by simp [r7mcKind_replicate_succ i])]
   rw [hmap, r7sum_range_one]
 #print axioms red7_complexity_irrelevant_schema
 
@@ -10505,11 +10505,11 @@ theorem red7_latent_ranking_reverses_without_hJ :
     show (if (0 : Nat) ∈ r6Schema t then (100 : Rat) else 90) =
       90 + (if (0 : Nat) ∈ r6Schema t then (10 : Rat) else 0)
     by_cases h : (0 : Nat) ∈ r6Schema t
-    · rw [if_pos h]
-      rw [if_pos h]
+    · rw [ite_eq_left h]
+      rw [ite_eq_left h]
       grind
-    · rw [if_neg h]
-      rw [if_neg h]
+    · rw [ite_eq_right h]
+      rw [ite_eq_right h]
       grind
   · intro t _
     rfl
@@ -12026,7 +12026,7 @@ theorem r8_complex_does_not_stop_schema :
     have hmem : r8mcKind [1, 9] ∈ ([1] : List Nat) := by rw [hk]; simp
     have h1 : r8mcSchemaScore [1] [1, 9] = 1 := by
       show (if r8mcKind [1, 9] ∈ ([1] : List Nat) then (1 : Rat) else 0) = 1
-      rw [if_pos hmem]
+      rw [ite_eq_left hmem]
     have hmap : ([[1, 9]].map (r8mcSchemaScore [1])) = [(1 : Rat)] := by
       show r8mcSchemaScore [1] [1, 9] :: ([].map (r8mcSchemaScore [1])) = [(1 : Rat)]
       rw [List.map_nil, h1]
@@ -12044,7 +12044,7 @@ theorem r8_complex_does_not_stop_schema :
 theorem r8_complexity_premise_load_bearing (MR : List Nat) (t : List Nat)
     (h : t.all (· ∈ MR)) : r8mcComboScore MR t = 1 := by
   show (if t.all (· ∈ MR) then (1 : Rat) else 0) = 1
-  rw [if_pos h]
+  rw [ite_eq_left h]
 #print axioms r8_complexity_premise_load_bearing
 
 /-! ## §R41. Seed-400: the named limit is exact, and the next
@@ -12456,8 +12456,8 @@ theorem r8mcComboScore_nonneg (MR : List Nat) (t : List Nat) :
     0 ≤ r8mcComboScore MR t := by
   show 0 ≤ (if t.all (· ∈ MR) then (1 : Rat) else 0)
   by_cases h : t.all (· ∈ MR) = true
-  · rw [if_pos h]; decide
-  · rw [if_neg h]; exact Rat.le_refl
+  · rw [ite_eq_left h]; decide
+  · rw [ite_eq_right h]; exact Rat.le_refl
 #print axioms r8mcComboScore_nonneg
 
 /-- R42g, CONFIRMATION — BLUE'S `mc_collapse_complex_iff`
@@ -12488,7 +12488,7 @@ theorem r8_combo_iff_forward_confirmed (MR : List Nat) (F : List (List Nat))
       · exact absurd ⟨r, hr, hrM⟩ hex
     have h1 : r8mcComboScore MR t = 1 := by
       show (if t.all (· ∈ MR) then (1 : Rat) else 0) = 1
-      rw [if_pos hall2]
+      rw [ite_eq_left hall2]
     rw [h1] at h0
     exact (by decide : (1 : Rat) ≠ 0) h0
 #print axioms r8_combo_iff_forward_confirmed

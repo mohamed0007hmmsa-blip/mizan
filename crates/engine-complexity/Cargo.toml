@@ -8,6 +8,8 @@ readme = "README.md"
 publish.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
 
 [dependencies]
 engine-core = { workspace = true }

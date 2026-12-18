@@ -131,7 +131,7 @@ theorem mizan_master :
             x.L < T ∨ x.spec < -d) ∧
           (∃ x : Gate.Model, x.L = 0 ∧ T ≤ Gate.score x)) :=
   ⟨UnboundedEngine.generator_ideal_correct_all_sizes,
-   fun w h {P} {Sat} {ideal} {c} {D0} hs hc hideal hcert hcSat hcIdeal =>
+   fun w h {_P} {_Sat} {_ideal} {_c} {_D0} hs hc hideal hcert hcSat hcIdeal =>
      UnboundedEngine.certified_exactly_one_all_sizes w h
        hs hc hideal hcert hcSat hcIdeal,
    UnboundedEngine.verdict_eq_one_iff,
