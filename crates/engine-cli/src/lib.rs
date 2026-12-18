@@ -57,3 +57,6 @@ pub mod battery;
 
 /// Leaderboard by capability track, never one merged number alone.
 pub mod leaderboard;
+
+/// Easy local web UI for non-programmers (key in memory only).
+pub mod ui;

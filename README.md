@@ -48,6 +48,22 @@ Start here, in this order:
   [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) cover contributing and
   project conduct.
 
+## Easy UI for non-programmers
+
+Download a prebuilt binary from the GitHub Releases page (Linux,
+macOS, Windows), run it with the `ui` argument, and open
+`http://127.0.0.1:7878`. Or from a clone: `./install.sh`
+(Linux/macOS) or `.\install.ps1` (Windows) builds once and opens
+the same UI. In the page you connect your own model — a remote
+OpenAI-compatible provider with your API key, or a local model
+(Ollama, LM Studio; key optional) — pick difficulty and task
+count, and watch the score live during the run. The final report
+shows the strength range, weakness range, score per test family,
+the full conversation/context with the program, and the weakness
+profile. Your key stays in process memory only: never written to
+disk, never logged, never echoed back; disconnecting or stopping
+the program erases it. The terminal CLI below remains for experts.
+
 ## Quickstart
 
 The repository root is the Cargo workspace root — there is no
