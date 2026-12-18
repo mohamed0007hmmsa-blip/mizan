@@ -1,0 +1,42 @@
+deepseek1214 sym33 verdict 1 cerr 0
+deepseek1214 til25 verdict 1 cerr 0
+deepseek1214 sym41 verdict 0 cerr 0.0892
+deepseek1214 til33 verdict 1 cerr 0
+deepseek1214 til41 verdict 0 cerr 0.0244
+deepseek1214 sym25 attempt 1 ERROR HTTP Error 524: error code: 524
+
+deepseek1214 irr25 verdict 1 cerr 0
+deepseek1214 sym25 verdict 1 cerr 0
+deepseek1214 irr33 verdict 0 cerr 0
+deepseek1214 pyr25 verdict 1 cerr 0
+deepseek1214 irr25b verdict 0 cerr 0
+deepseek1214 irr41 verdict 0 cerr 0.0494
+deepseek1214 pyr33 verdict 1 cerr 0
+deepseek1214 sym25m verdict 0 cerr 0.0224
+deepseek1214 pyr41 verdict 0 cerr 0.0018
+deepseek1214 til25m verdict 0 cerr 0.08
+deepseek1214 pyr25m verdict 1 cerr 0
+deepseek1214 sym33m verdict 0 cerr 0.1442
+deepseek1214 symtil25 verdict 0 cerr 0.0192
+deepseek1214 symirr25 verdict 0 cerr 0.008
+deepseek1214 sem_arith verdict 0.0 cerr 0.0936
+deepseek1214 symtil33 attempt 1 ERROR HTTP Error 524: error code: 524
+
+deepseek1214 sem_word verdict 0.0 cerr 0.1511
+deepseek1214 sem_glyph_ya verdict 0.0 cerr 0.2323
+deepseek1214 symtil33 verdict 0 cerr 0.1341
+deepseek1214 cust_mult verdict 0.0 cerr 0.0983
+deepseek1214 comp11 verdict 0.0 cerr 0.104
+deepseek1214 comp7 attempt 1 ERROR HTTP Error 524: error code: 524
+
+deepseek1214 cust_word verdict 0.0 cerr 0.1923
+deepseek1214 perm_sym25m verdict 0 cerr 0.976
+deepseek1214 cust_multi verdict 0.0 cerr 0.1111
+deepseek1214 perm_til25m verdict 0 cerr 0.3584
+deepseek1214 comp7 attempt 2 ERROR HTTP Error 524: error code: 524
+
+deepseek1214 DONE
+deepseek1214 comp7 attempt 1 ERROR HTTP Error 524: error code: 524
+
+deepseek1214 comp7 verdict 0.0 cerr 0.1398
+deepseek1214 DONE
