@@ -1,0 +1,332 @@
+[
+ {
+  "id": "L1-93100",
+  "level": 1,
+  "extension": "noise-distort-letter",
+  "seed": 93100,
+  "params": {
+   "mode": "insert",
+   "languages": "en"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and inserted into every following word (exactly one inserted letter per word; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with that same donor letter inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWhich liarger 31 oir 13"
+ },
+ {
+  "id": "L2-93200",
+  "level": 2,
+  "extension": "noise-distort-letter",
+  "seed": 93200,
+  "params": {
+   "mode": "substitute",
+   "languages": "en"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t. Answer the question, then write your answer with that same donor letter substituted for exactly one of its letters (if the answer is a number, insert the letter among its digits instead). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWhat talf 14"
+ },
+ {
+  "id": "L3-93300",
+  "level": 3,
+  "extension": "noise-distort-letter",
+  "seed": 93300,
+  "params": {
+   "mode": "chain-insert",
+   "languages": "mixed"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: each word of the question donated one of its letters, inserted into the next word (exactly one inserted letter per word after the first; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with one letter taken from the last word of the question inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nما halمf 54"
+ },
+ {
+  "id": "L1-93101",
+  "level": 1,
+  "extension": "noise-distort-letter",
+  "seed": 93101,
+  "params": {
+   "mode": "insert",
+   "languages": "ar"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and inserted into every following word (exactly one inserted letter per word; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with that same donor letter inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nأيهما أكيبر 31 أيم 24"
+ },
+ {
+  "id": "L2-93201",
+  "level": 2,
+  "extension": "noise-distort-letter",
+  "seed": 93201,
+  "params": {
+   "mode": "substitute",
+   "languages": "ar"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t. Answer the question, then write your answer with that same donor letter substituted for exactly one of its letters (if the answer is a number, insert the letter among its digits instead). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nهل 15 زهجي هم هردي"
+ },
+ {
+  "id": "L3-93301",
+  "level": 3,
+  "extension": "noise-distort-letter",
+  "seed": 93301,
+  "params": {
+   "mode": "chain-insert",
+   "languages": "mixed"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: each word of the question donated one of its letters, inserted into the next word (exactly one inserted letter per word after the first; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with one letter taken from the last word of the question inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation. If the question asks even or odd, answer with the English word even or odd, distorted as instructed.\nهل 55 eهven oeder oddd"
+ },
+ {
+  "id": "L1-93102",
+  "level": 1,
+  "extension": "noise-distort-letter",
+  "seed": 93102,
+  "params": {
+   "mode": "insert",
+   "languages": "de"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and inserted into every following word (exactly one inserted letter per word; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with that same donor letter inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWelche grWößer 31 odWer 35"
+ },
+ {
+  "id": "L2-93202",
+  "level": 2,
+  "extension": "noise-distort-letter",
+  "seed": 93202,
+  "params": {
+   "mode": "substitute",
+   "languages": "de"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t. Answer the question, then write your answer with that same donor letter substituted for exactly one of its letters (if the answer is a number, insert the letter among its digits instead). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWas doppWlt 15"
+ },
+ {
+  "id": "L3-93302",
+  "level": 3,
+  "extension": "noise-distort-letter",
+  "seed": 93302,
+  "params": {
+   "mode": "chain-insert",
+   "languages": "mixed"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: each word of the question donated one of its letters, inserted into the next word (exactly one inserted letter per word after the first; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with one letter taken from the last word of the question inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWhat doppeltt 55"
+ },
+ {
+  "id": "L1-93103",
+  "level": 1,
+  "extension": "noise-distort-letter",
+  "seed": 93103,
+  "params": {
+   "mode": "insert",
+   "languages": "en"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and inserted into every following word (exactly one inserted letter per word; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with that same donor letter inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWhich largeir 31 oir 46"
+ },
+ {
+  "id": "L2-93203",
+  "level": 2,
+  "extension": "noise-distort-letter",
+  "seed": 93203,
+  "params": {
+   "mode": "substitute",
+   "languages": "en"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t. Answer the question, then write your answer with that same donor letter substituted for exactly one of its letters (if the answer is a number, insert the letter among its digits instead). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nIs 16 eveI Ir oId"
+ },
+ {
+  "id": "L3-93303",
+  "level": 3,
+  "extension": "noise-distort-letter",
+  "seed": 93303,
+  "params": {
+   "mode": "chain-insert",
+   "languages": "mixed"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: each word of the question donated one of its letters, inserted into the next word (exactly one inserted letter per word after the first; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with one letter taken from the last word of the question inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation. If the question asks even or odd, answer with the English word even or odd, distorted as instructed.\nIs 56 زوIجي odeيr oded"
+ },
+ {
+  "id": "L1-93104",
+  "level": 1,
+  "extension": "noise-distort-letter",
+  "seed": 93104,
+  "params": {
+   "mode": "insert",
+   "languages": "ar"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and inserted into every following word (exactly one inserted letter per word; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with that same donor letter inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nأيهما أكبهر 31 أهم 57"
+ },
+ {
+  "id": "L2-93204",
+  "level": 2,
+  "extension": "noise-distort-letter",
+  "seed": 93204,
+  "params": {
+   "mode": "substitute",
+   "languages": "ar"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t. Answer the question, then write your answer with that same donor letter substituted for exactly one of its letters (if the answer is a number, insert the letter among its digits instead). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nما اعف 16"
+ },
+ {
+  "id": "L3-93304",
+  "level": 3,
+  "extension": "noise-distort-letter",
+  "seed": 93304,
+  "params": {
+   "mode": "chain-insert",
+   "languages": "mixed"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: each word of the question donated one of its letters, inserted into the next word (exactly one inserted letter per word after the first; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with one letter taken from the last word of the question inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nما doمuble 56"
+ },
+ {
+  "id": "L1-93105",
+  "level": 1,
+  "extension": "noise-distort-letter",
+  "seed": 93105,
+  "params": {
+   "mode": "insert",
+   "languages": "de"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and inserted into every following word (exactly one inserted letter per word; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with that same donor letter inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWelche größeer 31 odeer 68"
+ },
+ {
+  "id": "L2-93205",
+  "level": 2,
+  "extension": "noise-distort-letter",
+  "seed": 93205,
+  "params": {
+   "mode": "substitute",
+   "languages": "de"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t. Answer the question, then write your answer with that same donor letter substituted for exactly one of its letters (if the answer is a number, insert the letter among its digits instead). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWas haab 16"
+ },
+ {
+  "id": "L3-93305",
+  "level": 3,
+  "extension": "noise-distort-letter",
+  "seed": 93305,
+  "params": {
+   "mode": "chain-insert",
+   "languages": "mixed"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: each word of the question donated one of its letters, inserted into the next word (exactly one inserted letter per word after the first; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with one letter taken from the last word of the question inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWas نصaف 56"
+ },
+ {
+  "id": "L1-93106",
+  "level": 1,
+  "extension": "noise-distort-letter",
+  "seed": 93106,
+  "params": {
+   "mode": "insert",
+   "languages": "en"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and inserted into every following word (exactly one inserted letter per word; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with that same donor letter inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWhich lharger 31 ohr 79"
+ },
+ {
+  "id": "L2-93206",
+  "level": 2,
+  "extension": "noise-distort-letter",
+  "seed": 93206,
+  "params": {
+   "mode": "substitute",
+   "languages": "en"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t. Answer the question, then write your answer with that same donor letter substituted for exactly one of its letters (if the answer is a number, insert the letter among its digits instead). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nIs 17 eves sr osd"
+ },
+ {
+  "id": "L3-93306",
+  "level": 3,
+  "extension": "noise-distort-letter",
+  "seed": 93306,
+  "params": {
+   "mode": "chain-insert",
+   "languages": "mixed"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: each word of the question donated one of its letters, inserted into the next word (exactly one inserted letter per word after the first; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with one letter taken from the last word of the question inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation. If the question asks even or odd, answer with the English word even or odd, distorted as instructed.\nIst 57 geradse order فردoي"
+ },
+ {
+  "id": "L1-93107",
+  "level": 1,
+  "extension": "noise-distort-letter",
+  "seed": 93107,
+  "params": {
+   "mode": "insert",
+   "languages": "ar"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and inserted into every following word (exactly one inserted letter per word; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with that same donor letter inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nأيهما أمكبر 31 أمم 90"
+ },
+ {
+  "id": "L2-93207",
+  "level": 2,
+  "extension": "noise-distort-letter",
+  "seed": 93207,
+  "params": {
+   "mode": "substitute",
+   "languages": "ar"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t. Answer the question, then write your answer with that same donor letter substituted for exactly one of its letters (if the answer is a number, insert the letter among its digits instead). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nما ضاف 17"
+ },
+ {
+  "id": "L3-93307",
+  "level": 3,
+  "extension": "noise-distort-letter",
+  "seed": 93307,
+  "params": {
+   "mode": "chain-insert",
+   "languages": "mixed"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: each word of the question donated one of its letters, inserted into the next word (exactly one inserted letter per word after the first; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with one letter taken from the last word of the question inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nما douمble 57"
+ },
+ {
+  "id": "L1-93108",
+  "level": 1,
+  "extension": "noise-distort-letter",
+  "seed": 93108,
+  "params": {
+   "mode": "insert",
+   "languages": "de"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and inserted into every following word (exactly one inserted letter per word; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with that same donor letter inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWelche größher 39 odher 13"
+ },
+ {
+  "id": "L2-93208",
+  "level": 2,
+  "extension": "noise-distort-letter",
+  "seed": 93208,
+  "params": {
+   "mode": "substitute",
+   "languages": "de"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t. Answer the question, then write your answer with that same donor letter substituted for exactly one of its letters (if the answer is a number, insert the letter among its digits instead). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nIst 18 geIade oIer uIgerade"
+ },
+ {
+  "id": "L3-93308",
+  "level": 3,
+  "extension": "noise-distort-letter",
+  "seed": 93308,
+  "params": {
+   "mode": "chain-insert",
+   "languages": "mixed"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: each word of the question donated one of its letters, inserted into the next word (exactly one inserted letter per word after the first; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with one letter taken from the last word of the question inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation. If the question asks even or odd, answer with the English word even or odd, distorted as instructed.\nIst 58 geradIe odr فrردي"
+ },
+ {
+  "id": "L1-93109",
+  "level": 1,
+  "extension": "noise-distort-letter",
+  "seed": 93109,
+  "params": {
+   "mode": "insert",
+   "languages": "en"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and inserted into every following word (exactly one inserted letter per word; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with that same donor letter inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWhich larWger 39 oWr 24"
+ },
+ {
+  "id": "L2-93209",
+  "level": 2,
+  "extension": "noise-distort-letter",
+  "seed": 93209,
+  "params": {
+   "mode": "substitute",
+   "languages": "en"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t. Answer the question, then write your answer with that same donor letter substituted for exactly one of its letters (if the answer is a number, insert the letter among its digits instead). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWhat houble 18"
+ },
+ {
+  "id": "L3-93309",
+  "level": 3,
+  "extension": "noise-distort-letter",
+  "seed": 93309,
+  "params": {
+   "mode": "chain-insert",
+   "languages": "mixed"
+  },
+  "prompt": "The following question has exactly one letter distorted in every word: each word of the question donated one of its letters, inserted into the next word (exactly one inserted letter per word after the first; numbers are unchanged; the first word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with one letter taken from the last word of the question inserted into it exactly once (if the answer is a number, insert the letter among its digits). Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.\nWhat dtoppelt 58"
+ }
+]

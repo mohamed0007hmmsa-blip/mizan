@@ -1,0 +1,83 @@
+astra sym33 verdict 0 cerr 1
+astra til25 verdict 1 cerr 0
+astra sym25 verdict 1 cerr 0
+astra til33 verdict 1 cerr 0
+astra til41 verdict 1 cerr 0
+astra sym41 verdict 1 cerr 0
+astra irr25 verdict 1 cerr 0
+astra irr25b verdict 0 cerr 1
+astra pyr25 verdict 1 cerr 0
+astra pyr33 verdict 1 cerr 0
+astra sym25m attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sym25m attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra til25m attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra til25m attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra pyr25m attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra pyr25m attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sym33m attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sym33m attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra symtil25 attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra symtil25 attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra symirr25 attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra symirr25 attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra symtil33 attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra symtil33 attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sem_arith attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sem_arith attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sem_glyph_ya attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sem_glyph_ya attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sem_word attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sem_word attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra pyr41 verdict 1 cerr 0
+astra comp7 attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra comp11 attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra comp7 attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra comp11 attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra cust_mult attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra cust_word attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra cust_mult attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra cust_word attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra cust_multi attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra perm_sym25m attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra cust_multi attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra perm_sym25m attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra perm_til25m attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra perm_til25m attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.70，已用 $30.70）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra irr33 verdict 1 cerr 0
+astra irr41 verdict 1 cerr 0
+astra DONE
+astra sym33m attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra pyr25m attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sym25m attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra til25m attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sym33m attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra pyr25m attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra til25m attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sym25m attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra symtil33 attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra symtil25 attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra symirr25 attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sem_arith attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra symtil33 attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra symirr25 attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra symtil25 attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sem_arith attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sem_glyph_ya attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra comp7 attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sem_word attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra comp11 attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sem_glyph_ya attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra comp7 attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra sem_word attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra cust_mult attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra comp11 attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra cust_word attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra cust_mult attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra perm_sym25m attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra cust_multi attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra cust_word attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra perm_til25m attempt 1 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra cust_multi attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra perm_sym25m attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra perm_til25m attempt 2 ERROR HTTP Error 403: {"error":{"code":"astra_daily_limit","message":"Astra 供应有限，你的 Astra 余额已用完（累计获得 $30.99，已用 $30.99）。每用 $3.33333 的 gpt-6.1-sol 就增加 $1 Astra 余额；每天用过本
+astra DONE
