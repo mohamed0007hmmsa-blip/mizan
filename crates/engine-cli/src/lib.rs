@@ -42,7 +42,7 @@ pub use engine_complexity::{
 pub use engine_core::{blocks, helpers, program, pyrng, pyset};
 pub use engine_core::{json_escape, json_str};
 pub use engine_extensions::{
-    crosslingual, dataset, distort, extension, glyph, mixed, noise, relational,
+    crosslingual, dataset, distort, extension, glyph, mixed, mosaic, nested, noise, relational,
 };
 pub use engine_generation::drawing;
 pub use engine_rules::rules;

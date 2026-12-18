@@ -290,6 +290,7 @@ impl Registry {
         let _ = registry.register(Box::new(crate::crosslingual::Crosslingual));
         let _ = registry.register(Box::new(crate::relational::RelationalRules));
         let _ = registry.register(Box::new(crate::nested::NestedAttack));
+        let _ = registry.register(Box::new(crate::mosaic::Mosaic));
         registry
     }
 

@@ -10,6 +10,7 @@ import ConfigurableScoring
 import CustomQuestions
 import DescriptionDSL
 import DescriptionEconomy
+import DiverseGeneration
 import Dominance
 import EngineVerification
 import EvaluationSoundness

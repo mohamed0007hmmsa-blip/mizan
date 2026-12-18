@@ -12,6 +12,9 @@
 //! [`mixed::MixedLanguage`] adds mixed-language questions with
 //! separator-glyph patterns over a built-in dataset of over
 //! 1000 entries plus user data files ([`dataset`]),
+//! [`mosaic::Mosaic`] is the universal constructive generation
+//! core (eight diverse mechanism families; noise, relational
+//! and glyph/word problems mount on it),
 //! [`glyph::GlyphDrawing`] adds letter-drawing compositions,
 //! and [`crosslingual::Crosslingual`] adds cross-lingual
 //! invariance pairs: one underlying question and ideal rendered
@@ -43,6 +46,7 @@ pub mod distort;
 pub mod extension;
 pub mod glyph;
 pub mod mixed;
+pub mod mosaic;
 pub mod nested;
 pub mod noise;
 pub mod relational;

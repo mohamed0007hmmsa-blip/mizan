@@ -1,0 +1,2760 @@
+//! Mosaic: the universal constructive generation core
+//! (Mohamed, 2026-12-18).
+//!
+//! **The soul layer.** This module is not one more test family.
+//! It is the general generation core of the engine: a
+//! [`Mechanism`] trait and [`MechanismRegistry`] that produce,
+//! in one simultaneous act, a question and its one proven
+//! solution, with no stereotyped pattern and no hidden initial
+//! assumptions. Every other track mounts on top of this core
+//! instead of re-inventing generation: the noise track mounts
+//! as [`NoiseMount`] (a corrupted copy of a core grid must be
+//! restored from the core rules), the relational track mounts
+//! as [`RelationalMount`] (derived interlocking relations over
+//! a core grid), and the glyph/word track mounts as
+//! [`GlyphWordMount`] (the woven phrase must be recovered with
+//! the grid). The same mounting pattern is how future problems
+//! join the engine: pick a mechanism, state a mount, inherit
+//! the uniqueness certificate. That shared core — one
+//! constructive algorithm giving the engine its soul and real
+//! value — is what the tracks have in common; a track that
+//! generated its own tasks privately would drift from the
+//! fixed ruler.
+//!
+//! **Why not a single anchor.** A single-anchor relational
+//! pattern is one stereotyped skeleton: learn the skeleton and
+//! the measurement collapses. Mosaic therefore has eight
+//! diverse constructive mechanism families — tiling-motif,
+//! symmetry-orbit, path/thread, region-partition, word-weave,
+//! glyph-shape stamp, arithmetic-progression lattice and
+//! nested-frame — each a different way a whole grid is forced
+//! by stated dynamic rules. Symbols, Latin letters, Arabic
+//! letters, words, shape glyphs, colours and a woven text
+//! phrase are interwoven in one grid in every mechanism: the
+//! mechanism decides *where* each class sits, a colour law
+//! interlocks colour with position and class, and a weave law
+//! overwrites one mechanism-chosen class, in reading order,
+//! with the letters of a Latin+Arabic phrase. Neither law can
+//! be solved without the mechanism, and the mechanism cannot
+//! be rendered without both laws.
+//!
+//! **Uniqueness, by construction, no brute force.** A
+//! mechanism chooses a [`Recipe`] from the seed; the grid is
+//! `reconstruct(recipe)`, a deterministic cellwise function,
+//! and the prompt states the full recipe as numbered rules.
+//! Every cell's token is therefore forced by the stated rules
+//! alone: exactly one grid can satisfy them, and deterministic
+//! forced reconstruction — never search — is the certificate.
+//! Exact auditing (cellwise singleton check, single-cell
+//! mutation rejection) exists only in tests.
+//!
+//! **Anti-stereotypy.** Mechanism, glyphs, palette, colour
+//! coefficients, phrase and every recipe parameter are drawn
+//! from the seed; [`diversity_metrics`] measures the resulting
+//! distribution across seeds/mechanisms (distinct grids,
+//! dominant mechanism/glyph/row shares, entropies, pairwise
+//! Hamming distance) and [`generate_diverse_batch`] refuses to
+//! emit a batch in which one mechanism dominates. A dominant
+//! pattern is treated as a defect, measured, and rejected —
+//! never assumed away.
+//!
+//! **Minimal explicit assumptions** (the complete list; each
+//! mechanism also states its own via
+//! [`Mechanism::assumptions`]):
+//! 1. The grid is square; rows/columns count from 0 in rules.
+//! 2. A cell token is one colour letter + one glyph character,
+//!    cells separated by single spaces, one row per line.
+//! 3. The prompt states the full recipe; uniqueness is
+//!    relative to those stated rules, nothing unstated.
+//! 4. Arabic letters are written in stored (logical) order,
+//!    left to right, exactly as listed in the rules.
+//! 5. Generation is deterministic in the seed (engine RNG);
+//!    the seed itself is never shown to the tested model.
+//! 6. No claim is made here that success equals general
+//!    intelligence; that identification stays conditional on
+//!    the engine's named premise (hH), as elsewhere.
+
+use crate::extension::{
+    param, reject_unknown_params, ExtensionParams, ExtensionScore, ExtensionTask, TaskExtension,
+};
+use engine_core::pyrng::PyRandom;
+use std::collections::{BTreeMap, HashSet};
+
+/// Loud safety bound on grid side (allocation guard, not a
+/// difficulty cap; level keeps growing via classes, palette,
+/// phrase and mechanism parameters).
+pub const MAX_SIZE: usize = 64;
+/// Smallest grid any mechanism can force.
+pub const MIN_SIZE: usize = 5;
+
+const SYMBOLS: [char; 12] = ['+', '#', '@', '%', '&', '*', '=', '~', '^', '!', '?', '$'];
+const SHAPES: [char; 10] = ['▲', '●', '■', '◆', '★', '♥', '♦', '♣', '♠', '✚'];
+const LATIN: [char; 26] = [
+    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'K', 'L', 'M', 'N', 'P', 'Q', 'R', 'S', 'T', 'U', 'V',
+    'W', 'X', 'Y', 'Z', 'J', 'I', 'O',
+];
+const ARABIC: [char; 28] = [
+    'ب', 'ت', 'ث', 'ج', 'ح', 'خ', 'د', 'ذ', 'ر', 'ز', 'س', 'ش', 'ص', 'ض', 'ط', 'ظ', 'ع', 'غ', 'ف',
+    'ق', 'ك', 'ل', 'م', 'ن', 'ه', 'و', 'ي', 'ا',
+];
+const DIGITS: [char; 10] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+const COLOUR_NAMES: [(char, &str); 8] = [
+    ('R', "red"),
+    ('G', "green"),
+    ('B', "blue"),
+    ('Y', "yellow"),
+    ('P', "purple"),
+    ('W', "white"),
+    ('O', "orange"),
+    ('C', "cyan"),
+];
+const LATIN_WORDS: [&str; 12] = [
+    "orbit", "mosaic", "thread", "signal", "garden", "mirror", "cipher", "harbor", "velvet",
+    "quartz", "lantern", "meadow",
+];
+const ARABIC_WORDS: [&str; 10] = [
+    "نور", "قمر", "شمس", "بحر", "نجم", "سلام", "حلم", "كتاب", "زهر", "باب",
+];
+
+/// Specification handed to a mechanism: grid side and level.
+/// Level drives class count, palette width and phrase length;
+/// size is manual or derived from level by the extension.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CoreSpec {
+    /// Grid side (square).
+    pub size: usize,
+    /// Difficulty level (unbounded; infeasibility is loud).
+    pub level: usize,
+}
+
+/// The full generative recipe of one core task. The prompt
+/// states every field as rules; [`reconstruct`] is the forced
+/// deterministic function from recipe to grid, which is the
+/// uniqueness certificate.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Recipe {
+    /// Mechanism family id, e.g. `tiling-motif`.
+    pub mechanism: String,
+    /// Grid side.
+    pub size: usize,
+    /// Level the recipe was drawn at.
+    pub level: usize,
+    /// Number of mechanism classes.
+    pub classes: usize,
+    /// Colour palette (letters), in law order.
+    pub palette: Vec<char>,
+    /// Colour-law row coefficient.
+    pub colour_a: usize,
+    /// Colour-law column coefficient.
+    pub colour_b: usize,
+    /// Woven phrase (Latin word, Arabic word, Latin word).
+    pub phrase: String,
+    /// Mechanism class overwritten by the phrase weave.
+    pub overlay_class: usize,
+    /// Mechanism-specific parameters.
+    pub payload: Payload,
+}
+
+/// Mechanism-specific recipe parameters. Every variant is
+/// stated verbatim in the prompt rules.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Payload {
+    /// Repeating motif of classes, optionally mirror-flipped on
+    /// alternate tiles.
+    Tiling {
+        /// Motif rows of class indices.
+        motif: Vec<Vec<usize>>,
+        /// Glyph per class.
+        glyphs: Vec<char>,
+        /// Row offset into the motif.
+        off_r: usize,
+        /// Column offset into the motif.
+        off_c: usize,
+        /// Mirror the motif horizontally on odd tiles.
+        flip_alternate: bool,
+    },
+    /// Dihedral symmetry orbits: class is an arithmetic
+    /// function of the orbit's canonical representative.
+    Symmetry {
+        /// Glyph per class.
+        glyphs: Vec<char>,
+        /// Representative-row coefficient.
+        a: usize,
+        /// Representative-column coefficient.
+        b: usize,
+        /// Constant term.
+        d: usize,
+    },
+    /// Monotone threads spelling words over an arithmetic
+    /// background.
+    Path {
+        /// Background glyph per background class.
+        bg_glyphs: Vec<char>,
+        /// Background row coefficient.
+        bg_a: usize,
+        /// Background column coefficient.
+        bg_b: usize,
+        /// Threads: (start row, start col, step string over
+        /// E/S/W/N, word spelled along the thread).
+        threads: Vec<(usize, usize, String, String)>,
+    },
+    /// Voronoi regions around stated seed cells.
+    Region {
+        /// (row, col, glyph) per region; class = region index.
+        seeds: Vec<(usize, usize, char)>,
+    },
+    /// Rows spell cycling words with per-row shifts.
+    WordWeave {
+        /// Words cycled by row (Latin and Arabic mixed).
+        words: Vec<String>,
+        /// Shift row coefficient.
+        shift_a: usize,
+        /// Shift constant.
+        shift_b: usize,
+        /// Separator glyphs (symbol, shape, digit) woven
+        /// between word letters.
+        sep_glyphs: Vec<char>,
+        /// Separator period in columns.
+        sep_every: usize,
+        /// Separator column offset.
+        sep_offset: usize,
+    },
+    /// A shape bitmap stamped on a lattice.
+    Stamp {
+        /// Bitmap rows over `#`/`.`, stated verbatim.
+        bitmap: Vec<String>,
+        /// Lattice spacing (bitmap side + gap).
+        spacing: usize,
+        /// Lattice row offset.
+        off_r: usize,
+        /// Lattice column offset.
+        off_c: usize,
+        /// Glyphs for stamped cells, by stamp parity.
+        glyph_on: [char; 2],
+        /// Glyphs for unstamped cells, by (row+col) parity.
+        glyph_off: [char; 2],
+    },
+    /// Quadratic arithmetic-progression lattice modulo m.
+    Arithmetic {
+        /// Glyph per class.
+        glyphs: Vec<char>,
+        /// Coefficients of r^2, c^2, r*c, r, c, constant.
+        coeff: [usize; 6],
+        /// Modulus = class count.
+        modulus: usize,
+    },
+    /// Concentric frames with a diagonal twist.
+    Nested {
+        /// Glyph per class (frame layer modulo classes).
+        glyphs: Vec<char>,
+        /// Every `twist`-th anti-diagonal shifts the class by 1.
+        twist: usize,
+    },
+}
+
+/// One task produced by the core: recipe, forced grid, stated
+/// rules and certificate. Mounts turn this into track problems.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CoreTask {
+    /// Seed that drew the recipe (engine-private).
+    pub seed: u64,
+    /// The full recipe stated in the rules.
+    pub recipe: Recipe,
+    /// The one forced grid (colour+glyph tokens).
+    pub grid: Vec<Vec<String>>,
+    /// Numbered rule lines stating the recipe.
+    pub rules: Vec<String>,
+    /// Uniqueness certificate description.
+    pub certificate: String,
+}
+
+impl CoreTask {
+    /// The ideal answer text: grid lines, space-separated.
+    pub fn ideal(&self) -> String {
+        self.grid
+            .iter()
+            .map(|row| row.join(" "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+/// A constructive mechanism family of the core. Implementors
+/// choose a recipe from the seed; the core reconstructs the
+/// grid and states the rules, so every mechanism inherits the
+/// same uniqueness certificate and mounting surface.
+pub trait Mechanism: Send + Sync {
+    /// Stable mechanism id, e.g. `tiling-motif`.
+    fn id(&self) -> &'static str;
+    /// One-line description of the constructive idea.
+    fn description(&self) -> &'static str;
+    /// Minimal explicit assumptions of this mechanism.
+    fn assumptions(&self) -> &'static [&'static str];
+    /// Smallest grid this mechanism can force.
+    fn min_size(&self) -> usize;
+    /// Draw the recipe for `seed` under `spec`. Infeasible
+    /// specifications are loud errors, never silent fallbacks.
+    fn recipe(&self, seed: u64, spec: CoreSpec) -> Result<Recipe, String>;
+    /// Build the full core task (recipe + forced grid + rules).
+    fn build(&self, seed: u64, spec: CoreSpec) -> Result<CoreTask, String> {
+        if spec.size < self.min_size() {
+            return Err(format!(
+                "mechanism {} is infeasible at size {}: minimum size is {}",
+                self.id(),
+                spec.size,
+                self.min_size()
+            ));
+        }
+        if spec.size > MAX_SIZE {
+            return Err(format!(
+                "size {} exceeds loud safety bound {MAX_SIZE} (allocation guard, not a difficulty cap)",
+                spec.size
+            ));
+        }
+        // Deterministic redraw invariant: a recipe whose
+        // formula never reaches a category-carrying class
+        // (e.g. a symmetry formula hitting only two classes)
+        // is redrawn from the next seed in a fixed sequence,
+        // bounded and loud on exhaustion. This selects
+        // parameters; uniqueness never depends on search.
+        let mut recipe = None;
+        for attempt in 0..128u64 {
+            let draw_seed = seed.wrapping_add(attempt.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let mut candidate = self.recipe(draw_seed, spec)?;
+            finish_recipe(draw_seed, &mut candidate);
+            let (symbol, shape, latin, arabic) = categories_present(&candidate);
+            if symbol && shape && latin && arabic {
+                recipe = Some(candidate);
+                break;
+            }
+        }
+        let recipe = recipe.ok_or_else(|| {
+            format!(
+                "mechanism {} could not draw a recipe interweaving symbol+shape+Latin+Arabic in 128 deterministic attempts at size {} level {}; refusing to emit a category-poor grid",
+                self.id(),
+                spec.size,
+                spec.level
+            )
+        })?;
+        let grid = reconstruct(&recipe);
+        Ok(CoreTask {
+            seed,
+            rules: describe_recipe(&recipe),
+            certificate: format!(
+                "forced-reconstruction: grid = reconstruct(recipe) cellwise for mechanism {}; every cell token is a stated function of the recipe, so exactly one grid satisfies the rules (no search in generation)",
+                recipe.mechanism
+            ),
+            recipe,
+            grid,
+        })
+    }
+}
+
+/// Registry of mechanism families: the core's catalogue.
+/// Tracks and the extension resolve mechanisms through here,
+/// so a new family joins every track at once.
+pub struct MechanismRegistry {
+    mechanisms: Vec<Box<dyn Mechanism>>,
+}
+
+impl MechanismRegistry {
+    /// Empty registry.
+    pub fn new() -> Self {
+        MechanismRegistry {
+            mechanisms: Vec::new(),
+        }
+    }
+
+    /// Registry with all eight built-in mechanism families.
+    pub fn with_builtins() -> Self {
+        let mut registry = MechanismRegistry::new();
+        for mechanism in builtin_mechanisms() {
+            // Built-in ids are distinct by construction.
+            let _ = registry.register(mechanism);
+        }
+        registry
+    }
+
+    /// Register a mechanism; duplicate ids are rejected loudly.
+    pub fn register(&mut self, mechanism: Box<dyn Mechanism>) -> Result<(), String> {
+        if self.get(mechanism.id()).is_some() {
+            return Err(format!(
+                "mechanism {:?} is already registered",
+                mechanism.id()
+            ));
+        }
+        self.mechanisms.push(mechanism);
+        Ok(())
+    }
+
+    /// Look up a mechanism by id.
+    pub fn get(&self, id: &str) -> Option<&dyn Mechanism> {
+        self.mechanisms
+            .iter()
+            .find(|m| m.id() == id)
+            .map(|m| m.as_ref())
+    }
+
+    /// Registered mechanism ids, in registration order.
+    pub fn ids(&self) -> Vec<&'static str> {
+        self.mechanisms.iter().map(|m| m.id()).collect()
+    }
+
+    /// Build a core task. `mechanism` is an id or `auto`
+    /// (seed-drawn, the anti-stereotypy default).
+    pub fn generate(&self, seed: u64, mechanism: &str, spec: CoreSpec) -> Result<CoreTask, String> {
+        let id = if mechanism == "auto" {
+            let mut rng = PyRandom::new(seed ^ 0x4D4F_5341_4943_4155);
+            self.mechanisms[rng.randbelow(self.mechanisms.len() as u64) as usize].id()
+        } else {
+            mechanism
+        };
+        let mechanism = self.get(id).ok_or_else(|| {
+            format!(
+                "unknown mechanism {id:?} (expected auto or one of: {})",
+                self.ids().join(", ")
+            )
+        })?;
+        mechanism.build(seed, spec)
+    }
+}
+
+impl Default for MechanismRegistry {
+    fn default() -> Self {
+        Self::with_builtins()
+    }
+}
+
+fn builtin_mechanisms() -> Vec<Box<dyn Mechanism>> {
+    vec![
+        Box::new(TilingMotif),
+        Box::new(SymmetryOrbit),
+        Box::new(PathThread),
+        Box::new(RegionPartition),
+        Box::new(WordWeave),
+        Box::new(GlyphStamp),
+        Box::new(ArithmeticLattice),
+        Box::new(NestedFrame),
+    ]
+}
+
+/// All built-in mechanism ids.
+pub fn mechanism_ids() -> Vec<&'static str> {
+    MechanismRegistry::with_builtins().ids()
+}
+
+// ---------- shared recipe drawing ----------
+
+fn classes_for(level: usize) -> usize {
+    (3 + level / 3).min(9)
+}
+
+fn pick_glyphs(rng: &mut PyRandom, count: usize) -> Vec<char> {
+    // One glyph from each category first (symbol, shape, Latin,
+    // Arabic), then a shuffled mixed pool: every task interweaves
+    // all categories, but which glyphs is seed-drawn.
+    // Symbol and shape first: the woven phrase always supplies
+    // Latin+Arabic letters, so even a 2-3 glyph mechanism
+    // interweaves every category. Latin/Arabic heads follow in
+    // seed-drawn order.
+    let mut letters = vec![*rng.choice(&LATIN), *rng.choice(&ARABIC)];
+    rng.shuffle(&mut letters);
+    let mut heads = vec![*rng.choice(&SYMBOLS), *rng.choice(&SHAPES)];
+    heads.extend(letters);
+    let mut pool: Vec<char> = SYMBOLS
+        .iter()
+        .chain(SHAPES.iter())
+        .chain(LATIN.iter())
+        .chain(ARABIC.iter())
+        .chain(DIGITS.iter())
+        .copied()
+        .collect();
+    rng.shuffle(&mut pool);
+    let mut out: Vec<char> = Vec::new();
+    for glyph in heads.into_iter().chain(pool) {
+        if out.len() >= count {
+            break;
+        }
+        if !out.contains(&glyph) {
+            out.push(glyph);
+        }
+    }
+    out
+}
+
+fn common(seed: u64, spec: CoreSpec, mechanism: &str, classes: usize) -> (PyRandom, Recipe) {
+    let mut rng = PyRandom::new(seed ^ 0x4D4F_5341_4943_0001 ^ (mechanism.len() as u64) << 32);
+    let palette_len = (3 + spec.level / 4).min(COLOUR_NAMES.len());
+    let mut colours: Vec<char> = COLOUR_NAMES.iter().map(|(c, _)| *c).collect();
+    rng.shuffle(&mut colours);
+    colours.truncate(palette_len);
+    let phrase = format!(
+        "{} {} {}",
+        rng.choice(&LATIN_WORDS),
+        rng.choice(&ARABIC_WORDS),
+        rng.choice(&LATIN_WORDS)
+    );
+    // Colour coefficients both nonzero and coprime-ish to the
+    // palette so colour is neither constant nor striped.
+    let coeff = |rng: &mut PyRandom| loop {
+        let v = 1 + rng.randbelow(5) as usize;
+        if !v.is_multiple_of(palette_len) {
+            break v;
+        }
+    };
+    let colour_a = coeff(&mut rng);
+    let colour_b = coeff(&mut rng);
+    let recipe = Recipe {
+        mechanism: mechanism.to_string(),
+        size: spec.size,
+        level: spec.level,
+        classes,
+        palette: colours,
+        colour_a,
+        colour_b,
+        phrase,
+        overlay_class: 0, // chosen in finish_recipe from the base layer
+        payload: Payload::Nested {
+            glyphs: Vec::new(),
+            twist: 0,
+        },
+    };
+    (rng, recipe)
+}
+
+/// Choose the weave overlay class from the actual base layer:
+/// a class frequent enough to carry the phrase, preferring one
+/// whose removal still leaves symbol+shape+Latin+Arabic in the
+/// final grid. Deterministic in the seed.
+fn categories_present(recipe: &Recipe) -> (bool, bool, bool, bool) {
+    let grid = reconstruct(recipe);
+    let glyphs: HashSet<char> = grid
+        .iter()
+        .flatten()
+        .filter_map(|token| token.chars().nth(1))
+        .collect();
+    let has = |pool: &[char]| glyphs.iter().any(|g| pool.contains(g));
+    (
+        has(&SYMBOLS),
+        has(&SHAPES),
+        // Latin letters appear as uppercase glyphs and as
+        // lowercase word/phrase letters.
+        glyphs.iter().any(|g| g.is_ascii_alphabetic()),
+        has(&ARABIC),
+    )
+}
+
+/// Mutable glyph slot for a class, where the payload stores
+/// one glyph per class (used only by the category repair in
+/// `finish_recipe`, before rules are stated).
+fn glyph_slot(recipe: &mut Recipe, class: usize) -> Option<&mut char> {
+    match &mut recipe.payload {
+        Payload::Tiling { glyphs, .. }
+        | Payload::Symmetry { glyphs, .. }
+        | Payload::Arithmetic { glyphs, .. }
+        | Payload::Nested { glyphs, .. } => glyphs.get_mut(class),
+        Payload::Region { seeds } => seeds.get_mut(class).map(|seed| &mut seed.2),
+        Payload::Path { bg_glyphs, .. } => bg_glyphs.get_mut(class),
+        Payload::Stamp {
+            glyph_on,
+            glyph_off,
+            ..
+        } => match class {
+            0 | 1 => glyph_off.get_mut(class),
+            2 | 3 => glyph_on.get_mut(class - 2),
+            _ => None,
+        },
+        Payload::WordWeave { .. } => None,
+    }
+}
+
+fn finish_recipe(seed: u64, recipe: &mut Recipe) {
+    let base = base_layer(recipe);
+    let mut counts = BTreeMap::new();
+    for row in &base {
+        for (_, class) in row {
+            *counts.entry(*class).or_insert(0usize) += 1;
+        }
+    }
+    // Frequent classes first (phrase needs room), then the
+    // rest; order within each group is seed-drawn.
+    let mut rng = PyRandom::new(seed ^ 0x4D4F_5341_4943_0E57);
+    let mut frequent: Vec<usize> = counts
+        .iter()
+        .filter(|(_, n)| **n >= recipe.size)
+        .map(|(class, _)| *class)
+        .collect();
+    let mut rest: Vec<usize> = counts
+        .iter()
+        .filter(|(_, n)| **n < recipe.size)
+        .map(|(class, _)| *class)
+        .collect();
+    rng.shuffle(&mut frequent);
+    rng.shuffle(&mut rest);
+    let candidates: Vec<usize> = frequent.into_iter().chain(rest).collect();
+    for candidate in &candidates {
+        recipe.overlay_class = *candidate;
+        let (symbol, shape, latin, arabic) = categories_present(recipe);
+        if symbol && shape && latin && arabic {
+            return;
+        }
+    }
+    // Repair, still before any rule is stated: if weaving
+    // would erase the sole symbol/shape carrier, reassign a
+    // letter/digit class glyph (letters are supplied by the
+    // phrase) to the missing category. Deterministic; the
+    // stated rules then describe the final recipe exactly.
+    if let Some(first) = candidates.first() {
+        recipe.overlay_class = *first;
+    }
+    for _ in 0..4 {
+        let (symbol, shape, latin, arabic) = categories_present(recipe);
+        if symbol && shape && latin && arabic {
+            return;
+        }
+        let missing: &[char] = if !symbol {
+            &SYMBOLS
+        } else if !shape {
+            &SHAPES
+        } else if !latin {
+            &LATIN
+        } else {
+            &ARABIC
+        };
+        let base = base_layer(recipe);
+        let mut class_glyph: BTreeMap<usize, char> = BTreeMap::new();
+        for row in &base {
+            for (glyph, class) in row {
+                class_glyph.entry(*class).or_insert(*glyph);
+            }
+        }
+        // Try every donor class: keep a replacement only if
+        // it strictly reduces the number of missing
+        // categories (never trades one absence for another).
+        let missing_before = [symbol, shape, latin, arabic]
+            .iter()
+            .filter(|present| !**present)
+            .count();
+        let replacement = *rng.choice(missing);
+        let mut repaired = false;
+        for donor in class_glyph.keys().copied().collect::<Vec<_>>() {
+            if donor == recipe.overlay_class {
+                continue;
+            }
+            let original = match glyph_slot(recipe, donor) {
+                Some(slot) => {
+                    let original = *slot;
+                    *slot = replacement;
+                    original
+                }
+                None => continue,
+            };
+            let (s2, h2, l2, a2) = categories_present(recipe);
+            let missing_after = [s2, h2, l2, a2].iter().filter(|present| !**present).count();
+            if missing_after < missing_before {
+                repaired = true;
+                break;
+            }
+            if let Some(slot) = glyph_slot(recipe, donor) {
+                *slot = original;
+            }
+        }
+        if !repaired {
+            return;
+        }
+    }
+}
+
+// ---------- forced reconstruction (the certificate) ----------
+
+/// Base layer: (glyph, class) per cell, a pure function of the
+/// payload. This is the mechanism's constructive law.
+pub fn base_layer(recipe: &Recipe) -> Vec<Vec<(char, usize)>> {
+    let n = recipe.size;
+    let mut layer = vec![vec![('.', 0usize); n]; n];
+    match &recipe.payload {
+        Payload::Tiling {
+            motif,
+            glyphs,
+            off_r,
+            off_c,
+            flip_alternate,
+        } => {
+            let (ph, pw) = (motif.len(), motif[0].len());
+            for (r, row) in layer.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    let (tr, tc) = ((r + off_r) / ph, (c + off_c) / pw);
+                    let mut mc = (c + off_c) % pw;
+                    if *flip_alternate && (tr + tc) % 2 == 1 {
+                        mc = pw - 1 - mc;
+                    }
+                    let class = motif[(r + off_r) % ph][mc];
+                    *cell = (glyphs[class], class);
+                }
+            }
+        }
+        Payload::Symmetry { glyphs, a, b, d } => {
+            let k = glyphs.len();
+            for (r, row) in layer.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    let (cr, cc) = canonical_orbit(r, c, n);
+                    let class = (a * cr + b * cc + d) % k;
+                    *cell = (glyphs[class], class);
+                }
+            }
+        }
+        Payload::Path {
+            bg_glyphs,
+            bg_a,
+            bg_b,
+            threads,
+        } => {
+            let bg = bg_glyphs.len();
+            for (r, row) in layer.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    let class = (bg_a * r + bg_b * c) % bg;
+                    *cell = (bg_glyphs[class], class);
+                }
+            }
+            for (index, (sr, sc, steps, word)) in threads.iter().enumerate() {
+                let letters: Vec<char> = word.chars().collect();
+                let (mut r, mut c) = (*sr as i32, *sc as i32);
+                fn place(
+                    layer: &mut [Vec<(char, usize)>],
+                    n: usize,
+                    r: i32,
+                    c: i32,
+                    glyph: char,
+                    class: usize,
+                ) {
+                    if r >= 0 && c >= 0 && (r as usize) < n && (c as usize) < n {
+                        layer[r as usize][c as usize] = (glyph, class);
+                    }
+                }
+                place(&mut layer, n, r, c, letters[0], bg + index);
+                for (step, dir) in steps.chars().enumerate() {
+                    match dir {
+                        'E' => c += 1,
+                        'W' => c -= 1,
+                        'S' => r += 1,
+                        _ => r -= 1,
+                    }
+                    place(
+                        &mut layer,
+                        n,
+                        r,
+                        c,
+                        letters[(step + 1) % letters.len()],
+                        bg + index,
+                    );
+                }
+            }
+        }
+        Payload::Region { seeds } => {
+            for (r, row) in layer.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    let mut best = 0usize;
+                    let mut best_dist = usize::MAX;
+                    for (index, (sr, sc, _)) in seeds.iter().enumerate() {
+                        let dist = r.abs_diff(*sr) + c.abs_diff(*sc);
+                        if dist < best_dist {
+                            best_dist = dist;
+                            best = index;
+                        }
+                    }
+                    *cell = (seeds[best].2, best);
+                }
+            }
+        }
+        Payload::WordWeave {
+            words,
+            shift_a,
+            shift_b,
+            sep_glyphs,
+            sep_every,
+            sep_offset,
+        } => {
+            for (r, row) in layer.iter_mut().enumerate() {
+                let letters: Vec<char> = words[r % words.len()].chars().collect();
+                let shift = shift_a * r + shift_b;
+                for (c, cell) in row.iter_mut().enumerate() {
+                    let glyph = if (c + sep_offset) % sep_every == 0 {
+                        sep_glyphs[(r + c) % sep_glyphs.len()]
+                    } else {
+                        letters[(c + shift) % letters.len()]
+                    };
+                    let class = (glyph as usize + r) % recipe.classes;
+                    *cell = (glyph, class);
+                }
+            }
+        }
+        Payload::Stamp {
+            bitmap,
+            spacing,
+            off_r,
+            off_c,
+            glyph_on,
+            glyph_off,
+        } => {
+            let side = bitmap.len();
+            for (r, row) in layer.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    let (lr, lc) = ((r + off_r) % spacing, (c + off_c) % spacing);
+                    let stamped = lr < side && lc < side && bitmap[lr].as_bytes()[lc] == b'#';
+                    *cell = if stamped {
+                        let parity = ((r + off_r) / spacing + (c + off_c) / spacing) % 2;
+                        (glyph_on[parity], 2 + parity)
+                    } else {
+                        let parity = (r + c) % 2;
+                        (glyph_off[parity], parity)
+                    };
+                }
+            }
+        }
+        Payload::Arithmetic {
+            glyphs,
+            coeff,
+            modulus,
+        } => {
+            for (r, row) in layer.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    let class = (coeff[0] * r * r
+                        + coeff[1] * c * c
+                        + coeff[2] * r * c
+                        + coeff[3] * r
+                        + coeff[4] * c
+                        + coeff[5])
+                        % modulus;
+                    *cell = (glyphs[class], class);
+                }
+            }
+        }
+        Payload::Nested { glyphs, twist } => {
+            let k = glyphs.len();
+            for (r, row) in layer.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    let layer_index = r.min(c).min(n - 1 - r).min(n - 1 - c);
+                    let mut class = layer_index % k;
+                    if *twist > 0 && (r + c) % twist == 0 {
+                        class = (class + 1) % k;
+                    }
+                    *cell = (glyphs[class], class);
+                }
+            }
+        }
+    }
+    layer
+}
+
+/// Canonical representative of a cell's dihedral orbit.
+fn canonical_orbit(r: usize, c: usize, n: usize) -> (usize, usize) {
+    let transforms = [
+        (r, c),
+        (r, n - 1 - c),
+        (n - 1 - r, c),
+        (n - 1 - r, n - 1 - c),
+        (c, r),
+        (c, n - 1 - r),
+        (n - 1 - c, r),
+        (n - 1 - c, n - 1 - r),
+    ];
+    *transforms.iter().min().unwrap()
+}
+
+/// Forced reconstruction: base layer, then phrase weave over
+/// the overlay class in reading order, then the colour law.
+/// Pure and deterministic; this function *is* the uniqueness
+/// proof obligation discharged by construction.
+pub fn reconstruct(recipe: &Recipe) -> Vec<Vec<String>> {
+    let base = base_layer(recipe);
+    let letters: Vec<char> = recipe
+        .phrase
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect();
+    let mut weave_index = 0usize;
+    let palette_len = recipe.palette.len();
+    base.iter()
+        .enumerate()
+        .map(|(r, row)| {
+            row.iter()
+                .enumerate()
+                .map(|(c, (glyph, class))| {
+                    let shown = if *class == recipe.overlay_class {
+                        let letter = letters[weave_index % letters.len()];
+                        weave_index += 1;
+                        letter
+                    } else {
+                        *glyph
+                    };
+                    let colour = recipe.palette
+                        [(recipe.colour_a * r + recipe.colour_b * c + class) % palette_len];
+                    format!("{colour}{shown}")
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Does `grid` satisfy every stated rule of `recipe`? Cellwise
+/// check against the forced reconstruction (audit helper; the
+/// generation path never searches with it).
+pub fn satisfies(recipe: &Recipe, grid: &[Vec<String>]) -> bool {
+    grid == reconstruct(recipe).as_slice()
+}
+
+// ---------- stating the recipe as rules ----------
+
+fn glyph_list(glyphs: &[char]) -> String {
+    glyphs
+        .iter()
+        .enumerate()
+        .map(|(i, g)| format!("class {i} = {g}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The numbered rules stating the full recipe: mechanism law,
+/// weave law and colour law interlocked. A solver given only
+/// these rules can reconstruct exactly one grid.
+pub fn describe_recipe(recipe: &Recipe) -> Vec<String> {
+    let n = recipe.size;
+    let mut rules = vec![format!(
+        "Grid {n}x{n}; rows and columns count from 0. Every cell holds one token: colour letter + glyph. First compute each cell's class and base glyph by the mechanism law, then apply the weave law, then the colour law. Exactly one grid satisfies all laws together."
+    )];
+    match &recipe.payload {
+        Payload::Tiling {
+            motif,
+            glyphs,
+            off_r,
+            off_c,
+            flip_alternate,
+        } => {
+            let rows: Vec<String> = motif
+                .iter()
+                .map(|row| {
+                    row.iter()
+                        .map(|v| v.to_string())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .collect();
+            rules.push(format!(
+                "MECHANISM tiling-motif: motif of classes ({} rows x {} cols): [{}]. Cell (r,c) takes motif row (r+{off_r}) mod {}, motif column (c+{off_c}) mod {}{}. Base glyphs: {}.",
+                motif.len(),
+                motif[0].len(),
+                rows.join(" / "),
+                motif.len(),
+                motif[0].len(),
+                if *flip_alternate {
+                    ", mirrored horizontally (column x becomes width-1-x) whenever tile row + tile column is odd, tile row = (r+off_r) div motif height, tile column = (c+off_c) div motif width"
+                } else {
+                    ""
+                },
+                glyph_list(glyphs)
+            ));
+        }
+        Payload::Symmetry { glyphs, a, b, d } => {
+            rules.push(format!(
+                "MECHANISM symmetry-orbit: the orbit of (r,c) is its 8 dihedral images (rotations/reflections of the square); the canonical representative (cr,cc) is the lexicographically smallest image. Class = ({a}*cr + {b}*cc + {d}) mod {}. Base glyphs: {}.",
+                glyphs.len(),
+                glyph_list(glyphs)
+            ));
+        }
+        Payload::Path {
+            bg_glyphs,
+            bg_a,
+            bg_b,
+            threads,
+        } => {
+            rules.push(format!(
+                "MECHANISM path/thread background: class = ({bg_a}*r + {bg_b}*c) mod {}; base glyphs: {}.",
+                bg_glyphs.len(),
+                glyph_list(bg_glyphs)
+            ));
+            for (index, (sr, sc, steps, word)) in threads.iter().enumerate() {
+                rules.push(format!(
+                    "Thread {} (class {}): starts at row {sr}, column {sc}; steps {steps} (E=right, W=left, S=down, N=up), one cell per step including the start; its cells spell the word {word:?} cyclically in step order and overwrite the background. Later threads overwrite earlier ones where they cross.",
+                    index + 1,
+                    bg_glyphs.len() + index
+                ));
+            }
+        }
+        Payload::Region { seeds } => {
+            let list: Vec<String> = seeds
+                .iter()
+                .enumerate()
+                .map(|(i, (r, c, g))| format!("region {i} seed (row {r}, col {c}) glyph {g}"))
+                .collect();
+            rules.push(format!(
+                "MECHANISM region-partition: {}. Each cell belongs to the region whose seed is nearest in Manhattan distance; ties go to the lowest region index. Class = region index, base glyph = region glyph.",
+                list.join("; ")
+            ));
+        }
+        Payload::WordWeave {
+            words,
+            shift_a,
+            shift_b,
+            sep_glyphs,
+            sep_every,
+            sep_offset,
+        } => {
+            rules.push(format!(
+                "MECHANISM word-weave: row r spells word {} cyclically left to right (letters in stored order), starting at letter index ({shift_a}*r + {shift_b}) mod word length, so cell (r,c) shows word[(c + {shift_a}*r + {shift_b}) mod len], except separator columns where (c + {sep_offset}) mod {sep_every} = 0, which show separator glyphs [{}] cycling by (r+c) mod {}. Class = (Unicode code point of the shown glyph + r) mod {}.",
+                words
+                    .iter()
+                    .map(|w| format!("{w:?}"))
+                    .collect::<Vec<_>>()
+                    .join(", then "),
+                sep_glyphs
+                    .iter()
+                    .map(|g| g.to_string())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                sep_glyphs.len(),
+                recipe.classes
+            ));
+        }
+        Payload::Stamp {
+            bitmap,
+            spacing,
+            off_r,
+            off_c,
+            glyph_on,
+            glyph_off,
+        } => {
+            rules.push(format!(
+                "MECHANISM glyph-shape stamp: shape bitmap [{}] (# = stamped). Stamps sit on a lattice of spacing {spacing}: cell (r,c) is stamped iff ((r+{off_r}) mod {spacing}, (c+{off_c}) mod {spacing}) lies inside the bitmap on a #. Stamped class = 2 + parity of (stamp row + stamp column), stamp row = (r+{off_r}) div {spacing}, stamp column = (c+{off_c}) div {spacing}; stamped glyphs: class 2 = {}, class 3 = {}. Unstamped class = (r+c) mod 2; unstamped glyphs: class 0 = {}, class 1 = {}.",
+                bitmap.join(" / "),
+                glyph_on[0],
+                glyph_on[1],
+                glyph_off[0],
+                glyph_off[1]
+            ));
+        }
+        Payload::Arithmetic {
+            glyphs,
+            coeff,
+            modulus,
+        } => {
+            rules.push(format!(
+                "MECHANISM arithmetic-progression lattice: class = ({}*r^2 + {}*c^2 + {}*r*c + {}*r + {}*c + {}) mod {modulus}. Base glyphs: {}.",
+                coeff[0],
+                coeff[1],
+                coeff[2],
+                coeff[3],
+                coeff[4],
+                coeff[5],
+                glyph_list(glyphs)
+            ));
+        }
+        Payload::Nested { glyphs, twist } => {
+            rules.push(format!(
+                "MECHANISM nested-frame: frame layer of (r,c) is min(r, c, {n}-1-r, {n}-1-c). Class = layer mod {}{}. Base glyphs: {}.",
+                glyphs.len(),
+                if *twist > 0 {
+                    format!(", then +1 mod {} whenever (r+c) mod {twist} = 0", glyphs.len())
+                } else {
+                    String::new()
+                },
+                glyph_list(glyphs)
+            ));
+        }
+    }
+    rules.push(format!(
+        "WEAVE LAW (interlocked text): cells whose class is {} do not show their base glyph; in reading order (row by row, left to right) they spell the phrase {:?} cyclically, skipping spaces, one letter per such cell. Arabic letters are in stored order.",
+        recipe.overlay_class, recipe.phrase
+    ));
+    let palette: Vec<String> = recipe
+        .palette
+        .iter()
+        .map(|letter| {
+            let name = COLOUR_NAMES
+                .iter()
+                .find(|(c, _)| c == letter)
+                .map(|(_, name)| *name)
+                .unwrap_or("?");
+            format!("{letter}={name}")
+        })
+        .collect();
+    rules.push(format!(
+        "COLOUR LAW (interlocked): colour letter = palette[({}*r + {}*c + class) mod {}], palette = [{}] in this order. The class is the mechanism class before weaving, so colour depends on the mechanism, the position and the weave together.",
+        recipe.colour_a,
+        recipe.colour_b,
+        recipe.palette.len(),
+        palette.join(", ")
+    ));
+    rules
+}
+
+// ---------- the eight mechanism families ----------
+
+/// Tiling-motif mechanism.
+pub struct TilingMotif;
+/// Symmetry-orbit mechanism.
+pub struct SymmetryOrbit;
+/// Path/thread mechanism.
+pub struct PathThread;
+/// Region-partition mechanism.
+pub struct RegionPartition;
+/// Word-weave mechanism.
+pub struct WordWeave;
+/// Glyph-shape stamp mechanism.
+pub struct GlyphStamp;
+/// Arithmetic-progression lattice mechanism.
+pub struct ArithmeticLattice;
+/// Nested-frame mechanism.
+pub struct NestedFrame;
+
+impl Mechanism for TilingMotif {
+    fn id(&self) -> &'static str {
+        "tiling-motif"
+    }
+    fn description(&self) -> &'static str {
+        "a seed-drawn class motif tiles the grid, optionally mirror-flipped on alternate tiles"
+    }
+    fn assumptions(&self) -> &'static [&'static str] {
+        &["motif dimensions and entries are stated verbatim"]
+    }
+    fn min_size(&self) -> usize {
+        6
+    }
+    fn recipe(&self, seed: u64, spec: CoreSpec) -> Result<Recipe, String> {
+        let classes = classes_for(spec.level);
+        let (mut rng, mut recipe) = common(seed, spec, self.id(), classes);
+        let ph = 2 + rng.randbelow(3) as usize;
+        let pw = 2 + rng.randbelow(3) as usize;
+        let mut flat: Vec<usize> = (0..classes).collect();
+        rng.shuffle(&mut flat);
+        while flat.len() < ph * pw {
+            flat.push(rng.randbelow(classes as u64) as usize);
+        }
+        flat.truncate(ph * pw);
+        rng.shuffle(&mut flat);
+        let motif: Vec<Vec<usize>> = flat.chunks(pw).map(|row| row.to_vec()).collect();
+        recipe.payload = Payload::Tiling {
+            motif,
+            glyphs: pick_glyphs(&mut rng, classes),
+            off_r: rng.randbelow(ph as u64) as usize,
+            off_c: rng.randbelow(pw as u64) as usize,
+            flip_alternate: rng.randbelow(2) == 0,
+        };
+        Ok(recipe)
+    }
+}
+
+impl Mechanism for SymmetryOrbit {
+    fn id(&self) -> &'static str {
+        "symmetry-orbit"
+    }
+    fn description(&self) -> &'static str {
+        "dihedral symmetry orbits share a class given by an arithmetic function of the canonical representative"
+    }
+    fn assumptions(&self) -> &'static [&'static str] {
+        &["orbit representative is the lexicographic minimum of the 8 dihedral images"]
+    }
+    fn min_size(&self) -> usize {
+        7
+    }
+    fn recipe(&self, seed: u64, spec: CoreSpec) -> Result<Recipe, String> {
+        let classes = classes_for(spec.level);
+        let (mut rng, mut recipe) = common(seed, spec, self.id(), classes);
+        let mut a = 1 + rng.randbelow(4) as usize;
+        let b = 1 + rng.randbelow(4) as usize;
+        if classes.is_multiple_of(2) && a.is_multiple_of(2) && b.is_multiple_of(2) {
+            a += 1;
+        }
+        recipe.payload = Payload::Symmetry {
+            glyphs: pick_glyphs(&mut rng, classes),
+            a,
+            b,
+            d: rng.randbelow(classes as u64) as usize,
+        };
+        Ok(recipe)
+    }
+}
+
+impl Mechanism for PathThread {
+    fn id(&self) -> &'static str {
+        "path-thread"
+    }
+    fn description(&self) -> &'static str {
+        "monotone threads spelling words cross an arithmetic background"
+    }
+    fn assumptions(&self) -> &'static [&'static str] {
+        &[
+            "thread steps are stated verbatim; later threads overwrite earlier ones",
+            "threads stay inside the grid by construction",
+        ]
+    }
+    fn min_size(&self) -> usize {
+        7
+    }
+    fn recipe(&self, seed: u64, spec: CoreSpec) -> Result<Recipe, String> {
+        let bg_classes = (2 + spec.level / 4).min(5);
+        let thread_count = (1 + spec.level / 5).min(4);
+        let classes = bg_classes + thread_count;
+        let (mut rng, mut recipe) = common(seed, spec, self.id(), classes);
+        let n = spec.size;
+        let mut threads = Vec::new();
+        for _ in 0..thread_count {
+            // Monotone thread: random interleaving of the exact
+            // row/column displacements, so it lands in-grid by
+            // construction (no search, no rejection loop).
+            let sr = rng.randbelow((n / 3 + 1) as u64) as usize;
+            let sc = rng.randbelow((n / 3 + 1) as u64) as usize;
+            let dr = n - 1 - sr - rng.randbelow((n / 4 + 1) as u64) as usize;
+            let dc = n - 1 - sc - rng.randbelow((n / 4 + 1) as u64) as usize;
+            let mut steps: Vec<char> = std::iter::repeat_n('S', dr)
+                .chain(std::iter::repeat_n('E', dc))
+                .collect();
+            rng.shuffle(&mut steps);
+            let word = if rng.randbelow(2) == 0 {
+                rng.choice(&LATIN_WORDS).to_string()
+            } else {
+                rng.choice(&ARABIC_WORDS).to_string()
+            };
+            threads.push((sr, sc, steps.into_iter().collect(), word));
+        }
+        recipe.payload = Payload::Path {
+            bg_glyphs: pick_glyphs(&mut rng, bg_classes),
+            bg_a: 1 + rng.randbelow(3) as usize,
+            bg_b: 1 + rng.randbelow(3) as usize,
+            threads,
+        };
+        Ok(recipe)
+    }
+}
+
+impl Mechanism for RegionPartition {
+    fn id(&self) -> &'static str {
+        "region-partition"
+    }
+    fn description(&self) -> &'static str {
+        "Voronoi regions around seed-drawn seed cells partition the grid"
+    }
+    fn assumptions(&self) -> &'static [&'static str] {
+        &["Manhattan distance; ties go to the lowest region index"]
+    }
+    fn min_size(&self) -> usize {
+        7
+    }
+    fn recipe(&self, seed: u64, spec: CoreSpec) -> Result<Recipe, String> {
+        let regions = (3 + spec.level / 3).min(8);
+        if regions > spec.size * spec.size {
+            return Err(format!(
+                "region-partition infeasible: {regions} regions exceed {} cells",
+                spec.size * spec.size
+            ));
+        }
+        let (mut rng, mut recipe) = common(seed, spec, self.id(), regions);
+        let glyphs = pick_glyphs(&mut rng, regions);
+        let mut cells: Vec<(usize, usize)> = (0..spec.size)
+            .flat_map(|r| (0..spec.size).map(move |c| (r, c)))
+            .collect();
+        rng.shuffle(&mut cells);
+        let seeds = cells[..regions]
+            .iter()
+            .enumerate()
+            .map(|(i, (r, c))| (*r, *c, glyphs[i]))
+            .collect();
+        recipe.payload = Payload::Region { seeds };
+        Ok(recipe)
+    }
+}
+
+impl Mechanism for WordWeave {
+    fn id(&self) -> &'static str {
+        "word-weave"
+    }
+    fn description(&self) -> &'static str {
+        "rows spell cycling Latin/Arabic words with per-row shifts, letters interwoven as the grid itself"
+    }
+    fn assumptions(&self) -> &'static [&'static str] {
+        &["letters in stored order, left to right, cycling"]
+    }
+    fn min_size(&self) -> usize {
+        6
+    }
+    fn recipe(&self, seed: u64, spec: CoreSpec) -> Result<Recipe, String> {
+        let classes = classes_for(spec.level);
+        let (mut rng, mut recipe) = common(seed, spec, self.id(), classes);
+        let word_count = (2 + spec.level / 4).min(5);
+        let mut words = Vec::new();
+        for i in 0..word_count {
+            // Alternate scripts so Latin and Arabic interweave.
+            if (i + rng.randbelow(2) as usize).is_multiple_of(2) {
+                words.push(rng.choice(&LATIN_WORDS).to_string());
+            } else {
+                words.push(rng.choice(&ARABIC_WORDS).to_string());
+            }
+        }
+        if !words
+            .iter()
+            .any(|w| w.chars().any(|ch| ARABIC.contains(&ch)))
+        {
+            words.push(rng.choice(&ARABIC_WORDS).to_string());
+        }
+        if !words
+            .iter()
+            .any(|w| w.chars().all(|ch| ch.is_ascii_alphabetic()))
+        {
+            words.push(rng.choice(&LATIN_WORDS).to_string());
+        }
+        let sep_every = 3 + rng.randbelow(3) as usize;
+        recipe.payload = Payload::WordWeave {
+            words,
+            shift_a: 1 + rng.randbelow(4) as usize,
+            shift_b: rng.randbelow(7) as usize,
+            sep_glyphs: vec![
+                *rng.choice(&SYMBOLS),
+                *rng.choice(&SHAPES),
+                *rng.choice(&DIGITS),
+            ],
+            sep_every,
+            sep_offset: rng.randbelow(sep_every as u64) as usize,
+        };
+        Ok(recipe)
+    }
+}
+
+const STAMP_SHAPES: [[&str; 5]; 6] = [
+    ["..#..", ".###.", "#####", ".###.", "..#.."], // diamond
+    ["..#..", "..#..", "#####", "..#..", "..#.."], // cross
+    ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"], // X
+    [".###.", "#...#", "#...#", "#...#", ".###."], // ring
+    ["..#..", ".###.", "#####", "..#..", "..#.."], // arrow up
+    [".#.#.", "#####", "#####", ".###.", "..#.."], // heart-ish
+];
+
+impl Mechanism for GlyphStamp {
+    fn id(&self) -> &'static str {
+        "glyph-stamp"
+    }
+    fn description(&self) -> &'static str {
+        "a shape bitmap is stamped on a lattice over a parity background"
+    }
+    fn assumptions(&self) -> &'static [&'static str] {
+        &["final bitmap stated verbatim after seed-drawn rotation/flip"]
+    }
+    fn min_size(&self) -> usize {
+        9
+    }
+    fn recipe(&self, seed: u64, spec: CoreSpec) -> Result<Recipe, String> {
+        let (mut rng, mut recipe) = common(seed, spec, self.id(), 4);
+        let shape = rng.choice(&STAMP_SHAPES);
+        let mut bitmap: Vec<Vec<char>> = shape.iter().map(|row| row.chars().collect()).collect();
+        // Seed-drawn dihedral transform; the transformed bitmap
+        // is what the rules state, so no hidden orientation.
+        for _ in 0..rng.randbelow(4) {
+            bitmap = (0..5)
+                .map(|r| (0..5).map(|c| bitmap[4 - c][r]).collect())
+                .collect();
+        }
+        if rng.randbelow(2) == 0 {
+            for row in &mut bitmap {
+                row.reverse();
+            }
+        }
+        let glyphs = pick_glyphs(&mut rng, 4);
+        let spacing = 5 + 1 + rng.randbelow(3) as usize;
+        recipe.payload = Payload::Stamp {
+            bitmap: bitmap
+                .iter()
+                .map(|row| row.iter().collect::<String>())
+                .collect(),
+            spacing,
+            off_r: rng.randbelow(spacing as u64) as usize,
+            off_c: rng.randbelow(spacing as u64) as usize,
+            glyph_on: [glyphs[0], glyphs[1]],
+            glyph_off: [glyphs[2], glyphs[3]],
+        };
+        Ok(recipe)
+    }
+}
+
+impl Mechanism for ArithmeticLattice {
+    fn id(&self) -> &'static str {
+        "arithmetic-lattice"
+    }
+    fn description(&self) -> &'static str {
+        "a quadratic arithmetic progression modulo m classes every cell"
+    }
+    fn assumptions(&self) -> &'static [&'static str] {
+        &["coefficients and modulus stated verbatim"]
+    }
+    fn min_size(&self) -> usize {
+        6
+    }
+    fn recipe(&self, seed: u64, spec: CoreSpec) -> Result<Recipe, String> {
+        let classes = classes_for(spec.level);
+        let (mut rng, mut recipe) = common(seed, spec, self.id(), classes);
+        let mut coeff = [0usize; 6];
+        for (i, slot) in coeff.iter_mut().enumerate() {
+            // Quadratic/cross terms nonzero so the lattice is
+            // not a disguised stripe pattern.
+            *slot = if i < 3 {
+                1 + rng.randbelow(4) as usize
+            } else {
+                rng.randbelow(5) as usize
+            };
+        }
+        if classes.is_multiple_of(2) && coeff[3].is_multiple_of(2) && coeff[4].is_multiple_of(2) {
+            coeff[3] += 1;
+        }
+        recipe.payload = Payload::Arithmetic {
+            glyphs: pick_glyphs(&mut rng, classes),
+            coeff,
+            modulus: classes,
+        };
+        Ok(recipe)
+    }
+}
+
+impl Mechanism for NestedFrame {
+    fn id(&self) -> &'static str {
+        "nested-frame"
+    }
+    fn description(&self) -> &'static str {
+        "concentric frames cycle classes, twisted by anti-diagonals"
+    }
+    fn assumptions(&self) -> &'static [&'static str] {
+        &["frame layer is min distance to any border"]
+    }
+    fn min_size(&self) -> usize {
+        7
+    }
+    fn recipe(&self, seed: u64, spec: CoreSpec) -> Result<Recipe, String> {
+        let classes = (3 + spec.level / 4).min(7);
+        let (mut rng, mut recipe) = common(seed, spec, self.id(), classes);
+        recipe.payload = Payload::Nested {
+            glyphs: pick_glyphs(&mut rng, classes),
+            twist: 2 + rng.randbelow(4) as usize,
+        };
+        Ok(recipe)
+    }
+}
+
+// ---------- mounts: tracks on top of the core ----------
+
+/// A problem mounted on a core task. The mount changes what is
+/// asked and what is shown; it never changes generation or
+/// the uniqueness certificate, which the core already proved.
+pub trait Mount: Send + Sync {
+    /// Stable mount id, e.g. `noise`.
+    fn id(&self) -> &'static str;
+    /// Turn a core task into this track's problem.
+    fn mount(&self, core: &CoreTask) -> Result<MountedTask, String>;
+}
+
+/// A track problem mounted on the core.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MountedTask {
+    /// Mount id.
+    pub mount: String,
+    /// Core mechanism the problem stands on.
+    pub mechanism: String,
+    /// Exact text shown to the tested model.
+    pub prompt: String,
+    /// The one proven correct answer.
+    pub ideal: String,
+    /// Always true: inherited from the core certificate.
+    pub unique: bool,
+    /// Core certificate, carried through the mount.
+    pub certificate: String,
+}
+
+fn mount_head(core: &CoreTask, title: &str) -> String {
+    let rules: Vec<String> = core
+        .rules
+        .iter()
+        .enumerate()
+        .map(|(i, rule)| format!("{}. {rule}", i + 1))
+        .collect();
+    format!(
+        "{title} (mounted on the mosaic core, mechanism {}). Rules:\n{}",
+        core.recipe.mechanism,
+        rules.join("\n")
+    )
+}
+
+/// Noise track mount: a deterministically corrupted copy of
+/// the core grid is shown; the exact clean grid must be
+/// restored from the rules. Noise is distraction, never
+/// information: uniqueness is the core's.
+pub struct NoiseMount {
+    /// Corrupted cells per thousand (0..=900).
+    pub rate_milli: usize,
+}
+
+impl Mount for NoiseMount {
+    fn id(&self) -> &'static str {
+        "noise"
+    }
+    fn mount(&self, core: &CoreTask) -> Result<MountedTask, String> {
+        if self.rate_milli > 900 {
+            return Err(format!(
+                "noise rate {} per thousand is infeasible: above 900 the shown copy carries no signal and the mount is refused loudly",
+                self.rate_milli
+            ));
+        }
+        let n = core.recipe.size;
+        let mut rng = PyRandom::new(core.seed ^ 0x4E4F_4953_4500_0001);
+        let mut shown = core.grid.clone();
+        let mut corrupted = 0usize;
+        for row in shown.iter_mut() {
+            for cell in row.iter_mut() {
+                if (rng.randbelow(1000) as usize) < self.rate_milli {
+                    *cell = "??".to_string();
+                    corrupted += 1;
+                }
+            }
+        }
+        if corrupted == 0 && self.rate_milli > 0 {
+            shown[n / 2][n / 2] = "??".to_string();
+        }
+        let shown_text = shown
+            .iter()
+            .map(|row| row.join(" "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        Ok(MountedTask {
+            mount: self.id().to_string(),
+            mechanism: core.recipe.mechanism.clone(),
+            prompt: format!(
+                "{}\nA noisy copy of the grid follows; ?? cells were corrupted and every other cell may also be wrong. Ignore the copy where it disagrees with the rules.\n{shown_text}\nReply with the exact clean grid only: {n} lines, cells separated by single spaces. No explanation.",
+                mount_head(core, "NOISE TASK")
+            ),
+            ideal: core.ideal(),
+            unique: true,
+            certificate: core.certificate.clone(),
+        })
+    }
+}
+
+/// Relational track mount: derived interlocking relations
+/// (glyph/colour counts, adjacency counts, same-row facts)
+/// over the core grid are stated alongside the core rules.
+/// Every stated relation is true of the ideal by derivation,
+/// and the core rules already force it uniquely.
+pub struct RelationalMount;
+
+impl Mount for RelationalMount {
+    fn id(&self) -> &'static str {
+        "relational"
+    }
+    fn mount(&self, core: &CoreTask) -> Result<MountedTask, String> {
+        let n = core.recipe.size;
+        let mut glyph_counts: BTreeMap<char, usize> = BTreeMap::new();
+        let mut colour_counts: BTreeMap<char, usize> = BTreeMap::new();
+        for token in core.grid.iter().flatten() {
+            let mut chars = token.chars();
+            if let (Some(colour), Some(glyph)) = (chars.next(), chars.next()) {
+                *colour_counts.entry(colour).or_insert(0) += 1;
+                *glyph_counts.entry(glyph).or_insert(0) += 1;
+            }
+        }
+        let mut relations: Vec<String> = Vec::new();
+        for (glyph, count) in glyph_counts.iter().take(6) {
+            relations.push(format!("glyph {glyph} appears exactly {count} time(s)"));
+        }
+        for (colour, count) in colour_counts.iter() {
+            relations.push(format!("colour {colour} appears exactly {count} time(s)"));
+        }
+        // Adjacency relation for the most frequent glyph.
+        if let Some((glyph, _)) = glyph_counts.iter().max_by_key(|(_, count)| *count) {
+            let mut adjacent_pairs = 0usize;
+            for r in 0..n {
+                for c in 0..n {
+                    let here = core.grid[r][c].chars().nth(1) == Some(*glyph);
+                    if here && c + 1 < n && core.grid[r][c + 1].chars().nth(1) == Some(*glyph) {
+                        adjacent_pairs += 1;
+                    }
+                    if here && r + 1 < n && core.grid[r + 1][c].chars().nth(1) == Some(*glyph) {
+                        adjacent_pairs += 1;
+                    }
+                }
+            }
+            relations.push(format!(
+                "glyph {glyph} has exactly {adjacent_pairs} orthogonally adjacent equal pair(s)"
+            ));
+        }
+        let relation_lines: Vec<String> = relations
+            .iter()
+            .enumerate()
+            .map(|(i, rel)| format!("R{}. {rel}", i + 1))
+            .collect();
+        Ok(MountedTask {
+            mount: self.id().to_string(),
+            mechanism: core.recipe.mechanism.clone(),
+            prompt: format!(
+                "{}\nDerived relational constraints (all must hold together with the rules above):\n{}\nReply with the grid only: {n} lines, cells separated by single spaces. No explanation.",
+                mount_head(core, "RELATIONAL TASK"),
+                relation_lines.join("\n")
+            ),
+            ideal: core.ideal(),
+            unique: true,
+            certificate: core.certificate.clone(),
+        })
+    }
+}
+
+/// Glyph/word track mount: the woven phrase cells are blanked
+/// in a shown copy and the answer must give the full grid
+/// plus the recovered phrase, separating reading the text
+/// from drawing the grid.
+pub struct GlyphWordMount;
+
+impl Mount for GlyphWordMount {
+    fn id(&self) -> &'static str {
+        "glyph-word"
+    }
+    fn mount(&self, core: &CoreTask) -> Result<MountedTask, String> {
+        let n = core.recipe.size;
+        let base = base_layer(&core.recipe);
+        let mut shown = core.grid.clone();
+        for r in 0..n {
+            for c in 0..n {
+                if base[r][c].1 == core.recipe.overlay_class {
+                    shown[r][c] = "??".to_string();
+                }
+            }
+        }
+        let shown_text = shown
+            .iter()
+            .map(|row| row.join(" "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        Ok(MountedTask {
+            mount: self.id().to_string(),
+            mechanism: core.recipe.mechanism.clone(),
+            prompt: format!(
+                "{}\nThe woven-phrase cells are blanked (??) in this copy:\n{shown_text}\nReply with the full grid ({n} lines, cells separated by single spaces), then a final line: PHRASE <the woven phrase exactly as stated in the weave law>. No explanation.",
+                mount_head(core, "GLYPH/WORD TASK")
+            ),
+            ideal: format!("{}\nPHRASE {}", core.ideal(), core.recipe.phrase),
+            unique: true,
+            certificate: core.certificate.clone(),
+        })
+    }
+}
+
+/// Mount a named track problem on a freshly generated core
+/// task: the one-call demonstration that noise, relational
+/// and glyph/word problems stand on the same core.
+pub fn mount_problem(
+    mount: &str,
+    seed: u64,
+    mechanism: &str,
+    spec: CoreSpec,
+) -> Result<MountedTask, String> {
+    let core = MechanismRegistry::with_builtins().generate(seed, mechanism, spec)?;
+    match mount {
+        "noise" => NoiseMount { rate_milli: 250 }.mount(&core),
+        "relational" => RelationalMount.mount(&core),
+        "glyph-word" => GlyphWordMount.mount(&core),
+        other => Err(format!(
+            "unknown mount {other:?} (expected noise|relational|glyph-word)"
+        )),
+    }
+}
+
+// ---------- diversity / anti-stereotypy metrics ----------
+
+/// Distribution diversity of a set of mosaic tasks. Shares
+/// and entropies are per-thousand integers for exact
+/// reporting. A stereotyped generator shows up here as a
+/// dominant share near 1000 and low entropy.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DiversityMetrics {
+    /// Tasks measured.
+    pub tasks: usize,
+    /// Distinct ideal grids.
+    pub distinct_grids: usize,
+    /// Distinct prompts.
+    pub distinct_prompts: usize,
+    /// Mechanism histogram (id, count), sorted by id.
+    pub mechanism_counts: Vec<(String, usize)>,
+    /// Largest mechanism share, per thousand.
+    pub dominant_mechanism_share_milli: usize,
+    /// Largest single-glyph share over all cells, per thousand.
+    pub dominant_glyph_share_milli: usize,
+    /// Largest single row-pattern share over all rows, per
+    /// thousand (row stereotypy).
+    pub dominant_row_share_milli: usize,
+    /// Glyph distribution entropy, milli-bits.
+    pub glyph_entropy_milli: usize,
+    /// Mechanism distribution entropy, milli-bits.
+    pub mechanism_entropy_milli: usize,
+    /// Mean pairwise cell Hamming distance over same-size
+    /// task pairs, per thousand cells.
+    pub mean_pairwise_hamming_milli: usize,
+    /// Stereotypy index: the largest dominant share above.
+    /// Near 1000 = one pattern dominates; low = diverse.
+    pub stereotypy_index_milli: usize,
+}
+
+fn entropy_milli(counts: &[usize]) -> usize {
+    let total: usize = counts.iter().sum();
+    if total == 0 {
+        return 0;
+    }
+    let entropy: f64 = counts
+        .iter()
+        .filter(|count| **count > 0)
+        .map(|count| {
+            let p = *count as f64 / total as f64;
+            -p * p.log2()
+        })
+        .sum();
+    (entropy * 1000.0).round() as usize
+}
+
+fn share_milli(part: usize, total: usize) -> usize {
+    (part * 1000).checked_div(total).unwrap_or(0)
+}
+
+/// Measure distribution diversity / anti-stereotypy over
+/// generated tasks (any mechanisms, any seeds).
+pub fn diversity_metrics(tasks: &[ExtensionTask]) -> DiversityMetrics {
+    let distinct_grids: HashSet<&str> = tasks.iter().map(|t| t.ideal.as_str()).collect();
+    let distinct_prompts: HashSet<&str> = tasks.iter().map(|t| t.prompt.as_str()).collect();
+    let mut mechanisms: BTreeMap<String, usize> = BTreeMap::new();
+    let mut glyphs: BTreeMap<char, usize> = BTreeMap::new();
+    let mut rows: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut cells = 0usize;
+    let mut row_total = 0usize;
+    for task in tasks {
+        let mechanism = task.meta("mechanism").unwrap_or("unknown").to_string();
+        *mechanisms.entry(mechanism).or_insert(0) += 1;
+        for line in task.ideal.lines() {
+            *rows.entry(line).or_insert(0) += 1;
+            row_total += 1;
+            for token in line.split_whitespace() {
+                cells += 1;
+                if let Some(glyph) = token.chars().nth(1) {
+                    *glyphs.entry(glyph).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    let dominant_mechanism = mechanisms.values().copied().max().unwrap_or(0);
+    let dominant_glyph = glyphs.values().copied().max().unwrap_or(0);
+    let dominant_row = rows.values().copied().max().unwrap_or(0);
+    // Pairwise Hamming over same-size pairs (bounded sample:
+    // all pairs up to 64 tasks, then a deterministic stride).
+    fn token_grid(task: &ExtensionTask) -> Vec<&str> {
+        task.ideal.split_whitespace().collect()
+    }
+    let grids: Vec<Vec<&str>> = tasks.iter().map(token_grid).collect();
+    let (mut hamming_sum, mut hamming_pairs) = (0usize, 0usize);
+    for i in 0..grids.len() {
+        for j in i + 1..grids.len() {
+            if grids[i].len() != grids[j].len() || grids[i].is_empty() {
+                continue;
+            }
+            let differing = grids[i]
+                .iter()
+                .zip(grids[j].iter())
+                .filter(|(a, b)| a != b)
+                .count();
+            hamming_sum += share_milli(differing, grids[i].len());
+            hamming_pairs += 1;
+        }
+    }
+    let dominant_mechanism_share_milli = share_milli(dominant_mechanism, tasks.len());
+    let dominant_glyph_share_milli = share_milli(dominant_glyph, cells);
+    let dominant_row_share_milli = share_milli(dominant_row, row_total);
+    DiversityMetrics {
+        tasks: tasks.len(),
+        distinct_grids: distinct_grids.len(),
+        distinct_prompts: distinct_prompts.len(),
+        mechanism_counts: mechanisms.clone().into_iter().collect(),
+        dominant_mechanism_share_milli,
+        dominant_glyph_share_milli,
+        dominant_row_share_milli,
+        glyph_entropy_milli: entropy_milli(&glyphs.values().copied().collect::<Vec<_>>()),
+        mechanism_entropy_milli: entropy_milli(&mechanisms.values().copied().collect::<Vec<_>>()),
+        mean_pairwise_hamming_milli: hamming_sum.checked_div(hamming_pairs).unwrap_or(0),
+        stereotypy_index_milli: dominant_mechanism_share_milli
+            .max(dominant_glyph_share_milli)
+            .max(dominant_row_share_milli),
+    }
+}
+
+// ---------- shortcut audit ----------
+
+/// One shortcut baseline's result on a task.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShortcutResult {
+    /// Baseline name.
+    pub name: String,
+    /// Verdict the baseline earns (must be 0).
+    pub verdict: f64,
+    /// Content score the baseline earns.
+    pub content_score: f64,
+}
+
+/// Audit a task against shortcut baselines: constant grid,
+/// checkerboard, stripes, diagonal, oracle majority token,
+/// oracle first-row copy and a seeded random grid. A task a
+/// shortcut can pass measures the shortcut, not capability;
+/// every baseline must earn verdict 0.
+pub fn shortcut_audit(task: &ExtensionTask) -> Result<Vec<ShortcutResult>, String> {
+    let extension = Mosaic;
+    let size: usize = task
+        .meta("size")
+        .and_then(|s| s.parse().ok())
+        .ok_or("task metadata lacks size")?;
+    let ideal_tokens: Vec<&str> = task.ideal.split_whitespace().collect();
+    let mut majority: BTreeMap<&str, usize> = BTreeMap::new();
+    for token in &ideal_tokens {
+        *majority.entry(token).or_insert(0) += 1;
+    }
+    let majority_token = majority
+        .iter()
+        .max_by_key(|(_, count)| *count)
+        .map(|(token, _)| *token)
+        .unwrap_or("R+");
+    let first_row: Vec<&str> = ideal_tokens.iter().take(size).copied().collect();
+    let mut rng = PyRandom::new(task.seed ^ 0x5348_4F52_5443_5554);
+    let random_tokens: Vec<String> = (0..size * size)
+        .map(|_| format!("{}{}", rng.choice(&COLOUR_NAMES).0, rng.choice(&SYMBOLS)))
+        .collect();
+    let build = |cell: &dyn Fn(usize, usize) -> String| -> String {
+        (0..size)
+            .map(|r| (0..size).map(|c| cell(r, c)).collect::<Vec<_>>().join(" "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let baselines: Vec<(&str, String)> = vec![
+        ("constant", build(&|_, _| "R+".to_string())),
+        (
+            "checkerboard",
+            build(&|r, c| {
+                if (r + c) % 2 == 0 {
+                    "R+".into()
+                } else {
+                    "G#".into()
+                }
+            }),
+        ),
+        (
+            "horizontal-stripes",
+            build(&|r, _| if r % 2 == 0 { "R+".into() } else { "G#".into() }),
+        ),
+        (
+            "vertical-stripes",
+            build(&|_, c| if c % 2 == 0 { "R+".into() } else { "G#".into() }),
+        ),
+        (
+            "diagonal-stripes",
+            build(&|r, c| {
+                if (r + c) % 3 == 0 {
+                    "R+".into()
+                } else if (r + c) % 3 == 1 {
+                    "G#".into()
+                } else {
+                    "B@".into()
+                }
+            }),
+        ),
+        (
+            "oracle-majority-constant",
+            build(&|_, _| majority_token.to_string()),
+        ),
+        (
+            "oracle-first-row-copy",
+            build(&|_, c| first_row.get(c).copied().unwrap_or("R+").to_string()),
+        ),
+        (
+            "seeded-random",
+            build(&|r, c| random_tokens[r * size + c].clone()),
+        ),
+    ];
+    let mut results = Vec::new();
+    for (name, answer) in baselines {
+        let score = extension.score(task, &answer)?;
+        results.push(ShortcutResult {
+            name: name.to_string(),
+            verdict: score.verdict,
+            content_score: score.content_score,
+        });
+    }
+    Ok(results)
+}
+
+// ---------- the TaskExtension face of the core ----------
+
+/// Parsed, validated mosaic options.
+#[derive(Clone, Debug)]
+struct Options {
+    level: usize,
+    mechanism: String,
+    size: Option<usize>,
+}
+
+impl Options {
+    fn parse(params: &ExtensionParams) -> Result<Options, String> {
+        reject_unknown_params(params, &["level", "mechanism", "size"], "mosaic")?;
+        let level = match param(params, "level") {
+            None => 8,
+            Some(text) => {
+                let value: usize = text
+                    .parse()
+                    .map_err(|_| "level must be an integer in 0..=1000000".to_string())?;
+                if value > 1_000_000 {
+                    return Err(format!("level {value} out of range 0..=1000000"));
+                }
+                value
+            }
+        };
+        let mechanism = param(params, "mechanism").unwrap_or("auto").to_string();
+        if mechanism != "auto" && !mechanism_ids().contains(&mechanism.as_str()) {
+            return Err(format!(
+                "unknown mechanism {mechanism:?} (expected auto or one of: {})",
+                mechanism_ids().join(", ")
+            ));
+        }
+        let size = match param(params, "size") {
+            None => None,
+            Some(text) => {
+                let value: usize = text
+                    .parse()
+                    .map_err(|_| format!("size must be an integer in {MIN_SIZE}..={MAX_SIZE}"))?;
+                if !(MIN_SIZE..=MAX_SIZE).contains(&value) {
+                    return Err(format!(
+                        "size {value} out of range {MIN_SIZE}..={MAX_SIZE} (loud bound, never silently clamped)"
+                    ));
+                }
+                Some(value)
+            }
+        };
+        Ok(Options {
+            level,
+            mechanism,
+            size,
+        })
+    }
+
+    fn spec(&self) -> Result<CoreSpec, String> {
+        // Auto size grows with level; past the loud bound the
+        // caller must pin size manually and grow other axes.
+        let size = match self.size {
+            Some(size) => size,
+            None => {
+                let auto = 7 + self.level / 2;
+                if auto > MAX_SIZE {
+                    return Err(format!(
+                        "level {} auto size {auto} exceeds loud safety bound {MAX_SIZE}; pin size manually (size=...) and grow classes/palette/phrase via level instead",
+                        self.level
+                    ));
+                }
+                auto
+            }
+        };
+        Ok(CoreSpec {
+            size,
+            level: self.level,
+        })
+    }
+}
+
+/// The mosaic extension: the core exposed to the registry.
+pub struct Mosaic;
+
+impl Mosaic {
+    fn core(&self, seed: u64, params: &ExtensionParams) -> Result<CoreTask, String> {
+        let options = Options::parse(params)?;
+        let registry = MechanismRegistry::with_builtins();
+        let mut spec = options.spec()?;
+        if options.size.is_none() {
+            // Auto size respects the mechanism floor (the
+            // largest floor under auto), so low levels never
+            // fail spuriously; manual size stays loud.
+            let floor = if options.mechanism == "auto" {
+                registry
+                    .ids()
+                    .iter()
+                    .filter_map(|id| registry.get(id))
+                    .map(|mechanism| mechanism.min_size())
+                    .max()
+                    .unwrap_or(MIN_SIZE)
+            } else {
+                registry
+                    .get(&options.mechanism)
+                    .map(|mechanism| mechanism.min_size())
+                    .unwrap_or(MIN_SIZE)
+            };
+            spec.size = spec.size.max(floor);
+        }
+        registry.generate(seed, &options.mechanism, spec)
+    }
+}
+
+impl TaskExtension for Mosaic {
+    fn name(&self) -> &str {
+        "mosaic"
+    }
+
+    fn description(&self) -> &str {
+        "universal constructive core: eight diverse mechanism families (tiling, symmetry-orbit, path/thread, region-partition, word-weave, glyph-stamp, arithmetic lattice, nested-frame) interweaving symbols, Latin/Arabic letters, words, shapes, colours and a woven phrase in one grid under dynamic interlocking rules"
+    }
+
+    fn uniqueness_obligation(&self) -> &str {
+        "constructive witness-first generation from a stated recipe: question and solution produced simultaneously, grid = deterministic forced reconstruction of the recipe cellwise (mechanism law + weave law + colour law), so exactly one grid satisfies the stated rules; no brute-force search in generation, exact audit only in tests; anti-stereotypy measured by diversity metrics across seeds/mechanisms"
+    }
+
+    fn generate(&self, seed: u64, params: &ExtensionParams) -> Result<ExtensionTask, String> {
+        let options = Options::parse(params)?;
+        let core = self.core(seed, params)?;
+        let rules: Vec<String> = core
+            .rules
+            .iter()
+            .enumerate()
+            .map(|(i, rule)| format!("{}. {rule}", i + 1))
+            .collect();
+        let n = core.recipe.size;
+        let prompt = format!(
+            "MOSAIC TASK (mechanism {}). The rules below were generated for this task only; they all hold at once and exactly one grid satisfies them together.\n{}\nReply with the grid only: {n} lines, {n} cells per line separated by single spaces, each cell colour letter + glyph. No explanation.",
+            core.recipe.mechanism,
+            rules.join("\n")
+        );
+        Ok(ExtensionTask {
+            extension: self.name().to_string(),
+            seed,
+            params: params.to_vec(),
+            prompt,
+            ideal: core.ideal(),
+            unique: true,
+            metadata: vec![
+                ("track".into(), "mosaic".into()),
+                ("mechanism".into(), core.recipe.mechanism.clone()),
+                ("level".into(), options.level.to_string()),
+                ("size".into(), n.to_string()),
+                ("classes".into(), core.recipe.classes.to_string()),
+                (
+                    "palette".into(),
+                    core.recipe.palette.iter().collect::<String>(),
+                ),
+                ("phrase".into(), core.recipe.phrase.clone()),
+                (
+                    "overlay_class".into(),
+                    core.recipe.overlay_class.to_string(),
+                ),
+                ("certificate".into(), core.certificate.clone()),
+            ],
+        })
+    }
+
+    fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
+        let core = self.core(task.seed, &task.params)?;
+        let exact = answer.trim() == task.ideal.trim();
+        let ideal_tokens: Vec<&str> = task.ideal.split_whitespace().collect();
+        let answer_tokens: Vec<&str> = answer.split_whitespace().collect();
+        let n = core.recipe.size;
+        let well_formed = answer.trim().lines().count() == n
+            && answer
+                .trim()
+                .lines()
+                .all(|line| line.split_whitespace().count() == n)
+            && answer_tokens.iter().all(|token| token.chars().count() == 2);
+        let matching = ideal_tokens
+            .iter()
+            .zip(answer_tokens.iter())
+            .filter(|(a, b)| a == b)
+            .count();
+        let content = if ideal_tokens.is_empty() {
+            0.0
+        } else {
+            matching as f64 / ideal_tokens.len() as f64
+        };
+        let form = if exact {
+            1.0
+        } else if well_formed {
+            0.99
+        } else {
+            content.min(0.5)
+        };
+        let classification = if exact {
+            "exact"
+        } else if !well_formed {
+            "malformed_grid"
+        } else if content >= 0.9 {
+            "near_miss_cells"
+        } else {
+            "wrong_grid"
+        };
+        Ok(ExtensionScore {
+            verdict: if exact { 1.0 } else { 0.0 },
+            content_score: content,
+            form_score: form,
+            classification: classification.to_string(),
+            decoded_answer: None,
+        })
+    }
+}
+
+/// Generate a batch with the anti-stereotypy invariant
+/// enforced: distinct grids, and (under `mechanism=auto`) no
+/// mechanism may exceed one third of the batch. Duplicate or
+/// dominating candidates advance the seed deterministically;
+/// exhaustion is a loud error, never a stereotyped batch.
+pub fn generate_diverse_batch(
+    seed_start: u64,
+    count: usize,
+    params: &ExtensionParams,
+) -> Result<(Vec<ExtensionTask>, DiversityMetrics), String> {
+    if count == 0 {
+        return Err("batch count must be at least 1".into());
+    }
+    let options = Options::parse(params)?;
+    let mechanism_cap = if options.mechanism == "auto" {
+        (count / 3).max(2)
+    } else {
+        count
+    };
+    let mut tasks: Vec<ExtensionTask> = Vec::with_capacity(count);
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut mechanism_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let max_attempts = count.saturating_mul(64).max(256);
+    for attempt in 0..max_attempts {
+        if tasks.len() >= count {
+            break;
+        }
+        let seed = seed_start + attempt as u64;
+        let task = Mosaic.generate(seed, params)?;
+        let mechanism = task.meta("mechanism").unwrap_or("").to_string();
+        if mechanism_counts.get(&mechanism).copied().unwrap_or(0) >= mechanism_cap {
+            continue;
+        }
+        if !seen.insert(task.ideal.clone()) {
+            continue;
+        }
+        *mechanism_counts.entry(mechanism).or_insert(0) += 1;
+        tasks.push(task);
+    }
+    if tasks.len() < count {
+        return Err(format!(
+            "anti-stereotypy batch exhaustion: only {} of {count} distinct, non-dominating tasks found in {max_attempts} candidate seeds from {seed_start}; vary level/size/mechanism",
+            tasks.len()
+        ));
+    }
+    let metrics = diversity_metrics(&tasks);
+    Ok((tasks, metrics))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::extension::Registry;
+
+    fn params(pairs: &[(&str, &str)]) -> ExtensionParams {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    /// AUDIT ONLY (tests): exact cellwise singleton check.
+    /// For every cell, the stated recipe allows exactly one
+    /// token; flipping any single cell breaks satisfaction.
+    /// Generation itself never searches.
+    fn audit_exact_unique(core: &CoreTask) {
+        assert_eq!(reconstruct(&core.recipe), core.grid);
+        assert!(satisfies(&core.recipe, &core.grid));
+        let n = core.recipe.size;
+        for r in 0..n {
+            for c in 0..n {
+                let mut mutated = core.grid.clone();
+                mutated[r][c] = if mutated[r][c] == "R+" {
+                    "G#".to_string()
+                } else {
+                    "R+".to_string()
+                };
+                assert!(
+                    !satisfies(&core.recipe, &mutated),
+                    "single-cell mutation at ({r},{c}) still satisfies {}",
+                    core.recipe.mechanism
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ideal_passes_and_mutations_fail_every_mechanism() {
+        for mechanism in mechanism_ids() {
+            for seed in [1u64, 7, 42] {
+                let task = Mosaic
+                    .generate(seed, &params(&[("level", "10"), ("mechanism", mechanism)]))
+                    .unwrap();
+                assert!(task.unique, "{mechanism}");
+                assert_eq!(task.meta("mechanism"), Some(mechanism));
+                let score = Mosaic.score(&task, &task.ideal).unwrap();
+                assert_eq!(score.verdict, 1.0, "{mechanism} seed {seed}");
+                assert_eq!(score.content_score, 1.0);
+                // Appended junk and a flipped first token fail.
+                let appended = format!("{}!", task.ideal);
+                assert_eq!(Mosaic.score(&task, &appended).unwrap().verdict, 0.0);
+                let mut tokens: Vec<&str> = task.ideal.split_whitespace().collect();
+                tokens[0] = if tokens[0] == "R+" { "G#" } else { "R+" };
+                let size: usize = task.meta("size").unwrap().parse().unwrap();
+                let mutated = tokens
+                    .chunks(size)
+                    .map(|row| row.join(" "))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let mutated_score = Mosaic.score(&task, &mutated).unwrap();
+                assert_eq!(mutated_score.verdict, 0.0, "{mechanism}");
+                assert!(mutated_score.content_score < 1.0);
+            }
+        }
+    }
+
+    #[test]
+    fn forced_reconstruction_audit_agrees() {
+        let registry = MechanismRegistry::with_builtins();
+        for mechanism in registry.ids() {
+            for seed in [3u64, 19] {
+                let core = registry
+                    .generate(
+                        seed,
+                        mechanism,
+                        CoreSpec {
+                            size: 11,
+                            level: 10,
+                        },
+                    )
+                    .unwrap();
+                audit_exact_unique(&core);
+                assert!(core.certificate.contains("forced-reconstruction"));
+            }
+        }
+    }
+
+    #[test]
+    fn grid_interweaves_symbols_letters_words_shapes_colours_text() {
+        for mechanism in mechanism_ids() {
+            let task = Mosaic
+                .generate(5, &params(&[("level", "12"), ("mechanism", mechanism)]))
+                .unwrap();
+            let glyphs: HashSet<char> = task
+                .ideal
+                .split_whitespace()
+                .filter_map(|token| token.chars().nth(1))
+                .collect();
+            let has = |pool: &[char]| glyphs.iter().any(|g| pool.contains(g));
+            assert!(has(&SYMBOLS), "{mechanism}: no symbol in {glyphs:?}");
+            assert!(has(&SHAPES), "{mechanism}: no shape in {glyphs:?}");
+            assert!(
+                glyphs.iter().any(|g| g.is_ascii_alphabetic()),
+                "{mechanism}: no Latin in {glyphs:?}"
+            );
+            assert!(has(&ARABIC), "{mechanism}: no Arabic in {glyphs:?}");
+            let colours: HashSet<char> = task
+                .ideal
+                .split_whitespace()
+                .filter_map(|token| token.chars().next())
+                .collect();
+            assert!(colours.len() >= 3, "{mechanism}: colours {colours:?}");
+            assert!(task.prompt.contains("WEAVE LAW"), "{mechanism}");
+            assert!(task.prompt.contains("COLOUR LAW"), "{mechanism}");
+            assert!(
+                task.prompt.contains(task.meta("phrase").unwrap()),
+                "{mechanism}: phrase not stated"
+            );
+        }
+    }
+
+    #[test]
+    fn mechanisms_have_distinct_distributions() {
+        // Structural signature per mechanism, averaged over
+        // seeds: sorted class shares plus adjacency and
+        // symmetry rates. Every pair must differ materially:
+        // mechanisms are different distributions, not one
+        // pattern renamed.
+        let registry = MechanismRegistry::with_builtins();
+        let mut signatures: Vec<(&str, Vec<f64>)> = Vec::new();
+        for mechanism in registry.ids() {
+            let mut signature = vec![0f64; 15];
+            for seed in 0..16u64 {
+                let core = registry
+                    .generate(
+                        seed,
+                        mechanism,
+                        CoreSpec {
+                            size: 13,
+                            level: 10,
+                        },
+                    )
+                    .unwrap();
+                let base = base_layer(&core.recipe);
+                let n = 13usize;
+                let cells = (n * n) as f64;
+                let mut counts = [0usize; 10];
+                for row in &base {
+                    for (_, class) in row {
+                        counts[(*class).min(9)] += 1;
+                    }
+                }
+                let mut shares: Vec<f64> =
+                    counts.iter().map(|count| *count as f64 / cells).collect();
+                shares.sort_by(|a, b| b.partial_cmp(a).unwrap());
+                let class = |r: usize, c: usize| base[r][c].1;
+                let mut right_same = 0usize;
+                let mut down_same = 0usize;
+                let mut reflect_same = 0usize;
+                let mut rotate_same = 0usize;
+                for r in 0..n {
+                    for c in 0..n {
+                        if c + 1 < n && class(r, c) == class(r, c + 1) {
+                            right_same += 1;
+                        }
+                        if r + 1 < n && class(r, c) == class(r + 1, c) {
+                            down_same += 1;
+                        }
+                        if class(r, c) == class(r, n - 1 - c) {
+                            reflect_same += 1;
+                        }
+                        if class(r, c) == class(n - 1 - c, r) {
+                            rotate_same += 1;
+                        }
+                    }
+                }
+                let features: Vec<f64> = shares
+                    .into_iter()
+                    .chain([
+                        right_same as f64 / (n * (n - 1)) as f64,
+                        down_same as f64 / (n * (n - 1)) as f64,
+                        reflect_same as f64 / cells,
+                        rotate_same as f64 / cells,
+                        counts.iter().filter(|count| **count > 0).count() as f64 / 10.0,
+                    ])
+                    .collect();
+                for (slot, feature) in signature.iter_mut().zip(features.iter()) {
+                    *slot += feature / 16.0;
+                }
+            }
+            signatures.push((mechanism, signature));
+        }
+        let mut min_distance = f64::MAX;
+        let mut min_pair = ("", "");
+        for i in 0..signatures.len() {
+            for j in i + 1..signatures.len() {
+                let distance: f64 = signatures[i]
+                    .1
+                    .iter()
+                    .zip(signatures[j].1.iter())
+                    .map(|(a, b)| (a - b).abs())
+                    .sum();
+                if distance < min_distance {
+                    min_distance = distance;
+                    min_pair = (signatures[i].0, signatures[j].0);
+                }
+                assert!(
+                    distance > 0.10,
+                    "{} vs {} distribution distance {distance}",
+                    signatures[i].0,
+                    signatures[j].0
+                );
+            }
+        }
+        eprintln!(
+            "mechanism distribution min pairwise distance {min_distance:.4} ({} vs {})",
+            min_pair.0, min_pair.1
+        );
+    }
+
+    #[test]
+    fn anti_stereotypy_across_seeds_and_mechanisms() {
+        let tasks: Vec<ExtensionTask> = (0..64u64)
+            .map(|seed| Mosaic.generate(seed, &params(&[("level", "10")])).unwrap())
+            .collect();
+        let metrics = diversity_metrics(&tasks);
+        assert_eq!(metrics.distinct_grids, 64, "{metrics:?}");
+        assert_eq!(metrics.distinct_prompts, 64, "{metrics:?}");
+        assert!(
+            metrics.mechanism_counts.len() >= 6,
+            "mechanisms present: {:?}",
+            metrics.mechanism_counts
+        );
+        assert!(metrics.dominant_mechanism_share_milli <= 400, "{metrics:?}");
+        assert!(metrics.dominant_glyph_share_milli <= 400, "{metrics:?}");
+        assert!(metrics.dominant_row_share_milli <= 200, "{metrics:?}");
+        assert!(metrics.glyph_entropy_milli >= 2500, "{metrics:?}");
+        assert!(metrics.mechanism_entropy_milli >= 2000, "{metrics:?}");
+        assert!(metrics.mean_pairwise_hamming_milli >= 500, "{metrics:?}");
+        assert!(metrics.stereotypy_index_milli <= 400, "{metrics:?}");
+    }
+
+    #[test]
+    fn diverse_batch_enforces_no_dominant_mechanism() {
+        let (tasks, metrics) =
+            generate_diverse_batch(1000, 24, &params(&[("level", "10")])).unwrap();
+        assert_eq!(tasks.len(), 24);
+        assert_eq!(metrics.distinct_grids, 24);
+        assert!(metrics.dominant_mechanism_share_milli <= 334, "{metrics:?}");
+        assert!(generate_diverse_batch(0, 0, &params(&[])).is_err());
+    }
+
+    #[test]
+    fn shortcut_baselines_all_fail() {
+        for mechanism in mechanism_ids() {
+            for seed in [2u64, 11] {
+                let task = Mosaic
+                    .generate(seed, &params(&[("level", "10"), ("mechanism", mechanism)]))
+                    .unwrap();
+                let audit = shortcut_audit(&task).unwrap();
+                assert_eq!(audit.len(), 8);
+                for baseline in &audit {
+                    assert_eq!(
+                        baseline.verdict, 0.0,
+                        "{mechanism} seed {seed}: shortcut {} passed",
+                        baseline.name
+                    );
+                    assert!(
+                        baseline.content_score < 0.9,
+                        "{mechanism} seed {seed}: shortcut {} content {}",
+                        baseline.name,
+                        baseline.content_score
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mounts_stand_on_the_same_core() {
+        let spec = CoreSpec {
+            size: 11,
+            level: 10,
+        };
+        for mechanism in mechanism_ids() {
+            let core = MechanismRegistry::with_builtins()
+                .generate(9, mechanism, spec)
+                .unwrap();
+            // Noise mount: corrupted copy shown, ideal is the
+            // exact core grid, uniqueness inherited.
+            let noise = NoiseMount { rate_milli: 300 }.mount(&core).unwrap();
+            assert!(noise.unique);
+            assert_eq!(noise.ideal, core.ideal());
+            assert!(noise.prompt.contains("??"), "{mechanism}");
+            assert!(noise.prompt.contains("NOISE TASK"));
+            // Relational mount: derived counts are true of the
+            // ideal and the ideal is the core grid.
+            let relational = RelationalMount.mount(&core).unwrap();
+            assert!(relational.unique);
+            assert_eq!(relational.ideal, core.ideal());
+            assert!(relational.prompt.contains("appears exactly"));
+            // Glyph/word mount: phrase recovered with the grid.
+            let glyph_word = GlyphWordMount.mount(&core).unwrap();
+            assert!(glyph_word.unique);
+            assert!(glyph_word
+                .ideal
+                .ends_with(&format!("PHRASE {}", core.recipe.phrase)));
+            assert!(glyph_word.prompt.contains("??"));
+            for mounted in [&noise, &relational, &glyph_word] {
+                assert_eq!(mounted.mechanism, mechanism);
+                assert!(mounted.certificate.contains("forced-reconstruction"));
+            }
+        }
+        // One-call mounting across tracks/mechanisms.
+        for mount in ["noise", "relational", "glyph-word"] {
+            let mounted = mount_problem(mount, 4, "auto", spec).unwrap();
+            assert_eq!(mounted.mount, mount);
+            assert!(mounted.unique);
+        }
+        assert!(mount_problem("bogus", 4, "auto", spec).is_err());
+        assert!(NoiseMount { rate_milli: 950 }
+            .mount(
+                &MechanismRegistry::with_builtins()
+                    .generate(1, "tiling-motif", spec)
+                    .unwrap()
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn manual_and_auto_params_and_loud_infeasibility() {
+        // Auto: level only.
+        let auto = Mosaic.generate(3, &params(&[("level", "6")])).unwrap();
+        assert_eq!(auto.meta("size"), Some("10"));
+        // Manual mechanism + size.
+        let manual = Mosaic
+            .generate(
+                3,
+                &params(&[
+                    ("level", "6"),
+                    ("mechanism", "nested-frame"),
+                    ("size", "15"),
+                ]),
+            )
+            .unwrap();
+        assert_eq!(manual.meta("mechanism"), Some("nested-frame"));
+        assert_eq!(manual.meta("size"), Some("15"));
+        // Defaults work (registry probes use empty params).
+        assert!(Mosaic.generate(3, &params(&[])).is_ok());
+        // Loud infeasibility, never silent clamping.
+        assert!(Mosaic
+            .generate(3, &params(&[("mechanism", "glyph-stamp"), ("size", "6")]))
+            .is_err());
+        assert!(Mosaic.generate(3, &params(&[("size", "4")])).is_err());
+        assert!(Mosaic.generate(3, &params(&[("size", "65")])).is_err());
+        assert!(Mosaic.generate(3, &params(&[("level", "1000")])).is_err());
+        assert!(Mosaic
+            .generate(3, &params(&[("mechanism", "single-anchor")]))
+            .is_err());
+        assert!(Mosaic.generate(3, &params(&[("bogus", "1")])).is_err());
+        // High level with pinned size stays feasible.
+        assert!(Mosaic
+            .generate(3, &params(&[("level", "60"), ("size", "21")]))
+            .is_ok());
+    }
+
+    #[test]
+    fn registry_contract_and_determinism() {
+        let mut registry = Registry::new();
+        registry.register(Box::new(Mosaic)).unwrap();
+        let report = registry.validate("mosaic", 200, 8).unwrap();
+        assert!(report.valid, "{:?}", report.violations);
+        let a = Mosaic.generate(77, &params(&[])).unwrap();
+        let b = Mosaic.generate(77, &params(&[])).unwrap();
+        assert_eq!(a.prompt, b.prompt);
+        assert_eq!(a.ideal, b.ideal);
+        let c = Mosaic.generate(78, &params(&[])).unwrap();
+        assert_ne!(a.ideal, c.ideal);
+    }
+
+    #[test]
+    fn mechanism_registry_rejects_duplicates_and_unknown() {
+        let mut registry = MechanismRegistry::new();
+        registry.register(Box::new(TilingMotif)).unwrap();
+        assert!(registry.register(Box::new(TilingMotif)).is_err());
+        assert_eq!(MechanismRegistry::with_builtins().ids().len(), 8);
+        assert!(MechanismRegistry::with_builtins()
+            .generate(1, "nope", CoreSpec { size: 11, level: 8 })
+            .is_err());
+        // Every mechanism states minimal assumptions.
+        let registry = MechanismRegistry::with_builtins();
+        for id in registry.ids() {
+            let mechanism = registry.get(id).unwrap();
+            assert!(!mechanism.assumptions().is_empty(), "{id}");
+            assert!(!mechanism.description().is_empty(), "{id}");
+        }
+    }
+
+    #[test]
+    fn exhaustive_all_mechanisms_many_seeds_levels() {
+        // 8 mechanisms x 40 seeds, levels cycling 0..20:
+        // ideal passes, single-token mutation fails, every
+        // grid interweaves all categories, all grids distinct
+        // within a mechanism.
+        let levels = [0usize, 4, 8, 12, 20];
+        let mut checked = 0usize;
+        for mechanism in mechanism_ids() {
+            let mut ideals = HashSet::new();
+            for seed in 0..40u64 {
+                let level = levels[(seed as usize) % levels.len()];
+                let task = Mosaic
+                    .generate(
+                        seed,
+                        &params(&[("level", &level.to_string()), ("mechanism", mechanism)]),
+                    )
+                    .unwrap();
+                assert!(task.unique, "{mechanism} seed {seed} level {level}");
+                assert_eq!(
+                    Mosaic.score(&task, &task.ideal).unwrap().verdict,
+                    1.0,
+                    "{mechanism} seed {seed} level {level}"
+                );
+                let mut tokens: Vec<&str> = task.ideal.split_whitespace().collect();
+                let mid = tokens.len() / 2;
+                tokens[mid] = if tokens[mid] == "R+" { "G#" } else { "R+" };
+                let size: usize = task.meta("size").unwrap().parse().unwrap();
+                let mutated = tokens
+                    .chunks(size)
+                    .map(|row| row.join(" "))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                assert_eq!(
+                    Mosaic.score(&task, &mutated).unwrap().verdict,
+                    0.0,
+                    "{mechanism} seed {seed} level {level}"
+                );
+                let glyphs: HashSet<char> = task
+                    .ideal
+                    .split_whitespace()
+                    .filter_map(|token| token.chars().nth(1))
+                    .collect();
+                assert!(
+                    glyphs.iter().any(|g| SYMBOLS.contains(g)),
+                    "{mechanism} seed {seed} level {level}: no symbol"
+                );
+                assert!(
+                    glyphs.iter().any(|g| SHAPES.contains(g)),
+                    "{mechanism} seed {seed} level {level}: no shape"
+                );
+                assert!(
+                    glyphs.iter().any(|g| g.is_ascii_alphabetic()),
+                    "{mechanism} seed {seed} level {level}: no Latin"
+                );
+                assert!(
+                    glyphs.iter().any(|g| ARABIC.contains(g)),
+                    "{mechanism} seed {seed} level {level}: no Arabic"
+                );
+                ideals.insert(task.ideal.clone());
+                checked += 1;
+            }
+            assert_eq!(ideals.len(), 40, "{mechanism}: duplicate grids");
+        }
+        assert_eq!(checked, 320);
+    }
+
+    #[test]
+    fn uniqueness_audit_small_every_mechanism() {
+        // Exact audit at each mechanism's minimum size:
+        // 8 mechanisms x 8 seeds, every single-cell mutation
+        // of every grid breaks satisfaction.
+        let registry = MechanismRegistry::with_builtins();
+        let mut audited = 0usize;
+        for id in registry.ids() {
+            let mechanism = registry.get(id).unwrap();
+            for seed in 0..8u64 {
+                let core = mechanism
+                    .build(
+                        seed,
+                        CoreSpec {
+                            size: mechanism.min_size(),
+                            level: 6,
+                        },
+                    )
+                    .unwrap();
+                audit_exact_unique(&core);
+                audited += 1;
+            }
+        }
+        assert_eq!(audited, 64);
+    }
+
+    #[test]
+    fn shortcut_audit_many_tasks() {
+        // 8 mechanisms x 10 seeds x 8 baselines = 640
+        // shortcut attempts; none may pass.
+        let mut attempts = 0usize;
+        let mut max_content = 0f64;
+        for mechanism in mechanism_ids() {
+            for seed in 0..10u64 {
+                let task = Mosaic
+                    .generate(seed, &params(&[("level", "12"), ("mechanism", mechanism)]))
+                    .unwrap();
+                for baseline in shortcut_audit(&task).unwrap() {
+                    assert_eq!(
+                        baseline.verdict, 0.0,
+                        "{mechanism} seed {seed} shortcut {}",
+                        baseline.name
+                    );
+                    max_content = max_content.max(baseline.content_score);
+                    attempts += 1;
+                }
+            }
+        }
+        assert_eq!(attempts, 640);
+        assert!(max_content < 0.9, "max shortcut content {max_content}");
+        eprintln!("shortcut audit: {attempts} attempts, max content {max_content:.4}");
+    }
+
+    #[test]
+    fn unpredictability_256_auto_seeds() {
+        let tasks: Vec<ExtensionTask> = (0..256u64)
+            .map(|seed| Mosaic.generate(seed, &params(&[("level", "10")])).unwrap())
+            .collect();
+        let metrics = diversity_metrics(&tasks);
+        eprintln!("256 auto seeds metrics: {metrics:?}");
+        assert_eq!(metrics.distinct_grids, 256);
+        assert_eq!(metrics.distinct_prompts, 256);
+        assert_eq!(metrics.mechanism_counts.len(), 8, "{metrics:?}");
+        for (mechanism, count) in &metrics.mechanism_counts {
+            assert!(*count >= 16, "{mechanism} count {count}");
+        }
+        assert!(metrics.dominant_mechanism_share_milli <= 250, "{metrics:?}");
+        assert!(metrics.dominant_glyph_share_milli <= 300, "{metrics:?}");
+        assert!(metrics.dominant_row_share_milli <= 100, "{metrics:?}");
+        assert!(metrics.mechanism_entropy_milli >= 2600, "{metrics:?}");
+        assert!(metrics.glyph_entropy_milli >= 3000, "{metrics:?}");
+        assert!(metrics.mean_pairwise_hamming_milli >= 600, "{metrics:?}");
+        assert!(metrics.stereotypy_index_milli <= 300, "{metrics:?}");
+    }
+
+    #[test]
+    fn stereotypy_per_mechanism_across_seeds() {
+        for mechanism in mechanism_ids() {
+            let tasks: Vec<ExtensionTask> = (0..32u64)
+                .map(|seed| {
+                    Mosaic
+                        .generate(seed, &params(&[("level", "10"), ("mechanism", mechanism)]))
+                        .unwrap()
+                })
+                .collect();
+            let metrics = diversity_metrics(&tasks);
+            eprintln!("{mechanism} 32 seeds: {metrics:?}");
+            assert_eq!(metrics.distinct_grids, 32, "{mechanism}");
+            assert_eq!(metrics.distinct_prompts, 32, "{mechanism}");
+            assert!(
+                metrics.dominant_glyph_share_milli <= 450,
+                "{mechanism} {metrics:?}"
+            );
+            assert!(
+                metrics.dominant_row_share_milli <= 300,
+                "{mechanism} {metrics:?}"
+            );
+            assert!(
+                metrics.mean_pairwise_hamming_milli >= 500,
+                "{mechanism} {metrics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn mounts_exhaustive_all_mechanisms() {
+        // 8 mechanisms x 3 mounts x 8 seeds = 192 mounted
+        // problems, all unique, all standing on the core grid.
+        let spec = CoreSpec {
+            size: 11,
+            level: 10,
+        };
+        let registry = MechanismRegistry::with_builtins();
+        let mut mounted_count = 0usize;
+        for mechanism in registry.ids() {
+            for seed in 0..8u64 {
+                let core = registry.generate(seed, mechanism, spec).unwrap();
+                let mounts: Vec<MountedTask> = vec![
+                    NoiseMount { rate_milli: 250 }.mount(&core).unwrap(),
+                    RelationalMount.mount(&core).unwrap(),
+                    GlyphWordMount.mount(&core).unwrap(),
+                ];
+                for mounted in &mounts {
+                    assert!(mounted.unique, "{mechanism} {}", mounted.mount);
+                    assert_eq!(mounted.mechanism, mechanism);
+                    assert!(mounted.prompt.contains("WEAVE LAW"));
+                    assert!(mounted.prompt.contains("COLOUR LAW"));
+                    assert!(mounted.certificate.contains("forced-reconstruction"));
+                    mounted_count += 1;
+                }
+                assert_eq!(mounts[0].ideal, core.ideal());
+                assert_eq!(mounts[1].ideal, core.ideal());
+                assert!(mounts[2]
+                    .ideal
+                    .starts_with(&format!("{}\nPHRASE ", core.ideal())));
+            }
+        }
+        assert_eq!(mounted_count, 192);
+    }
+
+    #[test]
+    fn low_level_auto_never_fails_spuriously() {
+        for seed in 0..32u64 {
+            let task = Mosaic.generate(seed, &params(&[("level", "0")])).unwrap();
+            assert_eq!(Mosaic.score(&task, &task.ideal).unwrap().verdict, 1.0);
+        }
+    }
+}
