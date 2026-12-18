@@ -15,6 +15,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: stable
 
 jobs:
   rust:
@@ -58,7 +59,7 @@ jobs:
       - name: Equivalence (new families)
         run: python3 equivalence_new.py
       - name: Equivalence (axes)
-        run: python3 equivalence_axes.py
+        run: python3 equivalence_axes.py --no-build
       - name: Equivalence (legacy)
         run: python3 equivalence_legacy.py
 
