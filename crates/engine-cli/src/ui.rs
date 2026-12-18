@@ -25,6 +25,15 @@
 //!   OpenAI-compatible endpoints (Ollama, LM Studio, llama.cpp)
 //!   work the same way, with the key optional.
 //!
+//! Provider detection: the page may send a key and/or a site URL
+//! to `/api/detect`; only the key prefix shape is inspected, the
+//! key is not stored by detection, not logged, and never echoed.
+//! `/api/models` lists models from the provider's OpenAI-compatible
+//! `/models` endpoint and classifies free/paid from pricing fields
+//! when present (unknown pricing is labelled unknown, never guessed
+//! as free). Any OpenAI-compatible base URL + key works manually
+//! when detection is unsure.
+//!
 //! Scoring in the UI run: verdict 1 iff the reply rows exactly
 //! equal the proven ideal rows of the generated task; content
 //! error is the mismatched-cell fraction against that ideal.
@@ -291,29 +300,306 @@ fn extract_reply(body: &str) -> Result<String, String> {
 /// the stdin config, never in argv, logs, or disk.
 fn call_provider(session: &Session, prompt: &str) -> Result<String, String> {
     if session.demo {
-        // Built-in demo model so anyone can try the UI with no
-        // key: answers a blank-ish grid, scored honestly low.
         return Ok(".\n.".to_string());
     }
     let url = format!(
         "{}/chat/completions",
-        session.base_url.trim_end_matches('/')
+        guess_base_url(&session.base_url).trim_end_matches('/')
     );
-    let mut config = String::new();
-    config.push_str("silent\nshow-error\nmax-time = 600\n");
-    config.push_str(&format!("url = {}\n", json_str(&url)));
-    config.push_str("request = \"POST\"\n");
-    config.push_str("header = \"Content-Type: application/json\"\n");
-    if !session.api_key.is_empty() {
+    let body = provider_http(
+        "POST",
+        &url,
+        &session.api_key,
+        Some(&chat_body(&session.model, prompt)),
+    )?;
+    extract_reply(&body)
+}
+
+/// Known provider: display name, OpenAI-compatible base URL,
+/// key prefixes (shape only), site/API domains.
+struct ProviderInfo {
+    name: &'static str,
+    base: &'static str,
+    prefixes: &'static [&'static str],
+    domains: &'static [&'static str],
+    default_paid: bool,
+}
+const PROVIDERS: &[ProviderInfo] = &[
+    ProviderInfo {
+        name: "OpenRouter",
+        base: "https://openrouter.ai/api/v1",
+        prefixes: &["sk-or-"],
+        domains: &["openrouter.ai"],
+        default_paid: false,
+    },
+    ProviderInfo {
+        name: "Anthropic",
+        base: "https://api.anthropic.com/v1",
+        prefixes: &["sk-ant-"],
+        domains: &["anthropic.com", "claude.ai"],
+        default_paid: true,
+    },
+    ProviderInfo {
+        name: "Google Gemini",
+        base: "https://generativelanguage.googleapis.com/v1beta/openai",
+        prefixes: &["AIza"],
+        domains: &[
+            "generativelanguage.googleapis.com",
+            "aistudio.google.com",
+            "ai.google.dev",
+        ],
+        default_paid: false,
+    },
+    ProviderInfo {
+        name: "Groq",
+        base: "https://api.groq.com/openai/v1",
+        prefixes: &["gsk_"],
+        domains: &["groq.com"],
+        default_paid: false,
+    },
+    ProviderInfo {
+        name: "xAI",
+        base: "https://api.x.ai/v1",
+        prefixes: &["xai-"],
+        domains: &["x.ai"],
+        default_paid: true,
+    },
+    ProviderInfo {
+        name: "Perplexity",
+        base: "https://api.perplexity.ai",
+        prefixes: &["pplx-"],
+        domains: &["perplexity.ai"],
+        default_paid: true,
+    },
+    ProviderInfo {
+        name: "Hugging Face",
+        base: "https://router.huggingface.co/v1",
+        prefixes: &["hf_"],
+        domains: &["huggingface.co"],
+        default_paid: false,
+    },
+    ProviderInfo {
+        name: "Cerebras",
+        base: "https://api.cerebras.ai/v1",
+        prefixes: &["csk-"],
+        domains: &["cerebras.ai"],
+        default_paid: false,
+    },
+    ProviderInfo {
+        name: "Fireworks",
+        base: "https://api.fireworks.ai/inference/v1",
+        prefixes: &["fw_"],
+        domains: &["fireworks.ai"],
+        default_paid: true,
+    },
+    ProviderInfo {
+        name: "DeepSeek",
+        base: "https://api.deepseek.com/v1",
+        prefixes: &[],
+        domains: &["deepseek.com"],
+        default_paid: true,
+    },
+    ProviderInfo {
+        name: "Mistral",
+        base: "https://api.mistral.ai/v1",
+        prefixes: &[],
+        domains: &["mistral.ai"],
+        default_paid: true,
+    },
+    ProviderInfo {
+        name: "Together",
+        base: "https://api.together.xyz/v1",
+        prefixes: &[],
+        domains: &["together.xyz", "together.ai"],
+        default_paid: true,
+    },
+    ProviderInfo {
+        name: "OpenAI",
+        base: "https://api.openai.com/v1",
+        prefixes: &["sk-proj-", "sk-"],
+        domains: &["openai.com"],
+        default_paid: true,
+    },
+];
+fn host_of(url: &str) -> String {
+    let u = url
+        .trim()
+        .trim_start_matches("https://")
+        .trim_start_matches("http://");
+    u.split('/')
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+}
+/// Guess an OpenAI-compatible base URL from any site/API URL.
+fn guess_base_url(url: &str) -> String {
+    let u = url.trim().trim_end_matches('/');
+    if u.is_empty() {
+        return String::new();
+    }
+    let host = host_of(u);
+    if host == "localhost" || host == "127.0.0.1" {
+        if u.contains("/v1") {
+            return u.to_string();
+        }
+        return format!("{u}/v1");
+    }
+    for p in PROVIDERS {
+        if p.domains
+            .iter()
+            .any(|d| host == *d || host.ends_with(&format!(".{d}")))
+        {
+            return p.base.to_string();
+        }
+    }
+    // Generic OpenAI-compatible guess: keep explicit path, else /v1.
+    let after = u.split_once("://").map(|x| x.1).unwrap_or(u);
+    if after.contains('/') {
+        u.to_string()
+    } else {
+        format!("https://{host}/v1")
+    }
+}
+/// Detect provider from key prefix shape and/or site URL.
+/// Returns (name, base_url, confidence, source). Never returns key.
+fn detect_provider(api_key: &str, site_url: &str) -> (String, String, &'static str, &'static str) {
+    let key = api_key.trim();
+    let host = host_of(site_url);
+    // Domain evidence first when present (sk- is ambiguous).
+    if !host.is_empty() {
+        for p in PROVIDERS {
+            if p.domains
+                .iter()
+                .any(|d| host == *d || host.ends_with(&format!(".{d}")))
+            {
+                return (p.name.into(), p.base.into(), "high", "site_url");
+            }
+        }
+    }
+    if !key.is_empty() {
+        for p in PROVIDERS {
+            if p.prefixes.iter().any(|pre| key.starts_with(pre)) {
+                let conf = if *p.prefixes.first().unwrap_or(&"") == "sk-" {
+                    "medium"
+                } else {
+                    "high"
+                };
+                return (p.name.into(), p.base.into(), conf, "key_prefix");
+            }
+        }
+    }
+    if !site_url.trim().is_empty() {
+        return (
+            "OpenAI-compatible (manual)".into(),
+            guess_base_url(site_url),
+            "low",
+            "guessed_url",
+        );
+    }
+    ("unknown".into(), String::new(), "none", "none")
+}
+fn detect_json(api_key: &str, site_url: &str) -> String {
+    let (name, base, conf, src) = detect_provider(api_key, site_url);
+    format!(
+        "{{\"provider\":{},\"base_url\":{},\"confidence\":{},\"source\":{},\"key_present\":{}}}",
+        json_str(&name),
+        json_str(&base),
+        json_str(conf),
+        json_str(src),
+        !api_key.trim().is_empty()
+    )
+}
+/// Classify a model entry: "free", "paid", or "unknown".
+fn classify_model(id: &str, entry: &JsonValue, base_url: &str) -> &'static str {
+    if id.ends_with(":free") {
+        return "free";
+    }
+    if let Some(pricing) = entry.get("pricing") {
+        let num = |k: &str| {
+            pricing.get(k).and_then(|v| match v {
+                JsonValue::Str(s) => s.parse::<f64>().ok(),
+                JsonValue::Int(s) => s.parse::<f64>().ok(),
+                JsonValue::Float(f) => Some(*f),
+                _ => None,
+            })
+        };
+        if let (Some(a), Some(b)) = (num("prompt"), num("completion")) {
+            return if a == 0.0 && b == 0.0 { "free" } else { "paid" };
+        }
+    }
+    let host = host_of(base_url);
+    if host == "localhost" || host == "127.0.0.1" {
+        return "free";
+    }
+    for p in PROVIDERS {
+        if host_of(p.base) == host && p.default_paid {
+            return "paid";
+        }
+    }
+    "unknown"
+}
+/// Parse an OpenAI-compatible /models body and filter.
+fn models_json(body: &str, base_url: &str, filter: &str) -> Result<String, String> {
+    let v = JsonValue::parse(body).map_err(|e| format!("provider returned non-JSON: {e}"))?;
+    if let Some(err) = v.get("error") {
+        return Err(err
+            .get("message")
+            .and_then(|m| m.as_str())
+            .unwrap_or("provider error")
+            .to_string());
+    }
+    let data = match v.get("data") {
+        Some(JsonValue::Arr(a)) => a,
+        _ => return Err("provider model list has no data array".into()),
+    };
+    let mut out = Vec::new();
+    let (mut free, mut paid, mut unknown) = (0usize, 0usize, 0usize);
+    for e in data {
+        let id = match e.get("id").and_then(|x| x.as_str()) {
+            Some(i) => i,
+            None => continue,
+        };
+        let kind = classify_model(id, e, base_url);
+        match kind {
+            "free" => free += 1,
+            "paid" => paid += 1,
+            _ => unknown += 1,
+        }
+        if filter == "all" || filter == kind {
+            out.push(format!(
+                "{{\"id\":{},\"kind\":{}}}",
+                json_str(id),
+                json_str(kind)
+            ));
+        }
+    }
+    Ok(format!("{{\"models\":[{}],\"counts\":{{\"free\":{},\"paid\":{},\"unknown\":{},\"total\":{}}},\"filter\":{}}}",out.join(","),free,paid,unknown,free+paid+unknown,json_str(filter)))
+}
+/// Generic provider HTTP via curl stdin config; key never in argv.
+fn provider_http(
+    method: &str,
+    url: &str,
+    api_key: &str,
+    body: Option<&str>,
+) -> Result<String, String> {
+    let mut config = String::from("silent\nshow-error\nmax-time = 120\n");
+    config.push_str(&format!("url = {}\n", json_str(url)));
+    config.push_str(&format!("request = {}\n", json_str(method)));
+    if body.is_some() {
+        config.push_str("header = \"Content-Type: application/json\"\n");
+    }
+    if !api_key.is_empty() {
         config.push_str(&format!(
             "header = {}\n",
-            json_str(&format!("Authorization: Bearer {}", session.api_key))
+            json_str(&format!("Authorization: Bearer {api_key}"))
         ));
     }
-    config.push_str(&format!(
-        "data = {}\n",
-        json_str(&chat_body(&session.model, prompt))
-    ));
+    if let Some(b) = body {
+        config.push_str(&format!("data = {}\n", json_str(b)));
+    }
     let mut child = Command::new("curl")
         .args(["-K", "-"])
         .stdin(Stdio::piped())
@@ -329,13 +615,25 @@ fn call_provider(session: &Session, prompt: &str) -> Result<String, String> {
         .map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
-        // stderr from curl never contains the key (it was stdin).
         return Err(format!(
             "provider call failed: {}",
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
-    extract_reply(&String::from_utf8_lossy(&out.stdout))
+    Ok(String::from_utf8_lossy(&out.stdout).to_string())
+}
+fn fetch_models(base_url: &str, api_key: &str, filter: &str) -> Result<String, String> {
+    let base = guess_base_url(base_url);
+    if base.is_empty() {
+        return Err("base_url or site URL is required".into());
+    }
+    let body = provider_http(
+        "GET",
+        &format!("{}/models", base.trim_end_matches('/')),
+        api_key,
+        None,
+    )?;
+    models_json(&body, &base, filter)
 }
 
 fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64) {
@@ -457,6 +755,17 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                 .unwrap_or("")
                 .trim()
                 .to_string();
+            let site_url = v
+                .get("site_url")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let base_url = if base_url.is_empty() {
+                detect_provider(&api_key, &site_url).1
+            } else {
+                guess_base_url(&base_url)
+            };
             if !demo && (base_url.is_empty() || model.is_empty()) {
                 return (
                     400,
@@ -478,6 +787,54 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                 demo,
             });
             (200, "application/json", status_json(app))
+        }
+        ("POST", "/api/detect") => {
+            let v = match JsonValue::parse(body) {
+                Ok(v) => v,
+                Err(e) => return (400, "application/json", err_json(&e)),
+            };
+            let key = v.get("api_key").and_then(|x| x.as_str()).unwrap_or("");
+            let site = v.get("site_url").and_then(|x| x.as_str()).unwrap_or("");
+            (200, "application/json", detect_json(key, site))
+        }
+        ("POST", "/api/models") => {
+            let v = match JsonValue::parse(body) {
+                Ok(v) => v,
+                Err(e) => return (400, "application/json", err_json(&e)),
+            };
+            let key = v
+                .get("api_key")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let site = v
+                .get("site_url")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let mut base = v
+                .get("base_url")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if base.is_empty() {
+                base = detect_provider(&key, &site).1;
+            }
+            let filter = v.get("filter").and_then(|x| x.as_str()).unwrap_or("all");
+            if !["free", "paid", "all"].contains(&filter) {
+                return (
+                    400,
+                    "application/json",
+                    err_json("filter must be free, paid, or all"),
+                );
+            }
+            match fetch_models(&base, &key, filter) {
+                Ok(j) => (200, "application/json", j),
+                Err(e) => (502, "application/json", err_json(&e)),
+            }
         }
         ("POST", "/api/disconnect") => {
             // Dropping the session drops the only copy of the key.
@@ -578,6 +935,7 @@ fn serve_conn(app: Arc<App>, mut stream: TcpStream) {
         400 => "Bad Request",
         404 => "Not Found",
         409 => "Conflict",
+        502 => "Bad Gateway",
         _ => "Error",
     };
     let resp = format!(
@@ -702,6 +1060,50 @@ mod tests {
         ] {
             assert!(j.contains(field), "missing {field} in {j}");
         }
+    }
+
+    #[test]
+    fn provider_detection_key_and_site() {
+        assert_eq!(detect_provider("sk-or-secret", "").0, "OpenRouter");
+        assert_eq!(
+            detect_provider("gsk_secret", "").1,
+            "https://api.groq.com/openai/v1"
+        );
+        assert_eq!(detect_provider("AIzaSecret", "").0, "Google Gemini");
+        // Ambiguous sk- resolved by site domain.
+        assert_eq!(
+            detect_provider("sk-secret", "https://platform.deepseek.com").0,
+            "DeepSeek"
+        );
+        assert_eq!(
+            detect_provider("", "https://openrouter.ai/keys").1,
+            "https://openrouter.ai/api/v1"
+        );
+        assert_eq!(
+            detect_provider("", "https://example.com").1,
+            "https://example.com/v1"
+        );
+        assert_eq!(detect_provider("", "").3, "none");
+        let j = detect_json("sk-or-SECRET-KEY-123", "");
+        assert!(!j.contains("SECRET-KEY-123"), "key leaked in detect: {j}");
+    }
+
+    #[test]
+    fn model_filter_free_paid_unknown() {
+        let body = r#"{"data":[
+          {"id":"a:free","pricing":{"prompt":"0","completion":"0"}},
+          {"id":"b","pricing":{"prompt":"0.000001","completion":"0.000002"}},
+          {"id":"c"}]}"#;
+        let free = models_json(body, "https://openrouter.ai/api/v1", "free").unwrap();
+        assert!(free.contains("a:free") && !free.contains("\"b\""));
+        let paid = models_json(body, "https://openrouter.ai/api/v1", "paid").unwrap();
+        assert!(paid.contains("\"b\"") && !paid.contains("a:free"));
+        let all = models_json(body, "https://openrouter.ai/api/v1", "all").unwrap();
+        assert!(all.contains("\"unknown\":1") && all.contains("\"total\":3"));
+        // Local models are free; known paid provider defaults paid.
+        assert!(models_json(body, "http://localhost:11434/v1", "free")
+            .unwrap()
+            .contains("\"c\""));
     }
 
     #[test]

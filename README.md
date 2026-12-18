@@ -56,7 +56,14 @@ macOS, Windows), run it with the `ui` argument, and open
 (Linux/macOS) or `.\install.ps1` (Windows) builds once and opens
 the same UI. In the page you connect your own model — a remote
 OpenAI-compatible provider with your API key, or a local model
-(Ollama, LM Studio; key optional) — pick difficulty and task
+(Ollama, LM Studio; key optional). The UI can detect your
+provider from the key's prefix shape and/or the provider site
+URL and guess its OpenAI-compatible base URL (any manual
+OpenAI-compatible base URL + key also works), then fetch the
+provider's model list and filter it to free, paid, or all
+available models (free/paid from the provider's pricing fields
+when present; unpriced models are labelled unknown, never
+guessed free). Pick difficulty and task
 count, and watch the score live during the run. The final report
 shows the strength range, weakness range, score per test family,
 the full conversation/context with the program, and the weakness

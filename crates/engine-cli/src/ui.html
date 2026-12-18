@@ -29,12 +29,25 @@ button.secondary{background:#3a465e} button:focus-visible,input:focus-visible,se
 <option value="http://localhost:1234/v1">نموذج محلي — إل إم ستوديو</option>
 <option value="demo">نموذج تجريبي بلا مفتاح</option>
 </select>
-<label for="base">رابط المزود</label>
+<label for="site">رابط موقع المزود (اختياري — يساعد على كشف المزود وتخمين رابط النظام)</label>
+<input id="site" placeholder="مثال: https://openrouter.ai" autocomplete="off">
+<label for="base">رابط نظام متوافق مع أوبن إيه آي</label>
 <input id="base" value="https://api.openai.com/v1" autocomplete="off">
-<label for="model">اسم النموذج</label>
-<input id="model" placeholder="مثال: اسم النموذج عند المزود" autocomplete="off">
 <label for="key">مفتاحك (اختياري للنموذج المحلي)</label>
-<input id="key" type="password" autocomplete="off" placeholder="يبقى في الذاكرة فقط">
+<input id="key" type="password" autocomplete="off" placeholder="يبقى في الذاكرة فقط — الكشف يفحص شكل بدايته فقط">
+<button id="detect" class="secondary">اكتشف المزود من المفتاح أو الموقع</button>
+<p id="detected" aria-live="polite" class="small"></p>
+<label for="filter">النماذج المتاحة</label>
+<select id="filter">
+<option value="all">كل النماذج المتاحة</option>
+<option value="free">المجانية فقط</option>
+<option value="paid">المدفوعة فقط</option>
+</select>
+<button id="models" class="secondary">اجلب قائمة النماذج من المزود</button>
+<label for="model">اسم النموذج</label>
+<input id="model" list="model-list" placeholder="اختر من القائمة أو اكتب اسم النموذج عند المزود" autocomplete="off">
+<datalist id="model-list"></datalist>
+<p id="model-count" aria-live="polite" class="small"></p>
 <button id="connect">اربط</button>
 <button id="disconnect" class="secondary">افصل وامسح المفتاح</button>
 <p id="conn" aria-live="polite" class="small">غير مرتبط</p>
@@ -68,9 +81,23 @@ button.secondary{background:#3a465e} button:focus-visible,input:focus-visible,se
 const $=id=>document.getElementById(id);
 $('provider').onchange=e=>{if(e.target.value!=='demo')$('base').value=e.target.value;};
 async function post(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json();}
+$('detect').onclick=async()=>{
+  const d=await post('/api/detect',{api_key:$('key').value,site_url:$('site').value||$('base').value});
+  if(d.base_url)$('base').value=d.base_url;
+  $('detected').textContent=d.provider==='unknown'?'لم يُكشف مزود معروف — أدخل رابط نظام متوافق مع أوبن إيه آي يدويًا، وهو مدعوم بالكامل.':('المزود المكتشف: '+d.provider+' — رابط النظام: '+d.base_url+' — ثقة الكشف: '+d.confidence);
+};
+$('models').onclick=async()=>{
+  $('model-count').textContent='جارٍ جلب النماذج من المزود…';
+  const r=await post('/api/models',{api_key:$('key').value,site_url:$('site').value,base_url:$('base').value,filter:$('filter').value});
+  if(r.error){$('model-count').textContent='تعذر جلب القائمة: '+r.error+' — يمكنك كتابة اسم النموذج يدويًا.';return;}
+  $('model-list').innerHTML=r.models.map(m=>'<option value=""></option>').join('');
+  [...$('model-list').options].forEach((o,i)=>{o.value=r.models[i].id;o.label=r.models[i].id+' ('+(r.models[i].kind==='free'?'مجاني':r.models[i].kind==='paid'?'مدفوع':'سعر غير معلن')+')';});
+  if(r.models.length&&!$('model').value)$('model').value=r.models[0].id;
+  $('model-count').textContent='المتاح عند المزود: '+r.counts.total+' نموذج — مجاني '+r.counts.free+'، مدفوع '+r.counts.paid+'، سعر غير معلن '+r.counts.unknown+' — المعروض الآن '+r.models.length+' حسب اختيارك.';
+};
 $('connect').onclick=async()=>{
   const demo=$('provider').value==='demo';
-  const s=await post('/api/connect',{demo,base_url:$('base').value,model:$('model').value,api_key:$('key').value});
+  const s=await post('/api/connect',{demo,base_url:$('base').value,site_url:$('site').value,model:$('model').value,api_key:$('key').value});
   $('key').value='';
   $('conn').textContent=s.connected?('مرتبط: '+s.model+(s.key_present?' (بمفتاح في الذاكرة)':' (بلا مفتاح)')):('خطأ: '+(s.error||''));
 };
