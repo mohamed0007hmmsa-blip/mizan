@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Noise/multilingual difficulty ladder: Muse vs DeepSeek 1214, same 40 tasks.
+Levels: L1 fixed d1 single-lang, L2 alternating d2 single-lang,
+L3 mixed-language, L4 permutation d4. Streaming score per reply, resumable.
+Usage: prep | deepseek | score-muse
+"""
+import json, os, subprocess, sys, threading
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BIN = os.path.join(ROOT, "rust/target/debug/symbol-engine")
+HELPER = os.path.expanduser("~/workspace/custom-connectors/custom.tokenrouter/bin/tokenrouter_chat.py")
+MODEL = "deepseek/deepseek-v4.1-flash-1214-free"
+TASKS = os.path.join(ROOT, "runs/noise-ladder-tasks-20261218.json")
+PROMPTS = os.path.join(ROOT, "runs/noise-ladder-prompts-20261218.jsonl")
+DS_OUT = os.path.join(ROOT, "runs/noise-ladder-deepseek1214-20261218.jsonl")
+MUSE_ANS = os.path.join(ROOT, "runs/noise-ladder-muse-answers-20261218.jsonl")
+MUSE_OUT = os.path.join(ROOT, "runs/noise-ladder-muse-20261218.jsonl")
+LANGS = ["en", "ar", "de"]
+
+def gen(name, seed, params):
+    cmd = [BIN, "extension", "gen", "--name", name, "--seed", str(seed)]
+    for k, v in params.items():
+        cmd += ["--param", f"{k}={v}"]
+    out = subprocess.run(cmd, capture_output=True, text=True)
+    if out.returncode != 0:
+        raise RuntimeError(f"gen {name} {seed} {params}: {out.stderr}")
+    return json.loads(out.stdout)
+
+def score(task, answer):
+    cmd = [BIN, "extension", "score", "--name", task["extension"],
+           "--seed", str(task["seed"])]
+    for k, v in task["params"].items():
+        cmd += ["--param", f"{k}={v}"]
+    out = subprocess.run(cmd, input=json.dumps({"answer": answer}),
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        raise RuntimeError(f"score {task['id']}: {out.stderr}")
+    return json.loads(out.stdout)
+
+def build_tasks():
+    tasks = []
+    for i in range(10):
+        lang, kind = LANGS[i % 3], ("arithmetic" if i % 2 == 0 else "reverse")
+        tasks.append((1, "noise-channel", 92000 + i,
+                      {"style": "fixed", "density": "1", "language": lang, "kind": kind}))
+        tasks.append((2, "noise-channel", 92100 + i,
+                      {"style": "alternating", "density": "2", "language": lang, "kind": kind}))
+        tasks.append((3, "mixed-language", 92200 + i,
+                      {"style": ["fixed", "alternating", "growing", "mirrored"][i % 4]}))
+        tasks.append((4, "noise-channel", 92300 + i,
+                      {"style": "permutation", "density": "4",
+                       "language": "en", "kind": kind}))
+    # stratified: interleave levels already; order L1..L4 per index round
+    out = []
+    for level, name, seed, params in tasks:
+        g = gen(name, seed, params)
+        assert g["unique"] is True, (name, seed)
+        t = {"id": f"L{level}-{seed}", "level": level, "extension": name,
+             "seed": seed, "params": params, "prompt": g["prompt"]}
+        s = score(t, g["ideal"])
+        assert s["verdict"] == 1, (t["id"], s)
+        out.append(t)
+    assert len({t["prompt"] for t in out}) == 40, "duplicate prompts"
+    return out
+
+def prep():
+    tasks = build_tasks()
+    with open(TASKS, "w") as f:
+        json.dump(tasks, f, ensure_ascii=False, indent=1)
+    with open(PROMPTS, "w") as f:
+        for t in tasks:
+            f.write(json.dumps({"id": t["id"], "level": t["level"],
+                                "prompt": t["prompt"]}, ensure_ascii=False) + "\n")
+    print("prep ok: 40 tasks, all unique, ideal verdict 1, prompts distinct")
+
+def load_tasks():
+    with open(TASKS) as f:
+        return json.load(f)
+
+def done_ids(path):
+    ids = set()
+    if os.path.exists(path):
+        for line in open(path):
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if r.get("verdict") is not None:
+                ids.add(r["id"])
+    return ids
+
+lock = threading.Lock()
+def append_row(path, row):
+    with lock:
+        with open(path, "a") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            f.flush()
+
+def call_deepseek(task):
+    for attempt in (1, 2):
+        out = subprocess.run(
+            [sys.executable, HELPER, "--model", MODEL, "--prompt", task["prompt"],
+             "--max-tokens", "65536", "--timeout", "300"],
+            capture_output=True, text=True, timeout=360)
+        try:
+            r = json.loads(out.stdout.strip().splitlines()[-1])
+        except Exception:
+            r = {"error": f"helper unparseable rc={out.returncode}: {out.stdout[:200]} {out.stderr[:200]}"}
+        if "error" not in r:
+            return r, attempt
+        err = str(r["error"])
+        if "429" in err or "rate" in err.lower():
+            return r, attempt  # hard stop handled by caller flag
+    return r, 2
+
+def deepseek():
+    tasks = load_tasks()
+    done = done_ids(DS_OUT)
+    todo = [t for t in tasks if t["id"] not in done]
+    print(f"deepseek: {len(done)} done, {len(todo)} to run", flush=True)
+    stop = threading.Event()
+    def work(t):
+        if stop.is_set():
+            return
+        r, attempts = call_deepseek(t)
+        if "error" in r:
+            append_row(DS_OUT, {"id": t["id"], "level": t["level"], "seed": t["seed"],
+                                "extension": t["extension"], "params": t["params"],
+                                "model_requested": MODEL, "error": r["error"],
+                                "attempts": attempts, "verdict": None})
+            if "429" in str(r["error"]) or "rate" in str(r["error"]).lower():
+                stop.set()
+            print(t["id"], "ERROR", str(r["error"])[:120], flush=True)
+            return
+        answer = (r.get("text") or "").strip()
+        s = score(t, answer)  # streaming: score immediately
+        append_row(DS_OUT, {"id": t["id"], "level": t["level"], "seed": t["seed"],
+                            "extension": t["extension"], "params": t["params"],
+                            "model_requested": MODEL, "model_returned": r.get("model"),
+                            "answer": answer, "usage": r.get("usage"),
+                            "finish_reason": r.get("finish_reason"),
+                            "attempts": attempts, **s})
+        print(t["id"], "verdict", s["verdict"], s["classification"], flush=True)
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        list(ex.map(work, todo))
+    print("deepseek done; rate-limit stop:", stop.is_set())
+
+def score_muse():
+    tasks = {t["id"]: t for t in load_tasks()}
+    answers = {}
+    for line in open(MUSE_ANS):
+        r = json.loads(line)
+        answers[r["id"]] = r["answer"]
+    assert set(answers) == set(tasks), (set(tasks) ^ set(answers))
+    if os.path.exists(MUSE_OUT):
+        os.remove(MUSE_OUT)
+    for tid in sorted(tasks, key=lambda x: (tasks[x]["level"], x)):
+        t = tasks[tid]
+        s = score(t, answers[tid])
+        append_row(MUSE_OUT, {"id": tid, "level": t["level"], "seed": t["seed"],
+                              "extension": t["extension"], "params": t["params"],
+                              "answer": answers[tid], **s})
+        print(tid, s["verdict"], s["classification"])
+
+if __name__ == "__main__":
+    {"prep": prep, "deepseek": deepseek, "score-muse": score_muse}[sys.argv[1]]()
