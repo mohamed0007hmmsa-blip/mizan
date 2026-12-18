@@ -1,0 +1,520 @@
+# Mizan (ميزان) — symbol-engine (Rust)
+
+A fixed-ruler, proof-first engine that measures language-model
+**general capabilities** through symbol-drawing tasks. The ruler
+never changes: tasks are generated fresh from a seed, the ideal
+solution is constructed together with the task, and a task is only
+issued for headline measurement when its solution is *proven*
+unique. Models are measured raw — no internet, no tools, no
+thinking limits — so the score reflects logical inference, not
+memorised tool use or harness engineering.
+
+This workspace is the Rust port of the Python engine (`../engine/*.py`),
+ordered by Mohamed on 2026-12-18. The ruler must not change:
+divergence from the Python engine is a bug, and the equivalence
+harness below checks that continuously. Lean proofs stay in
+`../lean/`; the workspace runtime is std-only (normal
+dependencies only between its own crates). The sole external
+crate is proptest 1.12.0 (MIT OR Apache-2.0), a
+dev-dependency of engine-verify for property tests of the
+scoring core, never linked into the engine. Python is internal
+only — the equivalence reference below, never a runtime
+requirement.
+
+## Build and test
+
+```sh
+cd rust
+cargo build            # workspace: library facade `engine` + binary `symbol-engine`
+cargo test             # unit tests (in-module)
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo doc --no-deps    # public API is fully documented (#![warn(missing_docs)])
+```
+
+On the development VM, Cargo is user-local:
+
+```sh
+export PATH=$HOME/workspace/.cargo/bin:$PATH \
+       RUSTUP_HOME=$HOME/workspace/.rustup \
+       CARGO_HOME=$HOME/workspace/.cargo
+```
+
+Minimum Rust version: 1.87 (edition 2021), as declared in
+the workspace `Cargo.toml`.
+
+## Architecture
+
+Nine small single-responsibility crates with an acyclic
+dependency graph — see [ARCHITECTURE.md](ARCHITECTURE.md) for
+the graph, module map, data flow and the generated 3D code map
+(`docs/code-map-3d.html`, regenerate with
+`python3 tools/gen_code_map.py`). One module per Python module;
+same seed = same task, byte-identical
+prompt / prompt_symbol / description on the equivalence
+batteries below. That requires reproducing
+CPython behaviour exactly where the Python engine depends on it:
+`pyrng` is a bit-exact `random.Random` (MT19937 with CPython
+seeding), and `drawing::PySet` emulates the CPython 3.12 set table
+(candidate lists are built from sets, then `rng.choice`/`shuffle`
+run over them).
+
+| Rust | Python | Contents |
+|---|---|---|
+| `crates/engine-core/src/pyrng.rs` | `random.Random` | bit-exact MT19937 |
+| `crates/engine-core/src/blocks.rs` | `engine/blocks.py` | `Block`, `Drawing` — one cell = colour + symbol |
+| `crates/engine-core/src/program.rs` | `engine/program.py` | `Rule`, `Task` — the shared task model |
+| `crates/engine-rules/src/rules.rs` | `engine/rules.py` | the one rule system: checkers, canonical text, feasibility |
+| `crates/engine-verify/src/verify.rs` | `engine/verify.py` | scoring: binary verdict, content score, form score |
+| `crates/engine-verify/src/scoring.rs` | — | adjustable relative scoring profiles over the fixed verdict |
+| `crates/engine-uniqueness/src/propagate.rs` | `engine/propagate.py` | deterministic forced propagation; `prove_unique` |
+| `crates/engine-generation/src/drawing.rs` | `engine/drawing.py` | task generators (propagation path + legacy exhaustive path) |
+| `crates/engine-uniqueness/src/uniqueness.rs` | `engine/uniqueness.py` | exhaustive solution counting + discriminator loop |
+| `crates/engine-text/src/textgen.rs` | `engine/textgen.py` | describe / prompt / prompt_symbol / read_prompt / parse |
+| `crates/engine-text/src/semantic.rs` | `engine/semantic.py` | semantic drawing: arithmetic, glyphs (incl. Arabic), words |
+| `crates/engine-text/src/custom.rs` | `engine/custom.py` | any external question with a known answer → drawing task |
+| `crates/engine-text/src/compositional.rs` | `engine/compositional.py` | several parts in one grid with spatial relations |
+| `crates/engine-text/src/axes.rs` | `engine/axes.py` | orthogonal parameter axes: language/script, alphabet, scale, layout, relations |
+| `crates/engine-complexity/src/complexity.rs` | `engine/complexity.py` | creative-complexity mechanisms with measured parameters |
+| `crates/engine-audit/src/audit.rs` | `engine/shortcut_audit.py` | nine no-global-planning shortcut baselines, gain |
+| `crates/engine-complexity/src/held_out.rs` | `engine/held_out.py` | held-out measurement; premise X as a measured number |
+| `crates/engine-complexity/src/inference.rs` | `engine/inference.py` | reverse-inference tasks (infer the rule / resemblance) |
+| `crates/engine-complexity/src/levels.rs` | `engine/levels.py` | difficulty ladder + per-model level |
+| `crates/engine-complexity/src/planning.rs` | `engine/planning.py` | non-spatial planning: text maze, blocksworld-lite |
+| `crates/engine-cli/src/main.rs` | — | CLI (below) |
+| `crates/engine-cli/examples/legacy_dump.rs` | — | equivalence dump for the legacy generator |
+| `crates/engine-cli/examples/axes_dump.rs` | — | equivalence dump for axes/complexity/held-out/inference/levels/planning |
+
+Conventions mirroring Python (see the facade docs in
+`crates/engine-cli/src/lib.rs`):
+where Python raises `ValueError`, the plain Rust constructor panics
+with the same message and a `try_*` variant returns
+`Result<_, String>`. `to_dict()` becomes `to_json()` — hand-rolled
+JSON, same keys in the same order. Remaining `unwrap`/`expect`
+sites are audited as invariants only (engine-generated parameters,
+non-empty-by-construction collections, validated lookups);
+user-supplied text goes through total parsers that report
+issues/`Err` instead of panicking.
+
+## CLI
+
+All subcommands print one JSON object on stdout; errors go to
+stderr with a nonzero exit code.
+
+```sh
+# Generate a propagation-proven drawing task.
+symbol-engine gen --seed 42 --family irregular --size 13x13
+symbol-engine gen --seed 42 --family symmetry --size 25x25 --content multi
+symbol-engine gen --seed 42 --family irregular --size 13x13 --deviations 4
+# {"seed":42,"family":"irregular","width":13,"height":13,"unique":true,
+#  "ideal_rows":[...],"rules":[{"kind":...,"params":{...}}],
+#  "prompt":...,"prompt_symbol":...,"description":...}
+# No proven task within attempts: {"seed":N,"family":F,"generated":false}
+# Families: symmetry, tiling, pyramid, irregular,
+#           symmetry_tiling, symmetry_irregular.
+
+# Semantic drawing: compute/know the answer, then draw it.
+symbol-engine semantic --kind arithmetic --a 47 --b 58 --op +
+symbol-engine semantic --kind glyph --ch ي
+symbol-engine semantic --kind word --word AB
+# {"kind":...,"width":...,"height":...,"unique":...,"answer_text":...,
+#  "ideal_rows":[plain-grid rows],"prompt":...,"bbox":[x0,y0,x1,y1],"filled":N}
+
+# Score an answer against a generated task.
+echo '{"task": <gen output>, "answer": "<rows>"}' | symbol-engine score
+echo '{"task": <gen output>, "answer": "<rows>"}' \
+  | symbol-engine score --profile my-profile.json
+# {"verdict":...,"content_score":...,"form_score":...,
+#  "content_error_rate":...,"form_error_rate":...,
+#  "profile":"default","exact_ideal":...,"penalty":...,
+#  "relative_score":...}
+# The task is rebuilt from its canonical description; the answer
+# format is word format when it contains '=' or ',', else symbol
+# format. Verdict is binary; content and form scores are reported
+# separately alongside it, never instead of it.
+
+# Custom question: any question with a known correct answer.
+echo '{"question":"What is six times seven?","answer":"42",
+       "answer_type":"number"}' | symbol-engine custom
+# {"kind":...,"task_id":...,"seed":...,"width":...,"height":...,
+#  "unique":...,"answer_text":...,"answer_type":...,"candidates":[...],
+#  "bbox":[...],"part_bboxes":[...],"filled":...,"ideal_rows":[...],
+#  "prompt":...,"prompt_style":...,"leak_allowed":...,"description":...}
+# Multi-part answers use "parts":[{"answer":...,"answer_type":...,
+# "relation":"below",...}, ...]. A wrapper {"spec":{...},
+# "answers":[...]} adds per-answer "verdicts". Invalid specs exit
+# nonzero with the spec errors on stderr.
+
+# Compositional task: several parts mixed in one grid.
+symbol-engine compositional --seed 7
+echo '["<answer rows>"]' | symbol-engine compositional --seed 7 --answers-stdin
+# {"kind":"compositional","task_id":...,"seed":7,"width":...,
+#  "height":...,"unique":...,"filled":...,"ideal_rows":[...],
+#  "prompt":...,"description":...,"parts":[...]}
+# With --answers-stdin, "verdicts" adds the joint verdict plus
+# per-part diagnostics for each answer.
+```
+
+## Task/difficulty profiles: customizable batteries
+
+You declare the desired task kinds and difficulty; the engine
+rotates through **every** combination of the declared parameter
+grid (families x sizes x contents x symbol alphabets) with fresh
+seeds, in stratified execution order (round-robin across
+families, so any partial run is a fair sample). Combinations the
+engine cannot honour (irregular+multi, combined-family+single)
+are excluded and listed in `excluded_combinations`; coverage of
+the rest is proven for the abstract rotation in
+`lean/SeedCoverage.lean` (Rust implementation tested).
+Distinctness is guaranteed by construction, not merely
+measured: **strict-distinct mode is the default** — a candidate
+whose prompt+ideal key (or ideal alone, or actual seed)
+duplicates an accepted entry is rejected and the seed advances
+deterministically (`seed+1, seed+2, ...`), counted in
+`seeds_consumed`/`seeds_skipped`, so an emitted battery is
+pairwise distinct at any size (proven for the acceptance
+invariant in `lean/SeedDistinctness.lean`). The honest boundary
+is exhaustion: a finite task space cannot supply more distinct
+tasks than it contains (pigeonhole, also proven), so after
+`max_attempts_per_slot` rejected candidates generation fails
+loudly instead of emitting a collision. `--allow-collisions`
+opts out explicitly. With `--seed-encoding grid_index` the
+parameter combination is derived from the seed itself
+(`grid[seed % grid_size]`); when `count <= grid_size` distinct
+seeds then give distinct parameter combinations by construction.
+
+```sh
+symbol-engine battery --preset hard --count 40 --seed-start 7000
+symbol-engine battery --profile my-profile.json
+symbol-engine battery --preset easy --count 8 --seed-encoding grid_index
+# {"preset":"hard","count":40,"grid_size":...,
+#  "excluded_combinations":[...],"strict_distinct":true,
+#  "seed_encoding":"slot","seeds_consumed":...,"seeds_skipped":...,
+#  "distinct_tasks":40,"distinct_ideals":40,
+#  "collisions":0,"entries":[{"order":0,"seed":...,"family":...,
+#  "size":...,"content":...,"symbol":...,"generated":true,
+#  "unique":true,"prompt":...,"ideal_rows":[...]}, ...]}
+```
+
+Presets `easy|medium|hard|extreme` are monotone in the
+engine's own difficulty score (size,
+coupling, content and permutation. A profile JSON may override
+`families`, `sizes`, `contents` (`single|multi`), `symbols`,
+`permutation`, `seed_start`, `count`, `custom_specs` (rotated
+when family `custom` is included, alongside `semantic` and
+`compositional`), `strict_distinct` (default `true`),
+`seed_encoding` (`slot|grid_index`), and
+`max_attempts_per_slot`. Unknown keys/families are rejected loudly.
+Concept mapping (PCG quality/diversity/controllability, IRT
+difficulty placement, contamination): see
+`research/pcg-irt-concepts-20261218.md`.
+
+## Scoring profiles: fixed core, adjustable relative layer
+
+Evaluation has two layers, and only one is adjustable:
+
+- **Fixed core.** Every headline task has one explicit proven
+  solution, and the verdict measures right/wrong against it
+  deterministically: 1.0 only for a fully correct reply, else
+  0.0. No configuration can change the verdict, make a non-ideal
+  reply pass, or make the exact ideal fail. The full relative
+  grade (1.0) is likewise reserved for the exact ideal.
+- **Adjustable relative layer.** How much each violation costs
+  in the relative score of an imperfect reply. If you dispute
+  the relative measurement, the dispute is about these points —
+  so the points are yours to set, in a scoring profile:
+
+```json
+{
+  "name": "strict-form",
+  "cell_weight": 1.0,
+  "rule_weight": 0.5,
+  "rule_kind_weights": {"symmetry": 2.0},
+  "form_weight": 0.25,
+  "form_kind_weights": {"trailing_period": 0.0},
+  "semantic_weight": 3.0,
+  "count_form": true,
+  "ordering": "rule_first",
+  "normalize": true
+}
+```
+
+Weights apply per content cell mismatch, per rule violation
+(optionally per rule kind), per form issue (optionally per form
+kind: `line_count`, `cell_count`, `trailing_period`,
+`malformed_cell`, `colour`, `symbol`, `other`), and to a
+semantically wrong answer. `count_form: false` removes form
+from the relative layer entirely; `ordering` is `cell_first`
+(default) or `rule_first`; `normalize` divides counts by their
+totals (rates) instead of using raw counts. Missing keys take
+default values; `{}` is the default profile, which reproduces
+the historical behaviour exactly (relative score = content
+score, cell-first ordering). Pass a profile with
+`score --profile profile.json` or as a `"profile"` object in the
+score stdin JSON.
+
+Profiles are validated, never silently repaired: negative or
+non-finite weights, unknown keys/kinds, and wrong types are
+rejected with an error. Under any valid profile, more
+violations never raise the relative score (monotonicity), and
+two imperfect replies may legitimately swap relative order
+under different profiles — that is the dispute space, and it
+never touches the verdict. Proven for the abstract model in
+`../lean/ConfigurableScoring.lean`; fuzz-tested in the code.
+
+## Noisy-channel tasks and the extension contract
+
+Future complexity features plug into the engine through an
+extension contract (`crates/engine-extensions`) without
+touching seed generation, battery fairness or the
+unique-solution guarantee: an extension provides
+`generate(seed, params) -> task + ideal`, `score`, and a stated
+uniqueness obligation; the registry validates the invariants
+(determinism, ideal passes, mutations fail, probe-seed
+distinctness, proven-unique claim) before it may enter a
+strict-distinct battery. Preservation is proven in
+`../lean/NoiseChannel.lean`.
+
+First extension, `noise-channel`: the question is sent
+obfuscated — symbols interleaved between its letters in a
+specified pattern (`fixed|alternating|runs|mirrored|permutation`,
+density 1..=4, languages en/ar/de, generated arithmetic/reverse
+questions or a custom `question`+`answer`). The model must
+decode it, answer, and re-encode the answer in exactly the same
+pattern. Encoding is proven injective
+(`decode(encode(x)) = x`), so the encoded ideal is the unique
+verdict-1 answer; scoring reports `exact`,
+`right_answer_wrong_encoding`, `wrong_answer_right_encoding` or
+`both_wrong` with content/form scores alongside the verdict.
+
+```sh
+symbol-engine extension list
+symbol-engine extension validate --name noise-channel
+symbol-engine extension gen --name noise-channel --seed 42 \
+    --param style=mirrored --param density=2 --param language=ar
+symbol-engine extension battery --name noise-channel \
+    --count 20 --seed-start 7000 --param style=alternating
+echo '{"answer": "<obfuscated answer>"}' | \
+  symbol-engine extension score --name noise-channel --seed 42
+```
+
+Second extension, `mixed-language`: each question word comes
+from a different language (Arabic/English/German), every word
+is decomposed into letters interleaved with separator glyph
+patterns (`_+_`, `-=-`, `~^~`, …), and the answer must be
+produced encoded in the specified pattern — general linguistic
+intelligence plus instruction following plus encoding. The
+engine ships a built-in dataset of **1638 distinct seed
+questions** across arithmetic, translation, reversal,
+letter tasks, sequences, comparison and more, and also accepts
+your own data file (`--param source=user|mixed --param
+data_file=path`): a JSON array of
+`{"question": "...", "answer": "..."}` objects, or
+`{"items": [...]}`. Third extension, `glyph-drawing`: draw a
+letter such as ي textually with symbols only, or inside a
+distracting mixed composition verified as a whole. Fourth
+extension, `noise-distort-letter`: exactly one letter is
+distorted in every word of the sentence — a donor letter taken
+from the first word (inverse: last word; chain: previous word)
+inserted into or substituted into each following word. The
+prompt states the mechanism completely with a worked example;
+only the donor letter and positions are unstated, recoverable
+from sentence context, so the test is fair and the measured
+skill is identifying the intruder letter semantically, not
+counting separators. Brute-forcing distortion sites costs a
+product of word lengths (exponential in sentence length)
+against a linear smart scan — proven in
+`lean/LetterDistortion.lean`.
+
+```sh
+symbol-engine extension dataset
+symbol-engine extension gen --name mixed-language --seed 42
+symbol-engine extension gen --name noise-distort-letter --seed 42 \
+    --param mode=chain-insert
+symbol-engine extension gen --name glyph-drawing --seed 7 \
+    --param letter=ي
+```
+
+## Equivalence harness
+
+Four Python scripts compare this workspace against the Python engine
+field by field and exit nonzero on any mismatch. Build first
+(`cargo build`, plus the examples where noted):
+
+```sh
+python3 equivalence.py         # propagation families + semantic + scoring
+python3 equivalence_new.py     # custom + compositional
+cargo build -p engine-cli --example legacy_dump && python3 equivalence_legacy.py
+python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/planning
+```
+
+- `equivalence.py` — 81 propagation tasks (symmetry/tiling/pyramid/
+  irregular single, symmetry/tiling/pyramid multi,
+  symmetry_tiling/symmetry_irregular; sizes 13/25/33; seeds
+  1/42/2026) comparing ideal_rows, rules, prompt, prompt_symbol,
+  description, unique, plus scoring of the ideal answer and a
+  1-cell mutant, plus semantic cases.
+- `equivalence_new.py` — ≥20 custom specs (number/word/letter/
+  free-text/multi-part/Arabic/mixed/punctuation/explicit-grid/
+  symbols/leak-allowed, plus rejection cases) and ≥30 compositional
+  seeds, including verdicts for ideal and mutant answers.
+- `equivalence_legacy.py` — the legacy exhaustive generator
+  (`generate_task`/`generate_full_task`/`generate_tasks`): shape
+  kinds, rule-kind sets, symbol modes, palettes, budgets, degenerate
+  sizes and error messages. Only `uniqueness_detail`'s embedded
+  wall-clock seconds are normalised; node counts must match exactly.
+- `equivalence_axes.py` — axes, complexity, held-out, inference,
+  levels and planning via `crates/engine-cli/examples/axes_dump.rs`, deep equality
+  per category.
+
+## Proof status and honest limits
+
+- **Per-task uniqueness is proven, not sampled.** Headline tasks are
+  issued only when deterministic forced propagation
+  (`propagate::prove_unique`) certifies exactly one satisfying
+  drawing, or the exhaustive counter (`uniqueness::count_solutions`)
+  proves it within its node budget. Tasks without proven uniqueness
+  stay out of headline measurement.
+- **The theory is proven or refuted in Lean** (`../lean/`), including
+  mandatory refutations: e.g. success without general capability
+  gets provably harder/costlier as engine complexity and coverage
+  grow (the necessary-gate direction). What is measured is
+  *general capabilities* — a necessary gate for general
+  intelligence, not a proof of it.
+- **Premise hH is explicit and unproven by design**: that held-out
+  performance is general intelligence itself rather than a mixture
+  with narrow skill or memorisation. `held_out` measures the
+  specification gap; it does not discharge hH.
+- **Shortcut gain is a lower bound**: the audit covers exactly the
+  nine named no-global-planning baselines, never all shortcuts.
+- **Semantic uniqueness** rests on caller assertion of the answer
+  plus injective glyph composition on normalised answers; public
+  conditions alone do not uniquely determine a glyph.
+- Absolute scores fluctuate between rounds even when rankings hold;
+  report content and form scores separately and treat single-round
+  absolutes accordingly.
+
+## Quality certificate (summary)
+
+Mizan's evidence layers, full detail in
+`../research/quality-certificate.md` and
+`../research/verification-matrix.md`:
+
+- **Unbounded Lean proof (model, all finite sizes)** —
+  `RustCorrespondence.lean` (108 theorems) and
+  `UnboundedEngine.lean` (41 theorems): verdict iff exact ideal,
+  full grade only ideal under any profile, monotonicity,
+  generator correctness and propagation uniqueness for every
+  grid size, by induction, 0 `sorryAx`, conditional on named
+  premises (Derived, propagator soundness; see matrix). This
+  proves the structural model, not the Rust binary.
+- **Bounded code proof + property/fuzz (experimental proof)** —
+  Kani harnesses on the scoring core (bounded, supplementary),
+  proptest suites (32,768 configured cases/run, dev-dependency only),
+  differential fuzz vs the Python oracle (4,160 cases, 0
+  divergence/false-pass), boundary attacks (0 false pass).
+- **Gates** — `cargo fmt --check`, `clippy -D warnings`,
+  `cargo test`, rustdoc `-D warnings`, equivalence batteries:
+  all exit 0 / ALL MATCH at certification time.
+
+## Measured results (final Rust engine, 2026-12-18)
+
+One identical 30-task battery for every model (symmetry /
+tiling / irregular / pyramid at 25/33/41, multi-colour/symbol,
+combined couplings, semantic, compositional, custom-converted,
+symbol-permuted), generated and scored by this engine, each
+reply evaluated immediately as it arrived (streaming mode; the
+batch mode re-scored the same replies from disk with identical
+results). No internet or tools for the models.
+
+| Model (route as claimed) | Valid | Strict solved | Content-perfect | Mean content error | Mean form error |
+|---|---|---|---|---|---|
+| GPT-6.1 Sol (relay, xhigh) | 30/30 | 14 | 14 | 30.8% | 29.9% |
+| DeepSeek V4.1 Flash 1214 (free route) | 30/30 | 8 | 10 | 10.1% | 10.4% |
+| GPT-6 Astra (relay, xhigh) — **partial** | 13/30 | 11 | 11 | 15.4% | 15.4% |
+
+Astra is partial because the provider's daily quota ran out
+after 13 tasks, and those 13 were the classic single-colour
+slice only (execution order has since been stratified — see
+battery profiles above), so its row is **not** comparable with
+the full-battery rows. On the shared 13 tasks: Astra 11,
+Sol 11, DeepSeek 7 strict. No model solved any of the 8
+semantic/compositional/custom tasks strictly. Relay results
+measure model + relay (hidden instructions are injected by
+that route) and routed identity is as the provider claims.
+Absolute scores fluctuate between rounds; treat this as one
+round, not a final ranking.
+
+### Leaderboard by track
+
+The merged row above is never the whole report. Results split
+into capability tracks — spatial 2D, noise/multilingual
+decoding, symbolic glyph drawing, semantic/compositional,
+custom question, READ description economy — so a model's
+strength in one branch is not hidden by weakness in another.
+Generate it from runner result files:
+
+```sh
+symbol-engine leaderboard \
+  "Sol=runs/final-rust-sol-20261218.jsonl" \
+  --note "Sol=Relay, xhigh; model + relay" \
+  "Astra=runs/final-rust-astra-20261218.jsonl" \
+  --note "Astra=PARTIAL 13/30, spatial slice only" \
+  "DeepSeek=runs/final-rust-deepseek1214-20261218.jsonl" \
+  "Muse=runs/muse-results-20261218.jsonl" \
+  --note "Muse=In-agent; possible context contamination"
+```
+
+Per track it reports tasks, strict, content-perfect, mean
+content error, and READ economy when present; overall appears
+only alongside the tracks. An unmeasured track is shown as
+no-data, not zero. Current populated board:
+`../research/leaderboard-20261218.md`.
+
+**Format clarity.** The engine format is taught explicitly
+before measurement. Knowing it is not cheating — tasks and
+seeds are fresh and answers unknown — and following it is
+measured intelligence (rule-following), visible in form score
+and strictness. The format need not be the theoretically
+shortest description; the contract is a clear format plus
+proven exact regeneration.
+
+**READ tasks — description language v2.** The prompt teaches an
+expressive description language explicitly (region expressions:
+`rect`/`frame`/`circle`/`ring`/`ellipse`/`line`/`steps`/`poly`/
+`parity`/`bands`, boolean `union`/`inter`/`sub`/`xor`/`not`,
+transforms `shift`/`mx`/`my`/`rot`/`scale`, whole-grid
+`MIRRORX/Y/BOTH`/`TILE`/`FLIP`/`ROT90`, row-run fallback covering
+every finite drawing) and asks for the shortest description
+*inside this language* regenerating exactly the drawing. Any
+description that regenerates it is correct (semantic acceptance);
+economy `min(1, canonical/model)` is reported separately, canonical
+being the encoder's optimum over its declared strategy space
+(rect-union rows, every fill base + deviations, exact primitives,
+symmetry fold, tiling, v1 canonical) with a certificate: no
+description in that space is shorter (`../lean/DescriptionDSL.lean`,
+13 theorems, 0 sorryAx; expressiveness and the refutation of
+language-independent shortest included). Shortest is meaningful
+only inside a fixed taught language — that is the provable form.
+Re-scoring stored DeepSeek READ replies under semantic
+acceptance: 0/15 → 10/15 correct (mean economy 0.256); the
+remaining 5 named a shape without its occupancy profile and
+still do not determine the drawing.
+
+## Roadmap
+
+Stars are encouragement for development, not the goal in
+themselves. [ROADMAP.md](ROADMAP.md) ties community-growth
+milestones (first external user, 100/500/1000 stars) to work
+they unlock — more models measured, populated READ/noise/
+multilingual tracks, IRT calibration, an extensions gallery,
+temporal transforms, a future 3D track, and a training-transfer
+study — each with its proof obligations and the fairness
+invariants that never change. No star count is promised.
+
+## License
+
+Dual-licensed under MIT OR Apache-2.0 — see `LICENSE-MIT` and
+`LICENSE-APACHE`. The final licensing decision is the owner's
+at upload time. This workspace is not published
+(`publish = false`); the owner uploads it himself.
