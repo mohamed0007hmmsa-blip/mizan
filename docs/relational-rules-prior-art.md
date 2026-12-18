@@ -81,3 +81,17 @@ model absolutely weaker than the engine in all intelligence
 (finite failure does not imply universal failure, proven in
 Lean). Exhausting the budget with all passes bounds the
 attack, not the model.
+
+## Inference-breaking test (50 questions, zero target)
+`extension break --name relational-rules [--count 50]
+[--level-lo 0 --level-hi 20] [--seed-start S] [--param
+mode=...]` emits the allocated battery; with `--outcomes`
+(0/1 aligned with allocation) it reports the smallest level
+with sustained zero above it (least complexity / smallest
+area where inference breaks), last pass level, and a
+reverse-engineered threshold score (breaking level over the
+0..=20 ladder, x100) with uncertainty interval between
+last-pass and breaking levels. Manual: count/range/mode/seed;
+auto: middle-out adaptive allocation. The score is a
+threshold index inside this engine, not a general-
+intelligence proof.

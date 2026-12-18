@@ -521,8 +521,90 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                 task.to_json()
             ))
         }
+        "break" => {
+            // Inference-breaking test: 50 questions, zero
+            // target, smallest breaking threshold, score from
+            // threshold. Manual count/range/mode/seed; auto
+            // allocation. Outcomes: level:pass pairs or a 0/1
+            // string aligned with the allocation.
+            let name = flag(rest, "--name").ok_or("--name required")?;
+            if name != "relational-rules" {
+                return Err("break is currently defined for relational-rules".into());
+            }
+            let count: usize = flag(rest, "--count")
+                .unwrap_or_else(|| "50".to_string())
+                .parse()
+                .map_err(|_| "bad --count".to_string())?;
+            let lo: usize = flag(rest, "--level-lo")
+                .unwrap_or_else(|| "0".to_string())
+                .parse()
+                .map_err(|_| "bad --level-lo".to_string())?;
+            let hi: usize = flag(rest, "--level-hi")
+                .unwrap_or_else(|| "20".to_string())
+                .parse()
+                .map_err(|_| "bad --level-hi".to_string())?;
+            let seed_start: u64 = flag(rest, "--seed-start")
+                .unwrap_or_else(|| "1".to_string())
+                .parse()
+                .map_err(|_| "bad --seed-start".to_string())?;
+            let allocation = engine::relational::break_allocation(count, lo, hi);
+            let outcomes = flag(rest, "--outcomes").unwrap_or_default();
+            if outcomes.is_empty() {
+                // Emit the 50-question battery plan (tasks).
+                let extension = registry.get(&name).unwrap();
+                let mut tasks = Vec::new();
+                for (i, level) in allocation.iter().enumerate() {
+                    let mut params = extension_params(rest)?;
+                    params.retain(|(k, _)| k != "level");
+                    params.push(("level".into(), level.to_string()));
+                    tasks.push(
+                        extension
+                            .generate(seed_start + i as u64, &params)?
+                            .to_json(),
+                    );
+                }
+                Ok(format!(
+                    "{{\"count\": {}, \"allocation\": {:?}, \"tasks\": [{}]}}",
+                    count,
+                    allocation,
+                    tasks.join(", ")
+                ))
+            } else {
+                if outcomes.len() != allocation.len()
+                    || !outcomes.chars().all(|c| c == '0' || c == '1')
+                {
+                    return Err(format!(
+                        "outcomes must be {} 0/1 characters aligned with allocation",
+                        allocation.len()
+                    ));
+                }
+                let results: Vec<(usize, bool)> = allocation
+                    .iter()
+                    .zip(outcomes.chars())
+                    .map(|(&l, c)| (l, c == '1'))
+                    .collect();
+                let report = engine::relational::break_report(&results);
+                Ok(format!(
+                    "{{\"attempted\": {}, \"passes\": {}, \"breaking_level\": {}, \"last_pass_level\": {}, \"threshold_score\": {}, \"score_interval\": [{}, {}], \"status\": {}, \"note\": \"threshold index inside this engine, not a general-intelligence proof\"}}",
+                    report.attempted,
+                    report.passes,
+                    report
+                        .breaking_level
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "null".into()),
+                    report
+                        .last_pass_level
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "null".into()),
+                    report.threshold_score,
+                    report.score_interval.0,
+                    report.score_interval.1,
+                    json_str(&report.status)
+                ))
+            }
+        }
         _ => Err(
-            "usage: symbol-engine extension list|validate|gen|battery|score|dataset|hunt --name N [--seed S] [--count C] [--seed-start S] [--budget B] [--outcomes 101] [--flaw plan|execution|colour|form] [--param k=v ...]"
+            "usage: symbol-engine extension list|validate|gen|battery|score|dataset|hunt|break --name N [--seed S] [--count C] [--seed-start S] [--budget B] [--outcomes 101] [--flaw plan|execution|colour|form] [--param k=v ...]"
                 .into(),
         ),
     }

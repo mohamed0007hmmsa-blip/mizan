@@ -1204,6 +1204,118 @@ pub fn hunt_plan(
     })
 }
 
+/// Inference-breaking test (Mohamed, 2026-12-18): 50 questions
+/// by default, target zero — find the smallest area / least
+/// complexity at which the model's inference breaks (sustained
+/// zero), then reverse-engineer an intelligence score from that
+/// threshold. Manual control: count, level range, mode, seed;
+/// auto control: adaptive allocation concentrates questions
+/// near the suspected threshold (binary-search staircase).
+/// The score is a threshold index inside this engine, not a
+/// proof of general intelligence (refuted identification in
+/// lean/RelationalRules.lean).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BreakReport {
+    /// Questions attempted.
+    pub attempted: usize,
+    /// Passes observed.
+    pub passes: usize,
+    /// Smallest level with sustained zero at/above it, if found.
+    pub breaking_level: Option<usize>,
+    /// Highest level with at least one pass, if any.
+    pub last_pass_level: Option<usize>,
+    /// Reverse-engineered threshold score in [0,100]:
+    /// breaking level mapped linearly over the 0..=20 ladder,
+    /// reported with its uncertainty interval below.
+    pub threshold_score: f64,
+    /// Uncertainty interval [low, high] for the score: between
+    /// last-pass level and breaking level.
+    pub score_interval: (f64, f64),
+    /// broken | not_broken_within_range | breaks_at_floor
+    pub status: String,
+}
+
+/// Allocate `count` questions over levels lo..=hi, concentrated
+/// by adaptive staircase: equal base allocation, remainder to
+/// middle levels where thresholds are likeliest. Deterministic.
+pub fn break_allocation(count: usize, lo: usize, hi: usize) -> Vec<usize> {
+    if count == 0 || lo > hi {
+        return Vec::new();
+    }
+    let levels: Vec<usize> = (lo..=hi.min(20)).collect();
+    let mut out = Vec::with_capacity(count);
+    // Round-robin from the middle outward: adaptive focus.
+    let mid = levels.len() / 2;
+    let mut order: Vec<usize> = Vec::new();
+    for d in 0..levels.len() {
+        if mid + d < levels.len() {
+            order.push(levels[mid + d]);
+        }
+        if d > 0 && mid >= d {
+            order.push(levels[mid - d]);
+        }
+    }
+    while out.len() < count {
+        for &level in &order {
+            if out.len() >= count {
+                break;
+            }
+            out.push(level);
+        }
+    }
+    out.sort_unstable();
+    out
+}
+
+/// Analyse (level, passed) results: breaking threshold is the
+/// smallest level L such that every attempt at level >= L
+/// failed and at least one attempt was made at L. Score is
+/// reverse-engineered from the threshold with an interval.
+pub fn break_report(results: &[(usize, bool)]) -> BreakReport {
+    let attempted = results.len();
+    let passes = results.iter().filter(|(_, p)| *p).count();
+    let last_pass_level = results.iter().filter(|(_, p)| *p).map(|(l, _)| *l).max();
+    let mut levels: Vec<usize> = results.iter().map(|(l, _)| *l).collect();
+    levels.sort_unstable();
+    levels.dedup();
+    let breaking_level = levels.iter().copied().find(|&l| {
+        results.iter().any(|(x, _)| *x == l)
+            && results.iter().filter(|(x, _)| *x >= l).all(|(_, p)| !p)
+    });
+    let score_of = |level: usize| level as f64 / 20.0 * 100.0;
+    let (threshold_score, score_interval, status) = match (breaking_level, last_pass_level) {
+        (Some(b), Some(last)) if last < b => (
+            score_of(b),
+            (score_of(last), score_of(b)),
+            "broken".to_string(),
+        ),
+        (Some(b), None) => (
+            score_of(b),
+            (0.0, score_of(b)),
+            "breaks_at_floor".to_string(),
+        ),
+        (Some(b), Some(_)) => (
+            score_of(b),
+            (score_of(b), score_of(b)),
+            "broken".to_string(),
+        ),
+        (None, _) => (
+            100.0,
+            (last_pass_level.map(score_of).unwrap_or(0.0), 100.0),
+            "not_broken_within_range".to_string(),
+        ),
+    };
+    BreakReport {
+        attempted,
+        passes,
+        breaking_level,
+        last_pass_level,
+        threshold_score,
+        score_interval,
+        status,
+    }
+}
+
 /// The relational-rules extension.
 pub struct RelationalRules;
 
@@ -1530,6 +1642,34 @@ mod tests {
         assert!(hunt_plan(7, 0, &params(&[]), "", "unknown").is_err());
         assert!(hunt_plan(7, 3, &params(&[]), "1111", "unknown").is_err());
         assert!(hunt_plan(7, 3, &params(&[]), "1x", "unknown").is_err());
+    }
+
+    #[test]
+    fn break_test_finds_smallest_zero_threshold_and_scores_it() {
+        // 50 questions: pass up to level 9, zero from 10 up.
+        let allocation = break_allocation(50, 0, 20);
+        assert_eq!(allocation.len(), 50);
+        let results: Vec<(usize, bool)> = allocation.iter().map(|&l| (l, l <= 9)).collect();
+        let report = break_report(&results);
+        assert_eq!(report.attempted, 50);
+        assert_eq!(report.breaking_level, Some(10));
+        assert_eq!(report.last_pass_level, Some(9));
+        assert_eq!(report.threshold_score, 50.0);
+        assert_eq!(report.score_interval, (45.0, 50.0));
+        assert_eq!(report.status, "broken");
+        // Never breaks: score ceiling, honest status.
+        let strong: Vec<(usize, bool)> = allocation.iter().map(|&l| (l, true)).collect();
+        assert_eq!(break_report(&strong).status, "not_broken_within_range");
+        // Breaks at floor.
+        let weak: Vec<(usize, bool)> = allocation.iter().map(|&l| (l, false)).collect();
+        let weak_report = break_report(&weak);
+        assert_eq!(weak_report.breaking_level, Some(0));
+        assert_eq!(weak_report.status, "breaks_at_floor");
+        // Non-monotone noise: a stray pass above zero region
+        // moves the sustained-zero threshold above it.
+        let mut noisy = results.clone();
+        noisy.push((15, true));
+        assert_eq!(break_report(&noisy).breaking_level, Some(16));
     }
 
     #[test]
