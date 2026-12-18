@@ -1282,7 +1282,7 @@ pub fn break_report(results: &[(usize, bool)]) -> BreakReport {
         results.iter().any(|(x, _)| *x == l)
             && results.iter().filter(|(x, _)| *x >= l).all(|(_, p)| !p)
     });
-    let score_of = |level: usize| level as f64 / 20.0 * 100.0;
+    let score_of = |level: usize| (level * 5) as f64;
     let (threshold_score, score_interval, status) = match (breaking_level, last_pass_level) {
         (Some(b), Some(last)) if last < b => (
             score_of(b),
