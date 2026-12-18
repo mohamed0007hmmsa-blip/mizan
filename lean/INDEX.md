@@ -2,7 +2,7 @@
 
 The corpus is one **linked** Lean 4.36.0 structure (no Mathlib):
 `Foundation.lean` holds the shared helpers once (strict-distinct
-acceptance, rational sums, counting/pigeonhole), eight family
+acceptance, rational sums, counting/pigeonhole), nine family
 files import it and keep their public names as aliases, and
 `Master.lean` imports every module and composes the strongest
 results into one master theorem (`MizanMaster.mizan_master`:
@@ -36,17 +36,17 @@ named, bounded, and shown irreducible in `Identification.lean`.
 
 **Totals (audited 2026-12-18, unified structure;
 `MeasurementAnalysis.lean`, `RelationalRules.lean`,
-`NestedAttack.lean` and `GeneralTrainingNecessity.lean` added
-the same day):** 40 files
-(38 family files + `Foundation.lean` + `Master.lean`), 2,036
-theorems, 44,809 lines. The original 35 files compile with
-exit 0 and zero `sorryAx` in output (Lean 4.36.0,
-`./build.sh`); `MeasurementAnalysis.lean` (63 theorems, 817
-lines) compiles standalone with exit 0, zero `sorryAx`, zero
-warnings, and is not yet imported by `Master.lean` (pending
-integration; `./build.sh`'s glob does compile it).
-`#print axioms` coverage is 1,857 lines;
-14 files print only their main theorems (see notes), so for those
+`NestedAttack.lean`, `GeneralTrainingNecessity.lean` and
+`DiverseGeneration.lean` added the same day):** 41 files
+(39 family files + `Foundation.lean` + `Master.lean`), 2,099
+theorems (counted as `theorem` declarations at line start,
+including `Foundation.lean`'s 8 and `Master.lean`'s 3), 45,944
+lines. `Master.lean` imports every module, including
+`MeasurementAnalysis.lean` and `DiverseGeneration.lean`; the
+whole corpus compiles with exit 0 and zero `sorryAx` in output
+(Lean 4.36.0, `./build.sh`).
+`#print axioms` coverage is 1,897 lines;
+16 files print only a subset of their theorems, so for those
 the no-`sorryAx` check rests on the printed subset plus the absence
 of any `sorry` token in code.
 
@@ -187,5 +187,6 @@ about a minute); the rest are a few seconds each. Five files emit
 `MemorizationCollapse`, `RedCounterexamples`); they do not affect
 the proofs.
 
-| `RelationalRules.lean` | 125 | Dynamic relational rules: direction/distance/allowed+forbidden sides, colour law interlocked with shape law, anchor+spanning certificate implies unique board, verdict iff all rules, plan/execution separation, memorisation counting bounds under explicit premises; refuted: size/one-constraint/colour-alone/shape-alone/anchor-alone/spanning-without-anchor uniqueness, schema-learning impossibility. |
+| `RelationalRules.lean` | 124 | Dynamic relational rules: direction/distance/allowed+forbidden sides, colour law interlocked with shape law, anchor+spanning certificate implies unique board, verdict iff all rules, plan/execution separation, memorisation counting bounds under explicit premises; refuted: size/one-constraint/colour-alone/shape-alone/anchor-alone/spanning-without-anchor uniqueness, schema-learning impossibility. |
 | `NestedAttack.lean` | 9 | Nested request-in-request composition uniqueness, six attack criteria distinct and separated from headline, composition space growth; refuted: attack success proves absolute superiority/GI, depth alone proves validity. |
+| `DiverseGeneration.lean` | 64 | Diverse constructive generation beyond a single anchor: eight mechanism families, interwoven symbol/letter/word/shape/colour axes, witness + forced reconstruction implies exactly one solution, anti-stereotypy counting (`A^k` distinct specs), shortcut-list bounds; refuted: diversity alone is validity, schema memorisation impossibility, unique solution + perfect score entails general intelligence (no hH). |

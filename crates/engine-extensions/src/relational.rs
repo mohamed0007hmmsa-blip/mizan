@@ -1252,11 +1252,11 @@ pub struct BreakReport {
     pub breaking_level: Option<usize>,
     /// Highest level with at least one pass, if any.
     pub last_pass_level: Option<usize>,
-    /// Reverse-engineered threshold score in [0,100]:
+    /// Reverse-engineered threshold score in \[0,100\]:
     /// breaking level mapped linearly over the 0..=20 ladder,
     /// reported with its uncertainty interval below.
     pub threshold_score: f64,
-    /// Uncertainty interval [low, high] for the score: between
+    /// Uncertainty interval \[low, high\] for the score: between
     /// last-pass level and breaking level.
     pub score_interval: (f64, f64),
     /// broken | not_broken_within_range | breaks_at_floor

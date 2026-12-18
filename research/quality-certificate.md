@@ -119,7 +119,6 @@ cargo-depgraph rejected (GPL), replaced by metadata DOT.
   licensed under the Apache License, Version 2.0 only (see
   `LICENSE` at the repository root) and is published at
   <https://github.com/mohamed0007hmmsa-blip/mizan>. The CI workflow
-  is prepared (`.github/workflows/ci.yml`) but its upload is
-  blocked by the GitHub App's lack of workflow permission, so no
-  GitHub Actions run is certified here; the gates above were run
-  locally.
+  (`.github/workflows/ci.yml`) is live on GitHub with three jobs
+  (Rust, equivalence, Lean; no dependency-audit job); the gates
+  above were also run locally.

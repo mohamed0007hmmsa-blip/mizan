@@ -147,10 +147,15 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
 
 **CI status:** the CI workflow (`.github/workflows/ci.yml`) is
-live on GitHub and green (Rust, equivalence, Lean, audit jobs);
-the release workflow (`.github/workflows/release.yml`) builds
-the downloadable Windows/macOS/Linux archives on version tags.
-Local gates above remain the same checks CI runs.
+live on GitHub with three jobs — Rust (fmt, clippy, build, test,
+doc), Python–Rust equivalence, and Lean (pinned toolchain) —
+running on pushes to `main`, on pull requests, and on manual
+dispatch. There is no dependency-audit job in CI and no release
+workflow on GitHub yet: `cargo audit` is a local check (see
+`docs/SECURITY-SCAN.md`), and the downloadable
+Windows/macOS/Linux archives are published on the GitHub
+Releases page (see *Download* above). Local gates above remain
+the same checks CI runs.
 
 Proof check, one command from the repository root:
 
@@ -179,7 +184,7 @@ the engine itself has no Python runtime dependency.
 | Per-task uniqueness for headline tasks | Implemented | `prove_unique` (forced propagation) or the exhaustive counter certifies exactly one solution; unproven tasks stay out of headline measurement. |
 | Python–Rust equivalence | Evidence present in repo | `equivalence*.py` harnesses against `./engine/`; last full match is recorded in `./research/quality-certificate.md`. Run by CI; `equivalence.py` re-verified runnable from the repository root on 2026-12-18 (ALL MATCH). |
 | Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` composing all modules into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
-| CI + release downloads | Live and green | `.github/workflows/ci.yml` (Rust, equivalence, Lean, audit) runs on GitHub; `.github/workflows/release.yml` builds Windows/macOS/Linux portable archives with SHA-256 checksums on version tags. |
+| CI + release downloads | Live | `.github/workflows/ci.yml` runs three jobs on GitHub (Rust, equivalence, Lean; no audit job — `cargo audit` is local, see `docs/SECURITY-SCAN.md`); Windows/macOS/Linux portable archives with SHA-256 checksums are published on the GitHub Releases page (no release workflow on GitHub yet). |
 | Model results | One measured round (2026-12-18) | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
 | External replication / adoption | None claimed yet | No external users or independent replication are reported; `ROADMAP.md` milestones are goals, not results. |
 | Generated code maps (`docs/`) | Current | Regenerated 2026-12-18 from the ten-crate workspace including `engine-extensions` (`python3 tools/gen_code_map.py`, `cargo arc`, `cargo atlas`). |
