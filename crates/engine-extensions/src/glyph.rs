@@ -199,8 +199,19 @@ impl TaskExtension for GlyphDrawing {
         let options = GlyphOptions::parse(params)?;
         let letter = match &options.letter {
             Some(letter) => {
-                // Must exist in the canonical table; never substitute.
+                // Must exist in the canonical table and in the
+                // declared alphabet; never substitute. A space or
+                // punctuation mark is not a letter task.
                 glyph_rows(letter)?;
+                if letter.trim().is_empty()
+                    || (options.alphabet != "any"
+                        && !alphabet_letters(&options.alphabet).contains(&letter.as_str()))
+                {
+                    return Err(format!(
+                        "letter {letter:?} is not in alphabet {:?}",
+                        options.alphabet
+                    ));
+                }
                 letter.clone()
             }
             None => {
@@ -213,14 +224,20 @@ impl TaskExtension for GlyphDrawing {
         let ideal = rows.join("\n");
         let width = rows[0].chars().count();
         let height = rows.len();
+        // The canonical bitmap is taught in the prompt: without
+        // it many readable drawings of the letter exist and the
+        // unique ideal would be a hidden table, not a consequence
+        // of the public task. This measures exact execution of a
+        // stated glyph, not recall of an unstated font.
+        let bitmap_text = glyph_rows(&letter)?.join("\n");
         let prompt = if options.mode == "symbols" {
             format!(
-                "Draw the letter {letter:?} textually using symbols only, exactly as a {glyph_w}x{glyph_h} grid of characters: {:?} for the letter body, {:?} for its dots (if any), {:?} for empty cells. Write exactly {glyph_h} lines of {glyph_w} characters, nothing else.",
+                "Draw the letter {letter:?} textually using symbols only, exactly as a {glyph_w}x{glyph_h} grid of characters: {:?} for the letter body, {:?} for its dots (if any), {:?} for empty cells. The canonical bitmap (# body, o dots, . empty) is:\n{bitmap_text}\nWrite exactly {glyph_h} lines of {glyph_w} characters, nothing else.",
                 options.ink, options.dot, options.empty
             )
         } else {
             format!(
-                "Draw the letter {letter:?} textually inside a distracting composition, verified as one whole grid of {width} columns and {height} rows. The letter occupies the box starting at column {x0}, row {y0} (0-based), {glyph_w} wide and {glyph_h} tall: inside the box use {:?} for the letter body, {:?} for its dots (if any), {:?} for empty cells. Every cell outside the box is filled, left to right and top to bottom, by cycling through this exact distractor sequence, repeating: {:?}. Write exactly {height} lines of {width} characters, nothing else.",
+                "Draw the letter {letter:?} textually inside a distracting composition, verified as one whole grid of {width} columns and {height} rows. The letter occupies the box starting at column {x0}, row {y0} (0-based), {glyph_w} wide and {glyph_h} tall: inside the box use {:?} for the letter body, {:?} for its dots (if any), {:?} for empty cells. The canonical bitmap (# body, o dots, . empty) is:\n{bitmap_text}\n Every cell outside the box is filled, left to right and top to bottom, by cycling through this exact distractor sequence, repeating: {:?}. Write exactly {height} lines of {width} characters, nothing else.",
                 options.ink,
                 options.dot,
                 options.empty,

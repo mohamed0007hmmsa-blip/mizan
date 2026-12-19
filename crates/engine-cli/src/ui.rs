@@ -258,10 +258,21 @@ fn score_reply(ideal_rows: &[String], reply: &str) -> (f64, f64) {
             }
         }
     }
-    let exact = mismatched == 0 && got.len() == ideal.len();
+    let extra: usize = got
+        .iter()
+        .enumerate()
+        .map(|(i, row)| {
+            row.len()
+                .saturating_sub(ideal.get(i).map_or(0, |r| r.len()))
+        })
+        .sum();
+    let exact = mismatched == 0
+        && extra == 0
+        && got.len() == ideal.len()
+        && got.iter().zip(&ideal).all(|(g, i)| g.len() == i.len());
     (
         if exact { 1.0 } else { 0.0 },
-        mismatched as f64 / total as f64,
+        ((mismatched + extra) as f64 / total as f64).min(1.0),
     )
 }
 

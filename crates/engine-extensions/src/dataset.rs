@@ -151,7 +151,7 @@ impl DatasetEntry {
         self.tokens
             .iter()
             .enumerate()
-            .map(|(i, token)| token.render(langs.get(i).copied().unwrap_or(1)))
+            .map(|(i, token)| token.render(langs.get(i % langs.len().max(1)).copied().unwrap_or(1)))
             .collect::<Vec<_>>()
             .join(" ")
     }
@@ -308,6 +308,12 @@ pub fn builtin_dataset() -> Vec<DatasetEntry> {
                     Token::word("ما", "What", "Was"),
                     Token::word("التالي", "next", "nächste"),
                     Token::word("في", "in", "in"),
+                    Token::word("المتتالية", "the", "der"),
+                    Token::word("الحسابية", "arithmetic", "arithmetischen"),
+                    Token::word("ذات", "sequence", "Folge"),
+                    Token::word("الفرق", "with", "mit"),
+                    Token::word("الثابت", "constant", "konstantem"),
+                    Token::word("بين", "difference", "Abstand"),
                     Token::lit(terms.join(",")),
                 ],
                 (start + 4 * step).to_string(),
@@ -345,6 +351,7 @@ pub fn builtin_dataset() -> Vec<DatasetEntry> {
                 Token::word("زوجي", "even", "gerade"),
                 Token::word("أم", "or", "oder"),
                 Token::word("فردي", "odd", "ungerade"),
+                Token::lit("(answer in English: even or odd)"),
             ],
             if n % 2 == 0 { "even" } else { "odd" }.to_string(),
         );

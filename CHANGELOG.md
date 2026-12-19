@@ -17,6 +17,14 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
 ### Added
 
+- **Adversarial audit fixes**: cross-lingual rendering cycles
+  the declared language over every word (no silent English
+  tail); sequence questions state arithmetic constant
+  difference; parity states the English answer words; glyph
+  prompts teach the canonical bitmap instead of hiding the
+  font table, and reject letters outside the declared
+  alphabet; UI scoring rejects extra cells instead of
+  granting exact verdicts.
 - **Provenance schema v2 + three-way development loop**:
   battery and extension task JSON now carry `schema_version`,
   certificate method/kind, checker id, answer domain and
