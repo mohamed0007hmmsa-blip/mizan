@@ -56,6 +56,8 @@ use crate::error_patterns::{
 };
 use crate::extension::Registry;
 use crate::json_str;
+use crate::manual_tests::manual_from_json;
+use crate::thinking_trace::{space_from_json, trace_from_json};
 
 /// One connected model session. The key is memory-only.
 #[derive(Clone, Default)]
@@ -1064,6 +1066,33 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                 Err(e) => (400, "application/json", err_json(&e)),
             }
         }
+        ("POST", "/api/manual") => {
+            // Manual user-authored test, separate criteria,
+            // never headline: ideal/possible answers, rubric
+            // points, threshold bands, two-model error-pattern
+            // comparison. Body is the manual JSON itself.
+            match JsonValue::parse(body)
+                .map_err(|e| format!("invalid JSON: {e}"))
+                .and_then(|v| manual_from_json(&v))
+            {
+                Ok(out) => (200, "application/json", out),
+                Err(e) => (400, "application/json", err_json(&e)),
+            }
+        }
+        ("POST", "/api/trace") => match JsonValue::parse(body)
+            .map_err(|e| format!("invalid JSON: {e}"))
+            .and_then(|v| trace_from_json(&v))
+        {
+            Ok(out) => (200, "application/json", out),
+            Err(e) => (400, "application/json", err_json(&e)),
+        },
+        ("POST", "/api/space") => match JsonValue::parse(body)
+            .map_err(|e| format!("invalid JSON: {e}"))
+            .and_then(|v| space_from_json(&v))
+        {
+            Ok(out) => (200, "application/json", out),
+            Err(e) => (400, "application/json", err_json(&e)),
+        },
         _ => (404, "application/json", err_json("not found")),
     }
 }

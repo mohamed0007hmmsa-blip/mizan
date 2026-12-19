@@ -2829,16 +2829,19 @@ pub fn parameter_space_size() -> ParameterSpace {
 
 /// Sample every axis independently from `seed` (deterministic:
 /// same seed, same task; RNG call order is Python's exactly).
+// Explicit derefs below are required by rustc 1.87 type inference
+// (the declared MSRV); newer clippy would auto-deref them.
+#[allow(clippy::explicit_auto_deref)]
 pub fn generate_axes_task(seed: i64, certify: bool) -> Result<AxesTask, String> {
     let mut rng = PyRandom::seed_i128(seed as i128);
     let combo = *rng.choice(&CONTENT_COMBOS);
     let segments: Vec<Segment> = combo
         .iter()
-        .map(|script| Segment::new(script, rng.choice(words_for(script))))
+        .map(|script| Segment::new(*script, *rng.choice(words_for(script))))
         .collect();
     let kind = *rng.choice(&["one_symbol", "two_symbol", "symbol_letter"]);
     let alphabet = if kind == "one_symbol" {
-        one_symbol(rng.choice(&SYMBOL_POOL))
+        one_symbol(*rng.choice(&SYMBOL_POOL))
     } else if kind == "two_symbol" {
         let pair = rng.sample(&SYMBOL_POOL, 2);
         let pattern = *rng.choice(&["body_dot", "checker", "fg_bg"]);

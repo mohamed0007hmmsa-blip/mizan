@@ -28,6 +28,7 @@ use engine_core::blocks::{Block, Drawing, COLORS, LETTERS, SYMBOLS};
 use engine_core::program::{rule_sort_key, Rule, Task, RULE_KINDS, SHAPE_KINDS};
 use engine_core::pyrng::PyRandom;
 use engine_rules::rules::{check_rule, percent_to_count, pyramid_cells, validate_rule_set};
+use engine_text::prompt_ast::check_correspondence;
 use engine_text::textgen;
 use engine_uniqueness::propagate::prove_unique;
 use engine_uniqueness::uniqueness::{
@@ -2105,6 +2106,14 @@ pub fn generate_propagation_task(opts: &PropagationOptions) -> Result<Option<Tas
         task.global_only_unique = global_only;
         task.description = textgen::describe(&task);
         task.prompt = textgen::prompt(&task);
+        let correspondence = check_correspondence(&task);
+        if !correspondence.passed() {
+            return Err(format!(
+                "prompt correspondence gate: refusing unique task whose printed prompt does not exactly state its scored rules: mismatches={:?} gaps={:?}",
+                correspondence.mismatches,
+                correspondence.gaps.iter().map(|g| g.label()).collect::<Vec<_>>()
+            ));
+        }
         if validate_task_complete(&task).is_err() {
             continue;
         }
@@ -3496,6 +3505,14 @@ pub fn generate_task(opts: &GenerateOptions) -> Result<Task, String> {
         if let Some(mut task) = task {
             task.description = textgen::describe(&task);
             task.prompt = textgen::prompt(&task);
+            let correspondence = check_correspondence(&task);
+            if !correspondence.passed() {
+                return Err(format!(
+                    "prompt correspondence gate: refusing task whose printed prompt does not exactly state its scored rules: mismatches={:?} gaps={:?}",
+                    correspondence.mismatches,
+                    correspondence.gaps.iter().map(|g| g.label()).collect::<Vec<_>>()
+                ));
+            }
             validate_task_complete(&task)?;
             return Ok(task);
         }

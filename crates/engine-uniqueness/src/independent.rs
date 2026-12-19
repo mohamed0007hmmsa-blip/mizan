@@ -1009,7 +1009,7 @@ pub fn attack_case(seed: u64, index: u64) -> AttackCase {
     // short run, then fill the rest randomly.
     let mut kinds: Vec<&str> = vec![ATTACK_KINDS[(index as usize) % ATTACK_KINDS.len()]];
     while kinds.len() < n_rules {
-        kinds.push(rng.pick(&ATTACK_KINDS));
+        kinds.push(*rng.pick(&ATTACK_KINDS));
     }
     let rules: Vec<Rule> = kinds
         .iter()

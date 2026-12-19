@@ -250,19 +250,24 @@ fn rule_sentence(rule: &Rule) -> String {
             }
         }
         "percentage" => format!(
-            "{} percent of all filled blocks hold {} {}",
-            rule.get("p"),
+            "The number of blocks holding {} {} is {} {} percent of all filled blocks, rounded half up to a whole number of blocks",
             rule.get("target"),
-            rule.get("value")
+            rule.get("value"),
+            match rule.get("op") {
+                ">=" => "at least",
+                "<=" => "at most",
+                _ => "exactly",
+            },
+            rule.get("p")
         ),
         "mixed" => format!(
-            "Exactly {} blocks hold {} {}, and {} percent of the remaining blocks hold {} {}",
+            "Exactly {} blocks hold {} {}, and among the remaining blocks the number holding {} {} is exactly {} percent of the remaining blocks, rounded half up to a whole number of blocks",
             rule.get("n1"),
             rule.get("target"),
             rule.get("value1"),
-            rule.get("p2"),
             rule.get("target"),
-            rule.get("value2")
+            rule.get("value2"),
+            rule.get("p2")
         ),
         "equal_division" => format!(
             "The filled blocks are divided equally among {} {}, {} each",
@@ -271,16 +276,22 @@ fn rule_sentence(rule: &Rule) -> String {
             rule.get("each")
         ),
         "adjacency_ban" | "adjacency_require" => format!(
-            "A block of {} {} next to a block of {} within {} block(s) to the {}",
+            "A block of {} {} a block of {} {}",
             rule.get("first"),
             if rule.kind == "adjacency_ban" {
-                "must not be"
+                "must not have"
             } else {
-                "must be"
+                "must have"
             },
             rule.get("second"),
-            rule.get("radius"),
-            rule.get("direction")
+            match (rule.get("radius"), rule.get("direction")) {
+                ("2", "left") => "in the same row, one or two cells to the left",
+                ("2", "right") => "in the same row, one or two cells to the right",
+                ("2", _) => "in the same row, one or two cells away on either side",
+                (_, "left") => "in the immediately neighbouring cell to the left",
+                (_, "right") => "in the immediately neighbouring cell to the right",
+                _ => "in one of the four side-sharing neighbouring cells",
+            }
         ),
         "position" => format!(
             "The block at x={}, y={} must be {} {}",
@@ -289,9 +300,14 @@ fn rule_sentence(rule: &Rule) -> String {
             rule.get("color"),
             rule.get("symbol")
         ),
-        "symmetry" => format!("The drawing is symmetric on the {} axis", rule.get("axis")),
+        "symmetry" => match rule.get("axis") {
+            "both" => {
+                "The drawing is symmetric across both the vertical and horizontal axes".to_string()
+            }
+            axis => format!("The drawing is symmetric across the {axis} axis"),
+        },
         "tiling" => format!(
-            "The pattern repeats every {} block(s) in x and every {} block(s) in y",
+            "For every filled cell, any filled cell shifted right by {} block(s), shifted down by {} block(s), or shifted by both amounts together holds the same colour and symbol; empty cells are not constrained by this rule",
             rule.get("period_x"),
             rule.get("period_y")
         ),
@@ -303,7 +319,7 @@ fn rule_sentence(rule: &Rule) -> String {
             rule.get("y1")
         ),
         "construction" => format!(
-            "Build a {} with apex at x={}, y={} and {} rows",
+            "Every cell of the {} with apex at x={}, y={} and {} rows (row widths 1, 3, 5 and so on downward) is filled; this rule alone does not forbid filled cells elsewhere",
             rule.get("shape"),
             rule.get("apex_x"),
             rule.get("apex_y"),
@@ -324,7 +340,10 @@ pub fn prompt(task: &Task) -> String {
             task.width - 1,
             task.height - 1
         ),
-        format!("The shape is a {}.", task.shape_kind.replace('_', " ")),
+        format!(
+            "The base shape family is {}; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require.",
+            task.shape_kind.replace('_', " ")
+        ),
     ];
     if task.symbol_mode == "constrained" {
         sentences.push(format!(

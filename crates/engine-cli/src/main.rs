@@ -130,6 +130,17 @@
 //! * `compare --a OBS --b OBS [--allow-intersection]` -- two
 //!   models on the same task ids: shared/exclusive systematic
 //!   weaknesses and discordant tasks, exact counts.
+//! * `manual` -- user-authored test with SEPARATE user criteria
+//!   (Mohamed, 2026-12-19): stdin JSON
+//!   `{"suite":{name,bands,items:[{id,question,ideal_answer,
+//!   possible:[{answer,fraction|points,label}],rubric:[{name,
+//!   terms,points}],max_points,pass_fraction,match,family,axis,
+//!   modality,level}]},"answers":{id:answer},"model":"A"}` or
+//!   `"models":{"A":{...},"B":{...}}` for two-model error-pattern
+//!   comparison on the user's own test. Threshold bands map a
+//!   reached fraction to the user's label/mapped score. Manual
+//!   results are never headline (`headline:false`,
+//!   `unique_ideal_proven:false` in every report).
 //!
 //! Std only: JSON emit/parse is hand-rolled below.
 
@@ -146,11 +157,13 @@ use engine::error_patterns::{
 };
 use engine::extension::{ExtensionParams, Registry};
 use engine::json_str;
+use engine::manual_tests::manual_from_json;
 use engine::scoring::{score_with_profile, ScoringProfile};
 use engine::semantic::{
     generate_arithmetic_task, generate_glyph_task, generate_word_task, plain_rows, SemanticOptions,
 };
 use engine::textgen;
+use engine::thinking_trace::{space_from_json, trace_from_json};
 use engine::uniqueness::verify_task_certificate;
 use engine::verify::verify_answer;
 use std::io::Read;
@@ -186,6 +199,9 @@ fn run(args: &[String]) -> Result<String, String> {
         Some("escalate") => cmd_escalate(&args[1..]),
         Some("attack") => cmd_attack(&args[1..]),
         Some("compare") => cmd_compare(&args[1..]),
+        Some("manual") => cmd_manual(),
+        Some("trace") => cmd_trace(),
+        Some("space") => cmd_space(),
         Some("attack-rounds") => cmd_attack_rounds(&args[1..]),
         Some("ui") => engine::ui::cmd_ui(&args[1..]),
         // Double-clicking the downloaded binary (no arguments)
@@ -193,7 +209,7 @@ fn run(args: &[String]) -> Result<String, String> {
         // a usage error or need a terminal (Mohamed, 2026-12-18).
         None => engine::ui::cmd_ui(&[]),
         _ => Err(
-            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] [--require-provenance] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...] | adaptive --track T [--budget N] [--outcomes 1010] [--ladder] | diagnose --observations track:axis:level:outcome,... | escalate [--start L] [--budget N] [--outcomes 1110] | attack --observations task:track:family:axis:level:seed:outcome:kind,... [--away N] | compare --a OBS --b OBS [--allow-intersection] | attack-rounds --rounds level:tasks:passes,... [--start L] | ui [--host H] [--port P]"
+            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] [--require-provenance] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...] | adaptive --track T [--budget N] [--outcomes 1010] [--ladder] | diagnose --observations track:axis:level:outcome,... | escalate [--start L] [--budget N] [--outcomes 1110] | attack --observations task:track:family:axis:level:seed:outcome:kind,... [--away N] | compare --a OBS --b OBS [--allow-intersection] | manual < suite.json | trace < traces.json | space < space.json | attack-rounds --rounds level:tasks:passes,... [--start L] | ui [--host H] [--port P]"
                 .into(),
         ),
     }
@@ -280,6 +296,32 @@ fn cmd_compare(args: &[String]) -> Result<String, String> {
     let b = parse_pattern_observations(&b_text)?;
     let allow = args.iter().any(|x| x == "--allow-intersection");
     full_comparison_json(&a, &b, allow)
+}
+
+fn cmd_manual() -> Result<String, String> {
+    // User-authored test, separate criteria, never headline.
+    let input = read_stdin()?;
+    let value = JsonValue::parse(&input).map_err(|e| format!("invalid JSON: {e}"))?;
+    manual_from_json(&value)
+}
+
+fn cmd_trace() -> Result<String, String> {
+    // Thinking-pattern tracking: premise DAG, first error,
+    // cascade, shortest effective path, effort/tokens, diff,
+    // temporal error patterns. Diagnostic, never headline.
+    let input = read_stdin()?;
+    let value = JsonValue::parse(&input).map_err(|e| format!("invalid JSON: {e}"))?;
+    trace_from_json(&value)
+}
+
+fn cmd_space() -> Result<String, String> {
+    // Generalized possibility space, any modality: check_no_ideal
+    // (executable verifiers, no ideal), brute_force (enumerate),
+    // proven_ideal (no-good cut uniqueness), generate (witness
+    // produced directly with the puzzle).
+    let input = read_stdin()?;
+    let value = JsonValue::parse(&input).map_err(|e| format!("invalid JSON: {e}"))?;
+    space_from_json(&value)
 }
 
 fn cmd_attack_rounds(args: &[String]) -> Result<String, String> {
@@ -378,13 +420,30 @@ fn flag(args: &[String], name: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == name).map(|w| w[1].clone())
 }
 
-/// No-exceptions admission for core tasks at CLI measurement
+/// No-exceptions certificate admission at CLI measurement
 /// entry points: re-prove the unique-ideal certificate from
 /// the task's own rules+ideal; refuse loudly otherwise.
-fn admit_core_task(task: &engine::program::Task, context: &str) -> Result<(), String> {
+fn admit_certificate_task(task: &engine::program::Task, context: &str) -> Result<(), String> {
     verify_task_certificate(task)
         .map(|_| ())
         .map_err(|e| format!("{context}: refusing uncertified measurement task: {e}"))
+}
+
+/// Core drawing admission additionally requires exact
+/// prompt-to-rules correspondence: a unique certificate over
+/// internal rules is not enough if the printed prompt states
+/// different semantics.
+fn admit_core_task(task: &engine::program::Task, context: &str) -> Result<(), String> {
+    admit_certificate_task(task, context)?;
+    let correspondence = engine::prompt_ast::check_correspondence(task);
+    if !correspondence.passed() {
+        return Err(format!(
+            "{context}: prompt correspondence gate: refusing unique task whose printed prompt does not exactly state its scored rules: mismatches={:?} gaps={:?}",
+            correspondence.mismatches,
+            correspondence.gaps.iter().map(|g| g.label()).collect::<Vec<_>>()
+        ));
+    }
+    Ok(())
 }
 
 fn cmd_gen(args: &[String]) -> Result<String, String> {
@@ -775,7 +834,7 @@ fn cmd_semantic(args: &[String]) -> Result<String, String> {
         }
         other => return Err(format!("unknown semantic kind {other:?}")),
     };
-    admit_core_task(&sem.task, "semantic")?;
+    admit_certificate_task(&sem.task, "semantic")?;
     let ideal_rows: Vec<String> = plain_rows(&sem).iter().map(|r| json_str(r)).collect();
     Ok(format!(
         "{{\"kind\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"answer_text\": {}, \"ideal_rows\": [{}], \"prompt\": {}, \"bbox\": [{}, {}, {}, {}], \"filled\": {}}}",
@@ -909,7 +968,7 @@ fn cmd_custom() -> Result<String, String> {
             _ => (value, None),
         };
     let task = generate_custom_task(&spec, true, 2).map_err(|e| e.to_string())?;
-    admit_core_task(&task.task, "custom")?;
+    admit_certificate_task(&task.task, "custom")?;
     let candidates: Vec<String> = task.candidates.iter().map(|c| json_str(c)).collect();
     let part_bboxes: Vec<String> = task
         .part_bboxes
@@ -957,7 +1016,7 @@ fn cmd_compositional(args: &[String]) -> Result<String, String> {
         .parse()
         .map_err(|_| "bad --seed".to_string())?;
     let comp = generate_compositional_task(seed, &CompositionalOptions::default())?;
-    admit_core_task(&comp.task, "compositional")?;
+    admit_certificate_task(&comp.task, "compositional")?;
     let answers: Option<Vec<String>> = if args.iter().any(|a| a == "--answers-stdin") {
         let input = read_stdin()?;
         match JsonValue::parse(&input).map_err(|e| format!("invalid JSON: {e}"))? {

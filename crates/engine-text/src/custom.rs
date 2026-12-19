@@ -2615,6 +2615,48 @@ fn boilerplate_leaks(
 // Signature mirrors the Python original parameter-for-parameter;
 // grouping into a struct would diverge from the ported API.
 #[allow(clippy::too_many_arguments)]
+fn connector_cells(parts: &[CustomPart], part_boxes: &[BBox]) -> Vec<(i64, i64)> {
+    let mut out = Vec::new();
+    for i in 1..parts.len() {
+        let (x0, y0, x1, y1) = part_boxes[i - 1];
+        let (a0, b0, a1, b1) = part_boxes[i];
+        match parts[i].relation.as_str() {
+            "below" | "above" => {
+                let cx = if x0.max(a0) <= x1.min(a1) {
+                    (x0.max(a0) + x1.min(a1)) / 2
+                } else {
+                    (x0 + x1) / 2
+                };
+                let (lo, hi) = if parts[i].relation == "below" {
+                    (y1 + 1, b0 - 1)
+                } else {
+                    (b1 + 1, y0 - 1)
+                };
+                for y in lo..=hi {
+                    out.push((cx, y));
+                }
+            }
+            _ => {
+                let cy = if y0.max(b0) <= y1.min(b1) {
+                    (y0.max(b0) + y1.min(b1)) / 2
+                } else {
+                    (y0 + y1) / 2
+                };
+                let (lo, hi) = if parts[i].relation == "right" {
+                    (x1 + 1, a0 - 1)
+                } else {
+                    (a1 + 1, x0 - 1)
+                };
+                for x in lo..=hi {
+                    out.push((x, cy));
+                }
+            }
+        }
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
 fn prompt_texts(
     question: &str,
     width: i64,
@@ -2625,6 +2667,7 @@ fn prompt_texts(
     n_filled: usize,
     public_count: bool,
     parts: Option<&[CustomPart]>,
+    connector: &[(i64, i64)],
 ) -> Vec<(String, String, String)> {
     let (x0, y0, x1, y1) = bbox;
     let spelled = [
@@ -2687,19 +2730,48 @@ fn prompt_texts(
     } else {
         String::new()
     };
+    let connector_text = if connector.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " A one-cell-wide connector in the body symbol joins consecutive parts through exactly these cells: {}.",
+            connector.iter().map(|(x, y)| format!("({x},{y})")).collect::<Vec<_>>().join(", ")
+        )
+    };
+    let connector_code = if connector.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " CONNECT={}",
+            connector
+                .iter()
+                .map(|(x, y)| format!("({x},{y})"))
+                .collect::<Vec<_>>()
+                .join(";")
+        )
+    };
+    let output_text = if let Some(d) = dot_symbol {
+        format!(
+            "{} where a body cell is filled, {} where a dot cell is filled, '.' where empty",
+            py_repr_str(symbol),
+            py_repr_str(d)
+        )
+    } else {
+        "the filled symbol where filled, '.' where empty".to_string()
+    };
     let clear = format!(
-        "Draw the answer as glyphs on the specified grid. Grid width {width}, height {height}, x from 0 to {} left to right, y from 0 to {} top to bottom. Use only the symbol {}{dot_text}. The composition bounding box is exactly x {x0} to {x1}, y {y0} to {y1}; every cell outside the bounding box is empty.{count_text}{layout} Output exactly {height} lines of exactly {width} characters each: the filled symbol where filled, '.' where empty. No other text.",
+        "Draw the answer as glyphs on the specified grid. Grid width {width}, height {height}, x from 0 to {} left to right, y from 0 to {} top to bottom. Use only the symbol {}{dot_text}. The composition bounding box is exactly x {x0} to {x1}, y {y0} to {y1}; every cell outside the bounding box is empty.{count_text}{layout}{connector_text} Output exactly {height} lines of exactly {width} characters each: {output_text}. No other text.",
         width - 1,
         height - 1,
         py_repr_str(symbol)
     );
     let clear_alt = format!(
-        "Draw the answer as glyphs on the specified grid. Grid width {width}, height {height}. Use only the symbol {}{dot_text}. The composition bounding box is exactly x {x0} to {x1}, y {y0} to {y1}; every cell outside the bounding box is empty.{count_text}{layout_alt} Output exactly {height} lines of exactly {width} characters each: the filled symbol where filled, '.' where empty. No other text.",
+        "Draw the answer as glyphs on the specified grid. Grid width {width}, height {height}. Use only the symbol {}{dot_text}. The composition bounding box is exactly x {x0} to {x1}, y {y0} to {y1}; every cell outside the bounding box is empty.{count_text}{layout_alt}{connector_text} Output exactly {height} lines of exactly {width} characters each: {output_text}. No other text.",
         py_repr_str(symbol)
     );
     let compact = |layout_part: &str| {
         format!(
-            "[GRID {width}x{height} SYM={}{}{} BBOX={x0},{y0},{x1},{y1}{}{layout_part} OUT={height} lines x {width} chars, '.'=empty]",
+            "[GRID {width}x{height} SYM={}{}{} BBOX={x0},{y0},{x1},{y1}{}{layout_part}{connector_code} OUT={height} lines x {width} chars, '.'=empty]",
             py_repr_str(symbol),
             match dot_symbol {
                 Some(d) => format!(" DOT={}", py_repr_str(d)),
@@ -2715,7 +2787,7 @@ fn prompt_texts(
     };
     let coded = |layout_part: &str| {
         format!(
-            "[{width}x{height} {}{} ({x0},{y0})-({x1},{y1}){}{layout_part} {height}x{width} '.']",
+            "[{width}x{height} {}{} ({x0},{y0})-({x1},{y1}){}{layout_part}{connector_code} {height}x{width} '.']",
             py_repr_str(symbol),
             match dot_symbol {
                 Some(d) => format!("/{}", py_repr_str(d)),
@@ -2960,6 +3032,14 @@ fn generate_from_norm(
             .map_err(CustomSpecError::single)?;
             let has_dots = internal_dot.is_some() && cand_texts.iter().any(|t| has_dot_ink(t));
             let prompt_dot: Option<String> = if has_dots { dot_symbol.clone() } else { None };
+            let connector = if connect {
+                parts
+                    .as_deref()
+                    .map(|ps| connector_cells(ps, &part_boxes))
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
             let mut chosen: Option<(String, String)> = None;
             for (style, prompt, boiler) in prompt_texts(
                 &question,
@@ -2971,6 +3051,7 @@ fn generate_from_norm(
                 ideal.n_filled(),
                 public_count,
                 parts.as_deref(),
+                &connector,
             ) {
                 if !boilerplate_leaks(&answer, &answer_type, parts.as_deref(), &boiler) {
                     chosen = Some((style, prompt));
@@ -3378,6 +3459,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(t.part_bboxes.len(), 2);
+        assert!(t.prompt().contains("connector"), "{}", t.prompt());
+        assert!(t.prompt().contains("exactly these cells"), "{}", t.prompt());
         let ideal = t.ideal_plain_rows().join("\n");
         let r = t.verify_custom_answer(&ideal);
         assert_eq!(r.verdict, 1.0);

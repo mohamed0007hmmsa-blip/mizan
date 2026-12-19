@@ -17,7 +17,9 @@ fi
 echo "lean $VER (pinned $PIN)"
 # INDEX counts must match the corpus before compiling, so CI
 # (which runs this script) cannot pass on stale proof counts.
-./count.sh
+# Via sh, not ./count.sh: files uploaded through the GitHub API can
+# lose the executable bit, which made CI fail with exit 126.
+sh ./count.sh
 OUT="${OUT:-.olean-out}"
 mkdir -p "$OUT"
 export LEAN_PATH="$OUT"

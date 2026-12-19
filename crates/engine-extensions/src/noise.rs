@@ -361,73 +361,78 @@ impl NoisePattern {
         let d = self.density;
         let base = match (self.style, language) {
             (Style::Fixed, "ar") => format!(
-                "بين كل حرفين متتاليين داخل الكلمة يوجد الرمز {symbol} مكررًا {d} مرة"
+                "بين كل رمزين متتاليين داخل المقطع المفصول بمسافة (حروف أو أرقام أو علامات ترقيم) يوجد الرمز {symbol} مكررًا {d} مرة"
             ),
             (Style::Fixed, "de") => format!(
-                "zwischen je zwei Buchstaben eines Wortes steht das Zeichen {symbol} genau {d}-mal"
+                "zwischen je zwei Zeichen eines durch Leerzeichen getrennten Abschnitts (Buchstaben, Ziffern oder Satzzeichen) steht das Zeichen {symbol} genau {d}-mal"
             ),
             (Style::Fixed, _) => format!(
-                "between every two consecutive letters of a word stands the symbol {symbol} repeated {d} time(s)"
+                "between every two consecutive characters of a whitespace-separated token (letters, digits, or punctuation) stands the symbol {symbol} repeated {d} time(s)"
             ),
             (Style::Alternating, "ar") => format!(
-                "بين كل حرفين متتاليين داخل الكلمة توجد {d} رموز ضوضاء تدور بالترتيب في الأبجدية {} ثم تعود من البداية",
+                "بين كل رمزين متتاليين داخل المقطع المفصول بمسافة (حروف أو أرقام أو علامات ترقيم) توجد {d} رموز ضوضاء تدور بالترتيب في الأبجدية {} ثم تعود من البداية",
                 self.symbols.iter().collect::<String>()
             ),
             (Style::Alternating, "de") => format!(
-                "zwischen je zwei Buchstaben eines Wortes stehen {d} Rauschzeichen, die der Reihe nach durch das Alphabet {} rotieren",
+                "zwischen je zwei Zeichen eines durch Leerzeichen getrennten Abschnitts (Buchstaben, Ziffern oder Satzzeichen) stehen {d} Rauschzeichen, die der Reihe nach durch das Alphabet {} rotieren",
                 self.symbols.iter().collect::<String>()
             ),
             (Style::Alternating, _) => format!(
-                "between every two consecutive letters of a word stand {d} noise symbols cycling in order through the alphabet {}",
+                "between every two consecutive characters of a whitespace-separated token (letters, digits, or punctuation) stand {d} noise symbols cycling in order through the alphabet {}",
                 self.symbols.iter().collect::<String>()
             ),
             (Style::Runs, "ar") => format!(
-                "بين الحروف داخل الكلمة يوجد الرمز {symbol} بعدد يتغير حسب موضع الفجوة: {d} ثم {} ثم {} ثم يتكرر",
+                "بين الرموز داخل المقطع المفصول بمسافة (حروف أو أرقام أو علامات ترقيم) يوجد الرمز {symbol} بعدد يتغير حسب موضع الفجوة: {d} ثم {} ثم {} ثم يتكرر",
                 d + 1,
                 d + 2
             ),
             (Style::Runs, "de") => format!(
-                "zwischen den Buchstaben eines Wortes steht das Zeichen {symbol} in wechselnder Anzahl: {d}, dann {}, dann {}, dann wieder von vorn",
+                "zwischen den Zeichen eines durch Leerzeichen getrennten Abschnitts (Buchstaben, Ziffern oder Satzzeichen) steht das Zeichen {symbol} in wechselnder Anzahl: {d}, dann {}, dann {}, dann wieder von vorn",
                 d + 1,
                 d + 2
             ),
             (Style::Runs, _) => format!(
-                "between the letters of a word stands the symbol {symbol} in a run whose length cycles {d}, {}, {} by gap position",
+                "between the characters of a whitespace-separated token (letters, digits, or punctuation) stands the symbol {symbol} in a run whose length cycles {d}, {}, {} by gap position",
                 d + 1,
                 d + 2
             ),
             (Style::Mirrored, "ar") => format!(
-                "بين الحروف داخل الكلمة يوجد الرمز {symbol} بعدد يتبع النمط المنعكس {d}، {}، {}، {} ويتكرر",
+                "بين الرموز داخل المقطع المفصول بمسافة (حروف أو أرقام أو علامات ترقيم) يوجد الرمز {symbol} بعدد يتبع النمط المنعكس {d}، {}، {}، {} ويتكرر",
                 d + 1,
                 d + 2,
                 d + 1
             ),
             (Style::Mirrored, "de") => format!(
-                "zwischen den Buchstaben eines Wortes steht das Zeichen {symbol} in gespiegelter Anzahl {d}, {}, {}, {}, dann wieder von vorn",
+                "zwischen den Zeichen eines durch Leerzeichen getrennten Abschnitts (Buchstaben, Ziffern oder Satzzeichen) steht das Zeichen {symbol} in gespiegelter Anzahl {d}, {}, {}, {}, dann wieder von vorn",
                 d + 1,
                 d + 2,
                 d + 1
             ),
             (Style::Mirrored, _) => format!(
-                "between the letters of a word stands the symbol {symbol} in a mirrored run-length pattern {d}, {}, {}, {} repeating",
+                "between the characters of a whitespace-separated token (letters, digits, or punctuation) stands the symbol {symbol} in a mirrored run-length pattern {d}, {}, {}, {} repeating",
                 d + 1,
                 d + 2,
                 d + 1
             ),
             (Style::Permutation, "ar") => format!(
-                "الحروف والأرقام مستبدلة بالتبديل التالي (الأصلي ثم المشفر): {}، وبين كل حرفين داخل الكلمة يوجد الرمز {symbol} مكررًا {d} مرة",
+                "الحروف والأرقام مستبدلة بالتبديل التالي (الأصلي ثم المشفر): {}، وبين كل رمزين متتاليين داخل المقطع المفصول بمسافة (حروف أو أرقام أو علامات ترقيم) يوجد الرمز {symbol} مكررًا {d} مرة",
                 self.permutation_text()
             ),
             (Style::Permutation, "de") => format!(
-                "Buchstaben und Ziffern sind durch diese Vertauschung ersetzt (Original dann verschlüsselt): {}; zwischen je zwei Buchstaben eines Wortes steht das Zeichen {symbol} genau {d}-mal",
+                "Buchstaben und Ziffern sind durch diese Vertauschung ersetzt (Original dann verschlüsselt): {}; zwischen je zwei Zeichen eines durch Leerzeichen getrennten Abschnitts (Buchstaben, Ziffern oder Satzzeichen) steht das Zeichen {symbol} genau {d}-mal",
                 self.permutation_text()
             ),
             (Style::Permutation, _) => format!(
-                "letters and digits are substituted by this permutation (plain then encoded): {}; between every two consecutive letters of a word stands the symbol {symbol} repeated {d} time(s)",
+                "letters and digits are substituted by this permutation (plain then encoded): {}; between every two consecutive characters of a whitespace-separated token (letters, digits, or punctuation) stands the symbol {symbol} repeated {d} time(s)",
                 self.permutation_text()
             ),
         };
-        base
+        let restart = match language {
+            "ar" => "; تُعدّ الفجوات عبر النص كله من أول فجوة، وتبدأ من جديد عند ترميز الإجابة",
+            "de" => "; Lücken werden über den ganzen Text ab der ersten Lücke gezählt und beginnen bei der Antwort erneut",
+            _ => "; gaps are counted across the whole text from the first gap and restart from the beginning when encoding the answer",
+        };
+        format!("{base}{restart}")
     }
 
     fn permutation_text(&self) -> String {
@@ -560,13 +565,13 @@ impl TaskExtension for NoiseChannel {
         let rule = pattern.rule_text(&options.language);
         let prompt = match options.language.as_str() {
             "ar" => format!(
-                "السؤال التالي مشوش برموز بين الحروف. القاعدة: {rule}. المسافات بين الكلمات كما هي. فك تشويش السؤال، وأجب عنه، ثم اكتب إجابتك مشوشة بنفس القاعدة بالضبط. اكتب الإجابة المشوشة فقط، بلا أي شرح.\n{encoded_question}"
+                "السؤال التالي مشوش برموز بين رموز كل مقطع مفصول بمسافة، بما فيها الأرقام وعلامات الترقيم. القاعدة: {rule}. المسافات بين الكلمات كما هي. فك تشويش السؤال، وأجب عنه، ثم اكتب إجابتك مشوشة بنفس القاعدة بالضبط. اكتب الإجابة المشوشة فقط، بلا أي شرح.\n{encoded_question}"
             ),
             "de" => format!(
-                "Die folgende Frage ist mit Zeichen zwischen den Buchstaben verrauscht. Regel: {rule}. Leerzeichen zwischen Wörtern bleiben. Entschlüssele die Frage, beantworte sie und schreibe deine Antwort mit genau derselben Regel verrauscht. Schreibe nur die verrauschte Antwort, ohne Erklärung.\n{encoded_question}"
+                "Die folgende Frage ist mit Zeichen zwischen allen Zeichen jedes durch Leerzeichen getrennten Abschnitts verrauscht, einschließlich Ziffern und Satzzeichen. Regel: {rule}. Leerzeichen zwischen Wörtern bleiben. Entschlüssele die Frage, beantworte sie und schreibe deine Antwort mit genau derselben Regel verrauscht. Schreibe nur die verrauschte Antwort, ohne Erklärung.\n{encoded_question}"
             ),
             _ => format!(
-                "The following question is obfuscated with symbols between its letters. Rule: {rule}. Spaces between words are unchanged. Decode the question, answer it, then write your answer obfuscated by exactly the same rule. Write only the obfuscated answer, with no explanation.\n{encoded_question}"
+                "The following question is obfuscated with symbols between every character of each whitespace-separated token, including digits and punctuation. Rule: {rule}. Spaces between words are unchanged. Decode the question, answer it, then write your answer obfuscated by exactly the same rule. Write only the obfuscated answer, with no explanation.\n{encoded_question}"
             ),
         };
         Ok(ExtensionTask {
@@ -748,6 +753,14 @@ mod tests {
         let task = NoiseChannel
             .generate(42, &params(&[("style", "fixed"), ("density", "2")]))
             .unwrap();
+        assert!(task
+            .prompt
+            .contains("characters of a whitespace-separated token"));
+        assert!(task.prompt.contains("including digits and punctuation"));
+        assert!(task
+            .prompt
+            .contains("restart from the beginning when encoding the answer"));
+        assert!(!task.prompt.contains("consecutive letters"));
         let plain = task.meta("plain_answer").unwrap().to_string();
         // Right answer, sent plain: wrong encoding.
         let score = NoiseChannel.score(&task, &plain).unwrap();

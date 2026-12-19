@@ -226,19 +226,29 @@ fn build(seed: u64, options: &Options) -> Result<(String, String, Vec<String>), 
         (0..options.depth).collect()
     };
     let mut prompt = String::new();
-    prompt.push_str(
-        "Nested request: a request inside a request inside a plan. \
-         Solve every layer exactly; each layer has exactly one correct \
-         answer, and the layers chain: a wrong outer layer breaks the \
-         plan even if an inner layer is right. Reply with one section \
-         per layer, headed exactly `LAYER k`, in the order requested.\n",
-    );
-    for (depth_pos, &layer) in order.iter().enumerate() {
-        let indent = "  ".repeat(depth_pos);
+    if options.depth == 1 {
+        prompt.push_str(
+            "Single-layer request. Solve the layer exactly; it has exactly \
+             one correct answer. Reply with one section headed exactly \
+             `LAYER 1`.\n",
+        );
+    } else {
+        prompt.push_str(
+            "Nested request: a request inside a request inside a plan. \
+             Solve every layer exactly; each layer has exactly one correct \
+             answer, and the layers chain: a wrong outer layer breaks the \
+             plan even if an inner layer is right. Reply with one section \
+             per layer, headed exactly `LAYER k`, in the order requested.\n",
+        );
+    }
+    for &layer in &order {
+        let indent = "  ".repeat(layer);
         prompt.push_str(&format!(
             "\n{indent}=== LAYER {} ({}) ===\n",
             layer + 1,
-            if layer == 0 {
+            if options.depth == 1 {
+                "single layer"
+            } else if layer == 0 {
                 "outer plan"
             } else if layer + 1 == options.depth {
                 "innermost request"

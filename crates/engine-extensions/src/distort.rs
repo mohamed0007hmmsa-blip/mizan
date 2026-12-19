@@ -52,7 +52,7 @@ enum Mode {
     InverseInsert,
     /// Donor letter from last word substituted into each earlier word.
     InverseSubstitute,
-    /// Each word donates a letter inserted into the next word.
+    /// Each word donates a letter inserted into the next eligible word.
     ChainInsert,
     /// Each word donates a letter substituted into the next word.
     ChainSubstitute,
@@ -87,12 +87,12 @@ impl Mode {
     }
     fn rule_text(self) -> &'static str {
         match self {
-            Mode::Insert => "one letter was taken from the first word of the question and inserted into every following word (exactly one inserted letter per word; numbers are unchanged; the first word itself is clean)",
-            Mode::Substitute => "one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean; if every letter of a word is already that donor letter, the donor is inserted into that word instead so the distortion stays visible)",
-            Mode::InverseInsert => "one letter was taken from the last word of the question and inserted into every earlier word (exactly one inserted letter per word; numbers are unchanged; the last word itself is clean)",
-            Mode::InverseSubstitute => "one letter was taken from the last word of the question and substituted for exactly one letter in every earlier word (numbers are unchanged; the last word itself is clean; if every letter of a word is already that donor letter, the donor is inserted into that word instead so the distortion stays visible)",
-            Mode::ChainInsert => "each word of the question donated one of its letters, inserted into the next word (exactly one inserted letter per word after the first; numbers are unchanged; the first word itself is clean)",
-            Mode::ChainSubstitute => "each word of the question donated one of its letters, substituted for exactly one letter in the next word (numbers are unchanged; the first word itself is clean; if every letter of a word is already its donor letter, that donor is inserted into the word instead so the distortion stays visible)",
+            Mode::Insert => "one letter was taken from the first eligible word of the question and inserted into every following eligible word (exactly one inserted letter per eligible word; ineligible tokens (numbers, punctuation-bearing tokens, and one-letter words) are unchanged; the first eligible word itself is clean)",
+            Mode::Substitute => "one letter was taken from the first eligible word of the question and substituted for exactly one letter in every following eligible word (ineligible tokens (numbers, punctuation-bearing tokens, and one-letter words) are unchanged; the first eligible word itself is clean; if every letter of an eligible word is already that donor letter, the donor is inserted into that word instead so the distortion stays visible)",
+            Mode::InverseInsert => "one letter was taken from the last eligible word of the question and inserted into every earlier eligible word (exactly one inserted letter per eligible word; ineligible tokens (numbers, punctuation-bearing tokens, and one-letter words) are unchanged; the last eligible word itself is clean)",
+            Mode::InverseSubstitute => "one letter was taken from the last eligible word of the question and substituted for exactly one letter in every earlier eligible word (ineligible tokens (numbers, punctuation-bearing tokens, and one-letter words) are unchanged; the last eligible word itself is clean; if every letter of an eligible word is already that donor letter, the donor is inserted into that word instead so the distortion stays visible)",
+            Mode::ChainInsert => "each eligible word of the question donated one of its letters, inserted into the next eligible word (exactly one inserted letter per eligible word after the first; ineligible tokens (numbers, punctuation-bearing tokens, and one-letter words) are unchanged; the first eligible word itself is clean)",
+            Mode::ChainSubstitute => "each eligible word of the question donated one of its letters, substituted for exactly one letter in the next eligible word (ineligible tokens (numbers, punctuation-bearing tokens, and one-letter words) are unchanged; the first eligible word itself is clean; if every letter of an eligible word is already its donor letter, that donor is inserted into the word instead so the distortion stays visible)",
         }
     }
     fn answer_rule(self) -> &'static str {
@@ -104,10 +104,10 @@ impl Mode {
                 "write your answer with that same donor letter substituted for exactly one letter in each whitespace-separated part of it; in a part with no letter different from the donor (a signed or decimal number, or a part whose letters are all already the donor) insert the donor into that part instead, keeping any sign and digits"
             }
             Mode::ChainInsert => {
-                "write your answer with one letter taken from the last word of the question inserted exactly once into each whitespace-separated part of it (a signed or decimal number is one part: insert the letter into that part, keeping its sign and digits)"
+                "write your answer with one letter taken from the last eligible word of the question inserted exactly once into each whitespace-separated part of it (a signed or decimal number is one part: insert the letter into that part, keeping its sign and digits)"
             }
             Mode::ChainSubstitute => {
-                "write your answer with one letter taken from the last word of the question substituted for exactly one letter in each whitespace-separated part of it; in a part with no letter different from your chosen donor (a signed or decimal number, or a part whose letters are all already that donor) insert that donor into the part instead, keeping any sign and digits"
+                "write your answer with one letter taken from the last eligible word of the question substituted for exactly one letter in each whitespace-separated part of it; in a part with no letter different from your chosen donor (a signed or decimal number, or a part whose letters are all already that donor) insert that donor into the part instead, keeping any sign and digits"
             }
         }
     }
@@ -424,7 +424,7 @@ impl TaskExtension for LetterDistortion {
                 LANGUAGES.join("|")
             ));
         }
-        let (plain_question, plain_answer, form) =
+        let (mut plain_question, plain_answer, form) =
             if let (Some(q), Some(a)) = (param(params, "question"), param(params, "answer")) {
                 (q.to_string(), a.to_string(), "custom".to_string())
             } else if param(params, "question").is_some() || param(params, "answer").is_some() {
@@ -482,6 +482,12 @@ impl TaskExtension for LetterDistortion {
         } else {
             plain_answer
         };
+        if form == "parity" && matches!(languages.as_str(), "ar" | "de") {
+            plain_question = plain_question
+                .replace(" (answer in English: even or odd)", "")
+                .trim()
+                .to_string();
+        }
         if plain_question.trim().is_empty() || plain_answer.trim().is_empty() {
             return Err("distortion question and answer must be non-empty".into());
         }
@@ -495,14 +501,21 @@ impl TaskExtension for LetterDistortion {
             }
         };
         let prompt = format!(
-            "The following question has exactly one letter distorted in every word: {}. The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). {} Answer the question, then {}. Any position for the distorted letter in your answer is accepted; join answer parts with exactly one space. Write only the distorted answer, with no explanation.{}{}",
+            "The following question has exactly one letter distorted in every eligible word (a word of at least two letters, all alphabetic; numbers, punctuation-bearing tokens, and one-letter words are unchanged): {}. The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per eligible word is foreign and the intended words must make a meaningful question (languages may mix word by word). {} Answer the question, then {}. Any position for the distorted letter in your answer is accepted; join answer parts with exactly one space. Write only the distorted answer, with no explanation.{}{}",
             mode.rule_text(),
             example,
             mode.answer_rule(),
-            if form == "parity" && languages == "mixed" {
-                " If the question asks even or odd, answer with the English word even or odd, distorted as instructed.\n"
-            } else {
-                "\n"
+            match (form.as_str(), languages.as_str()) {
+                ("parity", "mixed" | "en") => {
+                    " If the question asks even or odd, answer with the English word even or odd, distorted as instructed.\n"
+                }
+                ("parity", "ar") => {
+                    " If the question asks even or odd, answer with the Arabic word زوجي or فردي, distorted as instructed.\n"
+                }
+                ("parity", "de") => {
+                    " If the question asks even or odd, answer with the German word gerade or ungerade, distorted as instructed.\n"
+                }
+                _ => "\n",
             },
             distorted.text
         );
@@ -903,6 +916,25 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn parity_arabic_prompt_matches_arabic_ideal() {
+        let task = LetterDistortion
+            .generate(
+                0,
+                &params(&[("form", "parity"), ("languages", "ar"), ("mode", "insert")]),
+            )
+            .unwrap();
+        assert_eq!(task.meta("plain_question"), Some("هل 3 زوجي أم فردي"));
+        assert_eq!(task.meta("plain_answer"), Some("فردي"));
+        assert!(!task.prompt.contains("answer in English"));
+        assert!(task.prompt.contains("Arabic word زوجي or فردي"));
+        assert!(task.prompt.contains("eligible word"));
+        assert_eq!(
+            LetterDistortion.score(&task, &task.ideal).unwrap().verdict,
+            1.0
+        );
     }
 
     #[test]

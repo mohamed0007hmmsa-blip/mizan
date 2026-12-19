@@ -303,13 +303,13 @@ impl SepPattern {
 
     /// Exact rule stated in the prompt: fully specified task.
     fn rule_text(&self) -> String {
-        match self.style {
+        let base = match self.style {
             SepStyle::Fixed => format!(
-                "between every two consecutive letters of a word stands exactly the separator {:?}",
+                "between every two consecutive characters of a whitespace-separated token (letters, digits, or punctuation) stands exactly the separator {:?}",
                 self.separators[0]
             ),
             SepStyle::Alternating => format!(
-                "between the letters of a word stand separators cycling in this exact order, then repeating: {}",
+                "between the characters of a whitespace-separated token (letters, digits, or punctuation) stand separators cycling in this exact order, then repeating: {}",
                 self.separators
                     .iter()
                     .map(|s| format!("{s:?}"))
@@ -317,16 +317,17 @@ impl SepPattern {
                     .join(" ")
             ),
             SepStyle::Growing => format!(
-                "between the letters of a word stands the separator {:?} repeated 1, then 2, then 3 times by gap position, then repeating",
+                "between the characters of a whitespace-separated token (letters, digits, or punctuation) stands the separator {:?} repeated 1, then 2, then 3 times by gap position, then repeating",
                 self.separators[0]
             ),
             SepStyle::Mirrored => format!(
-                "between the letters of a word the separator alternates {:?}, {:?}, {:?}, … (itself, then its mirror image)",
+                "between the characters of a whitespace-separated token (letters, digits, or punctuation) the separator alternates {:?}, {:?}, {:?}, … (itself, then its mirror image)",
                 self.separators[0],
                 self.separators[0].chars().rev().collect::<String>(),
                 self.separators[0]
             ),
-        }
+        };
+        format!("{base}; gaps are counted across the whole text from the first gap and restart from the beginning when encoding the answer")
     }
 }
 
@@ -467,7 +468,7 @@ impl TaskExtension for MixedLanguage {
             used
         };
         let prompt = format!(
-            "The following question mixes languages word by word (Arabic, English and German may all appear), and every word is decomposed into letters interleaved with separator patterns. Rule: {}. Spaces between words are unchanged. Understand the question across its languages, answer it, then write your answer encoded by exactly the same separator rule. Write only the encoded answer, with no explanation.\n{}",
+            "The following question mixes languages word by word (Arabic, English and German may all appear), and every whitespace-separated token is decomposed into characters (letters, digits, or punctuation) interleaved with separator patterns. Rule: {}. Spaces between words are unchanged. Understand the question across its languages, answer it, then write your answer encoded by exactly the same separator rule. Write only the encoded answer, with no explanation.\n{}",
             pattern.rule_text(),
             encoded_question
         );
@@ -677,6 +678,13 @@ mod tests {
         let task = MixedLanguage
             .generate(42, &params(&[("style", "fixed"), ("separator", "_+_")]))
             .unwrap();
+        assert!(task
+            .prompt
+            .contains("characters of a whitespace-separated token"));
+        assert!(task
+            .prompt
+            .contains("restart from the beginning when encoding the answer"));
+        assert!(!task.prompt.contains("consecutive letters"));
         let plain = task.meta("plain_answer").unwrap().to_string();
         let score = MixedLanguage.score(&task, &plain).unwrap();
         assert_eq!(score.classification, "right_answer_wrong_encoding");

@@ -12,22 +12,22 @@
 //! accept a non-canonical text: anything it parses must render
 //! back byte-for-byte.
 //!
-//! Known semantic gaps between prompt wording and checker
-//! semantics are labelled, not hidden ([`SemanticGap`]): e.g. the
-//! percentage sentence omits the comparison op (generated tasks
-//! always use `==`, imported rules may not), percentage means
-//! half-up required count rather than a literal percent, tiling
-//! leaves empty cells unconstrained, and radius-2 adjacency is
-//! horizontal-only. ("Any symbol may be used" used to be a gap:
+//! The wording states checker semantics literally: the shape is
+//! explicitly only a base-family label and the rules are the
+//! complete specification; percentage comparison and half-up
+//! rounding, exact adjacency neighbourhoods, tiling's empty-cell
+//! freedom, and construction's filled-only force are all stated.
+//! Historical gap labels are retained for old reports, but
+//! [`semantic_gaps`] returns none for current wording. ("Any symbol may be used" used to be a gap:
 //! uniqueness was proven over the finite palette while the
 //! scorer accepted any symbol. Generation now proves
 //! uniqueness over the expanded domain -- palette + mentioned
 //! symbols + one fresh representative -- so the claim's domain
 //! matches the prompt's; see
 //! `engine_uniqueness::uniqueness::enforce_uniqueness_expanded`.)
-//! A gap does not by itself
-//! invalidate a task, but any claim that the prompt *fully*
-//! specifies the scored semantics must reckon with it.
+//! A reported gap is a hard correspondence failure: issuance
+//! gates must refuse a task whose prompt does not fully specify
+//! the scored semantics.
 
 use crate::textgen::prompt;
 use engine_core::program::{Rule, Task, SHAPE_KINDS};
@@ -49,10 +49,8 @@ pub struct PromptAst {
     pub allowed_symbols: Option<Vec<String>>,
     /// Stated colours.
     pub allowed_colors: Vec<String>,
-    /// Rules as stated, in prompt order. A percentage rule's op
-    /// is not stated in the prompt; it is recorded as `==` (the
-    /// only op generation emits) and flagged as a gap when the
-    /// task's rule differs.
+    /// Rules as stated, in prompt order, including percentage
+    /// comparison operators.
     pub rules: Vec<Rule>,
     /// Whether the prompt claims exactly one satisfying drawing.
     pub unique_claim: bool,
@@ -133,44 +131,14 @@ impl SemanticGap {
 }
 
 /// Gaps present in a task's prompt, in a stable order.
-pub fn semantic_gaps(task: &Task) -> Vec<SemanticGap> {
-    // No unconstrained/finite-domain gap: in constrained mode
-    // the prompt states the alphabets the claim is over; in
-    // unconstrained mode generation proves uniqueness over the
-    // expanded domain (every writable symbol), matching "any
-    // symbol may be used" and the scorer.
-    let mut gaps = vec![SemanticGap::ShapeSentenceNotARule];
-    for rule in &task.rules {
-        let gap = match rule.kind.as_str() {
-            "percentage" => {
-                if rule.get("op") != "==" {
-                    Some(SemanticGap::PercentageOpOmitted)
-                } else {
-                    Some(SemanticGap::PercentageHalfUpRounding)
-                }
-            }
-            "mixed" => Some(SemanticGap::PercentageHalfUpRounding),
-            "adjacency_ban" | "adjacency_require" if rule.get("radius") == "2" => {
-                Some(SemanticGap::AdjacencyRadius2HorizontalOnly)
-            }
-            "tiling" => Some(SemanticGap::TilingEmptyUnconstrained),
-            "construction" => Some(SemanticGap::ConstructionFilledOnly),
-            _ => None,
-        };
-        if let Some(gap) = gap {
-            if !gaps.contains(&gap) {
-                gaps.push(gap);
-            }
-        }
-        // Both percentage gaps can apply at once.
-        if rule.kind == "percentage"
-            && rule.get("op") != "=="
-            && !gaps.contains(&SemanticGap::PercentageHalfUpRounding)
-        {
-            gaps.push(SemanticGap::PercentageHalfUpRounding);
-        }
-    }
-    gaps
+///
+/// Current wording explicitly states every formerly implicit
+/// semantic choice, so this is empty. The enum variants remain
+/// as stable historical labels; if a future wording change
+/// reintroduces an unstated choice, report it here and
+/// [`CorrespondenceReport::passed`] will fail closed.
+pub fn semantic_gaps(_task: &Task) -> Vec<SemanticGap> {
+    Vec::new()
 }
 
 // ---------------------------------------------------------------------------
@@ -193,20 +161,24 @@ fn rule_sentence(rule: &Rule) -> String {
             )
         }
         "percentage" => format!(
-            "{} percent of all filled blocks hold {} {}",
-            rule.get("p"),
+            "The number of blocks holding {} {} is {} {} percent of all filled blocks, rounded half up to a whole number of blocks",
             rule.get("target"),
-            rule.get("value")
+            rule.get("value"),
+            match rule.get("op") {
+                ">=" => "at least",
+                "<=" => "at most",
+                _ => "exactly",
+            },
+            rule.get("p")
         ),
         "mixed" => format!(
-            "Exactly {} blocks hold {} {}, and {} percent of the \
-             remaining blocks hold {} {}",
+            "Exactly {} blocks hold {} {}, and among the remaining blocks the number holding {} {} is exactly {} percent of the remaining blocks, rounded half up to a whole number of blocks",
             rule.get("n1"),
             rule.get("target"),
             rule.get("value1"),
-            rule.get("p2"),
             rule.get("target"),
-            rule.get("value2")
+            rule.get("value2"),
+            rule.get("p2")
         ),
         "equal_division" => format!(
             "The filled blocks are divided equally among {} {}, {} each",
@@ -215,17 +187,22 @@ fn rule_sentence(rule: &Rule) -> String {
             rule.get("each")
         ),
         "adjacency_ban" | "adjacency_require" => format!(
-            "A block of {} {} next to a block of {} within {} \
-             block(s) to the {}",
+            "A block of {} {} a block of {} {}",
             rule.get("first"),
             if rule.kind == "adjacency_ban" {
-                "must not be"
+                "must not have"
             } else {
-                "must be"
+                "must have"
             },
             rule.get("second"),
-            rule.get("radius"),
-            rule.get("direction")
+            match (rule.get("radius"), rule.get("direction")) {
+                ("2", "left") => "in the same row, one or two cells to the left",
+                ("2", "right") => "in the same row, one or two cells to the right",
+                ("2", _) => "in the same row, one or two cells away on either side",
+                (_, "left") => "in the immediately neighbouring cell to the left",
+                (_, "right") => "in the immediately neighbouring cell to the right",
+                _ => "in one of the four side-sharing neighbouring cells",
+            }
         ),
         "position" => format!(
             "The block at x={}, y={} must be {} {}",
@@ -234,10 +211,14 @@ fn rule_sentence(rule: &Rule) -> String {
             rule.get("color"),
             rule.get("symbol")
         ),
-        "symmetry" => format!("The drawing is symmetric on the {} axis", rule.get("axis")),
+        "symmetry" => match rule.get("axis") {
+            "both" => {
+                "The drawing is symmetric across both the vertical and horizontal axes".to_string()
+            }
+            axis => format!("The drawing is symmetric across the {axis} axis"),
+        },
         "tiling" => format!(
-            "The pattern repeats every {} block(s) in x and every \
-             {} block(s) in y",
+            "For every filled cell, any filled cell shifted right by {} block(s), shifted down by {} block(s), or shifted by both amounts together holds the same colour and symbol; empty cells are not constrained by this rule",
             rule.get("period_x"),
             rule.get("period_y")
         ),
@@ -249,7 +230,7 @@ fn rule_sentence(rule: &Rule) -> String {
             rule.get("y1")
         ),
         "construction" => format!(
-            "Build a {} with apex at x={}, y={} and {} rows",
+            "Every cell of the {} with apex at x={}, y={} and {} rows (row widths 1, 3, 5 and so on downward) is filled; this rule alone does not forbid filled cells elsewhere",
             rule.get("shape"),
             rule.get("apex_x"),
             rule.get("apex_y"),
@@ -272,7 +253,10 @@ pub fn render_ast(ast: &PromptAst) -> String {
             ast.width - 1,
             ast.height - 1
         ),
-        format!("The shape is a {}.", ast.shape_kind.replace('_', " ")),
+        format!(
+            "The base shape family is {}; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require.",
+            ast.shape_kind.replace('_', " ")
+        ),
     ];
     match &ast.allowed_symbols {
         Some(symbols) => sentences.push(format!(
@@ -318,13 +302,12 @@ fn parse_usize(text: &str, what: &str) -> Result<usize, String> {
 fn parse_rule_sentence(sentence: &str) -> Result<Rule, String> {
     let words: Vec<&str> = sentence.split(' ').collect();
     let bad = || format!("unparseable rule sentence: {sentence:?}");
-    // Checked construction: mutated text must yield Err, never panic.
     let rule = |kind: &str, pairs: &[(&str, &str)]| -> Result<Rule, String> {
         let params = engine_core::program::try_rule_params(kind, pairs)?;
         Rule::try_new(kind, params)
     };
-    // count: Exactly|At least|At most N blocks hold TARGET VALUE
-    if words.len() == 6 && words[0] == "Exactly" && words[2] == "blocks" && words[3] == "hold" {
+    // count
+    if words.len() == 6 && words[0] == "Exactly" && words[2..4] == ["blocks", "hold"] {
         return rule(
             "count",
             &[
@@ -338,8 +321,7 @@ fn parse_rule_sentence(sentence: &str) -> Result<Rule, String> {
     if words.len() == 7
         && words[0] == "At"
         && (words[1] == "least" || words[1] == "most")
-        && words[3] == "blocks"
-        && words[4] == "hold"
+        && words[3..5] == ["blocks", "hold"]
     {
         return rule(
             "count",
@@ -351,31 +333,75 @@ fn parse_rule_sentence(sentence: &str) -> Result<Rule, String> {
             ],
         );
     }
-    // percentage: P percent of all filled blocks hold TARGET VALUE
-    if words.len() == 9
-        && words[1] == "percent"
-        && words[2..7] == ["of", "all", "filled", "blocks", "hold"]
+    // percentage: comparison and half-up rounding are explicit.
+    // The number of blocks holding TARGET VALUE is exactly|at least|at most
+    // P percent of all filled blocks, rounded half up to a whole number of blocks
+    if words.len() >= 21
+        && words[..5] == ["The", "number", "of", "blocks", "holding"]
+        && words[7] == "is"
     {
-        return rule(
-            "percentage",
-            &[
-                ("target", words[7]),
-                ("value", words[8]),
-                ("p", words[0]),
-                ("op", "=="),
-            ],
-        );
+        let (op, p_idx) = if words[8] == "exactly" {
+            ("==", 9)
+        } else if words[8..10] == ["at", "least"] {
+            (">=", 10)
+        } else if words[8..10] == ["at", "most"] {
+            ("<=", 10)
+        } else {
+            return Err(bad());
+        };
+        if words.len() == p_idx + 15
+            && words[p_idx + 1..]
+                == [
+                    "percent", "of", "all", "filled", "blocks,", "rounded", "half", "up", "to",
+                    "a", "whole", "number", "of", "blocks",
+                ]
+        {
+            return rule(
+                "percentage",
+                &[
+                    ("target", words[5]),
+                    ("value", words[6]),
+                    ("p", words[p_idx]),
+                    ("op", op),
+                ],
+            );
+        }
+        return Err(bad());
     }
-    // mixed: Exactly N1 blocks hold TARGET V1, and P2 percent of
-    // the remaining blocks hold TARGET V2
-    if words.len() == 16
+    // mixed
+    if words.len() == 33
         && words[0] == "Exactly"
-        && words[2] == "blocks"
-        && words[3] == "hold"
-        && words[6] == "and"
-        && words[8] == "percent"
-        && words[9..14] == ["of", "the", "remaining", "blocks", "hold"]
+        && words[2..4] == ["blocks", "hold"]
+        && words[6..14]
+            == [
+                "and",
+                "among",
+                "the",
+                "remaining",
+                "blocks",
+                "the",
+                "number",
+                "holding",
+            ]
         && words[14] == words[4]
+        && words[16..19] == ["is", "exactly", words[18]]
+        && words[19..]
+            == [
+                "percent",
+                "of",
+                "the",
+                "remaining",
+                "blocks,",
+                "rounded",
+                "half",
+                "up",
+                "to",
+                "a",
+                "whole",
+                "number",
+                "of",
+                "blocks",
+            ]
     {
         let v1 = words[5].strip_suffix(',').ok_or_else(bad)?;
         return rule(
@@ -385,12 +411,11 @@ fn parse_rule_sentence(sentence: &str) -> Result<Rule, String> {
                 ("value1", v1),
                 ("n1", words[1]),
                 ("value2", words[15]),
-                ("p2", words[7]),
+                ("p2", words[18]),
             ],
         );
     }
-    // equal_division: The filled blocks are divided equally among
-    // TARGET VALUES, EACH each
+    // equal_division
     if words.len() == 11
         && words[..7]
             == [
@@ -404,43 +429,43 @@ fn parse_rule_sentence(sentence: &str) -> Result<Rule, String> {
             &[("target", words[7]), ("values", values), ("each", words[9])],
         );
     }
-    // adjacency: A block of FIRST must [not] be next to a block
-    // of SECOND within R block(s) to the DIRECTION
-    if words.len() >= 13 && words[0] == "A" && words[1] == "block" && words[2] == "of" {
-        let (kind, rest) = if words[4..7] == ["must", "not", "be"] {
+    // adjacency: exact neighbourhood phrase determines radius/direction.
+    if words.len() >= 9 && words[..3] == ["A", "block", "of"] {
+        let (kind, rest) = if words[4..7] == ["must", "not", "have"] {
             ("adjacency_ban", &words[7..])
-        } else if words[4..6] == ["must", "be"] {
+        } else if words[4..6] == ["must", "have"] {
             ("adjacency_require", &words[6..])
         } else {
             return Err(bad());
         };
-        // rest: next to a block of SECOND within R block(s) to the DIR
-        if rest.len() == 12
-            && rest[..5] == ["next", "to", "a", "block", "of"]
-            && rest[6] == "within"
-            && rest[8] == "block(s)"
-            && rest[9..11] == ["to", "the"]
-        {
-            return rule(
-                kind,
-                &[
-                    ("first", words[3]),
-                    ("second", rest[5]),
-                    ("direction", rest[11]),
-                    ("radius", rest[7]),
-                ],
-            );
+        if rest.len() < 4 || rest[..3] != ["a", "block", "of"] {
+            return Err(bad());
         }
-        return Err(bad());
+        let location = rest[4..].join(" ");
+        let (radius, direction) = match location.as_str() {
+            "in one of the four side-sharing neighbouring cells" => ("1", "any"),
+            "in the immediately neighbouring cell to the left" => ("1", "left"),
+            "in the immediately neighbouring cell to the right" => ("1", "right"),
+            "in the same row, one or two cells away on either side" => ("2", "any"),
+            "in the same row, one or two cells to the left" => ("2", "left"),
+            "in the same row, one or two cells to the right" => ("2", "right"),
+            _ => return Err(bad()),
+        };
+        return rule(
+            kind,
+            &[
+                ("first", words[3]),
+                ("second", rest[3]),
+                ("direction", direction),
+                ("radius", radius),
+            ],
+        );
     }
-    // position: The block at x=X, y=Y must be COLOR SYMBOL
-    if words.len() == 9
-        && words[..4] == ["The", "block", "at", words[3]]
-        && words[5..7] == ["must", "be"]
-    {
+    // position
+    if words.len() == 9 && words[..3] == ["The", "block", "at"] && words[5..7] == ["must", "be"] {
         let x = words[3]
             .strip_prefix("x=")
-            .and_then(|s| s.strip_suffix(','))
+            .and_then(|v| v.strip_suffix(','))
             .ok_or_else(bad)?;
         let y = words[4].strip_prefix("y=").ok_or_else(bad)?;
         return rule(
@@ -453,143 +478,82 @@ fn parse_rule_sentence(sentence: &str) -> Result<Rule, String> {
             ],
         );
     }
-    // symmetry: The drawing is symmetric on the AXIS axis
+    // symmetry
+    if words
+        == [
+            "The",
+            "drawing",
+            "is",
+            "symmetric",
+            "across",
+            "both",
+            "the",
+            "vertical",
+            "and",
+            "horizontal",
+            "axes",
+        ]
+    {
+        return rule("symmetry", &[("axis", "both")]);
+    }
     if words.len() == 8
-        && words[..6] == ["The", "drawing", "is", "symmetric", "on", "the"]
+        && words[..6] == ["The", "drawing", "is", "symmetric", "across", "the"]
         && words[7] == "axis"
     {
         return rule("symmetry", &[("axis", words[6])]);
     }
-    // tiling: The pattern repeats every PX block(s) in x and
-    // every PY block(s) in y
-    if words.len() == 16
-        && words[0] == "Exactly"
-        && words[2] == "blocks"
-        && words[3] == "hold"
-        && words[6] == "and"
-        && words[8] == "percent"
-        && words[9..14] == ["of", "the", "remaining", "blocks", "hold"]
-        && words[14] == words[4]
-    {
-        let v1 = words[5].strip_suffix(',').ok_or_else(bad)?;
-        return rule(
-            "mixed",
-            &[
-                ("target", words[4]),
-                ("value1", v1),
-                ("n1", words[1]),
-                ("value2", words[15]),
-                ("p2", words[7]),
-            ],
-        );
-    }
-    // equal_division: The filled blocks are divided equally among
-    // TARGET VALUES, EACH each
-    if words.len() == 11
-        && words[..7]
+    // tiling: filled/filled only; empty unconstrained, explicitly.
+    if words.len() == 37
+        && words[..9]
             == [
-                "The", "filled", "blocks", "are", "divided", "equally", "among",
+                "For", "every", "filled", "cell,", "any", "filled", "cell", "shifted", "right",
             ]
-        && words[10] == "each"
+        && words[9] == "by"
+        && words[11..14] == ["block(s),", "shifted", "down"]
+        && words[14] == "by"
+        && words[16..]
+            == [
+                "block(s),",
+                "or",
+                "shifted",
+                "by",
+                "both",
+                "amounts",
+                "together",
+                "holds",
+                "the",
+                "same",
+                "colour",
+                "and",
+                "symbol;",
+                "empty",
+                "cells",
+                "are",
+                "not",
+                "constrained",
+                "by",
+                "this",
+                "rule",
+            ]
     {
-        let values = words[8].strip_suffix(',').ok_or_else(bad)?;
         return rule(
-            "equal_division",
-            &[("target", words[7]), ("values", values), ("each", words[9])],
+            "tiling",
+            &[("period_x", words[10]), ("period_y", words[15])],
         );
     }
-    // adjacency: A block of FIRST must [not] be next to a block
-    // of SECOND within R block(s) to the DIRECTION
-    if words.len() >= 13 && words[0] == "A" && words[1] == "block" && words[2] == "of" {
-        let (kind, rest) = if words[4..7] == ["must", "not", "be"] {
-            ("adjacency_ban", &words[7..])
-        } else if words[4..6] == ["must", "be"] {
-            ("adjacency_require", &words[6..])
-        } else {
-            return Err(bad());
-        };
-        // rest: next to a block of SECOND within R block(s) to the DIR
-        if rest.len() == 12
-            && rest[..5] == ["next", "to", "a", "block", "of"]
-            && rest[6] == "within"
-            && rest[8] == "block(s)"
-            && rest[9..11] == ["to", "the"]
-        {
-            return rule(
-                kind,
-                &[
-                    ("first", words[3]),
-                    ("second", rest[5]),
-                    ("direction", rest[11]),
-                    ("radius", rest[7]),
-                ],
-            );
-        }
-        return Err(bad());
-    }
-    // position: The block at x=X, y=Y must be COLOR SYMBOL
-    if words.len() == 9
-        && words[..4] == ["The", "block", "at", words[3]]
-        && words[5..7] == ["must", "be"]
-    {
-        let x = words[3]
-            .strip_prefix("x=")
-            .and_then(|s| s.strip_suffix(','))
-            .ok_or_else(bad)?;
-        let y = words[4].strip_prefix("y=").ok_or_else(bad)?;
-        return rule(
-            "position",
-            &[
-                ("x", x),
-                ("y", y),
-                ("color", words[7]),
-                ("symbol", words[8]),
-            ],
-        );
-    }
-    // symmetry: The drawing is symmetric on the AXIS axis
-    if words.len() == 8
-        && words[..6] == ["The", "drawing", "is", "symmetric", "on", "the"]
-        && words[7] == "axis"
-    {
-        return rule("symmetry", &[("axis", words[6])]);
-    }
-    // tiling: The pattern repeats every PX block(s) in x and
-    // every PY block(s) in y
-    if words.len() == 13
-        && words[..4] == ["The", "pattern", "repeats", "every"]
-        && words[5] == "block(s)"
-        && words[6..9] == ["in", "x", "and"]
-        && words[9] == "every"
-        && words[11] == "block(s)"
-        && words[12] == "in"
-    {
-        // words[12] is "in", y is missing -- handled below.
-        return Err(bad());
-    }
-    if words.len() == 14
-        && words[..4] == ["The", "pattern", "repeats", "every"]
-        && words[5] == "block(s)"
-        && words[6..9] == ["in", "x", "and"]
-        && words[9] == "every"
-        && words[11] == "block(s)"
-        && words[12..] == ["in", "y"]
-    {
-        return rule("tiling", &[("period_x", words[4]), ("period_y", words[10])]);
-    }
-    // exclusion: The rectangle from x=X0, y=Y0 to x=X1, y=Y1 is empty
+    // exclusion
     if words.len() == 10
         && words[..3] == ["The", "rectangle", "from"]
         && words[8..] == ["is", "empty"]
     {
         let x0 = words[3]
             .strip_prefix("x=")
-            .and_then(|s| s.strip_suffix(','))
+            .and_then(|v| v.strip_suffix(','))
             .ok_or_else(bad)?;
         let y0 = words[4].strip_prefix("y=").ok_or_else(bad)?;
         let x1 = words[6]
             .strip_prefix("x=")
-            .and_then(|s| s.strip_suffix(','))
+            .and_then(|v| v.strip_suffix(','))
             .ok_or_else(bad)?;
         let y1 = words[7].strip_prefix("y=").ok_or_else(bad)?;
         if words[5] != "to" {
@@ -600,27 +564,51 @@ fn parse_rule_sentence(sentence: &str) -> Result<Rule, String> {
             &[("x0", x0), ("y0", y0), ("x1", x1), ("y1", y1)],
         );
     }
-    // construction: Build a SHAPE with apex at x=X, y=Y and R rows
-    if words.len() == 11
-        && words[..2] == ["Build", "a"]
-        && words[3..6] == ["with", "apex", "at"]
-        && words[10] == "rows"
+    // construction
+    if words.len() == 33
+        && words[..4] == ["Every", "cell", "of", "the"]
+        && words[5..8] == ["with", "apex", "at"]
+        && words[12..]
+            == [
+                "rows",
+                "(row",
+                "widths",
+                "1,",
+                "3,",
+                "5",
+                "and",
+                "so",
+                "on",
+                "downward)",
+                "is",
+                "filled;",
+                "this",
+                "rule",
+                "alone",
+                "does",
+                "not",
+                "forbid",
+                "filled",
+                "cells",
+                "elsewhere",
+            ]
     {
-        let x = words[6]
+        let x = words[8]
             .strip_prefix("x=")
-            .and_then(|s| s.strip_suffix(','))
+            .and_then(|v| v.strip_suffix(','))
             .ok_or_else(bad)?;
-        let y = words[7].strip_prefix("y=").ok_or_else(bad)?;
-        if words[8] != "and" {
+        let y = words[9].strip_prefix("y=").ok_or_else(bad)?;
+        if words[10] != "and" {
             return Err(bad());
         }
+        // words: Every0 cell1 of2 the3 SHAPE4 with5 apex6 at7 x8 y9 and10 ROWS11 rows12...
         return rule(
             "construction",
             &[
-                ("shape", words[2]),
+                ("shape", words[4]),
                 ("apex_x", x),
                 ("apex_y", y),
-                ("rows", words[9]),
+                ("rows", words[11]),
             ],
         );
     }
@@ -645,14 +633,17 @@ pub fn parse_prompt(text: &str) -> Result<PromptAst, String> {
         return Err("prompt grid must be positive".to_string());
     }
     let expected_bounds = format!(
-        "{} left to right, y from 0 to {} top to bottom. The shape is a ",
+        "{} left to right, y from 0 to {} top to bottom. The base shape family is ",
         width - 1,
         height - 1
     );
     let rest = rest
         .strip_prefix(&expected_bounds)
         .ok_or("prompt grid bounds do not match its size")?;
-    let (shape_text, rest) = take_until(rest, ". ")?;
+    let (shape_text, rest) = take_until(
+        rest,
+        "; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require. ",
+    )?;
     let shape_kind = SHAPE_KINDS
         .iter()
         .find(|k| k.replace('_', " ") == shape_text)
@@ -730,10 +721,10 @@ pub struct CorrespondenceReport {
 }
 
 impl CorrespondenceReport {
-    /// Exact correspondence on every hard check. Gaps are
-    /// labelled separately and do not flip this verdict.
+    /// Exact correspondence on every hard check, with no
+    /// unstated semantic gap. A gap fails closed.
     pub fn passed(&self) -> bool {
-        self.mismatches.is_empty()
+        self.mismatches.is_empty() && self.gaps.is_empty()
     }
 }
 
@@ -974,21 +965,25 @@ mod tests {
             assert!(report.passed(), "{mode}: {:?}", report.mismatches);
             assert!(report.ast_equal && report.render_equal);
             assert!(!report.leaks_task_seed);
-            // Gaps are labelled, not hidden.
-            let labels: Vec<&str> = report.gaps.iter().map(|g| g.label()).collect();
-            assert!(labels.contains(&"tiling-empty-unconstrained"));
-            assert!(labels.contains(&"adjacency-radius2-horizontal-only"));
-            assert!(labels.contains(&"percentage-half-up-rounding"));
-            // The unconstrained domain gap is fixed: uniqueness
-            // is proven over the expanded any-symbol domain, so
-            // neither historical label is reported any more.
-            assert!(!labels.contains(&"unconstrained-symbol-domain"));
-            assert!(!labels.contains(&"unique-claim-finite-domain"));
+            // Former implicit semantics are now stated literally,
+            // so no semantic gap remains.
+            assert!(report.gaps.is_empty(), "{:?}", report.gaps);
+            assert!(task.prompt.contains("base shape family is rectangle solid"));
+            assert!(task.prompt.contains("complete specification"));
+            assert!(!task.prompt.contains("The shape is a rectangle solid"));
+            assert!(task
+                .prompt
+                .contains("empty cells are not constrained by this rule"));
+            assert!(task.prompt.contains("rounded half up"));
+            assert!(task.prompt.contains("same row, one or two cells"));
+            assert!(task
+                .prompt
+                .contains("does not forbid filled cells elsewhere"));
         }
     }
 
     #[test]
-    fn percentage_op_omission_is_detected_not_silent() {
+    fn percentage_op_is_stated_and_round_trips() {
         let rules = vec![Rule::from_pairs(
             "percentage",
             &[
@@ -1000,10 +995,10 @@ mod tests {
         )];
         let task = task_with(rules, "constrained", false);
         let report = check_correspondence(&task);
-        // The prompt cannot state op>=, so AST equality must fail
-        // loudly and the gap must be labelled.
-        assert!(!report.passed());
-        assert!(report.gaps.contains(&SemanticGap::PercentageOpOmitted));
+        assert!(report.passed(), "{:?}", report.mismatches);
+        assert!(report.gaps.is_empty());
+        assert!(task.prompt.contains("is at least 50 percent"));
+        assert!(task.prompt.contains("rounded half up"));
     }
 
     #[test]

@@ -17,6 +17,44 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
 ### Added
 
+- **Unified deviation witness** (2026-12-19): syndrome-coded
+  witness generation with locked confirmation, dual-certificate
+  cycle-regret, and their merge — free zeroth syndrome moment,
+  one-check-fewer exact decoding (`2t <= r+1`), mutual puncture
+  protection, deviation profiles for relative scoring, model
+  comparison, consistency and targeted generation. Lean:
+  `SyndromeWitness` 80 + `DualCycleWitness` 51 +
+  `UnifiedDeviationWitness` 18 theorems; corpus 52 files,
+  2,637 theorems, 55,701 lines by `lean/count.sh`. Classical
+  mathematics; novelty at most protocol composition.
+- **Manual user tests + thinking traces + possibility space**
+  (2026-12-19): separate-criteria manual tests (never headline,
+  uniqueness unproven), premise-graph trace tracking with
+  first-error/effort/pattern mining, exact no-ideal checking,
+  brute-force and witness-first generation over declared spaces.
+
+### Fixed
+
+- **Prompt-to-rules correspondence gate** (2026-12-19): printed
+  prompts previously could contradict the internal rules (solid
+  rectangle with holes, literal tiling repetition, pyramid
+  exterior cells, unstated percent rounding, adjacency/diagonal
+  scope). Prompts now state the computed semantics exactly and
+  issuance refuses any prompt that does not parse back to the
+  same rules and re-render byte-identically. Same 30 battery
+  seeds regenerate identical rules/ideals (30/30); 23 prompts
+  change wording only.
+- **Symbol-permutation battery bug**: permuted prompts were
+  byte-identical while replies were unpermuted; fixed with a
+  loud identical-prompt rejection and corrected re-scores
+  recorded in `README.md`.
+- **Rust 1.87 build**: explicit dereferences where newer type
+  inference differed; `cargo +1.87 check --workspace` passes
+  (dev-dependency proptest 1.12.0 itself requires 1.88 for
+  `--all-targets`).
+- **Lean CI**: `lean/build.sh` invokes `count.sh` through `sh`,
+  so a lost executable bit cannot fail the Lean job.
+
 - **Adversarial audit fixes**: cross-lingual rendering cycles
   the declared language over every word (no silent English
   tail); sequence questions state arithmetic constant

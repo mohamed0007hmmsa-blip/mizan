@@ -104,6 +104,27 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <button id="attack" type="button">صمم الهجوم</button>
 <div id="attack-out" aria-live="polite"><p class="small">تظهر هنا درجة الهجوم وأنماط الخطأ والأسئلة الموجهة التالية.</p></div>
 </section>
+<section aria-labelledby="manual-h"><h2 id="manual-h">اختبارك الخاص بمعاييرك المنفصلة</h2>
+<p class="small">اكتب أسئلتك وإجابتك المثالية وإجابات محتملة بنقاط جزئية ومعايير تصحيح ونقاطًا وعتبات درجات، وقارن نموذجين بأنماط الخطأ على اختبارك نفسه. هذا معيارك الخاص المنفصل تمامًا: لا يدخل الدرجة الرئيسية ولا يدّعي أن إجابتك المثالية وحيدة مبرهنة. كل الحساب في محرك راست.</p>
+<label for="manual-json">تعريف الاختبار وإجابات النموذجين (صيغة منظمة)</label>
+<textarea id="manual-json" rows="8" dir="ltr">{"suite": {"name": "اختباري الخاص", "bands": [{"min_fraction": 0.5, "label": "ناجح"}, {"min_fraction": 0.9, "label": "ممتاز", "mapped_score": 100}], "items": [{"id": "q1", "question": "٢+٢؟", "ideal_answer": "4", "possible": [{"answer": "four", "fraction": 0.5, "label": "بالحروف"}], "max_points": 10, "pass_fraction": 0.5, "family": "arith", "axis": "content"}, {"id": "q2", "question": "اشرح", "ideal_answer": "alpha beta", "rubric": [{"name": "يذكر alpha", "terms": ["alpha"], "points": 3}, {"name": "يذكر beta", "terms": ["beta"], "points": 3}], "max_points": 6, "pass_fraction": 0.5, "family": "explain", "axis": "language"}]}, "models": {"A": {"q1": "four", "q2": "alpha only"}, "B": {"q1": "4", "q2": "alpha beta"}}}</textarea>
+<button id="manual" type="button">قيّم وقارن أنماط الخطأ</button>
+<div id="manual-out" aria-live="polite"><p class="small">تظهر هنا النقاط والعتبة وأنماط الخطأ وتشابه التفكير النمطي بين النموذجين.</p></div>
+</section>
+<section aria-labelledby="trace-h"><h2 id="trace-h">تتبع نمط التفكير والجهد والتوكنز</h2>
+<p class="small">خطوات تفكير كل نموذج بمقدماتها وجهدها وتوكنزها: المحرك يتحقق حسابيًا من كل خطوة، يحدد أول خطأ وسلسلة تلوثه، يحسب أقصر مسار فعال والزائد، يقارن النموذجين دلاليًا وبكفاءة التوكنز، وينقّب أنماط الخطأ عبر الزمن. تشخيصي، ليس الدرجة الرئيسية.</p>
+<label for="trace-json">مسارا تفكير نموذجين (صيغة منظمة)</label>
+<textarea id="trace-json" rows="7" dir="ltr">{"traces": {"A": {"steps": [{"id": "s1", "text": "add numbers", "tokens": 10, "effort": 1, "expression": "2+3", "claimed": 5}, {"id": "s2", "text": "multiply result", "depends_on": ["s1"], "tokens": 10, "effort": 1, "expression": "5*4", "claimed": 20}]}, "B": {"steps": [{"id": "t1", "text": "add numbers now", "tokens": 30, "effort": 3, "expression": "2+3", "claimed": 6}, {"id": "t2", "text": "multiply result please", "depends_on": ["t1"], "tokens": 30, "effort": 3, "expression": "6*4", "claimed": 24}]}}, "error_sequences": [["compute", "propagated"], ["compute", "propagated"]], "min_support": 2}</textarea>
+<button id="trace" type="button">تتبّع وقارن التفكير</button>
+<div id="trace-out" aria-live="polite"><p class="small">يظهر هنا أول خطأ وحجم السلسلة والمسار الفعال وكفاءة التوكنز وأنماط الخطأ الزمنية.</p></div>
+</section>
+<section aria-labelledby="space-h"><h2 id="space-h">فضاء الإمكانيات العام: بلا مثالي، أو قوة غاشمة، أو مثالي مبرهن</h2>
+<p class="small">أربعة أوضاع لأي فضاء (نص، لغة، ثلاثي الأبعاد): فحص ذكي بلا إجابة مثالية بقيود منفذة، تعداد فضاء الإمكانيات كاملًا، إثبات التفرد بقطع مانع، أو توليد لغز وحله معًا مباشرة حيث تكبر مساحة الإنتاج بضرب المتغيرات في المجال في أنواع القيود ويبقى التحقق رخيصًا.</p>
+<label for="space-json">تعريف الفضاء أو وضع التوليد (صيغة منظمة)</label>
+<textarea id="space-json" rows="5" dir="ltr">{"mode": "generate", "seed": 7, "variables": 12, "domain": 8, "modality": "3d"}</textarea>
+<button id="space" type="button">نفّذ على فضاء الإمكانيات</button>
+<div id="space-out" aria-live="polite"><p class="small">تظهر هنا النتيجة وحجم الفضاء وشهادة التفرد أو حدود البحث.</p></div>
+</section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -198,6 +219,40 @@ $('attack').onclick=async()=>{
   if(r.attack_rounds)h+='<p>درجة الهجوم: أعلى مستوى ناجٍ '+(r.attack_rounds.attack_score_level??'لا شيء')+'، جولات ناجية '+r.attack_rounds.rounds_survived+(r.attack_rounds.zero_reached?'، انكسر عند مستوى '+r.attack_rounds.zero_level:'، لم يصل صفر٪ بعد فالدرجة حد أدنى')+'</p>';
   if(r.patterns)h+='<h3>أنماط الخطأ</h3>'+r.patterns.patterns.map(p=>'<p>'+p.pattern+': '+p.occurrences+' من '+p.cell_trials+(p.systematic?' — نظامي':'')+'</p>').join('')+'<h3>الأسئلة الموجهة التالية</h3>'+r.patterns.targeted_probes.map(p=>'<p>'+p.intent+' — '+p.family+' — محور '+p.axis+' — مستوى '+p.level+'</p>').join('');
   $('attack-out').innerHTML=h;
+};
+$('manual').onclick=async()=>{
+  let body;try{body=JSON.parse($('manual-json').value);}catch(e){$('manual-out').innerHTML='<p class="bad">خطأ في الصيغة: '+e.message+'</p>';return;}
+  const r=await post('/api/manual',body);
+  if(r.error){$('manual-out').innerHTML='<p class="bad">خطأ: '+r.error+'</p>';return;}
+  let h='<p class="small">معايير مستخدم منفصلة — ليست الدرجة الرئيسية، والإجابة المثالية غير مبرهنة التفرد.</p>';
+  const reps=r.reports||[r];
+  h+=reps.map(m=>'<p><strong>'+m.model+':</strong> '+m.total_points+' من '+m.max_points+' نقطة ('+(100*m.fraction).toFixed(1)+'٪)'+(m.band?' — العتبة: '+m.band:'')+(m.mapped_score!=null?' — الدرجة المحولة: '+m.mapped_score:'')+(m.missing.length?' — بلا إجابة: '+m.missing.join('، '):'')+'</p>'
+    +m.items.map(i=>'<p>'+i.id+': '+i.points+'/'+i.max_points+' — مصدر النقاط: '+i.source+(i.criteria_met.length?' — معايير متحققة: '+i.criteria_met.join('، '):'')+'</p>').join('')
+    +(m.error_patterns.length?'<p>أنماط الخطأ: '+m.error_patterns.map(p=>p.pattern+' ('+p.occurrences+'/'+p.cell_trials+(p.systematic?'، نظامي':'')+')').join('؛ ')+'</p>':'')).join('');
+  if(r.error_pattern_comparison)h+='<p><strong>تشابه التفكير النمطي بين النموذجين:</strong> '+r.error_pattern_comparison.thinking_similarity_pct.toFixed(1)+'٪</p>';
+  $('manual-out').innerHTML=h;
+};
+$('trace').onclick=async()=>{
+  let body;try{body=JSON.parse($('trace-json').value);}catch(e){$('trace-out').innerHTML='<p class="bad">خطأ في الصيغة: '+e.message+'</p>';return;}
+  const r=await post('/api/trace',body);
+  if(r.error){$('trace-out').innerHTML='<p class="bad">خطأ: '+r.error+'</p>';return;}
+  let h=r.analyses.map(a=>'<p><strong>'+a.model+':</strong> خطوات صحيحة '+a.correct_steps+'/'+a.steps+(a.first_error?' — أول خطأ: '+a.first_error+' وسلسلته '+a.cascade_size:' — بلا خطأ منفذ')+' — زائد '+(100*a.redundancy).toFixed(0)+'٪ — توكنز '+a.total_tokens+' (فعالة '+a.effective_tokens+')'+(a.tokens_per_correct_step?' — توكنز لكل خطوة صحيحة '+a.tokens_per_correct_step.toFixed(1):'')+'</p>').join('');
+  if(r.diff)h+='<p>محاذاة دلالية: '+r.diff.aligned_steps+' خطوة، تشابه متوسط '+(100*r.diff.mean_step_similarity).toFixed(0)+'٪، اتفاق روابط المقدمات '+(100*r.diff.premise_edge_agreement).toFixed(0)+'٪</p>';
+  if(r.comparison&&r.comparison.more_token_efficient)h+='<p>الأكفأ توكنز: <strong>'+r.comparison.more_token_efficient+'</strong></p>';
+  if(r.temporal_error_patterns.length)h+='<p>أنماط خطأ زمنية: '+r.temporal_error_patterns.map(p=>p.pattern.join(' ثم ')+' (دعم '+p.support+')').join('؛ ')+'</p>';
+  $('trace-out').innerHTML=h;
+};
+$('space').onclick=async()=>{
+  let body;try{body=JSON.parse($('space-json').value);}catch(e){$('space-out').innerHTML='<p class="bad">خطأ في الصيغة: '+e.message+'</p>';return;}
+  const r=await post('/api/space',body);
+  if(r.error){$('space-out').innerHTML='<p class="bad">خطأ: '+r.error+'</p>';return;}
+  let h='<p><strong>الوضع:</strong> '+r.mode+'</p>';
+  if(r.space_log10!=null)h+='<p>حجم فضاء الإمكانيات: عشرة أس '+r.space_log10.toFixed(1)+'</p>';
+  if(r.unique!=null)h+='<p>وحيد الحل: '+(r.unique?'نعم مبرهن':'لا أو غير مبرهن')+'</p>';
+  if(r.certificate)h+='<p class="small">'+r.certificate+'</p>';
+  if(r.all_passed!=null)h+='<p>قيود ناجحة بلا مثالي: '+r.passed+'/'+r.total+(r.heuristic_semantics_used?' (فيها جزء دلالي تقريبي معلن)':'')+'</p>';
+  if(r.solutions_found!=null)h+='<p>حلول وجدت: '+r.solutions_found+(r.exhausted?' — البحث استنفد الفضاء':' — البحث لم يستنفد الفضاء')+'</p>';
+  $('space-out').innerHTML=h;
 };
 </script>
 </body>

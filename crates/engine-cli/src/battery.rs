@@ -67,6 +67,7 @@ use engine_generation::drawing::{
 };
 use engine_text::compositional::{generate_compositional_task, CompositionalOptions};
 use engine_text::custom::{generate_custom_task, JsonValue};
+use engine_text::prompt_ast::check_correspondence;
 use engine_text::semantic::{
     generate_arithmetic_task, generate_glyph_task, generate_word_task, plain_rows, SemanticOptions,
 };
@@ -652,6 +653,19 @@ fn admit_entry(e: &BatteryEntry) -> Result<(), String> {
             e.slot, e.combo.family, e.seed
         )
     })?;
+    if !EXTRA_FAMILIES.contains(&e.combo.family.as_str()) {
+        let correspondence = check_correspondence(task);
+        if !correspondence.passed() {
+            return Err(format!(
+                "prompt correspondence gate: slot {} family {:?} seed {} printed prompt does not exactly state scored rules: mismatches={:?} gaps={:?}",
+                e.slot,
+                e.combo.family,
+                e.seed,
+                correspondence.mismatches,
+                correspondence.gaps.iter().map(|g| g.label()).collect::<Vec<_>>()
+            ));
+        }
+    }
     Ok(())
 }
 

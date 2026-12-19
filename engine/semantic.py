@@ -593,10 +593,16 @@ def _build_semantic_task(*, kind: str, question: str, answer_text: str,
             f"Exactly {ideal.n_filled} cells are filled.")
     if extra_prompt:
         sentences.append(extra_prompt)
-    sentences.append(
-        f"Answer with exactly {height} lines of exactly {width} "
-        f"characters each: the filled symbol where a cell is "
-        f"filled, '.' where it is empty. No other text.")
+    if dot_symbol:
+        sentences.append(
+            f"Answer with exactly {height} lines of exactly {width} "
+            f"characters each: {symbol!r} where a body cell is filled, "
+            f"{dot_symbol!r} where a dot cell is filled, '.' where a cell is empty. No other text.")
+    else:
+        sentences.append(
+            f"Answer with exactly {height} lines of exactly {width} "
+            f"characters each: the filled symbol where a cell is "
+            f"filled, '.' where it is empty. No other text.")
     prompt = " ".join(sentences)
     task = Task(
         task_id=f"semantic-{kind}-{seed}",
@@ -686,7 +692,8 @@ def generate_glyph_task(ch: str, symbol: str = "=",
     extra = ""
     if ch == "ي":
         extra = ("The letter's two dots sit below the body, side "
-                 "by side on a single row.")
+                 "by side on a single row." if scale == 1 else
+                 f"The letter's two dots sit below the body, side by side; at this scale each dot is a {scale} by {scale} block, so the dot ink spans {scale} rows.")
     w, h = _fit_grid(ch, scale, width, height, padding)
     return _build_semantic_task(
         kind="glyph", question=f"Draw {name}.",

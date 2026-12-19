@@ -37,14 +37,20 @@ GEN = [
 ]
 
 def permute_prompt(prompt):
-    # swap colour letters R<->B, G<->Y in prompt_symbol consistently
+    # Swap colour letters R<->B, G<->Y everywhere they occur as
+    # standalone colour codes in prompt_symbol (legend, colour lists,
+    # rules, counts and fixed blocks). Colour names stay attached to
+    # their meaning, so the legend becomes e.g. B=red, R=blue and the
+    # rules refer to B where they referred to R. The scorer applies
+    # the same involution to the reply before judging. (The previous
+    # version swapped only the names in the legend and then swapped
+    # them back with the colour-word pass, leaving the prompt
+    # byte-identical while the scorer still unpermuted replies.)
     swap = {"R": "B", "B": "R", "G": "Y", "Y": "G"}
-    # protect definition line semantics: replace names first
-    p = prompt.replace("R=red", "R=blue").replace("B=blue", "B=red") \
-              .replace("G=green", "G=yellow").replace("Y=yellow", "Y=green")
-    # colour words in rules
-    p = re.sub(r"\bred\b", "\x00", p); p = re.sub(r"\bblue\b", "red", p); p = p.replace("\x00", "blue")
-    p = re.sub(r"\bgreen\b", "\x01", p); p = re.sub(r"\byellow\b", "green", p); p = p.replace("\x01", "yellow")
+    p = re.sub(r"(?<![A-Za-z])([RBGY])(?![A-Za-z])",
+               lambda m: swap[m.group(1)], prompt)
+    if p == prompt:
+        raise ValueError("permuted prompt is identical to prompt_symbol")
     return p, swap
 
 def unpermute_reply(reply, swap):

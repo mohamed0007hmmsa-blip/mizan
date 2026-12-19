@@ -38,7 +38,7 @@
 pub use engine_audit::{audit, stereotypy};
 pub use engine_complexity::{
     adaptive, adversarial, complexity, diagnostic, error_patterns, held_out, inference, levels,
-    planning,
+    manual_tests, planning, thinking_trace,
 };
 pub use engine_core::{blocks, helpers, program, pyrng, pyset};
 pub use engine_core::{json_escape, json_str};

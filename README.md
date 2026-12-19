@@ -560,9 +560,9 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
   symbols + one fresh representative symbol, which decides the
   whole infinite symbol domain — never over the finite palette
   alone (`uniqueness::enforce_uniqueness_expanded`).
-- **The theory is proven or refuted in Lean** (`./lean/`: 46 files,
-  2,405 theorems, one linked structure composed by
-  `lean/Master.lean` plus the standalone `lean/AttackBounds.lean`,
+- **The theory is proven or refuted in Lean** (`./lean/`: 52 files,
+  2,637 theorems, 55,701 lines, one linked structure composed by
+  `lean/Master.lean` plus standalone attack/witness files,
   index in `lean/INDEX.md`, recountable with `lean/count.sh`), including
   mandatory refutations: e.g. success without general capability
   gets provably harder/costlier as engine complexity and coverage
@@ -606,6 +606,41 @@ Mizan's evidence layers, full detail in
   `cargo test`, rustdoc `-D warnings`, equivalence batteries:
   all exit 0 / ALL MATCH at certification time.
 
+## Unified deviation witness, manual tests and thinking traces
+
+The deviation layer (`engine-complexity::{syndrome_witness,
+dual_witness, unified_witness, pcas_lc}`) merges two proven
+readings of the same planted witness. Syndrome checks fingerprint
+where a sparse error sits and decode it exactly inside the proven
+radius; dual cycle-regret decomposes a wrong permutation into its
+error cycles and charges each cycle its exact regret above the
+unique ideal. Because a permutation error always sums to zero,
+the zeroth syndrome moment is free: `r` shifted checks decode
+weight-`t` errors whenever `2t <= r+1`, one check fewer than the
+general syndrome bound (3 shifted checks decode weight 2 where
+3 general checks provably cannot), and each certificate covers
+the other's puncture. The same deviation profile drives relative
+scoring, two-model pattern comparison, single-model consistency,
+and targeted generation/escalation. Proofs:
+`lean/SyndromeWitness.lean` (80 theorems),
+`lean/DualCycleWitness.lean` (51) and
+`lean/UnifiedDeviationWitness.lean` (18), with refutations and
+honest limits in `lean/INDEX.md`: the mathematics is classical
+(assignment duality + Vandermonde moments); novelty is at most
+the measurement-protocol composition, and deviation does not by
+itself prove general capability (premise hH remains).
+
+Manual user tests (`manual_tests`) carry separate user criteria —
+ideal/possible answers, rubric points and threshold bands — and
+are always `headline: false` with unproven uniqueness. Thinking
+traces (`thinking_trace`) track declared premise graphs, first
+error, contamination, effort/tokens and temporal error patterns,
+plus exact possibility-space checking/generation; no language
+model judges another. Prompt issuance is gated by an independent
+prompt-to-rules correspondence check: the printed prompt must
+parse back to exactly the computed rules and re-render
+byte-identically, or the task is refused.
+
 ## Measured results (final Rust engine, 2026-12-18)
 
 One identical 30-task battery for every model (symmetry /
@@ -633,6 +668,21 @@ measure model + relay (hidden instructions are injected by
 that route) and routed identity is as the provider claims.
 Absolute scores fluctuate between rounds; treat this as one
 round, not a final ranking.
+
+**Correction (2026-12-19):** the two symbol-permuted tasks in
+that battery had prompts byte-identical to the unpermuted text
+while replies were unpermuted before scoring. Re-scoring the
+saved replies against the prompt as printed gives Sol 15/30,
+DeepSeek 9/30 and Gemini 4/8 partial; Astra is unchanged at
+11/13 because it never attempted those tasks. The historical
+rows above are preserved as originally recorded. Regenerating
+the same 30 seeds after the prompt-correspondence fix keeps
+every seed, rule set and ideal identical (30/30); 23 prompts
+change wording to state the computed semantics exactly, and
+total prompt length rises from 42,774 to 48,515 characters.
+Task sizes, rule counts (475) and cells (29,784) do not change,
+so intrinsic task complexity is unchanged; clarity and
+measurement complexity increase.
 
 ### Leaderboard by track
 

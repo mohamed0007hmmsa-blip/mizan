@@ -259,37 +259,34 @@ def _rule_sentence(rule: Rule) -> str:
                 f"{'At least' if rule.get('op') == '>=' else 'At most'} "
                 f"{rule.get('n')} blocks hold {rule.get('target')} {rule.get('value')}")
     if kind == "percentage":
-        return (f"{rule.get('p')} percent of all filled blocks hold "
-                f"{rule.get('target')} {rule.get('value')}")
+        op = {">=": "at least"}.get(rule.get("op"), "at most" if rule.get("op") == "<=" else "exactly")
+        return (f"The number of blocks holding {rule.get('target')} {rule.get('value')} is {op} {rule.get('p')} percent of all filled blocks, rounded half up to a whole number of blocks")
     if kind == "mixed":
-        return (f"Exactly {rule.get('n1')} blocks hold {rule.get('target')} "
-                f"{rule.get('value1')}, and {rule.get('p2')} percent of the "
-                f"remaining blocks hold {rule.get('target')} {rule.get('value2')}")
+        return (f"Exactly {rule.get('n1')} blocks hold {rule.get('target')} {rule.get('value1')}, and among the remaining blocks the number holding {rule.get('target')} {rule.get('value2')} is exactly {rule.get('p2')} percent of the remaining blocks, rounded half up to a whole number of blocks")
     if kind == "equal_division":
-        return (f"The filled blocks are divided equally among "
-                f"{rule.get('target')} {rule.get('values')}, "
-                f"{rule.get('each')} each")
+        return (f"The filled blocks are divided equally among {rule.get('target')} {rule.get('values')}, {rule.get('each')} each")
     if kind in ("adjacency_ban", "adjacency_require"):
-        verb = ("must not be" if kind == "adjacency_ban"
-                else "must be")
-        return (f"A block of {rule.get('first')} {verb} next to a block of "
-                f"{rule.get('second')} within {rule.get('radius')} block(s) "
-                f"to the {rule.get('direction')}")
+        verb = "must not have" if kind == "adjacency_ban" else "must have"
+        location = {
+            ("2", "left"): "in the same row, one or two cells to the left",
+            ("2", "right"): "in the same row, one or two cells to the right",
+            ("2", "any"): "in the same row, one or two cells away on either side",
+            ("1", "left"): "in the immediately neighbouring cell to the left",
+            ("1", "right"): "in the immediately neighbouring cell to the right",
+        }.get((rule.get("radius"), rule.get("direction")), "in one of the four side-sharing neighbouring cells")
+        return f"A block of {rule.get('first')} {verb} a block of {rule.get('second')} {location}"
     if kind == "position":
-        return (f"The block at x={rule.get('x')}, y={rule.get('y')} must be "
-                f"{rule.get('color')} {rule.get('symbol')}")
+        return (f"The block at x={rule.get('x')}, y={rule.get('y')} must be {rule.get('color')} {rule.get('symbol')}")
     if kind == "symmetry":
-        return f"The drawing is symmetric on the {rule.get('axis')} axis"
+        if rule.get("axis") == "both":
+            return "The drawing is symmetric across both the vertical and horizontal axes"
+        return f"The drawing is symmetric across the {rule.get('axis')} axis"
     if kind == "tiling":
-        return (f"The pattern repeats every {rule.get('period_x')} block(s) "
-                f"in x and every {rule.get('period_y')} block(s) in y")
+        return (f"For every filled cell, any filled cell shifted right by {rule.get('period_x')} block(s), shifted down by {rule.get('period_y')} block(s), or shifted by both amounts together holds the same colour and symbol; empty cells are not constrained by this rule")
     if kind == "exclusion":
-        return (f"The rectangle from x={rule.get('x0')}, y={rule.get('y0')} "
-                f"to x={rule.get('x1')}, y={rule.get('y1')} is empty")
+        return (f"The rectangle from x={rule.get('x0')}, y={rule.get('y0')} to x={rule.get('x1')}, y={rule.get('y1')} is empty")
     if kind == "construction":
-        return (f"Build a {rule.get('shape')} with apex at "
-                f"x={rule.get('apex_x')}, y={rule.get('apex_y')} "
-                f"and {rule.get('rows')} rows")
+        return (f"Every cell of the {rule.get('shape')} with apex at x={rule.get('apex_x')}, y={rule.get('apex_y')} and {rule.get('rows')} rows (row widths 1, 3, 5 and so on downward) is filled; this rule alone does not forbid filled cells elsewhere")
     raise ValueError(f"unknown rule kind {kind!r}")
 
 
@@ -310,7 +307,7 @@ def prompt(task: Task) -> str:
         f"Draw on a {task.width} by {task.height} grid of blocks, "
         f"x from 0 to {task.width - 1} left to right, "
         f"y from 0 to {task.height - 1} top to bottom.",
-        f"The shape is a {task.shape_kind.replace('_', ' ')}.",
+        f"The base shape family is {task.shape_kind.replace('_', ' ')}; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require.",
     ]
     if task.symbol_mode == "constrained":
         sentences.append(

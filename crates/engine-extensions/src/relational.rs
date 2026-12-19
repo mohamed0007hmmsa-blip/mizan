@@ -269,11 +269,11 @@ impl Constraint {
                 g(b)
             ),
             Constraint::ForbiddenSide(a, b, dir, dist) => format!(
-                "{} must NOT be within {} cell(s) {} {}",
+                "{} must NOT lie on the exact ray {} {} at any distance from 1 to {} cell(s) (same line only; cells off that ray are not governed by this rule)",
                 g(b),
-                dist,
                 dir_name(dir),
-                g(a)
+                g(a),
+                dist
             ),
             Constraint::AllowedSides(a, mask) => {
                 let sides: Vec<&str> = (0..4)
@@ -281,7 +281,10 @@ impl Constraint {
                     .map(|d| DIRS[d].0)
                     .collect();
                 if sides.is_empty() {
-                    format!("{} has no occupied cardinal neighbour", g(a))
+                    format!(
+                    "{} has no occupied cardinal neighbour (diagonal neighbours are not governed by this rule)",
+                    g(a)
+                )
                 } else {
                     format!(
                         "every occupied cardinal neighbour of {} is on an allowed side: {} (diagonal neighbours are not governed by this rule)",
@@ -501,7 +504,7 @@ impl ColourLaw {
             _ => "(row + 2*column + 3*symbol index)",
         };
         format!(
-            "COLOUR LAW: rows and columns count from 0. Symbol index is the position in this list: {}. The colour of a symbol at (row, column) is palette[{} mod {}], palette = [{}]. Use exactly these palette letters as the colour letter of each occupied cell.",
+            "COLOUR LAW: rows and columns count from 0. Symbol index counts from 0 in this list: {}. The colour of a symbol at (row, column) is palette[{} mod {}], palette = [{}], with palette indices counting from 0. Use exactly these palette letters as the colour letter of each occupied cell.",
             order.join(" "),
             formula,
             self.colours.len(),
@@ -2587,6 +2590,10 @@ mod tests {
         assert!(Constraint::AllowedSides(0, 0b0111)
             .describe(&glyphs)
             .contains("cardinal neighbour"));
+        let forbidden = Constraint::ForbiddenSide(0, 1, 0, 3).describe(&glyphs);
+        assert!(forbidden.contains("exact ray above +"), "{forbidden}");
+        assert!(forbidden.contains("distance from 1 to 3"), "{forbidden}");
+        assert!(!forbidden.contains("within 3 cell(s) above"), "{forbidden}");
         let law = ColourLaw {
             kind: 0,
             colours: vec!['O', 'S'],

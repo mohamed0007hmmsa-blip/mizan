@@ -1086,9 +1086,17 @@ fn build_semantic_task(
     if !extra_prompt.is_empty() {
         sentences.push(extra_prompt.to_string());
     }
-    sentences.push(format!(
-        "Answer with exactly {height} lines of exactly {width} characters each: the filled symbol where a cell is filled, '.' where it is empty. No other text."
-    ));
+    sentences.push(if let Some(d) = dot_symbol {
+        format!(
+            "Answer with exactly {height} lines of exactly {width} characters each: {} where a body cell is filled, {} where a dot cell is filled, '.' where a cell is empty. No other text.",
+            py_repr_str(symbol),
+            py_repr_str(d)
+        )
+    } else {
+        format!(
+            "Answer with exactly {height} lines of exactly {width} characters each: the filled symbol where a cell is filled, '.' where it is empty. No other text."
+        )
+    });
     let prompt = sentences.join(" ");
     let mut task = Task::new(
         format!("semantic-{kind}-{seed}"),
@@ -1223,12 +1231,18 @@ pub fn generate_glyph_task(ch: &str, opts: &SemanticOptions) -> Result<SemanticT
     } else {
         format!("the letter {}", py_repr_str(ch))
     };
-    let extra = if ch == "ي" {
-        "The letter's two dots sit below the body, side by side on a single row."
-    } else {
-        ""
-    };
     let scale = opts.scale.unwrap_or(3);
+    let extra = if ch == "ي" {
+        if scale == 1 {
+            "The letter's two dots sit below the body, side by side on a single row.".to_string()
+        } else {
+            format!(
+                "The letter's two dots sit below the body, side by side; at this scale each dot is a {scale} by {scale} block, so the dot ink spans {scale} rows."
+            )
+        }
+    } else {
+        String::new()
+    };
     let (w, h) = fit_grid(ch, scale, opts.width, opts.height, opts.padding)?;
     let dot_symbol: Option<&str> = match &opts.dot_symbol {
         None => Some("-"),
@@ -1249,7 +1263,7 @@ pub fn generate_glyph_task(ch: &str, opts: &SemanticOptions) -> Result<SemanticT
         opts.seed,
         opts.public_count,
         opts.certify,
-        extra,
+        &extra,
     )
 }
 
@@ -1303,6 +1317,11 @@ mod tests {
     fn ya_glyph_dots_below() {
         let sem = generate_glyph_task("ي", &SemanticOptions::default()).unwrap();
         assert!(sem.prompt().contains("two dots sit below"));
+        assert!(sem.prompt().contains("each dot is a 3 by 3 block"));
+        assert!(sem.prompt().contains("dot ink spans 3 rows"));
+        assert!(!sem.prompt().contains("on a single row"));
+        assert!(sem.prompt().contains("where a body cell is filled"));
+        assert!(sem.prompt().contains("where a dot cell is filled"));
         assert!(leak_check(&sem).is_empty());
         // Ideal answer drawn perfectly classifies correct-perfect.
         let rows = plain_rows(&sem).join("\n");

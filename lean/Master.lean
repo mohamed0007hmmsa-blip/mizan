@@ -26,7 +26,9 @@ import Infinitude
 import Leaderboard
 import LetterDistortion
 import MeasurementAnalysis
+import ManualTests
 import MemorizationCollapse
+import ThinkingTrace
 import MixedLanguage
 import MosaicExplosion
 import NecessaryGate
@@ -354,5 +356,55 @@ theorem mizan_master_error_pattern_attack :
    fun p xs => ErrorPatternAttack.pattern_partition p xs,
    fun base i j h => ErrorPatternAttack.freshSeed_injective base i j h⟩
 #print axioms mizan_master_error_pattern_attack
+
+/-- Manual user tests with separate criteria, composed: credit
+is bounded by the item maximum, the ideal earns exactly the
+maximum, threshold bands are monotone with the highest satisfied
+band winning, and the boundaries are composed too -- a
+user-asserted ideal does not prove uniqueness and equal manual
+totals do not imply equal error patterns. Manual results stay
+disjoint from headline. Full model and refutations are in
+ManualTests.lean. -/
+theorem mizan_master_manual_tests :
+    (∀ maxPoints candidate : Nat,
+      ManualTests.credit maxPoints candidate ≤ maxPoints) ∧
+    (∀ maxPoints : Nat,
+      ManualTests.credit maxPoints maxPoints = maxPoints) ∧
+    (∀ (thresholds : List Nat) {a b : Nat}, a ≤ b →
+      ManualTests.earnedBand thresholds a
+        ≤ ManualTests.earnedBand thresholds b) ∧
+    (∃ (ideal possible maxPoints : Nat), ideal ≠ possible
+      ∧ ManualTests.credit maxPoints maxPoints = maxPoints
+      ∧ ManualTests.possibleCredit maxPoints 100 = maxPoints) ∧
+    (∃ a b : List Nat,
+      ManualTests.totalCredit a = ManualTests.totalCredit b ∧ a ≠ b) :=
+  ⟨ManualTests.credit_bounded, ManualTests.ideal_earns_max,
+   fun thresholds _a _b h => @ManualTests.earned_band_monotone thresholds _ _ h,
+   ManualTests.user_ideal_not_unique_proof,
+   ManualTests.equal_totals_not_equal_patterns⟩
+#print axioms mizan_master_manual_tests
+
+/-- Thinking-pattern tracking and possibility-space checking,
+composed: the effective-path slice never exceeds the trace, the
+no-good-cut criterion is exactly uniqueness, the triangular
+witness chain pins every variable at any size (solution produced
+directly with the puzzle), and the boundaries are composed too --
+incomplete search and no-ideal consistency do not prove
+uniqueness. Full model and refutations in ThinkingTrace.lean. -/
+theorem mizan_master_thinking_trace :
+    (∀ (keep : Nat → Bool) (steps : List Nat),
+      (steps.filter keep).length ≤ steps.length) ∧
+    (∀ {α : Type} (P : α → Prop) (w : α),
+      (P w ∧ ¬ ∃ x, P x ∧ x ≠ w) ↔ (ThinkingTrace.Unique P ∧ P w)) ∧
+    (∀ (w x : Nat → Int), x 0 = w 0 →
+      (∀ i, x (i + 1) - x i = w (i + 1) - w i) → ∀ n, x n = w n) ∧
+    (∃ P : Nat → Prop, P 0 ∧ ¬ ThinkingTrace.Unique P) ∧
+    (∃ (passes : Nat → Prop) (a b : Nat),
+      a ≠ b ∧ passes a ∧ passes b) :=
+  ⟨ThinkingTrace.slice_length_le, ThinkingTrace.nogood_iff_unique,
+   ThinkingTrace.triangular_chain_pins,
+   ThinkingTrace.incomplete_search_not_unique,
+   ThinkingTrace.no_ideal_consistency_not_unique⟩
+#print axioms mizan_master_thinking_trace
 
 end MizanMaster
