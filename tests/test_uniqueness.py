@@ -15,6 +15,12 @@ import unittest
 from engine.blocks import Block, Drawing
 from engine.rules import check_rules, find_witness
 from engine.uniqueness import (
+    check_uniqueness,
+    check_uniqueness_expanded,
+    enforce_uniqueness_expanded,
+    expanded_alphabet,
+    fresh_novel_symbol,
+    rule_mentions_symbol,
     MAX_DISCRIMINATORS, MIN_FILLED_CELLS, MIN_RULES,
     check_uniqueness, count_solutions, difficulty_floor_ok,
     enforce_uniqueness, find_discriminator, find_discriminators,
@@ -303,6 +309,59 @@ class TestPinningAndFloor(unittest.TestCase):
             self.assertGreaterEqual(len(task.rules), MIN_RULES)
             self.assertGreaterEqual(task.ideal.n_filled,
                                     MIN_FILLED_CELLS)
+
+
+class TestExpandedUnconstrainedDomain(unittest.TestCase):
+    """Unconstrained mode: any symbol may be used, so uniqueness
+    must be decided over palette + mentioned + one fresh
+    representative, not the palette alone (2026-12-18 witness:
+    swapping the ideal's D for a novel symbol satisfied every
+    rule while the task claimed unique)."""
+
+    def _witness(self):
+        ideal = Drawing.from_cells(2, 1, [Block(0, 0, "red", "D"),
+                                          Block(1, 0, "red", "D")])
+        rules = [rule("count", target="color", value="red", n="2",
+                      op="=="),
+                 rule("count", target="color", value="blue", n="0",
+                      op="==")]
+        return ideal, rules
+
+    def test_palette_unique_but_expanded_not_unique(self):
+        ideal, rules = self._witness()
+        self.assertTrue(check_uniqueness(
+            rules, ideal, 2, 1, ["D"], ["red", "blue"]).unique)
+        expanded = check_uniqueness_expanded(
+            rules, ideal, 2, 1, ["D"], ["red", "blue"])
+        self.assertFalse(expanded.unique)
+        self.assertEqual(expanded.method, "not-unique")
+        self.assertTrue(any(b.symbol != "D" for b in
+                            expanded.second_solution.filled_cells()))
+
+    def test_expanded_loop_repairs_without_mentioning_fresh(self):
+        ideal, rules = self._witness()
+        final_rules, report = enforce_uniqueness_expanded(
+            rules, ideal, 2, 1, ["D"], ["red", "blue"])
+        self.assertTrue(report.unique, report.detail)
+        self.assertIn("expanded", report.detail)
+        representative = fresh_novel_symbol(["D"], rules)
+        self.assertFalse(any(rule_mentions_symbol(r, representative)
+                             for r in final_rules))
+        self.assertTrue(check_uniqueness_expanded(
+            final_rules, ideal, 2, 1, ["D"], ["red", "blue"]).unique)
+        # A second, different novel symbol is excluded too.
+        self.assertTrue(check_uniqueness(
+            final_rules, ideal, 2, 1, ["D", "\u00a7", "\u00b6"],
+            ["red", "blue"]).unique)
+
+    def test_fresh_novel_symbol_skips_palette_and_mentions(self):
+        rules = [rule("count", target="symbol", value="\u00b6",
+                      n="0", op="==")]
+        self.assertEqual(
+            fresh_novel_symbol(["\u00a7", "*"], rules), "\u2020")
+        self.assertEqual(
+            expanded_alphabet(["\u00a7", "*"], rules),
+            ["\u00a7", "*", "\u00b6", "\u2020"])
 
 
 if __name__ == "__main__":

@@ -63,6 +63,25 @@ alone.
   and mixed rules use loose over-approximating bounds, so they
   never prune a completable assignment.
 
+Unconstrained mode (``enforce_uniqueness_expanded``): the prompt
+says any symbol may be used and the scorer accepts any symbol,
+so uniqueness over the finite palette alone would be a false
+claim (adversarial witness, 2026-12-18: swapping the ideal's
+``D`` for a novel ``§`` satisfied every rule). The expanded
+check therefore runs over the palette plus every symbol the
+rules mention plus ONE fresh symbol mentioned by no rule. That
+one representative decides the whole infinite domain: mapping
+every symbol outside the expanded alphabet to the fresh
+representative preserves satisfaction of every rule kind
+(mentioned values are fixed, filled/empty and block equality
+are preserved), so a second solution over all symbols would map
+to a second solution in the expanded domain -- and the ideal,
+which never uses the representative, would have to equal it,
+contradiction. Discriminators added by the expanded loop are
+forbidden from mentioning the representative; otherwise it
+would stop being fresh and the next novel symbol could slip
+through.
+
 How the loop works (``enforce_uniqueness``):
 
 * Count. If exactly 1, the task is UNIQUE.
@@ -139,9 +158,14 @@ __all__ = [
     "UniquenessReport",
     "count_solutions",
     "check_uniqueness",
+    "check_uniqueness_expanded",
     "find_discriminator",
     "find_discriminators",
     "enforce_uniqueness",
+    "enforce_uniqueness_expanded",
+    "fresh_novel_symbol",
+    "expanded_alphabet",
+    "rule_mentions_symbol",
     "position_rule_fraction",
     "position_add_allowed",
     "difficulty_floor_ok",
@@ -1242,6 +1266,27 @@ def check_uniqueness(rules: Sequence[Any], ideal: Drawing,
         seconds=outcome.seconds, position_rule_fraction=frac)
 
 
+def check_uniqueness_expanded(
+        rules: Sequence[Any], ideal: Drawing,
+        width: int, height: int,
+        alphabet: Sequence[str], colors: Sequence[str],
+        cap: int = 2,
+        node_budget: int = DEFAULT_NODE_BUDGET,
+        time_budget_s: float = DEFAULT_TIME_BUDGET_S) -> UniquenessReport:
+    """``check_uniqueness`` over the expanded domain (palette +
+    mentioned symbols + one fresh representative): the verdict
+    that matches an unconstrained prompt/scorer, where any
+    symbol may be used. See the module docstring for the
+    reduction from the infinite symbol domain to this finite
+    one."""
+    from .rules import _coerce_rule
+    coerced = [_coerce_rule(r) for r in rules]
+    return check_uniqueness(
+        coerced, ideal, width, height,
+        expanded_alphabet(alphabet, coerced), colors,
+        cap=cap, node_budget=node_budget, time_budget_s=time_budget_s)
+
+
 # ---------------------------------------------------------------------------
 # Pinning ratio
 # ---------------------------------------------------------------------------
@@ -1286,6 +1331,87 @@ def position_add_allowed(rules: Sequence[Any]) -> bool:
 CONFIRMED_UNIQUENESS_METHODS: Tuple[str, ...] = (
     "exhaustive", "propagation",
 )
+
+#: Fresh-symbol representatives for the expanded (unconstrained)
+#: uniqueness domain, in preference order. The first candidate
+#: that is neither in the palette nor mentioned by any rule is
+#: the representative; it is never issued in a prompt or an
+#: ideal, it only stands for "some symbol outside the palette".
+NOVEL_SYMBOL_CANDIDATES: Tuple[str, ...] = (
+    "\u00a7", "\u00b6", "\u2020", "\u2021",
+    "\u03a9", "\u03bb", "\u03c0", "\u221e",
+)
+
+
+def rule_mentions_symbol(rule: Rule, symbol: str) -> bool:
+    """Whether ``rule`` mentions ``symbol`` as a symbol value
+    (count / percentage / mixed / equal-division values,
+    adjacency sides, position symbol). Colour values with the
+    same spelling do not count."""
+    kind = rule.kind
+    if kind in ("count", "percentage"):
+        return rule.get("target") == "symbol" and rule.get("value") == symbol
+    if kind == "mixed":
+        return rule.get("target") == "symbol" and symbol in (
+            rule.get("value1"), rule.get("value2"))
+    if kind == "equal_division":
+        return rule.get("target") == "symbol" and symbol in \
+            rule.get("values").split(",")
+    if kind in ("adjacency_ban", "adjacency_require"):
+        for side in (rule.get("first"), rule.get("second")):
+            skind, _, value = side.partition(":")
+            if skind == "symbol" and value == symbol:
+                return True
+        return False
+    if kind == "position":
+        return rule.get("symbol") == symbol
+    return False
+
+
+def fresh_novel_symbol(alphabet: Sequence[str],
+                       rules: Sequence[Rule]) -> str:
+    """The fresh representative symbol for ``alphabet`` +
+    ``rules``: first candidate outside the palette and
+    mentioned by no rule."""
+    for cand in NOVEL_SYMBOL_CANDIDATES:
+        if cand not in alphabet and not any(
+                rule_mentions_symbol(r, cand) for r in rules):
+            return cand
+    raise ValueError(
+        "every novel-symbol candidate is in the palette or mentioned")
+
+
+def expanded_alphabet(alphabet: Sequence[str],
+                      rules: Sequence[Rule]) -> List[str]:
+    """The expanded uniqueness alphabet: palette, plus every
+    symbol the rules mention (so an imported rule about an
+    off-palette symbol is decided, not assumed away), plus one
+    fresh representative for every other writable symbol. See
+    the module docstring for why one representative decides
+    the infinite domain."""
+    out = list(alphabet)
+    for rule in rules:
+        mentioned: List[str] = []
+        if rule.kind in ("count", "percentage") and \
+                rule.get("target") == "symbol":
+            mentioned = [rule.get("value")]
+        elif rule.kind == "mixed" and rule.get("target") == "symbol":
+            mentioned = [rule.get("value1"), rule.get("value2")]
+        elif rule.kind == "equal_division" and \
+                rule.get("target") == "symbol":
+            mentioned = rule.get("values").split(",")
+        elif rule.kind in ("adjacency_ban", "adjacency_require"):
+            for side in (rule.get("first"), rule.get("second")):
+                skind, _, value = side.partition(":")
+                if skind == "symbol":
+                    mentioned.append(value)
+        elif rule.kind == "position":
+            mentioned = [rule.get("symbol")]
+        for value in mentioned:
+            if value not in out:
+                out.append(value)
+    out.append(fresh_novel_symbol(alphabet, rules))
+    return out
 
 
 def _task_field(task: Any, name: str, default: Any = None) -> Any:
@@ -1560,6 +1686,64 @@ def enforce_uniqueness(rules: Sequence[Rule], ideal: Drawing,
                        node_budget: int = DEFAULT_NODE_BUDGET,
                        time_budget_s: float = DEFAULT_TIME_BUDGET_S,
                        loop_time_budget_s: float = 30.0) -> Tuple[List[Rule], UniquenessReport]:
+    """The GENERATE -> CHECK -> ADD RULE loop over the palette
+    domain (constrained mode). See
+    :func:`_enforce_uniqueness_impl` for the loop itself and
+    :func:`enforce_uniqueness_expanded` for the unconstrained
+    any-symbol domain."""
+    return _enforce_uniqueness_impl(
+        rules, ideal, width, height, alphabet, alphabet, None,
+        colors, shape_kind=shape_kind, max_additions=max_additions,
+        node_budget=node_budget, time_budget_s=time_budget_s,
+        loop_time_budget_s=loop_time_budget_s)
+
+
+def enforce_uniqueness_expanded(
+        rules: Sequence[Rule], ideal: Drawing,
+        width: int, height: int,
+        alphabet: Sequence[str], colors: Sequence[str],
+        shape_kind: str = "",
+        max_additions: int = MAX_DISCRIMINATORS,
+        node_budget: int = DEFAULT_NODE_BUDGET,
+        time_budget_s: float = DEFAULT_TIME_BUDGET_S,
+        loop_time_budget_s: float = 30.0) -> Tuple[List[Rule], UniquenessReport]:
+    """``enforce_uniqueness`` over the expanded domain: the
+    loop counts solutions over palette + mentioned symbols +
+    one fresh representative, so a ``unique`` verdict covers
+    every writable symbol, matching the unconstrained prompt
+    ("any symbol may be used") and scorer. Discriminators are
+    drawn from the palette alphabet and any candidate
+    mentioning the representative is forbidden (it must stay
+    fresh). The representative never appears in the issued
+    rules, prompt, or ideal."""
+    representative = fresh_novel_symbol(alphabet, rules)
+    final_rules, report = _enforce_uniqueness_impl(
+        rules, ideal, width, height, alphabet,
+        expanded_alphabet(alphabet, rules), representative,
+        colors, shape_kind=shape_kind, max_additions=max_additions,
+        node_budget=node_budget, time_budget_s=time_budget_s,
+        loop_time_budget_s=loop_time_budget_s)
+    if report.unique:
+        report.detail += (
+            f"; uniqueness domain expanded with one fresh "
+            f"unmentioned symbol representative ({representative}), "
+            f"so the claim covers every writable symbol, not only "
+            f"the palette")
+    return final_rules, report
+
+
+def _enforce_uniqueness_impl(
+        rules: Sequence[Rule], ideal: Drawing,
+        width: int, height: int,
+        alphabet: Sequence[str],
+        check_alphabet: Sequence[str],
+        forbidden_discriminator_symbol: Optional[str],
+        colors: Sequence[str],
+        shape_kind: str = "",
+        max_additions: int = MAX_DISCRIMINATORS,
+        node_budget: int = DEFAULT_NODE_BUDGET,
+        time_budget_s: float = DEFAULT_TIME_BUDGET_S,
+        loop_time_budget_s: float = 30.0) -> Tuple[List[Rule], UniquenessReport]:
     """Run the loop: check uniqueness, and while a second solution
     exists, add one discriminating rule and check again.
 
@@ -1593,7 +1777,7 @@ def enforce_uniqueness(rules: Sequence[Rule], ideal: Drawing,
     report = None
     while True:
         report = check_uniqueness(
-            rules, ideal, width, height, alphabet, colors,
+            rules, ideal, width, height, check_alphabet, colors,
             node_budget=node_budget, time_budget_s=time_budget_s)
         total_nodes += report.nodes
         total_seconds += report.seconds
@@ -1614,9 +1798,13 @@ def enforce_uniqueness(rules: Sequence[Rule], ideal: Drawing,
             report.detail += (f"; discriminator budget spent "
                               f"({max_additions} added rule(s))")
             break
-        ranked = _discriminator_candidates(
-            ideal, report.second_solution, rules, width, height,
-            alphabet, colors, shape_kind=shape_kind)
+        ranked = [
+            item for item in _discriminator_candidates(
+                ideal, report.second_solution, rules, width, height,
+                alphabet, colors, shape_kind=shape_kind)
+            if forbidden_discriminator_symbol is None
+            or not rule_mentions_symbol(
+                item[2], forbidden_discriminator_symbol)]
         if not ranked:
             report.detail += (f"; no discriminating rule found after "
                               f"{n_added} added rule(s)")
@@ -1654,7 +1842,7 @@ def enforce_uniqueness(rules: Sequence[Rule], ideal: Drawing,
         best_key = None
         for (rank, cand) in shortlist:
             outcome = count_solutions(
-                rules + [cand], width, height, alphabet, colors,
+                rules + [cand], width, height, check_alphabet, colors,
                 cap=_SCORE_CAP, node_budget=_SCORE_NODE_BUDGET,
                 ideal=ideal)
             total_nodes += outcome.nodes
@@ -1690,8 +1878,9 @@ def enforce_uniqueness(rules: Sequence[Rule], ideal: Drawing,
         if global_rules and len(global_rules) < len(rules):
             try:
                 sub = check_uniqueness(
-                    global_rules, ideal, width, height, alphabet, colors,
-                    node_budget=node_budget, time_budget_s=time_budget_s)
+                    global_rules, ideal, width, height, check_alphabet,
+                    colors, node_budget=node_budget,
+                    time_budget_s=time_budget_s)
                 report.global_only_unique = bool(sub.unique)
                 total_nodes += sub.nodes
                 total_seconds += sub.seconds
@@ -1715,7 +1904,8 @@ def enforce_uniqueness(rules: Sequence[Rule], ideal: Drawing,
 
 def one_cell_mutants(task: Any) -> List[Drawing]:
     """Every one-cell neighbour of the task's ideal drawing:
-    recolour one filled cell, re-symbol one filled cell, empty one
+    recolour one filled cell, re-symbol one filled cell (in
+    unconstrained mode also to a fresh novel symbol), empty one
     filled cell, fill one empty cell. Each mutant differs from the
     ideal in exactly one cell."""
     from .blocks import Drawing as _Drawing
@@ -1724,6 +1914,12 @@ def one_cell_mutants(task: Any) -> List[Drawing]:
     width, height = ideal.width, ideal.height
     colors = list(task.allowed_colors)
     symbols = list(task.allowed_symbols)
+    # Unconstrained mode: a one-cell neighbour may also hold a
+    # novel symbol outside the palette (the prompt/scorer allow
+    # any symbol), so the floor must test that neighbour too.
+    if getattr(task, "symbol_mode", "constrained") == "unconstrained":
+        symbols.append(fresh_novel_symbol(
+            list(task.allowed_symbols), list(task.rules)))
     spec = {(b.x, b.y): (b.color, b.symbol) for b in ideal.filled_cells()}
     mutants: List[Drawing] = []
 

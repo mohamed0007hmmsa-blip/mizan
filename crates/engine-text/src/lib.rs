@@ -16,5 +16,6 @@ pub mod compositional;
 pub mod custom;
 pub mod description;
 pub mod dsl;
+pub mod prompt_ast;
 pub mod semantic;
 pub mod textgen;

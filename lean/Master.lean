@@ -25,6 +25,7 @@ import LetterDistortion
 import MeasurementAnalysis
 import MemorizationCollapse
 import MixedLanguage
+import MosaicExplosion
 import NecessaryGate
 import NestedAttack
 import NoiseChannel
@@ -44,8 +45,8 @@ import Uniqueness
 
   This module imports every proof file in the corpus and composes
   their strongest results into ONE master theorem, so the whole
-  theory is checked as a single linked structure instead of 33
-  isolated files. Shared helpers live once in Foundation.lean;
+  theory is checked as a single linked structure instead of
+  as isolated files. Shared helpers live once in Foundation.lean;
   each family file proves its own point once; this file only
   composes — it proves no point a second time.
 
@@ -170,5 +171,37 @@ theorem mizan_master_freshness :
       ∃ t ∈ tasks, t ∉ seen :=
   Gate.freshness_beyond_memory
 #print axioms mizan_master_freshness
+
+/-- Mosaic explosion/resource face, composed: at 100×100
+binary the family exceeds `10^3000` distinct witnesses,
+every task has exactly one lawful solution, a table of at
+most `10^3000` templates misses a task, the schema solver
+solves every task at thinking cost `100 * 100`, and
+enumeration covering needs time above `10^3000` under
+one-candidate-per-unit accounting.  Resource premises and
+refutations (no unconditional hardness, no intelligence
+claim) are in MosaicExplosion.lean §7–§11. -/
+theorem mizan_master_mosaic_resource (x : Nat) :
+    10 ^ 3000
+      < (MosaicExplosion.mosaicWitnesses x (100 * 100) 2).length ∧
+    (∀ ds ∈ MosaicExplosion.allChoices (100 * 100) 2,
+      MosaicExplosion.ExactlyOne
+        (fun ys => MosaicExplosion.LawfulDyn 0 x ds ys)) ∧
+    (∀ seen : List (List Nat), seen.length ≤ 10 ^ 3000 →
+      ∃ ds ∈ MosaicExplosion.allChoices (100 * 100) 2,
+        MosaicExplosion.buildDyn 0 x ds ∉ seen) ∧
+    (∃ solver : List Nat → List Nat,
+      ∀ ds ∈ MosaicExplosion.allChoices (100 * 100) 2,
+        MosaicExplosion.LawfulDyn 0 x ds (solver ds) ∧
+        MosaicExplosion.schemaCost ds = 100 * 100) ∧
+    (∀ checked : List (List Nat), ∀ time : Nat,
+      (∀ ds ∈ MosaicExplosion.allChoices (100 * 100) 2,
+        MosaicExplosion.buildDyn 0 x ds ∈ checked) →
+      checked.length ≤ time →
+      10 ^ 3000 < time) := by
+  obtain ⟨hgt, -, huniq, hbudget, -, hschema, henum⟩ :=
+    MosaicExplosion.mosaic_resource_master x
+  exact ⟨hgt, huniq, hbudget, hschema, henum⟩
+#print axioms mizan_master_mosaic_resource
 
 end MizanMaster

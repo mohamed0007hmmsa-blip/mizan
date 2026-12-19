@@ -163,32 +163,37 @@ Line counts as of the workspace restructure (2026-12-18);
 | `crates/engine-core/src/pyset.rs` | 399 | CPython set-table order; `Cell`/`CellSet` | — |
 | `crates/engine-core/src/helpers.rs` | 109 | Python/JSON string helpers (`json_str`, `py_repr_str`, …) | — |
 | `crates/engine-rules/src/rules.rs` | 1897 | the one rule system: checkers, canonical text, feasibility | core |
-| `crates/engine-verify/src/verify.rs` | 1335 | scoring: binary verdict, content/form scores, answer parsing | core, rules |
-| `crates/engine-verify/src/scoring.rs` | 1124 | adjustable relative scoring profiles over the fixed verdict | core, rules |
-| `crates/engine-uniqueness/src/propagate.rs` | 1151 | forced propagation; `prove_unique` | core, rules |
-| `crates/engine-uniqueness/src/uniqueness.rs` | 2759 | exhaustive counting + discriminator loop | core, rules, verify |
+| `crates/engine-verify/src/verify.rs` | 1353 | scoring: binary verdict, content/form scores, answer parsing | core, rules |
+| `crates/engine-verify/src/scoring.rs` | 1141 | adjustable relative scoring profiles over the fixed verdict | core, rules |
+| `crates/engine-uniqueness/src/propagate.rs` | 1208 | forced propagation; `prove_unique` | core, rules |
+| `crates/engine-uniqueness/src/independent.rs` | 1313 | independent semantics + full-domain brute force + seeded adversarial fuzz + proof-level labels | core, rules |
+| `crates/engine-uniqueness/src/uniqueness.rs` | 3194 | exhaustive counting + discriminator loop; expanded any-symbol domain for unconstrained mode | core, rules, verify |
 | `crates/engine-text/src/textgen.rs` | 848 | describe / prompt / prompt_symbol / read_prompt / parse | core, verify |
 | `crates/engine-text/src/semantic.rs` | 1319 | semantic drawing: arithmetic, glyphs (incl. Arabic), words | core, verify, uniqueness |
 | `crates/engine-text/src/custom.rs` | 3417 | any external question with a known answer → drawing task | core, verify, uniqueness |
 | `crates/engine-text/src/compositional.rs` | 2078 | several parts in one grid with spatial relations | core, verify, uniqueness |
 | `crates/engine-text/src/axes.rs` | 3186 | orthogonal parameter axes: script, alphabet, scale, layout, relations | core, verify, uniqueness |
-| `crates/engine-generation/src/drawing.rs` | 3422 | task generators: propagation path + legacy exhaustive path | core, rules, verify, uniqueness, text |
+| `crates/engine-text/src/prompt_ast.rs` | 1017 | prompt AST inverse parser, correspondence + semantic-gap labels, mutation attack | core, uniqueness |
+| `crates/engine-generation/src/drawing.rs` | 3448 | task generators: propagation path + legacy exhaustive path | core, rules, verify, uniqueness, text |
 | `crates/engine-audit/src/audit.rs` | 1054 | nine shortcut baselines, gain | core, rules, verify, text (+ generation in tests) |
+| `crates/engine-audit/src/stereotypy.rs` | 661 | distribution/stereotypy metrics, log10 state space, thinking-cost proxies | core, rules, text |
 | `crates/engine-complexity/src/complexity.rs` | 3885 | creative-complexity mechanisms, measured parameters | core, verify, uniqueness, text, generation, audit |
 | `crates/engine-complexity/src/held_out.rs` | 888 | held-out measurement; specification gap as a number | core, verify, generation, audit |
 | `crates/engine-complexity/src/inference.rs` | 550 | reverse-inference tasks (infer the rule / resemblance) | core, rules, verify, text |
 | `crates/engine-complexity/src/levels.rs` | 284 | difficulty ladder (calls `generate_task`) + per-model level | core, verify, generation |
 | `crates/engine-complexity/src/planning.rs` | 954 | non-spatial planning: text maze, blocksworld-lite | core |
-| `crates/engine-extensions/src/extension.rs` | 515 | extension contract (`TaskExtension`), registry validation, strict-distinct extension batteries | core |
+| `crates/engine-complexity/src/adversarial.rs` | 554 | randomised adversarial suite beside formal proof (criteria + proof levels) | core, uniqueness, text, generation, audit |
+| `crates/engine-complexity/src/diversity.rs` | 1456 | generator diversity: entropy/coverage/concentration, duplicates/rejection, structural similarity, held-out combinations, stratified diverse batches (evidence in `crates/engine-complexity/DIVERSITY.md`) | core, generation, verify |
+| `crates/engine-extensions/src/extension.rs` | 522 | extension contract (`TaskExtension`), registry validation, strict-distinct extension batteries | core |
 | `crates/engine-extensions/src/noise.rs` | 809 | noisy-channel tasks: obfuscated question, answer re-encoded in the same pattern | core |
-| `crates/engine-extensions/src/dataset.rs` | 538 | built-in question dataset (1638 enumerated distinct entries) + user data files | text (JSON parser) |
-| `crates/engine-extensions/src/mixed.rs` | 691 | mixed-language tasks: per-word Arabic/English/German, separator-glyph patterns | core |
+| `crates/engine-extensions/src/dataset.rs` | 537 | built-in question dataset (1638 enumerated distinct entries) + user data files | text (JSON parser) |
+| `crates/engine-extensions/src/mixed.rs` | 700 | mixed-language tasks: per-word Arabic/English/German, separator-glyph patterns | core |
 | `crates/engine-extensions/src/glyph.rs` | 439 | glyph-drawing tasks: letter with symbols only or in a distracting composition | core, text (glyph tables) |
 | `crates/engine-extensions/src/distort.rs` | 595 | noise-distort-letter tasks: one intruder letter per word, donor/positions unstated | core |
-| `crates/engine-cli/src/lib.rs` | 46 | `engine` facade: re-exports all modules | all |
+| `crates/engine-cli/src/lib.rs` | 64 | `engine` facade: re-exports all modules | all |
 | `crates/engine-cli/src/battery.rs` | 1041 | strict-distinct task batteries: presets, profiles, seed encoding | via facade |
-| `crates/engine-cli/src/leaderboard.rs` | 474 | leaderboard by capability track from result JSONL; overall only alongside tracks | text (JSON parser), core |
-| `crates/engine-cli/src/main.rs` | ~920 | `symbol-engine` CLI (gen/semantic/custom/compositional/score/battery/extension/leaderboard) | via facade |
+| `crates/engine-cli/src/leaderboard.rs` | 483 | leaderboard by capability track from result JSONL; overall only alongside tracks | text (JSON parser), core |
+| `crates/engine-cli/src/main.rs` | 1135 | `symbol-engine` CLI (gen/semantic/custom/compositional/score/battery/extension/leaderboard) | via facade |
 | `crates/engine-cli/examples/legacy_dump.rs` | 350 | equivalence dump for the legacy generator | via facade |
 | `crates/engine-cli/examples/axes_dump.rs` | 619 | equivalence dump for axes/complexity/held-out/inference/levels/planning | via facade |
 

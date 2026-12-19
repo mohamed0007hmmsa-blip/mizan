@@ -84,8 +84,12 @@ from .uniqueness import (
     MIN_FILLED_CELLS,
     MIN_RULES,
     check_uniqueness,
+    check_uniqueness_expanded,
     difficulty_floor_ok,
     enforce_uniqueness,
+    enforce_uniqueness_expanded,
+    fresh_novel_symbol,
+    rule_mentions_symbol,
     find_discriminator,
     find_discriminators,
     position_add_allowed,
@@ -961,6 +965,10 @@ def _try_generate_task(
         return None
 
     # --- Engineered uniqueness: GENERATE -> CHECK -> ADD RULE.
+    # Unconstrained mode counts over the EXPANDED domain (one
+    # fresh novel-symbol representative): the prompt/scorer
+    # allow any symbol, so palette-only uniqueness would be a
+    # false claim (see engine/uniqueness.py module docstring).
     unique = False
     uniqueness_method = "not-checked"
     uniqueness_detail = "uniqueness loop skipped by caller"
@@ -969,7 +977,10 @@ def _try_generate_task(
     if unique_loop:
         attemptable, reason = _uniqueness_attemptable(rules, w, h)
         if attemptable:
-            rules, report = enforce_uniqueness(
+            _enforce = (enforce_uniqueness_expanded
+                        if mode == "unconstrained"
+                        else enforce_uniqueness)
+            rules, report = _enforce(
                 rules, drawing, w, h, palette_symbols, palette_colors,
                 shape_kind=kind, max_additions=max_discriminators,
                 node_budget=node_budget, time_budget_s=time_budget_s,
@@ -1037,6 +1048,13 @@ def _try_generate_task(
                 continue  # pinning cap: never repair with a
                 # position rule that would make positions half
                 # or more of the rule set
+            # A repair rule must not mention the fresh novel
+            # representative: it has to stay fresh for the
+            # expanded uniqueness domain.
+            if mode == "unconstrained" and rule_mentions_symbol(
+                    cand, fresh_novel_symbol(
+                        palette_symbols, list(task.rules))):
+                continue
             disc = cand
             break
         if disc is None:
@@ -1054,7 +1072,9 @@ def _try_generate_task(
         # The repair rules may have made the task unique; refresh
         # the verdict once instead of leaving a stale non-unique
         # label on a now-unique rule set.
-        refresh = check_uniqueness(
+        _check = (check_uniqueness_expanded
+                  if mode == "unconstrained" else check_uniqueness)
+        refresh = _check(
             list(task.rules), drawing, w, h, palette_symbols,
             palette_colors, node_budget=node_budget,
             time_budget_s=time_budget_s)

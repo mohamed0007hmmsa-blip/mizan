@@ -19,6 +19,25 @@
 //! attributes. The leaf check is the ONE rule checker
 //! ([`engine_rules::rules::check_rule`]).
 //!
+//! Unconstrained mode ([`enforce_uniqueness_expanded`]): the
+//! prompt says any symbol may be used and the scorer accepts any
+//! symbol, so uniqueness over the finite palette alone would be a
+//! false claim (adversarial witness, 2026-12-18: swapping the
+//! ideal's `D` for a novel `§` satisfied every rule). The
+//! expanded check therefore runs over the palette plus every
+//! symbol the rules mention plus ONE fresh symbol mentioned by
+//! no rule. That one representative decides the whole infinite
+//! domain: mapping every symbol outside the expanded alphabet
+//! to the fresh representative preserves satisfaction of every
+//! rule kind (mentioned values are fixed, filled/empty and
+//! block equality are preserved), so a second solution over all
+//! symbols would map to a second solution in the expanded
+//! domain -- and the ideal, which never uses the representative,
+//! would have to equal it, contradiction. Discriminators added
+//! by the expanded loop are forbidden from mentioning the
+//! representative; otherwise it would stop being fresh and the
+//! next novel symbol could slip through.
+//!
 //! How the loop works ([`enforce_uniqueness`]): count; if a
 //! second solution exists, add a discriminating rule that holds
 //! on the ideal and fails on the other solution (ranked:
@@ -71,6 +90,103 @@ const SCORE_NODE_BUDGET: u64 = 800;
 /// propagation. "unproven" / "not-unique" / "not-checked"
 /// never confirm a task.
 pub const CONFIRMED_UNIQUENESS_METHODS: [&str; 2] = ["exhaustive", "propagation"];
+
+/// Fresh-symbol representatives for the expanded (unconstrained)
+/// uniqueness domain, in preference order. The first candidate
+/// that is neither in the palette nor mentioned by any rule is
+/// the representative; it is never issued in a prompt or an
+/// ideal, it only stands for "some symbol outside the palette".
+pub const NOVEL_SYMBOL_CANDIDATES: [&str; 8] = [
+    "\u{00a7}", "\u{00b6}", "\u{2020}", "\u{2021}", "\u{03a9}", "\u{03bb}", "\u{03c0}", "\u{221e}",
+];
+
+/// Whether `rule` mentions `symbol` as a symbol value (count /
+/// percentage / mixed / equal-division values, adjacency sides,
+/// position symbol). Colour values with the same spelling do
+/// not count.
+pub fn rule_mentions_symbol(rule: &Rule, symbol: &str) -> bool {
+    match rule.kind.as_str() {
+        "count" | "percentage" => rule.get("target") == "symbol" && rule.get("value") == symbol,
+        "mixed" => {
+            rule.get("target") == "symbol"
+                && (rule.get("value1") == symbol || rule.get("value2") == symbol)
+        }
+        "equal_division" => {
+            rule.get("target") == "symbol" && rule.get("values").split(',').any(|v| v == symbol)
+        }
+        "adjacency_ban" | "adjacency_require" => {
+            [rule.get("first"), rule.get("second")].iter().any(|side| {
+                let (skind, value) = partition_side(side);
+                skind == "symbol" && value == symbol
+            })
+        }
+        "position" => rule.get("symbol") == symbol,
+        _ => false,
+    }
+}
+
+/// The fresh representative symbol for `alphabet` + `rules`:
+/// first candidate outside the palette and mentioned by no rule.
+/// Panics only if every candidate is taken (a palette/rule set
+/// using all eight; generation palettes never do).
+pub fn fresh_novel_symbol(alphabet: &[String], rules: &[Rule]) -> String {
+    NOVEL_SYMBOL_CANDIDATES
+        .iter()
+        .find(|cand| {
+            !alphabet.iter().any(|s| s == *cand)
+                && !rules.iter().any(|r| rule_mentions_symbol(r, cand))
+        })
+        .map(|cand| cand.to_string())
+        .expect("every novel-symbol candidate is in the palette or mentioned")
+}
+
+/// The expanded uniqueness alphabet: palette, plus every symbol
+/// the rules mention (so an imported rule about an off-palette
+/// symbol is decided, not assumed away), plus one fresh
+/// representative for every other writable symbol. See the
+/// module docs for why one representative decides the infinite
+/// domain.
+pub fn expanded_alphabet(alphabet: &[String], rules: &[Rule]) -> Vec<String> {
+    let mut out: Vec<String> = alphabet.to_vec();
+    for rule in rules {
+        let mentioned: Vec<String> = match rule.kind.as_str() {
+            "count" | "percentage" if rule.get("target") == "symbol" => {
+                vec![rule.get("value").to_string()]
+            }
+            "mixed" if rule.get("target") == "symbol" => {
+                vec![
+                    rule.get("value1").to_string(),
+                    rule.get("value2").to_string(),
+                ]
+            }
+            "equal_division" if rule.get("target") == "symbol" => rule
+                .get("values")
+                .split(',')
+                .map(|v| v.to_string())
+                .collect(),
+            "adjacency_ban" | "adjacency_require" => [rule.get("first"), rule.get("second")]
+                .iter()
+                .filter_map(|side| {
+                    let (skind, value) = partition_side(side);
+                    if skind == "symbol" {
+                        Some(value.to_string())
+                    } else {
+                        None
+                    }
+                })
+                .collect(),
+            "position" => vec![rule.get("symbol").to_string()],
+            _ => Vec::new(),
+        };
+        for value in mentioned {
+            if !out.contains(&value) {
+                out.push(value);
+            }
+        }
+    }
+    out.push(fresh_novel_symbol(alphabet, rules));
+    out
+}
 
 fn int_param(rule: &Rule, key: &str) -> i64 {
     let raw = rule.get(key);
@@ -262,7 +378,14 @@ fn domain_pairs(
     colors: &[String],
 ) -> (Vec<(String, String)>, Option<String>, Option<String>) {
     let (mc, ms, other_c, other_s) = mentioned_values(rules, alphabet, colors);
-    let mut color_choices = mc;
+    // Adversarial fuzz (independent.rs): a mentioned value outside
+    // the passed alphabets is NOT a domain value. Including it let
+    // the counter "solve" e.g. mixed n1=2 of a symbol outside the
+    // alphabet with drawings the domain forbids (brute=0,
+    // engine=1). Valid generated tasks mention only palette
+    // values, so issued-task behaviour is unchanged.
+    let mut color_choices: Vec<String> = mc.into_iter().filter(|c| colors.contains(c)).collect();
+    let ms: Vec<String> = ms.into_iter().filter(|s| alphabet.contains(s)).collect();
     if let Some(c) = &other_c {
         if !color_choices.contains(c) {
             color_choices.push(c.clone());
@@ -381,6 +504,10 @@ enum Compiled {
         n1: i64,
         pidx2: usize,
         p2: i64,
+        // value1 == value2: the "remaining" cells hold none of
+        // value2 by definition; observed2 pruning would be unsound
+        // (adversarial fuzz, independent.rs).
+        same_value: bool,
     },
     EqualDivision {
         pidxs: Vec<usize>,
@@ -424,6 +551,13 @@ struct Counter {
     /// membership only).
     class_changed_idx: Vec<Vec<usize>>,
     class_possible_idx: Vec<Vec<usize>>,
+    /// Whether the class domain contains any filled value.
+    /// `fillable` must count these, not only classes that can
+    /// hold a tracked pair: when every tracked value is outside
+    /// the domain, the old count was 0 and percentage/mixed/
+    /// equal-division pruning killed valid branches (fuzz-found:
+    /// percentage of an out-of-palette colour claimed unique).
+    class_can_fill: Vec<bool>,
     neigh_by_dr: BTreeMap<(String, i64), Vec<Vec<usize>>>,
     tile_idx: Vec<Vec<usize>>,
     compiled: Vec<Compiled>,
@@ -452,7 +586,7 @@ impl Counter {
             let pidx = self.class_possible_idx[ci][k];
             self.can_hold[pidx] -= size;
         }
-        if !self.class_possible_idx[ci].is_empty() {
+        if self.class_can_fill[ci] {
             self.fillable -= size;
         }
         if val >= 0 {
@@ -478,7 +612,7 @@ impl Counter {
             let pidx = self.class_possible_idx[ci][k];
             self.can_hold[pidx] += size;
         }
-        if !self.class_possible_idx[ci].is_empty() {
+        if self.class_can_fill[ci] {
             self.fillable += size;
         }
         if val >= 0 {
@@ -589,6 +723,7 @@ impl Counter {
                     n1,
                     pidx2,
                     p2,
+                    same_value,
                 } => {
                     let observed1 = self.obs[*pidx1];
                     if observed1 > *n1 || observed1 + self.can_hold[*pidx1] < *n1 {
@@ -602,7 +737,11 @@ impl Counter {
                     if hi_rest < lo_rest {
                         return false;
                     }
-                    let possible = if *p2 == 0 {
+                    let possible = if *same_value {
+                        // Leaf checker decides; pruning here assumed
+                        // value2 cells are in the remainder.
+                        true
+                    } else if *p2 == 0 {
                         observed2 == 0
                     } else {
                         percent_to_count(*p2, lo_rest) <= observed2 + max_v2
@@ -826,17 +965,28 @@ pub fn count_solutions(
                 if int_param(rule, "n1") == 0 {
                     forbid(rule.get("target"), rule.get("value1"), &mut forbidden);
                 }
-                if int_param(rule, "p2") == 0 {
+                // value1 == value2: value2 cells are the value1
+                // cells, not the remainder, so p2 == 0 does not
+                // forbid them (fuzz-found).
+                if int_param(rule, "p2") == 0 && rule.get("value1") != rule.get("value2") {
                     forbid(rule.get("target"), rule.get("value2"), &mut forbidden);
                 }
             }
             "equal_division" => {
                 let target = rule.get("target");
                 let listed: Vec<&str> = rule.get("values").split(',').collect();
-                let pool: &[String] = if target == "color" { colors } else { alphabet };
-                for value in pool {
-                    if !listed.contains(&value.as_str()) {
-                        forbid(target, value, &mut forbidden);
+                // Duplicate listed values: total counts duplicates
+                // but per-value counts collapse, so unlisted filled
+                // cells are required, not forbidden (fuzz-found).
+                let mut distinct = listed.clone();
+                distinct.sort();
+                distinct.dedup();
+                if distinct.len() == listed.len() {
+                    let pool: &[String] = if target == "color" { colors } else { alphabet };
+                    for value in pool {
+                        if !listed.contains(&value.as_str()) {
+                            forbid(target, value, &mut forbidden);
+                        }
                     }
                 }
             }
@@ -871,7 +1021,29 @@ pub fn count_solutions(
                 rule.get("color").to_string(),
                 rule.get("symbol").to_string(),
             );
-            let ci = cell_class[&pos];
+            // Adversarial fuzz (independent.rs): a position rule
+            // outside the grid, or pinning a colour/symbol outside
+            // the passed alphabets, is unsatisfiable in the domain
+            // -- count 0, not a panic / out-of-domain solution.
+            // Valid generated tasks never contain one.
+            if !colors.contains(&want.0) || !alphabet.contains(&want.1) {
+                return CountOutcome {
+                    count: 0,
+                    solutions: vec![],
+                    nodes: 0,
+                    seconds: t0.elapsed().as_secs_f64(),
+                    exhausted: true,
+                };
+            }
+            let Some(&ci) = cell_class.get(&pos) else {
+                return CountOutcome {
+                    count: 0,
+                    solutions: vec![],
+                    nodes: 0,
+                    seconds: t0.elapsed().as_secs_f64(),
+                    exhausted: true,
+                };
+            };
             if let Some(existing) = fixed.get(&ci) {
                 if existing.as_ref() != Some(&want) {
                     return CountOutcome {
@@ -1171,6 +1343,7 @@ pub fn count_solutions(
                 n1: int_param(rule, "n1"),
                 pidx2: lookup_pair(rule.get("target"), rule.get("value2")) as usize,
                 p2: int_param(rule, "p2"),
+                same_value: rule.get("value1") == rule.get("value2"),
             }),
             "equal_division" => compiled.push(Compiled::EqualDivision {
                 pidxs: rule
@@ -1265,9 +1438,13 @@ pub fn count_solutions(
             can_hold[pidx] += idxs.len() as i64;
         }
     }
+    let class_can_fill: Vec<bool> = class_domain_ids
+        .iter()
+        .map(|ids| ids.iter().any(|&vid| vid >= 0))
+        .collect();
     let mut fillable: i64 = 0;
     for (i, idxs) in class_cells_idx.iter().enumerate() {
-        if !class_possible_idx[i].is_empty() {
+        if class_can_fill[i] {
             fillable += idxs.len() as i64;
         }
     }
@@ -1283,6 +1460,7 @@ pub fn count_solutions(
         class_check_idx,
         class_changed_idx,
         class_possible_idx,
+        class_can_fill,
         neigh_by_dr,
         tile_idx,
         compiled,
@@ -1723,6 +1901,38 @@ pub fn check_uniqueness_default(
         2,
         DEFAULT_NODE_BUDGET,
         DEFAULT_TIME_BUDGET_S,
+    )
+}
+
+/// [`check_uniqueness`] over the expanded domain (palette +
+/// mentioned symbols + one fresh representative): the verdict
+/// that matches an unconstrained prompt/scorer, where any
+/// symbol may be used. See the module docs for the reduction
+/// from the infinite symbol domain to this finite one.
+// Signature mirrors [`check_uniqueness`].
+#[allow(clippy::too_many_arguments)]
+pub fn check_uniqueness_expanded(
+    rules: &[Rule],
+    ideal: &Drawing,
+    width: usize,
+    height: usize,
+    alphabet: &[String],
+    colors: &[String],
+    cap: usize,
+    node_budget: u64,
+    time_budget_s: f64,
+) -> Result<UniquenessReport, String> {
+    let expanded = expanded_alphabet(alphabet, rules);
+    check_uniqueness(
+        rules,
+        ideal,
+        width,
+        height,
+        &expanded,
+        colors,
+        cap,
+        node_budget,
+        time_budget_s,
     )
 }
 
@@ -2267,6 +2477,96 @@ pub fn enforce_uniqueness(
     max_additions: usize,
     node_budget: u64,
     time_budget_s: f64,
+    loop_time_budget_s: f64,
+) -> Result<(Vec<Rule>, UniquenessReport), String> {
+    enforce_uniqueness_impl(
+        rules,
+        ideal,
+        width,
+        height,
+        alphabet,
+        alphabet,
+        None,
+        colors,
+        shape_kind,
+        max_additions,
+        node_budget,
+        time_budget_s,
+        loop_time_budget_s,
+    )
+}
+
+/// [`enforce_uniqueness`] over the expanded domain: the loop
+/// counts solutions over palette + mentioned symbols + one
+/// fresh representative, so a `unique` verdict covers every
+/// writable symbol, matching the unconstrained prompt ("any
+/// symbol may be used") and scorer. Discriminators are drawn
+/// from the palette alphabet and any candidate mentioning the
+/// representative is forbidden (it must stay fresh). The
+/// representative never appears in the issued rules, prompt,
+/// or ideal.
+// Signature mirrors [`enforce_uniqueness`].
+#[allow(clippy::too_many_arguments)]
+pub fn enforce_uniqueness_expanded(
+    rules: &[Rule],
+    ideal: &Drawing,
+    width: usize,
+    height: usize,
+    alphabet: &[String],
+    colors: &[String],
+    shape_kind: &str,
+    max_additions: usize,
+    node_budget: u64,
+    time_budget_s: f64,
+    loop_time_budget_s: f64,
+) -> Result<(Vec<Rule>, UniquenessReport), String> {
+    let representative = fresh_novel_symbol(alphabet, rules);
+    let expanded = expanded_alphabet(alphabet, rules);
+    let (rules, mut report) = enforce_uniqueness_impl(
+        rules,
+        ideal,
+        width,
+        height,
+        alphabet,
+        &expanded,
+        Some(&representative),
+        colors,
+        shape_kind,
+        max_additions,
+        node_budget,
+        time_budget_s,
+        loop_time_budget_s,
+    )?;
+    if report.unique {
+        report.detail += &format!(
+            "; uniqueness domain expanded with one fresh unmentioned \
+             symbol representative ({representative}), so the claim \
+             covers every writable symbol, not only the palette"
+        );
+    }
+    Ok((rules, report))
+}
+
+/// The loop itself. `alphabet` is the palette discriminators
+/// may mention; `check_alphabet` is the domain solutions are
+/// counted over (equal to `alphabet` in constrained mode, the
+/// expanded alphabet in unconstrained mode);
+/// `forbidden_discriminator_symbol` is the fresh representative
+/// no added rule may mention.
+#[allow(clippy::too_many_arguments)]
+fn enforce_uniqueness_impl(
+    rules: &[Rule],
+    ideal: &Drawing,
+    width: usize,
+    height: usize,
+    alphabet: &[String],
+    check_alphabet: &[String],
+    forbidden_discriminator_symbol: Option<&str>,
+    colors: &[String],
+    shape_kind: &str,
+    max_additions: usize,
+    node_budget: u64,
+    time_budget_s: f64,
     _loop_time_budget_s: f64,
 ) -> Result<(Vec<Rule>, UniquenessReport), String> {
     let mut rules: Vec<Rule> = rules.to_vec();
@@ -2280,7 +2580,7 @@ pub fn enforce_uniqueness(
             ideal,
             width,
             height,
-            alphabet,
+            check_alphabet,
             colors,
             2,
             node_budget,
@@ -2312,9 +2612,15 @@ pub fn enforce_uniqueness(
             break;
         }
         let second = report.second_solution.clone().unwrap();
-        let ranked = discriminator_candidates(
+        let ranked: Vec<(i64, String, Rule)> = discriminator_candidates(
             ideal, &second, &rules, width, height, alphabet, colors, shape_kind,
-        );
+        )
+        .into_iter()
+        .filter(|(_, _, rule)| match forbidden_discriminator_symbol {
+            Some(sym) => !rule_mentions_symbol(rule, sym),
+            None => true,
+        })
+        .collect();
         if ranked.is_empty() {
             report.detail +=
                 &format!("; no discriminating rule found after {n_added} added rule(s)");
@@ -2357,7 +2663,7 @@ pub fn enforce_uniqueness(
                 &trial,
                 width,
                 height,
-                alphabet,
+                check_alphabet,
                 colors,
                 SCORE_CAP,
                 SCORE_NODE_BUDGET,
@@ -2410,7 +2716,7 @@ pub fn enforce_uniqueness(
                 ideal,
                 width,
                 height,
-                alphabet,
+                check_alphabet,
                 colors,
                 2,
                 node_budget,
@@ -2469,14 +2775,22 @@ pub fn enforce_uniqueness_default(
 // ---------------------------------------------------------------------------
 
 /// Every one-cell neighbour of the task's ideal drawing:
-/// recolour one filled cell, re-symbol one filled cell, empty
+/// recolour one filled cell, re-symbol one filled cell (in
+/// unconstrained mode also to a fresh novel symbol), empty
 /// one filled cell, fill one empty cell. Each mutant differs
 /// from the ideal in exactly one cell, in Python's order.
 pub fn one_cell_mutants(task: &Task) -> Vec<Drawing> {
     let ideal = &task.ideal;
     let (width, height) = (ideal.width, ideal.height);
     let colors = &task.allowed_colors;
-    let symbols = &task.allowed_symbols;
+    // Unconstrained mode: a one-cell neighbour may also hold a
+    // novel symbol outside the palette (the prompt/scorer allow
+    // any symbol), so the floor must test that neighbour too.
+    let mut symbols_owned: Vec<String> = task.allowed_symbols.clone();
+    if task.symbol_mode == "unconstrained" {
+        symbols_owned.push(fresh_novel_symbol(&task.allowed_symbols, &task.rules));
+    }
+    let symbols = &symbols_owned;
     let spec: BTreeMap<(usize, usize), (String, String)> = ideal
         .filled_cells()
         .iter()
@@ -2755,5 +3069,138 @@ mod tests {
         // Mutants: recolour(1) + re-symbol(1) + remove(1) +
         // fill empty(1) = 4.
         assert_eq!(one_cell_mutants(&task).len(), 4);
+    }
+
+    #[test]
+    fn expanded_domain_refutes_novel_symbol_swap() {
+        // The 2026-12-18 adversarial witness in miniature: rules
+        // pin the colour and the filled count but never mention
+        // the symbol, so over the palette {D} the drawing looks
+        // unique while a novel symbol (any symbol may be used)
+        // is a second solution.
+        let alphabet = strings(&["D"]);
+        let colors = strings(&["red", "blue"]);
+        let ideal = Drawing::from_cells(
+            2,
+            1,
+            [Block::new(0, 0, "red", "D"), Block::new(1, 0, "red", "D")],
+        );
+        let rules = vec![
+            Rule::from_pairs(
+                "count",
+                &[
+                    ("target", "color"),
+                    ("value", "red"),
+                    ("n", "2"),
+                    ("op", "=="),
+                ],
+            ),
+            Rule::from_pairs(
+                "count",
+                &[
+                    ("target", "color"),
+                    ("value", "blue"),
+                    ("n", "0"),
+                    ("op", "=="),
+                ],
+            ),
+        ];
+        let palette_only =
+            check_uniqueness_default(&rules, &ideal, 2, 1, &alphabet, &colors).unwrap();
+        assert!(palette_only.unique, "{}", palette_only.detail);
+        let expanded = check_uniqueness_expanded(
+            &rules,
+            &ideal,
+            2,
+            1,
+            &alphabet,
+            &colors,
+            2,
+            DEFAULT_NODE_BUDGET,
+            DEFAULT_TIME_BUDGET_S,
+        )
+        .unwrap();
+        assert!(!expanded.unique);
+        assert_eq!(expanded.method, "not-unique");
+        let second = expanded.second_solution.expect("second solution");
+        assert_ne!(second, ideal);
+        assert!(
+            second
+                .filled_cells()
+                .iter()
+                .any(|b| !alphabet.contains(&b.symbol)),
+            "second solution must use a novel symbol: {:?}",
+            second.rows_as_text()
+        );
+
+        // The expanded loop repairs it by pinning the palette
+        // symbol (never by mentioning the representative), and
+        // the repaired claim survives a fresh representative.
+        let (final_rules, report) = enforce_uniqueness_expanded(
+            &rules,
+            &ideal,
+            2,
+            1,
+            &alphabet,
+            &colors,
+            "",
+            MAX_DISCRIMINATORS,
+            DEFAULT_NODE_BUDGET,
+            DEFAULT_TIME_BUDGET_S,
+            30.0,
+        )
+        .unwrap();
+        assert!(report.unique, "{}", report.detail);
+        assert!(report.detail.contains("expanded"));
+        let representative = fresh_novel_symbol(&alphabet, &rules);
+        assert!(
+            !final_rules
+                .iter()
+                .any(|r| rule_mentions_symbol(r, &representative)),
+            "no issued rule may mention the representative"
+        );
+        let recheck = check_uniqueness_expanded(
+            &final_rules,
+            &ideal,
+            2,
+            1,
+            &alphabet,
+            &colors,
+            2,
+            DEFAULT_NODE_BUDGET,
+            DEFAULT_TIME_BUDGET_S,
+        )
+        .unwrap();
+        assert!(recheck.unique, "{}", recheck.detail);
+        // A second, different novel symbol is also excluded:
+        // count over palette + both novel symbols directly.
+        let mut wider = alphabet.clone();
+        wider.push("\u{00a7}".to_string());
+        wider.push("\u{00b6}".to_string());
+        let wider_check =
+            check_uniqueness_default(&final_rules, &ideal, 2, 1, &wider, &colors).unwrap();
+        assert!(wider_check.unique, "{}", wider_check.detail);
+    }
+
+    #[test]
+    fn fresh_novel_symbol_skips_palette_and_mentions() {
+        let alphabet = strings(&["\u{00a7}", "*"]);
+        let rules = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "symbol"),
+                ("value", "\u{00b6}"),
+                ("n", "0"),
+                ("op", "=="),
+            ],
+        )];
+        assert_eq!(fresh_novel_symbol(&alphabet, &rules), "\u{2020}");
+        let expanded = expanded_alphabet(&alphabet, &rules);
+        assert_eq!(
+            expanded,
+            strings(&["\u{00a7}", "*", "\u{00b6}", "\u{2020}"])
+        );
+        assert!(rule_mentions_symbol(&rules[0], "\u{00b6}"));
+        assert!(!rule_mentions_symbol(&rules[0], "\u{2020}"));
     }
 }

@@ -6,7 +6,11 @@
 //! pyramid / irregular / symmetry_tiling / symmetry_irregular,
 //! single- and multi-content, and issues a task ONLY when
 //! `propagate::prove_unique` certifies exactly one satisfying
-//! drawing. Same seed = same task as Python: RNG call order is
+//! drawing. Opt-in `extra_rule_kinds` additionally emits the
+//! three kinds candidates never emit (percentage / mixed /
+//! adjacency_require) where non-vacuously derivable, substituted
+//! for redundant count rules; the default path is unchanged.
+//! Same seed = same task as Python: RNG call order is
 //! preserved exactly, including candidate lists built from Python
 //! set iteration order (see [`PySet`], a CPython-3.12 set-table
 //! emulation -- without it, `rng.choice` over a set-derived list
@@ -27,8 +31,9 @@ use engine_rules::rules::{check_rule, percent_to_count, pyramid_cells, validate_
 use engine_text::textgen;
 use engine_uniqueness::propagate::prove_unique;
 use engine_uniqueness::uniqueness::{
-    check_uniqueness, difficulty_floor_ok, enforce_uniqueness, find_discriminators,
-    position_add_allowed, position_rule_fraction as uniq_position_rule_fraction, symmetry_classes,
+    check_uniqueness, check_uniqueness_expanded, difficulty_floor_ok, enforce_uniqueness,
+    enforce_uniqueness_expanded, find_discriminators, fresh_novel_symbol, position_add_allowed,
+    position_rule_fraction as uniq_position_rule_fraction, rule_mentions_symbol, symmetry_classes,
     DEFAULT_NODE_BUDGET, DEFAULT_TIME_BUDGET_S, MAX_DISCRIMINATORS, MIN_RULES,
 };
 use engine_verify::verify::validate_task_complete;
@@ -1566,6 +1571,202 @@ fn prop_symmetry_irregular_candidate(
 // generate_propagation_task
 // ---------------------------------------------------------------------------
 
+/// The percentage `p` in `1..=100` that is EXACT for `n` of
+/// `total` (`p * total` divisible by 100, so the ideal does not
+/// depend on the checker's half-up rounding), if one exists.
+fn exact_percent(n: usize, total: usize) -> Option<i64> {
+    if total == 0 || n == 0 || n > total {
+        return None;
+    }
+    (1..=100)
+        .find(|&p| (p * total as i64) % 100 == 0 && percent_to_count(p, total as i64) == n as i64)
+}
+
+/// Derive `percentage` / `mixed` / `adjacency_require` rules
+/// from a finished ideal -- the three rule kinds the propagation
+/// candidates never emit on their own (they emit only symmetry,
+/// tiling, construction, equal_division, count, adjacency_ban,
+/// position, exclusion). Deterministic, consumes no RNG, so the
+/// ideal for a seed is unchanged; only the rule set grows.
+///
+/// Honesty constraints, by construction:
+/// * every derived rule is checked satisfied by the ideal and
+///   has a witness cell (non-vacuous: no percentage of an unused
+///   value, no mixed over an empty remainder, no adjacency
+///   requirement whose first side never occurs);
+/// * percentages are exact on the ideal (see [`exact_percent`]):
+///   50 for the balanced two-value contents, 100 for
+///   single-value contents, 100 for the mixed remainder;
+/// * `mixed` needs two used values of one target, so it is
+///   impossible -- not faked -- for single content;
+/// * `adjacency_require` is emitted only when some first-side
+///   value's every occurrence really has a second-side neighbour
+///   (an isolated filled cell makes it underivable);
+/// * a kind already present in `existing` is never duplicated,
+///   and an adjacency requirement opposite an existing ban on
+///   the same pair is never emitted.
+///
+/// Proof status, stated plainly: `percentage` and `mixed` have
+/// no propagator (`Compiled::Nop` in engine-uniqueness) and
+/// `adjacency_require`, though propagated, is not needed by the
+/// existing proof. Uniqueness of the enlarged rule set still
+/// follows soundly -- any drawing satisfying it satisfies the
+/// propagated subset, whose forced assignment is the ideal, and
+/// `prove_unique` re-checks every rule (these included) on that
+/// assignment -- but these kinds are prompt/scoring coverage,
+/// not proof load. They replace redundant `count` rules (see
+/// [`substitute_extra_rule_kinds`]) rather than piling on top of
+/// them, and the position-fraction gate is applied to the
+/// pre-substitution rule set so they cannot dilute it.
+fn derive_extra_rule_kinds(ideal: &Drawing, existing: &[Rule]) -> Vec<Rule> {
+    let total = ideal.n_filled();
+    let mut out: Vec<Rule> = Vec::new();
+    let has_kind = |kind: &str| existing.iter().any(|r| r.kind == kind);
+    let targets: [(&str, Vec<String>); 2] = [
+        ("color", ideal.colors_used()),
+        ("symbol", ideal.symbols_used()),
+    ];
+    let count_of = |target: &str, value: &str| -> usize {
+        if target == "color" {
+            ideal.count_by_color(value)
+        } else {
+            ideal.count_by_symbol(value)
+        }
+    };
+
+    if !has_kind("percentage") {
+        'percentage: for (target, values) in &targets {
+            for value in values {
+                if let Some(p) = exact_percent(count_of(target, value), total) {
+                    out.push(rule(
+                        "percentage",
+                        &[
+                            ("target", target),
+                            ("value", value),
+                            ("p", &p.to_string()),
+                            ("op", "=="),
+                        ],
+                    ));
+                    break 'percentage;
+                }
+            }
+        }
+    }
+
+    if !has_kind("mixed") {
+        'mixed: for (target, values) in &targets {
+            for value1 in values {
+                let n1 = count_of(target, value1);
+                let rest = total - n1;
+                if n1 == 0 || rest == 0 {
+                    continue;
+                }
+                for value2 in values {
+                    if value2 == value1 {
+                        continue;
+                    }
+                    if let Some(p2) = exact_percent(count_of(target, value2), rest) {
+                        out.push(rule(
+                            "mixed",
+                            &[
+                                ("target", target),
+                                ("value1", value1),
+                                ("n1", &n1.to_string()),
+                                ("value2", value2),
+                                ("p2", &p2.to_string()),
+                            ],
+                        ));
+                        break 'mixed;
+                    }
+                }
+            }
+        }
+    }
+
+    if !has_kind("adjacency_require") {
+        // Candidate (first, second) sides, most informative
+        // first: cross-value within a target (checkerboard
+        // contents), then same-side (single contents).
+        let mut candidates: Vec<(String, String)> = Vec::new();
+        for (target, values) in &targets {
+            for first in values {
+                for second in values {
+                    if first != second {
+                        candidates
+                            .push((format!("{target}:{first}"), format!("{target}:{second}")));
+                    }
+                }
+            }
+        }
+        for (target, values) in &targets {
+            for value in values {
+                candidates.push((format!("{target}:{value}"), format!("{target}:{value}")));
+            }
+        }
+        candidates.dedup();
+        for (first, second) in candidates {
+            let opposed = existing.iter().any(|r| {
+                r.kind == "adjacency_ban"
+                    && r.get("first") == first
+                    && r.get("second") == second
+                    && r.get("direction") == "any"
+                    && r.get("radius") == "1"
+            });
+            if opposed {
+                continue;
+            }
+            let candidate = rule(
+                "adjacency_require",
+                &[
+                    ("first", &first),
+                    ("second", &second),
+                    ("direction", "any"),
+                    ("radius", "1"),
+                ],
+            );
+            if check_rule(&candidate, ideal).satisfied {
+                out.push(candidate);
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Substitute derived extra-kind rules for redundant `count`
+/// rules: the first `count` rule is kept (so the kind stays
+/// covered), up to one further `count` rule per extra rule is
+/// dropped. The dropped counts are implied by the retained
+/// `equal_division` rules; if that ever stops being true for a
+/// candidate, `prove_unique` simply fails and the attempt is
+/// discarded -- issuance is never weakened to fit the extras.
+fn substitute_extra_rule_kinds(rules: Vec<Rule>, extras: Vec<Rule>) -> Vec<Rule> {
+    if extras.is_empty() {
+        return rules;
+    }
+    let count_indices: Vec<usize> = rules
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.kind == "count")
+        .map(|(i, _)| i)
+        .collect();
+    let drop_budget = extras.len().min(count_indices.len().saturating_sub(1));
+    let drop: Vec<usize> = count_indices[1..]
+        .iter()
+        .rev()
+        .take(drop_budget)
+        .copied()
+        .collect();
+    let mut out: Vec<Rule> = rules
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| !drop.contains(i))
+        .map(|(_, r)| r)
+        .collect();
+    out.extend(extras);
+    out
+}
+
 #[derive(Clone, Debug)]
 /// Propagation options record (see the module documentation).
 pub struct PropagationOptions {
@@ -1587,6 +1788,16 @@ pub struct PropagationOptions {
     pub deviations: Option<i64>,
     /// Content.
     pub content: Option<String>,
+    /// Emit the rule kinds propagation candidates never emit
+    /// (`percentage`, `mixed`, `adjacency_require`) when they
+    /// are non-vacuously derivable from the ideal, substituted
+    /// for redundant `count` rules. Default `false`: the
+    /// default path (and its task ids/prompts for a seed) is
+    /// unchanged, preserving the fixed ruler; flagged tasks
+    /// carry an `-extra-kinds` id suffix so the two variants
+    /// never collide. See `derive_extra_rule_kinds` for the
+    /// exact semantics and proof-status disclosure.
+    pub extra_rule_kinds: bool,
 }
 
 impl Default for PropagationOptions {
@@ -1601,6 +1812,7 @@ impl Default for PropagationOptions {
             max_attempts: PROPAGATION_MAX_ATTEMPTS,
             deviations: None,
             content: None,
+            extra_rule_kinds: false,
         }
     }
 }
@@ -1748,9 +1960,22 @@ pub fn generate_propagation_task(opts: &PropagationOptions) -> Result<Option<Tas
                 _ => prop_pyramid_candidate(&mut rng, w, h, &palette_colors, &palette_symbols),
             }
         };
-        let (ideal, rules, meta) = match candidate {
+        let (ideal, base_rules, meta) = match candidate {
             Some(c) => c,
             None => continue,
+        };
+        // Position-fraction gate on the candidate's own rule
+        // set, BEFORE any extra-kind substitution: extra rules
+        // must never dilute the fraction past the gate.
+        if position_rule_fraction(&base_rules) >= 0.5 {
+            continue;
+        }
+        let (rules, extra_kinds): (Vec<Rule>, Vec<String>) = if opts.extra_rule_kinds {
+            let extras = derive_extra_rule_kinds(&ideal, &base_rules);
+            let kinds = extras.iter().map(|r| r.kind.clone()).collect();
+            (substitute_extra_rule_kinds(base_rules, extras), kinds)
+        } else {
+            (base_rules, Vec::new())
         };
         if validate_rule_set(
             &rules,
@@ -1816,7 +2041,7 @@ pub fn generate_propagation_task(opts: &PropagationOptions) -> Result<Option<Tas
                 None => "None".to_string(),
             }
         };
-        let detail_suffix = if fam == "irregular" {
+        let mut detail_suffix = if fam == "irregular" {
             format!(
                 "; family=irregular bounded-irregularity skyline, deviations_applied={} (holes={}, protrusions={}), exclusion_rects={}, distinct_heights={}",
                 meta_get("deviations_applied"),
@@ -1838,10 +2063,27 @@ pub fn generate_propagation_task(opts: &PropagationOptions) -> Result<Option<Tas
         } else {
             String::new()
         };
+        if opts.extra_rule_kinds {
+            detail_suffix.push_str(&format!(
+                "; extra_rule_kinds={} substituted for redundant count rules \
+                 (percentage/mixed not propagated; proof via remaining rules \
+                 + final all-rules check)",
+                if extra_kinds.is_empty() {
+                    "none-derivable".to_string()
+                } else {
+                    extra_kinds.join(",")
+                }
+            ));
+        }
         let mut task = Task::new(
             format!(
-                "PROP{effective_seed:08x}-{fam}-{w}x{h}{}",
-                if eff_content == "multi" { "-multi" } else { "" }
+                "PROP{effective_seed:08x}-{fam}-{w}x{h}{}{}",
+                if eff_content == "multi" { "-multi" } else { "" },
+                if opts.extra_rule_kinds {
+                    "-extra-kinds"
+                } else {
+                    ""
+                }
             ),
             effective_seed,
             w as usize,
@@ -2963,6 +3205,10 @@ fn try_generate_task(
     }
 
     // Engineered uniqueness: GENERATE -> CHECK -> ADD RULE.
+    // Unconstrained mode counts over the EXPANDED domain (one
+    // fresh novel-symbol representative): the prompt/scorer
+    // allow any symbol, so palette-only uniqueness would be a
+    // false claim (see engine-uniqueness module docs).
     let mut unique = false;
     let mut uniqueness_method = "not-checked".to_string();
     let mut uniqueness_detail = "uniqueness loop skipped by caller".to_string();
@@ -2971,7 +3217,12 @@ fn try_generate_task(
     if opts.unique_loop {
         let (attemptable, reason) = uniqueness_attemptable(&rules, w as usize, h as usize);
         if attemptable {
-            let (new_rules, report) = enforce_uniqueness(
+            let enforce = if mode == "unconstrained" {
+                enforce_uniqueness_expanded
+            } else {
+                enforce_uniqueness
+            };
+            let (new_rules, report) = enforce(
                 &rules,
                 &drawing,
                 w as usize,
@@ -3053,6 +3304,14 @@ fn try_generate_task(
             if cand.kind == "position" && !position_add_allowed(&task.rules) {
                 continue;
             }
+            // A repair rule must not mention the fresh novel
+            // representative: it has to stay fresh for the
+            // expanded uniqueness domain.
+            if task.symbol_mode == "unconstrained"
+                && rule_mentions_symbol(&cand, &fresh_novel_symbol(&palette_symbols, &task.rules))
+            {
+                continue;
+            }
             disc = Some(cand);
             break;
         }
@@ -3072,7 +3331,12 @@ fn try_generate_task(
         return Ok(None);
     }
     if repaired && !task.unique {
-        let refresh = check_uniqueness(
+        let check = if task.symbol_mode == "unconstrained" {
+            check_uniqueness_expanded
+        } else {
+            check_uniqueness
+        };
+        let refresh = check(
             &task.rules,
             &drawing,
             w as usize,
@@ -3364,6 +3628,131 @@ mod tests {
             assert!(task.ideal.colors_used().len() >= 2);
             assert!(task.ideal.symbols_used().len() >= 2);
         }
+    }
+
+    #[test]
+    fn extra_rule_kinds_emit_without_weakening_the_gate() {
+        // (family, content, mixed expected): mixed needs two used
+        // values of one target, so single content cannot carry it
+        // non-vacuously; irregular is two-colour, multi is both.
+        for (family, content, mixed_expected) in [
+            ("symmetry", "single", false),
+            ("tiling", "single", false),
+            ("pyramid", "single", false),
+            ("symmetry", "multi", true),
+            ("tiling", "multi", true),
+            ("pyramid", "multi", true),
+            ("irregular", "single", true),
+            ("symmetry_tiling", "multi", true),
+            ("symmetry_irregular", "multi", true),
+        ] {
+            let base = PropagationOptions {
+                seed: Some(42),
+                width: Some(13),
+                height: Some(13),
+                family: Some(family.to_string()),
+                content: Some(content.to_string()),
+                ..Default::default()
+            };
+            let plain = generate_propagation_task(&base)
+                .unwrap()
+                .unwrap_or_else(|| panic!("no plain task for {family}/{content}"));
+            let flagged = generate_propagation_task(&PropagationOptions {
+                extra_rule_kinds: true,
+                ..base.clone()
+            })
+            .unwrap()
+            .unwrap_or_else(|| panic!("no flagged task for {family}/{content}"));
+            // Same seed, same ideal; only the rule set (and id)
+            // differ, and the default path emits none of the three.
+            assert_eq!(flagged.ideal, plain.ideal, "{family}/{content}");
+            assert_ne!(flagged.task_id, plain.task_id);
+            assert!(flagged.task_id.ends_with("-extra-kinds"));
+            for kind in ["percentage", "mixed", "adjacency_require"] {
+                assert!(
+                    !plain.rules.iter().any(|r| r.kind == kind),
+                    "default path emitted {kind} for {family}/{content}"
+                );
+            }
+            let kinds: Vec<&str> = flagged.rules.iter().map(|r| r.kind.as_str()).collect();
+            assert!(
+                kinds.contains(&"percentage"),
+                "{family}/{content}: {kinds:?}"
+            );
+            assert_eq!(
+                kinds.contains(&"mixed"),
+                mixed_expected,
+                "{family}/{content}: {kinds:?}"
+            );
+            // count kind retained (first count rule kept).
+            assert!(kinds.contains(&"count"), "{family}/{content}: {kinds:?}");
+            // Gate, re-checked on the issued task.
+            assert!(flagged.unique);
+            assert_eq!(flagged.uniqueness_method, "propagation");
+            assert!(flagged.position_rule_fraction < 0.5);
+            assert!(validate_task_complete(&flagged).is_ok());
+            for r in &flagged.rules {
+                assert!(check_rule(r, &flagged.ideal).satisfied, "{r:?}");
+            }
+            // Percentages exact on the ideal (no rounding reliance).
+            let total = flagged.ideal.n_filled() as i64;
+            for r in &flagged.rules {
+                if r.kind == "percentage" {
+                    let p: i64 = r.get("p").parse().unwrap();
+                    assert_eq!((p * total) % 100, 0, "{r:?} total={total}");
+                }
+                if r.kind == "mixed" {
+                    let p2: i64 = r.get("p2").parse().unwrap();
+                    let n1: i64 = r.get("n1").parse().unwrap();
+                    assert_eq!((p2 * (total - n1)) % 100, 0, "{r:?} total={total}");
+                }
+            }
+            // No TASK/SEED/id leak into the model-facing prompt.
+            assert!(!flagged.prompt.contains(&flagged.task_id));
+            assert!(!flagged.prompt.contains("TASK "));
+            assert!(!flagged.prompt.contains("SEED "));
+            // Canonical description still round-trips.
+            let back = textgen::parse_description(&flagged.description).unwrap();
+            assert_eq!(back, flagged);
+        }
+    }
+
+    #[test]
+    fn extra_rule_kinds_are_never_vacuous() {
+        // Single value: percentage 100 only; mixed impossible;
+        // adjacency_require only if no filled cell is isolated.
+        let pair = Drawing::from_cells(
+            3,
+            3,
+            [Block::new(0, 0, "red", "*"), Block::new(1, 0, "red", "*")],
+        );
+        let kinds: Vec<String> = derive_extra_rule_kinds(&pair, &[])
+            .iter()
+            .map(|r| r.kind.clone())
+            .collect();
+        assert_eq!(kinds, ["percentage", "adjacency_require"]);
+        let isolated = Drawing::from_cells(
+            3,
+            3,
+            [Block::new(0, 0, "red", "*"), Block::new(2, 2, "red", "*")],
+        );
+        let kinds: Vec<String> = derive_extra_rule_kinds(&isolated, &[])
+            .iter()
+            .map(|r| r.kind.clone())
+            .collect();
+        assert_eq!(
+            kinds,
+            ["percentage"],
+            "isolated cells: no adjacency_require"
+        );
+        // Empty drawing: nothing derivable, nothing faked.
+        let empty = Drawing::from_cells(3, 3, Vec::new());
+        assert!(derive_extra_rule_kinds(&empty, &[]).is_empty());
+        // Exact-percent arithmetic: half-up-only values rejected.
+        assert_eq!(exact_percent(1, 2), Some(50));
+        assert_eq!(exact_percent(2, 2), Some(100));
+        assert_eq!(exact_percent(1, 3), None);
+        assert_eq!(exact_percent(0, 3), None);
     }
 
     #[test]

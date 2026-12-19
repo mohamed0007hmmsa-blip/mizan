@@ -343,12 +343,16 @@ class TestContentfulRules(unittest.TestCase):
         self.assertEqual(result.contentful_rules_satisfied, 5)
         self.assertEqual(result.verdict, 0.0)
 
-    def test_task319_ideal_thirteen_contentful(self):
+    def test_task319_ideal_twelve_contentful(self):
+        # 12, not 13: seed 319 is unconstrained, and since the
+        # expanded-domain uniqueness fix (2026-12-18) its
+        # discriminator set differs by one rule (same total, 22;
+        # uniqueness now proven over every writable symbol).
         task = generate_task(seed=319, width=7, height=7)
         result = verify_drawing(task, task.ideal)
         self.assertEqual(result.rules_total, 22)
         self.assertEqual(result.rules_satisfied, 22)
-        self.assertEqual(result.contentful_rules_satisfied, 13)
+        self.assertEqual(result.contentful_rules_satisfied, 12)
         self.assertEqual(result.verdict, 1.0)
 
     def test_contentful_per_kind(self):
@@ -448,7 +452,9 @@ class TestContentfulRules(unittest.TestCase):
     def test_ranking_reversal_end_to_end_task319(self):
         # Real engine outputs on task 319: the empty drawing has
         # MORE raw rules (20) than the ideal-minus-one-cell mutant
-        # (19), but FEWER contentful rules (5 vs 10). Both score
+        # (18), but FEWER contentful rules (5 vs 8; numbers since
+        # the expanded-domain uniqueness fix changed seed 319's
+        # discriminator set). Both score
         # verdict 0.0, so the tie-break decides -- and it must
         # rank the mutant first, not the empty drawing.
         task = generate_task(seed=319, width=7, height=7)
@@ -461,7 +467,7 @@ class TestContentfulRules(unittest.TestCase):
                           empty.contentful_rules_satisfied), (20, 5))
         self.assertEqual((mutant_result.rules_satisfied,
                           mutant_result.contentful_rules_satisfied),
-                         (19, 10))
+                         (18, 8))
         self.assertEqual(empty.verdict, 0.0)
         self.assertEqual(mutant_result.verdict, 0.0)
         ranks = rank_models({

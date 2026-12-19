@@ -171,6 +171,9 @@ impl Mask {
     }
 }
 
+// The message is diagnostic provenance for the contradiction;
+// PropagationResult carries only the status label.
+#[allow(dead_code)]
 struct Contradiction(String);
 
 // ---------------------------------------------------------------------------
@@ -210,6 +213,9 @@ enum Compiled {
         masks: Vec<Mask>,
         each: i64,
         total: i64,
+        // False when listed values repeat: unlisted filled cells
+        // are then required by the checker semantics, not removed.
+        remove_unlisted: bool,
         label: String,
     },
     Adjacency {
@@ -220,6 +226,16 @@ enum Compiled {
         label: String,
     },
     Nop,
+    /// A rule no drawing in the domain can satisfy (position
+    /// outside the grid or outside the passed alphabets, pyramid
+    /// cell outside the grid, unknown construction shape).
+    /// Adversarial fuzz (independent.rs) found these panicking
+    /// (overflow / token lookup) instead of contradicting; valid
+    /// generated tasks never contain them, so the ruler for issued
+    /// tasks is unchanged.
+    Unsatisfiable {
+        label: String,
+    },
 }
 
 struct Propagator {
@@ -375,11 +391,29 @@ impl Propagator {
         };
         match rule.kind.as_str() {
             "position" => {
-                let idx = self.idx(int("x"), int("y"));
-                let bit = self.token_bit(&Some((
+                let (x, y) = (int("x"), int("y"));
+                let token = Some((
                     rule.get("color").to_string(),
                     rule.get("symbol").to_string(),
-                )));
+                ));
+                if x < 0
+                    || y < 0
+                    || x >= self.width as i64
+                    || y >= self.height as i64
+                    || !self.tokens.contains(&token)
+                {
+                    return Compiled::Unsatisfiable {
+                        label: format!(
+                            "position ({},{})={}:{} is outside the grid or alphabets",
+                            rule.get("x"),
+                            rule.get("y"),
+                            rule.get("color"),
+                            rule.get("symbol")
+                        ),
+                    };
+                }
+                let idx = self.idx(x, y);
+                let bit = self.token_bit(&token);
                 Compiled::Position {
                     idx,
                     bit,
@@ -413,13 +447,23 @@ impl Propagator {
                 }
             }
             "construction" => {
-                let cells = pyramid_cells(int("apex_x"), int("apex_y"), int("rows"))
-                    .into_iter()
-                    .filter(|(x, y)| {
-                        *x >= 0 && *x < self.width as i64 && *y >= 0 && *y < self.height as i64
+                let pyramid = pyramid_cells(int("apex_x"), int("apex_y"), int("rows"));
+                if rule.get("shape") != "pyramid"
+                    || pyramid.iter().any(|(x, y)| {
+                        *x < 0 || *x >= self.width as i64 || *y < 0 || *y >= self.height as i64
                     })
-                    .map(|(x, y)| self.idx(x, y))
-                    .collect();
+                {
+                    return Compiled::Unsatisfiable {
+                        label: format!(
+                            "construction {} apex=({},{}) rows={} cannot be filled in the grid",
+                            rule.get("shape"),
+                            rule.get("apex_x"),
+                            rule.get("apex_y"),
+                            rule.get("rows")
+                        ),
+                    };
+                }
+                let cells = pyramid.into_iter().map(|(x, y)| self.idx(x, y)).collect();
                 Compiled::Construction {
                     cells,
                     label: format!(
@@ -509,10 +553,14 @@ impl Propagator {
                 let values: Vec<&str> = rule.get("values").split(',').collect();
                 let each = int("each");
                 let masks = values.iter().map(|v| self.target_mask(target, v)).collect();
+                let mut distinct = values.clone();
+                distinct.sort();
+                distinct.dedup();
                 Compiled::EqualDivision {
                     masks,
                     each,
                     total: values.len() as i64 * each,
+                    remove_unlisted: distinct.len() == values.len(),
                     label: format!(
                         "equal_division {target} {} each={each}",
                         engine_core::py_repr_str_list(
@@ -743,6 +791,7 @@ impl Propagator {
                 masks,
                 each,
                 total,
+                remove_unlisted,
                 label,
             } => {
                 let mut changed = false;
@@ -751,7 +800,7 @@ impl Propagator {
                     listed = listed.or(mask);
                 }
                 let unlisted_filled = self.filled_mask.and_not(&listed);
-                if !unlisted_filled.is_empty() {
+                if *remove_unlisted && !unlisted_filled.is_empty() {
                     for idx in 0..self.n_cells {
                         if self.domains[idx].intersects(&unlisted_filled) {
                             changed |= self.remove(idx, &unlisted_filled, label)?;
@@ -821,6 +870,7 @@ impl Propagator {
                 Ok(changed)
             }
             Compiled::Nop => Ok(false),
+            Compiled::Unsatisfiable { label } => Err(Contradiction(label.clone())),
         }
     }
 
@@ -909,11 +959,15 @@ pub fn propagate(
         return result_from(&prop, "proven");
     }
     if probe && prop.n_cells <= PROBE_MAX_CELLS {
-        // Python: a contradiction raised inside probing propagates
-        // out of propagate() (only the initial fixpoint is caught).
-        // Mirror that: panic with the contradiction message.
-        let status = probe_fixpoint(&mut prop).unwrap_or_else(|c| panic!("{}", c.0));
-        return result_from(&prop, status);
+        // A contradiction reached by probing means no satisfying
+        // drawing exists: report it. (Python raised here; the
+        // adversarial fuzz criterion is no panic on rule sets
+        // within the documented vocabulary. Valid tasks, whose
+        // ideal satisfies every rule, never reach this.)
+        return match probe_fixpoint(&mut prop) {
+            Ok(status) => result_from(&prop, status),
+            Err(_) => result_from(&prop, "contradiction"),
+        };
     }
     result_from(&prop, "stalled")
 }

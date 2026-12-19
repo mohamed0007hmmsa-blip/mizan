@@ -2,7 +2,7 @@
 
 The corpus is one **linked** Lean 4.36.0 structure (no Mathlib):
 `Foundation.lean` holds the shared helpers once (strict-distinct
-acceptance, rational sums, counting/pigeonhole), nine family
+acceptance, rational sums, counting/pigeonhole), eight family
 files import it and keep their public names as aliases, and
 `Master.lean` imports every module and composes the strongest
 results into one master theorem (`MizanMaster.mizan_master`:
@@ -34,21 +34,20 @@ evidence. In particular, **no file proves that engine performance
 *is* general intelligence**: that identification premise (hH) is
 named, bounded, and shown irreducible in `Identification.lean`.
 
-**Totals (audited 2026-12-18, unified structure;
-`MeasurementAnalysis.lean`, `RelationalRules.lean`,
-`NestedAttack.lean`, `GeneralTrainingNecessity.lean` and
-`DiverseGeneration.lean` added the same day):** 41 files
-(39 family files + `Foundation.lean` + `Master.lean`), 2,099
-theorems (counted as `theorem` declarations at line start,
-including `Foundation.lean`'s 8 and `Master.lean`'s 3), 45,944
-lines. `Master.lean` imports every module, including
-`MeasurementAnalysis.lean` and `DiverseGeneration.lean`; the
-whole corpus compiles with exit 0 and zero `sorryAx` in output
-(Lean 4.36.0, `./build.sh`).
-`#print axioms` coverage is 1,897 lines;
-16 files print only a subset of their theorems, so for those
-the no-`sorryAx` check rests on the printed subset plus the absence
-of any `sorry` token in code.
+**Totals (audited 2026-12-18, unified structure, after
+integrating `MosaicExplosion.lean` into `Master.lean`):**
+42 files (40 family files + `Foundation.lean` +
+`Master.lean`, which imports all 41 other modules), 2,208
+theorems, 48,091 lines, all compiled with exit 0 and zero
+`sorryAx` in output (Lean 4.36.0, `./build.sh`).
+`#print axioms` coverage is 2,006 lines; some files print
+only their main theorems (see notes), so for those the
+no-`sorryAx` check rests on the printed subset plus the
+absence of any `sorry` token in code. `MosaicExplosion.lean`
+(108 theorems, 2,114 lines) prints axioms for every theorem;
+its only warnings are two exponent-threshold notices on
+`10^30000`-scale statements (the operation is not evaluated;
+the proofs are still kernel-checked).
 
 ## A. Engine correctness — generation, uniqueness, scoring
 
@@ -80,6 +79,9 @@ of any `sorry` token in code.
 | `DescriptionEconomy.lean` | 10 | READ economy capped at 1 and monotone; counting lower bound on description length; canonical description is not claimed absolutely shortest (grouped-rows optimality refuted). |
 | `SymbolLanguage.lean` | 19 | Symbol drawing is an expressive language: injective decodable encoding of any finite-alphabet test, correctness and score invariant under encoding/permutation, memorizer fails on fresh/permuted encodings; difficulty preservation and "models cannot learn it" refuted. |
 | `ComplexityMechanisms.lean` | 28 | The seven complexity mechanisms (permutation variants, bundle breadth, nested transforms, composed coupling, priming, checksum, audit selection): each priced, each overstrong form refuted with a witness in the same file. |
+| `DiverseGeneration.lean` | 64 | Diverse constructive generation beyond one anchor: a concrete generator defined in-file (`build`/`generate`) proven correct + unique + parameter-injective from its own recursion invariant with NO initial assumptions; anti-stereotypy as exact metric (`A^k` pairwise-distinct specs, `T` templates cover ≤ `T`, any fixed library eventually missed); mechanism union = sum bound, interwoven axes (symbol/letter/word/shape/colour) = product bound (≥32 for five binary axes), adding a mechanism grows, adding an axis at least doubles; witness + forced reconstruction ⇒ exactly one solution, interlocking laws preserve uniqueness iff the witness satisfies them, loose laws conjoin to unique, law choices multiply specs while each stays unique; shortcut stored-answer bound; refuted: diversity ≠ validity/uniqueness, one-mechanism schema memorisable, uniqueness + perfect score ≠ GI (hH), sum/product/shortcut bounds without disjointness/injectivity/distinct ideals, interlock without witness check destroys existence, zero-count mechanism and one-option axis add nothing. Imported by `Master.lean`. |
+| `MosaicExplosion.lean` | 108 | Dynamic interlocking mosaic explosion: history-dependent options still give `≥ A^k` distinct uniquely-solved tasks (tight); astronomical concrete bounds from `10^3 < 2^10` (100×100 binary `> 10^3000`, 1000×1000 `> 10^300000`, interwoven axes/layers multiply the exponent, every `10^D` exceeded); flexible rules exact (per-cell counts multiply to `As.prod`, per-position floors to `branchProduct`); resource impossibility only under explicit accounting premises (budget `B < A^k` misses, storage `unit·stored ≤ budget` forces `unit·A^k ≤ budget`, injective encoding forces `A^k ≤ S^b`); thinking-cost separation with units named (schema cost `k`/task vs enumeration `≥ A^k` under one-candidate-per-unit, any solver emits exactly `k+1` cells). Refuted: one/zero/forced options, duplicate options, non-injective step/encoding, zero unit cost, budget exactly `A^k` covers (tight), unconditional exponential thinking cost, explosion/separation = hardness or GI (hH untouched). Imported by `Master.lean` (`mizan_master_mosaic_resource`). |
+| `RelationalRules.lean` | 124 | Dynamic relational rules: direction/distance/allowed+forbidden sides, colour law interlocked with shape law, anchor+spanning certificate implies unique board, verdict iff all rules, plan/execution separation, memorisation counting bounds under explicit premises; refuted: size/one-constraint/colour-alone/shape-alone/anchor-alone/spanning-without-anchor uniqueness, schema-learning impossibility. |
 
 ## C. Measurement — what a score does and does not identify
 
@@ -105,6 +107,7 @@ of any `sorry` token in code.
 | File | Theorems | Point it proves |
 |---|---:|---|
 | `RedCounterexamples.lean` | 505 | The red team: counterexamples and boundary attacks against the files above, proved about verbatim copies of their definitions (namespaces `Red1`, `Red7`, `Red8`) so an attack on the copy is an attack on the original definitions. Largest file (12,809 lines); its size is the record of attacks, not of new engine claims. |
+| `NestedAttack.lean` | 9 | Nested request-in-request composition uniqueness, six attack criteria distinct and separated from headline, composition space growth; refuted: attack success proves absolute superiority/GI, depth alone proves validity. |
 
 ## Deduplication audit (2026-12-18)
 
@@ -175,6 +178,17 @@ no dependency list contains any of them.
 
 ## Verification record
 
+2026-12-18 integration run (after adding
+`MosaicExplosion.lean` and composing it into `Master.lean`):
+`./build.sh` with Lean 4.36.0 compiled all 42 files, exit 0,
+zero `sorryAx` in output, 2 warnings (both exponent-threshold
+notices in `MosaicExplosion.lean`; the operations are not
+evaluated and the proofs are kernel-checked). Theorem count
+2,208 (comment-stripped `theorem` declarations; the table
+above sums to 2,196 family theorems + 8 in `Foundation.lean`
++ 4 in `Master.lean`), 48,091 lines, 2,006 `#print axioms`
+lines.
+
 2026-12-18, Lean 4.36.0
 (`leanprover--lean4---v4.36.0`): every `.lean` file in this
 directory compiled individually, before and after the
@@ -187,6 +201,3 @@ about a minute); the rest are a few seconds each. Five files emit
 `MemorizationCollapse`, `RedCounterexamples`); they do not affect
 the proofs.
 
-| `RelationalRules.lean` | 124 | Dynamic relational rules: direction/distance/allowed+forbidden sides, colour law interlocked with shape law, anchor+spanning certificate implies unique board, verdict iff all rules, plan/execution separation, memorisation counting bounds under explicit premises; refuted: size/one-constraint/colour-alone/shape-alone/anchor-alone/spanning-without-anchor uniqueness, schema-learning impossibility. |
-| `NestedAttack.lean` | 9 | Nested request-in-request composition uniqueness, six attack criteria distinct and separated from headline, composition space growth; refuted: attack success proves absolute superiority/GI, depth alone proves validity. |
-| `DiverseGeneration.lean` | 64 | Diverse constructive generation beyond a single anchor: eight mechanism families, interwoven symbol/letter/word/shape/colour axes, witness + forced reconstruction implies exactly one solution, anti-stereotypy counting (`A^k` distinct specs), shortcut-list bounds; refuted: diversity alone is validity, schema memorisation impossibility, unique solution + perfect score entails general intelligence (no hH). |

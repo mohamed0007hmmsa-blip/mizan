@@ -17,6 +17,47 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
 ### Added
 
+- **Mosaic explosion proof** (`lean/MosaicExplosion.lean`, 108
+  theorems, composed into `lean/Master.lean`): history-dependent
+  interlocking options still give at least `A^k` distinct
+  uniquely-solved tasks, with astronomical concrete bounds and
+  resource impossibility only under explicit accounting
+  premises; unconditional hardness / intelligence claims
+  refuted in the same file. Corpus: 42 files, 2,208 theorems.
+- **Generator diversity** (`engine-complexity::diversity`,
+  evidence in `crates/engine-complexity/DIVERSITY.md`):
+  entropy/coverage/concentration, duplicate/rejection
+  accounting, structural similarity, held-out combinations,
+  stratified diverse batches — privileges (proven uniqueness,
+  position fraction, filled floor) are never traded for
+  diversity.
+- **Randomised adversarial suite beside formal proof**
+  (`engine-complexity::adversarial`, with
+  `engine-uniqueness::independent`,
+  `engine-text::prompt_ast`, `engine-audit::stereotypy`;
+  evidence in `docs/CORRESPONDENCE-STEREOTYPY.md`): independent
+  semantics + full-domain brute force, seeded edge-biased fuzz,
+  prompt AST correspondence + mutation attack, one-cell mutant
+  and novel-symbol domain-extension attacks, stereotypy
+  diagnostics. Every criterion carries a proof-level label;
+  fuzz passes never upgrade a claim.
+
+### Fixed
+
+- **Unconstrained uniqueness domain.** In unconstrained mode the
+  prompt said "any symbol may be used" and the scorer accepted
+  any symbol, but uniqueness was proven over the finite palette
+  — a novel-symbol swap could satisfy every rule and score
+  verdict 1 on a task claiming exactly one solution (found by
+  the adversarial suite). Decision: keep the any-symbol prompt
+  and scorer (the measurement axis is intentional) and expand
+  the uniqueness proof instead. Generation now counts over
+  palette + mentioned symbols + one fresh representative
+  symbol, which decides the infinite domain; discriminators
+  may not mention the representative. Applied identically in
+  Rust and the Python reference, so seed-for-seed equivalence
+  is preserved; constrained tasks are unchanged.
+
 - **Weakness diagnostic mode.** Per-domain (track x axis) weakness
   profile with ease-to-confirm / harden-strength / midpoint targeting,
   explicitly separate from headline measurement

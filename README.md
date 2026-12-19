@@ -546,8 +546,15 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
   (`propagate::prove_unique`) certifies exactly one satisfying
   drawing, or the exhaustive counter (`uniqueness::count_solutions`)
   proves it within its node budget. Tasks without proven uniqueness
-  stay out of headline measurement.
-- **The theory is proven or refuted in Lean** (`./lean/`), including
+  stay out of headline measurement. In unconstrained mode ("any
+  symbol may be used", and the scorer accepts any symbol) the
+  proof is over the **expanded domain** — palette + mentioned
+  symbols + one fresh representative symbol, which decides the
+  whole infinite symbol domain — never over the finite palette
+  alone (`uniqueness::enforce_uniqueness_expanded`).
+- **The theory is proven or refuted in Lean** (`./lean/`: 42 files,
+  2,208 theorems, one linked structure composed by
+  `lean/Master.lean`, index in `lean/INDEX.md`), including
   mandatory refutations: e.g. success without general capability
   gets provably harder/costlier as engine complexity and coverage
   grow (the necessary-gate direction). What is measured is

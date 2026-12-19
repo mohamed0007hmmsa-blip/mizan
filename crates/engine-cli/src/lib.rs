@@ -35,9 +35,9 @@
 
 #![warn(missing_docs)]
 
-pub use engine_audit::audit;
+pub use engine_audit::{audit, stereotypy};
 pub use engine_complexity::{
-    adaptive, complexity, diagnostic, held_out, inference, levels, planning,
+    adaptive, adversarial, complexity, diagnostic, held_out, inference, levels, planning,
 };
 pub use engine_core::{blocks, helpers, program, pyrng, pyset};
 pub use engine_core::{json_escape, json_str};
@@ -46,8 +46,8 @@ pub use engine_extensions::{
 };
 pub use engine_generation::drawing;
 pub use engine_rules::rules;
-pub use engine_text::{axes, compositional, custom, semantic, textgen};
-pub use engine_uniqueness::{propagate, uniqueness};
+pub use engine_text::{axes, compositional, custom, prompt_ast, semantic, textgen};
+pub use engine_uniqueness::{independent, propagate, uniqueness};
 pub use engine_verify::{scoring, verify};
 
 /// Provider-neutral offline replay/report analysis of result

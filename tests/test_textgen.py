@@ -142,7 +142,14 @@ class TestReadPrompt(unittest.TestCase):
         # not teach them.
         self.assertNotIn("TASK ", READ_FORMAT_EXAMPLE)
         self.assertNotIn("SEED ", READ_FORMAT_EXAMPLE)
-        self.assertIn(READ_FORMAT_EXAMPLE.strip().splitlines()[0], rp)
+        # The READ prompt now teaches the description language
+        # (DSL v2) with its own worked example, not the canonical
+        # READ_FORMAT_EXAMPLE; assert the taught example is the
+        # one shown, still without TASK/SEED bookkeeping.
+        from engine.description import READ_TAUGHT_EXAMPLE
+        self.assertIn(READ_TAUGHT_EXAMPLE.strip().splitlines()[0], rp)
+        self.assertNotIn("TASK ", rp)
+        self.assertNotIn("SEED ", rp)
 
     def test_read_prompt_shows_drawing_rows(self):
         task = generate_task(seed=4, width=4, height=4)
