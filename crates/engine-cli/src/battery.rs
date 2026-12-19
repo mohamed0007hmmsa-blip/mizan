@@ -498,12 +498,17 @@ impl BatteryEntry {
     fn to_json(&self) -> String {
         let rows: Vec<String> = self.ideal_rows.iter().map(|r| json_str(r)).collect();
         format!(
-            "{{\"order\": {}, \"slot\": {}, \"seed\": {}, \"requested_seed\": {}, \"seeds_skipped\": {}, \"combo_index\": {}, \"task_hash\": {}, \"family\": {}, \"size\": {}, \"content\": {}, \"symbol\": {}, \"generated\": {}, \"unique\": {}, \"certificate_method\": {}, \"prompt\": {}, \"prompt_symbol\": {}, \"ideal_rows\": [{}]}}",
+            "{{\"schema_version\": 2, \"order\": {}, \"slot\": {}, \"seed\": {}, \"requested_seed\": {}, \"seeds_skipped\": {}, \"combo_index\": {}, \"task_hash\": {}, \"family\": {}, \"size\": {}, \"content\": {}, \"symbol\": {}, \"generated\": {}, \"unique\": {}, \"certificate_method\": {}, \"certificate_kind\": {}, \"checker_id\": \"engine-uniqueness-v1\", \"answer_domain\": \"grid-rows\", \"equivalence\": \"exact-ideal\", \"prompt\": {}, \"prompt_symbol\": {}, \"ideal_rows\": [{}]}}",
             self.order, self.slot, self.seed, self.requested_seed, self.seeds_skipped,
             self.combo_index, json_str(&self.task_hash), json_str(&self.combo.family),
             self.combo.size,
             json_str(&self.combo.content), json_str(&self.combo.symbol), self.generated,
             self.unique, json_str(&self.certificate_method),
+            json_str(if self.certificate_method == "exhaustive" {
+                "exhaustive"
+            } else {
+                "propagation"
+            }),
             json_str(&self.prompt), json_str(&self.prompt_symbol), rows.join(", ")
         )
     }
@@ -541,7 +546,7 @@ impl Battery {
         let entries: Vec<String> = self.entries.iter().map(|e| e.to_json()).collect();
         let excluded: Vec<String> = self.excluded.iter().map(|e| json_str(e)).collect();
         format!(
-            "{{\"preset\": {}, \"count\": {}, \"grid_size\": {}, \"excluded_combinations\": [{}], \"strict_distinct\": {}, \"seed_encoding\": {}, \"seeds_consumed\": {}, \"seeds_skipped\": {}, \"distinct_tasks\": {}, \"distinct_ideals\": {}, \"collisions\": {}, \"entries\": [{}]}}",
+            "{{\"schema_version\": 2, \"preset\": {}, \"count\": {}, \"grid_size\": {}, \"excluded_combinations\": [{}], \"strict_distinct\": {}, \"seed_encoding\": {}, \"seeds_consumed\": {}, \"seeds_skipped\": {}, \"distinct_tasks\": {}, \"distinct_ideals\": {}, \"collisions\": {}, \"entries\": [{}]}}",
             profile.preset.as_deref().map(json_str).unwrap_or_else(|| "null".into()),
             self.entries.len(), self.grid_size, excluded.join(", "),
             self.strict_distinct, json_str(&self.seed_encoding),

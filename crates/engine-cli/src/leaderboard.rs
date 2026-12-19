@@ -232,8 +232,25 @@ fn num(v: Option<&JsonValue>) -> Option<f64> {
     }
 }
 
-/// Build one model entry from result JSONL text.
+/// Build one model entry from result JSONL text. Legacy rows
+/// without provenance fields remain readable as historical
+/// descriptive records; explicitly non-unique or
+/// unrecognised-certificate rows are always refused.
 pub fn entry_from_jsonl(label: &str, note: &str, text: &str) -> Result<ModelEntry, String> {
+    entry_from_jsonl_with_provenance(label, note, text, false)
+}
+
+/// Build one model entry, optionally requiring schema-v2
+/// provenance on every scored row (`unique: true`, recognised
+/// `certificate_method`, `checker_id`, `answer_domain`,
+/// `equivalence`). Official/new leaderboards should require it;
+/// historical replay may not.
+pub fn entry_from_jsonl_with_provenance(
+    label: &str,
+    note: &str,
+    text: &str,
+    require_provenance: bool,
+) -> Result<ModelEntry, String> {
     // id -> (verdict, content_error, form_error, economy, track)
     type ScoredRow = (f64, f64, Option<f64>, Option<f64>, Track);
     let mut scored: BTreeMap<String, ScoredRow> = BTreeMap::new();
@@ -288,6 +305,27 @@ pub fn entry_from_jsonl(label: &str, note: &str, text: &str) -> Result<ModelEntr
             if !RECOGNISED.contains(&method) {
                 return Err(format!(
                     "{label} line {}: unrecognised certificate_method {method:?}; refusing leaderboard admission",
+                    lineno + 1
+                ));
+            }
+        }
+        if require_provenance {
+            let proven = matches!(row.get("unique"), Some(JsonValue::Bool(true)));
+            let fields_ok = [
+                "certificate_method",
+                "checker_id",
+                "answer_domain",
+                "equivalence",
+            ]
+            .iter()
+            .all(|key| {
+                row.get(key)
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|v| !v.trim().is_empty())
+            });
+            if !proven || !fields_ok {
+                return Err(format!(
+                    "{label} line {}: scored row lacks schema-v2 provenance (unique/certificate_method/checker_id/answer_domain/equivalence); refusing official leaderboard admission",
                     lineno + 1
                 ));
             }
@@ -504,6 +542,18 @@ mod tests {
 {\"id\":\"a\",\"family\":\"symmetry\",\"verdict\":0,\"content_error_rate\":1}
 ";
         assert!(entry_from_jsonl("m", "", text).is_err());
+    }
+
+    #[test]
+    fn provenance_gate_refuses_legacy_and_nonunique_rows() {
+        let legacy =
+            "{\"id\":\"s\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0}\n";
+        assert!(entry_from_jsonl("m", "", legacy).is_ok());
+        assert!(entry_from_jsonl_with_provenance("m", "", legacy, true).is_err());
+        let nonunique = "{\"id\":\"s\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0,\"unique\":false}\n";
+        assert!(entry_from_jsonl("m", "", nonunique).is_err());
+        let proven = "{\"id\":\"s\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0,\"unique\":true,\"certificate_method\":\"propagation\",\"checker_id\":\"engine-uniqueness-v1\",\"answer_domain\":\"grid-rows\",\"equivalence\":\"exact-ideal\"}\n";
+        assert!(entry_from_jsonl_with_provenance("m", "", proven, true).is_ok());
     }
 
     #[test]

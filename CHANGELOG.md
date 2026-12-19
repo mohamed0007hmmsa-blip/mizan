@@ -17,6 +17,17 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
 ### Added
 
+- **Provenance schema v2 + three-way development loop**:
+  battery and extension task JSON now carry `schema_version`,
+  certificate method/kind, checker id, answer domain and
+  acceptance equivalence (including the distortion equivalence
+  class); `leaderboard --require-provenance` refuses legacy or
+  non-unique rows for official boards while historical replay
+  stays readable. `docs/development-loop.md` fixes the
+  Mohamed–Muse team–Copilot loop during development: proposal
+  packets, adversarial review, evidence levels, independent
+  verification, upload read-back, CI on the exact commit,
+  re-review, comparable measurement.
 - **General witness-first kernel** (`engine-extensions::general`,
   design in `docs/general-engine-architecture.md`, proof in
   `lean/GeneralWitnessKernel.lean`): modality-agnostic admission

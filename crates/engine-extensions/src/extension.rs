@@ -126,12 +126,29 @@ impl ExtensionTask {
             .iter()
             .map(|(k, v)| format!("{}: {}", json_str(k), json_str(v)))
             .collect();
+        // Provenance schema v2: every emitted task names its
+        // certificate route, checker, answer domain and
+        // acceptance equivalence, so result rows can be audited
+        // instead of trusting a bare unique flag.
+        let (certificate_method, equivalence) = if self.extension == "noise-distort-letter" {
+            ("equivalence-class", "any-valid-distortion-position")
+        } else if self.extension == "relational-rules" {
+            ("relational-certificate", "exact-ideal")
+        } else if self.extension == "mosaic" {
+            ("mosaic-certificate", "exact-ideal")
+        } else if matches!(self.extension.as_str(), "noise-channel" | "mixed-language") {
+            ("injective-encoding", "exact-ideal")
+        } else {
+            ("extension-certificate", "exact-ideal")
+        };
         format!(
-            "{{\"extension\": {}, \"seed\": {}, \"params\": {{{}}}, \"unique\": {}, \"prompt\": {}, \"ideal\": {}, \"metadata\": {{{}}}}}",
+            "{{\"schema_version\": 2, \"extension\": {}, \"seed\": {}, \"params\": {{{}}}, \"unique\": {}, \"certificate_method\": {}, \"checker_id\": \"extension-registry-v1\", \"answer_domain\": \"text\", \"equivalence\": {}, \"prompt\": {}, \"ideal\": {}, \"metadata\": {{{}}}}}",
             json_str(&self.extension),
             self.seed,
             params.join(", "),
             self.unique,
+            json_str(certificate_method),
+            json_str(equivalence),
             json_str(&self.prompt),
             json_str(&self.ideal),
             metadata.join(", ")

@@ -70,6 +70,10 @@ Start here, in this order:
   — witness-first kernel for future image / 3D / Blender /
   interactive adapters: solution generated with the question,
   compact certificate verified cheaply, no brute-force judging.
+- [Three-way development loop](docs/development-loop.md) —
+  Mohamed, Muse team and Copilot developing together during
+  the build: proposal packets, adversarial review, evidence
+  levels, upload/CI verification, re-review on the new commit.
 - [ROADMAP.md](ROADMAP.md) — milestones and the invariants that
   never change. [CONTRIBUTING.md](CONTRIBUTING.md),
   [SECURITY.md](SECURITY.md), and

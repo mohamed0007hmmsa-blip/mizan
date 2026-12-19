@@ -88,7 +88,7 @@
 //!   with a colour law, one CSP-certified unique board. `extension dataset [--data-file path]` reports
 //!   built-in (and user) dataset size, distinct count, forms.
 //!
-//! * `leaderboard [--format md|json] LABEL=results.jsonl
+//! * `leaderboard [--format md|json] [--require-provenance] LABEL=results.jsonl
 //!   [--note LABEL=text] ...` -- leaderboard by capability
 //!   track (spatial 2D, noise/multilingual, glyph drawing,
 //!   semantic/compositional, custom question, READ economy)
@@ -172,7 +172,7 @@ fn run(args: &[String]) -> Result<String, String> {
         // a usage error or need a terminal (Mohamed, 2026-12-18).
         None => engine::ui::cmd_ui(&[]),
         _ => Err(
-            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...] | adaptive --track T [--budget N] [--outcomes 1010] [--ladder] | diagnose --observations track:axis:level:outcome,... | ui [--host H] [--port P]"
+            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] [--require-provenance] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...] | adaptive --track T [--budget N] [--outcomes 1010] [--ladder] | diagnose --observations track:axis:level:outcome,... | ui [--host H] [--port P]"
                 .into(),
         ),
     }
@@ -214,12 +214,14 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
     if format != "md" && format != "json" {
         return Err(format!("bad --format {format:?} (expected md|json)"));
     }
+    let require_provenance = args.iter().any(|a| a == "--require-provenance");
     let mut notes: Vec<(String, String)> = Vec::new();
     let mut inputs: Vec<(String, String)> = Vec::new();
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--format" => i += 2,
+            "--require-provenance" => i += 1,
             "--note" => {
                 let spec = args.get(i + 1).ok_or("--note needs LABEL=text")?;
                 let (label, text) = spec.split_once('=').ok_or("--note needs LABEL=text")?;
@@ -246,7 +248,12 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
             .find(|(l, _)| l == label)
             .map(|(_, t)| t.as_str())
             .unwrap_or("");
-        entries.push(engine::leaderboard::entry_from_jsonl(label, note, &text)?);
+        entries.push(engine::leaderboard::entry_from_jsonl_with_provenance(
+            label,
+            note,
+            &text,
+            require_provenance,
+        )?);
     }
     Ok(if format == "json" {
         engine::leaderboard::render_json(&entries)
