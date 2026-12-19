@@ -251,6 +251,33 @@ impl TaskExtension for GlyphDrawing {
         })
     }
 
+    /// Specialized certificate: rebuild the whole grid from
+    /// seed+params+letter metadata and bind geometry/prompt.
+    fn verify_certificate(&self, task: &ExtensionTask) -> Result<bool, String> {
+        if !task.unique || task.extension != self.name() {
+            return Ok(false);
+        }
+        let options = GlyphOptions::parse(&task.params)?;
+        let Some(letter) = task.meta("letter") else {
+            return Ok(false);
+        };
+        if let Some(expected) = &options.letter {
+            if letter != expected {
+                return Ok(false);
+            }
+        }
+        let (rows, (x0, y0, glyph_w, glyph_h)) = build_grid(task.seed, &options, letter)?;
+        let width = rows[0].chars().count();
+        let height = rows.len();
+        Ok(task.ideal == rows.join("\n")
+            && task.meta("alphabet") == Some(options.alphabet.as_str())
+            && task.meta("mode") == Some(options.mode.as_str())
+            && task.meta("width") == Some(width.to_string().as_str())
+            && task.meta("height") == Some(height.to_string().as_str())
+            && task.meta("glyph_box") == Some(format!("{x0},{y0},{glyph_w},{glyph_h}").as_str())
+            && task.prompt.contains(&format!("{letter:?}")))
+    }
+
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
         let options = GlyphOptions::parse(&task.params)?;
         let letter = task

@@ -86,10 +86,22 @@ const SCORE_CAP: usize = 1_000_000_000;
 const SCORE_NODE_BUDGET: u64 = 800;
 
 /// Uniqueness methods that count as a PROOF for the confirmed
-/// policy: exhaustive enumeration, or deterministic forced
-/// propagation. "unproven" / "not-unique" / "not-checked"
-/// never confirm a task.
-pub const CONFIRMED_UNIQUENESS_METHODS: [&str; 2] = ["exhaustive", "propagation"];
+/// policy: exhaustive enumeration, deterministic forced
+/// propagation, or forced propagation over the private
+/// constraints that pin a semantic/compositional/custom ideal.
+/// This is the one method set every admission gate uses; the
+/// battery gate previously recognised the private-constraints
+/// method while `is_confirmed` did not, so the same task could
+/// be confirmed at one gate and unconfirmed at another.
+/// "unproven" / "not-unique" / "not-checked" / construction-only
+/// labels never confirm a task. A recognised label is still
+/// only a claim: [`verify_task_certificate`] re-runs the proof
+/// on the task's own rules and ideal before admission.
+pub const CONFIRMED_UNIQUENESS_METHODS: [&str; 3] = [
+    "exhaustive",
+    "propagation",
+    "propagation(private-constraints)",
+];
 
 /// Fresh-symbol representatives for the expanded (unconstrained)
 /// uniqueness domain, in preference order. The first candidate
@@ -1962,21 +1974,152 @@ pub fn position_add_allowed(rules: &[Rule]) -> bool {
 // Confirmed tasks (benchmark policy, 2026-12-10)
 // ---------------------------------------------------------------------------
 
-/// True iff the (unique, method) pair is CONFIRMED: unique is
-/// true AND the method is one of
-/// [`CONFIRMED_UNIQUENESS_METHODS`]. Python `is_confirmed`
-/// also accepts dicts; this is the field-level form.
+/// True iff the (unique, method) pair *claims* a recognised
+/// certificate. This field-level check is deliberately not
+/// admission: a forged task can set both fields. Measurement
+/// entry points must call [`verify_task_certificate`], which
+/// re-runs the proof on the task itself.
 pub fn is_confirmed_fields(unique: bool, uniqueness_method: &str) -> bool {
     unique && CONFIRMED_UNIQUENESS_METHODS.contains(&uniqueness_method)
 }
 
-/// True iff `task` is CONFIRMED: its ideal is proven correct
-/// (discharged at generation time by the feasibility gate +
-/// same-checker verification + never-asks-without-ideal gate)
-/// AND its uniqueness is proven (`unique` true and method
-/// "exhaustive" or "propagation").
+/// Re-verify one core task's unique-ideal certificate from its
+/// own rules, ideal, alphabets and symbol mode. The stored
+/// `unique` flag and method label are treated as claims, never
+/// as evidence: propagation claims are re-proven by forced
+/// propagation (with probing, over the expanded alphabet in
+/// unconstrained mode), exhaustive claims are re-counted, the
+/// ideal must satisfy every rule, and any structural mismatch
+/// (dimensions, empty alphabets/rules, ideal values outside
+/// the declared alphabets in constrained mode) is a loud
+/// refusal. This is the executable admission gate behind
+/// Mohamed's no-exceptions rule; it proves uniqueness over the
+/// task's rule set, while the separate question whether the
+/// prompt text faithfully encodes those rules remains the
+/// prompt-correspondence audit's job.
+pub fn verify_task_certificate(task: &Task) -> Result<UniquenessReport, String> {
+    // An empty method is the unlabelled claim a parsed canonical
+    // description carries (UNIQUE yes, no method line); it is
+    // admitted only if the re-proof below succeeds. Any other
+    // unrecognised label is refused outright.
+    if !task.unique
+        || !(task.uniqueness_method.is_empty()
+            || CONFIRMED_UNIQUENESS_METHODS.contains(&task.uniqueness_method.as_str()))
+    {
+        return Err(format!(
+            "task {:?} carries no recognised unique-ideal certificate \
+             (unique={}, uniqueness_method={:?}); refusing admission",
+            task.task_id, task.unique, task.uniqueness_method
+        ));
+    }
+    if task.width == 0
+        || task.height == 0
+        || task.ideal.width != task.width
+        || task.ideal.height != task.height
+    {
+        return Err(format!(
+            "task {:?} ideal dimensions {}x{} do not match task {}x{}",
+            task.task_id, task.ideal.width, task.ideal.height, task.width, task.height
+        ));
+    }
+    if task.rules.is_empty() || task.allowed_colors.is_empty() || task.allowed_symbols.is_empty() {
+        return Err(format!(
+            "task {:?} has empty rules or alphabets; no certificate can bind to it",
+            task.task_id
+        ));
+    }
+    if task.symbol_mode != "constrained" && task.symbol_mode != "unconstrained" {
+        return Err(format!(
+            "task {:?} has unknown symbol_mode {:?}",
+            task.task_id, task.symbol_mode
+        ));
+    }
+    for block in task.ideal.filled_cells() {
+        if !task.allowed_colors.contains(&block.color) {
+            return Err(format!(
+                "task {:?} ideal uses undeclared colour {:?}",
+                task.task_id, block.color
+            ));
+        }
+        if task.symbol_mode == "constrained" && !task.allowed_symbols.contains(&block.symbol) {
+            return Err(format!(
+                "task {:?} ideal uses undeclared symbol {:?}",
+                task.task_id, block.symbol
+            ));
+        }
+    }
+    let bad: Vec<String> = check_rules(&task.rules, &task.ideal)
+        .into_iter()
+        .filter(|r| !r.satisfied)
+        .map(|r| format!("{}: {}", r.rule_id, r.evidence))
+        .collect();
+    if !bad.is_empty() {
+        return Err(format!(
+            "task {:?} ideal violates its own rules: {}",
+            task.task_id,
+            bad.join("; ")
+        ));
+    }
+    let alphabet = if task.symbol_mode == "unconstrained" {
+        expanded_alphabet(&task.allowed_symbols, &task.rules)
+    } else {
+        task.allowed_symbols.clone()
+    };
+    if task.uniqueness_method.starts_with("propagation") {
+        let result = prove_unique(
+            &task.rules,
+            &task.ideal,
+            task.width,
+            task.height,
+            &task.allowed_colors,
+            &alphabet,
+            true,
+        );
+        if result.status != "proven" {
+            return Err(format!(
+                "task {:?} propagation certificate does not re-prove \
+                 (status={}); refusing admission",
+                task.task_id, result.status
+            ));
+        }
+        let mut report = UniquenessReport::new(
+            true,
+            &task.uniqueness_method,
+            format!(
+                "certificate re-verified by forced propagation in {} steps",
+                result.n_steps
+            ),
+        );
+        report.nodes = result.n_steps as u64;
+        report.position_rule_fraction = position_rule_fraction(&task.rules);
+        return Ok(report);
+    }
+    let report = check_uniqueness(
+        &task.rules,
+        &task.ideal,
+        task.width,
+        task.height,
+        &alphabet,
+        &task.allowed_colors,
+        2,
+        DEFAULT_NODE_BUDGET,
+        DEFAULT_TIME_BUDGET_S,
+    )?;
+    if !report.unique {
+        return Err(format!(
+            "task {:?} exhaustive certificate does not re-prove \
+             (method={}, {}); refusing admission",
+            task.task_id, report.method, report.detail
+        ));
+    }
+    Ok(report)
+}
+
+/// True iff `task` is CONFIRMED by re-running its certificate
+/// proof ([`verify_task_certificate`]), not by trusting its
+/// stored flag/method fields.
 pub fn is_confirmed(task: &Task) -> bool {
-    is_confirmed_fields(task.unique, &task.uniqueness_method)
+    verify_task_certificate(task).is_ok()
 }
 
 /// The confirmed tasks among `tasks`, in order. Only confirmed

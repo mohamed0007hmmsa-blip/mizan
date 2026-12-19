@@ -24,10 +24,11 @@ Whatever ships, these do not change:
 - **Fixed ruler.** The verdict is deterministic right/wrong
   against one explicit proven solution. Relative scoring points
   stay adjustable; the verdict never is.
-- **Proven uniqueness for headline tasks.** A task enters
-  headline measurement only when its ideal is proven correct and
-  its solution proven unique. Unproven tasks are diagnostics,
-  labelled as such.
+- **Proven uniqueness for every measurement task.** Every task,
+  in every state, difficulty and probability, enters measurement
+  only with a proven unique ideal acceptance class and a verified
+  certificate. There is no non-unique branch; uncertified tasks
+  are refused or their seed is replaced.
 - **Fresh, distinct tasks.** Seeds generate new tasks; emitted
   batteries are pairwise distinct by construction
   (strict-distinct rejection), with loud failure on exhaustion
@@ -50,6 +51,15 @@ Whatever ships, these do not change:
   obligation) and is validated before it may enter a battery, so
   additions never break seed fairness or the unique-solution
   guarantee.
+- **General witness-first kernel.** Future modalities (images,
+  3D, Blender, audio, video, interactive, unnamed ideas) mount
+  as domain adapters on one kernel: latent recipe sampled from a
+  seed, witness constructed with the question, compact
+  certificate verified cheaply without answer-space search.
+  See `docs/general-engine-architecture.md`. A modality enters
+  measurement only when its certificate passes the same gate;
+  architecture is ready now, each adapter still has to earn
+  admission.
 
 ## Milestones
 
@@ -138,11 +148,13 @@ others.
 
 Unlocked work:
 
-- **3D shapes track** (explicitly future until here): textual
-  three-dimensional forms via layers/sections, with the same
-  contract — seed-fresh, proven unique ideal, per-track
-  reporting. Design starts only when the 2D and language tracks
-  are empirically populated.
+- **3D / image / Blender tracks at scale**: the general
+  witness-first architecture and kernel already exist; what
+  community growth unlocks is the expensive adapter work at
+  scale — canonical scene forms, deterministic rendering,
+  sandboxed Blender execution, calibration data. Each adapter
+  ships only when its certificate checker passes the admission
+  gate; until then it is design, not a measured track.
 - **Training-transfer study**: train a small model on
   engine-generated data, measure before/after with Mizan itself,
   and test transfer to held-out families and external tasks —

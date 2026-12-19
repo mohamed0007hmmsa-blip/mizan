@@ -18,6 +18,7 @@ import EvaluationSoundness
 import FinalTraining
 import Fluctuation
 import GeneralTheorems
+import GeneralWitnessKernel
 import GeneralTrainingNecessity
 import Identification
 import Infinitude
@@ -296,5 +297,38 @@ theorem mizan_master_unique_admission :
           UniqueAdmission.verdictAgainst ideal x 0 = 0) :=
   UniqueAdmission.unique_admission_master
 #print axioms mizan_master_unique_admission
+
+/-- General witness-first kernel, composed: a certified task in
+any modality has exactly one acceptance class, certified
+components compose, composed checking cost stays linear, and
+the boundaries are composed too — witness alone, fingerprint,
+many-to-one rendering, similarity threshold and cheap
+generation alone prove none of it.  Full model and refutations
+are in GeneralWitnessKernel.lean. -/
+theorem mizan_master_general_kernel :
+    (∀ {PromptTask Answer : Type}
+        (satisfies : PromptTask → Answer → Prop)
+        (equiv : Answer → Answer → Prop)
+        (task : PromptTask) (witness answer : Answer),
+        GeneralKernel.Certified satisfies equiv task witness →
+        satisfies task answer → equiv answer witness) ∧
+    (∀ (k slack size₁ size₂ steps₁ steps₂ : Nat),
+        steps₁ ≤ k * size₁ + slack →
+        steps₂ ≤ k * size₂ + slack →
+        steps₁ + steps₂ ≤ k * (size₁ + size₂) + 2 * slack) ∧
+    (¬ ∀ {PromptTask Answer : Type}
+        (satisfies : PromptTask → Answer → Prop)
+        (equiv : Answer → Answer → Prop)
+        (task : PromptTask) (witness : Answer),
+        satisfies task witness →
+        GeneralKernel.Certified satisfies equiv task witness) ∧
+    (∃ (render : Bool → Unit) (equiv : Bool → Bool → Prop),
+        render false = render true ∧ ¬ equiv false true) :=
+  ⟨fun _satisfies _equiv _task _witness answer hcert hsat =>
+      GeneralKernel.certified_unique_class hcert answer hsat,
+   GeneralKernel.compose_cost_linear,
+   GeneralKernel.witness_alone_not_uniqueness,
+   GeneralKernel.many_to_one_renderer_destroys_uniqueness⟩
+#print axioms mizan_master_general_kernel
 
 end MizanMaster

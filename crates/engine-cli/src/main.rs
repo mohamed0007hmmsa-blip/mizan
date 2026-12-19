@@ -5,8 +5,13 @@
 //!   `{seed,family,width,height,unique,ideal_rows,rules,prompt,
 //!   prompt_symbol,description}` (`ideal_rows` are the canonical
 //!   `color=symbol` rows; `rules` are `{kind,params}` objects).
-//!   When no attempt proves, prints
-//!   `{"seed":N,"family":F,"generated":false}`.
+//!   No-exceptions certificate gate: when no attempt proves a
+//!   unique ideal, or the generated task's certificate does not
+//!   re-verify from its own rules+ideal, this is a loud error —
+//!   an uncertified task is never emitted for measurement. The
+//!   same gate applies to `semantic`, `custom`, `compositional`
+//!   (emission and verdicts) and `score` (the rebuilt task must
+//!   re-prove uniqueness before any verdict is produced).
 //! * `semantic --kind arithmetic --a 47 --b 58 --op +` -- similar
 //!   JSON (`--kind glyph --ch ي`, `--kind word --word AB`).
 //! * `custom` -- reads a custom-question JSON spec from stdin
@@ -129,6 +134,7 @@ use engine::semantic::{
     generate_arithmetic_task, generate_glyph_task, generate_word_task, plain_rows, SemanticOptions,
 };
 use engine::textgen;
+use engine::uniqueness::verify_task_certificate;
 use engine::verify::verify_answer;
 use std::io::Read;
 use std::process::ExitCode;
@@ -279,6 +285,15 @@ fn flag(args: &[String], name: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == name).map(|w| w[1].clone())
 }
 
+/// No-exceptions admission for core tasks at CLI measurement
+/// entry points: re-prove the unique-ideal certificate from
+/// the task's own rules+ideal; refuse loudly otherwise.
+fn admit_core_task(task: &engine::program::Task, context: &str) -> Result<(), String> {
+    verify_task_certificate(task)
+        .map(|_| ())
+        .map_err(|e| format!("{context}: refusing uncertified measurement task: {e}"))
+}
+
 fn cmd_gen(args: &[String]) -> Result<String, String> {
     let seed: u64 = flag(args, "--seed")
         .ok_or("--seed required")?
@@ -305,11 +320,11 @@ fn cmd_gen(args: &[String]) -> Result<String, String> {
     };
     let task = generate_propagation_task(&opts)?;
     match task {
-        None => Ok(format!(
-            "{{\"seed\": {seed}, \"family\": {}, \"generated\": false}}",
-            json_str(&family)
+        None => Err(format!(
+            "gen seed {seed} family {family:?}: no certified unique-ideal              task could be generated; refusing to emit an uncertified task"
         )),
         Some(task) => {
+            admit_core_task(&task, "gen")?;
             let ideal_rows: Vec<String> = task
                 .ideal
                 .rows_as_text()
@@ -667,6 +682,7 @@ fn cmd_semantic(args: &[String]) -> Result<String, String> {
         }
         other => return Err(format!("unknown semantic kind {other:?}")),
     };
+    admit_core_task(&sem.task, "semantic")?;
     let ideal_rows: Vec<String> = plain_rows(&sem).iter().map(|r| json_str(r)).collect();
     Ok(format!(
         "{{\"kind\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"answer_text\": {}, \"ideal_rows\": [{}], \"prompt\": {}, \"bbox\": [{}, {}, {}, {}], \"filled\": {}}}",
@@ -734,6 +750,7 @@ fn cmd_score(args: &[String]) -> Result<String, String> {
         None => None,
     };
     let task = textgen::parse_description(description)?;
+    admit_core_task(&task, "score")?;
     let format = if answer.contains('=') || answer.contains(',') {
         "word"
     } else {
@@ -799,6 +816,7 @@ fn cmd_custom() -> Result<String, String> {
             _ => (value, None),
         };
     let task = generate_custom_task(&spec, true, 2).map_err(|e| e.to_string())?;
+    admit_core_task(&task.task, "custom")?;
     let candidates: Vec<String> = task.candidates.iter().map(|c| json_str(c)).collect();
     let part_bboxes: Vec<String> = task
         .part_bboxes
@@ -846,6 +864,7 @@ fn cmd_compositional(args: &[String]) -> Result<String, String> {
         .parse()
         .map_err(|_| "bad --seed".to_string())?;
     let comp = generate_compositional_task(seed, &CompositionalOptions::default())?;
+    admit_core_task(&comp.task, "compositional")?;
     let answers: Option<Vec<String>> = if args.iter().any(|a| a == "--answers-stdin") {
         let input = read_stdin()?;
         match JsonValue::parse(&input).map_err(|e| format!("invalid JSON: {e}"))? {

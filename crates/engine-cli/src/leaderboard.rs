@@ -262,6 +262,45 @@ pub fn entry_from_jsonl(label: &str, note: &str, text: &str) -> Result<ModelEntr
         let (Some(verdict), Some(content_error)) = (verdict, content_error) else {
             continue; // raw reply row, not a scored row
         };
+        // Provenance gate: a row that explicitly says its task
+        // was not proven unique, or names an unrecognised
+        // certificate, can never enter a Mizan leaderboard.
+        // Legacy rows without provenance fields remain readable
+        // as historical descriptive records; new measurement
+        // rows should carry unique/certificate_method.
+        if matches!(row.get("unique"), Some(JsonValue::Bool(false))) {
+            return Err(format!(
+                "{label} line {}: scored row is explicitly not proven unique; refusing leaderboard admission",
+                lineno + 1
+            ));
+        }
+        if let Some(method) = row.get("certificate_method").and_then(|v| v.as_str()) {
+            const RECOGNISED: [&str; 8] = [
+                "propagation",
+                "exhaustive",
+                "propagation(private-constraints)",
+                "extension-certificate",
+                "relational-certificate",
+                "mosaic-certificate",
+                "injective-encoding",
+                "equivalence-class",
+            ];
+            if !RECOGNISED.contains(&method) {
+                return Err(format!(
+                    "{label} line {}: unrecognised certificate_method {method:?}; refusing leaderboard admission",
+                    lineno + 1
+                ));
+            }
+        }
+        if !(verdict == 0.0 || verdict == 1.0)
+            || !content_error.is_finite()
+            || !(0.0..=1.0).contains(&content_error)
+        {
+            return Err(format!(
+                "{label} line {}: scored row has invalid verdict/content_error ({verdict}/{content_error})",
+                lineno + 1
+            ));
+        }
         if id.is_empty() {
             return Err(format!(
                 "{label} line {}: scored row without id",

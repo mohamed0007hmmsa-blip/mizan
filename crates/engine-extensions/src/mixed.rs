@@ -494,6 +494,62 @@ impl TaskExtension for MixedLanguage {
         })
     }
 
+    /// Specialized certificate: re-select the dataset entry,
+    /// re-render its language plan, re-derive separators, and
+    /// bind prompt/metadata/ideal to that reconstruction.
+    fn verify_certificate(&self, task: &ExtensionTask) -> Result<bool, String> {
+        if !task.unique || task.extension != self.name() {
+            return Ok(false);
+        }
+        let options = MixedOptions::parse(&task.params)?;
+        let (entry, entry_index, pool_size) = select_entry(task.seed, &options)?;
+        let pattern = SepPattern::derive_avoiding(
+            task.seed,
+            options.style,
+            options.separator.as_deref(),
+            &entry.answer,
+        )?;
+        let word_slots: Vec<usize> = entry
+            .tokens
+            .iter()
+            .enumerate()
+            .filter(|(_, token)| token.is_word())
+            .map(|(i, _)| i)
+            .collect();
+        let plan = language_plan(
+            task.seed,
+            &options.languages,
+            entry.tokens.len(),
+            &word_slots,
+        );
+        let plain_question = entry.render(&plan);
+        let encoded_question = pattern.encode(&plain_question);
+        let ideal = pattern.encode(&entry.answer);
+        let (decoded, well_formed) = pattern.decode(&ideal);
+        let normalized = entry
+            .answer
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let sep_chars = pattern.separator_chars();
+        Ok(well_formed
+            && decoded == normalized
+            && !entry.answer.chars().any(|c| sep_chars.contains(&c))
+            && task.ideal == ideal
+            && task.meta("style") == Some(options.style.name())
+            && task.meta("languages") == Some(options.languages.as_str())
+            && task.meta("source") == Some(options.source.as_str())
+            && task.meta("form") == Some(entry.form.as_str())
+            && task.meta("entry_index") == Some(entry_index.to_string().as_str())
+            && task.meta("pool_size") == Some(pool_size.to_string().as_str())
+            && task.meta("plain_question") == Some(plain_question.as_str())
+            && task.meta("canonical_question") == Some(entry.canonical_question().as_str())
+            && task.meta("plain_answer") == Some(entry.answer.as_str())
+            && task.meta("encoded_question") == Some(encoded_question.as_str())
+            && task.prompt.contains(&pattern.rule_text())
+            && task.prompt.ends_with(&encoded_question))
+    }
+
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
         let options = MixedOptions::parse(&task.params)?;
         let plain_answer = task

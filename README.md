@@ -66,6 +66,10 @@ Start here, in this order:
   Kani code checks, tested counts) and their exact boundaries.
 - [research/quality-certificate.md](research/quality-certificate.md)
   — what was verified, with counts, and the known limits.
+- [General engine architecture](docs/general-engine-architecture.md)
+  — witness-first kernel for future image / 3D / Blender /
+  interactive adapters: solution generated with the question,
+  compact certificate verified cheaply, no brute-force judging.
 - [ROADMAP.md](ROADMAP.md) — milestones and the invariants that
   never change. [CONTRIBUTING.md](CONTRIBUTING.md),
   [SECURITY.md](SECURITY.md), and
@@ -552,8 +556,8 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
   symbols + one fresh representative symbol, which decides the
   whole infinite symbol domain — never over the finite palette
   alone (`uniqueness::enforce_uniqueness_expanded`).
-- **The theory is proven or refuted in Lean** (`./lean/`: 44 files,
-  2,357 theorems, one linked structure composed by
+- **The theory is proven or refuted in Lean** (`./lean/`: 46 files,
+  2,405 theorems, one linked structure composed by
   `lean/Master.lean` plus the standalone `lean/AttackBounds.lean`,
   index in `lean/INDEX.md`, recountable with `lean/count.sh`), including
   mandatory refutations: e.g. success without general capability

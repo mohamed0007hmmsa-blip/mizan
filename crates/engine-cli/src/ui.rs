@@ -774,11 +774,12 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
         4096,
     ) {
         Ok(battery) => {
-            let extension = registry.get("relational-rules").unwrap();
             for task in &battery.tasks {
                 let result = match call_provider(&session, &task.prompt) {
                     Ok(reply) => {
-                        let score = extension.score(task, &reply);
+                        // Re-certify through the registry at scoring
+                        // time; never score an extension task directly.
+                        let score = registry.score_task("relational-rules", task, &reply);
                         let (verdict, content_error) = match score {
                             Ok(sc) => (sc.verdict, sc.content_error_rate()),
                             Err(_) => (0.0, 1.0),

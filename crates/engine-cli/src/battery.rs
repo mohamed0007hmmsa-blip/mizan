@@ -38,12 +38,14 @@
 //!
 //! Unique-ideal certificate gate (Mohamed order 2026-12-19, no
 //! exceptions): a battery **never** emits an entry that is not
-//! generated, proven unique (`unique == true`), and carrying a
-//! recognised certificate method (`propagation`, `exhaustive`,
-//! or `propagation(private-constraints)` — the only methods the
-//! battery families issue a unique verdict under; a bare
-//! `unique` flag with an empty/construction-only method is a
-//! claim without a certificate and is rejected). This holds in
+//! generated and whose retained core task does not re-prove its
+//! unique-ideal certificate from its own rules and ideal
+//! (`engine_uniqueness::uniqueness::verify_task_certificate`).
+//! The `unique` flag and method label are claims checked
+//! against that re-proof, never evidence by themselves; a bare
+//! flag, an empty/construction-only method, a missing retained
+//! task, or a prompt/method that does not bind to the retained
+//! task is rejected. This holds in
 //! strict and non-strict mode alike: `strict_distinct` relaxes
 //! only distinctness, never certification. A non-certified
 //! candidate is retried with offset seeds where the seed can
@@ -69,6 +71,7 @@ use engine_text::semantic::{
     generate_arithmetic_task, generate_glyph_task, generate_word_task, plain_rows, SemanticOptions,
 };
 use engine_text::textgen;
+use engine_uniqueness::uniqueness::{verify_task_certificate, CONFIRMED_UNIQUENESS_METHODS};
 use std::collections::HashSet;
 
 /// Families beyond the propagation set that a profile may name.
@@ -483,6 +486,12 @@ pub struct BatteryEntry {
     pub seeds_skipped: usize,
     /// Deterministic FNV-1a hash of prompt + ideal rows.
     pub task_hash: String,
+    /// Retained core task whose rules+ideal carry the
+    /// certificate. Admission re-proves uniqueness from this
+    /// task; `None` only on a rejected/ungenerated candidate.
+    /// Never serialized (it contains the ideal and private
+    /// constraints).
+    pub certificate_task: Option<engine_core::program::Task>,
 }
 
 impl BatteryEntry {
@@ -583,11 +592,7 @@ pub fn stratified_order<T: Clone>(items: &[T], family_of: impl Fn(&T) -> &str) -
 /// `"*-construction"`, …) accompanies `unique == false` in the
 /// generators, so a `unique == true` entry carrying one is a
 /// forged or corrupted claim, not a certificate.
-pub const CERTIFICATE_METHODS: [&str; 3] = [
-    "propagation",
-    "exhaustive",
-    "propagation(private-constraints)",
-];
+pub const CERTIFICATE_METHODS: [&str; 3] = CONFIRMED_UNIQUENESS_METHODS;
 
 /// The hard admission gate, applied to every candidate and
 /// re-applied to every entry at emission: generated, proven
@@ -621,6 +626,27 @@ fn admit_entry(e: &BatteryEntry) -> Result<(), String> {
             CERTIFICATE_METHODS.join(", ")
         ));
     }
+    let Some(task) = &e.certificate_task else {
+        return Err(format!(
+            "certificate gate: slot {} family {:?} seed {} carries no retained              certificate task; a flag/method claim alone is not admitted",
+            e.slot, e.combo.family, e.seed
+        ));
+    };
+    if task.unique != e.unique
+        || task.uniqueness_method != e.certificate_method
+        || task.prompt != e.prompt
+    {
+        return Err(format!(
+            "certificate gate: slot {} family {:?} seed {} entry does not bind              to its retained certificate task (unique/method/prompt mismatch)",
+            e.slot, e.combo.family, e.seed
+        ));
+    }
+    verify_task_certificate(task).map_err(|err| {
+        format!(
+            "certificate gate: slot {} family {:?} seed {} certificate              re-verification failed: {err}",
+            e.slot, e.combo.family, e.seed
+        )
+    })?;
     Ok(())
 }
 
@@ -645,6 +671,7 @@ fn generate_slot(
         requested_seed: seed,
         seeds_skipped: 0,
         task_hash: String::new(),
+        certificate_task: None,
     };
     match combo.family.as_str() {
         "semantic" => {
@@ -669,6 +696,7 @@ fn generate_slot(
                 certificate_method: sem.task.uniqueness_method.clone(),
                 prompt: sem.prompt().to_string(),
                 ideal_rows: plain_rows(&sem),
+                certificate_task: Some(sem.task.clone()),
                 ..base
             })
         }
@@ -684,6 +712,7 @@ fn generate_slot(
                 certificate_method: comp.task.uniqueness_method.clone(),
                 prompt: comp.prompt().to_string(),
                 ideal_rows: comp.plain_rows(),
+                certificate_task: Some(comp.task.clone()),
                 ..base
             })
         }
@@ -697,6 +726,7 @@ fn generate_slot(
                 certificate_method: custom.task.uniqueness_method.clone(),
                 prompt: custom.task.prompt.clone(),
                 ideal_rows: custom.task.ideal.rows_as_text(),
+                certificate_task: Some(custom.task.clone()),
                 ..base
             })
         }
@@ -734,6 +764,7 @@ fn generate_slot(
                         prompt: task.prompt.clone(),
                         prompt_symbol: textgen::prompt_symbol(&task),
                         ideal_rows: task.ideal.rows_as_text(),
+                        certificate_task: Some(task.clone()),
                         ..base.clone()
                     };
                     if admit_entry(&entry).is_ok() {
@@ -777,8 +808,9 @@ fn task_hash(e: &BatteryEntry) -> String {
 /// execution order across families.
 ///
 /// Certificate gate (both modes, no exceptions): a candidate
-/// is accepted only if [`admit_entry`] passes — generated,
-/// `unique == true`, recognised certificate method. An
+/// is accepted only if `admit_entry` passes — generated,
+/// recognised certificate method, and the retained core task
+/// re-proves uniqueness from its own rules+ideal. An
 /// uncertified candidate advances the seed deterministically
 /// where the seed can change the task; a `custom` candidate
 /// under slot encoding cannot be certified by any seed (the
@@ -1208,6 +1240,7 @@ mod tests {
             requested_seed: 42,
             seeds_skipped: 0,
             task_hash: String::new(),
+            certificate_task: None,
         }
     }
 
@@ -1240,12 +1273,12 @@ mod tests {
         // Ungenerated placeholder, however it is labelled.
         let e = forged_entry(false, true, "propagation");
         assert!(admit_entry(&e).unwrap_err().contains("not generated"));
-        // Exactly the recognised certificates are admitted.
+        // A recognised label alone is still not a certificate:
+        // without the retained task whose proof re-runs, every
+        // forged entry is refused.
         for method in CERTIFICATE_METHODS {
-            assert!(
-                admit_entry(&forged_entry(true, true, method)).is_ok(),
-                "{method}"
-            );
+            let err = admit_entry(&forged_entry(true, true, method)).unwrap_err();
+            assert!(err.contains("carries no retained"), "{err}");
         }
     }
 

@@ -437,6 +437,35 @@ impl TaskExtension for Crosslingual {
         ))
     }
 
+    /// Specialized certificate: re-select the underlying entry
+    /// and rebuild this exact variant; all three questions and
+    /// the shared ideal/pair identity must bind.
+    fn verify_certificate(&self, task: &ExtensionTask) -> Result<bool, String> {
+        if !task.unique || task.extension != self.name() {
+            return Ok(false);
+        }
+        let options = CrosslingualOptions::parse(&task.params)?;
+        let (basis, variant, seed_mode) = match options.mode {
+            LanguageMode::Rotate => (task.seed / 3, (task.seed % 3) as usize, "rotate-triple"),
+            LanguageMode::Fixed(variant) => (task.seed, variant, "fixed-language"),
+        };
+        let selected = select(basis, &options)?;
+        let expected = build_task(
+            &selected,
+            variant,
+            task.seed,
+            basis,
+            seed_mode,
+            &task.params,
+        );
+        Ok(&expected == task
+            && selected.questions.iter().all(|q| !q.trim().is_empty())
+            && selected.questions[0] != selected.questions[1]
+            && selected.questions[0] != selected.questions[2]
+            && selected.questions[1] != selected.questions[2]
+            && !selected.ideal.trim().is_empty())
+    }
+
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
         let submitted = answer.trim();
         if answer == task.ideal {

@@ -54,6 +54,17 @@ def run_rust(args, stdin_text=None):
     return json.loads(proc.stdout)
 
 
+def run_rust_maybe_refused(args, stdin_text=None):
+    """Return (json_or_none, stderr). The all-unique admission
+    gate refuses uncertified tasks loudly; equivalence checks
+    that refusal instead of expecting an emitted task."""
+    proc = subprocess.run(
+        [BIN] + args, input=stdin_text, capture_output=True, text=True)
+    if proc.returncode != 0:
+        return None, proc.stderr
+    return json.loads(proc.stdout), ""
+
+
 def mutant_answer(ideal_rows, task):
     """1-cell mutant of the ideal word-format answer: flip the
     first filled cell to empty (or fill the first empty cell)."""
@@ -107,16 +118,19 @@ def main():
                     "--size", f"{size}x{size}"]
             if content:
                 args += ["--content", content]
-            rs = run_rust(args)
-            rs_generated = rs.get("generated", True)
-            if (py_task is not None) == rs_generated:
+            rs, rs_err = run_rust_maybe_refused(args)
+            # Admission gate: Rust emits only certified unique
+            # tasks. Python generating an uncertified task is
+            # agreement on generation plus a correct refusal.
+            py_certified = py_task is not None and py_task.unique
+            if py_certified == (rs is not None):
                 matches["generated"] += 1
             else:
                 mismatches.append(
-                    f"{label}: generated python={py_task is not None} "
-                    f"rust={rs_generated}")
+                    f"{label}: certified python={py_certified} "
+                    f"rust_emitted={rs is not None} err={rs_err.strip()}")
                 continue
-            if py_task is None:
+            if not py_certified:
                 for f in fields[1:]:
                     matches[f] += 1
                 continue

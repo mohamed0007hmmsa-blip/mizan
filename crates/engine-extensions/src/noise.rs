@@ -588,6 +588,35 @@ impl TaskExtension for NoiseChannel {
         })
     }
 
+    /// Specialized certificate: re-derive pattern and plain
+    /// question/answer from seed+params, bind every metadata
+    /// field, and check encode/decode injectivity on this task.
+    fn verify_certificate(&self, task: &ExtensionTask) -> Result<bool, String> {
+        if !task.unique || task.extension != self.name() {
+            return Ok(false);
+        }
+        let options = NoiseOptions::parse(&task.params)?;
+        let pattern = NoisePattern::derive(task.seed, options.style, options.density);
+        let (question, answer) = plain_question(task.seed, &options);
+        validate_content(&pattern, &question, &answer)?;
+        let encoded_question = pattern.encode(&question)?;
+        let ideal = pattern.encode(&answer)?;
+        let (decoded, well_formed) = pattern.decode(&ideal);
+        let normalized = answer.split_whitespace().collect::<Vec<_>>().join(" ");
+        Ok(well_formed
+            && decoded == normalized
+            && task.ideal == ideal
+            && task.meta("style") == Some(options.style.name())
+            && task.meta("density") == Some(options.density.to_string().as_str())
+            && task.meta("language") == Some(options.language.as_str())
+            && task.meta("kind") == Some(options.kind.as_str())
+            && task.meta("plain_question") == Some(question.as_str())
+            && task.meta("plain_answer") == Some(answer.as_str())
+            && task.meta("encoded_question") == Some(encoded_question.as_str())
+            && task.prompt.contains(&pattern.rule_text(&options.language))
+            && task.prompt.ends_with(&encoded_question))
+    }
+
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
         let options = NoiseOptions::parse(&task.params)?;
         let pattern = NoisePattern::derive(task.seed, options.style, options.density);

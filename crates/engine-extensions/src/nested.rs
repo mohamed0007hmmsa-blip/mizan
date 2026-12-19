@@ -400,6 +400,34 @@ impl TaskExtension for NestedAttack {
         })
     }
 
+    /// Specialized certificate: every layer must independently
+    /// pass the relational certificate checker, and the nested
+    /// prompt/ideal/metadata must equal their composition.
+    fn verify_certificate(&self, task: &ExtensionTask) -> Result<bool, String> {
+        if !task.unique || task.extension != self.name() {
+            return Ok(false);
+        }
+        let options = Options::parse(&task.params)?;
+        let engine = RelationalRules;
+        for layer in 0..options.depth {
+            let params = layer_params(&options, layer);
+            let layer_task = engine.generate(layer_seed(task.seed, layer), &params)?;
+            if !engine.verify_certificate(&layer_task)? {
+                return Ok(false);
+            }
+        }
+        let (prompt, ideal, ideals) = build(task.seed, &options)?;
+        Ok(task.prompt == prompt
+            && task.ideal == ideal
+            && task.meta("headline") == Some("false")
+            && task.meta("criterion") == Some(options.criterion.name())
+            && task.meta("depth") == Some(options.depth.to_string().as_str())
+            && task.meta("level") == Some(options.level.to_string().as_str())
+            && task.meta("seed_mode") == Some(options.seed_mode.as_str())
+            && task.meta("order") == Some(options.order.as_str())
+            && task.meta("layers") == Some(ideals.len().to_string().as_str()))
+    }
+
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
         let options = Options::parse(&task.params)?;
         let (_, ideal, ideals) = build(task.seed, &options)?;

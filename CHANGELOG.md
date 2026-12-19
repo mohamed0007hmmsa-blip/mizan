@@ -17,7 +17,26 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
 ### Added
 
-- **Mosaic explosion proof** (`lean/MosaicExplosion.lean`, 108
+- **General witness-first kernel** (`engine-extensions::general`,
+  design in `docs/general-engine-architecture.md`, proof in
+  `lean/GeneralWitnessKernel.lean`): modality-agnostic admission
+  for future image / 3D / Blender / interactive adapters — latent
+  recipe from seed, witness constructed with the question,
+  compact certificate verified cheaply without answer-space
+  search, declared answer domain/equivalence, exact verdict.
+  Refuted in Lean: witness alone, fingerprint, many-to-one
+  rendering, similarity threshold, or cheap generation alone
+  proving uniqueness/sound judging. Corpus: 46 files, 2,405
+  theorems by `lean/count.sh`.
+- **All-unique admission hardening**: core tasks re-prove their
+  certificate from rules+ideal at battery/CLI/score entry points
+  (flag/method labels are claims, not evidence); noise, mixed,
+  glyph, cross-lingual and nested extensions gained specialized
+  certificate checkers; UI scoring re-certifies through the
+  registry; leaderboard refuses explicitly non-unique or
+  unrecognised-certificate rows.
+
+- **Mosaic explosion proof** (`lean/MosaicExplosion.lean`, 109
   theorems, composed into `lean/Master.lean`): history-dependent
   interlocking options still give at least `A^k` distinct
   uniquely-solved tasks, with astronomical concrete bounds and

@@ -238,6 +238,42 @@ score (engine-verify): binary verdict (exact, fixed core),
   aggregation (engine-complexity) sit on top of the verdicts.
 ```
 
+## General kernel: witness-first, any modality
+
+Mohamed's expanded vision (2026-12-19): Mizan is a general
+engine for huge future ideas — images, 3D, Blender scenes and
+additions not yet named — not only text grids. The core is a
+certified constructive generation kernel
+(`crates/engine-extensions/src/general.rs`, full design in
+[`docs/general-engine-architecture.md`](docs/general-engine-architecture.md)):
+
+- Sample a latent recipe/world from a seed; construct the
+  witness (ideal solution) **with** the public task, never by
+  searching the answer space afterwards.
+- Emit a compact certificate (reconstruction, propagation,
+  injective encoding, invariant system, equivalence
+  canonicalization, or composition) proving the public
+  constraints force exactly one acceptance class.
+- Verify cheaply: near-linear in task + witness + certificate,
+  never brute force over a huge image/3D/Blender solution
+  space. Generation and judging stay cheap; only the tested
+  model's inference is expensive.
+- Admit or refuse with no exceptions: witness satisfaction,
+  uniqueness, prompt binding, encoding faithfulness, declared
+  answer domain/equivalence and step budget must all pass.
+
+Text/grid families are the first adapters. Image, 3D and
+Blender adapters mount through `DomainAdapter`, owning their
+canonical representation, renderer/parser, equivalence and
+certificate checker while the kernel owns admission and verdict
+discipline. Honest boundaries: a witness alone is not
+uniqueness, a fingerprint is not uniqueness, a many-to-one
+renderer can destroy uniqueness, approximate similarity never
+decides the verdict, and Blender is a sandboxed
+execution/rendering adapter whose output is canonicalized and
+checked by Mizan — never an oracle and never trusted as opaque
+`.blend` bytes.
+
 ## Extension contract: complexity plugs in, the ruler does not move
 
 Mohamed's requirement (2026-12-18): any future complexity

@@ -88,7 +88,9 @@ impl ProofLevel {
 pub fn label_uniqueness_method(unique: bool, method: &str) -> ProofLevel {
     match (unique, method) {
         (true, "exhaustive") => ProofLevel::ExhaustiveEnumeration,
-        (true, "propagation") => ProofLevel::PropagationCertificate,
+        (true, "propagation") | (true, "propagation(private-constraints)") => {
+            ProofLevel::PropagationCertificate
+        }
         (false, "not-unique") => ProofLevel::RefutedNotUnique,
         _ => ProofLevel::Unproven,
     }
