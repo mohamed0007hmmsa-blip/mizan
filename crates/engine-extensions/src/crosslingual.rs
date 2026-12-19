@@ -43,7 +43,7 @@
 //! plus the ideal, so it identifies the underlying question
 //! under either semantics.
 //!
-//! Scoring is exact: verdict 1.0 iff the trimmed answer is the
+//! Scoring is exact: verdict 1.0 iff the answer is exactly the
 //! shared ideal, else 0.0, with content similarity and
 //! exact-answer form compliance reported alongside, never
 //! instead. Paired analysis helpers ([`invariance_delta`],
@@ -439,7 +439,7 @@ impl TaskExtension for Crosslingual {
 
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
         let submitted = answer.trim();
-        if submitted == task.ideal {
+        if answer == task.ideal {
             return Ok(ExtensionScore {
                 verdict: 1.0,
                 content_score: 1.0,

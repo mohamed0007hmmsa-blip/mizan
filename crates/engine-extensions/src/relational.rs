@@ -22,6 +22,26 @@
 //! only as a labelled audit/fallback check in tests, never as
 //! the headline uniqueness mechanism.
 //!
+//! Correspondence audit (vs `lean/RelationalRules.lean`): the
+//! Lean file proves the abstract certificate — one anchor plus
+//! spanning exact-relative steps determine every position
+//! (`certified_full_unique`), and a colour law then determines
+//! colours; it explicitly does NOT prove that this generator's
+//! richer rule language (counts, betweenness, closer-than,
+//! allowed/forbidden sides, row/column offsets, diagonal
+//! direction-distance) coincides with the Lean constraint
+//! language, nor existence for any generated rule set. Extra
+//! stated rules only shrink the solution set, so uniqueness
+//! still follows from the certificate; existence is the
+//! witness. `verify_correspondence` below closes the executable
+//! gap before `unique: true` is ever emitted: it re-derives the
+//! placement from the stated anchor + exact steps by graph
+//! reachability (a separate path from construction), checks
+//! every stated rule with an independently written evaluator,
+//! and fails loudly on any mismatch. It is a checker, not a
+//! proof of the Rust binary; the Lean theorems remain the
+//! abstract guarantee and this bounds the correspondence.
+//!
 //! Modes separate plan inference from execution:
 //! `board` (rules -> board), `plan` (rules -> placement plan),
 //! `plan-board` (plan lines, then board), `oracle-plan`
@@ -174,7 +194,10 @@ enum Constraint {
 
 impl Constraint {
     fn describe(&self, glyphs: &[char]) -> String {
-        let g = |i: usize| glyphs[i];
+        // Panic-safe: describe is also used in checker error
+        // messages for malformed rules.
+        let g = |i: usize| glyphs.get(i).copied().unwrap_or('?');
+        let dir_name = |dir: usize| DIRS.get(dir).map(|d| d.0).unwrap_or("unknown direction");
         match *self {
             Constraint::Anchor(a, r, c) => {
                 format!("{} is at row {}, column {}", g(a), r + 1, c + 1)
@@ -204,7 +227,7 @@ impl Constraint {
                 "{} is exactly {} cell(s) {} {}",
                 g(a),
                 dist,
-                DIRS[dir].0,
+                dir_name(dir),
                 g(b)
             ),
             Constraint::Distance(a, b, d) => {
@@ -223,21 +246,33 @@ impl Constraint {
                 "{} is {} row(s) {} {}",
                 g(a),
                 dr.abs(),
-                if dr < 0 { "above" } else { "below" },
+                if dr < 0 {
+                    "above"
+                } else if dr > 0 {
+                    "below"
+                } else {
+                    "level with"
+                },
                 g(b)
             ),
             Constraint::ColOffset(a, b, dc) => format!(
                 "{} is {} column(s) {} {}",
                 g(a),
                 dc.abs(),
-                if dc < 0 { "left of" } else { "right of" },
+                if dc < 0 {
+                    "left of"
+                } else if dc > 0 {
+                    "right of"
+                } else {
+                    "aligned with"
+                },
                 g(b)
             ),
             Constraint::ForbiddenSide(a, b, dir, dist) => format!(
                 "{} must NOT be within {} cell(s) {} {}",
                 g(b),
                 dist,
-                DIRS[dir].0,
+                dir_name(dir),
                 g(a)
             ),
             Constraint::AllowedSides(a, mask) => {
@@ -249,7 +284,7 @@ impl Constraint {
                     format!("{} has no occupied cardinal neighbour", g(a))
                 } else {
                     format!(
-                        "every occupied neighbour of {} is on an allowed side: {}",
+                        "every occupied cardinal neighbour of {} is on an allowed side: {} (diagonal neighbours are not governed by this rule)",
                         g(a),
                         sides.join(", ")
                     )
@@ -388,6 +423,31 @@ impl Constraint {
     }
 }
 
+/// Stable small index per rule kind (avoids formatting
+/// discriminants for kind counting / diversity selection).
+fn constraint_kind_index(c: &Constraint) -> usize {
+    match c {
+        Constraint::Anchor(..) => 0,
+        Constraint::Relative(..) => 1,
+        Constraint::DirectionDistance(..) => 2,
+        Constraint::Distance(..) => 3,
+        Constraint::SameRow(..) => 4,
+        Constraint::SameCol(..) => 5,
+        Constraint::RowOffset(..) => 6,
+        Constraint::ColOffset(..) => 7,
+        Constraint::ForbiddenSide(..) => 8,
+        Constraint::AllowedSides(..) => 9,
+        Constraint::NeighbourCount(..) => 10,
+        Constraint::RowCount(..) => 11,
+        Constraint::ColCount(..) => 12,
+        Constraint::Between(..) => 13,
+        Constraint::Closer(..) => 14,
+    }
+}
+
+/// Number of distinct rule kinds in the language above.
+const RULE_KINDS: usize = 15;
+
 fn adjacent(x: (i32, i32), y: (i32, i32)) -> bool {
     (x.0 - y.0).abs() <= 1 && (x.1 - y.1).abs() <= 1 && x != y
 }
@@ -441,7 +501,7 @@ impl ColourLaw {
             _ => "(row + 2*column + 3*symbol index)",
         };
         format!(
-            "COLOUR LAW: rows and columns count from 0. Symbol index is the position in this list: {}. The colour of a symbol at (row, column) is palette[{} mod {}], palette = [{}]. Colour letters: R=red G=green B=blue Y=yellow P=purple W=white.",
+            "COLOUR LAW: rows and columns count from 0. Symbol index is the position in this list: {}. The colour of a symbol at (row, column) is palette[{} mod {}], palette = [{}]. Use exactly these palette letters as the colour letter of each occupied cell.",
             order.join(" "),
             formula,
             self.colours.len(),
@@ -527,8 +587,11 @@ fn audit_count_solutions(
 /// Deterministic propagation certificate: start from the
 /// anchor, repeatedly place symbols fixed exactly relative to a
 /// placed symbol. Returns the full placement iff every symbol
-/// is forced; this is the headline uniqueness proof, by
-/// construction, with no search.
+/// is forced, with no search. Retained as a test-side audit
+/// path: generation itself is gated by the independent
+/// `verify_correspondence` checker, and tests require the two
+/// forced-reconstruction paths to agree.
+#[cfg(test)]
 fn propagate(
     size: usize,
     symbols: usize,
@@ -537,7 +600,15 @@ fn propagate(
     let mut pos: Vec<Option<(i32, i32)>> = vec![None; symbols];
     for c in constraints {
         if let Constraint::Anchor(a, r, col) = *c {
-            pos[a] = Some((r as i32, col as i32));
+            if a >= symbols {
+                return None;
+            }
+            // A second, disagreeing anchor is an inconsistent
+            // certificate, never a silent overwrite.
+            match pos[a] {
+                Some(existing) if existing != (r as i32, col as i32) => return None,
+                _ => pos[a] = Some((r as i32, col as i32)),
+            }
         }
     }
     loop {
@@ -546,14 +617,27 @@ fn propagate(
             let (target, base, dr, dc) = match *c {
                 Constraint::Relative(a, b, dr, dc) => (a, b, dr, dc),
                 Constraint::DirectionDistance(a, b, dir, dist) => {
-                    (a, b, DIRS[dir].1 * dist, DIRS[dir].2 * dist)
+                    let (_, ddr, dcc) = *DIRS.get(dir)?;
+                    (a, b, ddr * dist, dcc * dist)
                 }
                 _ => continue,
             };
-            if pos[target].is_none() {
-                if let Some((r, col)) = pos[base] {
-                    pos[target] = Some((r + dr, col + dc));
-                    progress = true;
+            if target >= symbols || base >= symbols {
+                return None;
+            }
+            if let Some((r, col)) = pos[base] {
+                let forced = (r + dr, col + dc);
+                match pos[target] {
+                    None => {
+                        pos[target] = Some(forced);
+                        progress = true;
+                    }
+                    // An exact step disagreeing with an already
+                    // forced cell refutes the certificate
+                    // (Lean: certificate gives at-most-one, and
+                    // an inconsistent one gives none).
+                    Some(existing) if existing != forced => return None,
+                    _ => {}
                 }
             }
         }
@@ -582,6 +666,7 @@ fn propagate(
 }
 
 /// A generated relational task before rendering.
+#[derive(Clone)]
 struct Built {
     size: usize,
     glyphs: Vec<char>,
@@ -589,6 +674,387 @@ struct Built {
     constraints: Vec<Constraint>,
     law: ColourLaw,
     certificate: String,
+}
+
+/// Result of the independent correspondence check: what was
+/// re-derived from the stated rules alone, without trusting
+/// the construction path that produced the witness.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Correspondence {
+    /// The single anchor symbol.
+    anchor: usize,
+    /// Exact-relative / direction-distance steps in the stated
+    /// rules (the spanning certificate edges).
+    exact_steps: usize,
+    /// Stated rules independently evaluated and satisfied.
+    rules_checked: usize,
+    /// Distinct rule kinds present.
+    kinds: usize,
+    /// Placement forced by anchor + exact steps alone.
+    forced: Vec<(usize, usize)>,
+}
+
+impl Correspondence {
+    fn summary(&self) -> String {
+        format!(
+            "correspondence-verified anchor_symbol={} exact_steps={} rules_checked={} rule_kinds={}",
+            self.anchor, self.exact_steps, self.rules_checked, self.kinds
+        )
+    }
+}
+
+/// Independently written evaluator for one stated rule on a
+/// complete placement. Deliberately does not call
+/// `Constraint::check` (the scoring/audit path): agreement
+/// between the two evaluators is itself tested, so a semantic
+/// slip in one cannot silently certify itself. Semantics are
+/// those of `Constraint::describe`, i.e. what the prompt says.
+fn constraint_holds_independent(c: &Constraint, pos: &[(i32, i32)], size: usize) -> bool {
+    let at = |i: usize| pos[i];
+    let manhattan = |x: (i32, i32), y: (i32, i32)| (x.0 - y.0).abs() + (x.1 - y.1).abs();
+    match *c {
+        Constraint::Anchor(a, r, col) => at(a) == (r as i32, col as i32),
+        Constraint::Relative(a, b, dr, dc) => at(a).0 - at(b).0 == dr && at(a).1 - at(b).1 == dc,
+        Constraint::DirectionDistance(a, b, dir, dist) => {
+            dir < DIRS.len()
+                && at(a).0 - at(b).0 == DIRS[dir].1 * dist
+                && at(a).1 - at(b).1 == DIRS[dir].2 * dist
+        }
+        Constraint::Distance(a, b, d) => manhattan(at(a), at(b)) == d,
+        Constraint::SameRow(a, b) => at(a).0 == at(b).0,
+        Constraint::SameCol(a, b) => at(a).1 == at(b).1,
+        Constraint::RowOffset(a, b, dr) => at(a).0 - at(b).0 == dr,
+        Constraint::ColOffset(a, b, dc) => at(a).1 - at(b).1 == dc,
+        Constraint::ForbiddenSide(a, b, dir, dist) => {
+            dir < DIRS.len()
+                && !(1..=dist).any(|k| {
+                    at(b).0 - at(a).0 == DIRS[dir].1 * k && at(b).1 - at(a).1 == DIRS[dir].2 * k
+                })
+        }
+        Constraint::AllowedSides(a, mask) => pos.iter().enumerate().all(|(i, &y)| {
+            if i == a {
+                return true;
+            }
+            // Only cardinal neighbours have a side; diagonal
+            // neighbours are outside this rule (as stated).
+            let delta = (y.0 - at(a).0, y.1 - at(a).1);
+            match (0..4).find(|&d| delta == (DIRS[d].1, DIRS[d].2)) {
+                Some(d) => mask & (1u8 << d) != 0,
+                None => true,
+            }
+        }),
+        Constraint::NeighbourCount(a, k) => {
+            pos.iter()
+                .enumerate()
+                .filter(|(i, &y)| {
+                    *i != a
+                        && (y.0 - at(a).0).abs() <= 1
+                        && (y.1 - at(a).1).abs() <= 1
+                        && y != at(a)
+                })
+                .count()
+                == k
+        }
+        Constraint::RowCount(r, k) => {
+            r < size && pos.iter().filter(|y| y.0 == r as i32).count() == k
+        }
+        Constraint::ColCount(col, k) => {
+            col < size && pos.iter().filter(|y| y.1 == col as i32).count() == k
+        }
+        Constraint::Between(a, b, cc) => {
+            // b strictly between a and cc on one straight line:
+            // collinear, distinct from both ends, and on the
+            // opposite side of each end from the other end.
+            let (x, y, z) = (at(a), at(b), at(cc));
+            let cross = (y.0 - x.0) * (z.1 - x.1) - (y.1 - x.1) * (z.0 - x.0);
+            cross == 0
+                && y != x
+                && y != z
+                && (y.0 - x.0) * (y.0 - z.0) + (y.1 - x.1) * (y.1 - z.1) < 0
+        }
+        Constraint::Closer(a, b, cc) => manhattan(at(a), at(b)) < manhattan(at(a), at(cc)),
+    }
+}
+
+/// Colour re-derived from the stated law formula, separately
+/// from `ColourLaw::colour`. Note the Rust law may depend on
+/// symbol index as well as position; the Lean `ColorLawOn`
+/// is position-only, so this is the (trivial) generalisation:
+/// colour is still a function of the forced placement.
+fn colour_independent(law: &ColourLaw, symbol: usize, row: usize, col: usize) -> Option<char> {
+    if law.colours.is_empty() || law.kind >= 5 {
+        return None;
+    }
+    let n = law.colours.len();
+    let index = match law.kind {
+        0 => (row + col) % n,
+        1 => (row + symbol) % n,
+        2 => (col + symbol) % n,
+        3 => (row * 2 + col + symbol) % n,
+        _ => (row + col * 2 + symbol * 3) % n,
+    };
+    Some(law.colours[index])
+}
+
+/// Symbol indices a constraint mentions (for range checking
+/// before any indexing into the placement).
+fn constraint_symbols(c: &Constraint) -> [Option<usize>; 3] {
+    match *c {
+        Constraint::Anchor(a, _, _)
+        | Constraint::AllowedSides(a, _)
+        | Constraint::NeighbourCount(a, _) => [Some(a), None, None],
+        Constraint::RowCount(_, _) | Constraint::ColCount(_, _) => [None, None, None],
+        Constraint::Between(a, b, cc) | Constraint::Closer(a, b, cc) => {
+            [Some(a), Some(b), Some(cc)]
+        }
+        Constraint::Relative(a, b, _, _)
+        | Constraint::DirectionDistance(a, b, _, _)
+        | Constraint::Distance(a, b, _)
+        | Constraint::SameRow(a, b)
+        | Constraint::SameCol(a, b)
+        | Constraint::RowOffset(a, b, _)
+        | Constraint::ColOffset(a, b, _)
+        | Constraint::ForbiddenSide(a, b, _, _) => [Some(a), Some(b), None],
+    }
+}
+
+/// Independent correspondence checker. Re-derives the solution
+/// from the stated rules alone — exactly one anchor, forced
+/// reconstruction over the exact-step graph by reachability
+/// (Lean `Determined`/`Spanning`), every stated rule checked
+/// by the independent evaluator, colour law re-derived, and
+/// the rendered board/plan parsed back — and compares it with
+/// the constructed witness (existence). Any disagreement is a
+/// loud `Err`, never a silently emitted `unique: true`.
+///
+/// What this does not do: prove the Rust binary correct, or
+/// that the prompt text means what `describe` intends beyond
+/// the wording fixes audited here. Extra rule kinds beyond
+/// the Lean language are checked for satisfaction on the
+/// witness; uniqueness needs only the certificate, since
+/// extra rules shrink the solution set.
+fn verify_correspondence(built: &Built) -> Result<Correspondence, String> {
+    let fail = |msg: String| Err(format!("relational correspondence check failed: {msg}"));
+    let n = built.glyphs.len();
+    if built.size == 0 || built.size > MAX_BOARD_SIZE {
+        return fail(format!("board size {} out of bounds", built.size));
+    }
+    if n == 0 || built.positions.len() != n {
+        return fail(format!(
+            "glyph/position count mismatch: {} glyphs, {} positions",
+            n,
+            built.positions.len()
+        ));
+    }
+    let mut glyphs_seen = HashSet::new();
+    for &g in &built.glyphs {
+        if !GLYPHS.contains(&g) || !glyphs_seen.insert(g) {
+            return fail(format!("glyph {g:?} unknown or duplicated"));
+        }
+    }
+    let mut cells_seen = HashSet::new();
+    for &(r, c) in &built.positions {
+        if r >= built.size || c >= built.size || !cells_seen.insert((r, c)) {
+            return fail(format!(
+                "witness cell ({r},{c}) out of bounds or duplicated"
+            ));
+        }
+    }
+    // Colour law well-formed: known kind, distinct palette
+    // letters from the declared pool.
+    if built.law.kind >= 5 || built.law.colours.is_empty() {
+        return fail("colour law kind/palette malformed".into());
+    }
+    let mut palette_seen = HashSet::new();
+    for &colour in &built.law.colours {
+        if !COLOURS.contains(&colour) || !palette_seen.insert(colour) {
+            return fail(format!("palette colour {colour:?} unknown or duplicated"));
+        }
+    }
+    // Stated rules well-formed and duplicate-free.
+    let mut rules_seen = HashSet::new();
+    let mut kinds_seen = HashSet::new();
+    for c in &built.constraints {
+        kinds_seen.insert(constraint_kind_index(c));
+        if !rules_seen.insert(c.clone()) {
+            return fail(format!(
+                "duplicate stated rule: {}",
+                c.describe(&built.glyphs)
+            ));
+        }
+        for symbol in constraint_symbols(c).into_iter().flatten() {
+            if symbol >= n {
+                return fail(format!("rule mentions symbol {symbol} of {n}"));
+            }
+        }
+        let malformed = match *c {
+            Constraint::Anchor(_, r, col) => r >= built.size || col >= built.size,
+            Constraint::DirectionDistance(_, _, dir, dist) => dir >= DIRS.len() || dist <= 0,
+            Constraint::ForbiddenSide(_, _, dir, dist) => dir >= DIRS.len() || dist <= 0,
+            Constraint::Distance(_, _, d) => d < 0,
+            Constraint::AllowedSides(_, mask) => mask & !0b1111 != 0,
+            Constraint::NeighbourCount(_, k) => k > 8 || k >= n.max(1),
+            Constraint::RowCount(r, k) | Constraint::ColCount(r, k) => {
+                r >= built.size || k > built.size
+            }
+            _ => false,
+        };
+        if malformed {
+            return fail(format!(
+                "malformed stated rule: {}",
+                c.describe(&built.glyphs)
+            ));
+        }
+    }
+    // Exactly one anchor (Lean certificate root).
+    let anchors: Vec<(usize, usize, usize)> = built
+        .constraints
+        .iter()
+        .filter_map(|c| match *c {
+            Constraint::Anchor(a, r, col) => Some((a, r, col)),
+            _ => None,
+        })
+        .collect();
+    if anchors.len() != 1 {
+        return fail(format!(
+            "expected exactly one anchor rule, found {}",
+            anchors.len()
+        ));
+    }
+    let (anchor, anchor_r, anchor_c) = anchors[0];
+    // Forced reconstruction: exact steps as a graph, reachability
+    // from the anchor (separate from construction and from the
+    // repeated-scan `propagate`). Conflicting forced cells and
+    // unreached symbols both refute the certificate.
+    let mut edges: Vec<Vec<(usize, i32, i32)>> = vec![Vec::new(); n];
+    let mut exact_steps = 0usize;
+    for c in &built.constraints {
+        let (a, b, dr, dc) = match *c {
+            Constraint::Relative(a, b, dr, dc) => (a, b, dr, dc),
+            Constraint::DirectionDistance(a, b, dir, dist) => {
+                (a, b, DIRS[dir].1 * dist, DIRS[dir].2 * dist)
+            }
+            _ => continue,
+        };
+        exact_steps += 1;
+        edges[b].push((a, dr, dc));
+        edges[a].push((b, -dr, -dc));
+    }
+    let mut forced: Vec<Option<(i32, i32)>> = vec![None; n];
+    forced[anchor] = Some((anchor_r as i32, anchor_c as i32));
+    let mut stack = vec![anchor];
+    while let Some(base) = stack.pop() {
+        let (br, bc) = forced[base].expect("stack holds forced symbols");
+        for &(target, dr, dc) in &edges[base] {
+            let cell = (br + dr, bc + dc);
+            match forced[target] {
+                None => {
+                    forced[target] = Some(cell);
+                    stack.push(target);
+                }
+                Some(existing) if existing != cell => {
+                    return fail(format!(
+                        "inconsistent exact steps force symbol {} to both {existing:?} and {cell:?}",
+                        built.glyphs[target]
+                    ));
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut forced_cells: Vec<(usize, usize)> = Vec::with_capacity(n);
+    for (symbol, cell) in forced.iter().enumerate() {
+        let Some((r, c)) = *cell else {
+            return fail(format!(
+                "symbol {} is not reached by exact steps from the anchor (certificate does not span)",
+                built.glyphs[symbol]
+            ));
+        };
+        if r < 0 || c < 0 || r >= built.size as i32 || c >= built.size as i32 {
+            return fail(format!(
+                "forced cell ({r},{c}) for symbol {} is off the board",
+                built.glyphs[symbol]
+            ));
+        }
+        forced_cells.push((r as usize, c as usize));
+    }
+    if forced_cells != built.positions {
+        return fail(format!(
+            "forced reconstruction {forced_cells:?} != constructed witness {:?}",
+            built.positions
+        ));
+    }
+    // Existence: the witness satisfies every stated rule, by
+    // the independent evaluator.
+    let pos: Vec<(i32, i32)> = built
+        .positions
+        .iter()
+        .map(|&(r, c)| (r as i32, c as i32))
+        .collect();
+    for c in &built.constraints {
+        if !constraint_holds_independent(c, &pos, built.size) {
+            return fail(format!(
+                "witness violates stated rule: {}",
+                c.describe(&built.glyphs)
+            ));
+        }
+    }
+    // Colour law: independent formula agrees with the law used
+    // for rendering, for every symbol at its forced cell.
+    for (symbol, &(r, c)) in built.positions.iter().enumerate() {
+        let expected = colour_independent(&built.law, symbol, r, c)
+            .ok_or_else(|| "relational correspondence check failed: colour law".to_string())?;
+        if built.law.colour(symbol, r, c) != expected
+            || built.token(symbol) != format!("{expected}{}", built.glyphs[symbol])
+        {
+            return fail(format!(
+                "colour mismatch for symbol {} at ({r},{c})",
+                built.glyphs[symbol]
+            ));
+        }
+    }
+    // Rendering round-trip: the ideal board and plan parse back
+    // to exactly the forced placement and colours.
+    let (board_pos, board_colours) = parse_board(&built.board(), built).ok_or_else(|| {
+        "relational correspondence check failed: ideal board unparseable".to_string()
+    })?;
+    let plan_pos = parse_plan(&built.plan(), built).ok_or_else(|| {
+        "relational correspondence check failed: ideal plan unparseable".to_string()
+    })?;
+    for symbol in 0..n {
+        let cell = (
+            built.positions[symbol].0 as i32,
+            built.positions[symbol].1 as i32,
+        );
+        if board_pos[symbol] != Some(cell)
+            || plan_pos[symbol] != Some(cell)
+            || board_colours[symbol]
+                != colour_independent(
+                    &built.law,
+                    symbol,
+                    built.positions[symbol].0,
+                    built.positions[symbol].1,
+                )
+        {
+            return fail(format!(
+                "rendered ideal does not round-trip for symbol {}",
+                built.glyphs[symbol]
+            ));
+        }
+    }
+    if kinds_seen.len() > RULE_KINDS {
+        return fail(format!(
+            "{} rule kinds exceeds language size",
+            kinds_seen.len()
+        ));
+    }
+    Ok(Correspondence {
+        anchor,
+        exact_steps,
+        rules_checked: built.constraints.len(),
+        kinds: kinds_seen.len(),
+        forced: forced_cells,
+    })
 }
 
 /// Hard feasibility ceiling on distinct stated rules for a
@@ -601,8 +1067,8 @@ struct Built {
 /// (see lean/RelationalRules.lean: at least doubling per binary
 /// rule choice, 2^k for k choices).
 pub fn max_feasible_rules(size: usize, symbols: usize) -> usize {
-    let pairs = symbols * symbols.saturating_sub(1);
-    let triples = pairs * symbols.saturating_sub(2);
+    let pairs = symbols.saturating_mul(symbols.saturating_sub(1));
+    let triples = pairs.saturating_mul(symbols.saturating_sub(2));
     // anchor + relative/distance/same-row/same-col/row-off/col-off
     // per ordered pair + direction-distance/forbidden per pair
     // and direction + allowed/neighbour per symbol + row/col
@@ -641,7 +1107,7 @@ fn interaction_metrics(built: &Built) -> InteractionMetrics {
     let mut edges = HashSet::new();
     let mut kinds = HashSet::new();
     for c in &built.constraints {
-        kinds.insert(format!("{:?}", std::mem::discriminant(c)));
+        kinds.insert(constraint_kind_index(c));
         let syms: Vec<usize> = match *c {
             Constraint::Anchor(a, _, _)
             | Constraint::AllowedSides(a, _)
@@ -679,13 +1145,13 @@ fn interaction_metrics(built: &Built) -> InteractionMetrics {
         }
     }
     let components = (0..n).filter(|&i| find(&mut parent, i) == i).count();
-    let cycles = edges.len() + components - n.min(edges.len() + components);
+    let cycles = (edges.len() + components).saturating_sub(n);
     InteractionMetrics {
         rules: built.constraints.len(),
         kinds: kinds.len(),
         edges: edges.len(),
         cycles,
-        mean_degree_milli: (edges.len() * 2000).checked_div(n).unwrap_or(0),
+        mean_degree_milli: edges.len().saturating_mul(2000).checked_div(n).unwrap_or(0),
     }
 }
 
@@ -696,8 +1162,24 @@ fn build(seed: u64, options: &Options) -> Result<Built, String> {
             "size {size} exceeds loud safety bound {MAX_BOARD_SIZE} (allocation guard, not a difficulty cap; raise symbols/rules/interlocking instead)"
         ));
     }
-    if symbols > size * size {
+    if symbols > size.saturating_mul(size) {
         return Err("symbols exceed board cells".into());
+    }
+    if symbols < 3 {
+        return Err(format!(
+            "symbols {symbols} too few for a relational task (need at least 3)"
+        ));
+    }
+    // The certificate itself is `symbols` stated rules (one
+    // anchor + a spanning exact step per other symbol); asking
+    // for fewer cannot be honoured without dropping the
+    // uniqueness certificate, so fail loudly instead of
+    // silently emitting more rules than requested.
+    if rule_target < symbols {
+        return Err(format!(
+            "rules {rule_target} below the uniqueness-certificate minimum {symbols} for {symbols} symbols (1 anchor + {} spanning exact steps); raise rules or lower symbols",
+            symbols - 1
+        ));
     }
     let max_rules = max_feasible_rules(size, symbols);
     if rule_target > max_rules {
@@ -705,9 +1187,12 @@ fn build(seed: u64, options: &Options) -> Result<Built, String> {
             "rules {rule_target} exceeds feasible maximum {max_rules} for {size}x{size} board with {symbols} symbols; small shapes have a hard rule limit"
         ));
     }
-    let mut rng = PyRandom::new(seed ^ 0x5245_4C41_5449_4F4E);
     // Retry witness layouts deterministically until one can be
-    // certified unique with a diverse rule set.
+    // certified unique with a diverse rule set. A layout whose
+    // true-rule pool cannot reach the requested rule count is
+    // retried; exhausting attempts is a loud error naming the
+    // best count seen, never a silently shorter rule list.
+    let mut best_rules_seen = 0usize;
     for attempt in 0..64u64 {
         let mut rng = PyRandom::new(
             seed.wrapping_add(attempt.wrapping_mul(0x9E37_79B9_7F4A_7C15)) ^ 0x5245_4C41_5449_4F4E,
@@ -729,26 +1214,38 @@ fn build(seed: u64, options: &Options) -> Result<Built, String> {
             colours: palette,
         };
         let mut constraints = derive_constraints(&mut rng, size, &positions, rule_target);
-        rng.shuffle(&mut constraints);
-        // Uniqueness by construction: deterministic propagation
-        // from the anchor through the spanning skeleton must
-        // reproduce the witness exactly. No search.
-        if propagate(size, symbols, &constraints).as_deref() == Some(positions.as_slice()) {
-            return Ok(Built {
-                size,
-                glyphs,
-                positions,
-                constraints,
-                law,
-                certificate: format!(
-                    "propagation-certificate attempt={} rules={}",
-                    attempt, rule_target
-                ),
-            });
+        if constraints.len() != rule_target {
+            best_rules_seen = best_rules_seen.max(constraints.len());
+            continue;
         }
+        rng.shuffle(&mut constraints);
+        let mut built = Built {
+            size,
+            glyphs,
+            positions,
+            constraints,
+            law,
+            certificate: String::new(),
+        };
+        // Uniqueness is not claimed on construction alone: the
+        // independent correspondence checker must re-derive
+        // the witness from the stated rules (anchor + spanning
+        // exact steps, every rule, colour law, rendering)
+        // before this task may carry `unique: true`. A checker
+        // failure is a generator bug, so it is loud at once,
+        // not retried into a different task.
+        let correspondence = verify_correspondence(&built)?;
+        built.certificate = format!(
+            "propagation-certificate attempt={} rules={} {}",
+            attempt,
+            rule_target,
+            correspondence.summary()
+        );
+        return Ok(built);
     }
-    let _ = &mut rng;
-    Err("could not certify a unique relational task for this seed/level; try another seed or lower level".into())
+    Err(format!(
+        "could not build a relational task with {rule_target} distinct true rules for {size}x{size} board with {symbols} symbols (best layout offered {best_rules_seen}); lower rules or raise size/symbols"
+    ))
 }
 
 /// Derive diverse true constraints around the anchor + exact-
@@ -865,14 +1362,19 @@ fn derive_constraints(
         ));
         placed.push(b);
     }
-    let kind = |c: &Constraint| std::mem::discriminant(c);
-    let mut kinds_seen: Vec<_> = chosen.iter().map(kind).collect();
+    // Membership via hash sets: same pool order and same
+    // selection as a linear scan (distribution unchanged),
+    // without the O(pool x rules) `contains` cost.
+    let mut chosen_set: HashSet<Constraint> = chosen.iter().cloned().collect();
+    let mut kinds_seen: HashSet<usize> = chosen.iter().map(constraint_kind_index).collect();
     for candidate in pool.iter() {
         if chosen.len() >= rule_target {
             break;
         }
-        if !kinds_seen.contains(&kind(candidate)) && !chosen.contains(candidate) {
-            kinds_seen.push(kind(candidate));
+        if !kinds_seen.contains(&constraint_kind_index(candidate))
+            && chosen_set.insert(candidate.clone())
+        {
+            kinds_seen.insert(constraint_kind_index(candidate));
             chosen.push(candidate.clone());
         }
     }
@@ -880,7 +1382,7 @@ fn derive_constraints(
         if chosen.len() >= rule_target {
             break;
         }
-        if !chosen.contains(candidate) {
+        if chosen_set.insert(candidate.clone()) {
             chosen.push(candidate.clone());
         }
     }
@@ -952,10 +1454,10 @@ impl Built {
         );
         match mode {
             "plan" => format!(
-                "{head}\nReply with the placement plan only: one line per symbol, 'symbol row column' (1-based), in any order. No board, no explanation."
+                "{head}\nReply with the placement plan only: one line per symbol, 'symbol row column' (1-based), in the symbol order listed above. No board, no explanation."
             ),
             "plan-board" => format!(
-                "{head}\nReply first with the placement plan (one line per symbol, 'symbol row column', 1-based), then a line containing only BOARD, then the board: {} lines, cells separated by single spaces, .. for empty. No explanation.",
+                "{head}\nReply first with the placement plan (one line per symbol, 'symbol row column', 1-based, in the symbol order listed above), then a line containing only BOARD, then the board: {} lines, cells separated by single spaces, .. for empty. No explanation.",
                 self.size
             ),
             "oracle-plan" => format!(
@@ -1030,14 +1532,20 @@ fn parse_plan(answer: &str, built: &Built) -> Option<Vec<Option<(i32, i32)>>> {
         if parts.len() != 3 {
             return None;
         }
-        let glyph = parts[0].chars().next()?;
+        let mut glyph_chars = parts[0].chars();
+        let glyph = glyph_chars.next()?;
+        if glyph_chars.next().is_some() {
+            return None;
+        }
         let symbol = built.glyphs.iter().position(|g| *g == glyph)?;
         let row: i32 = parts[1].parse().ok()?;
         let col: i32 = parts[2].parse().ok()?;
         if !(1..=built.size as i32).contains(&row) || !(1..=built.size as i32).contains(&col) {
             return None;
         }
-        if pos[symbol].is_some() {
+        if pos[symbol].is_some() || pos.contains(&Some((row - 1, col - 1))) {
+            // Duplicate symbol, or two symbols on one cell:
+            // not a placement of distinct occupied cells.
             return None;
         }
         pos[symbol] = Some((row - 1, col - 1));
@@ -1187,7 +1695,7 @@ pub fn hunt_plan(
     let flaw_seed = outcomes
         .chars()
         .position(|c| c == '0')
-        .map(|i| seed_start + i as u64);
+        .map(|i| seed_start.saturating_add(i as u64));
     let passes = attempts - failures;
     // Escalate difficulty with every pass; retarget the flaw.
     let level = base.level.saturating_add(passes);
@@ -1226,7 +1734,7 @@ pub fn hunt_plan(
         attempts,
         failures,
         flaw_seed,
-        next_seed: flaw_seed.unwrap_or(seed_start + attempts as u64),
+        next_seed: flaw_seed.unwrap_or_else(|| seed_start.saturating_add(attempts as u64)),
         next_params,
         status,
     })
@@ -1252,12 +1760,13 @@ pub struct BreakReport {
     pub breaking_level: Option<usize>,
     /// Highest level with at least one pass, if any.
     pub last_pass_level: Option<usize>,
-    /// Reverse-engineered threshold score in \[0,100\]:
-    /// breaking level mapped linearly over the 0..=20 ladder,
-    /// reported with its uncertainty interval below.
+    /// Reverse-engineered threshold score in `0..=100`:
+    /// breaking level mapped linearly over the 0..=20 ladder
+    /// (levels above 20 clamp to 100), reported with its
+    /// uncertainty interval below.
     pub threshold_score: f64,
-    /// Uncertainty interval \[low, high\] for the score: between
-    /// last-pass level and breaking level.
+    /// Uncertainty interval `(low, high)` for the score:
+    /// between last-pass level and breaking level.
     pub score_interval: (f64, f64),
     /// broken | not_broken_within_range | breaks_at_floor
     pub status: String,
@@ -1270,19 +1779,25 @@ pub fn break_allocation(count: usize, lo: usize, hi: usize) -> Vec<usize> {
     if count == 0 || lo > hi {
         return Vec::new();
     }
-    let levels: Vec<usize> = (lo..=hi).collect();
-    let mut out = Vec::with_capacity(count);
     // Round-robin from the middle outward: adaptive focus.
-    let mid = levels.len() / 2;
-    let mut order: Vec<usize> = Vec::new();
-    for d in 0..levels.len() {
-        if mid + d < levels.len() {
-            order.push(levels[mid + d]);
+    // Only the first `count` offsets of that order are ever
+    // materialised, so a huge level range with a small count
+    // costs O(count), not O(range).
+    let span = hi - lo + 1;
+    let mid = span / 2;
+    let order_len = count.min(span);
+    let mut order: Vec<usize> = Vec::with_capacity(order_len);
+    let mut d = 0usize;
+    while order.len() < order_len {
+        if mid + d < span {
+            order.push(lo + mid + d);
         }
-        if d > 0 && mid >= d {
-            order.push(levels[mid - d]);
+        if order.len() < order_len && d > 0 && mid >= d {
+            order.push(lo + mid - d);
         }
+        d += 1;
     }
+    let mut out = Vec::with_capacity(count);
     while out.len() < count {
         for &level in &order {
             if out.len() >= count {
@@ -1310,7 +1825,8 @@ pub fn break_report(results: &[(usize, bool)]) -> BreakReport {
         results.iter().any(|(x, _)| *x == l)
             && results.iter().filter(|(x, _)| *x >= l).all(|(_, p)| !p)
     });
-    let score_of = |level: usize| (level * 5) as f64;
+    // Clamp to the documented 0..=100 range (ladder 0..=20).
+    let score_of = |level: usize| (level.min(20) * 5) as f64;
     let (threshold_score, score_interval, status) = match (breaking_level, last_pass_level) {
         (Some(b), Some(last)) if last < b => (
             score_of(b),
@@ -1362,12 +1878,12 @@ impl TaskExtension for RelationalRules {
 
     fn generate(&self, seed: u64, params: &ExtensionParams) -> Result<ExtensionTask, String> {
         let options = Options::parse(params)?;
+        // `build` returns only after the independent
+        // correspondence checker has re-derived the witness
+        // from the stated rules; that gate is what licenses
+        // `unique: true` below.
         let built = build(seed, &options)?;
-        let kinds: HashSet<String> = built
-            .constraints
-            .iter()
-            .map(|c| format!("{:?}", std::mem::discriminant(c)))
-            .collect();
+        let metrics = interaction_metrics(&built);
         Ok(ExtensionTask {
             extension: self.name().to_string(),
             seed,
@@ -1382,18 +1898,12 @@ impl TaskExtension for RelationalRules {
                 ("size".into(), built.size.to_string()),
                 ("symbols".into(), built.glyphs.len().to_string()),
                 ("rules".into(), built.constraints.len().to_string()),
-                ("rule_kinds".into(), kinds.len().to_string()),
-                (
-                    "interaction_edges".into(),
-                    interaction_metrics(&built).edges.to_string(),
-                ),
-                (
-                    "interaction_cycles".into(),
-                    interaction_metrics(&built).cycles.to_string(),
-                ),
+                ("rule_kinds".into(), metrics.kinds.to_string()),
+                ("interaction_edges".into(), metrics.edges.to_string()),
+                ("interaction_cycles".into(), metrics.cycles.to_string()),
                 (
                     "mean_degree_milli".into(),
-                    interaction_metrics(&built).mean_degree_milli.to_string(),
+                    metrics.mean_degree_milli.to_string(),
                 ),
                 (
                     "max_feasible_rules".into(),
@@ -1408,7 +1918,11 @@ impl TaskExtension for RelationalRules {
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
         let options = Options::parse(&task.params)?;
         let built = build(task.seed, &options)?;
-        let exact = answer.trim() == task.ideal.trim();
+        // Verdict 1 iff the answer is exactly the ideal
+        // rendering (extension contract): leading/trailing
+        // blank lines are a form defect, scored in content/form
+        // diagnostics below, never silently trimmed into a pass.
+        let exact = answer == task.ideal;
         // Content: placement correctness; form: exact rendering.
         let (content, classification) = match options.mode.as_str() {
             "plan" => match parse_plan(answer, &built) {
@@ -1511,6 +2025,33 @@ impl TaskExtension for RelationalRules {
             classification: classification.to_string(),
             decoded_answer: None,
         })
+    }
+
+    /// Independent certificate check (registry admission):
+    /// rebuild the task from seed+params, re-derive the
+    /// solution from the stated rules through
+    /// `verify_correspondence` (not the construction path),
+    /// and require the presented task to match that certified
+    /// task exactly — prompt, ideal, uniqueness claim and
+    /// certificate metadata. A tampered or merely claimed
+    /// certificate verifies as `false`.
+    fn verify_certificate(&self, task: &ExtensionTask) -> Result<bool, String> {
+        if task.extension != self.name() || !task.unique || task.ideal.is_empty() {
+            return Ok(false);
+        }
+        let options = Options::parse(&task.params)?;
+        let built = build(task.seed, &options)?;
+        // Explicit re-check on the rebuilt stated rules, so
+        // this entry point does not merely trust `build`.
+        let correspondence = verify_correspondence(&built)?;
+        Ok(task.prompt == built.prompt(&options.mode)
+            && task.ideal == built.ideal(&options.mode)
+            && task.meta("certificate") == Some(built.certificate.as_str())
+            && task.meta("rules") == Some(built.constraints.len().to_string().as_str())
+            && task.meta("size") == Some(built.size.to_string().as_str())
+            && task.meta("symbols") == Some(built.glyphs.len().to_string().as_str())
+            && correspondence.forced == built.positions
+            && correspondence.rules_checked == built.constraints.len())
     }
 }
 
@@ -1719,5 +2260,349 @@ mod tests {
         assert!(RelationalRules
             .generate(1, &params(&[("bogus", "1")]))
             .is_err());
+    }
+    #[test]
+    fn correspondence_checker_rejects_tampering() {
+        let options = Options::parse(&params(&[("level", "10")])).unwrap();
+        let built = build(17, &options).unwrap();
+        let ok = verify_correspondence(&built).unwrap();
+        assert_eq!(ok.forced, built.positions);
+        assert_eq!(ok.rules_checked, built.constraints.len());
+        assert!(ok.exact_steps >= built.glyphs.len() - 1);
+
+        // No anchor: spanning steps alone do not pin positions
+        // (Lean: spanning_without_anchor_not_unique).
+        let mut no_anchor = built.clone();
+        no_anchor
+            .constraints
+            .retain(|c| !matches!(c, Constraint::Anchor(..)));
+        assert!(verify_correspondence(&no_anchor).is_err());
+
+        // Second anchor elsewhere: inconsistent certificate.
+        let mut two_anchors = built.clone();
+        let other = (0..built.glyphs.len()).find(|&i| i != ok.anchor).unwrap();
+        two_anchors.constraints.push(Constraint::Anchor(
+            other,
+            built.positions[other].0,
+            built.positions[other].1,
+        ));
+        assert!(verify_correspondence(&two_anchors).is_err());
+
+        // Skeleton removed: exact steps no longer span.
+        let mut no_skeleton = built.clone();
+        no_skeleton
+            .constraints
+            .retain(|c| !matches!(c, Constraint::Relative(..)));
+        assert!(verify_correspondence(&no_skeleton).is_err());
+
+        // Inconsistent exact step added (certificate with no
+        // solution, Lean: certificate_not_existence).
+        let mut inconsistent = built.clone();
+        inconsistent
+            .constraints
+            .push(Constraint::Relative(0, 0, 1, 0));
+        assert!(verify_correspondence(&inconsistent).is_err());
+
+        // A stated rule the witness violates.
+        let mut false_rule = built.clone();
+        false_rule.constraints.push(Constraint::Distance(0, 1, 999));
+        assert!(verify_correspondence(&false_rule).is_err());
+
+        // Duplicate stated rule.
+        let mut duplicate = built.clone();
+        duplicate.constraints.push(built.constraints[0].clone());
+        assert!(verify_correspondence(&duplicate).is_err());
+
+        // Witness moved: forced reconstruction disagrees.
+        let mut moved = built.clone();
+        moved.positions.swap(0, 1);
+        assert!(verify_correspondence(&moved).is_err());
+
+        // Malformed rule (direction out of range) is loud,
+        // never a panic.
+        let mut malformed = built.clone();
+        malformed
+            .constraints
+            .push(Constraint::DirectionDistance(0, 1, 99, 1));
+        assert!(verify_correspondence(&malformed).is_err());
+    }
+
+    #[test]
+    fn verify_certificate_rejects_tampered_tasks() {
+        let task = RelationalRules
+            .generate(23, &params(&[("level", "8")]))
+            .unwrap();
+        assert!(RelationalRules.verify_certificate(&task).unwrap());
+        let mut tampered = task.clone();
+        tampered.ideal = tampered.ideal.replacen("..", "R+", 1);
+        assert!(!RelationalRules.verify_certificate(&tampered).unwrap());
+        let mut tampered = task.clone();
+        tampered.prompt.push_str("\nextra rule");
+        assert!(!RelationalRules.verify_certificate(&tampered).unwrap());
+        let mut tampered = task.clone();
+        tampered.unique = false;
+        assert!(!RelationalRules.verify_certificate(&tampered).unwrap());
+        let mut tampered = task.clone();
+        tampered.metadata.retain(|(k, _)| k != "certificate");
+        assert!(!RelationalRules.verify_certificate(&tampered).unwrap());
+    }
+
+    #[test]
+    fn property_grid_seeds_levels_modes_all_certified() {
+        // Deterministic fuzz grid: every generated task is
+        // unique-claimed only with a verified certificate, the
+        // ideal scores verdict 1, and form mutations score 0.
+        let modes = ["board", "plan", "plan-board", "oracle-plan", "repair"];
+        for (i, seed) in (0..40u64).enumerate() {
+            let level = [0usize, 2, 5, 8, 13, 20][i % 6];
+            let mode = modes[i % modes.len()];
+            let task = RelationalRules
+                .generate(
+                    seed,
+                    &params(&[("level", &level.to_string()), ("mode", mode)]),
+                )
+                .unwrap();
+            assert!(task.unique, "seed {seed} level {level} mode {mode}");
+            assert!(
+                RelationalRules.verify_certificate(&task).unwrap(),
+                "seed {seed} level {level} mode {mode}"
+            );
+            assert_eq!(
+                RelationalRules.score(&task, &task.ideal).unwrap().verdict,
+                1.0
+            );
+            for mutation in [
+                format!("{}\n", task.ideal),
+                format!("\n{}", task.ideal),
+                format!("{}!", task.ideal),
+                task.ideal.replacen("..", "R+", 1),
+            ] {
+                if mutation != task.ideal {
+                    let score = RelationalRules.score(&task, &mutation).unwrap();
+                    assert_eq!(score.verdict, 0.0, "seed {seed} mode {mode}");
+                    assert!((0.0..=1.0).contains(&score.content_score));
+                    assert!((0.0..=1.0).contains(&score.form_score));
+                }
+            }
+            // Exact requested rule count (ladder default here).
+            let options = Options::parse(&task.params).unwrap();
+            let (_, _, rule_target) = options.dims();
+            assert_eq!(
+                task.meta("rules").unwrap().parse::<usize>().unwrap(),
+                rule_target,
+                "seed {seed} level {level}"
+            );
+        }
+    }
+
+    #[test]
+    fn rule_kind_coverage_and_evaluator_agreement() {
+        // Across seeds, the dynamic language really exercises
+        // its kinds, and the two independent evaluators agree
+        // on witness and on permuted (mostly violating)
+        // placements.
+        let mut kinds_seen = HashSet::new();
+        for seed in 0..60u64 {
+            let options = Options::parse(&params(&[("level", "14")])).unwrap();
+            let built = build(seed, &options).unwrap();
+            for c in &built.constraints {
+                kinds_seen.insert(constraint_kind_index(c));
+            }
+            let mut placements: Vec<Vec<(i32, i32)>> = vec![built
+                .positions
+                .iter()
+                .map(|&(r, c)| (r as i32, c as i32))
+                .collect()];
+            let mut rotated = placements[0].clone();
+            rotated.rotate_left(1);
+            placements.push(rotated);
+            let mut swapped = placements[0].clone();
+            swapped.swap(0, 1);
+            placements.push(swapped);
+            for pos in placements {
+                let partial: Vec<Option<(i32, i32)>> = pos.iter().map(|&cell| Some(cell)).collect();
+                for c in &built.constraints {
+                    assert_eq!(
+                        constraint_holds_independent(c, &pos, built.size),
+                        c.check(&partial) == Some(true),
+                        "seed {seed} rule {}",
+                        c.describe(&built.glyphs)
+                    );
+                }
+            }
+        }
+        assert!(
+            kinds_seen.len() == RULE_KINDS,
+            "only {} of {RULE_KINDS} rule kinds exercised: {kinds_seen:?}",
+            kinds_seen.len()
+        );
+    }
+
+    #[test]
+    fn audit_count_agrees_on_small_grid() {
+        // Exact counting (audit only) confirms exactly one
+        // placement on small boards across seeds/rule counts.
+        for seed in 0..16u64 {
+            for rules in ["6", "12", "20"] {
+                let options = Options::parse(&params(&[
+                    ("size", "5"),
+                    ("symbols", "5"),
+                    ("rules", rules),
+                ]))
+                .unwrap();
+                let built = build(seed, &options).unwrap();
+                assert_eq!(built.constraints.len(), rules.parse::<usize>().unwrap());
+                assert_eq!(
+                    audit_count_solutions(built.size, built.glyphs.len(), &built.constraints, 2),
+                    1,
+                    "seed {seed} rules {rules}"
+                );
+                assert_eq!(
+                    propagate(built.size, built.glyphs.len(), &built.constraints).as_deref(),
+                    Some(built.positions.as_slice())
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn adversarial_replies_never_score_verdict_one() {
+        // Board mode: swap occupied cells, recolour, duplicate
+        // a symbol, move a symbol onto an empty cell.
+        let task = RelationalRules
+            .generate(31, &params(&[("level", "8")]))
+            .unwrap();
+        let options = Options::parse(&task.params).unwrap();
+        let built = build(task.seed, &options).unwrap();
+        let mut swapped_positions = built.positions.clone();
+        swapped_positions.swap(0, 1);
+        let render = |positions: &[(usize, usize)], recolour: bool| {
+            let mut grid = vec![vec!["..".to_string(); built.size]; built.size];
+            for (symbol, &(r, c)) in positions.iter().enumerate() {
+                let colour = if recolour && symbol == 0 {
+                    COLOURS
+                        .iter()
+                        .copied()
+                        .find(|&x| x != built.law.colour(symbol, r, c))
+                        .unwrap()
+                } else {
+                    built.law.colour(symbol, r, c)
+                };
+                grid[r][c] = format!("{colour}{}", built.glyphs[symbol]);
+            }
+            grid.iter()
+                .map(|row| row.join(" "))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        for reply in [
+            render(&swapped_positions, false),
+            render(&built.positions, true),
+            task.ideal.replacen(&built.token(0), &built.token(1), 1),
+        ] {
+            assert_ne!(reply, task.ideal);
+            assert_eq!(RelationalRules.score(&task, &reply).unwrap().verdict, 0.0);
+        }
+
+        // Plan mode: reordered lines are content-perfect but
+        // not the canonical rendering the prompt requires;
+        // duplicate cell and multi-char glyph are malformed.
+        let plan_task = RelationalRules
+            .generate(31, &params(&[("level", "8"), ("mode", "plan")]))
+            .unwrap();
+        let mut lines: Vec<&str> = plan_task.ideal.lines().collect();
+        lines.reverse();
+        let reordered = lines.join("\n");
+        let score = RelationalRules.score(&plan_task, &reordered).unwrap();
+        assert_eq!(score.verdict, 0.0);
+        assert_eq!(score.content_score, 1.0);
+        let first = plan_task.ideal.lines().next().unwrap().to_string();
+        let mut dup_lines: Vec<String> = plan_task.ideal.lines().map(|l| l.to_string()).collect();
+        let first_cell: Vec<&str> = first.split_whitespace().collect();
+        let second_glyph = dup_lines[1].split_whitespace().next().unwrap().to_string();
+        dup_lines[1] = format!("{second_glyph} {} {}", first_cell[1], first_cell[2]);
+        assert_eq!(
+            RelationalRules
+                .score(&plan_task, &dup_lines.join("\n"))
+                .unwrap()
+                .verdict,
+            0.0
+        );
+        let multi_char = plan_task.ideal.replacen(
+            &built.glyphs[0].to_string(),
+            &format!("{}{}", built.glyphs[0], built.glyphs[0]),
+            1,
+        );
+        assert_eq!(
+            RelationalRules
+                .score(&plan_task, &multi_char)
+                .unwrap()
+                .verdict,
+            0.0
+        );
+    }
+
+    #[test]
+    fn rule_count_is_exact_or_loud() {
+        // Below the certificate minimum: loud, not silently more.
+        assert!(RelationalRules
+            .generate(
+                3,
+                &params(&[("size", "6"), ("symbols", "6"), ("rules", "5")])
+            )
+            .is_err());
+        // Within the coarse feasible bound but beyond the true
+        // distinct-rule pool of a tiny board: loud, not fewer.
+        assert!(RelationalRules
+            .generate(
+                3,
+                &params(&[("size", "4"), ("symbols", "3"), ("rules", "200")])
+            )
+            .is_err());
+        // Exact counts honoured.
+        for rules in [10usize, 25, 60] {
+            let task = RelationalRules
+                .generate(
+                    9,
+                    &params(&[("level", "12"), ("rules", &rules.to_string())]),
+                )
+                .unwrap();
+            assert_eq!(task.meta("rules").unwrap().parse::<usize>().unwrap(), rules);
+        }
+        // Extreme level parameter: loud bound, no overflow panic.
+        assert!(RelationalRules
+            .generate(1, &params(&[("level", "1000000")]))
+            .is_err());
+    }
+
+    #[test]
+    fn wording_matches_semantics() {
+        let glyphs = ['+', '#'];
+        assert!(Constraint::RowOffset(0, 1, 0)
+            .describe(&glyphs)
+            .contains("level with"));
+        assert!(Constraint::ColOffset(0, 1, 0)
+            .describe(&glyphs)
+            .contains("aligned with"));
+        assert!(Constraint::AllowedSides(0, 0b0111)
+            .describe(&glyphs)
+            .contains("cardinal neighbour"));
+        let law = ColourLaw {
+            kind: 0,
+            colours: vec!['O', 'S'],
+        };
+        let text = law.describe(&glyphs);
+        assert!(text.contains("palette = [O S]"));
+        assert!(!text.contains("R=red"));
+    }
+
+    #[test]
+    fn break_score_clamped_to_documented_range() {
+        let report = break_report(&[(25, false), (30, false)]);
+        assert_eq!(report.threshold_score, 100.0);
+        assert!(report.score_interval.1 <= 100.0);
+        // Huge range, small count: allocation stays bounded.
+        let allocation = break_allocation(5, 0, usize::MAX / 2);
+        assert_eq!(allocation.len(), 5);
     }
 }

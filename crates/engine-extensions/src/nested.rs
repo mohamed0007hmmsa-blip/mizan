@@ -403,7 +403,7 @@ impl TaskExtension for NestedAttack {
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
         let options = Options::parse(&task.params)?;
         let (_, ideal, ideals) = build(task.seed, &options)?;
-        let exact = answer.trim() == ideal.trim();
+        let exact = answer == ideal;
         // Per-layer content: section text equals that layer ideal.
         let mut correct_layers = 0usize;
         for (layer, layer_ideal) in ideals.iter().enumerate() {

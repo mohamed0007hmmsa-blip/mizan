@@ -596,7 +596,7 @@ impl TaskExtension for NoiseChannel {
             .ok_or("noise-channel task is missing plain_answer metadata")?
             .to_string();
         let submitted = answer.trim();
-        if submitted == task.ideal {
+        if answer == task.ideal {
             return Ok(ExtensionScore {
                 verdict: 1.0,
                 content_score: 1.0,

@@ -259,7 +259,7 @@ impl TaskExtension for GlyphDrawing {
             .to_string();
         let (ideal_rows, (x0, y0, glyph_w, glyph_h)) = build_grid(task.seed, &options, &letter)?;
         let submitted = answer.trim_matches('\n');
-        if submitted == task.ideal {
+        if answer == task.ideal {
             return Ok(ExtensionScore {
                 verdict: 1.0,
                 content_score: 1.0,

@@ -369,6 +369,17 @@ impl TaskExtension for LetterDistortion {
         })
     }
 
+    fn verdict_one_is_legitimate(&self, task: &ExtensionTask, answer: &str) -> bool {
+        // Proven acceptance class: any valid one-letter distortion
+        // with the correct donor, exact form (no surrounding
+        // whitespace). The canonical ideal is one representative.
+        answer == answer.trim()
+            && self
+                .score(task, answer)
+                .map(|score| score.verdict == 1.0)
+                .unwrap_or(false)
+    }
+
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
         let plain = task
             .meta("plain_answer")
@@ -421,7 +432,7 @@ impl TaskExtension for LetterDistortion {
                     }
                 })
         };
-        if valid {
+        if valid && answer == submitted {
             return Ok(ExtensionScore {
                 verdict: 1.0,
                 content_score: 1.0,

@@ -552,9 +552,10 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
   symbols + one fresh representative symbol, which decides the
   whole infinite symbol domain — never over the finite palette
   alone (`uniqueness::enforce_uniqueness_expanded`).
-- **The theory is proven or refuted in Lean** (`./lean/`: 42 files,
-  2,208 theorems, one linked structure composed by
-  `lean/Master.lean`, index in `lean/INDEX.md`), including
+- **The theory is proven or refuted in Lean** (`./lean/`: 44 files,
+  2,357 theorems, one linked structure composed by
+  `lean/Master.lean` plus the standalone `lean/AttackBounds.lean`,
+  index in `lean/INDEX.md`, recountable with `lean/count.sh`), including
   mandatory refutations: e.g. success without general capability
   gets provably harder/costlier as engine complexity and coverage
   grow (the necessary-gate direction). What is measured is
@@ -580,7 +581,8 @@ Mizan's evidence layers, full detail in
 `./research/verification-matrix.md`:
 
 - **Unbounded Lean proof (model, all finite sizes)** —
-  `RustCorrespondence.lean` (108 theorems) and
+  `RustCorrespondence.lean` (163 theorems, including the
+  word/symbol answer parsers at token/cell level) and
   `UnboundedEngine.lean` (41 theorems): verdict iff exact ideal,
   full grade only ideal under any profile, monotonicity,
   generator correctness and propagation uniqueness for every

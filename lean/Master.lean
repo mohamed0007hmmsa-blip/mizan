@@ -5,6 +5,7 @@ import AxesCardinality
 import Bridge
 import BundleJoint
 import CappedScores
+import CodeCertificate
 import ComplexityMechanisms
 import ConfigurableScoring
 import CustomQuestions
@@ -203,5 +204,47 @@ theorem mizan_master_mosaic_resource (x : Nat) :
     MosaicExplosion.mosaic_resource_master x
   exact ⟨hgt, huniq, hbudget, hschema, henum⟩
 #print axioms mizan_master_mosaic_resource
+
+/-- Executable certificate-checking bridge, composed: the
+concrete checker accepts iff reconstruction equals the ideal and
+the prompt encodes the recipe; acceptance gives recipe/ideal
+uniqueness for a prompt and mutated recipes are rejected.  The
+boundaries are composed too: acceptance without injective
+encoding does not prove prompt uniqueness, agreement on any
+finite test list does not prove an implementation (e.g. a Rust
+binary) matches the abstract checker, and a duplicate-free
+sample does not prove a sampler non-stereotyped.  Full model,
+premises, and refutations are in CodeCertificate.lean. -/
+theorem mizan_master_code_certificate :
+    (∀ r ideal prompt : List Nat,
+      CodeCert.checkCert r ideal prompt = true ↔
+        CodeCert.buildGrid r = ideal ∧
+          CodeCert.encodeRecipe r = prompt) ∧
+    (∀ r r' ideal ideal' prompt : List Nat,
+      CodeCert.checkCert r ideal prompt = true →
+      CodeCert.checkCert r' ideal' prompt = true →
+      r = r' ∧ ideal = ideal') ∧
+    (∀ (r r' : List Nat) (ideal : List Nat), r' ≠ r →
+      CodeCert.checkCert r' ideal (CodeCert.encodeRecipe r) =
+        false) ∧
+    ¬ (∀ {R G P : Type} (S : CodeCert.System R G P)
+        [DecidableEq G] [DecidableEq P] (r₁ r₂ : R)
+        (g₁ g₂ : G) (prompt : P),
+        CodeCert.check S r₁ g₁ prompt = true →
+        CodeCert.check S r₂ g₂ prompt = true → r₁ = r₂) ∧
+    (∀ tests : List (List Nat × List Nat × List Nat),
+      ∃ impl : (List Nat × List Nat × List Nat) → Bool,
+        (∀ t ∈ tests,
+          impl t = CodeCert.checkCert t.1 t.2.1 t.2.2) ∧
+        ∃ t, impl t ≠ CodeCert.checkCert t.1 t.2.1 t.2.2) ∧
+    (∀ sample : List Nat, sample.Nodup →
+      ∃ sampler : Nat → Nat,
+        (sample.map sampler).Nodup ∧
+        (∀ n, n ∉ sample → sampler n = sample.sum + 1) ∧
+        ¬ CodeCert.Inj sampler) := by
+  obtain ⟨hiff, huniq, hmut, -, hnoinj, htests, hsample⟩ :=
+    CodeCert.code_certificate_master
+  exact ⟨hiff, huniq, hmut, hnoinj, htests, hsample⟩
+#print axioms mizan_master_code_certificate
 
 end MizanMaster

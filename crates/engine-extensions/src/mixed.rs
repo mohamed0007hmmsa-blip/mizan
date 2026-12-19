@@ -507,7 +507,7 @@ impl TaskExtension for MixedLanguage {
             &plain_answer,
         )?;
         let submitted = answer.trim();
-        if submitted == task.ideal {
+        if answer == task.ideal {
             return Ok(ExtensionScore {
                 verdict: 1.0,
                 content_score: 1.0,

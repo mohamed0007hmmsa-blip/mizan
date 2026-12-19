@@ -19,7 +19,10 @@
       (Violations, exact_ideal, score_violations, NON_IDEAL_CAP,
        closeness_key, ScoringProfile validation shape),
     rust/crates/engine-verify/src/verify.rs
-      (verdict, content_error_rate, closeness_key),
+      (verdict, content_error_rate, closeness_key,
+       parse_answer_lines, parse_symbol_lines, format_drawing
+       and the symbol-format rendering, at the token/cell
+       level — see the AnswerParsing section boundaries),
     rust/crates/engine-uniqueness/src/propagate.rs
       (domain fixpoint iteration, proven/stalled/contradiction,
        prove_unique's reconstruction checks).
@@ -61,10 +64,23 @@
     the model penalty is provably ≥ 0 under a valid profile
     (`penalty_nonneg`), so no clamp is needed or modelled.
   * JSON parsing, unknown-kind rejection, duplicate-key
-    rejection, form-issue classification by substring, answer
-    parsing, rule checking, and the per-rule-kind propagators
-    are NOT modelled; they enter only through their outputs
+    rejection, form-issue classification by substring, rule
+    checking, and the per-rule-kind propagators are NOT
+    modelled; they enter only through their outputs
     (violation counts, domains, a sound contracting step).
+  * Answer parsing IS modelled (AnswerParsing section below,
+    added 2026-12-19), with its own stated boundaries: string
+    mechanics (line splitting, comma splitting, trimming,
+    first-`=` split, Unicode segmentation) and the concrete
+    `is_valid_token` character set enter only through their
+    outcomes (classified tokens / an abstract validity
+    predicate), issue message text and positions are not
+    modelled, and the symbol formatter's no-code `Err` is a
+    `'?'` sentinel the parser rejects. What is proven is the
+    acceptance logic: in-vocabulary-only blocks, exactly one
+    issue per rejection, issue-free iff shape-exact at the
+    modelled level, format→parse round trips, and the
+    content/form separation refutations.
 
   VERDICT BOUNDARY (important, from reading the code):
   `score_violations` does NOT compute the verdict; it passes
@@ -2041,6 +2057,1031 @@ theorem contracting_alone_may_not_terminate :
 
 end Propagation
 
+/-! ## Answer parsing (verify.rs `parse_answer_lines` /
+    `parse_symbol_lines`), modelled with stated boundaries
+
+    MODELLED, step for step at the token/cell level:
+    * word format: per-cell classification outcome (empty,
+      malformed, `colour=symbol`), colour-membership rejection,
+      alphabet rejection (constrained) / valid-token rejection
+      (unconstrained), the final `Block::try_new` valid-token
+      check on BOTH fields (a degenerate task vocabulary is a
+      form issue, never a panic, never a block), line-count and
+      per-line cell-count issues, missing lines/cells read as
+      empty, cells/lines beyond the task shape counted in the
+      count issues and not parsed, best-effort grid of exactly
+      `height × width` whatever the input.
+    * symbol format: 2-char pairs, `..` empty, the 8-entry
+      colour-letter table (`COLOR_CODES_FALLBACK`), unknown
+      letter / colour-not-in-task / symbol rejection in the
+      Rust order, unconstrained `.` symbol rejection, the
+      `try_new` check, exact `2*width` char-count issue with
+      the trailing-period variant distinguished, first
+      `width` pairs parsed best-effort, missing lines empty.
+
+    BOUNDARIES (idealisation, stated not hidden):
+    * String mechanics are NOT modelled: `py_splitlines`,
+      splitting a line on `,`, trimming each cell, splitting a
+      cell at the first `=`, the empty-line-is-zero-cells
+      special case, and Unicode char segmentation enter only
+      through their outcome — a word row is a list of already
+      classified `WordTok`s (so `""` and `"."` after trim are
+      both `.empty`, a token with no `=` is `.malformed`, a
+      token `c=s` is `.pair c s` with `c`/`s` exactly the
+      `split_once('=')` halves, extra `=`s included in `s`),
+      and a symbol row is a list of `Char`s. A bug in the
+      string mechanics themselves is outside this model; the
+      Rust correspondence tests exercise the real strings.
+    * `is_valid_token` is an abstract predicate parameter
+      (`valid` / `validChar`), not its forbidden-character
+      definition. Theorems are conditional on it exactly
+      where Rust consults it.
+    * Issue VALUES are kinds only: Rust's message text and
+      `(y, x)` positions are not modelled; presence, kind and
+      count per rejected cell (exactly one) are.
+    * `formatSymbolGrid` is total with a `'?'` sentinel for a
+      colour with no table code, where Rust
+      `try_format_drawing_symbol` returns `Err`; the sentinel
+      is then rejected by the parser as an unknown letter
+      (refutation below), so no silent round-trip is claimed.
+    * The model is total at width/height 0; Rust
+      `Drawing::new` panics there (caller contract: positive
+      task dimensions). Correspondence claims are for
+      positive dimensions.
+    * Model ≠ code, as everywhere in this file: no extraction
+      or refinement proof; correspondence is by construction
+      plus the Rust tests mirroring these theorems. -/
+
+section AnswerParsing
+
+/-- Form-issue kinds the two parsers can emit (message text and
+    positions not modelled; see boundary above). -/
+inductive ParseIssue where
+  | lineCount
+  | cellCount
+  | charCount
+  | trailingPeriod
+  | malformedCell
+  | colourNotAllowed
+  | symbolNotAllowed
+  | invalidBlock
+  | unknownColourLetter
+  deriving DecidableEq, Repr
+
+/-- A word-format cell after the (unmodelled) string mechanics:
+    trimmed `""`/`"."` is `.empty`, a token with no `=` is
+    `.malformed`, `colour=symbol` is `.pair`. -/
+inductive WordTok where
+  | empty
+  | malformed
+  | pair (colour symbol : String)
+  deriving DecidableEq, Repr
+
+/-- Symbol acceptance in word format, mirroring the Rust branch:
+    constrained = alphabet membership, unconstrained = valid
+    token. -/
+def wordSymbolOk (alphabet : Option (List String)) (valid : String → Bool)
+    (symbol : String) : Prop :=
+  match alphabet with
+  | some a => symbol ∈ a
+  | none => valid symbol = true
+
+instance (alphabet : Option (List String)) (valid : String → Bool)
+    (symbol : String) : Decidable (wordSymbolOk alphabet valid symbol) := by
+  unfold wordSymbolOk
+  cases alphabet <;> infer_instance
+
+/-- One word-format cell, Rust order: empty, malformed, colour
+    membership, symbol acceptance, `Block::try_new` valid-token
+    check on both fields. Exactly one issue per rejection. -/
+def parseWordCell (colours : List String)
+    (alphabet : Option (List String)) (valid : String → Bool) :
+    WordTok → Option (String × String) × List ParseIssue
+  | .empty => (none, [])
+  | .malformed => (none, [.malformedCell])
+  | .pair colour symbol =>
+    if colour ∉ colours then (none, [.colourNotAllowed])
+    else if ¬ wordSymbolOk alphabet valid symbol then
+      (none, [.symbolNotAllowed])
+    else if valid colour && valid symbol then
+      (some (colour, symbol), [])
+    else (none, [.invalidBlock])
+
+/-- One word-format row: cell-count issue iff the row does not
+    have exactly `width` cells; first `width` cells parsed,
+    missing cells empty, extra cells not parsed. -/
+def parseWordRow (colours : List String)
+    (alphabet : Option (List String)) (valid : String → Bool)
+    (width : Nat) (cells : List WordTok) :
+    List (Option (String × String)) × List ParseIssue :=
+  let taken := (cells ++ List.replicate width WordTok.empty).take width
+  (taken.map fun t => (parseWordCell colours alphabet valid t).1,
+   (if cells.length = width then [] else [.cellCount]) ++
+     taken.flatMap fun t => (parseWordCell colours alphabet valid t).2)
+
+/-- `parse_answer_lines` at the token level: line-count issue
+    iff not exactly `height` rows; first `height` rows parsed,
+    missing rows empty (hence cell-count issues at positive
+    width, as in Rust), extra rows not parsed. -/
+def parseWordLines (colours : List String)
+    (alphabet : Option (List String)) (valid : String → Bool)
+    (width height : Nat) (rows : List (List WordTok)) :
+    List (List (Option (String × String))) × List ParseIssue :=
+  let taken := (rows ++ List.replicate height []).take height
+  (taken.map fun r => (parseWordRow colours alphabet valid width r).1,
+   (if rows.length = height then [] else [.lineCount]) ++
+     taken.flatMap fun r => (parseWordRow colours alphabet valid width r).2)
+
+/-- Canonical word format of a grid (`format_drawing` /
+    `rows_as_text` at the token level: empty is `.empty`,
+    standing for `"."`). -/
+def formatWordCell : Option (String × String) → WordTok
+  | none => .empty
+  | some (colour, symbol) => .pair colour symbol
+
+def formatWordGrid (grid : List (List (Option (String × String)))) :
+    List (List WordTok) :=
+  grid.map (List.map formatWordCell)
+
+/-- The symbol-format colour-letter table, letter → colour
+    (`COLOR_CODES_FALLBACK`, first match; letters distinct). -/
+def colourOfLetter : Char → Option String
+  | 'R' => some "red"
+  | 'B' => some "blue"
+  | 'G' => some "green"
+  | 'Y' => some "yellow"
+  | 'O' => some "orange"
+  | 'P' => some "purple"
+  | 'X' => some "black"
+  | 'W' => some "white"
+  | _ => none
+
+/-- The same table, colour → letter. -/
+def letterOfColour : String → Option Char
+  | "red" => some 'R'
+  | "blue" => some 'B'
+  | "green" => some 'G'
+  | "yellow" => some 'Y'
+  | "orange" => some 'O'
+  | "purple" => some 'P'
+  | "black" => some 'X'
+  | "white" => some 'W'
+  | _ => none
+
+/-- Colours that have a symbol-format code. -/
+def tableColours : List String :=
+  ["red", "blue", "green", "yellow", "orange", "purple", "black", "white"]
+
+/-- Symbol acceptance in symbol format: constrained = alphabet
+    membership (`.` allowed if listed, as in Rust),
+    unconstrained = not `.` and a valid token character. -/
+def symbolSymbolOk (symbols : Option (List Char))
+    (validChar : Char → Bool) (symbol : Char) : Prop :=
+  match symbols with
+  | some a => symbol ∈ a
+  | none => symbol ≠ '.' ∧ validChar symbol = true
+
+instance (symbols : Option (List Char)) (validChar : Char → Bool)
+    (symbol : Char) : Decidable (symbolSymbolOk symbols validChar symbol) := by
+  unfold symbolSymbolOk
+  cases symbols <;> infer_instance
+
+/-- One symbol-format pair, Rust order: `..` empty, unknown
+    letter, colour not in task colours, symbol acceptance,
+    `Block::try_new` check (the table colour is always a valid
+    token, so only the symbol side can fail it). -/
+def parseSymbolPair (colours : List String)
+    (symbols : Option (List Char)) (validChar : Char → Bool)
+    (pair : Char × Char) :
+    Option (String × Char) × List ParseIssue :=
+  if pair = ('.', '.') then (none, [])
+  else match colourOfLetter pair.1 with
+    | none => (none, [.unknownColourLetter])
+    | some colour =>
+      if colour ∉ colours then (none, [.colourNotAllowed])
+      else if ¬ symbolSymbolOk symbols validChar pair.2 then
+        (none, [.symbolNotAllowed])
+      else if validChar pair.2 then (some (colour, pair.2), [])
+      else (none, [.invalidBlock])
+
+/-- Split a char row into consecutive pairs; a trailing odd
+    char is dropped from parsing (counted in the char-count
+    issue), exactly Rust's `x < chars.len() / 2`. -/
+def pairsOf : List Char → List (Char × Char)
+  | a :: b :: rest => (a, b) :: pairsOf rest
+  | _ => []
+
+/-- One symbol-format row: char-count issue iff not exactly
+    `2*width` chars (trailing-period variant distinguished, as
+    in Rust); first `width` pairs parsed best-effort, missing
+    cells empty. -/
+def parseSymbolRow (colours : List String)
+    (symbols : Option (List Char)) (validChar : Char → Bool)
+    (width : Nat) (chars : List Char) :
+    List (Option (String × Char)) × List ParseIssue :=
+  let taken := (pairsOf chars).take width
+  ((taken.map fun p => (parseSymbolPair colours symbols validChar p).1) ++
+     List.replicate (width - taken.length) none,
+   (if chars.length = 2 * width then []
+    else if chars.length = 2 * width + 1 ∧ chars.getLast? = some '.' then
+      [.trailingPeriod]
+    else [.charCount]) ++
+     taken.flatMap fun p => (parseSymbolPair colours symbols validChar p).2)
+
+/-- `parse_symbol_lines` at the char level. -/
+def parseSymbolLines (colours : List String)
+    (symbols : Option (List Char)) (validChar : Char → Bool)
+    (width height : Nat) (rows : List (List Char)) :
+    List (List (Option (String × Char))) × List ParseIssue :=
+  let taken := (rows ++ List.replicate height []).take height
+  (taken.map fun r => (parseSymbolRow colours symbols validChar width r).1,
+   (if rows.length = height then [] else [.lineCount]) ++
+     taken.flatMap fun r => (parseSymbolRow colours symbols validChar width r).2)
+
+/-- Symbol format of one cell; `'?'` sentinel for a colour with
+    no table code (Rust returns `Err`; see boundary). -/
+def symbolCellChars : Option (String × Char) → List Char
+  | none => ['.', '.']
+  | some (colour, symbol) => [(letterOfColour colour).getD '?', symbol]
+
+def formatSymbolGrid (grid : List (List (Option (String × Char)))) :
+    List (List Char) :=
+  grid.map fun row => row.flatMap symbolCellChars
+
+/-! ### Generic list helpers (any length) -/
+
+theorem flatMap_eq_nil_forall {α β : Type} {f : α → List β}
+    {l : List α} (h : l.flatMap f = []) :
+    ∀ x ∈ l, f x = [] := by
+  induction l with
+  | nil => intro x hx; simp at hx
+  | cons y ys ih =>
+    intro x hx
+    simp only [List.flatMap_cons, List.append_eq_nil_iff] at h
+    cases hx with
+    | head => exact h.1
+    | tail _ hx => exact ih h.2 x hx
+
+theorem flatMap_ne_nil_of_mem {α β : Type} {f : α → List β}
+    {l : List α} {x : α} (hx : x ∈ l) (hf : f x ≠ []) :
+    l.flatMap f ≠ [] := by
+  intro h
+  exact hf (flatMap_eq_nil_forall h x hx)
+
+theorem flatMap_eq_nil_of_forall {α β : Type} {f : α → List β}
+    {l : List α} (h : ∀ x ∈ l, f x = []) :
+    l.flatMap f = [] := by
+  induction l with
+  | nil => rfl
+  | cons y ys ih =>
+    simp only [List.flatMap_cons, h y (by simp), List.nil_append]
+    exact ih (fun x hx => h x (List.mem_cons_of_mem y hx))
+
+theorem map_eq_self_of_forall {α : Type} {f : α → α} {l : List α}
+    (h : ∀ x ∈ l, f x = x) : l.map f = l := by
+  induction l with
+  | nil => rfl
+  | cons y ys ih =>
+    simp only [List.map_cons, h y (by simp),
+      ih (fun x hx => h x (List.mem_cons_of_mem y hx))]
+
+theorem take_pad_length {α : Type} (l : List α) (n : Nat) (a : α) :
+    ((l ++ List.replicate n a).take n).length = n := by
+  simp [List.length_take, List.length_append]
+
+theorem take_pad_of_length {α : Type} {l : List α} {n : Nat} (a : α)
+    (h : l.length = n) : (l ++ List.replicate n a).take n = l := by
+  rw [List.take_append_of_le_length (by omega),
+    List.take_of_length_le (by omega)]
+
+theorem mem_take_pad {α : Type} {l : List α} {n : Nat} {a x : α}
+    (hx : x ∈ (l ++ List.replicate n a).take n) :
+    x ∈ l ∨ x = a := by
+  have h := List.mem_of_mem_take hx
+  rw [List.mem_append] at h
+  rcases h with h | h
+  · exact Or.inl h
+  · exact Or.inr (List.mem_replicate.mp h).2
+
+/-! ### Word cells: acceptance is exactly in-vocabulary -/
+
+theorem parseWordCell_empty (colours : List String)
+    (alphabet : Option (List String)) (valid : String → Bool) :
+    parseWordCell colours alphabet valid .empty = (none, []) := rfl
+
+theorem parseWordCell_malformed (colours : List String)
+    (alphabet : Option (List String)) (valid : String → Bool) :
+    parseWordCell colours alphabet valid .malformed =
+      (none, [.malformedCell]) := rfl
+
+theorem parseWordCell_colour_not_allowed {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {colour symbol : String} (h : colour ∉ colours) :
+    parseWordCell colours alphabet valid (.pair colour symbol) =
+      (none, [.colourNotAllowed]) := by
+  simp [parseWordCell, h]
+
+theorem parseWordCell_symbol_not_allowed {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {colour symbol : String} (hc : colour ∈ colours)
+    (hs : ¬ wordSymbolOk alphabet valid symbol) :
+    parseWordCell colours alphabet valid (.pair colour symbol) =
+      (none, [.symbolNotAllowed]) := by
+  simp [parseWordCell, hc, hs]
+
+theorem parseWordCell_invalid_block {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {colour symbol : String} (hc : colour ∈ colours)
+    (hs : wordSymbolOk alphabet valid symbol)
+    (hv : ¬ (valid colour = true ∧ valid symbol = true)) :
+    parseWordCell colours alphabet valid (.pair colour symbol) =
+      (none, [.invalidBlock]) := by
+  simp [parseWordCell, hc, hs, hv]
+
+theorem parseWordCell_accepted {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {colour symbol : String} (hc : colour ∈ colours)
+    (hs : wordSymbolOk alphabet valid symbol)
+    (hvc : valid colour = true) (hvs : valid symbol = true) :
+    parseWordCell colours alphabet valid (.pair colour symbol) =
+      (some (colour, symbol), []) := by
+  simp [parseWordCell, hc, hs, hvc, hvs]
+
+/-- (a) word: a cell accepted as a block was an in-vocabulary
+    `pair` — colour in task colours, symbol accepted
+    (alphabet member constrained / valid token unconstrained),
+    both valid tokens. The parser never silently accepts
+    out-of-vocabulary content. -/
+theorem parseWordCell_block_in_vocab {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {tok : WordTok} {colour symbol : String}
+    (h : (parseWordCell colours alphabet valid tok).1 =
+      some (colour, symbol)) :
+    tok = .pair colour symbol ∧ colour ∈ colours ∧
+      wordSymbolOk alphabet valid symbol ∧
+      valid colour = true ∧ valid symbol = true := by
+  cases tok with
+  | empty => simp [parseWordCell] at h
+  | malformed => simp [parseWordCell] at h
+  | pair c s =>
+    by_cases hc : c ∈ colours
+    · by_cases hs : wordSymbolOk alphabet valid s
+      · by_cases hv : valid c = true ∧ valid s = true
+        · rw [parseWordCell_accepted hc hs hv.1 hv.2] at h
+          simp only [Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          exact ⟨rfl, hc, hs, hv.1, hv.2⟩
+        · rw [parseWordCell_invalid_block hc hs hv] at h
+          simp at h
+      · rw [parseWordCell_symbol_not_allowed hc hs] at h
+        simp at h
+    · rw [parseWordCell_colour_not_allowed hc] at h
+      simp at h
+
+theorem parseWordCell_block_no_issue {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {tok : WordTok} {block : String × String}
+    (h : (parseWordCell colours alphabet valid tok).1 = some block) :
+    (parseWordCell colours alphabet valid tok).2 = [] := by
+  obtain ⟨colour, symbol⟩ := block
+  obtain ⟨rfl, hc, hs, hvc, hvs⟩ := parseWordCell_block_in_vocab h
+  rw [parseWordCell_accepted hc hs hvc hvs]
+
+/-! ### Symbol pairs: acceptance is exactly in-vocabulary -/
+
+theorem parseSymbolPair_dotdot (colours : List String)
+    (symbols : Option (List Char)) (validChar : Char → Bool) :
+    parseSymbolPair colours symbols validChar ('.', '.') =
+      (none, []) := rfl
+
+theorem parseSymbolPair_unknown_letter {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {letter symbol : Char} (hpair : (letter, symbol) ≠ ('.', '.'))
+    (h : colourOfLetter letter = none) :
+    parseSymbolPair colours symbols validChar (letter, symbol) =
+      (none, [.unknownColourLetter]) := by
+  simp [parseSymbolPair, hpair, h]
+
+theorem parseSymbolPair_colour_not_allowed {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {letter symbol : Char} {colour : String}
+    (hpair : (letter, symbol) ≠ ('.', '.'))
+    (hletter : colourOfLetter letter = some colour)
+    (hc : colour ∉ colours) :
+    parseSymbolPair colours symbols validChar (letter, symbol) =
+      (none, [.colourNotAllowed]) := by
+  simp [parseSymbolPair, hpair, hletter, hc]
+
+theorem parseSymbolPair_symbol_not_allowed {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {letter symbol : Char} {colour : String}
+    (hpair : (letter, symbol) ≠ ('.', '.'))
+    (hletter : colourOfLetter letter = some colour)
+    (hc : colour ∈ colours)
+    (hs : ¬ symbolSymbolOk symbols validChar symbol) :
+    parseSymbolPair colours symbols validChar (letter, symbol) =
+      (none, [.symbolNotAllowed]) := by
+  simp [parseSymbolPair, hpair, hletter, hc, hs]
+
+theorem parseSymbolPair_invalid_block {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {letter symbol : Char} {colour : String}
+    (hpair : (letter, symbol) ≠ ('.', '.'))
+    (hletter : colourOfLetter letter = some colour)
+    (hc : colour ∈ colours)
+    (hs : symbolSymbolOk symbols validChar symbol)
+    (hv : validChar symbol = false) :
+    parseSymbolPair colours symbols validChar (letter, symbol) =
+      (none, [.invalidBlock]) := by
+  simp [parseSymbolPair, hpair, hletter, hc, hs, hv]
+
+theorem parseSymbolPair_accepted {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {letter symbol : Char} {colour : String}
+    (hletter : colourOfLetter letter = some colour)
+    (hc : colour ∈ colours)
+    (hs : symbolSymbolOk symbols validChar symbol)
+    (hv : validChar symbol = true) :
+    parseSymbolPair colours symbols validChar (letter, symbol) =
+      (some (colour, symbol), []) := by
+  have hpair : (letter, symbol) ≠ ('.', '.') := by
+    intro h
+    have : letter = '.' := congrArg Prod.fst h
+    rw [this] at hletter
+    simp [colourOfLetter] at hletter
+  simp [parseSymbolPair, hpair, hletter, hc, hs, hv]
+
+/-- (a) symbol: a pair accepted as a block has a table letter
+    whose colour is in the task colours, an accepted symbol
+    (alphabet member constrained / non-`.` valid token
+    unconstrained), and passes `try_new`. -/
+theorem parseSymbolPair_block_in_vocab {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {pair : Char × Char} {colour : String} {symbol : Char}
+    (h : (parseSymbolPair colours symbols validChar pair).1 =
+      some (colour, symbol)) :
+    (∃ letter, pair = (letter, symbol) ∧
+      colourOfLetter letter = some colour) ∧
+      colour ∈ colours ∧ symbolSymbolOk symbols validChar symbol ∧
+      validChar symbol = true := by
+  obtain ⟨letter, sym⟩ := pair
+  by_cases hpair : (letter, sym) = ('.', '.')
+  · simp [parseSymbolPair, hpair] at h
+  · cases hletter : colourOfLetter letter with
+    | none =>
+      rw [parseSymbolPair_unknown_letter hpair hletter] at h
+      simp at h
+    | some c =>
+      by_cases hc : c ∈ colours
+      · by_cases hs : symbolSymbolOk symbols validChar sym
+        · by_cases hv : validChar sym = true
+          · rw [parseSymbolPair_accepted hletter hc hs hv] at h
+            simp only [Option.some.injEq, Prod.mk.injEq] at h
+            obtain ⟨rfl, rfl⟩ := h
+            exact ⟨⟨letter, rfl, hletter⟩, hc, hs, hv⟩
+          · have hvf : validChar sym = false := by
+              cases hvc : validChar sym with
+              | true => exact absurd hvc hv
+              | false => rfl
+            rw [parseSymbolPair_invalid_block hpair hletter hc hs hvf] at h
+            simp at h
+        · rw [parseSymbolPair_symbol_not_allowed hpair hletter hc hs] at h
+          simp at h
+      · rw [parseSymbolPair_colour_not_allowed hpair hletter hc] at h
+        simp at h
+
+theorem colourOfLetter_letterOfColour {colour : String}
+    (h : colour ∈ tableColours) :
+    ∃ letter, letterOfColour colour = some letter ∧
+      colourOfLetter letter = some colour := by
+  simp only [tableColours, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    exact ⟨_, rfl, rfl⟩
+
+/-! ### Shape totality (f): grid is exactly height × width -/
+
+theorem parseWordRow_length (colours : List String)
+    (alphabet : Option (List String)) (valid : String → Bool)
+    (width : Nat) (cells : List WordTok) :
+    (parseWordRow colours alphabet valid width cells).1.length = width := by
+  simp [parseWordRow]
+
+theorem parseWordLines_shape (colours : List String)
+    (alphabet : Option (List String)) (valid : String → Bool)
+    (width height : Nat) (rows : List (List WordTok)) :
+    (parseWordLines colours alphabet valid width height rows).1.length =
+      height ∧
+    ∀ row ∈ (parseWordLines colours alphabet valid width height rows).1,
+      row.length = width := by
+  constructor
+  · simp [parseWordLines]
+  · intro row hrow
+    simp only [parseWordLines, List.mem_map] at hrow
+    obtain ⟨r, -, rfl⟩ := hrow
+    exact parseWordRow_length colours alphabet valid width r
+
+theorem parseSymbolRow_length (colours : List String)
+    (symbols : Option (List Char)) (validChar : Char → Bool)
+    (width : Nat) (chars : List Char) :
+    (parseSymbolRow colours symbols validChar width chars).1.length =
+      width := by
+  simp only [parseSymbolRow, List.length_append, List.length_map,
+    List.length_replicate]
+  have hle : ((pairsOf chars).take width).length ≤ width := by
+    rw [List.length_take]
+    exact Nat.min_le_left _ _
+  omega
+
+theorem parseSymbolLines_shape (colours : List String)
+    (symbols : Option (List Char)) (validChar : Char → Bool)
+    (width height : Nat) (rows : List (List Char)) :
+    (parseSymbolLines colours symbols validChar width height rows).1.length =
+      height ∧
+    ∀ row ∈ (parseSymbolLines colours symbols validChar width height rows).1,
+      row.length = width := by
+  constructor
+  · simp [parseSymbolLines]
+  · intro row hrow
+    simp only [parseSymbolLines, List.mem_map] at hrow
+    obtain ⟨r, -, rfl⟩ := hrow
+    exact parseSymbolRow_length colours symbols validChar width r
+
+/-! ### Issue-free means shape-exact (d), and wrong counts issue -/
+
+theorem parseWordRow_issue_free_length {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {width : Nat} {cells : List WordTok}
+    (h : (parseWordRow colours alphabet valid width cells).2 = []) :
+    cells.length = width := by
+  by_cases hne : cells.length = width
+  · exact hne
+  · simp [parseWordRow, hne] at h
+
+theorem parseSymbolRow_issue_free_length {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {width : Nat} {chars : List Char}
+    (h : (parseSymbolRow colours symbols validChar width chars).2 = []) :
+    chars.length = 2 * width := by
+  by_cases hne : chars.length = 2 * width
+  · exact hne
+  · simp only [parseSymbolRow, List.append_eq_nil_iff] at h
+    by_cases htrail : chars.length = 2 * width + 1 ∧
+        chars.getLast? = some '.'
+    · simp [htrail] at h
+    · simp [hne, htrail] at h
+
+theorem parseWordLines_issue_free_shape {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {width height : Nat} {rows : List (List WordTok)}
+    (h : (parseWordLines colours alphabet valid width height rows).2 = []) :
+    rows.length = height ∧ ∀ row ∈ rows, row.length = width := by
+  simp only [parseWordLines, List.append_eq_nil_iff] at h
+  obtain ⟨hcount, hrows⟩ := h
+  have hlen : rows.length = height := by
+    by_cases hne : rows.length = height
+    · exact hne
+    · simp [hne] at hcount
+  refine ⟨hlen, fun row hrow => ?_⟩
+  have htaken : row ∈ (rows ++ List.replicate height []).take height := by
+    rw [take_pad_of_length _ hlen]
+    exact hrow
+  exact parseWordRow_issue_free_length
+    (flatMap_eq_nil_forall hrows row htaken)
+
+theorem parseSymbolLines_issue_free_shape {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {width height : Nat} {rows : List (List Char)}
+    (h : (parseSymbolLines colours symbols validChar width height rows).2 =
+      []) :
+    rows.length = height ∧ ∀ row ∈ rows, row.length = 2 * width := by
+  simp only [parseSymbolLines, List.append_eq_nil_iff] at h
+  obtain ⟨hcount, hrows⟩ := h
+  have hlen : rows.length = height := by
+    by_cases hne : rows.length = height
+    · exact hne
+    · simp [hne] at hcount
+  refine ⟨hlen, fun row hrow => ?_⟩
+  have htaken : row ∈ (rows ++ List.replicate height []).take height := by
+    rw [take_pad_of_length _ hlen]
+    exact hrow
+  exact parseSymbolRow_issue_free_length
+    (flatMap_eq_nil_forall hrows row htaken)
+
+theorem parseWordLines_wrong_line_count_issues {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {width height : Nat} {rows : List (List WordTok)}
+    (h : rows.length ≠ height) :
+    (parseWordLines colours alphabet valid width height rows).2 ≠ [] := by
+  simp [parseWordLines, h]
+
+theorem parseSymbolLines_wrong_line_count_issues {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {width height : Nat} {rows : List (List Char)}
+    (h : rows.length ≠ height) :
+    (parseSymbolLines colours symbols validChar width height rows).2 ≠ [] := by
+  simp [parseSymbolLines, h]
+
+theorem parseWordRow_wrong_cell_count_issues {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {width : Nat} {cells : List WordTok}
+    (h : cells.length ≠ width) :
+    (parseWordRow colours alphabet valid width cells).2 ≠ [] := by
+  simp [parseWordRow, h]
+
+theorem parseSymbolRow_wrong_char_count_issues {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {width : Nat} {chars : List Char}
+    (h : chars.length ≠ 2 * width) :
+    (parseSymbolRow colours symbols validChar width chars).2 ≠ [] := by
+  intro hnil
+  simp only [parseSymbolRow, List.append_eq_nil_iff] at hnil
+  by_cases htrail : chars.length = 2 * width + 1 ∧
+      chars.getLast? = some '.'
+  · simp [htrail] at hnil
+  · simp [h, htrail] at hnil
+
+/-! ### Blocks in the parsed grid are in-vocabulary (a, top level) -/
+
+theorem parseWordLines_block_in_vocab {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {width height : Nat} {rows : List (List WordTok)}
+    {row : List (Option (String × String))}
+    (hrow : row ∈
+      (parseWordLines colours alphabet valid width height rows).1)
+    {cell : Option (String × String)} (hcell : cell ∈ row)
+    {colour symbol : String} (hblock : cell = some (colour, symbol)) :
+    colour ∈ colours ∧ wordSymbolOk alphabet valid symbol ∧
+      valid colour = true ∧ valid symbol = true := by
+  simp only [parseWordLines, List.mem_map] at hrow
+  obtain ⟨r, -, rfl⟩ := hrow
+  simp only [parseWordRow, List.mem_map] at hcell
+  obtain ⟨tok, -, htok⟩ := hcell
+  rw [hblock] at htok
+  obtain ⟨-, hc, hs, hvc, hvs⟩ := parseWordCell_block_in_vocab htok
+  exact ⟨hc, hs, hvc, hvs⟩
+
+theorem parseSymbolLines_block_in_vocab {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {width height : Nat} {rows : List (List Char)}
+    {row : List (Option (String × Char))}
+    (hrow : row ∈
+      (parseSymbolLines colours symbols validChar width height rows).1)
+    {cell : Option (String × Char)} (hcell : cell ∈ row)
+    {colour : String} {symbol : Char}
+    (hblock : cell = some (colour, symbol)) :
+    colour ∈ colours ∧ symbolSymbolOk symbols validChar symbol ∧
+      validChar symbol = true := by
+  simp only [parseSymbolLines, List.mem_map] at hrow
+  obtain ⟨r, -, rfl⟩ := hrow
+  simp only [parseSymbolRow, List.mem_append, List.mem_map,
+    List.mem_replicate] at hcell
+  rcases hcell with ⟨pair, -, hpair⟩ | ⟨-, hnone⟩
+  · rw [hblock] at hpair
+    obtain ⟨-, hc, hs, hv⟩ := parseSymbolPair_block_in_vocab hpair
+    exact ⟨hc, hs, hv⟩
+  · rw [hblock] at hnone
+    simp at hnone
+
+/-! ### Format → parse round trip (e) -/
+
+theorem parseWordRow_format_roundtrip {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {width : Nat} {row : List (Option (String × String))}
+    (hlen : row.length = width)
+    (hok : ∀ cell ∈ row, ∀ colour symbol, cell = some (colour, symbol) →
+      colour ∈ colours ∧ wordSymbolOk alphabet valid symbol ∧
+        valid colour = true ∧ valid symbol = true) :
+    parseWordRow colours alphabet valid width
+        (row.map formatWordCell) = (row, []) := by
+  have hcellEq : ∀ cell ∈ row,
+      parseWordCell colours alphabet valid (formatWordCell cell) =
+        (cell, []) := by
+    intro cell hcell
+    cases cell with
+    | none => rfl
+    | some block =>
+      obtain ⟨colour, symbol⟩ := block
+      obtain ⟨hc, hs, hvc, hvs⟩ := hok _ hcell colour symbol rfl
+      exact parseWordCell_accepted hc hs hvc hvs
+  have hmaplen : (row.map formatWordCell).length = width := by
+    simp [hlen]
+  unfold parseWordRow
+  rw [take_pad_of_length _ hmaplen]
+  simp only [hmaplen, ↓reduceIte, List.nil_append]
+  refine Prod.ext ?_ ?_
+  · rw [List.map_map]
+    exact map_eq_self_of_forall (fun cell hcell => by
+      simp only [Function.comp_apply]
+      rw [hcellEq cell hcell])
+  · rw [List.flatMap_map]
+    exact flatMap_eq_nil_of_forall (fun cell hcellmem => by
+      show (parseWordCell colours alphabet valid
+        (formatWordCell cell)).2 = []
+      rw [hcellEq cell hcellmem])
+
+theorem parseWordLines_format_roundtrip {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {width height : Nat}
+    {grid : List (List (Option (String × String)))}
+    (hheight : grid.length = height)
+    (hwidth : ∀ row ∈ grid, row.length = width)
+    (hok : ∀ row ∈ grid, ∀ cell ∈ row, ∀ colour symbol,
+      cell = some (colour, symbol) →
+      colour ∈ colours ∧ wordSymbolOk alphabet valid symbol ∧
+        valid colour = true ∧ valid symbol = true) :
+    parseWordLines colours alphabet valid width height
+        (formatWordGrid grid) = (grid, []) := by
+  have hrowEq : ∀ row ∈ grid,
+      parseWordRow colours alphabet valid width
+          (row.map formatWordCell) = (row, []) :=
+    fun row hrow => parseWordRow_format_roundtrip (hwidth row hrow)
+      (hok row hrow)
+  have hfmtlen : (grid.map (List.map formatWordCell)).length = height := by
+    simp [hheight]
+  unfold parseWordLines formatWordGrid
+  rw [take_pad_of_length _ hfmtlen]
+  simp only [hfmtlen, ↓reduceIte, List.nil_append]
+  refine Prod.ext ?_ ?_
+  · rw [List.map_map]
+    exact map_eq_self_of_forall (fun row hrow => by
+      simp only [Function.comp_apply]
+      rw [hrowEq row hrow])
+  · rw [List.flatMap_map]
+    exact flatMap_eq_nil_of_forall (fun row hrowmem => by
+      show (parseWordRow colours alphabet valid width
+        (row.map formatWordCell)).2 = []
+      rw [hrowEq row hrowmem])
+
+theorem symbolCellChars_length (cell : Option (String × Char)) :
+    (symbolCellChars cell).length = 2 := by
+  cases cell with
+  | none => rfl
+  | some block => obtain ⟨colour, symbol⟩ := block; rfl
+
+theorem formatSymbolRow_length (row : List (Option (String × Char))) :
+    (row.flatMap symbolCellChars).length = 2 * row.length := by
+  induction row with
+  | nil => rfl
+  | cons y ys ih =>
+    simp only [List.flatMap_cons, List.length_append, List.length_cons,
+      symbolCellChars_length, ih]
+    omega
+
+theorem pairsOf_formatSymbolRow (row : List (Option (String × Char))) :
+    pairsOf (row.flatMap symbolCellChars) =
+      row.map fun cell => match cell with
+        | none => ('.', '.')
+        | some (colour, symbol) =>
+          ((letterOfColour colour).getD '?', symbol) := by
+  induction row with
+  | nil => rfl
+  | cons y ys ih =>
+    cases y with
+    | none =>
+      simp only [List.flatMap_cons, List.map_cons]
+      show ('.', '.') :: pairsOf (ys.flatMap symbolCellChars) = _
+      rw [ih]
+    | some block =>
+      obtain ⟨colour, symbol⟩ := block
+      simp only [List.flatMap_cons, List.map_cons]
+      show ((letterOfColour colour).getD '?', symbol) ::
+          pairsOf (ys.flatMap symbolCellChars) = _
+      rw [ih]
+
+theorem parseSymbolRow_format_roundtrip {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {width : Nat} {row : List (Option (String × Char))}
+    (hlen : row.length = width)
+    (hok : ∀ cell ∈ row, ∀ colour symbol, cell = some (colour, symbol) →
+      colour ∈ tableColours ∧ colour ∈ colours ∧
+        symbolSymbolOk symbols validChar symbol ∧
+        validChar symbol = true) :
+    parseSymbolRow colours symbols validChar width
+        (row.flatMap symbolCellChars) = (row, []) := by
+  have hpairEq : ∀ cell ∈ row,
+      parseSymbolPair colours symbols validChar
+          (match cell with
+           | none => ('.', '.')
+           | some (colour, symbol) =>
+             ((letterOfColour colour).getD '?', symbol)) = (cell, []) := by
+    intro cell hcell
+    cases cell with
+    | none => rfl
+    | some block =>
+      obtain ⟨colour, symbol⟩ := block
+      obtain ⟨htable, hc, hs, hv⟩ := hok _ hcell colour symbol rfl
+      obtain ⟨letter, hletter, hcolour⟩ :=
+        colourOfLetter_letterOfColour htable
+      simp only [hletter, Option.getD_some]
+      exact parseSymbolPair_accepted hcolour hc hs hv
+  have hcharslen : (row.flatMap symbolCellChars).length = 2 * width := by
+    rw [formatSymbolRow_length, hlen]
+  have hpairslen :
+      (pairsOf (row.flatMap symbolCellChars)).length = width := by
+    rw [pairsOf_formatSymbolRow]
+    simp [hlen]
+  unfold parseSymbolRow
+  rw [pairsOf_formatSymbolRow, List.take_of_length_le (by simp [hlen]),
+    hcharslen]
+  simp only [↓reduceIte, List.nil_append, List.length_map, hlen,
+    Nat.sub_self, List.replicate_zero, List.append_nil]
+  refine Prod.ext ?_ ?_
+  · rw [List.map_map]
+    exact map_eq_self_of_forall (fun cell hcell => by
+      simp only [Function.comp_apply]
+      rw [hpairEq cell hcell])
+  · rw [List.flatMap_map]
+    exact flatMap_eq_nil_of_forall (fun cell hcellmem =>
+      congrArg Prod.snd (hpairEq cell hcellmem))
+
+theorem parseSymbolLines_format_roundtrip {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {width height : Nat}
+    {grid : List (List (Option (String × Char)))}
+    (hheight : grid.length = height)
+    (hwidth : ∀ row ∈ grid, row.length = width)
+    (hok : ∀ row ∈ grid, ∀ cell ∈ row, ∀ colour symbol,
+      cell = some (colour, symbol) →
+      colour ∈ tableColours ∧ colour ∈ colours ∧
+        symbolSymbolOk symbols validChar symbol ∧
+        validChar symbol = true) :
+    parseSymbolLines colours symbols validChar width height
+        (formatSymbolGrid grid) = (grid, []) := by
+  have hrowEq : ∀ row ∈ grid,
+      parseSymbolRow colours symbols validChar width
+          (row.flatMap symbolCellChars) = (row, []) :=
+    fun row hrow => parseSymbolRow_format_roundtrip (hwidth row hrow)
+      (hok row hrow)
+  have hfmtlen :
+      (grid.map fun row => row.flatMap symbolCellChars).length = height := by
+    simp [hheight]
+  unfold parseSymbolLines formatSymbolGrid
+  rw [take_pad_of_length _ hfmtlen]
+  simp only [hfmtlen, ↓reduceIte, List.nil_append]
+  refine Prod.ext ?_ ?_
+  · rw [List.map_map]
+    exact map_eq_self_of_forall (fun row hrow => by
+      simp only [Function.comp_apply]
+      rw [hrowEq row hrow])
+  · rw [List.flatMap_map]
+    exact flatMap_eq_nil_of_forall (fun row hrowmem => by
+      show (parseSymbolRow colours symbols validChar width
+        (row.flatMap symbolCellChars)).2 = []
+      rw [hrowEq row hrowmem])
+
+
+theorem mem_take_pad_of_mem_take {α : Type} {l : List α} {n m : Nat}
+    {a x : α} (hx : x ∈ l.take n) (hm : n ≤ m) :
+    x ∈ (l ++ List.replicate m a).take n := by
+  induction l generalizing n m with
+  | nil => simp at hx
+  | cons y ys ih =>
+    cases n with
+    | zero => simp at hx
+    | succ n =>
+      cases m with
+      | zero => omega
+      | succ m =>
+        simp only [List.take_succ_cons, List.cons_append] at hx ⊢
+        cases hx with
+        | head => exact List.Mem.head _
+        | tail _ hx =>
+          exact List.mem_cons_of_mem y (ih hx (by omega))
+
+/-- (b, row level) a rejected cell inside the width makes the
+    whole row's issue list non-empty, whatever the counts. -/
+theorem parseWordRow_bad_cell_issues {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {width : Nat} {cells : List WordTok} {tok : WordTok}
+    (hmem : tok ∈ cells.take width)
+    (hbad : (parseWordCell colours alphabet valid tok).2 ≠ []) :
+    (parseWordRow colours alphabet valid width cells).2 ≠ [] := by
+  intro hnil
+  simp only [parseWordRow, List.append_eq_nil_iff] at hnil
+  exact flatMap_ne_nil_of_mem (mem_take_pad_of_mem_take hmem (Nat.le_refl _)) hbad hnil.2
+
+theorem parseSymbolRow_bad_pair_issues {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {width : Nat} {chars : List Char} {pair : Char × Char}
+    (hmem : pair ∈ (pairsOf chars).take width)
+    (hbad : (parseSymbolPair colours symbols validChar pair).2 ≠ []) :
+    (parseSymbolRow colours symbols validChar width chars).2 ≠ [] := by
+  intro hnil
+  simp only [parseSymbolRow, List.append_eq_nil_iff] at hnil
+  exact flatMap_ne_nil_of_mem hmem hbad hnil.2
+
+theorem parseWordLines_bad_row_issues {colours : List String}
+    {alphabet : Option (List String)} {valid : String → Bool}
+    {width height : Nat} {rows : List (List WordTok)}
+    {row : List WordTok} (hmem : row ∈ rows.take height)
+    (hbad : (parseWordRow colours alphabet valid width row).2 ≠ []) :
+    (parseWordLines colours alphabet valid width height rows).2 ≠ [] := by
+  intro hnil
+  simp only [parseWordLines, List.append_eq_nil_iff] at hnil
+  exact flatMap_ne_nil_of_mem (mem_take_pad_of_mem_take hmem (Nat.le_refl _)) hbad hnil.2
+
+theorem parseSymbolLines_bad_row_issues {colours : List String}
+    {symbols : Option (List Char)} {validChar : Char → Bool}
+    {width height : Nat} {rows : List (List Char)}
+    {row : List Char} (hmem : row ∈ rows.take height)
+    (hbad : (parseSymbolRow colours symbols validChar width row).2 ≠ []) :
+    (parseSymbolLines colours symbols validChar width height rows).2 ≠ [] := by
+  intro hnil
+  simp only [parseSymbolLines, List.append_eq_nil_iff] at hnil
+  exact flatMap_ne_nil_of_mem (mem_take_pad_of_mem_take hmem (Nat.le_refl _)) hbad hnil.2
+
+/-! ### Refutations / boundaries (g) -/
+
+/-- REFUTATION: issue-free parse does NOT imply the drawing is
+    the ideal (or satisfies any rule): a perfectly formed
+    answer can be perfectly wrong. Form-clean is shape +
+    vocabulary only; content correctness is the verifier's
+    separate question. -/
+theorem issue_free_does_not_imply_ideal :
+    ∃ (colours : List String) (rows : List (List WordTok))
+      (ideal : List (List (Option (String × String)))),
+      parseWordLines colours (some ["*"]) (fun _ => true) 1 1 rows =
+        ([[some ("blue", "*")]], []) ∧
+      [[some ("blue", "*")]] ≠ ideal ∧
+      ideal = [[some ("red", "*")]] := by
+  refine ⟨["red", "blue"], [[.pair "blue" "*"]],
+    [[some ("red", "*")]], ?_, by decide, rfl⟩
+  decide
+
+/-- REFUTATION (content/form separation): a best-effort parse
+    can coincide with the ideal drawing while issues are
+    non-empty — trailing period in symbol format. Content
+    matching therefore never implies form-clean, and the
+    verdict layer must (and in Rust does) zero it. -/
+theorem best_effort_can_equal_ideal_with_issues :
+    parseSymbolLines ["red"] (some ['*']) (fun _ => true) 1 1
+        [['R', '*', '.']] =
+      ([[some ("red", '*')]], [.trailingPeriod]) := by
+  decide
+
+/-- REFUTATION: extra cells beyond the width are not parsed,
+    so a malformed extra cell does not poison the grid — but
+    the cell-count issue still fires. Best-effort grid equal
+    to the clean parse, issues non-empty. -/
+theorem extra_malformed_cell_counted_not_parsed :
+    parseWordLines ["red"] (some ["*"]) (fun _ => true) 1 1
+        [[.pair "red" "*", .malformed]] =
+      ([[some ("red", "*")]], [.cellCount]) := by
+  decide
+
+/-- Boundary made concrete: `R.` is accepted in constrained
+    mode when `.` is in the alphabet (Rust checks membership
+    only) and rejected unconstrained (`.` is not a valid
+    unconstrained symbol). The two modes genuinely differ. -/
+theorem dot_symbol_constrained_vs_unconstrained :
+    parseSymbolPair ["red"] (some ['.']) (fun _ => true) ('R', '.') =
+      (some ("red", '.'), []) ∧
+    parseSymbolPair ["red"] none (fun _ => true) ('R', '.') =
+      (none, [.symbolNotAllowed]) := by
+  constructor <;> decide
+
+/-- REFUTATION: a colour with no table code has no symbol
+    format; the model's `'?'` sentinel (Rust: `Err`) parses
+    back as an unknown letter, never as the original block.
+    Symbol round-trip needs the table hypothesis. -/
+theorem symbol_format_colour_without_code_fails :
+    formatSymbolGrid [[some ("pink", '*')]] = [['?', '*']] ∧
+    parseSymbolLines ["pink"] (some ['*']) (fun _ => true) 1 1
+        (formatSymbolGrid [[some ("pink", '*')]]) =
+      ([[none]], [.unknownColourLetter]) := by
+  constructor <;> decide
+
+/-- REFUTATION: in-vocabulary is not enough when the task
+    vocabulary itself is degenerate — a listed colour that is
+    not a valid token yields an issue and an empty cell
+    (`Block::try_new`), not a block and not a panic. -/
+theorem degenerate_vocabulary_is_issue_not_block :
+    parseWordCell ["re d"] (some ["*"])
+        (fun s => s != "re d") (.pair "re d" "*") =
+      (none, [.invalidBlock]) := by
+  decide
+
+end AnswerParsing
+
+#print axioms parseWordCell_block_in_vocab
+#print axioms parseSymbolPair_block_in_vocab
+#print axioms parseWordLines_shape
+#print axioms parseSymbolLines_shape
+#print axioms parseWordLines_issue_free_shape
+#print axioms parseSymbolLines_issue_free_shape
+#print axioms parseWordLines_block_in_vocab
+#print axioms parseSymbolLines_block_in_vocab
+#print axioms parseWordLines_format_roundtrip
+#print axioms parseSymbolLines_format_roundtrip
+#print axioms issue_free_does_not_imply_ideal
+#print axioms best_effort_can_equal_ideal_with_issues
+#print axioms symbol_format_colour_without_code_fails
+#print axioms extra_malformed_cell_counted_not_parsed
+#print axioms dot_symbol_constrained_vs_unconstrained
+#print axioms degenerate_vocabulary_is_issue_not_block
+#print axioms parseWordLines_bad_row_issues
+#print axioms parseSymbolLines_bad_row_issues
+
 /-! ## Executable examples (cheap; supplementary only —
     the theorems above are the unbounded statements) -/
 
@@ -2053,6 +3094,14 @@ end Propagation
 
 #eval countMismatches [(1, 1), (2, 3), (4, 4)]
 -- expect 1
+
+#eval parseWordLines ["red", "blue"] (some ["*", "#"]) (fun _ => true)
+  2 1 [[.pair "red" "*", .empty]]
+-- expect ([[some ("red", "*"), none]], [])
+
+#eval parseSymbolLines ["red"] (some ['*']) (fun _ => true) 1 1
+  [['R', '*', '.']]
+-- expect ([[some ("red", '*')]], [ParseIssue.trailingPeriod])
 
 #eval proveUniqueModel
   (fun D c => (D c).filter (fun t => t == true))

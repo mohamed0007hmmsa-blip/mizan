@@ -203,6 +203,111 @@ pub trait TaskExtension: Send + Sync {
     /// Score `answer` against `task`. Verdict 1.0 iff the answer
     /// is exactly the task's ideal.
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String>;
+
+    /// Whether a verdict-1 answer other than the canonical ideal
+    /// is legitimate. Default: no — exactly one string passes.
+    /// Extensions with a proven acceptance *class* (e.g. letter
+    /// distortion, where the unstated position makes every valid
+    /// one-letter distortion correct) override this and state
+    /// the class in their uniqueness obligation.
+    fn verdict_one_is_legitimate(&self, task: &ExtensionTask, answer: &str) -> bool {
+        answer == task.ideal
+    }
+
+    /// Independently verify the task's uniqueness certificate.
+    ///
+    /// The default checks the executable contract surface: the
+    /// task claims uniqueness, its ideal is the unique verdict-1
+    /// answer among systematic mutations, and all reported
+    /// scores are finite values in range. Extensions whose
+    /// generator has a recipe/propagation certificate should
+    /// override this with a checker that re-derives the ideal
+    /// from the stated rules through a separate code path; the
+    /// registry calls this before admission either way. This is
+    /// the executable counterpart of `lean/CodeCertificate.lean`:
+    /// acceptance proves uniqueness only under that file's
+    /// explicit spec-encoding premises, never by itself.
+    fn verify_certificate(&self, task: &ExtensionTask) -> Result<bool, String> {
+        if !task.unique || task.ideal.is_empty() {
+            return Ok(false);
+        }
+        let ideal = self.score(task, &task.ideal)?;
+        if ideal.verdict != 1.0 || !score_is_sane(&ideal) {
+            return Ok(false);
+        }
+        for mutation in systematic_mutations(&task.ideal) {
+            let score = self.score(task, &mutation)?;
+            if (score.verdict == 1.0 && !self.verdict_one_is_legitimate(task, &mutation))
+                || !score_is_sane(&score)
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+}
+
+/// A score is sane iff every component is finite, in range, and
+/// the verdict is exactly the binary fixed-ruler verdict.
+pub fn score_is_sane(score: &ExtensionScore) -> bool {
+    (score.verdict == 0.0 || score.verdict == 1.0)
+        && score.content_score.is_finite()
+        && (0.0..=1.0).contains(&score.content_score)
+        && score.form_score.is_finite()
+        && (0.0..=1.0).contains(&score.form_score)
+}
+
+/// Deterministic adversarial mutations of an ideal answer:
+/// append, prepend, truncate, delete middle char, swap first
+/// two chars, replace first/last char, blank-line insertion.
+/// Every returned string differs from `ideal`.
+pub fn systematic_mutations(ideal: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |candidate: String| {
+        if candidate != ideal && !out.contains(&candidate) {
+            out.push(candidate);
+        }
+    };
+    push(format!("{ideal}!"));
+    push(format!("!{ideal}"));
+    push(format!("{ideal}\n"));
+    push(format!("\n{ideal}"));
+    let chars: Vec<char> = ideal.chars().collect();
+    if chars.len() > 1 {
+        push(chars[..chars.len() - 1].iter().collect());
+        push(chars[1..].iter().collect());
+        let mid = chars.len() / 2;
+        push(
+            chars
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != mid)
+                .map(|(_, c)| *c)
+                .collect(),
+        );
+        let mut swapped = chars.clone();
+        swapped.swap(0, 1);
+        push(swapped.iter().collect());
+    }
+    if let Some(first) = chars.first() {
+        let replacement = if *first == '?' { '!' } else { '?' };
+        push(
+            std::iter::once(replacement)
+                .chain(chars[1..].iter().copied())
+                .collect(),
+        );
+    }
+    if let Some(last) = chars.last() {
+        let replacement = if *last == '?' { '!' } else { '?' };
+        push(
+            chars[..chars.len() - 1]
+                .iter()
+                .copied()
+                .chain(std::iter::once(replacement))
+                .collect(),
+        );
+    }
+    out
 }
 
 /// Outcome of probing one extension against the contract.
@@ -357,30 +462,46 @@ impl Registry {
             if task.ideal.is_empty() {
                 violations.push(format!("seed {seed}: ideal answer is empty"));
             }
+            // Certificate: independently checked, not merely claimed.
+            match extension.verify_certificate(&task) {
+                Ok(true) => {}
+                Ok(false) => violations.push(format!(
+                    "seed {seed}: uniqueness certificate verification failed"
+                )),
+                Err(e) => violations.push(format!(
+                    "seed {seed}: certificate verification errored: {e}"
+                )),
+            }
+            // No answer/seed leak into the prompt (long ideals only:
+            // a one-word ideal may legitimately occur in a question).
+            if task.ideal.chars().count() >= 16 && task.prompt.contains(&task.ideal) {
+                violations.push(format!("seed {seed}: prompt contains the ideal answer"));
+            }
+            if task.prompt.contains("SEED") || task.prompt.contains("TASK id") {
+                violations.push(format!(
+                    "seed {seed}: prompt leaks engine-private bookkeeping"
+                ));
+            }
             // The ideal passes, exactly.
             match extension.score(&task, &task.ideal) {
-                Ok(score) if score.verdict == 1.0 => {}
+                Ok(score) if score.verdict == 1.0 && score_is_sane(&score) => {}
                 Ok(score) => violations.push(format!(
                     "seed {seed}: ideal scored verdict {}, not 1",
                     score.verdict
                 )),
                 Err(e) => violations.push(format!("seed {seed}: scoring ideal failed: {e}")),
             }
-            // Mutations of the ideal fail: appended junk and a
-            // changed first character must both lose the verdict.
-            let mut mutated_first = task.ideal.clone();
-            if let Some(first) = mutated_first.chars().next() {
-                let replacement = if first == '?' { '!' } else { '?' };
-                mutated_first.replace_range(..first.len_utf8(), &replacement.to_string());
-            }
-            for mutation in [format!("{}!", task.ideal), mutated_first] {
-                if mutation == task.ideal {
-                    continue;
-                }
+            // Systematic mutations of the ideal all fail.
+            for mutation in systematic_mutations(&task.ideal) {
                 match extension.score(&task, &mutation) {
-                    Ok(score) if score.verdict != 1.0 => {}
-                    Ok(_) => violations.push(format!(
-                        "seed {seed}: mutated ideal {mutation:?} still scored verdict 1"
+                    Ok(score)
+                        if (score.verdict != 1.0
+                            || extension.verdict_one_is_legitimate(&task, &mutation))
+                            && score_is_sane(&score) => {}
+                    Ok(score) => violations.push(format!(
+                        "seed {seed}: mutated ideal scored verdict {} (sane={})",
+                        score.verdict,
+                        score_is_sane(&score)
                     )),
                     Err(e) => violations.push(format!("seed {seed}: scoring mutation failed: {e}")),
                 }
@@ -509,6 +630,51 @@ mod tests {
         assert!(registry
             .generate_battery("broken", 100, 2, &Vec::new(), 16)
             .is_err());
+    }
+
+    #[test]
+    fn systematic_mutations_all_differ_and_cover_shapes() {
+        for ideal in ["x", "ab", "R+ G#\nB@ Y%", "نور قمر سلام"] {
+            let mutations = systematic_mutations(ideal);
+            assert!(mutations.len() >= 5, "{ideal}: {mutations:?}");
+            assert!(mutations.iter().all(|m| m != ideal));
+            let mut dedup = mutations.clone();
+            dedup.sort();
+            dedup.dedup();
+            assert_eq!(dedup.len(), mutations.len());
+        }
+    }
+
+    #[test]
+    fn score_sanity_rejects_nan_and_fractional_verdict() {
+        let base = ExtensionScore {
+            verdict: 1.0,
+            content_score: 1.0,
+            form_score: 1.0,
+            classification: "exact".into(),
+            decoded_answer: None,
+        };
+        assert!(score_is_sane(&base));
+        for bad in [
+            ExtensionScore {
+                verdict: 0.5,
+                ..base.clone()
+            },
+            ExtensionScore {
+                content_score: f64::NAN,
+                ..base.clone()
+            },
+            ExtensionScore {
+                form_score: 1.5,
+                ..base.clone()
+            },
+            ExtensionScore {
+                content_score: -0.1,
+                ..base.clone()
+            },
+        ] {
+            assert!(!score_is_sane(&bad));
+        }
     }
 
     #[test]
