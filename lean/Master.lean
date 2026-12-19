@@ -39,6 +39,7 @@ import SeedDistinctness
 import SemanticDrawing
 import SymbolLanguage
 import UnboundedEngine
+import UniqueAdmission
 import Uniqueness
 
 /-
@@ -246,5 +247,54 @@ theorem mizan_master_code_certificate :
     CodeCert.code_certificate_master
   exact ⟨hiff, huniq, hmut, hnoinj, htests, hsample⟩
 #print axioms mizan_master_code_certificate
+
+/-- Unique-ideal admission gate, composed: every admitted task
+in any battery has exactly one rule-passing answer (no
+exceptions) under cert soundness + injective prompt encoding +
+coverage, verdict 1 against the admitted ideal is exactly
+rule-pass, and the boundaries are composed too — the uniqueness
+flag alone proves nothing, a verified certificate without
+injectivity does not prove uniqueness, and a non-unique task
+makes some rule-satisfying answer score verdict 0 against every
+choice of ideal.  Full model, premises, and refutations are in
+UniqueAdmission.lean. -/
+theorem mizan_master_unique_admission :
+    (∀ {C P A : Type} (G : UniqueAdmission.Gate C P A),
+        UniqueAdmission.CertSound G →
+        UniqueAdmission.Inj G.promptOf →
+        ∀ (tasks : List (C × P × A)),
+        (∀ t ∈ tasks,
+          UniqueAdmission.Admitted G t.1 t.2.1 t.2.2 ∧
+            UniqueAdmission.CoverageAt G t.2.1) →
+        ∀ t ∈ tasks,
+          UniqueAdmission.ExactlyOne
+            (fun a => UniqueAdmission.Pass G t.2.1 a 0)) ∧
+    (∀ {C P A : Type} [DecidableEq A]
+        (G : UniqueAdmission.Gate C P A),
+        UniqueAdmission.CertSound G →
+        UniqueAdmission.Inj G.promptOf → ∀ (c : C) (p : P)
+        (ideal : A), UniqueAdmission.Admitted G c p ideal →
+        UniqueAdmission.CoverageAt G p →
+        ∀ (a : A) (formIssues : Nat),
+          UniqueAdmission.verdictAgainst ideal a formIssues = 1 ↔
+            UniqueAdmission.Pass G p a formIssues) ∧
+    ¬ (∀ {C P A : Type} (G : UniqueAdmission.Gate C P A)
+        (c : C) (p : P) (a : A),
+        G.claimedUnique c = true → G.satisfies p a →
+        ∀ b, G.satisfies p b → b = a) ∧
+    ¬ (∀ {C P A : Type} (G : UniqueAdmission.Gate C P A)
+        (c : C) (p : P) (ideal : A),
+        UniqueAdmission.CertSound G →
+        UniqueAdmission.CoverageAt G p →
+        UniqueAdmission.Admitted G c p ideal →
+        ∀ b, G.satisfies p b → b = ideal) ∧
+    (∀ {C P A : Type} [DecidableEq A]
+        (G : UniqueAdmission.Gate C P A) (p : P) {a b : A},
+        a ≠ b → G.satisfies p a → G.satisfies p b →
+        ∀ ideal : A,
+        ∃ x, G.satisfies p x ∧ UniqueAdmission.Pass G p x 0 ∧
+          UniqueAdmission.verdictAgainst ideal x 0 = 0) :=
+  UniqueAdmission.unique_admission_master
+#print axioms mizan_master_unique_admission
 
 end MizanMaster

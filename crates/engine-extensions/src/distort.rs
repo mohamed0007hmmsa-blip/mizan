@@ -18,12 +18,25 @@
 //! substitution replaces the known position. Exactly one letter
 //! per word is distorted (length +1 for insertion, Hamming
 //! distance 1 for substitution) — `lean/LetterDistortion.lean`.
-//! The plain answer is known by construction, so exactly one
-//! distorted answer (the ideal) scores verdict 1.
+//! The plain answer is known by construction. Generation and
+//! scoring share one per-part rule, so the canonical ideal is
+//! always in the verdict-1 acceptance class: every
+//! whitespace-separated answer part is distorted exactly once,
+//! including signed/decimal numbers and punctuation-bearing
+//! parts (a leading `-` never exempts a part). In substitution
+//! modes a part with no alphabetic character different from the
+//! donor — a number, a punctuation-only part, or a part whose
+//! letters are all already the donor — gets the donor inserted
+//! instead, because a substitution there would be invisible or
+//! would destroy a digit/sign. That exception is stated in the
+//! prompt, and the certificate checker re-verifies the whole
+//! structure (question words, donors, positions, ideal) plus
+//! regeneration from seed+params.
 
 use crate::dataset::{builtin_dataset, DatasetEntry, LANGUAGES};
 use crate::extension::{
-    param, reject_unknown_params, ExtensionParams, ExtensionScore, ExtensionTask, TaskExtension,
+    adversarial_answers, param, reject_unknown_params, score_is_sane, ExtensionParams,
+    ExtensionScore, ExtensionTask, TaskExtension,
 };
 use crate::noise::similarity;
 use engine_core::pyrng::PyRandom;
@@ -75,26 +88,26 @@ impl Mode {
     fn rule_text(self) -> &'static str {
         match self {
             Mode::Insert => "one letter was taken from the first word of the question and inserted into every following word (exactly one inserted letter per word; numbers are unchanged; the first word itself is clean)",
-            Mode::Substitute => "one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean)",
+            Mode::Substitute => "one letter was taken from the first word of the question and substituted for exactly one letter in every following word (numbers are unchanged; the first word itself is clean; if every letter of a word is already that donor letter, the donor is inserted into that word instead so the distortion stays visible)",
             Mode::InverseInsert => "one letter was taken from the last word of the question and inserted into every earlier word (exactly one inserted letter per word; numbers are unchanged; the last word itself is clean)",
-            Mode::InverseSubstitute => "one letter was taken from the last word of the question and substituted for exactly one letter in every earlier word (numbers are unchanged; the last word itself is clean)",
+            Mode::InverseSubstitute => "one letter was taken from the last word of the question and substituted for exactly one letter in every earlier word (numbers are unchanged; the last word itself is clean; if every letter of a word is already that donor letter, the donor is inserted into that word instead so the distortion stays visible)",
             Mode::ChainInsert => "each word of the question donated one of its letters, inserted into the next word (exactly one inserted letter per word after the first; numbers are unchanged; the first word itself is clean)",
-            Mode::ChainSubstitute => "each word of the question donated one of its letters, substituted for exactly one letter in the next word (numbers are unchanged; the first word itself is clean)",
+            Mode::ChainSubstitute => "each word of the question donated one of its letters, substituted for exactly one letter in the next word (numbers are unchanged; the first word itself is clean; if every letter of a word is already its donor letter, that donor is inserted into the word instead so the distortion stays visible)",
         }
     }
     fn answer_rule(self) -> &'static str {
         match self {
             Mode::Insert | Mode::InverseInsert => {
-                "write your answer with that same donor letter inserted into it exactly once (if the answer is a number, insert the letter among its digits)"
+                "write your answer with that same donor letter inserted exactly once into each whitespace-separated part of it (a signed or decimal number is one part: insert the letter into that part, keeping its sign and digits)"
             }
             Mode::Substitute | Mode::InverseSubstitute => {
-                "write your answer with that same donor letter substituted for exactly one of its letters (if the answer is a number, insert the letter among its digits instead)"
+                "write your answer with that same donor letter substituted for exactly one letter in each whitespace-separated part of it; in a part with no letter different from the donor (a signed or decimal number, or a part whose letters are all already the donor) insert the donor into that part instead, keeping any sign and digits"
             }
             Mode::ChainInsert => {
-                "write your answer with one letter taken from the last word of the question inserted into it exactly once (if the answer is a number, insert the letter among its digits)"
+                "write your answer with one letter taken from the last word of the question inserted exactly once into each whitespace-separated part of it (a signed or decimal number is one part: insert the letter into that part, keeping its sign and digits)"
             }
             Mode::ChainSubstitute => {
-                "write your answer with one letter taken from the last word of the question substituted for exactly one of its letters (if the answer is a number, insert the letter among its digits instead)"
+                "write your answer with one letter taken from the last word of the question substituted for exactly one letter in each whitespace-separated part of it; in a part with no letter different from your chosen donor (a signed or decimal number, or a part whose letters are all already that donor) insert that donor into the part instead, keeping any sign and digits"
             }
         }
     }
@@ -104,12 +117,34 @@ fn is_word_token(word: &str) -> bool {
     word.chars().count() >= 2 && word.chars().all(|c| c.is_alphabetic())
 }
 
-/// Distort one word with `donor`; returns (distorted, position).
-/// Insertion position is interior when possible; substitution
-/// picks a position whose letter differs from the donor so the
-/// distortion is exactly one visible letter.
-fn distort_word(word: &str, donor: char, insert: bool, rng: &mut PyRandom) -> (String, usize) {
-    let chars: Vec<char> = word.chars().collect();
+/// Whether distorting `part` with `donor` is an insertion.
+/// This is the single rule generation, scoring, legitimacy and
+/// the certificate all share. Insertion modes always insert.
+/// Substitution modes insert exactly when the part has no
+/// alphabetic character different from the donor: signed and
+/// decimal numbers (`-8`, `3.14`), punctuation-only parts, and
+/// parts whose letters are all already the donor (a one-letter
+/// answer equal to the donor) cannot show a substitution
+/// without destroying a digit/sign or changing nothing.
+fn effective_insert(part: &str, donor: char, base_insert: bool) -> bool {
+    base_insert || !part.chars().any(|c| c.is_alphabetic() && c != donor)
+}
+
+/// Distort one token/part with `donor`; returns
+/// (distorted, position, effective_insert). Insertion position
+/// is interior when possible; substitution picks an alphabetic
+/// position whose letter differs from the donor, so the
+/// distortion is exactly one visible letter and every other
+/// character (sign, digits, punctuation, Arabic letters) is
+/// preserved exactly, char for char, with no normalization.
+fn distort_token(
+    token: &str,
+    donor: char,
+    base_insert: bool,
+    rng: &mut PyRandom,
+) -> (String, usize, bool) {
+    let chars: Vec<char> = token.chars().collect();
+    let insert = effective_insert(token, donor, base_insert);
     if insert {
         let pos = if chars.len() >= 2 {
             1 + rng.choice_index(chars.len() - 1)
@@ -118,18 +153,78 @@ fn distort_word(word: &str, donor: char, insert: bool, rng: &mut PyRandom) -> (S
         };
         let mut out = chars.clone();
         out.insert(pos, donor);
-        (out.into_iter().collect(), pos)
+        (out.into_iter().collect(), pos, true)
     } else {
-        let candidates: Vec<usize> = (0..chars.len()).filter(|i| chars[*i] != donor).collect();
-        let pos = if candidates.is_empty() {
-            rng.choice_index(chars.len())
-        } else {
-            candidates[rng.choice_index(candidates.len())]
-        };
+        let candidates: Vec<usize> = (0..chars.len())
+            .filter(|i| chars[*i].is_alphabetic() && chars[*i] != donor)
+            .collect();
+        debug_assert!(!candidates.is_empty());
+        let pos = candidates[rng.choice_index(candidates.len())];
         let mut out = chars.clone();
         out[pos] = donor;
-        (out.into_iter().collect(), pos)
+        (out.into_iter().collect(), pos, false)
     }
+}
+
+/// Is `submitted` a valid one-letter distortion of the plain
+/// part, with a donor from `donor_set`, under the shared rule?
+/// Any position is accepted (positions are unstated); in chain
+/// modes any donor letter from the source word is accepted,
+/// including the choice-dependent insertion fallback above.
+fn valid_distorted_part(
+    plain: &str,
+    submitted: &str,
+    base_insert: bool,
+    donor_set: &[char],
+) -> bool {
+    let sc: Vec<char> = submitted.chars().collect();
+    let pc: Vec<char> = plain.chars().collect();
+    // Insertion: removing the donor at some position restores
+    // the plain part exactly. In substitution modes this is
+    // legitimate only for a donor the part could not show as a
+    // substitution (see `effective_insert`).
+    if sc.len() == pc.len() + 1 {
+        return (0..sc.len()).any(|i| {
+            donor_set.contains(&sc[i])
+                && effective_insert(plain, sc[i], base_insert)
+                && sc[..i]
+                    .iter()
+                    .chain(sc[i + 1..].iter())
+                    .copied()
+                    .collect::<String>()
+                    == plain
+        });
+    }
+    // Substitution: exactly one differing position, the plain
+    // character there is a letter, the submitted one is a donor.
+    !base_insert && sc.len() == pc.len() && {
+        let diffs: Vec<usize> = (0..sc.len()).filter(|i| sc[*i] != pc[*i]).collect();
+        diffs.len() == 1 && pc[diffs[0]].is_alphabetic() && donor_set.contains(&sc[diffs[0]])
+    }
+}
+
+/// Is `submitted` a valid distorted answer for `plain`? Every
+/// whitespace-separated part is distorted exactly once, parts
+/// are joined by exactly one space, and there is no leading or
+/// trailing whitespace (exact form; a widened/tabbed separator
+/// is a form defect, not a legitimate acceptance).
+fn valid_distorted_answer(
+    plain: &str,
+    submitted: &str,
+    base_insert: bool,
+    donor_set: &[char],
+) -> bool {
+    if submitted.is_empty() || submitted != submitted.trim() {
+        return false;
+    }
+    let plain_parts: Vec<&str> = plain.split_whitespace().collect();
+    let submitted_parts: Vec<&str> = submitted.split(' ').collect();
+    !plain_parts.is_empty()
+        && submitted_parts.len() == plain_parts.len()
+        && submitted_parts
+            .iter()
+            .zip(plain_parts.iter())
+            .all(|(sub, pl)| valid_distorted_part(pl, sub, base_insert, donor_set))
 }
 
 struct Distorted {
@@ -137,7 +232,13 @@ struct Distorted {
     /// Donor letter applied to the answer.
     answer_donor: char,
     answer_pos: usize,
+    /// Effective insertion for the first answer part (the
+    /// canonical ideal's first distortion; see
+    /// `effective_insert`).
     answer_insert: bool,
+    /// Word the answer donor was taken from (anchor word, or
+    /// the last word in chain modes).
+    donor_source_word: String,
     donors: String,
     positions: String,
 }
@@ -187,33 +288,43 @@ fn distort_sentence(
             }
             _ => anchor_donor,
         };
-        let (distorted, pos) = distort_word(words[i], donor, mode.is_insert(), &mut rng);
+        let (distorted, pos, _) = distort_token(words[i], donor, mode.is_insert(), &mut rng);
         out[i] = distorted;
         donors.push(donor.to_string());
         positions.push(pos.to_string());
         prev_word = Some(i);
     }
-    // Answer distortion: donor per mode; numeric answers always
-    // get an insertion so the digits survive.
+    // Answer distortion: donor per mode, and *every*
+    // whitespace-separated part is distorted exactly once under
+    // the shared `effective_insert` rule — signed/decimal
+    // numbers and punctuation-bearing parts included. (The old
+    // alphanumeric-only gate left `-8` undistorted while the
+    // scorer required a distortion, so the ideal itself scored
+    // verdict 0 on every seed whose answer was negative.)
+    let donor_source_word = match mode {
+        Mode::ChainInsert | Mode::ChainSubstitute => words[*word_idx.last().unwrap()],
+        _ => words[anchor],
+    }
+    .to_string();
     let answer_donor = match mode {
         Mode::ChainInsert | Mode::ChainSubstitute => {
             pick_letter(&mut rng, words[*word_idx.last().unwrap()])
         }
         _ => anchor_donor,
     };
-    let answer_insert = mode.is_insert() || !plain_answer.chars().any(|c| c.is_alphabetic());
     let mut ideal_parts = Vec::new();
     let mut answer_pos = 0usize;
+    let mut answer_insert = mode.is_insert();
     for (j, part) in plain_answer.split_whitespace().enumerate() {
-        if part.chars().count() >= 1 && part.chars().all(|c| c.is_alphanumeric()) {
-            let (d, pos) = distort_word(part, answer_donor, answer_insert, &mut rng);
-            if j == 0 {
-                answer_pos = pos;
-            }
-            ideal_parts.push(d);
-        } else {
-            ideal_parts.push(part.to_string());
+        let (d, pos, insert) = distort_token(part, answer_donor, mode.is_insert(), &mut rng);
+        if j == 0 {
+            answer_pos = pos;
+            answer_insert = insert;
         }
+        ideal_parts.push(d);
+    }
+    if ideal_parts.is_empty() {
+        return Err("distortion answer must be non-empty".into());
     }
     Ok((
         Distorted {
@@ -221,11 +332,68 @@ fn distort_sentence(
             answer_donor,
             answer_pos,
             answer_insert,
+            donor_source_word,
             donors: donors.join(","),
             positions: positions.join(","),
         },
         ideal_parts.join(" "),
     ))
+}
+
+/// Scoring context parsed from task metadata: the plain
+/// answer, mode, canonical donor/position, and the legitimate
+/// donor set (the one donor, or every letter of the last word
+/// in chain modes).
+struct AnswerRule {
+    mode: Mode,
+    plain: String,
+    donor: char,
+    donor_set: Vec<char>,
+    pos: usize,
+}
+
+fn answer_rule(task: &ExtensionTask) -> Result<AnswerRule, String> {
+    let plain = task
+        .meta("plain_answer")
+        .ok_or("distortion task missing plain_answer")?
+        .to_string();
+    let donor_text = task
+        .meta("answer_donor")
+        .ok_or("distortion task missing answer_donor")?;
+    let mut donor_chars = donor_text.chars();
+    let donor = donor_chars
+        .next()
+        .ok_or("distortion task missing answer_donor")?;
+    if donor_chars.next().is_some() {
+        return Err("distortion answer_donor must be exactly one character".into());
+    }
+    let pos: usize = task
+        .meta("answer_pos")
+        .and_then(|s| s.parse().ok())
+        .ok_or("distortion task missing answer_pos")?;
+    let mode = Mode::parse(task.meta("mode").unwrap_or("insert"))?;
+    let donor_set: Vec<char> = if matches!(mode, Mode::ChainInsert | Mode::ChainSubstitute) {
+        let set: Vec<char> = task
+            .meta("donor_source_word")
+            .unwrap_or("")
+            .chars()
+            .filter(|c| c.is_alphabetic())
+            .collect();
+        if set.is_empty() {
+            vec![donor]
+        } else {
+            set
+        }
+    } else {
+        vec![donor]
+    };
+    Ok(AnswerRule {
+        mode,
+        plain,
+        donor,
+        donor_set,
+        pos,
+    })
 }
 
 /// The one-letter distortion extension.
@@ -239,7 +407,7 @@ impl TaskExtension for LetterDistortion {
         "exactly one letter distorted per word in sentence context (donor letter from first/last/previous word, position unstated): recover meaning from context, answer, distort the answer the same way; breaks memorization and brute counting"
     }
     fn uniqueness_obligation(&self) -> &str {
-        "donor letter and positions are seed-derived and engine-known; insertion decoding removes the character at the known position (round-trip exact, injective given position+letter) and substitution replaces the known position, exactly one letter per word (lean/LetterDistortion.lean); the plain answer is known by construction, the plain answer is unique and verdict 1 accepts exactly its valid one-letter distortions with the correct donor letter (any position, since position is unstated) — the ideal is the canonical representative"
+        "donor letter and positions are seed-derived and engine-known; insertion decoding removes the character at the known position (round-trip exact, injective given position+letter) and substitution replaces the known position, exactly one letter per word (lean/LetterDistortion.lean); the plain answer is known by construction and unique, and verdict 1 accepts exactly its valid one-letter distortions under the shared per-part rule (every whitespace-separated part distorted once, signed/decimal parts included; substitution modes insert the donor into a part with no letter different from it; any position, since position is unstated; chain modes any donor letter from the last word; exact single-space form) — the ideal is the canonical representative, and verify_certificate re-checks the question/answer distortion structure, the ideal's membership in that class, adversarial mutations, and regeneration from seed+params"
     }
 
     fn generate(&self, seed: u64, params: &ExtensionParams) -> Result<ExtensionTask, String> {
@@ -327,7 +495,7 @@ impl TaskExtension for LetterDistortion {
             }
         };
         let prompt = format!(
-            "The following question has exactly one letter distorted in every word: {}. The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). {} Answer the question, then {}. Any position for the distorted letter in your answer is accepted. Write only the distorted answer, with no explanation.{}{}",
+            "The following question has exactly one letter distorted in every word: {}. The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per word is foreign and the intended words must make a meaningful question (languages may mix word by word). {} Answer the question, then {}. Any position for the distorted letter in your answer is accepted; join answer parts with exactly one space. Write only the distorted answer, with no explanation.{}{}",
             mode.rule_text(),
             example,
             mode.answer_rule(),
@@ -355,14 +523,7 @@ impl TaskExtension for LetterDistortion {
                 ("donors".into(), distorted.donors),
                 ("positions".into(), distorted.positions),
                 ("answer_donor".into(), distorted.answer_donor.to_string()),
-                (
-                    "donor_source_word".into(),
-                    plain_question
-                        .rsplit(char::is_whitespace)
-                        .find(|w| is_word_token(w))
-                        .unwrap_or("")
-                        .to_string(),
-                ),
+                ("donor_source_word".into(), distorted.donor_source_word),
                 ("answer_pos".into(), distorted.answer_pos.to_string()),
                 ("answer_insert".into(), distorted.answer_insert.to_string()),
             ],
@@ -370,69 +531,258 @@ impl TaskExtension for LetterDistortion {
     }
 
     fn verdict_one_is_legitimate(&self, task: &ExtensionTask, answer: &str) -> bool {
-        // Proven acceptance class: any valid one-letter distortion
-        // with the correct donor, exact form (no surrounding
-        // whitespace). The canonical ideal is one representative.
-        answer == answer.trim()
-            && self
-                .score(task, answer)
-                .map(|score| score.verdict == 1.0)
-                .unwrap_or(false)
+        // Proven acceptance class, checked structurally (not by
+        // trusting `score`): exactly the valid one-letter
+        // distortions of the unique plain answer under the
+        // shared per-part rule, exact form. The canonical ideal
+        // is one representative.
+        answer_rule(task)
+            .map(|rule| {
+                valid_distorted_answer(&rule.plain, answer, rule.mode.is_insert(), &rule.donor_set)
+            })
+            .unwrap_or(false)
+    }
+
+    /// Independent certificate check: re-verify the distortion
+    /// structure from metadata (every non-anchor question word
+    /// distorted exactly once with its recorded donor/position
+    /// from the stated source, numbers/literals unchanged, the
+    /// ideal a valid distortion of the plain answer at the
+    /// recorded canonical position), probe adversarial answers,
+    /// and require regeneration from seed+params to reproduce
+    /// the task exactly. A tampered or merely claimed
+    /// certificate verifies as `false`.
+    fn verify_certificate(&self, task: &ExtensionTask) -> Result<bool, String> {
+        if !task.unique
+            || task.extension != self.name()
+            || task.prompt.is_empty()
+            || task.ideal.is_empty()
+            || task.prompt == task.ideal
+            || self.uniqueness_obligation().trim().is_empty()
+        {
+            return Ok(false);
+        }
+        let Ok(rule) = answer_rule(task) else {
+            return Ok(false);
+        };
+        let (
+            Some(plain_question),
+            Some(distorted_question),
+            Some(donors_text),
+            Some(positions_text),
+            Some(source_word),
+            Some(answer_insert_text),
+        ) = (
+            task.meta("plain_question"),
+            task.meta("distorted_question"),
+            task.meta("donors"),
+            task.meta("positions"),
+            task.meta("donor_source_word"),
+            task.meta("answer_insert"),
+        )
+        else {
+            return Ok(false);
+        };
+        if task.meta("mode").is_none()
+            || task.meta("languages").is_none()
+            || task.meta("form").is_none()
+            || !task.prompt.ends_with(distorted_question)
+        {
+            return Ok(false);
+        }
+        // Question structure.
+        let plain_words: Vec<&str> = plain_question.split_whitespace().collect();
+        let distorted_words: Vec<&str> = distorted_question.split_whitespace().collect();
+        let word_idx: Vec<usize> = plain_words
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| is_word_token(w))
+            .map(|(i, _)| i)
+            .collect();
+        if plain_words.len() != distorted_words.len() || word_idx.len() < 2 {
+            return Ok(false);
+        }
+        let chain = matches!(rule.mode, Mode::ChainInsert | Mode::ChainSubstitute);
+        let anchor = match rule.mode {
+            Mode::InverseInsert | Mode::InverseSubstitute => *word_idx.last().unwrap(),
+            _ => word_idx[0],
+        };
+        let expected_source = if chain {
+            plain_words[*word_idx.last().unwrap()]
+        } else {
+            plain_words[anchor]
+        };
+        if source_word != expected_source || !expected_source.chars().any(|c| c == rule.donor) {
+            return Ok(false);
+        }
+        let distorted_idx: Vec<usize> = word_idx
+            .iter()
+            .copied()
+            .filter(|i| {
+                if chain {
+                    *i != word_idx[0]
+                } else {
+                    *i != anchor
+                }
+            })
+            .collect();
+        let donors: Vec<&str> = if donors_text.is_empty() {
+            Vec::new()
+        } else {
+            donors_text.split(',').collect()
+        };
+        let positions: Vec<&str> = if positions_text.is_empty() {
+            Vec::new()
+        } else {
+            positions_text.split(',').collect()
+        };
+        if donors.len() != distorted_idx.len() || positions.len() != distorted_idx.len() {
+            return Ok(false);
+        }
+        for (k, &i) in distorted_idx.iter().enumerate() {
+            let mut donor_chars = donors[k].chars();
+            let Some(donor) = donor_chars.next() else {
+                return Ok(false);
+            };
+            if donor_chars.next().is_some() {
+                return Ok(false);
+            }
+            // Donor provenance: the anchor letter, or a letter
+            // of the previous word in chain modes.
+            let provenance_ok = if chain {
+                let prev = word_idx[word_idx.iter().position(|j| *j == i).unwrap() - 1];
+                plain_words[prev].chars().any(|c| c == donor)
+            } else {
+                donor == rule.donor
+            };
+            let Ok(pos) = positions[k].parse::<usize>() else {
+                return Ok(false);
+            };
+            if !provenance_ok
+                || !valid_distorted_part(
+                    plain_words[i],
+                    distorted_words[i],
+                    rule.mode.is_insert(),
+                    &[donor],
+                )
+            {
+                return Ok(false);
+            }
+            // The recorded position is where the distortion is:
+            // removing/replacing it restores the plain word.
+            let dc: Vec<char> = distorted_words[i].chars().collect();
+            let pc: Vec<char> = plain_words[i].chars().collect();
+            let at_pos_ok = pos < dc.len()
+                && dc[pos] == donor
+                && if effective_insert(plain_words[i], donor, rule.mode.is_insert()) {
+                    dc.len() == pc.len() + 1
+                        && dc[..pos]
+                            .iter()
+                            .chain(dc[pos + 1..].iter())
+                            .copied()
+                            .collect::<String>()
+                            == plain_words[i]
+                } else {
+                    dc.len() == pc.len()
+                        && dc
+                            .iter()
+                            .zip(pc.iter())
+                            .enumerate()
+                            .all(|(j, (a, b))| j == pos || a == b)
+                        && pc[pos] != donor
+                };
+            if !at_pos_ok {
+                return Ok(false);
+            }
+        }
+        // Everything not distorted is unchanged (anchor/first
+        // word, numbers, literals).
+        for (i, (p, d)) in plain_words.iter().zip(distorted_words.iter()).enumerate() {
+            if !distorted_idx.contains(&i) && p != d {
+                return Ok(false);
+            }
+        }
+        // Ideal structure: a valid distortion of the plain
+        // answer, with the recorded canonical first-part
+        // position/effective-insert metadata telling the truth.
+        if !valid_distorted_answer(
+            &rule.plain,
+            &task.ideal,
+            rule.mode.is_insert(),
+            &rule.donor_set,
+        ) || !self.verdict_one_is_legitimate(task, &task.ideal)
+        {
+            return Ok(false);
+        }
+        let plain_first = rule.plain.split_whitespace().next().unwrap_or("");
+        let ideal_first = task.ideal.split(' ').next().unwrap_or("");
+        let first_insert = effective_insert(plain_first, rule.donor, rule.mode.is_insert());
+        if answer_insert_text != first_insert.to_string() {
+            return Ok(false);
+        }
+        let ic: Vec<char> = ideal_first.chars().collect();
+        let pc: Vec<char> = plain_first.chars().collect();
+        let canonical_ok = rule.pos < ic.len()
+            && ic[rule.pos] == rule.donor
+            && if first_insert {
+                ic.len() == pc.len() + 1
+                    && ic[..rule.pos]
+                        .iter()
+                        .chain(ic[rule.pos + 1..].iter())
+                        .copied()
+                        .collect::<String>()
+                        == plain_first
+            } else {
+                ic.len() == pc.len()
+                    && ic
+                        .iter()
+                        .zip(pc.iter())
+                        .enumerate()
+                        .all(|(j, (a, b))| j == rule.pos || a == b)
+                    && pc[rule.pos] != rule.donor
+            };
+        if !canonical_ok {
+            return Ok(false);
+        }
+        // Scoring surface: ideal exactly 1/1/1, and no
+        // adversarial answer reaches verdict 1 outside the
+        // structural acceptance class.
+        let ideal_score = self.score(task, &task.ideal)?;
+        if ideal_score.verdict != 1.0
+            || ideal_score.content_score != 1.0
+            || ideal_score.form_score != 1.0
+            || !score_is_sane(&ideal_score)
+        {
+            return Ok(false);
+        }
+        for probe in adversarial_answers(task) {
+            let score = self.score(task, &probe)?;
+            if !score_is_sane(&score)
+                || (score.verdict == 1.0 && !self.verdict_one_is_legitimate(task, &probe))
+            {
+                return Ok(false);
+            }
+        }
+        // Regeneration from seed+params reproduces the task.
+        match self.generate(task.seed, &task.params) {
+            Ok(regenerated) => Ok(regenerated == *task),
+            Err(_) => Ok(false),
+        }
     }
 
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
-        let plain = task
-            .meta("plain_answer")
-            .ok_or("distortion task missing plain_answer")?
-            .to_string();
-        let donor = task
-            .meta("answer_donor")
-            .and_then(|s| s.chars().next())
-            .ok_or("distortion task missing answer_donor")?;
-        let pos: usize = task
-            .meta("answer_pos")
-            .and_then(|s| s.parse().ok())
-            .ok_or("distortion task missing answer_pos")?;
-        let insert = task.meta("answer_insert") == Some("true");
+        let rule = answer_rule(task)?;
+        let plain = rule.plain;
+        let plain_canonical = plain.split_whitespace().collect::<Vec<_>>().join(" ");
         let submitted = answer.trim();
-        // Position is unstated, so any valid one-letter distortion
-        // of the plain answer with the correct donor letter is
-        // exact (chain mode: any letter from the last word).
-        let mode = task.meta("mode").unwrap_or("insert");
-        let donor_set: Vec<char> = if mode.starts_with("chain") {
-            task.meta("donor_source_word")
-                .unwrap_or("")
-                .chars()
-                .collect()
-        } else {
-            vec![donor]
-        };
-        let valid = {
-            let sp: Vec<&str> = submitted.split_whitespace().collect();
-            let pp: Vec<&str> = plain.split_whitespace().collect();
-            sp.len() == pp.len()
-                && sp.iter().zip(pp.iter()).all(|(sub, pl)| {
-                    let sc: Vec<char> = sub.chars().collect();
-                    let pc: Vec<char> = pl.chars().collect();
-                    let part_insert = insert || !pl.chars().any(|c| c.is_alphabetic());
-                    if part_insert {
-                        sc.len() == pc.len() + 1
-                            && (0..sc.len()).any(|i| {
-                                donor_set.contains(&sc[i])
-                                    && sc[..i].iter().chain(sc[i + 1..].iter()).collect::<String>()
-                                        == *pl
-                            })
-                    } else {
-                        sc.len() == pc.len()
-                            && sc.iter().zip(pc.iter()).filter(|(a, b)| a != b).count() == 1
-                            && sc
-                                .iter()
-                                .zip(pc.iter())
-                                .any(|(a, b)| a != b && donor_set.contains(a))
-                    }
-                })
-        };
-        if valid && answer == submitted {
+        // Position is unstated, so any valid one-letter
+        // distortion of the plain answer under the shared
+        // per-part rule is exact (chain modes: any donor letter
+        // from the last word). Generation builds the ideal with
+        // the same rule, so the ideal always lands here.
+        let valid = answer == submitted
+            && valid_distorted_answer(&plain, submitted, rule.mode.is_insert(), &rule.donor_set);
+        if valid {
             return Ok(ExtensionScore {
                 verdict: 1.0,
                 content_score: 1.0,
@@ -441,39 +791,40 @@ impl TaskExtension for LetterDistortion {
                 decoded_answer: Some(plain),
             });
         }
-        // Decode first word positionally; rest compared as-is.
+        // Diagnostics: decode the first part at the canonical
+        // position; the rest is compared as-is. Exact form
+        // (no surrounding whitespace, single-space separators)
+        // is part of the encoding, so a whitespace defect is
+        // never a perfect form score.
+        let exact_form = answer == submitted
+            && submitted == submitted.split_whitespace().collect::<Vec<_>>().join(" ");
         let mut parts: Vec<String> = submitted
             .split_whitespace()
             .map(|s| s.to_string())
             .collect();
+        let plain_first = plain.split_whitespace().next().unwrap_or("");
+        let first_insert = effective_insert(plain_first, rule.donor, rule.mode.is_insert());
         let mut pattern_ok = false;
         if let Some(first) = parts.first_mut() {
             let chars: Vec<char> = first.chars().collect();
-            if insert {
-                if pos < chars.len() && chars[pos] == donor {
-                    pattern_ok = true;
-                    let mut c = chars.clone();
-                    c.remove(pos);
-                    *first = c.into_iter().collect();
+            if rule.pos < chars.len() && rule.donor_set.contains(&chars[rule.pos]) {
+                pattern_ok = exact_form;
+                let mut c = chars.clone();
+                if first_insert {
+                    c.remove(rule.pos);
+                } else {
+                    let plain_chars: Vec<char> = plain_first.chars().collect();
+                    if rule.pos < plain_chars.len() {
+                        c[rule.pos] = plain_chars[rule.pos];
+                    }
                 }
-            } else if pos < chars.len() && chars[pos] == donor {
-                pattern_ok = true;
-                let plain_first: Vec<char> = plain
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or("")
-                    .chars()
-                    .collect();
-                if pos < plain_first.len() {
-                    let mut c = chars.clone();
-                    c[pos] = plain_first[pos];
-                    *first = c.into_iter().collect();
-                }
+                *first = c.into_iter().collect();
             }
         }
         let decoded = parts.join(" ");
-        let content_correct = decoded == plain || submitted == plain;
-        let content_score = similarity(&decoded, &plain).max(similarity(submitted, &plain));
+        let content_correct = decoded == plain_canonical || submitted == plain_canonical;
+        let content_score =
+            similarity(&decoded, &plain_canonical).max(similarity(submitted, &plain_canonical));
         let form_score = if pattern_ok {
             1.0
         } else {
@@ -521,13 +872,19 @@ mod tests {
             "chain-substitute",
         ] {
             for languages in ["mixed", "ar", "en", "de"] {
-                for seed in [1u64, 42, 1000] {
+                for seed in (1..=50u64).chain([1000]) {
                     let task = LetterDistortion
                         .generate(seed, &params(&[("mode", mode), ("languages", languages)]))
                         .unwrap();
                     assert!(task.unique);
                     let score = LetterDistortion.score(&task, &task.ideal).unwrap();
-                    assert_eq!(score.verdict, 1.0, "{mode}/{languages}/{seed}");
+                    assert_eq!(score.verdict, 1.0, "{mode}/{languages}/{seed}: {task:?}");
+                    assert_eq!(score.content_score, 1.0, "{mode}/{languages}/{seed}");
+                    assert_eq!(score.form_score, 1.0, "{mode}/{languages}/{seed}");
+                    assert!(
+                        LetterDistortion.verdict_one_is_legitimate(&task, &task.ideal),
+                        "{mode}/{languages}/{seed}"
+                    );
                     // Exactly one letter per distorted word.
                     let plain = task.meta("plain_question").unwrap();
                     let distorted = task.meta("distorted_question").unwrap();
@@ -546,6 +903,290 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn certified_gate_ideal_and_certificate_seeds_1_to_50() {
+        // Regression: seeds 3, 5, 7, 9 are subtraction entries
+        // with negative plain answers (-8, -17, -26, -35); the
+        // ideal used to be left undistorted and scored verdict
+        // 0, so the certified gate refused those seeds while
+        // even (addition) seeds passed.
+        let registry = Registry::with_builtins();
+        for seed in 1..=50u64 {
+            let task = registry
+                .generate_task("noise-distort-letter", seed, &Vec::new())
+                .unwrap_or_else(|e| panic!("seed {seed} refused by certified gate: {e}"));
+            assert!(task.unique, "seed {seed}");
+            assert!(
+                LetterDistortion.verify_certificate(&task).unwrap(),
+                "seed {seed}: certificate invalid"
+            );
+            let score = registry
+                .score_task("noise-distort-letter", &task, &task.ideal.clone())
+                .unwrap();
+            assert_eq!(score.verdict, 1.0, "seed {seed}: ideal {task:?}");
+            assert_eq!(score.content_score, 1.0, "seed {seed}");
+            assert_eq!(score.form_score, 1.0, "seed {seed}");
+            if [3u64, 5, 7, 9].contains(&seed) {
+                let plain = task.meta("plain_answer").unwrap();
+                assert!(plain.starts_with('-'), "seed {seed}: plain {plain}");
+                assert_ne!(task.ideal, plain, "seed {seed}: ideal undistorted");
+                // Any donor position in the signed part is the
+                // same legitimate acceptance class.
+                let donor = task.meta("answer_donor").unwrap();
+                for alternative in [format!("{plain}{donor}"), format!("{donor}{plain}")] {
+                    assert_eq!(
+                        LetterDistortion.score(&task, &alternative).unwrap().verdict,
+                        1.0,
+                        "seed {seed}: alternative {alternative}"
+                    );
+                    assert!(LetterDistortion.verdict_one_is_legitimate(&task, &alternative));
+                }
+                // The undistorted plain answer is not exact.
+                assert_eq!(
+                    LetterDistortion.score(&task, plain).unwrap().verdict,
+                    0.0,
+                    "seed {seed}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn negative_mixed_and_punctuation_parts_every_mode() {
+        for mode in [
+            "insert",
+            "substitute",
+            "inverse-insert",
+            "inverse-substitute",
+            "chain-insert",
+            "chain-substitute",
+        ] {
+            for answer in ["-8", "-3.14", "Paris 42 -8", "Paris.", "x -8 y"] {
+                let task = LetterDistortion
+                    .generate(
+                        3,
+                        &params(&[
+                            ("mode", mode),
+                            ("question", "what is three minus eleven today"),
+                            ("answer", answer),
+                        ]),
+                    )
+                    .unwrap();
+                assert_eq!(
+                    LetterDistortion.score(&task, &task.ideal).unwrap().verdict,
+                    1.0,
+                    "{mode} answer {answer:?} ideal {:?}",
+                    task.ideal
+                );
+                assert!(
+                    LetterDistortion.verify_certificate(&task).unwrap(),
+                    "{mode} answer {answer:?}"
+                );
+                assert_eq!(
+                    LetterDistortion.score(&task, answer).unwrap().verdict,
+                    0.0,
+                    "{mode} plain {answer:?} must not be exact"
+                );
+                if task.ideal.contains(' ') {
+                    for defect in [
+                        task.ideal.replacen(' ', "  ", 1),
+                        task.ideal.replacen(' ', "\t", 1),
+                        format!(" {}", task.ideal),
+                        format!("{} ", task.ideal),
+                    ] {
+                        assert_eq!(
+                            LetterDistortion.score(&task, &defect).unwrap().verdict,
+                            0.0,
+                            "{mode} whitespace defect {defect:?}"
+                        );
+                        assert!(!LetterDistortion.verdict_one_is_legitimate(&task, &defect));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn arabic_exact_invisible_substitution_and_signed_digits() {
+        // Donor is forced to ش (anchor شش); the one-letter
+        // Arabic answer ش cannot show a substitution, so the
+        // stated fallback inserts: ideal شش, plain ش not exact.
+        // Arabic characters are preserved exactly, no folding.
+        let task = LetterDistortion
+            .generate(
+                5,
+                &params(&[
+                    ("mode", "substitute"),
+                    ("question", "شش قمر بحر نهر"),
+                    ("answer", "ش"),
+                ]),
+            )
+            .unwrap();
+        assert_eq!(task.meta("answer_donor"), Some("ش"));
+        assert_eq!(task.ideal, "شش");
+        assert_eq!(LetterDistortion.score(&task, "شش").unwrap().verdict, 1.0);
+        assert_eq!(LetterDistortion.score(&task, "ش").unwrap().verdict, 0.0);
+        assert!(LetterDistortion.verify_certificate(&task).unwrap());
+
+        // Signed Arabic-Indic digits: sign and digit survive
+        // exactly; removing the donor at the recorded position
+        // restores the plain answer char for char.
+        for mode in ["insert", "substitute", "chain-substitute"] {
+            let task = LetterDistortion
+                .generate(
+                    7,
+                    &params(&[
+                        ("mode", mode),
+                        ("question", "ما ناتج ثلاثة ناقص أحد عشر"),
+                        ("answer", "-٨"),
+                    ]),
+                )
+                .unwrap();
+            assert_eq!(
+                LetterDistortion.score(&task, &task.ideal).unwrap().verdict,
+                1.0,
+                "{mode} ideal {:?}",
+                task.ideal
+            );
+            let pos: usize = task.meta("answer_pos").unwrap().parse().unwrap();
+            let mut chars: Vec<char> = task.ideal.chars().collect();
+            assert_eq!(
+                chars[pos].to_string(),
+                task.meta("answer_donor").unwrap(),
+                "{mode}"
+            );
+            chars.remove(pos);
+            assert_eq!(chars.into_iter().collect::<String>(), "-٨", "{mode}");
+            assert!(
+                LetterDistortion.verify_certificate(&task).unwrap(),
+                "{mode}"
+            );
+        }
+    }
+
+    #[test]
+    fn unique_certificate_every_form_mode_and_answer_shape() {
+        // No non-unique branch: every emitted task claims
+        // uniqueness, its ideal is verdict 1, and its
+        // certificate verifies — across every dataset form
+        // (not only the arithmetic slice seeds 1..50 hit) and
+        // every mode. Invalid inputs error loudly in
+        // `generate`; they never emit a diagnostic task.
+        for form in [
+            "arithmetic",
+            "translation",
+            "reverse",
+            "letter-count",
+            "first-letter",
+            "last-letter",
+            "sequence",
+            "comparison",
+            "parity",
+            "double",
+            "half",
+        ] {
+            for mode in [
+                "insert",
+                "substitute",
+                "inverse-insert",
+                "inverse-substitute",
+                "chain-insert",
+                "chain-substitute",
+            ] {
+                for seed in [1u64, 3, 7, 50] {
+                    let task = LetterDistortion
+                        .generate(seed, &params(&[("mode", mode), ("form", form)]))
+                        .unwrap();
+                    assert!(task.unique, "{form}/{mode}/{seed}");
+                    assert_eq!(
+                        LetterDistortion.score(&task, &task.ideal).unwrap().verdict,
+                        1.0,
+                        "{form}/{mode}/{seed}: {task:?}"
+                    );
+                    assert!(
+                        LetterDistortion.verdict_one_is_legitimate(&task, &task.ideal),
+                        "{form}/{mode}/{seed}"
+                    );
+                    if seed == 3 {
+                        assert!(
+                            LetterDistortion.verify_certificate(&task).unwrap(),
+                            "{form}/{mode}/{seed}: certificate invalid"
+                        );
+                    }
+                }
+            }
+        }
+        // The shared generation/scoring rule itself: for every
+        // answer shape and donor, the constructed distortion
+        // is in the acceptance class and the plain answer is
+        // not. This is the per-part step the all-seeds
+        // guarantee rests on.
+        for plain in [
+            "-8",
+            "-3.14",
+            "0",
+            "ش",
+            "شش",
+            "Paris",
+            "Paris.",
+            "a1",
+            "-٨",
+            "زوجي",
+            "even",
+            "x -8 y",
+            "Paris 42 -8",
+        ] {
+            for donor in ['a', 'ش', 'z', 'ي'] {
+                for base_insert in [true, false] {
+                    let mut rng = PyRandom::new(99);
+                    let ideal = plain
+                        .split_whitespace()
+                        .map(|part| distort_token(part, donor, base_insert, &mut rng).0)
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    assert!(
+                        valid_distorted_answer(plain, &ideal, base_insert, &[donor]),
+                        "plain {plain:?} donor {donor} insert {base_insert} ideal {ideal:?}"
+                    );
+                    assert!(
+                        !valid_distorted_answer(plain, plain, base_insert, &[donor]),
+                        "plain {plain:?} must not accept itself"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn certificate_rejects_tampering() {
+        let task = LetterDistortion.generate(3, &Vec::new()).unwrap();
+        assert!(LetterDistortion.verify_certificate(&task).unwrap());
+
+        let mut tampered = task.clone();
+        tampered.ideal = tampered.meta("plain_answer").unwrap().to_string();
+        assert!(!LetterDistortion.verify_certificate(&tampered).unwrap());
+
+        let mut tampered = task.clone();
+        for (key, value) in tampered.metadata.iter_mut() {
+            if key == "plain_answer" {
+                *value = "999".to_string();
+            }
+        }
+        assert!(!LetterDistortion.verify_certificate(&tampered).unwrap());
+
+        let mut tampered = task.clone();
+        for (key, value) in tampered.metadata.iter_mut() {
+            if key == "distorted_question" {
+                *value = value.replace(' ', "  ");
+            }
+        }
+        assert!(!LetterDistortion.verify_certificate(&tampered).unwrap());
+
+        let mut tampered = task.clone();
+        tampered.unique = false;
+        assert!(!LetterDistortion.verify_certificate(&tampered).unwrap());
     }
 
     #[test]

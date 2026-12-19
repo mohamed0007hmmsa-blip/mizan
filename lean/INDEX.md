@@ -35,16 +35,19 @@ evidence. In particular, **no file proves that engine performance
 named, bounded, and shown irreducible in `Identification.lean`.
 
 **Totals (recounted 2026-12-19 with `./count.sh`, after adding
-`CodeCertificate.lean`):**
-44 files (42 family files + `Foundation.lean` +
-`Master.lean`, which imports 42 of the 43 other modules —
+`UniqueAdmission.lean`):**
+45 files (43 family files + `Foundation.lean` +
+`Master.lean`, which imports 43 of the 44 other modules —
 `AttackBounds.lean` is standalone and compiled by `./build.sh`
-but not imported by `Master.lean`), 2,357
-theorems, 50,808 lines, all compiled with exit 0 and zero
-`sorryAx` in output (Lean 4.36.0, `./build.sh` locally
-2026-12-19; CI run 25 compiled an earlier corpus, and the
-parser and certificate additions are not yet uploaded).
-`#print axioms` coverage is 2,114 lines; some files print
+but not imported by `Master.lean`), 2,392
+theorems, 51,542 lines, all compiled with exit 0 and zero
+`sorryAx` in output (Lean 4.36.0; full `./build.sh` locally
+2026-12-19 for the 44-file corpus, then `UniqueAdmission.lean`
+and the updated `Master.lean` recompiled locally the same day;
+CI run 25 compiled an earlier corpus, and the parser,
+certificate, and unique-admission additions are not yet
+uploaded).
+`#print axioms` coverage is 2,149 lines; some files print
 only their main theorems (see notes), so for those the
 no-`sorryAx` check rests on the printed subset plus the
 absence of any `sorry` token in code. `MosaicExplosion.lean`
@@ -65,6 +68,7 @@ the proofs are still kernel-checked).
 | `UnboundedEngine.lean` | 41 | All-sizes layer: witness-first generation, fixpoint-loop termination, and scoring quantified over every finite grid size — no size bound in any statement. |
 | `RustCorrespondence.lean` | 163 | Executable Lean mirror of the Rust scoring/verify/propagation algorithms and (2026-12-19) the word/symbol answer parsers at token/cell level — in-vocabulary-only blocks, one issue per rejection, issue-free ⇒ shape-exact, format→parse round trips, content/form refutations; float (f64 vs exact Rat) and string-mechanics boundaries stated as theorems/sections. Model ≠ binary: correspondence is by construction + Rust tests (`parser_correspondence.rs`). |
 | `CodeCertificate.lean` | 49 | Executable certificate-checking bridge: recipe → grid deterministic reconstruction, checker accepts iff reconstruction equals the ideal AND prompt/spec encodes the recipe (injectivity an explicit premise, not built in); prompt uniqueness and semantic uniqueness under injectivity (+ coverage premise), composition (outer transforms, certificate pairs), mutation rejection (grid/prompt/recipe), concrete executable instance with proven-injective reconstruction/encoding; implementation bridge conditional on an explicit correspondence premise. Refuted: acceptance without injectivity proves prompt uniqueness or mutation rejection, acceptance alone proves semantic uniqueness, injectivity or one checker half alone proves acceptance, composition without outer injectivity keeps uniqueness, abstract checker (or agreement on any finite test list) proves a Rust binary matches it, distinct finite sample proves sampler distribution non-stereotypy. Imported by `Master.lean` (`mizan_master_code_certificate`). |
+| `UniqueAdmission.lean` | 34 | Unique-ideal admission gate, no exceptions: admission = certificate verified AND ideal satisfies the rules (the `claimedUnique` flag is explicitly not consulted); under cert soundness + injective prompt→certificate encoding + coverage at the prompt, an admitted task has exactly one rule-passing (verdict-1) answer — the ideal — verdict 1 against the ideal iff rule-pass, two admitted certificates for one prompt coincide, a task with a second satisfying answer cannot be admitted, and every task in an admitted battery has exactly one passing answer; concrete identity gate with all premises proven. Refuted, each premise load-bearing: flag alone proves uniqueness, certificate without injectivity / without coverage / without cert soundness proves uniqueness, verify without the ideal satisfying gives exactly one (it can give zero), flag+check+satisfies admits a non-unique task, and non-unique admission breaks determinism (no ideal captures rule-pass; some satisfying answer scores verdict 0 against every ideal). Imported by `Master.lean` (`mizan_master_unique_admission`). |
 | `Leaderboard.lean` | 11 | Track separation is a partition: per-track strict counts sum to the overall count, no Simpson reversal from the reporting layer; overall number alone does not determine the per-track profile (refuted). |
 
 ## B. Task space — generation families, encodings, distinctness
@@ -223,6 +227,18 @@ whitespace-only rewrap of five signature lines in
 44 files, 2,357 theorems, 50,808 lines, 2,114
 `#print axioms` lines, tables match every family file.
 Not yet uploaded; no CI run covers this corpus yet.
+
+2026-12-19 unique-admission addition: `UniqueAdmission.lean`
+(+34 theorems, 684 lines, axioms printed for every theorem,
+only standard axioms or none) composed into `Master.lean`
+(+1 theorem, `mizan_master_unique_admission`).  The new file
+compiled standalone with Lean 4.36.0 (exit 0, zero `sorryAx`,
+no warnings) and `Master.lean` recompiled against the module
+oleans (exit 0, zero `sorryAx`); the full `./build.sh` was not
+rerun for this addition.  `./count.sh`: 45 files, 2,392
+theorems, 51,542 lines, 2,149 `#print axioms` lines, tables
+match every family file.  Not yet uploaded; no CI run covers
+this corpus yet.
 
 2026-12-18, Lean 4.36.0
 (`leanprover--lean4---v4.36.0`): every `.lean` file in this

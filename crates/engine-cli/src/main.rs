@@ -63,7 +63,16 @@
 //!   validated extension; `score --name N --seed S [--param k=v
 //!   ...]` reads `{"answer": "..."}` from stdin, regenerates the
 //!   task deterministically and prints verdict + content/form +
-//!   classification. Extensions: `noise-channel`
+//!   classification. Every measurement entry point here (`gen`,
+//!   `battery`, `score`, `hunt`, `break`) goes through the
+//!   registry's certified APIs (`Registry::generate_task` /
+//!   `generate_battery` / `score_task`, the last certifying via
+//!   `Registry::certify_task` before scoring): no task is ever
+//!   emitted or scored from a direct `extension.generate` /
+//!   `extension.score` call, and an uncertified task (unproven
+//!   uniqueness, forged certificate, nondeterminism) is a loud
+//!   error, never a silently emitted or scored task.
+//!   Extensions: `noise-channel`
 //!   (style|density|language|kind|question|answer),
 //!   `mixed-language` (style|languages|source|data_file|form|
 //!   separator|question|answer) over a built-in dataset of
@@ -377,6 +386,23 @@ fn extension_params(args: &[String]) -> Result<ExtensionParams, String> {
     Ok(params)
 }
 
+/// Score one answer against an extension task through the
+/// registry gate only. `Registry::score_task` certifies the
+/// task first (`Registry::certify_task`: mandatory certificate
+/// verification, independent admission checks, exact
+/// regeneration from seed+params), so a forged, tampered or
+/// uncertified task can never produce a verdict here; the
+/// refusal is a loud error. Never call `extension.score`
+/// directly from a measurement entry point.
+fn score_certified_extension_task(
+    registry: &Registry,
+    name: &str,
+    task: &engine::extension::ExtensionTask,
+    answer: &str,
+) -> Result<String, String> {
+    Ok(registry.score_task(name, task, answer)?.to_json())
+}
+
 fn cmd_extension(args: &[String]) -> Result<String, String> {
     let registry = Registry::with_builtins();
     let sub = args.first().map(|s| s.as_str()).unwrap_or("");
@@ -419,15 +445,17 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                 .names()
                 .iter()
                 .map(|name| {
-                    let ext = registry.get(name).expect("registered name resolves");
-                    format!(
+                    let ext = registry
+                        .get(name)
+                        .ok_or_else(|| format!("registered extension {name:?} does not resolve"))?;
+                    Ok(format!(
                         "{{\"name\": {}, \"description\": {}, \"uniqueness_obligation\": {}}}",
                         json_str(ext.name()),
                         json_str(ext.description()),
                         json_str(ext.uniqueness_obligation())
-                    )
+                    ))
                 })
-                .collect();
+                .collect::<Result<Vec<String>, String>>()?;
             Ok(format!("{{\"extensions\": [{}]}}", entries.join(", ")))
         }
         "validate" => {
@@ -444,10 +472,11 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                 .ok_or("--seed required")?
                 .parse()
                 .map_err(|_| "bad --seed".to_string())?;
-            let extension = registry
-                .get(&name)
-                .ok_or_else(|| format!("unknown extension {name:?}"))?;
-            Ok(extension.generate(seed, &extension_params(rest)?)?.to_json())
+            // Certified generation only: an uncertified task is
+            // refused loudly, never emitted for measurement.
+            Ok(registry
+                .generate_task(&name, seed, &extension_params(rest)?)?
+                .to_json())
         }
         "battery" => {
             let name = flag(rest, "--name").ok_or("--name required")?;
@@ -469,17 +498,17 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                 .ok_or("--seed required")?
                 .parse()
                 .map_err(|_| "bad --seed".to_string())?;
-            let extension = registry
-                .get(&name)
-                .ok_or_else(|| format!("unknown extension {name:?}"))?;
-            let task = extension.generate(seed, &extension_params(rest)?)?;
+            // Regenerate through certified generation, then score
+            // through the registry gate (which re-certifies the
+            // task before any verdict is produced).
+            let task = registry.generate_task(&name, seed, &extension_params(rest)?)?;
             let input = read_stdin()?;
             let value = Json::parse(&input)?;
             let answer = value
                 .get("answer")
                 .and_then(|v| v.as_str())
                 .ok_or("extension score input needs an \"answer\" string")?;
-            Ok(extension.score(&task, answer)?.to_json())
+            score_certified_extension_task(&registry, &name, &task, answer)
         }
         "hunt" => {
             // Adversarial weakness hunting (relational-rules):
@@ -506,8 +535,9 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                 &outcomes,
                 &flaw,
             )?;
-            let extension = registry.get(&name).unwrap();
-            let task = extension.generate(plan.next_seed, &plan.next_params)?;
+            // The hunted task is a measurement task: certified
+            // generation only, refused loudly if uncertified.
+            let task = registry.generate_task(&name, plan.next_seed, &plan.next_params)?;
             Ok(format!(
                 "{{\"status\": {}, \"attempts\": {}, \"failures\": {}, \"flaw_seed\": {}, \"next_seed\": {}, \"budget\": {}, \"fairness\": \"fresh seeds, ideal never in prompt, bounded budget; flaw_found is bounded failure evidence, not absolute superiority\", \"task\": {}}}",
                 json_str(&plan.status),
@@ -550,18 +580,19 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
             let allocation = engine::relational::break_allocation(count, lo, hi);
             let outcomes = flag(rest, "--outcomes").unwrap_or_default();
             if outcomes.is_empty() {
-                // Emit the 50-question battery plan (tasks).
-                let extension = registry.get(&name).unwrap();
+                // Emit the 50-question battery plan (tasks). Every
+                // emitted task passes certified generation; one
+                // uncertified task aborts the whole battery loudly
+                // instead of entering measurement.
                 let mut tasks = Vec::new();
                 for (i, level) in allocation.iter().enumerate() {
                     let mut params = extension_params(rest)?;
                     params.retain(|(k, _)| k != "level");
                     params.push(("level".into(), level.to_string()));
-                    tasks.push(
-                        extension
-                            .generate(seed_start + i as u64, &params)?
-                            .to_json(),
-                    );
+                    let seed = seed_start.checked_add(i as u64).ok_or_else(|| {
+                        format!("break seed overflow at task {i} from seed-start {seed_start}")
+                    })?;
+                    tasks.push(registry.generate_task(&name, seed, &params)?.to_json());
                 }
                 Ok(format!(
                     "{{\"count\": {}, \"allocation\": {:?}, \"tasks\": [{}]}}",
@@ -1131,5 +1162,112 @@ impl Json {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn extension_gen_emits_only_certified_unique_task() {
+        let out = run(&args(&[
+            "extension",
+            "gen",
+            "--name",
+            "noise-channel",
+            "--seed",
+            "7",
+        ]))
+        .expect("certified gen succeeds");
+        assert!(out.contains("\"extension\": \"noise-channel\""), "{out}");
+        assert!(out.contains("\"unique\": true"), "{out}");
+    }
+
+    #[test]
+    fn extension_gen_unknown_extension_is_loud_error() {
+        let err = run(&args(&[
+            "extension",
+            "gen",
+            "--name",
+            "no-such-extension",
+            "--seed",
+            "7",
+        ]))
+        .expect_err("unknown extension must fail loudly");
+        assert!(err.contains("unknown extension"), "{err}");
+    }
+
+    #[test]
+    fn extension_score_certified_ideal_passes_and_tampered_task_is_refused() {
+        let registry = Registry::with_builtins();
+        let task = registry
+            .generate_task("noise-channel", 7, &Vec::new())
+            .expect("certified task");
+        let ideal = task.ideal.clone();
+        let out = score_certified_extension_task(&registry, "noise-channel", &task, &ideal)
+            .expect("certified score succeeds");
+        assert!(out.contains("\"verdict\": 1"), "{out}");
+
+        // A tampered ideal must never reach a verdict: the
+        // registry certifies (and refuses) before scoring.
+        let mut tampered = task;
+        tampered.ideal = format!("{ideal} tampered");
+        let err =
+            score_certified_extension_task(&registry, "noise-channel", &tampered, &tampered.ideal)
+                .expect_err("tampered task must be refused, not scored");
+        assert!(err.contains("refused admission"), "{err}");
+    }
+
+    #[test]
+    fn extension_battery_hunt_and_break_emit_certified_tasks() {
+        let battery = run(&args(&[
+            "extension",
+            "battery",
+            "--name",
+            "noise-channel",
+            "--count",
+            "2",
+            "--seed-start",
+            "1",
+        ]))
+        .expect("certified battery succeeds");
+        assert_eq!(battery.matches("\"unique\": true").count(), 2, "{battery}");
+
+        let hunt = run(&args(&[
+            "extension",
+            "hunt",
+            "--name",
+            "relational-rules",
+            "--seed-start",
+            "1",
+            "--budget",
+            "5",
+            "--param",
+            "level=0",
+        ]))
+        .expect("certified hunt succeeds");
+        assert!(hunt.contains("\"unique\": true"), "{hunt}");
+
+        let brk = run(&args(&[
+            "extension",
+            "break",
+            "--name",
+            "relational-rules",
+            "--count",
+            "2",
+            "--level-lo",
+            "0",
+            "--level-hi",
+            "1",
+            "--seed-start",
+            "1",
+        ]))
+        .expect("certified break battery succeeds");
+        assert_eq!(brk.matches("\"unique\": true").count(), 2, "{brk}");
     }
 }

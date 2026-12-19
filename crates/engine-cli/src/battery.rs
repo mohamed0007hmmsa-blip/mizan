@@ -15,9 +15,9 @@
 //! `excluded_combinations`; every remaining combination is
 //! generated when `count >= grid size` (proven in
 //! `lean/SeedCoverage.lean` for the rotation model; generation
-//! itself can still return `generated:false` for a seed whose
-//! uniqueness proof did not close, in which case the slot is
-//! retried with offset seeds and the actual seed is recorded).
+//! itself can still fail to certify a seed, in which case the
+//! slot is retried with offset seeds and the actual seed is
+//! recorded — see the certificate gate below).
 //!
 //! Distinctness guarantee (Mohamed order 2026-12-18): strict
 //! mode is the default. A candidate task is accepted only when
@@ -35,6 +35,27 @@
 //! (`grid[seed % grid_size]`); with `count <= grid_size` distinct
 //! consecutive seeds then give distinct parameter combinations
 //! by construction.
+//!
+//! Unique-ideal certificate gate (Mohamed order 2026-12-19, no
+//! exceptions): a battery **never** emits an entry that is not
+//! generated, proven unique (`unique == true`), and carrying a
+//! recognised certificate method (`propagation`, `exhaustive`,
+//! or `propagation(private-constraints)` — the only methods the
+//! battery families issue a unique verdict under; a bare
+//! `unique` flag with an empty/construction-only method is a
+//! claim without a certificate and is rejected). This holds in
+//! strict and non-strict mode alike: `strict_distinct` relaxes
+//! only distinctness, never certification. A non-certified
+//! candidate is retried with offset seeds where the seed can
+//! change the task (propagation, semantic, compositional; any
+//! family under `grid_index`, where the seed also moves the
+//! combination); where it cannot (a `custom` spec under slot
+//! encoding — the seed does not change the spec), generation
+//! fails with a loud `Err` instead of emitting the uncertified
+//! task or silently substituting another spec. Exhausting the
+//! bounded retries is likewise a loud `Err`. Admission is
+//! re-checked on every entry at emission, so no code path can
+//! smuggle an uncertified entry into an emitted battery.
 
 use engine_complexity::complexity::permute_task;
 use engine_core::blocks::is_valid_token;
@@ -86,8 +107,9 @@ pub struct BatteryProfile {
     /// grid_size], so distinct seeds give distinct parameter
     /// combinations when count <= grid_size).
     pub seed_encoding: String,
-    /// Bounded candidate attempts per slot in strict mode before
-    /// declaring the distinct-task space exhausted for that slot.
+    /// Bounded candidate attempts per slot before declaring the
+    /// slot exhausted: in strict mode the distinct-task space,
+    /// in either mode the search for a certified-unique task.
     pub max_attempts_per_slot: usize,
 }
 
@@ -433,10 +455,18 @@ pub struct BatteryEntry {
     pub seed: u64,
     /// Parameter combination this slot covers.
     pub combo: ParamCombo,
-    /// Whether a proven-unique task was generated.
+    /// Whether a task was generated. Always true in an emitted
+    /// battery (certificate gate); false only on a rejected
+    /// candidate inside generation.
     pub generated: bool,
-    /// Proven-unique flag of the issued task.
+    /// Proven-unique flag of the issued task. Always true in an
+    /// emitted battery (certificate gate, no exceptions).
     pub unique: bool,
+    /// Certificate method under which uniqueness was proven
+    /// (the task's `uniqueness_method`): one of `propagation`,
+    /// `exhaustive`, `propagation(private-constraints)` in any
+    /// emitted battery; empty only on a rejected candidate.
+    pub certificate_method: String,
     /// Prompt sent to the model.
     pub prompt: String,
     /// Symbol-format prompt when applicable.
@@ -448,7 +478,8 @@ pub struct BatteryEntry {
     /// Seed originally requested for this slot.
     pub requested_seed: u64,
     /// Candidate seeds rejected before this entry was accepted
-    /// (strict mode; 0 in non-strict mode).
+    /// (duplicates in strict mode; uncertified candidates in
+    /// either mode).
     pub seeds_skipped: usize,
     /// Deterministic FNV-1a hash of prompt + ideal rows.
     pub task_hash: String,
@@ -458,12 +489,13 @@ impl BatteryEntry {
     fn to_json(&self) -> String {
         let rows: Vec<String> = self.ideal_rows.iter().map(|r| json_str(r)).collect();
         format!(
-            "{{\"order\": {}, \"slot\": {}, \"seed\": {}, \"requested_seed\": {}, \"seeds_skipped\": {}, \"combo_index\": {}, \"task_hash\": {}, \"family\": {}, \"size\": {}, \"content\": {}, \"symbol\": {}, \"generated\": {}, \"unique\": {}, \"prompt\": {}, \"prompt_symbol\": {}, \"ideal_rows\": [{}]}}",
+            "{{\"order\": {}, \"slot\": {}, \"seed\": {}, \"requested_seed\": {}, \"seeds_skipped\": {}, \"combo_index\": {}, \"task_hash\": {}, \"family\": {}, \"size\": {}, \"content\": {}, \"symbol\": {}, \"generated\": {}, \"unique\": {}, \"certificate_method\": {}, \"prompt\": {}, \"prompt_symbol\": {}, \"ideal_rows\": [{}]}}",
             self.order, self.slot, self.seed, self.requested_seed, self.seeds_skipped,
             self.combo_index, json_str(&self.task_hash), json_str(&self.combo.family),
             self.combo.size,
             json_str(&self.combo.content), json_str(&self.combo.symbol), self.generated,
-            self.unique, json_str(&self.prompt), json_str(&self.prompt_symbol), rows.join(", ")
+            self.unique, json_str(&self.certificate_method),
+            json_str(&self.prompt), json_str(&self.prompt_symbol), rows.join(", ")
         )
     }
 }
@@ -487,7 +519,8 @@ pub struct Battery {
     pub seed_encoding: String,
     /// Candidate seeds examined in total (accepted + skipped).
     pub seeds_consumed: usize,
-    /// Candidate seeds rejected as duplicates / ungenerated.
+    /// Candidate seeds rejected as duplicates, ungenerated, or
+    /// without a proven-unique certificate.
     pub seeds_skipped: usize,
     /// Distinct prompt+ideal tasks among generated entries.
     pub distinct_tasks: usize,
@@ -540,6 +573,57 @@ pub fn stratified_order<T: Clone>(items: &[T], family_of: impl Fn(&T) -> &str) -
     out
 }
 
+/// Certificate methods under which a battery family may issue
+/// a proven-unique verdict: propagation families prove by
+/// forced propagation or exhaustive counting
+/// (`engine-uniqueness` report methods); semantic,
+/// compositional, and custom tasks prove by forced propagation
+/// over the private constraints that pin the ideal. Any other
+/// method string (`""`, `"unproven"`, `"not-unique"`,
+/// `"*-construction"`, …) accompanies `unique == false` in the
+/// generators, so a `unique == true` entry carrying one is a
+/// forged or corrupted claim, not a certificate.
+pub const CERTIFICATE_METHODS: [&str; 3] = [
+    "propagation",
+    "exhaustive",
+    "propagation(private-constraints)",
+];
+
+/// The hard admission gate, applied to every candidate and
+/// re-applied to every entry at emission: generated, proven
+/// unique, and carrying a recognised certificate method.
+/// There is no mode, family, or profile flag that bypasses it.
+fn admit_entry(e: &BatteryEntry) -> Result<(), String> {
+    if !e.generated {
+        return Err(format!(
+            "certificate gate: slot {} family {:?} seed {} was not generated; \
+             a battery emits only generated, proven-unique tasks",
+            e.slot, e.combo.family, e.seed
+        ));
+    }
+    if !e.unique {
+        return Err(format!(
+            "certificate gate: slot {} family {:?} seed {} is not proven unique \
+             (unique=false, certificate_method={:?}); refusing to emit an \
+             uncertified measurement task",
+            e.slot, e.combo.family, e.seed, e.certificate_method
+        ));
+    }
+    if !CERTIFICATE_METHODS.contains(&e.certificate_method.as_str()) {
+        return Err(format!(
+            "certificate gate: slot {} family {:?} seed {} claims unique=true \
+             under unrecognised certificate_method={:?} (recognised: {}); \
+             a unique flag without a certificate is not admitted",
+            e.slot,
+            e.combo.family,
+            e.seed,
+            e.certificate_method,
+            CERTIFICATE_METHODS.join(", ")
+        ));
+    }
+    Ok(())
+}
+
 fn generate_slot(
     profile: &BatteryProfile,
     combo: &ParamCombo,
@@ -553,6 +637,7 @@ fn generate_slot(
         combo: combo.clone(),
         generated: false,
         unique: false,
+        certificate_method: String::new(),
         prompt: String::new(),
         prompt_symbol: String::new(),
         ideal_rows: Vec::new(),
@@ -581,6 +666,7 @@ fn generate_slot(
             Ok(BatteryEntry {
                 generated: true,
                 unique: sem.task.unique,
+                certificate_method: sem.task.uniqueness_method.clone(),
                 prompt: sem.prompt().to_string(),
                 ideal_rows: plain_rows(&sem),
                 ..base
@@ -595,6 +681,7 @@ fn generate_slot(
             Ok(BatteryEntry {
                 generated: true,
                 unique: comp.task.unique,
+                certificate_method: comp.task.uniqueness_method.clone(),
                 prompt: comp.prompt().to_string(),
                 ideal_rows: comp.plain_rows(),
                 ..base
@@ -607,13 +694,21 @@ fn generate_slot(
             Ok(BatteryEntry {
                 generated: true,
                 unique: custom.task.unique,
+                certificate_method: custom.task.uniqueness_method.clone(),
                 prompt: custom.task.prompt.clone(),
                 ideal_rows: custom.task.ideal.rows_as_text(),
                 ..base
             })
         }
         family => {
-            // Retry offset seeds until uniqueness closes (bounded).
+            // Retry offset seeds until a certified-unique task
+            // closes (bounded). A generated but uncertified task
+            // (unique=false, or a unique claim without a
+            // recognised certificate method — including after
+            // permutation) is a rejected candidate, never an
+            // emitted entry; exhausting the offsets returns the
+            // ungenerated base candidate for the caller's own
+            // seed retry / loud error.
             for attempt in 0..8u64 {
                 let s = seed.wrapping_add(attempt.wrapping_mul(1_000_003));
                 let opts = PropagationOptions {
@@ -631,15 +726,21 @@ fn generate_slot(
                     } else {
                         task
                     };
-                    return Ok(BatteryEntry {
+                    let entry = BatteryEntry {
                         seed: s,
                         generated: true,
                         unique: task.unique,
+                        certificate_method: task.uniqueness_method.clone(),
                         prompt: task.prompt.clone(),
                         prompt_symbol: textgen::prompt_symbol(&task),
                         ideal_rows: task.ideal.rows_as_text(),
-                        ..base
-                    });
+                        ..base.clone()
+                    };
+                    if admit_entry(&entry).is_ok() {
+                        return Ok(entry);
+                    }
+                    // Uncertified: fall through to the next
+                    // offset seed instead of emitting it.
                 }
             }
             Ok(base)
@@ -675,16 +776,27 @@ fn task_hash(e: &BatteryEntry) -> String {
 /// covered parameter grid with fresh seeds, then stratify the
 /// execution order across families.
 ///
-/// Strict mode (default): each slot examines candidate seeds
-/// `seed, seed+1, seed+2, ...` deterministically and accepts the
-/// first generated task whose prompt+ideal key and actual seed
-/// are both new (and, under `grid_index` encoding, whose
-/// parameter combination is also new). Rejected candidates are
-/// counted in `seeds_skipped`. If `max_attempts_per_slot`
-/// candidates are all rejected, generation fails with an exact
-/// exhaustion error: a finite task space cannot supply more
-/// distinct tasks than it contains, and strict mode never emits
-/// a collision instead.
+/// Certificate gate (both modes, no exceptions): a candidate
+/// is accepted only if [`admit_entry`] passes — generated,
+/// `unique == true`, recognised certificate method. An
+/// uncertified candidate advances the seed deterministically
+/// where the seed can change the task; a `custom` candidate
+/// under slot encoding cannot be certified by any seed (the
+/// spec is fixed for the slot), so it fails loudly at once
+/// rather than emitting uncertified or substituting a spec.
+///
+/// Strict mode (default): each slot additionally examines
+/// candidate seeds `seed, seed+1, seed+2, ...` deterministically
+/// and accepts the first certified task whose prompt+ideal key
+/// and actual seed are both new (and, under `grid_index`
+/// encoding, whose parameter combination is also new).
+/// Rejected candidates are counted in `seeds_skipped`. If
+/// `max_attempts_per_slot` candidates are all rejected,
+/// generation fails with an exact exhaustion error: a finite
+/// task space cannot supply more distinct certified tasks than
+/// it contains, and no mode ever emits a collision (strict) or
+/// an uncertified task (either mode) instead. Non-strict mode
+/// relaxes only the distinctness checks, never the gate.
 pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
     profile.validate()?;
     let (grid, excluded) = profile.parameter_grid();
@@ -710,24 +822,8 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
     let (mut seeds_consumed, mut seeds_skipped) = (0usize, 0usize);
     for slot in 0..profile.count {
         let requested_seed = profile.seed_start.wrapping_add(slot as u64);
-        if !profile.strict_distinct {
-            let combo_index = if grid_index {
-                (requested_seed % grid.len() as u64) as usize
-            } else {
-                slot % grid.len()
-            };
-            let mut e = generate_slot(profile, &grid[combo_index], requested_seed, slot)?;
-            e.combo_index = combo_index;
-            e.requested_seed = requested_seed;
-            e.task_hash = task_hash(&e);
-            seeds_consumed += 1;
-            if e.generated {
-                seen_keys.insert(task_key(&e));
-            }
-            entries.push(e);
-            continue;
-        }
         let mut accepted = None;
+        let mut last_gate_error: Option<String> = None;
         for attempt in 0..profile.max_attempts_per_slot {
             let candidate_seed = requested_seed.wrapping_add(attempt as u64);
             let combo_index = if grid_index {
@@ -736,7 +832,7 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
                 slot % grid.len()
             };
             seeds_consumed += 1;
-            if grid_index && seen_combos.contains(&combo_index) {
+            if profile.strict_distinct && grid_index && seen_combos.contains(&combo_index) {
                 seeds_skipped += 1;
                 continue;
             }
@@ -745,27 +841,78 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
             e.requested_seed = requested_seed;
             e.seeds_skipped = attempt;
             e.task_hash = task_hash(&e);
-            if !e.generated
-                || seen_seeds.contains(&e.seed)
-                || seen_keys.contains(&task_key(&e))
-                || seen_ideal_keys.contains(&e.ideal_rows.join("\n"))
+            // Hard certificate gate first, in both modes: an
+            // ungenerated, non-unique, or certificate-less
+            // candidate is never accepted, however distinct.
+            if let Err(gate_error) = admit_entry(&e) {
+                if e.combo.family == "custom" && !grid_index {
+                    // The seed cannot change a custom spec under
+                    // slot encoding, so retrying seeds can never
+                    // certify this slot. Fail loudly now instead
+                    // of emitting it uncertified or silently
+                    // substituting another spec.
+                    return Err(format!(
+                        "{gate_error}; seed retry cannot certify a custom spec                          (the spec is fixed for slot {slot} under slot encoding)                          — fix or replace that custom spec"
+                    ));
+                }
+                last_gate_error = Some(gate_error);
+                seeds_skipped += 1;
+                continue;
+            }
+            if profile.strict_distinct
+                && (seen_seeds.contains(&e.seed)
+                    || seen_keys.contains(&task_key(&e))
+                    || seen_ideal_keys.contains(&e.ideal_rows.join("\n")))
             {
+                if e.combo.family == "custom" && !grid_index {
+                    // Same futility as the certificate case: the
+                    // spec fixed for this slot reproduces the
+                    // duplicate under every seed, so exhausting
+                    // thousands of attempts would only repeat
+                    // the identical task. Fail loudly now.
+                    return Err(format!(
+                        "strict-distinct exhaustion at slot {slot}: the custom spec \
+                         fixed for this slot under slot encoding duplicates an \
+                         earlier certified task under every seed; the declared \
+                         task space cannot supply {} pairwise-distinct certified \
+                         tasks (finite space, pigeonhole) — add distinct \
+                         custom_specs or reduce count",
+                        profile.count
+                    ));
+                }
                 seeds_skipped += 1;
                 continue;
             }
             seen_keys.insert(task_key(&e));
-            seen_ideal_keys.insert(e.ideal_rows.join("\n"));
-            seen_seeds.insert(e.seed);
-            seen_combos.insert(combo_index);
+            if profile.strict_distinct {
+                seen_ideal_keys.insert(e.ideal_rows.join("\n"));
+                seen_seeds.insert(e.seed);
+                seen_combos.insert(combo_index);
+            }
             accepted = Some(e);
             break;
         }
         match accepted {
             Some(e) => entries.push(e),
+            None if profile.strict_distinct => {
+                return Err(format!(
+                    "strict-distinct exhaustion at slot {slot}: {} candidate seeds examined from requested seed {requested_seed}, all duplicate, ungenerated, or without a proven-unique certificate{}; the declared task space cannot supply {} pairwise-distinct certified tasks (finite space, pigeonhole) — enlarge sizes/families/symbols or reduce count",
+                    profile.max_attempts_per_slot,
+                    last_gate_error
+                        .as_deref()
+                        .map(|g| format!(" (last gate rejection: {g})"))
+                        .unwrap_or_default(),
+                    profile.count
+                ));
+            }
             None => {
                 return Err(format!(
-                    "strict-distinct exhaustion at slot {slot}: {} candidate seeds examined from requested seed {requested_seed}, all duplicate or ungenerated; the declared task space cannot supply {} pairwise-distinct tasks (finite space, pigeonhole) — enlarge sizes/families/symbols or reduce count",
-                    profile.max_attempts_per_slot, profile.count
+                    "certificate-gate exhaustion at slot {slot}: {} candidate seeds examined from requested seed {requested_seed}, all ungenerated or without a proven-unique certificate{}; refusing to emit an uncertified measurement task — enlarge sizes/families/symbols or raise max_attempts_per_slot",
+                    profile.max_attempts_per_slot,
+                    last_gate_error
+                        .as_deref()
+                        .map(|g| format!(" (last gate rejection: {g})"))
+                        .unwrap_or_default()
                 ));
             }
         }
@@ -780,6 +927,13 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
         if e.generated && !seen_ideals.insert(e.ideal_rows.join("\n")) {
             collisions += 1;
         }
+    }
+    // Final emission gate, unconditional: every emitted entry
+    // is re-admitted here, so no present or future code path
+    // can emit an ungenerated, non-unique, or certificate-less
+    // entry. A failure is a loud error, never a partial battery.
+    for e in &ordered {
+        admit_entry(e)?;
     }
     if profile.strict_distinct {
         // By construction; asserted so a future edit cannot
@@ -1024,8 +1178,133 @@ mod tests {
             assert_eq!(b.collisions, 0, "{name}");
             assert_eq!(b.distinct_tasks, 12, "{name}");
             assert_eq!(b.distinct_ideals, 12, "{name}");
-            assert!(b.entries.iter().all(|e| e.generated && e.unique), "{name}");
+            assert!(
+                b.entries
+                    .iter()
+                    .all(|e| e.generated && e.unique && admit_entry(e).is_ok()),
+                "{name}"
+            );
         }
+    }
+
+    fn forged_entry(generated: bool, unique: bool, certificate_method: &str) -> BatteryEntry {
+        BatteryEntry {
+            order: 0,
+            slot: 0,
+            seed: 42,
+            combo: ParamCombo {
+                family: "semantic".into(),
+                size: 13,
+                content: "single".into(),
+                symbol: "+".into(),
+            },
+            generated,
+            unique,
+            certificate_method: certificate_method.into(),
+            prompt: "forged".into(),
+            prompt_symbol: String::new(),
+            ideal_rows: vec!["+".into()],
+            combo_index: 0,
+            requested_seed: 42,
+            seeds_skipped: 0,
+            task_hash: String::new(),
+        }
+    }
+
+    #[test]
+    fn certificate_gate_rejects_forged_entries() {
+        // Forged non-unique: generated, but unique=false — even
+        // with a recognised method string attached.
+        for method in CERTIFICATE_METHODS {
+            let e = forged_entry(true, false, method);
+            let err = admit_entry(&e).unwrap_err();
+            assert!(err.contains("not proven unique"), "{err}");
+        }
+        // Forged unique claim without a certificate: unique=true
+        // under an empty, construction-only, unproven, or
+        // invented method is not a certificate.
+        for method in [
+            "",
+            "semantic-construction",
+            "compositional-construction",
+            "custom-construction",
+            "unproven",
+            "not-unique",
+            "not-checked",
+            "forged-certificate",
+        ] {
+            let e = forged_entry(true, true, method);
+            let err = admit_entry(&e).unwrap_err();
+            assert!(err.contains("unrecognised certificate_method"), "{err}");
+        }
+        // Ungenerated placeholder, however it is labelled.
+        let e = forged_entry(false, true, "propagation");
+        assert!(admit_entry(&e).unwrap_err().contains("not generated"));
+        // Exactly the recognised certificates are admitted.
+        for method in CERTIFICATE_METHODS {
+            assert!(
+                admit_entry(&forged_entry(true, true, method)).is_ok(),
+                "{method}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_family_emits_only_certified_entries() {
+        // Propagation, semantic, compositional, and custom in
+        // one battery: every emitted entry is generated,
+        // unique, and carries its certificate method, in the
+        // struct and in the JSON.
+        let p = BatteryProfile::from_json(
+            r##"{"families":["symmetry","semantic","compositional","custom"],
+                "sizes":[13],"contents":["single"],"symbols":["+"],
+                "count":4,"seed_start":7000,
+                "custom_specs":[
+                  {"question":"What is 1+1?","answer":"2","answer_type":"number"},
+                  {"question":"What is 2+3?","answer":"5","answer_type":"number"}]}"##,
+        )
+        .unwrap();
+        let b = generate_battery(&p).unwrap();
+        assert_eq!(b.entries.len(), 4);
+        assert_eq!(b.collisions, 0);
+        for e in &b.entries {
+            assert!(
+                e.generated && e.unique,
+                "{} slot {}",
+                e.combo.family,
+                e.slot
+            );
+            assert!(
+                CERTIFICATE_METHODS.contains(&e.certificate_method.as_str()),
+                "{} certificate_method={:?}",
+                e.combo.family,
+                e.certificate_method
+            );
+            admit_entry(e).unwrap();
+        }
+        let json = b.to_json(&p);
+        assert_eq!(json.matches("\"certificate_method\":").count(), 4);
+        assert!(!json.contains("\"unique\": false"), "{json}");
+        assert!(!json.contains("\"generated\": false"), "{json}");
+    }
+
+    #[test]
+    fn non_strict_mode_still_enforces_certificate_gate() {
+        // strict_distinct=false relaxes distinctness only: the
+        // emitted entries are still all certified-unique.
+        let p = BatteryProfile::from_json(
+            r#"{"families":["tiling","semantic","compositional"],"sizes":[13],
+                "contents":["single"],"symbols":["+"],"count":9,
+                "seed_start":5000,"strict_distinct":false}"#,
+        )
+        .unwrap();
+        assert!(!p.strict_distinct);
+        let b = generate_battery(&p).unwrap();
+        assert_eq!(b.entries.len(), 9);
+        assert!(b
+            .entries
+            .iter()
+            .all(|e| e.generated && e.unique && admit_entry(e).is_ok()));
     }
 
     #[test]
