@@ -1044,11 +1044,32 @@ def _boilerplate_leaks(answer: str, answer_type: str,
     return _answer_leaks(answer, answer_type, boilerplate)
 
 
+def _connector_cells(parts, part_boxes):
+    """Connector cells exactly as rendered (mirror of Rust)."""
+    out = []
+    for i in range(1, len(parts)):
+        x0, y0, x1, y1 = part_boxes[i - 1]
+        a0, b0, a1, b1 = part_boxes[i]
+        rel = parts[i]["relation"]
+        if rel in ("below", "above"):
+            cx = (max(x0, a0) + min(x1, a1)) // 2 \
+                if max(x0, a0) <= min(x1, a1) else (x0 + x1) // 2
+            lo, hi = (y1 + 1, b0 - 1) if rel == "below" else (b1 + 1, y0 - 1)
+            out.extend((cx, y) for y in range(lo, hi + 1))
+        else:
+            cy = (max(y0, b0) + min(y1, b1)) // 2 \
+                if max(y0, b0) <= min(y1, b1) else (y0 + y1) // 2
+            lo, hi = (x1 + 1, a0 - 1) if rel == "right" else (a1 + 1, x0 - 1)
+            out.extend((x, cy) for x in range(lo, hi + 1))
+    return out
+
+
 def _prompt_texts(question: str, width: int, height: int,
                   symbol: str, dot_symbol: Optional[str],
                   bbox: Tuple[int, int, int, int], n_filled: int,
                   public_count: bool,
                   parts: Optional[List[Dict[str, str]]],
+                  connector=(),
                   ) -> List[Tuple[str, str, str]]:
     """(style, full prompt, boilerplate) attempts, clearest first.
 
@@ -1087,6 +1108,19 @@ def _prompt_texts(question: str, width: int, height: int,
         if dot_symbol else ""
     count_text = f" Exactly {n_filled} cells are filled." \
         if public_count else ""
+    connector_text = (
+        " A one-cell-wide connector in the body symbol joins "
+        "consecutive parts through exactly these cells: "
+        + ", ".join(f"({x},{y})" for x, y in connector) + "."
+        if connector else "")
+    connector_code = (
+        " CONNECT=" + ";".join(f"({x},{y})" for x, y in connector)
+        if connector else "")
+    output_text = (
+        f"{symbol!r} where a body cell is filled, "
+        f"{dot_symbol!r} where a dot cell is filled, "
+        "'.' where empty" if dot_symbol else
+        "the filled symbol where filled, '.' where empty")
     clear = (
         f"Draw the answer as glyphs on the specified grid. "
         f"Grid width {width}, height {height}, x from 0 to "
@@ -1094,25 +1128,25 @@ def _prompt_texts(question: str, width: int, height: int,
         f"top to bottom. Use only the symbol {symbol!r}{dot_text}. "
         f"The composition bounding box is exactly x {x0} to {x1}, "
         f"y {y0} to {y1}; every cell outside the bounding box is "
-        f"empty.{count_text}{layout} Output exactly {height} lines "
-        f"of exactly {width} characters each: the filled symbol "
-        f"where filled, '.' where empty. No other text.")
+        f"empty.{count_text}{layout}{connector_text} Output "
+        f"exactly {height} lines of exactly {width} characters "
+        f"each: {output_text}. No other text.")
     clear_alt = (
         f"Draw the answer as glyphs on the specified grid. "
         f"Grid width {width}, height {height}. "
         f"Use only the symbol {symbol!r}{dot_text}. "
         f"The composition bounding box is exactly x {x0} to {x1}, "
         f"y {y0} to {y1}; every cell outside the bounding box is "
-        f"empty.{count_text}{layout_alt} Output exactly {height} "
-        f"lines of exactly {width} characters each: the filled "
-        f"symbol where filled, '.' where empty. No other text.")
+        f"empty.{count_text}{layout_alt}{connector_text} Output "
+        f"exactly {height} lines of exactly {width} characters "
+        f"each: {output_text}. No other text.")
     def compact(layout_part: str) -> str:
         return (
             f"[GRID {width}x{height} SYM={symbol!r}"
             + (f" DOT={dot_symbol!r}" if dot_symbol else "")
             + f" BBOX={x0},{y0},{x1},{y1}"
             + (f" N={n_filled}" if public_count else "")
-            + layout_part
+            + layout_part + connector_code
             + f" OUT={height} lines x {width} chars, '.'=empty]")
     def coded(layout_part: str) -> str:
         return (
@@ -1120,7 +1154,7 @@ def _prompt_texts(question: str, width: int, height: int,
             + (f"/{dot_symbol!r}" if dot_symbol else "")
             + f" ({x0},{y0})-({x1},{y1})"
             + (f" #{n_filled}" if public_count else "")
-            + layout_part
+            + layout_part + connector_code
             + f" {height}x{width} '.']")
     attempts = [("clear", clear), ("clear", clear_alt),
                 ("compact", compact(layout_code)),
@@ -1282,7 +1316,9 @@ def generate_custom_task(
             chosen = None
             for style, prompt, boiler in _prompt_texts(
                     question, width, height, symbol, prompt_dot, bbox,
-                    ideal.n_filled, public_count, parts):
+                    ideal.n_filled, public_count, parts,
+                    _connector_cells(parts, part_boxes)
+                    if connect and parts else ()) :
                 if not _boilerplate_leaks(answer, answer_type, parts,
                                           boiler):
                     chosen = (style, prompt)
