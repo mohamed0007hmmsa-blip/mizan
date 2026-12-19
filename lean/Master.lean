@@ -14,6 +14,7 @@ import DescriptionEconomy
 import DiverseGeneration
 import Dominance
 import EngineVerification
+import ErrorPatternAttack
 import EvaluationSoundness
 import FinalTraining
 import Fluctuation
@@ -330,5 +331,28 @@ theorem mizan_master_general_kernel :
    GeneralKernel.witness_alone_not_uniqueness,
    GeneralKernel.many_to_one_renderer_destroys_uniqueness⟩
 #print axioms mizan_master_general_kernel
+
+/-- Error-pattern attack + open-ended escalation, composed:
+finite 100% does not locate a ceiling, escalation is unbounded,
+pattern counts partition observations, fresh probe seeds are
+distinct, and equal scores do not imply equal patterns.  Full
+model and refutations are in ErrorPatternAttack.lean. -/
+theorem mizan_master_error_pattern_attack :
+    (∀ bound : Nat, ∃ level, bound < ErrorPatternAttack.escSize level
+      ∧ bound < ErrorPatternAttack.escRules level
+      ∧ bound < ErrorPatternAttack.escLength level) ∧
+    (∀ n : Nat, ∃ c₁ c₂ : Nat, c₁ ≠ c₂
+      ∧ (∀ level ≤ n, ErrorPatternAttack.thresholdPass c₁ level = true)
+      ∧ (∀ level ≤ n, ErrorPatternAttack.thresholdPass c₂ level = true)) ∧
+    (∀ {α : Type} (p : α → Bool) (xs : List α),
+      (xs.filter p).length + (xs.filter (fun x => !p x)).length = xs.length) ∧
+    (∀ (base : Nat) (i j : Nat),
+      ErrorPatternAttack.freshSeed base i
+        = ErrorPatternAttack.freshSeed base j → i = j) :=
+  ⟨ErrorPatternAttack.escalation_unbounded,
+   ErrorPatternAttack.finite_perfect_not_ceiling,
+   fun p xs => ErrorPatternAttack.pattern_partition p xs,
+   fun base i j h => ErrorPatternAttack.freshSeed_injective base i j h⟩
+#print axioms mizan_master_error_pattern_attack
 
 end MizanMaster

@@ -92,6 +92,18 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <h2 id="chat-h">سياق المحادثة مع البرنامج</h2>
 <div id="transcript"><p class="small">كل مهمة أُرسلت ورد النموذج عليها وحكمها يظهر هنا.</p></div>
 </section>
+<section aria-labelledby="attack-h"><h2 id="attack-h">هجوم أنماط الخطأ وتصعيد السقف</h2>
+<p class="small">نتيجة ١٠٠٪ لا تقيس السقف؛ المحرك يصعّد الجولات حتى جولة صفر٪ مؤكدة، وكلما علت الجولات الناجية علت الدرجة. الهجوم يرصد أنماط الخطأ ويصمم أسئلة من نفس الفكرة بعيدًا عن نمط الخطأ ليرى أنماطًا أخرى. تشخيصي منفصل عن الدرجة الرئيسية، وكل الحساب في محرك راست.</p>
+<label for="outcomes">نتائج التصعيد (١ نجاح، ٠ فشل)</label>
+<input id="outcomes" value="111111" inputmode="numeric">
+<button id="escalate" type="button">صعّد السقف</button>
+<label for="rounds">جولات الهجوم: مستوى:مهام:نجاحات</label>
+<input id="rounds" value="10:10:10,11:10:10,13:10:4,14:10:0">
+<label for="obs">ملاحظات أنماط الخطأ</label>
+<textarea id="obs" rows="3">t1:spatial:symmetry:permutation:12:100:0:permutation,t2:spatial:symmetry:permutation:13:101:0:permutation,t3:spatial:symmetry:permutation:14:102:0:permutation,t4:spatial:symmetry:permutation:15:103:0:permutation</textarea>
+<button id="attack" type="button">صمم الهجوم</button>
+<div id="attack-out" aria-live="polite"><p class="small">تظهر هنا درجة الهجوم وأنماط الخطأ والأسئلة الموجهة التالية.</p></div>
+</section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -175,6 +187,18 @@ async function poll(){
       +'<p class="small">ملف الضعف التشخيصي منفصل عن الدرجة الرئيسية ويظهر في بيانات التشغيل.</p>';
   }
 }
+$('escalate').onclick=async()=>{
+  const r=await post('/api/escalate',{start:10,budget:12,outcomes:$('outcomes').value});
+  $('attack-out').innerHTML=r.error?'<p class="bad">خطأ: '+r.error+'</p>':'<p>المستويات المختبرة: '+r.probed_levels.join('، ')+'</p><p>الحالة: '+r.report.stop_reason+' — أعلى نجاح مؤكد: '+(r.report.confirmed_pass??'لا شيء')+(r.report.ceiling_is_lower_bound_only?' — حد أدنى فقط، السقف لم يقس بعد':'')+'</p>';
+};
+$('attack').onclick=async()=>{
+  const r=await post('/api/attack',{observations:$('obs').value,rounds:$('rounds').value});
+  if(r.error){$('attack-out').innerHTML='<p class="bad">خطأ: '+r.error+'</p>';return;}
+  let h='';
+  if(r.attack_rounds)h+='<p>درجة الهجوم: أعلى مستوى ناجٍ '+(r.attack_rounds.attack_score_level??'لا شيء')+'، جولات ناجية '+r.attack_rounds.rounds_survived+(r.attack_rounds.zero_reached?'، انكسر عند مستوى '+r.attack_rounds.zero_level:'، لم يصل صفر٪ بعد فالدرجة حد أدنى')+'</p>';
+  if(r.patterns)h+='<h3>أنماط الخطأ</h3>'+r.patterns.patterns.map(p=>'<p>'+p.pattern+': '+p.occurrences+' من '+p.cell_trials+(p.systematic?' — نظامي':'')+'</p>').join('')+'<h3>الأسئلة الموجهة التالية</h3>'+r.patterns.targeted_probes.map(p=>'<p>'+p.intent+' — '+p.family+' — محور '+p.axis+' — مستوى '+p.level+'</p>').join('');
+  $('attack-out').innerHTML=h;
+};
 </script>
 </body>
 </html>

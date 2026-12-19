@@ -36,16 +36,16 @@ named, bounded, and shown irreducible in `Identification.lean`.
 
 **Totals (recounted 2026-12-19 with `./count.sh`, after adding
 `GeneralWitnessKernel.lean`):**
-46 files (44 family files + `Foundation.lean` +
-`Master.lean`, which imports 44 of the 45 other modules —
+47 files (45 family files + `Foundation.lean` +
+`Master.lean`, which imports 45 of the 46 other modules —
 `AttackBounds.lean` is standalone and compiled by `./build.sh`
-but not imported by `Master.lean`), 2,405
-theorems, 51,774 lines. `GeneralWitnessKernel.lean` and the
+but not imported by `Master.lean`), 2,435
+theorems, 52,073 lines. `GeneralWitnessKernel.lean` and the
 updated `Master.lean` were recompiled locally with Lean 4.36.0,
 exit 0, zero `sorryAx` in their output; a full from-scratch
 `./build.sh` and CI for this exact corpus still have to be
 read before claiming them.
-`#print axioms` coverage is 2,162 lines; some files print
+`#print axioms` coverage is 2,192 lines; some files print
 only their main theorems (see notes), so for those the
 no-`sorryAx` check rests on the printed subset plus the
 absence of any `sorry` token in code. `MosaicExplosion.lean`
@@ -116,6 +116,7 @@ the proofs are still kernel-checked).
 |---|---:|---|
 | `RedCounterexamples.lean` | 505 | The red team: counterexamples and boundary attacks against the files above, proved about verbatim copies of their definitions (namespaces `Red1`, `Red7`, `Red8`) so an attack on the copy is an attack on the original definitions. Largest file (12,809 lines); its size is the record of attacks, not of new engine claims. |
 | `NestedAttack.lean` | 9 | Nested request-in-request composition uniqueness, six attack criteria distinct and separated from headline, composition space growth; refuted: attack success proves absolute superiority/GI, depth alone proves validity. |
+| `ErrorPatternAttack.lean` | 29 | Open-ended ceiling escalation + error-pattern attack: finite 100% does not locate a ceiling (countermodel), escalation axes unbounded, exponential climb distinct/unbounded, pattern counts partition observations, fresh targeted-probe seeds injective, systematic needs repetition, two-model discordance symmetric; refuted: finite perfection = ceiling, equal scores = equal patterns, one slip = systematic, pattern correlation = causation, targeted discovery as headline. Imported by `Master.lean` (`mizan_master_error_pattern_attack`). |
 | `AttackBounds.lean` | 42 | Attack-algorithm lower bounds against a proven-unique family of size at least `2^n` (explosion itself is a premise here, proven in `MosaicExplosion.lean`): `B` guesses cover at most `B` distinct tasks (tight), a yes/no decision tree of depth `k` has at most `2^k` leaves so solving forces `n ≤ k` (tight), a table with per-entry cost `unit > 0` forces `2^n * unit ≤ budget`, and index bits `b` force `n ≤ b`; master theorem assembles all three. Refuted: a full-answer oracle collapses the bound in one query, a seed/schema knower solves everything (explosion is not hardness), repeats break the occurrence form, pinned cells shrink the exponent, shared answers break distinctness. Standalone, no imports; compiled by `./build.sh`, not imported by `Master.lean`. |
 
 ## Deduplication audit (2026-12-18)

@@ -50,6 +50,10 @@ use std::time::Duration;
 use crate::battery::{generate_battery, BatteryProfile};
 use crate::custom::JsonValue;
 use crate::diagnostic::profile_json;
+use crate::error_patterns::{
+    attack_report_json, attack_rounds_json, full_comparison_json, parse_attack_rounds,
+    parse_pattern_observations, EscalationState,
+};
 use crate::extension::Registry;
 use crate::json_str;
 
@@ -986,6 +990,79 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
             let app2 = Arc::clone(app);
             std::thread::spawn(move || run_measurement(app2, preset, count, seed_start));
             (200, "application/json", "{\"started\":true}".to_string())
+        }
+        ("POST", "/api/escalate") => {
+            // Open-ended ceiling escalation past 100% (Rust engine).
+            let v = JsonValue::parse(body).unwrap_or(JsonValue::Null);
+            let start = match v.get("start") {
+                Some(JsonValue::Int(s)) => s.parse().unwrap_or(0),
+                _ => 0,
+            };
+            let budget = match v.get("budget") {
+                Some(JsonValue::Int(s)) => s.parse().unwrap_or(32),
+                _ => 32,
+            };
+            let outcomes = v.get("outcomes").and_then(|x| x.as_str()).unwrap_or("");
+            match EscalationState::new(start, budget)
+                .and_then(|mut st| st.replay(outcomes).map(|p| (p, st)))
+            {
+                Ok((probed, st)) => (
+                    200,
+                    "application/json",
+                    format!(
+                        "{{\"probed_levels\":[{}],\"report\":{}}}",
+                        probed
+                            .iter()
+                            .map(|l| l.to_string())
+                            .collect::<Vec<_>>()
+                            .join(","),
+                        st.to_json()
+                    ),
+                ),
+                Err(e) => (400, "application/json", err_json(&e)),
+            }
+        }
+        ("POST", "/api/attack") => {
+            // Error-pattern attack design + attack rounds to 0%.
+            let v = JsonValue::parse(body).unwrap_or(JsonValue::Null);
+            let obs = v.get("observations").and_then(|x| x.as_str()).unwrap_or("");
+            let rounds = v.get("rounds").and_then(|x| x.as_str()).unwrap_or("");
+            let mut parts: Vec<String> = Vec::new();
+            if !obs.trim().is_empty() {
+                match parse_pattern_observations(obs) {
+                    Ok(rows) => {
+                        parts.push(format!("\"patterns\":{}", attack_report_json(&rows, 3)))
+                    }
+                    Err(e) => return (400, "application/json", err_json(&e)),
+                }
+            }
+            if !rounds.trim().is_empty() {
+                match parse_attack_rounds(rounds) {
+                    Ok(r) => parts.push(format!("\"attack_rounds\":{}", attack_rounds_json(&r, 0))),
+                    Err(e) => return (400, "application/json", err_json(&e)),
+                }
+            }
+            if parts.is_empty() {
+                return (
+                    400,
+                    "application/json",
+                    err_json("observations or rounds required"),
+                );
+            }
+            (200, "application/json", format!("{{{}}}", parts.join(",")))
+        }
+        ("POST", "/api/compare") => {
+            // Two models, same tasks: error-pattern comparison.
+            let v = JsonValue::parse(body).unwrap_or(JsonValue::Null);
+            let a = v.get("a").and_then(|x| x.as_str()).unwrap_or("");
+            let b = v.get("b").and_then(|x| x.as_str()).unwrap_or("");
+            let allow = matches!(v.get("allow_intersection"), Some(JsonValue::Bool(true)));
+            let parsed = parse_pattern_observations(a)
+                .and_then(|ra| parse_pattern_observations(b).map(|rb| (ra, rb)));
+            match parsed.and_then(|(ra, rb)| full_comparison_json(&ra, &rb, allow)) {
+                Ok(cmp) => (200, "application/json", cmp),
+                Err(e) => (400, "application/json", err_json(&e)),
+            }
         }
         _ => (404, "application/json", err_json("not found")),
     }

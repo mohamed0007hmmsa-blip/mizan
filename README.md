@@ -689,6 +689,57 @@ targeted probe — ease a weakness to confirm its ceiling, harden a
 strength to find its break, probe the midpoint when uncertain.
 Diagnostic only: probes never enter headline numbers.
 
+### Ceiling escalation past 100% + error-pattern attack
+
+A finite 100% score does not measure a model's ceiling — it may
+solve harder tasks. `symbol-engine escalate --start 10 --budget 6
+--outcomes 111111` climbs difficulty open-endedly (exponential
+gaps while passing: 10, 11, 13, 17, 25, 41; size/rule-count/
+nesting/length/deviations grow without bound), then binary-searches
+the pass/fail bracket after the first failure. Passing everything
+reports `ceiling_above_tested` with `ceiling_is_lower_bound_only:
+true` — a lower bound, never a located ceiling.
+
+`symbol-engine attack --observations
+t1:spatial:symmetry:permutation:12:100:0:permutation,...` collects
+error patterns (track x family x axis x error kind: content, form,
+empty, refusal, permutation, colour-law, position, chain-rule,
+encoding; provider rows excluded, never zero) and designs targeted
+probes of the same family/idea: confirm the pattern eased and
+hardened on fresh seeds, probe *away* from the pattern on other
+axes to see whether a different pattern appears, and escalate
+strengths with no systematic error. A pattern is systematic only
+with repeated evidence (>= 3 occurrences and >= 34% of its cell).
+
+`symbol-engine compare --a OBS --b OBS` compares two models on the
+same task ids pattern by pattern: shared weaknesses, exclusive
+weaknesses, discordant tasks (one passes, the other fails), exact
+counts — more precise than two aggregate scores, which can tie
+while patterns differ completely. Different task sets are a loud
+error unless `--allow-intersection` names the shared subset.
+Attack/diagnostic results never enter headline numbers; targeted
+discovery is biased selection and is labelled as such in every
+report (`lean/ErrorPatternAttack.lean`, 29 theorems). The compare report
+is not just a score: thinking-pattern similarity % (0.4 outcome
+agreement + 0.3 pattern-rate cosine + 0.3 systematic-weakness
+Jaccard, components always shown), biggest pattern differences,
+per-pattern strength (rate weighted by evidence), precise score
+bundle per model, and modality-general laws — the same axis x
+error-kind signature systematic in >= 2 modalities (text,
+programming, image, 3D, Blender, audio, video, interactive;
+optional 9th observation field) is one general patterned-thinking
+law candidate.
+`symbol-engine attack-rounds --rounds 10:10:10,11:10:10,13:10:4,14:10:0`
+escalates rounds until a confirmed 0% round (>= 5 valid tasks, no
+passes; a 0/2 round is noise and re-probes the same level with a
+bigger batch): the attack score is the highest level with a pass
+plus rounds survived and rate-curve area, and no zero within
+budget is a lower bound only. Between rounds the adversary mines
+the model's error patterns and designs the next round from them.
+The local UI exposes the same Rust engine (`/api/escalate`,
+`/api/attack`, `/api/compare`) with an Arabic attack panel; no
+Python is involved in any of these paths.
+
 `symbol-engine analyze LABEL=results.jsonl ...` is a
 provider-neutral, descriptive-only replay of published raw
 records: it reproduces strict counts (verdict == 1, headline

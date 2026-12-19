@@ -117,6 +117,19 @@
 //!   levels and reports bracket/ceiling/uncertainty/next probe;
 //!   `--ladder` prints every level's parameters. Adaptivity picks
 //!   the next difficulty only; the verdict ruler is unchanged.
+//! * `escalate [--start L] [--budget N] [--outcomes 1110]` --
+//!   open-ended ceiling escalation past 100%: exponential climb
+//!   while passing, binary-search bracket after first failure;
+//!   passing everything reports `ceiling_above_tested` (lower
+//!   bound only), never a located ceiling.
+//! * `attack --observations task:track:family:axis:level:seed:
+//!   outcome:kind,... [--away N]` -- collect systematic error
+//!   patterns and design same-family targeted probes (confirm
+//!   eased/hardened, away-from-pattern on other axes, strength
+//!   escalation). Diagnostic/adversarial only.
+//! * `compare --a OBS --b OBS [--allow-intersection]` -- two
+//!   models on the same task ids: shared/exclusive systematic
+//!   weaknesses and discordant tasks, exact counts.
 //!
 //! Std only: JSON emit/parse is hand-rolled below.
 
@@ -127,6 +140,10 @@ use engine::custom::{generate_custom_task, JsonValue};
 use engine::dataset::{builtin_dataset, distinct_count, load_user_dataset};
 use engine::diagnostic::{parse_observations, profile_json};
 use engine::drawing::{generate_propagation_task, PropagationOptions};
+use engine::error_patterns::{
+    attack_report_json, attack_rounds_json, full_comparison_json, parse_attack_rounds,
+    parse_pattern_observations, EscalationState,
+};
 use engine::extension::{ExtensionParams, Registry};
 use engine::json_str;
 use engine::scoring::{score_with_profile, ScoringProfile};
@@ -166,13 +183,17 @@ fn run(args: &[String]) -> Result<String, String> {
         Some("analyze") => cmd_analyze(&args[1..]),
         Some("adaptive") => cmd_adaptive(&args[1..]),
         Some("diagnose") => cmd_diagnose(&args[1..]),
+        Some("escalate") => cmd_escalate(&args[1..]),
+        Some("attack") => cmd_attack(&args[1..]),
+        Some("compare") => cmd_compare(&args[1..]),
+        Some("attack-rounds") => cmd_attack_rounds(&args[1..]),
         Some("ui") => engine::ui::cmd_ui(&args[1..]),
         // Double-clicking the downloaded binary (no arguments)
         // opens the easy UI directly: non-programmers never see
         // a usage error or need a terminal (Mohamed, 2026-12-18).
         None => engine::ui::cmd_ui(&[]),
         _ => Err(
-            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] [--require-provenance] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...] | adaptive --track T [--budget N] [--outcomes 1010] [--ladder] | diagnose --observations track:axis:level:outcome,... | ui [--host H] [--port P]"
+            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] [--require-provenance] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...] | adaptive --track T [--budget N] [--outcomes 1010] [--ladder] | diagnose --observations track:axis:level:outcome,... | escalate [--start L] [--budget N] [--outcomes 1110] | attack --observations task:track:family:axis:level:seed:outcome:kind,... [--away N] | compare --a OBS --b OBS [--allow-intersection] | attack-rounds --rounds level:tasks:passes,... [--start L] | ui [--host H] [--port P]"
                 .into(),
         ),
     }
@@ -207,6 +228,71 @@ fn cmd_diagnose(args: &[String]) -> Result<String, String> {
         .ok_or("diagnose requires --observations track:axis:level:outcome,...")?;
     let rows = parse_observations(&text)?;
     Ok(profile_json(&rows))
+}
+
+fn cmd_escalate(args: &[String]) -> Result<String, String> {
+    // Open-ended ceiling escalation: 100% only raises a lower
+    // bound; the engine keeps climbing exponentially until a
+    // failure brackets the ceiling or the budget ends.
+    let start: u64 = flag(args, "--start")
+        .map(|v| v.parse().map_err(|_| "bad --start".to_string()))
+        .transpose()?
+        .unwrap_or(0);
+    let budget: usize = flag(args, "--budget")
+        .map(|v| v.parse().map_err(|_| "bad --budget".to_string()))
+        .transpose()?
+        .unwrap_or(32);
+    let mut state = EscalationState::new(start, budget)?;
+    let outcomes = flag(args, "--outcomes").unwrap_or_default();
+    let probed = state.replay(&outcomes)?;
+    let probed_json = probed
+        .iter()
+        .map(|l| l.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    Ok(format!(
+        "{{\"probed_levels\":[{}],\"report\":{}}}",
+        probed_json,
+        state.to_json()
+    ))
+}
+
+fn cmd_attack(args: &[String]) -> Result<String, String> {
+    // Error-pattern attack design: collect systematic patterns,
+    // plan same-family targeted probes (confirm + away-from-
+    // pattern + strength escalation). Diagnostic only.
+    let text = flag(args, "--observations").ok_or(
+        "attack requires --observations task:track:family:axis:level:seed:outcome:kind,...",
+    )?;
+    let away: usize = flag(args, "--away")
+        .map(|v| v.parse().map_err(|_| "bad --away".to_string()))
+        .transpose()?
+        .unwrap_or(3);
+    let rows = parse_pattern_observations(&text)?;
+    Ok(attack_report_json(&rows, away))
+}
+
+fn cmd_compare(args: &[String]) -> Result<String, String> {
+    // Two models, same tasks: exact error-pattern comparison.
+    let a_text = flag(args, "--a").ok_or("compare requires --a OBS --b OBS")?;
+    let b_text = flag(args, "--b").ok_or("compare requires --a OBS --b OBS")?;
+    let a = parse_pattern_observations(&a_text)?;
+    let b = parse_pattern_observations(&b_text)?;
+    let allow = args.iter().any(|x| x == "--allow-intersection");
+    full_comparison_json(&a, &b, allow)
+}
+
+fn cmd_attack_rounds(args: &[String]) -> Result<String, String> {
+    // Escalate rounds until a confirmed 0% round; higher
+    // surviving rounds = higher attack score.
+    let text =
+        flag(args, "--rounds").ok_or("attack-rounds requires --rounds level:tasks:passes,...")?;
+    let start: u64 = flag(args, "--start")
+        .map(|v| v.parse().map_err(|_| "bad --start".to_string()))
+        .transpose()?
+        .unwrap_or(0);
+    let rounds = parse_attack_rounds(&text)?;
+    Ok(attack_rounds_json(&rounds, start))
 }
 
 fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
