@@ -5,10 +5,12 @@
 # (see ARCHITECTURE.md). The ruler must not change: divergence
 # from the Python engine in ./engine/ is a bug, checked by the
 # equivalence*.py harnesses. Runtime std only (offline safety):
-# normal dependencies only between workspace crates. The sole
+# normal dependencies only between workspace crates. The only direct
 # external crate is proptest (MIT OR Apache-2.0), a
 # dev-dependency of engine-verify for property tests; it is
 # never linked into the engine.
+# Cargo.lock also lists its transitive test-only crates.
+
 [workspace]
 resolver = "2"
 members = [
