@@ -1,7 +1,8 @@
 #!/bin/sh
 # Build the whole Mizan proof corpus as one linked structure.
 # Foundation first (shared helpers), then every module, Master
-# last (imports all). Fails if any file fails to compile or any
+# last (imports all 51 other modules). Fails if any file fails
+# to compile or any
 # #print axioms output mentions sorryAx.
 set -eu
 cd "$(dirname "$0")"

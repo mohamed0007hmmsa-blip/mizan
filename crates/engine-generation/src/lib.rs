@@ -4,7 +4,7 @@
 //!
 //! **Depends on.** `engine-core`, `engine-rules`, `engine-verify`, `engine-uniqueness`, `engine-text`. `engine-core` for model/RNG/`PySet`; `engine-rules` for rule derivation/checking; `engine-verify` for task completeness; `engine-uniqueness` for the proof that gates issuing; `engine-text` because a `Task` is not finished until its description/prompt text is filled in by `textgen`.
 //!
-//! **Must not.** Must NOT score model answers or audit shortcuts; and it must never issue a headline task without a uniqueness proof from `engine-uniqueness`.
+//! **Must not.** Must NOT score model answers or audit shortcuts. `generate_propagation_task` never issues a non-unique task; the legacy path CAN return a task with `unique == false` (uniqueness loop skipped by the caller, or the check not attemptable at that size -- method `not-checked`/`unproven`). Such a task is not headline-eligible: headline admission re-proves the certificate downstream (`verify_task_certificate` / the battery gate) and must refuse it. An earlier "never issue a headline task without a proof" line hid that legacy return path. Returned tasks are plain public-field data (see `engine-core` trust boundary).
 //!
 //! See `../../ARCHITECTURE.md` for the workspace dependency
 //! graph and module map. Std only.

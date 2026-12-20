@@ -8,11 +8,25 @@
 //!
 //! See `../../ARCHITECTURE.md` for the workspace dependency
 //! graph and module map. Std only.
+//!
+//! **Trust boundary (audit 2026-12-20).** `Task` and friends
+//! are plain operator-side data with public fields: a library
+//! caller can construct or mutate `unique`, `seed`, `task_id`
+//! or `ideal` freely (verified by an external probe, 5/5
+//! forge paths). They are not unforgeable certificates.
+//! Anything admitting a task into a headline battery must
+//! re-verify it (e.g. `engine_uniqueness::uniqueness::
+//! verify_task_certificate`) instead of trusting its flags,
+//! and `task_id`/`seed`/`ideal` must never reach the model.
 
 #![warn(missing_docs)]
 
 pub mod blocks;
-pub mod helpers;
+/// String helpers; only the five root re-exports below are
+/// public (audit 2026-12-20: the duplicate
+/// `engine_core::helpers::*` path was tightened away; the
+/// functions themselves are unchanged at the crate root).
+mod helpers;
 pub mod program;
 pub mod pyrng;
 pub mod pyset;

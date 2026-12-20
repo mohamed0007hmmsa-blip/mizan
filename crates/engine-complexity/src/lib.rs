@@ -1,6 +1,6 @@
 //! Complexity, held-out measurement, inference, levels and planning.
 //!
-//! **Responsibility.** The measurement-design layer: `complexity` (creative-complexity mechanisms with measured parameters), `held_out` (specification gap as a measured number), `inference` (reverse-inference tasks), `levels` (difficulty ladder + per-model level; the ladder calls `generate_task`), `diversity` (generator entropy/coverage/concentration, duplicates/rejection, structural similarity, held-out combinations, stratified diverse batches), `planning` (non-spatial planning: text maze, blocksworld-lite), `error_patterns` (open-ended ceiling escalation past 100% + error-pattern attack design + two-model pattern comparison), `manual_tests` (user-authored tests with separate user criteria: ideal/possible answers, rubric points, score threshold bands, error-pattern comparison -- never headline), `shortcut_gate` (anti-shortcut admission gate over named cheap baselines + variant-drop audit with re-proven uniqueness), `syndrome_witness` (prime-field witness generation: unit-triangular pinning certifying a unique witness + Vandermonde syndrome checks with exact unique decoding up to floor(r/2) errors, puncture counts and weakening probes), `unified_witness` (merged syndrome + dual cycle-regret over one witness permutation: free zeroth moment, one-check-fewer decoding, mutual puncture protection), `pcas_lc` (locked-hypothesis confirmation: commitment fingerprint, confirmation seeds provably disjoint from discovery seeds, exact-budget confirm/kill with tamper and seed-reuse rejection).
+//! **Responsibility.** The measurement-design layer: `complexity` (creative-complexity mechanisms with measured parameters), `held_out` (specification gap as a measured number), `inference` (reverse-inference tasks), `levels` (difficulty ladder + per-model level; the ladder calls `generate_task`), `diversity` (generator entropy/coverage/concentration, duplicates/rejection, structural similarity, held-out combinations, stratified diverse batches), `planning` (non-spatial planning: text maze, blocksworld-lite), `error_patterns` (open-ended ceiling escalation past 100% + error-pattern attack design + two-model pattern comparison), `manual_tests` (user-authored tests with separate user criteria: ideal/possible answers, rubric points, score threshold bands, error-pattern comparison -- never headline), `shortcut_gate` (anti-shortcut admission gate over named cheap baselines + variant-drop audit with re-proven uniqueness), `syndrome_witness` (prime-field witness generation: unit-triangular pinning certifying a unique witness + Vandermonde syndrome checks with exact unique decoding up to floor(r/2) errors, puncture counts and weakening probes; `Puzzle` is scorer-private -- `a`/`b`/`checks` private, redacted in `Debug` -- and only `PresentedPuzzle` (`n`/`q`/`r`) is presentable, an interface split not a cryptographic boundary; K2a kill stands), `dual_witness` (dual cycle-regret witness), `unified_witness` (merged syndrome + dual cycle-regret over one witness permutation: free zeroth moment, one-check-fewer decoding, mutual puncture protection), `pcas_lc` (locked-hypothesis confirmation: commitment fingerprint, confirmation seeds provably disjoint from discovery seeds, exact-budget confirm/kill with tamper and seed-reuse rejection; versioned `LockContext` bound lock additionally binds engine/generator/family-mix/size-difficulty/seed-derivation context and rejects post-lock context substitution, legacy path legacy/unbound, no in-repo caller migrated; K6d killed literal -- pre-lock grinding is not prevented, K6a/K6b untested, only K6c survived), `adaptive` (dynamic difficulty staircases / ceiling finding), `adversarial` (adversarial inference-breaking search), `diagnostic` (weakness-point diagnostics), `thinking_trace` (premise-DAG / first-error / effort analysis of reasoning traces). (The last four were missing from this list until the 2026-12-20 audit; the crate has 17 public modules.)
 //!
 //! **Depends on.** `engine-core`, `engine-rules`, `engine-verify`, `engine-uniqueness`, `engine-text`, `engine-generation`, `engine-audit`. It sits on top of the stack by design: it composes generators (`engine-generation`, `engine-text`), proofs (`engine-uniqueness`), scoring (`engine-verify`), rule text (`engine-rules`), the audit (`engine-audit`) and core vocabulary into measurement instruments.
 //!
@@ -8,6 +8,31 @@
 //!
 //! See `../../ARCHITECTURE.md` for the workspace dependency
 //! graph and module map. Std only.
+//!
+//! **Trust boundary (audit 2026-12-20, post-fixes).** Gate
+//! reports, witness certificates and confirmation outcomes
+//! here are plain data with public fields: a caller can
+//! literal-forge `admitted`, a certificate or a confirmation
+//! verdict. One exception: `syndrome_witness::Puzzle` keeps
+//! `a`/`b`/`checks` private (only `PresentedPuzzle` is
+//! presentable), but that is an interface split, not a
+//! cryptographic boundary -- whoever holds a `Puzzle`, seed
+//! or scorer-side JSON holds the witness.
+//! They are evidence only when produced by the gate/witness/
+//! confirmation code for that exact input; admission must
+//! re-run the check, never trust a supplied report. The
+//! `no_data` flags below are public fields too and equally
+//! forgeable.
+//!
+//! **Empty evidence (audit 2026-12-20).** Empty-input reports
+//! in `diversity` (distribution statistics, batch rates,
+//! held-out-combination leakage) are `no_data` with NaN
+//! statistics, never numeric defaults that read as measured
+//! zeros; `*_opt` accessors expose the same absence as
+//! `Option`. The raw fields stay `f64` for existing callers,
+//! and NaN is weaker than `Option`: nothing at compile time
+//! stops a consumer from averaging or comparing the NaN, so
+//! check `no_data` (or use `*_opt`) before reading a number.
 
 #![warn(missing_docs)]
 

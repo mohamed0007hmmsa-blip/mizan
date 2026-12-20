@@ -7,7 +7,12 @@
 //! or the unique-solution guarantee. An extension implements
 //! [`extension::TaskExtension`]; the [`extension::Registry`]
 //! validates the contract invariants before accepting it into a
-//! strict-distinct battery. [`noise::NoiseChannel`] is the first
+//! strict-distinct battery. Extension batteries enforce
+//! pairwise-distinct prompt+ideal **pairs only** -- weaker
+//! than the core battery's separate prompt / non-empty
+//! symbol-prompt / ideal / actual-seed contract within one
+//! battery, so the same prompt with two ideals (or the same
+//! ideal under two prompts) is not refused here. [`noise::NoiseChannel`] is the first
 //! extension and the worked example of the contract;
 //! [`mixed::MixedLanguage`] adds mixed-language questions with
 //! separator-glyph patterns over a built-in dataset of over
@@ -18,9 +23,15 @@
 //! [`general`] is the modality-agnostic witness-first kernel
 //! future image / 3D / Blender / interactive adapters mount on,
 //! [`glyph::GlyphDrawing`] adds letter-drawing compositions,
-//! and [`crosslingual::Crosslingual`] adds cross-lingual
+//! [`crosslingual::Crosslingual`] adds cross-lingual
 //! invariance pairs: one underlying question and ideal rendered
-//! as Arabic, English and German variants sharing a `pair_id`.
+//! as Arabic, English and German variants sharing a `pair_id`,
+//! [`distort`] adds one-letter-distortion sentences,
+//! [`nested`] nested-depth relational tasks, and
+//! [`relational`] dynamic relational-rule tasks including
+//! `break_report` ceiling analysis. (The last three were
+//! missing from this list until the 2026-12-20 audit; the
+//! crate has 11 public modules.)
 //!
 //! **Depends on.** `engine-core` (the CPython-exact RNG and
 //! JSON helpers) and `engine-text` (the semantic layer's
@@ -37,8 +48,24 @@
 //! obligation is rejected by registry validation, loudly.
 //!
 //! See `../../ARCHITECTURE.md` ("Extension contract") for the
-//! full contract and `lean/NoiseChannel.lean` for the proofs.
-//! Std only.
+//! full contract and `lean/NoiseChannel.lean` (under the
+//! workspace root) for the proofs. Std only.
+//!
+//! **Empty evidence (audit 2026-12-20).**
+//! `relational::break_report` on zero attempts is `no_data`
+//! with NaN score/interval, never "not broken"; the fields
+//! stay `f64`, and NaN is weaker than `Option` -- check
+//! `status`/`attempted` before reading the score. Direct
+//! callers of an extension also bypass registry validation:
+//! "proven ideal" holds for tasks admitted through the
+//! registry/certificate re-verification, not for any task
+//! struct a caller assembles or mutates.
+//!
+//! **Trust boundary (audit 2026-12-20).** Extension tasks,
+//! scores and certificate reports are plain data with public
+//! fields (`unique`, `ideal`, `seed`, ...): a caller can
+//! forge them by literal. Registry validation / certificate
+//! re-verification at admission is the gate, not the flags.
 
 #![warn(missing_docs)]
 

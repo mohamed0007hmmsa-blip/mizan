@@ -8,6 +8,13 @@
 //!
 //! See `../../ARCHITECTURE.md` for the workspace dependency
 //! graph and module map. Std only.
+//!
+//! **Trust boundary (audit 2026-12-20).** `RuleResult` /
+//! feasibility reports are plain data with public fields: a
+//! caller can literal-forge `satisfied = true`. They are
+//! evidence only when `check_rule`/`check_rules` produced
+//! them for that exact rule and drawing; re-check, never
+//! trust a supplied result.
 
 #![warn(missing_docs)]
 

@@ -50,8 +50,13 @@ task semantics:
 
 - Run the Python–Rust equivalence checks (`equivalence*.py`, against
   the Python reference in `./engine/`) and report the actual output in
-  your pull request. These harnesses and the Lean proofs in `./lean/`
-  are not run by the Rust CI; a green CI badge does not cover them.
+  your pull request. CI (`.github/workflows/ci.yml`) has three
+  jobs — Rust gates, the equivalence batteries, and the Lean
+  corpus (`sh lean/build.sh`) — but a green badge is not a
+  substitute for reporting the actual output of the checks
+  your change touches. There is no dependency-audit job in CI
+  (`cargo audit` is a local check) and no release workflow on
+  GitHub yet, so no prebuilt archive is claimed as published.
 - Any intentional behavioral difference must be named explicitly, with
   the reason and the evidence that the new behavior is correct. Silent
   divergence is treated as a bug.

@@ -123,18 +123,30 @@ sources. Novelty is protocol composition, not mechanism.
   `engine-text` deref lints (3 errors), not in new module;
   disclosed, not fixed here (one file, one owner).
 
-## Kill criteria
+## Kill criteria (dual-cycle namespace)
 
-K1 exact prior art for the full protocol. K2 greedy/statistical
-leak recovers witness under intended distributions. K3 margin/
+Historical rename note (2026-12-20, local and unuploaded): this
+section originally used the bare labels K1-K7 for the dual-cycle
+criteria below. Those labels collided with the separate
+syndrome-witness K1-K7 list, whose status matrix counts 21 clauses.
+The dual-cycle labels are therefore renamed DC-K1 through DC-K7
+throughout this file. This is a namespace rename only: the seven
+criteria and their wording are unchanged, none of DC-K1 through
+DC-K7 has been adjudicated, and they are not counted in the
+syndrome-witness list's 21 clauses. Bare K1-K7 in this note names
+only the historical dual-cycle labels and the syndrome-witness
+list, never a current dual-cycle criterion.
+
+DC-K1 exact prior art for the full protocol. DC-K2 greedy/statistical
+leak recovers witness under intended distributions. DC-K3 margin/
 gap does not predict model failure after controlling n, scale,
-prompt length. K4 cycle-regret profile adds nothing over
+prompt length. DC-K4 cycle-regret profile adds nothing over
 Hamming distance + total gap for predicting future errors.
-K5 multilayer collapses to summed/independent assignments
+DC-K5 multilayer collapses to summed/independent assignments
 (proven for shared answer) or coupled version loses tight
-certificate. K6 presentation layer cannot hide assignment
+certificate. DC-K6 presentation layer cannot hide assignment
 structure without leaking witness (Hungarian shortcut).
-K7 deviation profiles across families do not predict transfer
+DC-K7 deviation profiles across families do not predict transfer
 (hH fails empirically for this branch).
 
 ## Versus syndrome candidate

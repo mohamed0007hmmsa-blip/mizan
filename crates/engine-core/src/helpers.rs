@@ -36,6 +36,15 @@ pub fn json_str(s: &str) -> String {
 /// Python `repr()` of a string, for evidence/issue strings that must
 /// match the Python engine byte for byte (single quotes unless the
 /// string contains a single quote and no double quote).
+///
+/// Known limit (audit 2026-12-20): CPython also escapes every
+/// non-printable Unicode character (`'\xa0'`, `'\u2028'`,
+/// `'\u200b'`, ...; 712 ranges in CPython 3.12's table). Std has
+/// no printable table, so this escapes only C0 controls and DEL
+/// and emits other non-printables literally. Evidence strings
+/// carrying such characters diverge from Python; they never
+/// panic and never affect scoring, which compares tokens, not
+/// reprs.
 pub fn py_repr_str(s: &str) -> String {
     let quote = if s.contains('\'') && !s.contains('"') {
         '"'
@@ -106,4 +115,44 @@ pub fn py_splitlines(text: &str) -> Vec<String> {
         lines.push(cur);
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repr_and_json_vectors() {
+        assert_eq!(py_repr_str("plain"), "'plain'");
+        assert_eq!(py_repr_str("a'b"), "\"a'b\"");
+        assert_eq!(py_repr_str("a\"b"), "'a\"b'");
+        assert_eq!(py_repr_str("a'b\"c"), "'a\\'b\"c'");
+        assert_eq!(py_repr_str("back\\slash"), "'back\\\\slash'");
+        assert_eq!(py_repr_str("tab\tnl\n"), "'tab\\tnl\\n'");
+        assert_eq!(py_repr_str("\u{1}\u{7f}"), "'\\x01\\x7f'");
+        assert_eq!(py_repr_str(""), "''");
+        assert_eq!(py_repr_str_list(&[]), "[]");
+        assert_eq!(
+            py_repr_str_list(&["red".into(), "a'b".into()]),
+            "['red', \"a'b\"]"
+        );
+        assert_eq!(json_str("a\"b\\c\nd"), "\"a\\\"b\\\\c\\nd\"");
+        assert_eq!(json_str("\u{1}"), "\"\\u0001\"");
+        assert_eq!(json_str(""), "\"\"");
+    }
+
+    #[test]
+    fn splitlines_vectors() {
+        // CPython str.splitlines() vectors.
+        assert_eq!(py_splitlines(""), Vec::<String>::new());
+        assert_eq!(py_splitlines("a"), ["a"]);
+        assert_eq!(py_splitlines("a\n"), ["a"]);
+        assert_eq!(py_splitlines("\n"), [""]);
+        assert_eq!(py_splitlines("\n\n"), ["", ""]);
+        assert_eq!(py_splitlines("a\nb\n"), ["a", "b"]);
+        assert_eq!(py_splitlines("a\r\nb\rc"), ["a", "b", "c"]);
+        assert_eq!(py_splitlines("a\u{2028}b"), ["a", "b"]);
+        assert_eq!(py_splitlines("x\u{b}y\u{85}z"), ["x", "y", "z"]);
+        assert_eq!(py_splitlines("a\n\nb"), ["a", "", "b"]);
+    }
 }

@@ -47,6 +47,23 @@ malicious input causing crashes or unbounded resource use):
   reference solution during a measurement run.
 - Anything that silently alters scoring, task generation, or uniqueness
   proofs, so reported numbers no longer match what was measured.
+- Exposure of pin+syndrome check material to a tested model:
+  check-only algorithmic recovery was exact in 135/135 local
+  instances (K2a kill signal, 2026-12-20,
+  status in `research/k1-k7-status-matrix-20261220.md`), so
+  checks must stay scorer-private or rank-limited; any
+  presentable structure carrying them is a measurement-
+  integrity hazard until model ablations (K2b/K2c, untested)
+  say otherwise for a specific configuration.
 
 Correctness bugs without a security or measurement-integrity impact
 belong in the public issue tracker using the bug report template.
+
+## Release archives
+
+No prebuilt release archive is claimed as published yet (the
+release workflow exists in this repository but is not on
+GitHub yet). When archives are published, each will ship
+with a matching `.sha256` checksum file; verify it before
+running, and treat any archive without one — or from any
+other source — as untrusted.
