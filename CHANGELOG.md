@@ -20,6 +20,22 @@ solution, generated together with its ideal reference answer.
 Release notes: [`docs/RELEASE-v0.1.0.md`](docs/RELEASE-v0.1.0.md).
 Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
+### Fixed
+
+- **Stale dependency-claim incident (2026-12-20):** the README/docs
+  audit corrected the root documents, but the refuted wording the refuted sole-external-crate wording for proptest survived in nine
+  crate READMEs, `ARCHITECTURE.md`, Cargo comments, the proptest test
+  header, and release/research notes, so GitHub still showed it after
+  the upload was reported complete and matching. The upload itself
+  was exact (506/506); the correction's scope was not. All occurrences
+  now state the measured fact: proptest is the sole *direct* external
+  dependency, `Cargo.toml` requires `proptest = "1"`, the local
+  lockfile resolved 1.12.0 and is git-ignored, its authors offer it
+  under either MIT or Apache-2.0, and Mizan itself is Apache-2.0
+  only. `tools/publish_corrections.py` now rejects the refuted
+  wordings anywhere in the publish manifest (regression-tested), so
+  a finished correction cannot again leave the old claim behind.
+
 ### Added
 
 - **Code Atlas (2026-12-20):** because the

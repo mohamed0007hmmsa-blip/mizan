@@ -127,8 +127,9 @@ by literal; gates hold only when code re-verifies.
   engine-core has no dependencies and every other crate depends
   on it; only engine-cli depends on engine-complexity; nothing
   depends on engine-cli.
-- Std-only runtime everywhere; sole external crate is proptest
-  (dev-dependency, engine-verify).
+- Std-only runtime everywhere; proptest is the sole *direct*
+  external dependency (dev-dependency, engine-verify; its
+  transitive test-only packages are not direct dependencies).
 - Nine audit baselines (`BASELINE_NAMES: [&str; 9]`); gain is a
   lower bound over that named class.
 - Dataset >1000 entries (asserted in dataset.rs test); mosaic

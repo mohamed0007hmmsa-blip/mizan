@@ -19,13 +19,13 @@ Cargo workspace root; there is no `rust/` subdirectory.
 
 The engine is a Cargo **workspace of ten crates** with an acyclic
 dependency graph. They are not all small: the current tree has
-77 Rust files and 106,106 lines, and several modules are large split
+77 Rust files and 106,113 lines, and several modules are large split
 candidates tracked by the organization gate.
 Dependencies point one way only: vocabulary at the bottom,
 measurement design at the top, CLI as the composition root. The
 runtime is std only — normal dependencies are only between
-workspace crates. The sole external crate is proptest, a dev-dependency of
-engine-verify used only by its property tests
+workspace crates. Proptest is the sole *direct* external dependency, a
+dev-dependency of engine-verify used only by its property tests
 (`tests/proptest_scoring.rs`); it is never linked into the engine.
 Its authors offer it under either MIT or Apache-2.0. That choice
 applies to proptest only; Mizan itself is Apache-2.0 only.
@@ -656,5 +656,5 @@ running in the background during both measurements):
 
 The win is incremental: editing a leaf crate no longer rebuilds
 every other crate. The line total in that dated measurement is not
-the current 106,106-line tree. A core edit still rebuilds the world —
+the current 106,113-line tree. A core edit still rebuilds the world —
 that is the dependency graph being honest.

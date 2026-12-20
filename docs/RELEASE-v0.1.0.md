@@ -30,8 +30,9 @@ measured separately.
   tenth before this release.) The repository root is the Cargo
   workspace root — there is no `rust/` subdirectory to enter.
   Runtime is std-only (normal dependencies only between the
-  workspace's own crates); the sole external crate is proptest, a
-  dev-dependency of `engine-verify` that is never linked into the
+  workspace's own crates); proptest is the sole *direct*
+  external dependency, a dev-dependency of `engine-verify`
+  that is never linked into the
   engine. Its authors offer it under either MIT or Apache-2.0;
   Mizan itself is Apache-2.0 only. Python (`engine/`, `equivalence*.py`)
   is internal only — the equivalence reference and measurement

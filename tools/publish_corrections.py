@@ -31,7 +31,8 @@ One run:
    a successful conclusion is reported as failure, never as green.
 
 Any failed evidence check or gate, remote divergence, extra remote file,
-secret-pattern hit, non-UTF-8 file, or changed live tree stops the run
+secret-pattern hit, stale-claim hit, non-UTF-8 file, or changed live
+tree stops the run
 before any write.
 The connector write itself still asks for its normal approval; this tool
 never bypasses that, and it never invents a commit SHA: the sync record is
@@ -69,6 +70,30 @@ EXCLUDED_PREFIXES = ("tools/code-atlas/out/",)
 EXCLUDED_FILES = {".github/workflows/release.yml"}
 MAX_PUSH_BYTES = 14 * 1024 * 1024  # connector bound is 16 MiB; stay under it
 MAX_PUSH_FILES = 400
+
+# Incident 2026-12-20: the README/docs audit corrected the root docs but
+# missed the same stale dependency claim in nine crate READMEs, Cargo
+# comments, and the proptest header, so the uploaded tree still said
+# "sole external crate" after the correction was reported complete.
+# These exact refuted wordings now stop every publish, wherever they
+# reappear in the manifest (whitespace-normalised, so line wrapping
+# cannot hide them).  The scanner and its test are exempt because they
+# must name the patterns.
+STALE_CLAIM_PATTERNS = [
+    ("sole-external-crate", re.compile(r"sole external crate", re.I)),
+    ("sole-external-dependency-ar", re.compile("الاعتماد الخارجي الوحيد")),
+    ("proptest-version-as-requirement",
+     re.compile(r"proptest 1\.12\.0 \(MIT OR Apache-2\.0", re.I)),
+    ("cargo-lock-pinned-claim",
+     re.compile(r"(?:exact|resolved) version (?:# |//! )?pinned in (?:the )?"
+                r"(?:workspace )?`?Cargo\.lock", re.I)),
+    ("proptest-dual-licensed-wording",
+     re.compile(r"dual-licensed MIT OR Apache-2\.0", re.I)),
+]
+STALE_CLAIM_EXEMPT = {
+    "tools/publish_corrections.py",
+    "tools/test_publish_corrections.py",
+}
 
 SECRET_PATTERNS = [
     re.compile(r"sk-[A-Za-z0-9]{20,}"),
@@ -128,6 +153,18 @@ def secret_scan(contents: dict[str, bytes]) -> list[str]:
             if pattern.search(text):
                 hits.append(rel)
                 break
+    return hits
+
+
+def stale_claim_scan(contents: dict[str, bytes]) -> list[str]:
+    hits = []
+    for rel, data in contents.items():
+        if rel in STALE_CLAIM_EXEMPT:
+            continue
+        text = " ".join(data.decode("utf-8", errors="ignore").split())
+        for name, pattern in STALE_CLAIM_PATTERNS:
+            if pattern.search(text):
+                hits.append(f"{rel}: {name}")
     return hits
 
 
@@ -392,6 +429,9 @@ def main() -> int:
         hits = secret_scan(contents)
         if hits:
             raise fail(f"secret-pattern hits, resolve before publishing: {hits}")
+        stale_hits = stale_claim_scan(contents)
+        if stale_hits:
+            raise fail(f"stale-claim hits, resolve before publishing: {stale_hits}")
         license_text = contents.get("LICENSE", b"").decode("utf-8", "ignore")
         if "Apache License" not in license_text:
             raise fail("LICENSE does not state the Apache License")

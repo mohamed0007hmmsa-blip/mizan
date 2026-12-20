@@ -1,7 +1,11 @@
 //! Property-based tests for the scoring core (`engine-verify`).
 //!
-//! Tool: proptest 1.12.0 (resolved version pinned in the
-//! workspace `Cargo.lock`), dual-licensed MIT OR Apache-2.0.
+//! Tool: proptest (`Cargo.toml` requires `proptest = "1"`;
+//! the local lockfile resolved 1.12.0, but `Cargo.lock` is
+//! git-ignored, so a fresh clone may resolve another 1.x).
+//! Its authors offer it under either MIT or Apache-2.0; that
+//! choice applies to proptest only, and Mizan itself is
+//! Apache-2.0 only.
 //! It is a **dev-dependency of this crate only**
 //! (default-features off; `std` + `handle-panics`), so the
 //! engine runtime stays std-only and no proptest code is ever

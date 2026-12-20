@@ -7,9 +7,12 @@
 //! **Must not.** Must NOT generate tasks or decide uniqueness. It judges a given drawing/answer; it never invents one.
 //!
 //! See `../../ARCHITECTURE.md` for the workspace dependency
-//! graph and module map. Runtime std only; proptest
-//! (MIT OR Apache-2.0) is a dev-dependency used solely by
-//! `tests/proptest_scoring.rs` and is never linked in.
+//! graph and module map. Runtime std only; proptest is the
+//! sole direct external dependency, a dev-dependency used
+//! solely by `tests/proptest_scoring.rs` and never linked in.
+//! Its authors offer it under either MIT or Apache-2.0; that
+//! choice applies to proptest only, and Mizan itself is
+//! Apache-2.0 only.
 //!
 //! **Trust boundary (audit 2026-12-20).** `ProfileScore`,
 //! `Violations` and `WriteResult` are plain data with public

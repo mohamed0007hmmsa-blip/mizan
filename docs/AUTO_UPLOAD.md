@@ -43,7 +43,12 @@ python3 tools/publish_corrections.py \
    Equivalence is part of the gate, not an optional extra, and
    `--skip-gates` is rejected. If the live tree changed while the gate
    ran, the run stops and must be rerun.
-4. **Secret and license check.** A secret-pattern hit, a non-UTF-8
+4. **Secret, stale-claim, and license check.** A secret-pattern hit, a
+   refuted stale wording (incident 2026-12-20: the refuted sole-external-crate wording
+   survived in nine crate READMEs after the root-docs correction was
+   reported complete; the scanner now rejects that and sibling
+   wordings anywhere in the manifest, whitespace-normalised), a
+   non-UTF-8
    file, or a `LICENSE` that does not state the Apache License stops
    the run before any write. Mizan is Apache-2.0 only; an external
    component's `MIT OR Apache-2.0` note describes that component, not

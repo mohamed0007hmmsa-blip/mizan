@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-verify/tests/proptest_scoring.rs` (1315 lines, 26 functions, 14 inline tests at snapshot)
+- **Segment:** `crates/engine-verify/tests/proptest_scoring.rs` (1319 lines, 26 functions, 14 inline tests at snapshot)
 - **Crate:** `engine-verify`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `5fc0fa306b6560164560b80fcd9981297269bed6d0790a04d60f9cc73a765472`
+- **Source SHA-256 at classification:** `c304d4969d367a939d43b0e05ba540ba0bee535043c80bc088e772550c8613c3`
 
 ## Canonical Lean file(s)
 

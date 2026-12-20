@@ -61,6 +61,32 @@ class PublishCorrectionsTests(unittest.TestCase):
             pc.secret_scan({"a.md": b"key sk-" + b"a" * 24}), ["a.md"]
         )
 
+    def test_stale_claim_scan_catches_refuted_wordings(self):
+        # Incident 2026-12-20 regression: every refuted wording, even
+        # wrapped across lines, must stop a publish; the corrected
+        # wording and the scanner's own pattern definitions must not.
+        planted = {
+            "crates/x/README.md": b"the workspace's sole external\ncrate is proptest",
+            "crates/y/README.md": "الاعتماد الخارجي الوحيد proptest".encode(),
+            "crates/z/README.md": b"with proptest 1.12.0 (MIT OR Apache-2.0, dev only)",
+            "crates/w/Cargo.toml": b"# exact version\n# pinned in the workspace Cargo.lock",
+            "crates/v/src/lib.rs": b"//! dual-licensed MIT OR Apache-2.0",
+        }
+        hits = pc.stale_claim_scan(planted)
+        self.assertEqual(len(hits), 5, hits)
+        corrected = {
+            "README.md": (
+                b"proptest is the sole direct external dependency; its "
+                b"authors offer it under either MIT or Apache-2.0; that "
+                b"choice applies to proptest only, and Mizan itself is "
+                b"Apache-2.0 only. Cargo.toml requires proptest = \"1\"; "
+                b"the local lockfile resolved 1.12.0 and Cargo.lock is "
+                b"git-ignored."
+            ),
+            "tools/publish_corrections.py": b"sole external crate",
+        }
+        self.assertEqual(pc.stale_claim_scan(corrected), [])
+
     def test_non_utf8_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

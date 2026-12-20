@@ -10,7 +10,7 @@ and how do I re-verify it?*
 
 - Canonical theorem bodies live **once** in `../lean/` (52 files). They are
   never copied beside code; copies drift and silently become false.
-- Every Rust file (77 files, 106,106 lines, 2,846 functions and 664 inline
+- Every Rust file (77 files, 106,113 lines, 2,846 functions and 664 inline
   tests at the 2026-12-20 snapshot) has
   one adjacent certificate card mirroring its path:
   `crates/<crate>/proof/<same relative path>.md`.

@@ -5,12 +5,12 @@
 # (see ARCHITECTURE.md). The ruler must not change: divergence
 # from the Python engine in ./engine/ is a bug, checked by the
 # equivalence*.py harnesses. Runtime std only (offline safety):
-# normal dependencies only between workspace crates. The only direct
-# external crate is proptest (MIT OR Apache-2.0), a
+# normal dependencies only between workspace crates. Proptest
+# is the sole direct external dependency (its authors offer it
+# under either MIT or Apache-2.0; that choice applies to
+# proptest only, and Mizan itself is Apache-2.0 only), a
 # dev-dependency of engine-verify for property tests; it is
 # never linked into the engine.
-# Cargo.lock also lists its transitive test-only crates.
-
 [workspace]
 resolver = "2"
 members = [

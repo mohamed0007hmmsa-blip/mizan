@@ -12,6 +12,8 @@ Drawing task generators: propagation path and legacy exhaustive path.
 
 Part of the symbol-engine workspace; see `../../ARCHITECTURE.md`
 for the dependency graph, module map and data flow. Runtime
-std only -- the workspace's sole external crate is proptest
-(MIT OR Apache-2.0), a dev-dependency of engine-verify's
-property tests, never linked into the engine.
+std only -- proptest is the workspace's sole *direct* external
+dependency, a dev-dependency of engine-verify's property tests,
+never linked into the engine. Its authors offer it under either
+MIT or Apache-2.0; that choice applies to proptest only, and
+Mizan itself is Apache-2.0 only.
