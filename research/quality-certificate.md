@@ -1,18 +1,19 @@
 # Mizan (ميزان) — Quality Certificate
 
 
-> **Supersession note (2026-12-20 audit, uploaded 2026-12-20):**
+> **Supersession note (updated 2026-12-20):**
 > counts below are the historical 2026-12-18 issuance record.
-> Current Lean corpus: 52 files, 2,644 theorems, 55,906
-> lines, 2,346 `#print axioms` lines (`lean/INDEX.md` is the
+> Current Lean corpus: 52 files, 2,637 theorems, 55,824
+> lines, 2,339 `#print axioms` lines (`lean/INDEX.md` is the
 > audited index; `Master.lean` imports all 51 other modules).
 > `RustCorrespondence.lean` is now 172 theorems and models
 > `Violations::validate`, form-map exactness, checked scoring,
 > i64 saturation and degenerate-task verdicts. Proptest is
-> 36,864 configured cases/run, not 32,768. Kani harnesses were
-> edited 2026-12-20 and have not been re-run (Kani not installed
-> in the audit environment); the 4 verified / 17,133-check
-> counts below are historical for pre-edit code, not current
+> 36,864 configured cases/run, not 32,768. There are now 11
+> Kani harnesses; the 2026-12-20 edits/additions have not been
+> re-run (Kani not installed in the audit environment), so the
+> 4 verified / 17,133-check counts below are historical for
+> pre-edit code, not current
 > proof. See `research/rust-lean-correspondence-audit-20261220.md`.
 
 Issued 2026-12-18 on evidence below. This certificate states
@@ -27,14 +28,13 @@ plus `engine-extensions`, added before the v0.1.0 release); the
 evidence counts below were recorded on the scope stated in each
 section and are kept as recorded, not silently re-scoped to the
 tenth crate. Lean proofs live in `lean/` at the root; toolchain
-pin `leanprover/lean4:v4.36.0` (to be carried by the
-`lean-toolchain` file); one-command proof check from the root:
+pin `leanprover/lean4:v4.36.0` (carried by the
+`lean-toolchain` files); one-command proof check from the root:
 `sh lean/build.sh`.
 
 ## Standard
 
-Highest programming standards, ruler precise at the highest
-level: sensitive areas (verdict, scoring, uniqueness, generator
+Checkable standard, no superlative claimed: sensitive areas (verdict, scoring, uniqueness, generator
 correctness) carry formal proof; remaining code is reviewed by
 random attack / fuzz / property tests — experimental proof as
 certified quality evidence.
@@ -67,7 +67,8 @@ float boundary are stated in `research/verification-matrix.md`.
 ## Code layer — bounded proof + property/fuzz (experimental proof)
 
 - **Kani** (bounded model checking, supplementary):
-Kani 0.68.0 / CBMC 6.11.0 (kani-verifier, MIT OR Apache-2.0),
+Kani 0.68.0 / CBMC 6.11.0 (kani-verifier, offered by its authors
+under either MIT or Apache-2.0; Mizan itself is Apache-2.0 only),
 harnesses in `crates/engine-verify/src/kani_proofs.rs`
 (repository-root-relative path)
 (cfg(kani)-gated, not in normal builds). **4 scoring harnesses
@@ -82,7 +83,8 @@ verified, 0 checks failed, 17,133 checks total**:
 timeout boundary, documented in-file; parser robustness rests
 on proptest/fuzz evidence, not Kani. Bounded = supplementary;
 unbounded claims rest on Lean induction layer only.
-- **Proptest** (dev-dependency only, MIT OR Apache-2.0; runtime
+- **Proptest** (dev-dependency only, offered under either MIT or
+  Apache-2.0; runtime
   stays std-only): 9 properties, 2,048–4,096 cases each
   (32,768 configured generated cases/run): scoring invariants, monotonicity,
   exact-ideal characterisation, parser no-panic ×3, closeness
@@ -114,8 +116,8 @@ python3 fuzz_differential.py                  # PASS (counts above)
 
 ## Project drawing tools (OSS, documented in ARCHITECTURE.md)
 
-cargo-modules, tokei, cargo-arc 0.6.2 (MIT OR Apache-2.0,
-`docs/arc-diagram.svg`), cargo-atlas 0.19.1 (MIT OR Apache-2.0,
+cargo-modules, tokei, cargo-arc 0.6.2 (either MIT or Apache-2.0,
+`docs/arc-diagram.svg`), cargo-atlas 0.19.1 (either MIT or Apache-2.0,
 `docs/atlas-dependencies.svg`), 3D code map from cargo metadata.
 cargo-depgraph rejected (GPL), replaced by metadata DOT.
 

@@ -28,8 +28,10 @@ it never asks a question it does not already know how to judge:
    propagation, injective encoding, an invariant system with one
    solution, canonicalization to a forced normal form, or a
    composition of certified parts.
-4. **Verify cheaply.** Checking the certificate costs near-linear
-   time in the size of task + witness + certificate. It never
+4. **Verify cheaply.** Checking the certificate is
+   budget-bounded; near-linear time in the size of task +
+   witness + certificate is the design target enforced by a
+   step ceiling, not proven for every future checker. It never
    searches the answer space. Generation is cheap, verification is
    cheap, and only the *tested model's* inference is expensive —
    which is exactly the asymmetry a measurement engine wants.
@@ -41,7 +43,9 @@ it never asks a question it does not already know how to judge:
 
 The asymmetry is the same one cryptography uses: constructing and
 checking are cheap, solving from the public projection is the hard
-part being measured. Fresh seeds make memorization useless; the
+part being measured. Fresh seeds make memorising specific task instances useless;
+schema-level learning is part of what is measured and is not
+refuted by freshness alone; the
 certificate makes judging exact without a human or model judge.
 
 ## Honest boundaries (what witness-first does not magically do)

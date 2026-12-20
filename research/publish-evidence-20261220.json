@@ -1,0 +1,123 @@
+{
+ "assumptions": [
+  {
+   "claimed_as_proven": false,
+   "label": "Premise hH is explicit and unproven by design",
+   "labelled_in": [
+    "README.md"
+   ],
+   "text": "Premise hH remains explicit and unproven by design"
+  }
+ ],
+ "basis_claim_ids": [
+  "atlas-scoped-identity",
+  "atlas-tested",
+  "publish-tested",
+  "docs-tested"
+ ],
+ "claims": [
+  {
+   "id": "atlas-scoped-identity",
+   "lean_refs": [
+    {
+     "file": "tools/code-atlas/CodeAtlasProofs.lean",
+     "theorem": "scoped_local_injective"
+    },
+    {
+     "file": "tools/code-atlas/CodeAtlasProofs.lean",
+     "theorem": "unscoped_merge_conflates_documents"
+    }
+   ],
+   "premises": [
+    "Premise hH remains explicit and unproven by design"
+   ],
+   "status": "proven",
+   "text": "Document-scoped local symbol identity is injective in the document/local pair, and unscoped merging conflates distinct documents"
+  },
+  {
+   "evidence_refs": [
+    {
+     "path": "tools/test_code_atlas.py",
+     "result": "passed in the full gate"
+    }
+   ],
+   "id": "atlas-tested",
+   "status": "tested",
+   "text": "Code Atlas tests pass in the full publish gate, including planted alias/name-collision/comment/string truth, scoped locals, transitive impact, dependency kinds, and declared proof links"
+  },
+  {
+   "evidence_refs": [
+    {
+     "path": "tools/test_publish_corrections.py",
+     "result": "5 tests passed"
+    }
+   ],
+   "id": "publish-tested",
+   "status": "tested",
+   "text": "Automatic upload manifest exclusions, git blob hashing, remote comparison classification, secret scan, and non-UTF-8 rejection tests pass"
+  },
+  {
+   "evidence_refs": [
+    {
+     "path": "README.md",
+     "result": "audited; internal links 0 broken in edited docs"
+    }
+   ],
+   "id": "docs-tested",
+   "status": "tested",
+   "text": "README/docs corrections state Apache-2.0-only licensing with external OR explained, no published download archives, corrected K-status counts, and verified CLI examples"
+  },
+  {
+   "claimed_as_proven": false,
+   "id": "hh",
+   "label": "Premise hH is explicit and unproven by design",
+   "labelled_in": [
+    "README.md"
+   ],
+   "status": "assumption",
+   "text": "Premise hH remains explicit and unproven by design"
+  }
+ ],
+ "file_patterns": [
+  ".gitignore",
+  "ARCHITECTURE.md",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "README.md",
+  "ROADMAP.md",
+  "SECURITY.md",
+  "code-atlas.toml",
+  "docs/AUTO_UPLOAD.md",
+  "docs/CODE_ATLAS.md",
+  "docs/CODE_ORGANIZATION.md",
+  "docs/CORRESPONDENCE-STEREOTYPY.md",
+  "docs/RELEASE-v0.1.0.md",
+  "docs/code-atlas/atlas-2d.svg",
+  "docs/code-atlas/atlas-3d.svg",
+  "docs/code-atlas/atlas-impact-risk.svg",
+  "docs/code-atlas/summary.json",
+  "docs/development-loop.md",
+  "docs/general-engine-architecture.md",
+  "docs/relational-rules-prior-art.md",
+  "research/code-engine-comparison-20261220.md",
+  "research/publish-evidence-20261220.json",
+  "research/quality-certificate.md",
+  "research/verification-matrix.md",
+  "tools/code-atlas/CodeAtlasProofs.lean",
+  "tools/code_atlas.py",
+  "tools/publish_corrections.py",
+  "tools/publish_evidence.py",
+  "tools/test_code_atlas.py",
+  "tools/test_publish_corrections.py",
+  "research/code-atlas-generalization-20261220/*",
+  "research/code-atlas-zk-20261220/*",
+  "research/code-atlas-zk-20261220/configs/*"
+ ],
+ "improvement": "README/docs audit corrections, generalized Code Atlas with scoped-symbol impact accuracy and external inert measurements, beside-engine documentation, and the safe automatic upload mechanism",
+ "refutations_attempted": [
+  "Unscoped local-symbol merging refuted in Lean and measured at 7.4% direct impact precision before the fix",
+  "Mention-only proof links refuted: declared-link model rejects substring mentions",
+  "Blind push refuted by design: gate failure, live-tree change, remote divergence, or extra remote files stop before any write"
+ ],
+ "schema_version": 1
+}

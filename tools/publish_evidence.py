@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Evidence gate for automatic publication of Mizan improvements.
+
+Mohamed's rule (2026-12-20): when a team finishes an improvement, the
+proven/tested improvement is uploaded automatically; assumptions are not
+uploaded as if they were results.  Everything is measured by the Lean 4
+ruler, with executable tests for executable claims.
+
+This module validates the small JSON evidence packet that must accompany
+an automatic upload.  It does not prove anything by itself: the publish
+tool still runs the full Rust/test/equivalence/Lean gates on a frozen
+snapshot, compares the remote tree file by file, reads the pushed tree
+back, and checks CI for the exact pushed commit.  The packet's job is to
+make the claim boundary machine-checkable before any write:
+
+* the improvement's basis must be proven, tested, measured, or refuted
+  claims -- never an assumption or hypothesis;
+* a ``proven`` claim must cite Lean theorems that exist in the frozen
+  manifest and have a ``#print axioms`` line, so the full Lean build's
+  sorryAx check actually covers them; every premise of a proven claim
+  must also appear as a labelled assumption;
+* a ``tested``/``measured``/``refuted`` claim must cite executable or
+  recorded evidence;
+* assumptions and hypotheses must be labelled in named published files,
+  with the label text present in those files, and must never be marked
+  as claimed proven;
+* at least one refutation attempt must be recorded;
+* the packet must name file patterns covering every file that differs
+  from the remote tree, so an unrelated packet cannot authorise an
+  unrelated upload.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import json
+import re
+from pathlib import Path
+
+ELIGIBLE_STATUSES = {"proven", "tested", "measured", "refuted"}
+UNPROVEN_STATUSES = {"assumption", "hypothesis"}
+ALL_STATUSES = ELIGIBLE_STATUSES | UNPROVEN_STATUSES
+
+
+class EvidenceError(ValueError):
+    """The evidence packet does not satisfy the publication gate."""
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise EvidenceError(message)
+
+
+def _text(value: object, what: str) -> str:
+    _require(isinstance(value, str) and bool(value.strip()),
+             f"{what} must be a non-empty string")
+    return value.strip()
+
+
+def _list(value: object, what: str) -> list:
+    _require(isinstance(value, list), f"{what} must be a list")
+    return value
+
+
+def _manifest_text(contents: dict[str, bytes], rel: str, what: str) -> str:
+    _require(rel in contents, f"{what}: {rel!r} is not in the frozen manifest")
+    return contents[rel].decode("utf-8", errors="strict")
+
+
+def _validate_lean_ref(ref: object, contents: dict[str, bytes], claim_id: str) -> None:
+    _require(isinstance(ref, dict), f"claim {claim_id}: lean_refs entries must be objects")
+    rel = _text(ref.get("file"), f"claim {claim_id}: lean_ref file")
+    theorem = _text(ref.get("theorem"), f"claim {claim_id}: lean_ref theorem")
+    _require(rel.endswith(".lean"),
+             f"claim {claim_id}: lean_ref file {rel!r} is not a Lean file")
+    text = _manifest_text(contents, rel, f"claim {claim_id}: lean_ref")
+    declaration = re.compile(
+        r"^\s*(?:theorem|lemma)\s+" + re.escape(theorem) + r"(?=[\s({\[:])",
+        re.MULTILINE,
+    )
+    _require(declaration.search(text) is not None,
+             f"claim {claim_id}: theorem {theorem!r} not declared in {rel}")
+    axioms = re.compile(
+        r"^\s*#print\s+axioms\s+" + re.escape(theorem) + r"\s*$",
+        re.MULTILINE,
+    )
+    _require(axioms.search(text) is not None,
+             f"claim {claim_id}: {theorem!r} in {rel} has no #print axioms line; "
+             "the Lean sorryAx gate would not cover it")
+
+
+def _validate_evidence_ref(ref: object, contents: dict[str, bytes], claim_id: str) -> None:
+    _require(isinstance(ref, dict),
+             f"claim {claim_id}: evidence_refs entries must be objects")
+    path = ref.get("path")
+    _require(bool(path),
+             f"claim {claim_id}: each evidence_ref must cite a path in the "
+             "frozen manifest; a bare command string is a self-report, not "
+             "evidence the gate can inspect")
+    _manifest_text(contents, _text(path, f"claim {claim_id}: evidence path"),
+                   f"claim {claim_id}: evidence_ref")
+    _text(ref.get("result"), f"claim {claim_id}: evidence result")
+
+
+def _validate_labelled(item: dict, contents: dict[str, bytes], what: str) -> None:
+    label = _text(item.get("label"), f"{what}: label")
+    labelled_in = _list(item.get("labelled_in"), f"{what}: labelled_in")
+    _require(bool(labelled_in), f"{what}: labelled_in must not be empty")
+    for rel in labelled_in:
+        rel = _text(rel, f"{what}: labelled_in path")
+        text = _manifest_text(contents, rel, what)
+        _require(label in text,
+                 f"{what}: label {label!r} not present in {rel}; "
+                 "an assumption must be labelled where readers will see it")
+
+
+def validate_evidence(packet: object, contents: dict[str, bytes]) -> dict:
+    """Validate an evidence packet against the frozen manifest contents.
+
+    Returns a small summary dict.  Raises EvidenceError on any violation.
+    """
+    _require(isinstance(packet, dict), "evidence packet must be a JSON object")
+    _require(packet.get("schema_version") == 1,
+             "evidence packet schema_version must be 1")
+    improvement = _text(packet.get("improvement"), "improvement")
+
+    assumptions = _list(packet.get("assumptions", []), "assumptions")
+    assumption_texts = set()
+    for index, assumption in enumerate(assumptions):
+        _require(isinstance(assumption, dict),
+                 f"assumptions[{index}] must be an object")
+        text = _text(assumption.get("text"), f"assumptions[{index}]: text")
+        _require(assumption.get("claimed_as_proven") is not True,
+                 f"assumption {text!r} is marked claimed_as_proven")
+        _validate_labelled(assumption, contents, f"assumption {text!r}")
+        assumption_texts.add(text)
+
+    claims = _list(packet.get("claims"), "claims")
+    _require(bool(claims), "claims must not be empty")
+    by_id: dict[str, dict] = {}
+    for index, claim in enumerate(claims):
+        _require(isinstance(claim, dict), f"claims[{index}] must be an object")
+        claim_id = _text(claim.get("id"), f"claims[{index}]: id")
+        _require(claim_id not in by_id, f"duplicate claim id {claim_id!r}")
+        _text(claim.get("text"), f"claim {claim_id}: text")
+        status = claim.get("status")
+        _require(status in ALL_STATUSES,
+                 f"claim {claim_id}: status must be one of {sorted(ALL_STATUSES)}")
+        if status in UNPROVEN_STATUSES:
+            _require(claim.get("claimed_as_proven") is not True,
+                     f"claim {claim_id}: {status} must not be claimed as proven")
+            _validate_labelled(claim, contents, f"claim {claim_id}")
+        elif status == "proven":
+            lean_refs = _list(claim.get("lean_refs"), f"claim {claim_id}: lean_refs")
+            _require(bool(lean_refs),
+                     f"claim {claim_id}: proven claims must cite Lean theorems")
+            for ref in lean_refs:
+                _validate_lean_ref(ref, contents, claim_id)
+            premises = _list(claim.get("premises", []), f"claim {claim_id}: premises")
+            for premise in premises:
+                premise = _text(premise, f"claim {claim_id}: premise")
+                _require(premise in assumption_texts,
+                         f"claim {claim_id}: premise {premise!r} is not listed "
+                         "as a labelled assumption")
+        else:  # tested, measured, refuted
+            refs = _list(claim.get("evidence_refs"),
+                         f"claim {claim_id}: evidence_refs")
+            _require(bool(refs),
+                     f"claim {claim_id}: {status} claims must cite evidence")
+            for ref in refs:
+                _validate_evidence_ref(ref, contents, claim_id)
+            if status == "measured":
+                _text(claim.get("denominator"), f"claim {claim_id}: denominator")
+                _text(claim.get("settings"), f"claim {claim_id}: settings")
+        by_id[claim_id] = claim
+
+    basis = _list(packet.get("basis_claim_ids"), "basis_claim_ids")
+    _require(bool(basis), "basis_claim_ids must not be empty: an automatic "
+                           "upload needs a proven/tested basis, not an assumption")
+    for claim_id in basis:
+        claim_id = _text(claim_id, "basis_claim_ids entry")
+        _require(claim_id in by_id, f"basis claim {claim_id!r} is not in claims")
+        _require(by_id[claim_id]["status"] in ELIGIBLE_STATUSES,
+                 f"basis claim {claim_id!r} has status "
+                 f"{by_id[claim_id]['status']!r}; assumptions and hypotheses "
+                 "cannot be the basis of an automatic upload")
+
+    refutations = _list(packet.get("refutations_attempted"),
+                        "refutations_attempted")
+    _require(bool(refutations),
+             "refutations_attempted must record at least one attempt")
+    for attempt in refutations:
+        _text(attempt, "refutations_attempted entry")
+
+    patterns = _list(packet.get("file_patterns"), "file_patterns")
+    _require(bool(patterns), "file_patterns must cover the uploaded files")
+    clean_patterns = []
+    for pattern in patterns:
+        pattern = _text(pattern, "file_patterns entry")
+        _require(pattern not in {"*", "**", "**/*"},
+                 "file_patterns must name the improvement's files, not everything")
+        clean_patterns.append(pattern)
+
+    return {
+        "improvement": improvement,
+        "claims": len(claims),
+        "basis_claim_ids": list(basis),
+        "assumptions": len(assumptions),
+        "file_patterns": clean_patterns,
+    }
+
+
+def validate_changed_coverage(summary: dict, changed: list[str],
+                              evidence_rel: str) -> None:
+    """Every file that differs from the remote must be covered by the packet."""
+    patterns = summary["file_patterns"]
+    uncovered = [
+        rel for rel in changed
+        if rel != evidence_rel
+        and not any(fnmatch.fnmatchcase(rel, pattern) for pattern in patterns)
+    ]
+    _require(not uncovered,
+             "evidence packet does not cover changed files: "
+             + ", ".join(uncovered[:20])
+             + (" ..." if len(uncovered) > 20 else ""))
+
+
+def load_evidence(source: Path, rel: str, contents: dict[str, bytes]) -> dict:
+    """Load and validate the packet at ``rel`` inside the frozen manifest."""
+    text = _manifest_text(contents, rel, "evidence packet")
+    try:
+        packet = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise EvidenceError(f"evidence packet {rel} is not valid JSON: {error}")
+    return validate_evidence(packet, contents)

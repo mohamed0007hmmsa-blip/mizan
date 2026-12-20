@@ -3,12 +3,17 @@
 All notable changes to Mizan are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+and versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
+once a release is tagged (the crate is not published to crates.io).
 
-## [0.1.0] - Unreleased
+## [Unreleased] - current main after v0.1.0
 
-First public release of Mizan (ميزان), a fixed-ruler engine for measuring
-language models' general capabilities textually through symbol-drawing tasks.
+`v0.1.0` was published on 2026-12-18 from an older commit and has
+no downloadable program archive or checksum attached. The entries
+below include that first release and later work on current `main`;
+entries dated after 2026-12-18 are not part of the v0.1.0 release
+commit. Mizan is a fixed-ruler engine for measuring language
+models' general capabilities textually.
 The ruler does not change between runs: tasks are generated fresh from seeds,
 and every task admitted to headline measurement carries a proven-unique
 solution, generated together with its ideal reference answer.
@@ -17,6 +22,43 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
 ### Added
 
+- **Code Atlas (2026-12-20):** because the
+  codebase is large and complex for humans and models, the project
+  now ships its own map-maker (`tools/code_atlas.py`,
+  `docs/CODE_ATLAS.md`, views in `docs/code-atlas/`): the engine's
+  generalized algorithm applied to its own code — typed relation
+  dimensions (structure/declared/semantic/proof/duplication/
+  impact), deviation from the declared architecture, per-dimension
+  impact probes, numeric line/token identity, and compression
+  candidates gated by tests + Lean spec preservation. Semantic
+  edges are compiler-accurate via rust-analyzer SCIP when supplied
+  (measured locally after the scoped-symbol accuracy fixes:
+  37,258 nodes, 75,314 edges, 67,210 compiler edges, 0 layering
+  violations / cycles / uncertified files; cfg(kani) file named
+  as not indexed; direct impact of `scoring.rs` precision/recall
+  1.000 on the measured case, versus 0.074 precision before the
+  fix) and labelled approximate otherwise. Atlas laws and
+  projection/encoding refutations are proven beside the tool in
+  `tools/code-atlas/CodeAtlasProofs.lean` (50 theorems, each with
+  `#print axioms`; not counted in the lean/ measurement corpus).
+  "Beyond 3D" is documented honestly as a multilayer relation
+  graph, not a new invention; the narrow claim is the composition.
+  The atlas is generalized by a simple `code-atlas.toml` config to
+  any Rust + Lean 4 project and was measured inertly (text-only,
+  no external code built or run) on external verification and
+  critical-cryptography repositories; reports in
+  `research/code-atlas-generalization-20261220/` and
+  `research/code-atlas-zk-20261220/`, with accuracy limits stated
+  there and in `docs/CODE_ATLAS.md`.
+- **Automatic proven-improvement upload (2026-12-20):**
+  `tools/publish_corrections.py` + `docs/AUTO_UPLOAD.md` — a
+  finished improvement is uploaded only with an evidence packet
+  whose basis is proven/tested/measured/refuted claims, labelled
+  assumptions, a frozen full gate (Rust, tests, equivalence,
+  proof-map, organization, Code Atlas, Lean count and full Lean
+  build), secret/license checks, file-by-file remote comparison
+  and readback, and CI success on the exact pushed commit.
+  Assumptions are never uploaded as results.
 - **Rust↔Lean correspondence audit (2026-12-20):** `RustCorrespondence.lean` updated to current
   Rust scoring (172 theorems; `Violations::validate` rejection,
   form-map exactness, checked scoring, i64 saturation,
@@ -32,8 +74,7 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   Kani counts marked historical (harnesses edited, not re-run).
   Full evidence and limits:
   `research/rust-lean-correspondence-audit-20261220.md`.
-- **Local iteration notes (2026-12-20, unreleased, not
-  uploaded):** relational scoring separates content from form
+- **Iteration notes (2026-12-20, after v0.1.0):** relational scoring separates content from form
   (a malformed board keeps partial content; form defects are
   charged to form only, verdict unchanged); observable
   error-pattern similarity uses magnitude-aware Bray-Curtis
@@ -50,10 +91,11 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   and updated post-fixes
   (`research/k1-k7-status-matrix-20261220.md`,
   `research/k-status-matrix-post-fixes-20261220.md`): 21
-  clauses, 6 killed (K1a, K2a, K4(i), K4(iii-a), K6d
-  literal, K7a), 4 survived-that-clause (K1c, K4(iii-b),
-  K5a, K6c), 11 untested, no K fully adjudicated — so locked
-  confirmation stays unvalidated (K6a/K6b untested; K6d
+  clauses, 6 killed outright (K1a, K2a, K4(i), K4(iii-a), K6d
+  literal, K7a), 5 survived-that-clause (K1c, K4(ii), K4(iii-b),
+  K5a, K6c), 9 untested, 1 split verdict (K6b), no K fully
+  adjudicated — so locked confirmation stays unvalidated
+  (K6a untested, K6b split; K6d
   killed literal, pre-lock grinding not prevented), checks
   stay scorer-private/rank-limited (K2a), no
   distance=difficulty claim (K3 untested), no general
@@ -75,15 +117,16 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   cryptographic boundary); versioned `LockContext` bound
   lock (12/12 post-lock context substitutions rejected;
   pre-lock grinding not prevented, no in-repo caller
-  migrated, legacy path legacy/unbound). These
-  qualifications were uploaded 2026-12-20. Documentation claims re-audited
+  migrated, legacy path legacy/unbound). Documentation claims re-audited
   against local code 2026-12-20
   (`research/docs-claims-audit-20261220.md`,
   `research/docs-post-fixes-refresh-20261220.md`); a full
   `cargo test --workspace` run passed 555 tests, 0 failed
-  **before** these post-fix changes — that count is
-  historical, not a current workspace total, and was not
-  re-run in the docs refresh.
+  **before** these post-fix changes — that count is historical,
+  not a current workspace total. A later gate on the uploaded
+  2026-12-20 snapshot passed 651 tests with 0 failed and 1 ignored
+  heavy measurement test; that ignored test was then run explicitly
+  and passed.
 - **Unified deviation witness** (2026-12-19): syndrome-coded
   witness generation with locked confirmation, dual-certificate
   cycle-regret, and their merge — free zeroth syndrome moment,
@@ -92,7 +135,7 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   comparison, consistency and targeted generation.
   (Qualification, 2026-12-20 post-fixes:
   locked confirmation is not validated weakness
-  confirmation — K6a/K6b untested, K6d killed literal
+  confirmation — K6a untested, K6b split, K6d killed literal
   (context-bound lock is a partial fix; pre-lock grinding
   not prevented, no in-repo caller migrated), only K6c
   certificate fuzzing survived; syndrome `Puzzle` is
@@ -102,7 +145,8 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   untested.) Lean:
   `SyndromeWitness` 80 + `DualCycleWitness` 51 +
   `UnifiedDeviationWitness` 18 theorems; corpus 52 files,
-  2,637 theorems, 55,701 lines by `lean/count.sh`. Classical
+  2,637 theorems, 55,824 lines by `lean/count.sh` after later
+  duplicate-proof compression. Classical
   mathematics; novelty at most protocol composition.
 - **Manual user tests + thinking traces + possibility space**
   (2026-12-19): separate-criteria manual tests (never headline,
@@ -140,17 +184,15 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   font table, and reject letters outside the declared
   alphabet; UI scoring rejects extra cells instead of
   granting exact verdicts.
-- **Provenance schema v2 + three-way development loop**:
+- **Provenance schema v2 + development loop**:
   battery and extension task JSON now carry `schema_version`,
   certificate method/kind, checker id, answer domain and
   acceptance equivalence (including the distortion equivalence
   class); `leaderboard --require-provenance` refuses legacy or
   non-unique rows for official boards while historical replay
-  stays readable. `docs/development-loop.md` fixes the
-  Mohamed–Muse team–Copilot loop during development: proposal
-  packets, adversarial review, evidence levels, independent
-  verification, upload read-back, CI on the exact commit,
-  re-review, comparable measurement.
+  stays readable. `docs/development-loop.md` records the revised
+  roles: Muse's team researches, builds, verifies, defends, and
+  develops; Copilot is final reviewer and critic only.
 - **General witness-first kernel** (`engine-extensions::general`,
   design in `docs/general-engine-architecture.md`, proof in
   `lean/GeneralWitnessKernel.lean`): modality-agnostic admission
@@ -184,12 +226,12 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   stratified diverse batches — privileges (proven uniqueness,
   position fraction, filled floor) are never traded for
   diversity. (Qualification, 2026-12-20 post-fixes,
-  uploaded 2026-12-20: this is not a general
+  this is not a general
   diversity/non-stereotypy claim — K4(i) and K4(iii-a) kill
   signals fired and stand; after seed-dependent semantic
   placement exact duplication was 0/28680 on both
   re-measured samples, ~58x rarer in expectation, not
-  impossible; K4(ii) untested; see
+  impossible; K4(ii) survived-that-test only; see
   `research/k1-k7-status-matrix-20261220.md` and
   `research/semantic-exact-duplication-20261220.md`.)
 - **Randomised adversarial suite beside formal proof**
@@ -203,7 +245,7 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   diagnostics. Every criterion carries a proof-level label;
   fuzz passes never upgrade a claim.
 
-### Fixed
+### Fixed and added (earlier cycle)
 
 - **Unconstrained uniqueness domain.** In unconstrained mode the
   prompt said "any symbol may be used" and the scorer accepted
@@ -234,7 +276,7 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 - **Rust workspace of 10 crates** (`engine-core`, `engine-rules`,
   `engine-generation`, `engine-text`, `engine-uniqueness`, `engine-verify`,
   `engine-complexity`, `engine-audit`, `engine-extensions`, `engine-cli`),
-  each with a single responsibility. (History, not rewritten: the workspace
+  with separated responsibilities; they are not all small. (History, not rewritten: the workspace
   first shipped internally as 9 crates; `engine-extensions` — the extension
   contract, noise-channel, mixed-language, and glyph-drawing extensions —
   was added as the tenth crate before this release, so v0.1.0 contains 10.)
@@ -242,15 +284,20 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   in internal equivalence checks and measurement drivers.
 - **Fixed ruler with proven-unique tasks.** Constructive generation: a task
   and its ideal solution are generated together, and uniqueness is proven by
-  deterministic forced propagation that scales to any size. Only confirmed
+  deterministic forced propagation with no size bound in the
+certificate logic; certification may stall, such tasks are
+refused, and practical size is resource-bounded. Only confirmed
   tasks (ideal proven correct and uniqueness proven) enter headline numbers;
-  unproven tasks are reported as secondary diagnostics only.
+  uncertified measurement tasks are refused or reseeded, and manual
+  tests are separate non-headline tests.
 - **Semantic, custom, and compositional tasks.**
   - Semantic drawing: knowledge and reasoning embedded inside the drawing
     (compute the answer, then plan its spatial rendering), separating
     knowing-but-misdrawing from drawing a wrong answer correctly.
-  - Custom input: user-supplied questions of any type, entered in the
-    engine's format together with their known correct answer, alongside
+  - Custom input: user-supplied questions expressible in the
+    engine's format with a known correct answer and an injective
+    encoding (uniqueness via private constraints, not public
+    conditions alone), alongside
     seeded random questions the engine generates itself.
   - Compositional tasks: letters, words, and full texts interwoven with
     symbols in one grid, verified as a whole composition, across languages
@@ -279,16 +326,16 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   errors. The CI workflow (`.github/workflows/ci.yml`, three
   jobs: Rust, Python–Rust equivalence, Lean) is live on
   GitHub. The separate release workflow
-  (`.github/workflows/release.yml`) exists in this repository
-  but is not on GitHub yet (workflow-file permission), so no
-  prebuilt release archive or checksum is claimed as
-  published for this release yet.
+  No prebuilt release archive or checksum is published for
+  v0.1.0 or current `main` yet.
 
 ### Notes
 
 - TASK ids and SEEDs are engine-private bookkeeping for regenerating a
-  task; they are never shown to the tested model and are never required by
-  scoring.
+  task; they never appear in the prompt shown to the tested model
+and are never required by scoring, though they appear in the
+operator-side task record/description, which must not be
+forwarded to the model.
 - Tested models get no internet, no tools, and no thinking limits; model
   score and harness score are measured separately.
 - Claims are stated only within their proven scope. Held-out performance

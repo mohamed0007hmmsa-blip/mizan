@@ -1,0 +1,1211 @@
+{
+ "rust-lean": {
+  "repo": "Verified-zkEVM/rust-lean",
+  "commit": "49a83d2a231c24f8a26a694ca2badaa36fb3914d",
+  "api_license_spdx": null,
+  "stars": 17,
+  "forks": 5,
+  "impact": {
+   "depth1": {
+    "query": "hax-merkle/rust/merkle_root_rs/src/lib.rs",
+    "nodes": 7,
+    "files": [
+     "hax-merkle/rust/merkle_root_rs/src/lib.rs"
+    ],
+    "file_count": 1
+   },
+   "depth2": {
+    "query": "hax-merkle/rust/merkle_root_rs/src/lib.rs",
+    "nodes": 7,
+    "files": [
+     "hax-merkle/rust/merkle_root_rs/src/lib.rs"
+    ],
+    "file_count": 1
+   }
+  },
+  "build_seconds": 2.24,
+  "stats": {
+   "schema_version": 4,
+   "rust_files": 18,
+   "lean_files": 86,
+   "proof_cards": 0,
+   "nodes": 839,
+   "edges": 921,
+   "lines_indexed": 11731,
+   "items": 733,
+   "edges_by_dimension": {
+    "D1_structure": 742,
+    "D2_declared": 22,
+    "D3_semantic": 157
+   },
+   "edges_by_precision": {
+    "approximate": 29,
+    "declared-text": 149,
+    "exact": 743
+   },
+   "proof_mentions_only": 0,
+   "proof_declared_links": 0,
+   "cargo_dependencies_by_kind": {
+    "target:normal": 1
+   },
+   "config_source": "/home/hatch/workspace/symbol-intelligence-2/research/code-atlas-zk-20261220/configs/rust-lean.toml",
+   "project_name": "Verified-zkEVM/rust-lean",
+   "stem_proof_links": 0,
+   "lean_import_edges": 128,
+   "lean_imports_seen": 212,
+   "lean_imports_unresolved": 84,
+   "ambiguous_lean_basenames": 16,
+   "scip": null,
+   "semantic_precision": "approximate"
+  },
+  "discovery_rust": {
+   "truth": 18,
+   "got": 18,
+   "tp": 18,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "discovery_lean": {
+   "truth": 86,
+   "got": 86,
+   "tp": 86,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "cargo_manifests": 9,
+  "duplicate_package_names": [
+   "horner_eval_rs"
+  ],
+  "cargo_internal_deps": {
+   "truth": 1,
+   "got": 1,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "deviation_count": 0,
+  "crate_cycles": [],
+  "rust_without_proof_card": 18,
+  "lean_without_proof_link": 86,
+  "gap_signals": {
+   "lean_sorry_admit": {
+    "count": 23,
+    "files": 7,
+    "example_buckets": {
+     "generated_extracted": 9,
+     "other": 14
+    },
+    "examples_classified": 23,
+    "examples": [
+     {
+      "path": "aeneas-FRI/fold_arity_lean/FoldArityVerif/FoldingCorrectness.lean",
+      "line": 113,
+      "match": "sorry"
+     },
+     {
+      "path": "aeneas-FRI/fold_arity_lean/FoldArityVerif/FoldingCorrectness.lean",
+      "line": 125,
+      "match": "sorry"
+     },
+     {
+      "path": "aeneas-FRI/fold_arity_lean/FoldArityVerif/FoldingCorrectness.lean",
+      "line": 145,
+      "match": "sorry"
+     },
+     {
+      "path": "aeneas-FRI/fold_arity_lean/FoldArityVerif/FoldingCorrectness.lean",
+      "line": 160,
+      "match": "sorry"
+     },
+     {
+      "path": "aeneas-FRI/fold_step_lean/FoldStepVerif/FoldingCorrectness.lean",
+      "line": 99,
+      "match": "sorry"
+     },
+     {
+      "path": "aeneas-FRI/fold_step_lean/FoldStepVerif/FoldingCorrectness.lean",
+      "line": 120,
+      "match": "sorry"
+     },
+     {
+      "path": "hax-FRI/lean/P3FriProofs/Proofs/FoldingCorrectness.lean",
+      "line": 209,
+      "match": "sorry"
+     },
+     {
+      "path": "hax-FRI/lean/P3FriProofs/Proofs/FoldingCorrectness.lean",
+      "line": 227,
+      "match": "sorry"
+     },
+     {
+      "path": "hax-FRI/lean/P3FriProofs/Proofs/FoldingCorrectness.lean",
+      "line": 249,
+      "match": "sorry"
+     },
+     {
+      "path": "hax-FRI/lean/P3FriProofs/Proofs/FoldingCorrectness.lean",
+      "line": 261,
+      "match": "sorry"
+     }
+    ]
+   },
+   "lean_axiom_decl": {
+    "count": 22,
+    "files": 6,
+    "example_buckets": {
+     "generated_extracted": 15,
+     "other": 7
+    },
+    "examples_classified": 22,
+    "examples": [
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/FunsExternal.lean",
+      "line": 20,
+      "match": "axiom core.bool.Bool.then"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/FunsExternal.lean",
+      "line": 31,
+      "match": "axiom I32.Insts.CoreConvertTryFromI64Try"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/FunsExternal.lean",
+      "line": 42,
+      "match": "axiom core.num.error.TryFromIntError.Ins"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/FunsExternal.lean",
+      "line": 52,
+      "match": "axiom core.num.U32.wrapping_add_signed"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/FunsExternal.lean",
+      "line": 59,
+      "match": "axiom core.num.U32.overflowing_sub"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/FunsExternal.lean",
+      "line": 67,
+      "match": "axiom core.num.U32.to_ne_bytes"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/FunsExternal.lean",
+      "line": 74,
+      "match": "axiom core.result.Result.is_ok"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/FunsExternal.lean",
+      "line": 83,
+      "match": "axiom num_bigint.biguint.BigUint.Insts.C"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/FunsExternal.lean",
+      "line": 91,
+      "match": "axiom num_bigint.biguint.BigUint.bits"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/FunsExternal.lean",
+      "line": 93,
+      "match": "axiom mersenne31.Mersenne31.Insts.CoreCm"
+     }
+    ]
+   },
+   "rust_unsafe": {
+    "count": 9,
+    "files": 2,
+    "example_buckets": {
+     "other": 9
+    },
+    "examples_classified": 9,
+    "examples": [
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/src/field.rs",
+      "line": 97,
+      "match": "unsafe fn"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/src/mersenne31.rs",
+      "line": 370,
+      "match": "unsafe fn"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/src/mersenne31.rs",
+      "line": 404,
+      "match": "unsafe fn"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/src/mersenne31.rs",
+      "line": 425,
+      "match": "unsafe {"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/src/mersenne31.rs",
+      "line": 437,
+      "match": "unsafe {"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/src/mersenne31.rs",
+      "line": 451,
+      "match": "unsafe fn"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/src/mersenne31.rs",
+      "line": 452,
+      "match": "unsafe {"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/src/mersenne31.rs",
+      "line": 489,
+      "match": "unsafe fn"
+     },
+     {
+      "path": "Plonky3-Field-Arithmetic/Aeneas/src/mersenne31.rs",
+      "line": 490,
+      "match": "unsafe {"
+     }
+    ]
+   }
+  },
+  "raw_sorry_word_upper_bound": 24,
+  "stem_links": 0,
+  "stem_link_examples": [],
+  "lean_import_edges": 128,
+  "lean_import_examples": [
+   [
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic.lean",
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/TypesExternal.lean"
+   ],
+   [
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic.lean",
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/Types.lean"
+   ],
+   [
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic.lean",
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/FunsExternal.lean"
+   ],
+   [
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic.lean",
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/Funs.lean"
+   ],
+   [
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic.lean",
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Proofs/AeneasUtils.lean"
+   ],
+   [
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic.lean",
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Proofs/Interface.lean"
+   ],
+   [
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic.lean",
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Proofs/AddVerify.lean"
+   ],
+   [
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic.lean",
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Proofs/DivVerify.lean"
+   ],
+   [
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic.lean",
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Proofs/GcdInversion.lean"
+   ],
+   [
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/Funs.lean",
+    "Plonky3-Field-Arithmetic/Aeneas/lean/AeneasFieldArithmetic/Generated/Types.lean"
+   ]
+  ],
+  "compression_top50_window_lines": 530
+ },
+ "sp1-lean": {
+  "repo": "succinctlabs/sp1-lean",
+  "commit": "512e944ab2a680593125265694dcbd9b058b4dcb",
+  "api_license_spdx": "Apache-2.0",
+  "stars": 30,
+  "forks": 2,
+  "impact": {
+   "depth1": {
+    "query": "SP1Clean/Extracted/AddChip.lean",
+    "nodes": 60,
+    "files": [
+     "SP1Clean.lean",
+     "SP1Clean/Extracted/AddChip.lean",
+     "SP1Clean/Faithful/AddChip.lean",
+     "SP1Clean/FormalModel/Contracts/Chips.lean",
+     "SP1Clean/Native/Chips/AddChip/Defs.lean"
+    ],
+    "file_count": 5
+   },
+   "depth2": {
+    "query": "SP1Clean/Extracted/AddChip.lean",
+    "nodes": 186,
+    "files": [
+     "SP1Clean.lean",
+     "SP1Clean/Extracted/AddChip.lean",
+     "SP1Clean/Faithful/AddChip.lean",
+     "SP1Clean/FormalModel/Contracts/ChipAssumptions.lean",
+     "SP1Clean/FormalModel/Contracts/Chips.lean",
+     "SP1Clean/Native/Chips/AddChip/Defs.lean",
+     "SP1Clean/Native/Chips/AddiChip/Defs.lean",
+     "SP1Clean/Native/Chips/AddwChip/Defs.lean",
+     "SP1Clean/Native/Chips/AluX0Chip/Defs.lean",
+     "SP1Clean/Native/Chips/BitwiseChip/Defs.lean",
+     "SP1Clean/Native/Chips/BranchChip/Defs.lean",
+     "SP1Clean/Native/Chips/JalChip/Defs.lean",
+     "SP1Clean/Native/Chips/JalrChip/Defs.lean",
+     "SP1Clean/Native/Chips/LoadByteChip/Defs.lean",
+     "SP1Clean/Native/Chips/LoadDoubleChip/Defs.lean",
+     "SP1Clean/Native/Chips/LoadHalfChip/Defs.lean",
+     "SP1Clean/Native/Chips/LoadWordChip/Defs.lean",
+     "SP1Clean/Native/Chips/LoadX0Chip/Defs.lean",
+     "SP1Clean/Native/Chips/LtChip/Defs.lean",
+     "SP1Clean/Native/Chips/MulChip/Defs.lean",
+     "SP1Clean/Native/Chips/StoreByteChip/Defs.lean",
+     "SP1Clean/Native/Chips/StoreDoubleChip/Defs.lean",
+     "SP1Clean/Native/Chips/StoreHalfChip/Defs.lean",
+     "SP1Clean/Native/Chips/StoreWordChip/Defs.lean",
+     "SP1Clean/Native/Chips/SubChip/Defs.lean",
+     "SP1Clean/Native/Chips/SubwChip/Defs.lean",
+     "SP1Clean/Native/Chips/UTypeChip/Defs.lean",
+     "SP1Clean/Proofs/Chips/AddChip/Formal.lean",
+     "SP1Clean/Proofs/Chips/DivRemChip/Defs.lean",
+     "SP1Clean/Proofs/Chips/ShiftLeftChip/Defs.lean"
+    ],
+    "file_count": 33
+   }
+  },
+  "build_seconds": 53.03,
+  "stats": {
+   "schema_version": 4,
+   "rust_files": 0,
+   "lean_files": 396,
+   "proof_cards": 0,
+   "nodes": 2562,
+   "edges": 4065,
+   "lines_indexed": 77766,
+   "items": 2166,
+   "edges_by_dimension": {
+    "D1_structure": 2166,
+    "D3_semantic": 1899
+   },
+   "edges_by_precision": {
+    "declared-text": 1899,
+    "exact": 2166
+   },
+   "proof_mentions_only": 0,
+   "proof_declared_links": 0,
+   "cargo_dependencies_by_kind": {},
+   "config_source": "/home/hatch/workspace/symbol-intelligence-2/research/code-atlas-zk-20261220/configs/sp1-lean.toml",
+   "project_name": "succinctlabs/sp1-lean",
+   "stem_proof_links": 0,
+   "lean_import_edges": 1899,
+   "lean_imports_seen": 2404,
+   "lean_imports_unresolved": 505,
+   "ambiguous_lean_basenames": 45,
+   "scip": null,
+   "semantic_precision": "approximate"
+  },
+  "discovery_rust": {
+   "truth": 0,
+   "got": 0,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0,
+   "precision": null,
+   "recall": null,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "discovery_lean": {
+   "truth": 396,
+   "got": 396,
+   "tp": 396,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "cargo_manifests": 0,
+  "duplicate_package_names": [],
+  "cargo_internal_deps": {
+   "truth": 0,
+   "got": 0,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0,
+   "precision": null,
+   "recall": null,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "deviation_count": 0,
+  "crate_cycles": [],
+  "rust_without_proof_card": 0,
+  "lean_without_proof_link": 396,
+  "gap_signals": {
+   "lean_sorry_admit": {
+    "count": 1,
+    "files": 1,
+    "example_buckets": {
+     "other": 1
+    },
+    "examples_classified": 1,
+    "examples": [
+     {
+      "path": "SP1Clean/Soundness/SP1GatedVm.lean",
+      "line": 223,
+      "match": "sorry"
+     }
+    ]
+   },
+   "lean_axiom_decl": {
+    "count": 0,
+    "files": 0,
+    "example_buckets": {},
+    "examples_classified": 0,
+    "examples": []
+   },
+   "rust_unsafe": {
+    "count": 0,
+    "files": 0,
+    "example_buckets": {},
+    "examples_classified": 0,
+    "examples": []
+   }
+  },
+  "raw_sorry_word_upper_bound": 27,
+  "stem_links": 0,
+  "stem_link_examples": [],
+  "lean_import_edges": 1899,
+  "lean_import_examples": [
+   [
+    "SP1Clean.lean",
+    "SP1Clean/Proofs/Chips/AddChip/Bridge.lean"
+   ],
+   [
+    "SP1Clean.lean",
+    "SP1Clean/Native/Chips/AddChip/Defs.lean"
+   ],
+   [
+    "SP1Clean.lean",
+    "SP1Clean/Proofs/Chips/AddChip/Formal.lean"
+   ],
+   [
+    "SP1Clean.lean",
+    "SP1Clean/Native/Chips/AddiChip/Defs.lean"
+   ],
+   [
+    "SP1Clean.lean",
+    "SP1Clean/Proofs/Chips/AddiChip/Formal.lean"
+   ],
+   [
+    "SP1Clean.lean",
+    "SP1Clean/Proofs/Chips/AddiChip/Bridge.lean"
+   ],
+   [
+    "SP1Clean.lean",
+    "SP1Clean/Proofs/Chips/AddwChip/Bridge.lean"
+   ],
+   [
+    "SP1Clean.lean",
+    "SP1Clean/Native/Chips/AddwChip/Defs.lean"
+   ],
+   [
+    "SP1Clean.lean",
+    "SP1Clean/Proofs/Chips/AddwChip/Formal.lean"
+   ],
+   [
+    "SP1Clean.lean",
+    "SP1Clean/Proofs/Chips/BitwiseChip/Bridge.lean"
+   ]
+  ],
+  "compression_top50_window_lines": 5325
+ },
+ "dalek": {
+  "repo": "Beneficial-AI-Foundation/curve25519-dalek-lean-verify",
+  "commit": "52cad87d054943c96c984d99d9ea9e5d043b0d65",
+  "api_license_spdx": "Apache-2.0",
+  "stars": 14,
+  "forks": 18,
+  "impact": {
+   "depth1": {
+    "query": "curve25519-dalek/src/backend/serial/u64/field.rs",
+    "nodes": 45,
+    "files": [
+     "curve25519-dalek/src/backend/serial/u64/field.rs",
+     "curve25519-dalek/src/backend/serial/u64/mod.rs"
+    ],
+    "file_count": 2
+   },
+   "depth2": {
+    "query": "curve25519-dalek/src/backend/serial/u64/field.rs",
+    "nodes": 70,
+    "files": [
+     "curve25519-dalek/src/backend/serial/mod.rs",
+     "curve25519-dalek/src/backend/serial/u64/field.rs",
+     "curve25519-dalek/src/backend/serial/u64/mod.rs",
+     "curve25519-dalek/src/constants.rs"
+    ],
+    "file_count": 4
+   }
+  },
+  "build_seconds": 25.79,
+  "stats": {
+   "schema_version": 4,
+   "rust_files": 51,
+   "lean_files": 244,
+   "proof_cards": 0,
+   "nodes": 3165,
+   "edges": 4704,
+   "lines_indexed": 84572,
+   "items": 2870,
+   "edges_by_dimension": {
+    "D1_structure": 2918,
+    "D2_declared": 424,
+    "D3_semantic": 1362
+   },
+   "edges_by_precision": {
+    "approximate": 159,
+    "declared-text": 1627,
+    "exact": 2918
+   },
+   "proof_mentions_only": 0,
+   "proof_declared_links": 0,
+   "cargo_dependencies_by_kind": {},
+   "config_source": "/home/hatch/workspace/symbol-intelligence-2/research/code-atlas-zk-20261220/configs/dalek.toml",
+   "project_name": "Beneficial-AI-Foundation/curve25519-dalek-lean-verify",
+   "stem_proof_links": 0,
+   "lean_import_edges": 1203,
+   "lean_imports_seen": 1268,
+   "lean_imports_unresolved": 65,
+   "ambiguous_lean_basenames": 38,
+   "scip": null,
+   "semantic_precision": "approximate"
+  },
+  "discovery_rust": {
+   "truth": 51,
+   "got": 51,
+   "tp": 51,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "discovery_lean": {
+   "truth": 244,
+   "got": 244,
+   "tp": 244,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "cargo_manifests": 2,
+  "duplicate_package_names": [],
+  "cargo_internal_deps": {
+   "truth": 0,
+   "got": 0,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0,
+   "precision": null,
+   "recall": null,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "deviation_count": 0,
+  "crate_cycles": [],
+  "rust_without_proof_card": 51,
+  "lean_without_proof_link": 244,
+  "gap_signals": {
+   "lean_sorry_admit": {
+    "count": 6,
+    "files": 3,
+    "example_buckets": {
+     "other": 6
+    },
+    "examples_classified": 6,
+    "examples": [
+     {
+      "path": "Curve25519Dalek/Math/Edwards/Curve.lean",
+      "line": 371,
+      "match": "sorry"
+     },
+     {
+      "path": "Curve25519Dalek/Math/Ristretto/Representation.lean",
+      "line": 442,
+      "match": "sorry"
+     },
+     {
+      "path": "Curve25519Dalek/Math/Ristretto/Representation.lean",
+      "line": 1175,
+      "match": "sorry"
+     },
+     {
+      "path": "Curve25519Dalek/Specs/Montgomery/MontgomeryPoint/Mul.lean",
+      "line": 95,
+      "match": "sorry"
+     },
+     {
+      "path": "Curve25519Dalek/Specs/Montgomery/MontgomeryPoint/Mul.lean",
+      "line": 97,
+      "match": "sorry"
+     },
+     {
+      "path": "Curve25519Dalek/Specs/Montgomery/MontgomeryPoint/Mul.lean",
+      "line": 99,
+      "match": "sorry"
+     }
+    ]
+   },
+   "lean_axiom_decl": {
+    "count": 22,
+    "files": 2,
+    "example_buckets": {
+     "other": 22
+    },
+    "examples_classified": 22,
+    "examples": [
+     {
+      "path": "Curve25519Dalek/FunsExternal.lean",
+      "line": 113,
+      "match": "axiom\n  core.ops.range.RangeFull.Insts.C"
+     },
+     {
+      "path": "Curve25519Dalek/FunsExternal.lean",
+      "line": 130,
+      "match": "axiom\n  core.ops.range.RangeFull.Insts.C"
+     },
+     {
+      "path": "Curve25519Dalek/FunsExternal.lean",
+      "line": 435,
+      "match": "axiom Slice.Insts.SubtleConstantTimeEq.c"
+     },
+     {
+      "path": "Curve25519Dalek/FunsExternal.lean",
+      "line": 445,
+      "match": "axiom Slice.Insts.SubtleConstantTimeEq.c"
+     },
+     {
+      "path": "Curve25519Dalek/FunsExternal.lean",
+      "line": 657,
+      "match": "axiom Array.Insts.ZeroizeZeroize.zeroize"
+     },
+     {
+      "path": "Curve25519Dalek/FunsExternal.lean",
+      "line": 733,
+      "match": "axiom backend.serial.curve_models.Affine"
+     },
+     {
+      "path": "Curve25519Dalek/FunsExternal.lean",
+      "line": 744,
+      "match": "axiom backend.serial.u64.field.FieldElem"
+     },
+     {
+      "path": "Curve25519Dalek/FunsExternal.lean",
+      "line": 753,
+      "match": "axiom backend.serial.u64.field.FieldElem"
+     },
+     {
+      "path": "Curve25519Dalek/FunsExternal.lean",
+      "line": 1595,
+      "match": "axiom montgomery.MontgomeryPoint.Insts.C"
+     },
+     {
+      "path": "Curve25519Dalek/FunsExternal.lean",
+      "line": 1739,
+      "match": "axiom edwards.affine.AffinePoint.Insts.C"
+     }
+    ]
+   },
+   "rust_unsafe": {
+    "count": 33,
+    "files": 4,
+    "example_buckets": {
+     "other": 25
+    },
+    "examples_classified": 25,
+    "examples": [
+     {
+      "path": "curve25519-dalek/src/backend/vector/avx2/field.rs",
+      "line": 73,
+      "match": "unsafe {"
+     },
+     {
+      "path": "curve25519-dalek/src/backend/vector/avx2/field.rs",
+      "line": 94,
+      "match": "unsafe {"
+     },
+     {
+      "path": "curve25519-dalek/src/backend/vector/avx2/field.rs",
+      "line": 229,
+      "match": "unsafe {"
+     },
+     {
+      "path": "curve25519-dalek/src/backend/vector/avx2/field.rs",
+      "line": 269,
+      "match": "unsafe {"
+     },
+     {
+      "path": "curve25519-dalek/src/backend/vector/avx2/field.rs",
+      "line": 437,
+      "match": "unsafe {"
+     },
+     {
+      "path": "curve25519-dalek/src/backend/vector/avx2/field.rs",
+      "line": 461,
+      "match": "unsafe {"
+     },
+     {
+      "path": "curve25519-dalek/src/backend/vector/avx2/field.rs",
+      "line": 484,
+      "match": "unsafe {"
+     },
+     {
+      "path": "curve25519-dalek/src/backend/vector/avx2/field.rs",
+      "line": 668,
+      "match": "unsafe {"
+     },
+     {
+      "path": "curve25519-dalek/src/backend/vector/ifma/field.rs",
+      "line": 28,
+      "match": "unsafe fn"
+     },
+     {
+      "path": "curve25519-dalek/src/backend/vector/ifma/field.rs",
+      "line": 36,
+      "match": "unsafe fn"
+     }
+    ]
+   }
+  },
+  "raw_sorry_word_upper_bound": 28,
+  "stem_links": 0,
+  "stem_link_examples": [],
+  "lean_import_edges": 1203,
+  "lean_import_examples": [
+   [
+    "Curve25519Dalek.lean",
+    "Curve25519Dalek/Auxiliary.lean"
+   ],
+   [
+    "Curve25519Dalek.lean",
+    "Curve25519Dalek/ExternallyVerified.lean"
+   ],
+   [
+    "Curve25519Dalek.lean",
+    "Curve25519Dalek/Funs.lean"
+   ],
+   [
+    "Curve25519Dalek.lean",
+    "Curve25519Dalek/FunsExternal.lean"
+   ],
+   [
+    "Curve25519Dalek.lean",
+    "Curve25519Dalek/Lint/Basic.lean"
+   ],
+   [
+    "Curve25519Dalek.lean",
+    "Curve25519Dalek/Lint/SpecIndent.lean"
+   ],
+   [
+    "Curve25519Dalek.lean",
+    "Curve25519Dalek/Math/Basic.lean"
+   ],
+   [
+    "Curve25519Dalek.lean",
+    "Curve25519Dalek/Math/Edwards/Basepoint.lean"
+   ],
+   [
+    "Curve25519Dalek.lean",
+    "Curve25519Dalek/Math/Edwards/Curve.lean"
+   ],
+   [
+    "Curve25519Dalek.lean",
+    "Curve25519Dalek/Math/Edwards/EightTorsion.lean"
+   ]
+  ],
+  "compression_top50_window_lines": 1790
+ },
+ "cedar": {
+  "repo": "hardenedlinux/cedar-poo-spec",
+  "commit": "cd832a51b669b5faa744f8683ea429136ff72b7b",
+  "api_license_spdx": "Apache-2.0",
+  "stars": 2,
+  "forks": 2,
+  "impact": {
+   "depth1": {
+    "query": "rust/core/src/lib.rs",
+    "nodes": 164,
+    "files": [
+     "rust/bridge/src/financial.rs",
+     "rust/core/src/lib.rs",
+     "rust/disclosure-case/examples/agentic_ai_language_model_disclosure_host.rs",
+     "rust/disclosure-host/src/host.rs",
+     "rust/disclosure-host/src/persistent.rs",
+     "rust/runtime/src/gateway/provider_durable.rs",
+     "rust/runtime/src/gateway/simulation/construction.rs"
+    ],
+    "file_count": 7
+   },
+   "depth2": {
+    "query": "rust/core/src/lib.rs",
+    "nodes": 310,
+    "files": [
+     "rust/bridge/src/catalog.rs",
+     "rust/bridge/src/financial.rs",
+     "rust/bridge/src/lib.rs",
+     "rust/core/src/lib.rs",
+     "rust/disclosure-case/examples/agentic_ai_language_model_disclosure_host.rs",
+     "rust/disclosure-host/src/host.rs",
+     "rust/disclosure-host/src/lib.rs",
+     "rust/disclosure-host/src/persistent.rs",
+     "rust/runtime/src/gateway/mod.rs",
+     "rust/runtime/src/gateway/provider_durable.rs",
+     "rust/runtime/src/gateway/simulation/construction.rs",
+     "rust/runtime/src/gateway/simulation/mod.rs",
+     "rust/runtime/tests/unit/gateway_oauth_refresh/current_commit.rs",
+     "rust/runtime/tests/unit/gateway_oauth_refresh/late_batch.rs",
+     "rust/runtime/tests/unit/gateway_oauth_refresh/receiver.rs",
+     "rust/runtime/tests/unit/gateway_oauth_refresh/recovery_trace.rs",
+     "rust/runtime/tests/unit/gateway_oauth_refresh/settled_batch.rs",
+     "rust/runtime/tests/unit/gateway_oauth_refresh/settled_late.rs",
+     "rust/runtime/tests/unit/gateway_oauth_refresh/settled_late_trace.rs",
+     "rust/runtime/tests/unit/gateway_oauth_refresh/settled_mapping.rs",
+     "rust/runtime/tests/unit/gateway_oauth_refresh/settlement.rs"
+    ],
+    "file_count": 21
+   }
+  },
+  "build_seconds": 18.22,
+  "stats": {
+   "schema_version": 4,
+   "rust_files": 171,
+   "lean_files": 397,
+   "proof_cards": 0,
+   "nodes": 8606,
+   "edges": 10337,
+   "lines_indexed": 90124,
+   "items": 8025,
+   "edges_by_dimension": {
+    "D1_structure": 8129,
+    "D2_declared": 663,
+    "D3_semantic": 1538,
+    "D4_proof": 7
+   },
+   "edges_by_precision": {
+    "approximate": 614,
+    "declared-text": 1575,
+    "exact": 8148
+   },
+   "proof_mentions_only": 0,
+   "proof_declared_links": 0,
+   "cargo_dependencies_by_kind": {
+    "normal": 19
+   },
+   "config_source": "/home/hatch/workspace/symbol-intelligence-2/research/code-atlas-zk-20261220/configs/cedar.toml",
+   "project_name": "hardenedlinux/cedar-poo-spec",
+   "stem_proof_links": 7,
+   "lean_import_edges": 931,
+   "lean_imports_seen": 1055,
+   "lean_imports_unresolved": 124,
+   "ambiguous_lean_basenames": 55,
+   "scip": null,
+   "semantic_precision": "approximate"
+  },
+  "discovery_rust": {
+   "truth": 171,
+   "got": 171,
+   "tp": 171,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "discovery_lean": {
+   "truth": 397,
+   "got": 397,
+   "tp": 397,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "cargo_manifests": 14,
+  "duplicate_package_names": [],
+  "cargo_internal_deps": {
+   "truth": 19,
+   "got": 19,
+   "tp": 19,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "deviation_count": 0,
+  "crate_cycles": [],
+  "rust_without_proof_card": 171,
+  "lean_without_proof_link": 390,
+  "gap_signals": {
+   "lean_sorry_admit": {
+    "count": 0,
+    "files": 0,
+    "example_buckets": {},
+    "examples_classified": 0,
+    "examples": []
+   },
+   "lean_axiom_decl": {
+    "count": 0,
+    "files": 0,
+    "example_buckets": {},
+    "examples_classified": 0,
+    "examples": []
+   },
+   "rust_unsafe": {
+    "count": 14,
+    "files": 2,
+    "example_buckets": {
+     "other": 14
+    },
+    "examples_classified": 14,
+    "examples": [
+     {
+      "path": "rust/bridge/src/allocation/enabled.rs",
+      "line": 20,
+      "match": "unsafe impl"
+     },
+     {
+      "path": "rust/bridge/src/allocation/enabled.rs",
+      "line": 21,
+      "match": "unsafe fn"
+     },
+     {
+      "path": "rust/bridge/src/allocation/enabled.rs",
+      "line": 23,
+      "match": "unsafe {"
+     },
+     {
+      "path": "rust/bridge/src/allocation/enabled.rs",
+      "line": 29,
+      "match": "unsafe fn"
+     },
+     {
+      "path": "rust/bridge/src/allocation/enabled.rs",
+      "line": 31,
+      "match": "unsafe {"
+     },
+     {
+      "path": "rust/bridge/src/allocation/enabled.rs",
+      "line": 37,
+      "match": "unsafe fn"
+     },
+     {
+      "path": "rust/bridge/src/allocation/enabled.rs",
+      "line": 40,
+      "match": "unsafe {"
+     },
+     {
+      "path": "rust/bridge/src/allocation/enabled.rs",
+      "line": 42,
+      "match": "unsafe fn"
+     },
+     {
+      "path": "rust/bridge/src/allocation/enabled.rs",
+      "line": 44,
+      "match": "unsafe {"
+     },
+     {
+      "path": "rust/bridge/src/allocation/system.rs",
+      "line": 16,
+      "match": "unsafe {"
+     }
+    ]
+   }
+  },
+  "raw_sorry_word_upper_bound": 35,
+  "stem_links": 7,
+  "stem_link_examples": [
+   [
+    "rust/runtime/src/revision.rs",
+    "CedarPooSpec/Revision.lean"
+   ],
+   [
+    "rust/core/tests/unit/schema_source.rs",
+    "CedarPooSpec/Transport/SchemaSource.lean"
+   ],
+   [
+    "rust/disclosure-host/src/dispatch.rs",
+    "Tests/Enterprise/Agent/DataFlow/Dispatch.lean"
+   ],
+   [
+    "rust/runtime/tests/unit/gateway_oauth_refresh/current_commit.rs",
+    "Tests/Gateway/CurrentCommit.lean"
+   ],
+   [
+    "rust/runtime/src/gateway/simulation/publication.rs",
+    "Tests/Gateway/Publication.lean"
+   ],
+   [
+    "rust/runtime/tests/unit/gateway_oauth_refresh/settled_batch.rs",
+    "Tests/Gateway/SettledBatch.lean"
+   ],
+   [
+    "rust/runtime/tests/unit/gateway_oauth_refresh/settled_late.rs",
+    "Tests/Gateway/SettledLate.lean"
+   ]
+  ],
+  "lean_import_edges": 931,
+  "lean_import_examples": [
+   [
+    "Benchmarks/CatalogLifecycle.lean",
+    "CedarPooSpec/Transport/SourceCatalog.lean"
+   ],
+   [
+    "Benchmarks/FunctionalReuse.lean",
+    "CedarPooSpec/Functional/Reuse.lean"
+   ],
+   [
+    "Benchmarks/FunctionalReuse.lean",
+    "Examples/Enterprise/Agent/Fanout/CrossAgentEgress.lean"
+   ],
+   [
+    "Benchmarks/ManifestLifecycle.lean",
+    "Benchmarks/ManifestInitialization.lean"
+   ],
+   [
+    "Benchmarks/ManifestLifecycle.lean",
+    "Benchmarks/CatalogLifecycle.lean"
+   ],
+   [
+    "Benchmarks/ManifestLifecycle.lean",
+    "Examples/ManifestCatalog.lean"
+   ],
+   [
+    "Benchmarks/PolicyReuse.lean",
+    "Examples/Governance/AttestedDataAccess.lean"
+   ],
+   [
+    "CedarPooSpec.lean",
+    "CedarPooSpec/Evaluation.lean"
+   ],
+   [
+    "CedarPooSpec.lean",
+    "CedarPooSpec/Validation.lean"
+   ],
+   [
+    "CedarPooSpec.lean",
+    "CedarPooSpec/Composition.lean"
+   ]
+  ],
+  "compression_top50_window_lines": 1205
+ },
+ "anneal": {
+  "repo": "google/anneal",
+  "commit": "694bbfacf0d2e21181de4801a125525951070bff",
+  "api_license_spdx": "Apache-2.0",
+  "stars": 4771,
+  "forks": 159,
+  "tree_truncated": false,
+  "files": 3477,
+  "rust_files": 1146,
+  "lean_files": 1471,
+  "toml_files": 97,
+  "md_files": 114,
+  "license_files": [
+   "LICENSE-APACHE",
+   "LICENSE-BSD",
+   "LICENSE-MIT",
+   "trusted/cargo-anneal/LICENSE-APACHE",
+   "trusted/cargo-anneal/LICENSE-BSD",
+   "trusted/cargo-anneal/LICENSE-MIT",
+   "vendor/lean-miri/LICENSE-APACHE",
+   "vendor/lean-miri/LICENSE-MIT",
+   "vendor/minirust/LICENSE-APACHE",
+   "vendor/minirust/LICENSE-MIT"
+  ],
+  "top_dirs": [
+   [
+    "tests",
+    930
+   ],
+   [
+    "vendor",
+    754
+   ],
+   [
+    "theory",
+    469
+   ],
+   [
+    "ci",
+    418
+   ],
+   [
+    "experimental",
+    244
+   ],
+   [
+    "tools",
+    242
+   ],
+   [
+    "trusted",
+    201
+   ],
+   [
+    "site",
+    63
+   ],
+   [
+    "correspondence",
+    55
+   ],
+   [
+    "docs",
+    42
+   ],
+   [
+    ".github",
+    21
+   ],
+   [
+    "skills",
+    9
+   ],
+   [
+    "crates",
+    6
+   ],
+   [
+    ".agents",
+    1
+   ],
+   [
+    ".config",
+    1
+   ]
+  ],
+  "atlas_run": "not run: checkout not completed (execution-risk stop); metadata only"
+ }
+}

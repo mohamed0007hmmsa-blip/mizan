@@ -1,18 +1,19 @@
 # Mizan (ميزان) — Verification Matrix
 
 
-> **Supersession note (2026-12-20 audit, uploaded 2026-12-20):**
+> **Supersession note (updated 2026-12-20):**
 > counts below are the historical 2026-12-18 issuance record.
-> Current Lean corpus: 52 files, 2,644 theorems, 55,906
-> lines, 2,346 `#print axioms` lines (`lean/INDEX.md` is the
+> Current Lean corpus: 52 files, 2,637 theorems, 55,824
+> lines, 2,339 `#print axioms` lines (`lean/INDEX.md` is the
 > audited index; `Master.lean` imports all 51 other modules).
 > `RustCorrespondence.lean` is now 172 theorems and models
 > `Violations::validate`, form-map exactness, checked scoring,
 > i64 saturation and degenerate-task verdicts. Proptest is
-> 36,864 configured cases/run, not 32,768. Kani harnesses were
-> edited 2026-12-20 and have not been re-run (Kani not installed
-> in the audit environment); the 4 verified / 17,133-check
-> counts below are historical for pre-edit code, not current
+> 36,864 configured cases/run, not 32,768. There are now 11
+> Kani harnesses; the 2026-12-20 edits/additions have not been
+> re-run (Kani not installed in the audit environment), so the
+> 4 verified / 17,133-check counts below are historical for
+> pre-edit code, not current
 > proof. See `research/rust-lean-correspondence-audit-20261220.md`.
 
 Date: 2026-12-18. Scope: Rust engine workspace at the repository
@@ -62,7 +63,8 @@ not a task and is not claimed (`UnboundedEngine.lean`:
 
 ## Kani bounded proofs (code layer)
 
-Kani 0.68.0 / CBMC 6.11.0 (kani-verifier, MIT OR Apache-2.0),
+Kani 0.68.0 / CBMC 6.11.0 (kani-verifier, offered by its authors
+under either MIT or Apache-2.0; Mizan itself is Apache-2.0 only),
 harnesses in `crates/engine-verify/src/kani_proofs.rs`
 (repository-root-relative path)
 (cfg(kani)-gated, not in normal builds). **4 scoring harnesses
@@ -84,8 +86,8 @@ unbounded claims rest on Lean induction layer only.
 lean lean/RustCorrespondence.lean   # exit 0, 108 theorems, 2,095 lines, 0 sorryAx
 lean lean/UnboundedEngine.lean      # exit 0, 41 theorems, 1,077 lines, 0 sorryAx
 ```
-Toolchain Lean 4.36.0 (pin: `leanprover/lean4:v4.36.0`, to be
-carried by the `lean-toolchain` file), standalone, no Mathlib,
+Toolchain Lean 4.36.0 (pin: `leanprover/lean4:v4.36.0`,
+carried by the `lean-toolchain` files), standalone, no Mathlib,
 no `native_decide`. One-command check of the whole linked corpus
 from the repository root: `sh lean/build.sh`.
 Full corpus at the time of this round: 26 files, ~38.9k lines, 1,660 (theorem declarations, lemmas excluded) theorems (counted

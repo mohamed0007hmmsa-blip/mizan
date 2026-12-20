@@ -1,0 +1,9 @@
+name = "hardenedlinux/cedar-poo-spec"
+rust = ["**/*.rs"]
+lean = ["**/*.lean"]
+proof_cards = ["**/proof/**/*.md"]
+exclude = ["target/**", ".git/**", ".lake/**", "node_modules/**", "**/target/**", "**/.lake/**"]
+crate_order = []
+require_proof_cards = false
+proof_links = "both"
+proof_card_segment = "stem"

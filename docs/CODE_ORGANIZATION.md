@@ -4,7 +4,14 @@ Goal: a huge engine that a human programmer or a language model can navigate,
 change, and re-verify fast, without reinventing the same proof or helper
 hundreds of times.
 
-## Canonical homes (one thing, one home)
+## Canonical home (target state)
+
+Current debt, measured 2026-12-20: 106 exact-duplicate extra
+copies and 66 full re-proof groups remain; the organization
+ratchet allows those numbers only to fall. Twenty-three Rust
+files are at least 1,500 lines (largest 6,189), against the
+new-file budget below.
+s (one thing, one home)
 
 - Generic Lean lemmas live once in `lean/Foundation.lean` under
   `MizanFoundation`. Family files import it and keep only a short alias with

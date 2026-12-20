@@ -19,9 +19,12 @@ A useful report includes:
 - The version or commit you tested.
 - Any suggested fix, if you have one.
 
-You will receive an acknowledgement, and the owner will work with you on
-a fix and a disclosure timeline. Please give the project a reasonable
-opportunity to fix the issue before any public disclosure.
+Supported versions: pre-1.0, only current `main` and the latest
+published release are supported. Acknowledgement is best effort
+by a single maintainer, with no guaranteed timeframe; the owner
+will work with you on a fix and a disclosure timeline. Please
+give the project a reasonable opportunity to fix the issue
+before any public disclosure.
 
 ## Never put secrets in issues
 
@@ -61,9 +64,7 @@ belong in the public issue tracker using the bug report template.
 
 ## Release archives
 
-No prebuilt release archive is claimed as published yet (the
-release workflow exists in this repository but is not on
-GitHub yet). When archives are published, each will ship
+No prebuilt release archive is published yet. When archives are published, each will ship
 with a matching `.sha256` checksum file; verify it before
 running, and treat any archive without one — or from any
 other source — as untrusted.

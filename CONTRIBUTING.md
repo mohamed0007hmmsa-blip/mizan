@@ -22,8 +22,10 @@ welcome.
 
 ## The gates
 
-Every pull request must pass all of the following, locally and in CI
-(`.github/workflows/ci.yml`):
+Every pull request must pass all of the following locally. GitHub
+Actions currently runs the Rust, equivalence, and Lean jobs; the
+proof-map, organization, and Code Atlas checks below are additional
+local gates until they are added to CI:
 
 ```sh
 cargo build --all-targets
@@ -33,7 +35,20 @@ cargo test
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 python3 tools/check_proof_map.py
 python3 tools/check_organization.py
+python3 tools/test_code_atlas.py
+python3 tools/test_publish_corrections.py
 ```
+
+- **Publishing improvements:** every finished proven/tested improvement
+  is uploaded through `python3 tools/publish_corrections.py --evidence
+  <packet>` (see `docs/AUTO_UPLOAD.md`): evidence packet with a
+  proven/tested/measured/refuted basis and labelled assumptions, frozen
+  manifest, full Lean/test/equivalence gate, whole-tree remote
+  comparison, bounded push of changed files only from the frozen stage,
+  exact readback, and CI checked on the pushed commit. Assumptions and
+  hypotheses are never the basis of an upload and never claimed as
+  proven. Never push unverified or partial work, and never leave a
+  finished proven/tested improvement only in the local copy.
 
 - **Proof map:** every Rust segment has an adjacent certificate card
   under `crates/<crate>/proof/` (see `proof-map/README.md`). Changing a
@@ -47,6 +62,13 @@ python3 tools/check_organization.py
   `lean/Foundation.lean`; family files import them instead of re-proving.
   `tools/check_organization.py` is a ratchet: exact duplicate Lean
   statements and full re-proof groups may fall, never rise.
+- **Code Atlas:** the codebase is large; before changing a precise
+  region, check its impact with `python3 tools/code_atlas.py
+  --impact <file-or-symbol>` (see `docs/CODE_ATLAS.md`). Semantic
+  edges are compiler-accurate only with `--run-scip`; approximate
+  edges must never be quoted as exact. Compression candidates from
+  the atlas are accepted only through the test/equivalence/Lean
+  gate, never by mechanical deletion.
 - **Format:** `cargo fmt` clean; do not hand-format against rustfmt.
 - **Clippy:** zero warnings. Fix the code rather than adding `#[allow]`;
   if an allow is genuinely correct, justify it in a comment.
@@ -88,8 +110,9 @@ task semantics:
 
 ## Refutations are mandatory
 
-Mizan's claims are proven or refuted; there is no third category of
-"probably true."
+Mizan's claims are labelled proven, refuted,
+partial-with-conditions, or open-needs-experiment; there is no
+unlabelled "probably true" category.
 
 - Any new measurement or proof claim must be accompanied by an explicit
   attempt to refute it: counterexamples, edge cases, shortcut baselines,
@@ -99,8 +122,10 @@ Mizan's claims are proven or refuted; there is no third category of
   `sorryAx`, and no empirical axiom may be used by a proof. State every
   condition explicitly; label partial results as partial.
 - Only tasks with a proven ideal solution **and** proven uniqueness may
-  enter headline measurement. Unproven tasks are secondary diagnostics
-  and must be labeled as such wherever they appear.
+  enter measurement. Uncertified measurement tasks are refused or
+  reseeded; there is no non-unique measurement branch. Manual user
+  tests are separate, always `headline: false`, and must be labelled
+  as such. Internal rejection tests are not measurement tasks.
 
 ## No claim beyond evidence
 
@@ -123,7 +148,7 @@ Mizan's claims are proven or refuted; there is no third category of
 - Tested models get no internet, no tools, and no thinking limits. Model
   score and harness score stay separate, with harness gain reported as
   its own number.
-- Scoring is mechanism-neutral: only the final drawing and rule
+- Scoring is mechanism-neutral: only the final answer and rule
   compliance are scored, never the generation process.
 - Cells are symbols and patterns, not written words, in the native
   format.

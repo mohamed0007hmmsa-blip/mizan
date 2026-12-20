@@ -23,7 +23,9 @@ colour law (colour forced by position + symbol index), witness-
 first generation, propagation uniqueness certificate by construction
 (exact counting audit-only), plan/execution diagnostic modes, adaptive level
 ladder, branch leaderboard track, Lean boundary proofs with
-refutations. No surveyed system combines all of these; that is
+refutations. To our knowledge, no surveyed system combines all of these
+(survey notes without a dated source list; treat as a
+positioning summary, not a verified prior-art claim); that is
 a combination claim, not "first/only" proof.
 
 ## Memorisation bound (explicit premises)

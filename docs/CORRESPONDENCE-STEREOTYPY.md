@@ -127,9 +127,14 @@ regression test: the domain-extension attack now finds 0
 counterexamples among its unique tasks, and the same attack
 still catches a hand-built false-unique task.
 
-### Labelled prompt/semantics gaps
+### Labelled prompt/semantics gaps (2026-12-18; closed 2026-12-19)
 
-Present in generated prompts and now labelled per task:
+Historical record: these gaps were present in generated
+prompts and labelled per task. The prompt-correspondence gate
+closed them on 2026-12-19: current wording states the computed
+meaning literally, `semantic_gaps` returns none for current
+wording, and any named gap is a hard issuance failure. The
+gaps were:
 shape sentence is not a scored rule; tiling leaves empty cells
 unconstrained; radius-2 adjacency is horizontal-only (prompt
 does not say so); construction constrains only pyramid cells;
@@ -174,6 +179,9 @@ entropy collapses, which is why both are reported.
   normalized entropy < 0.5, Jaccard > 0.8, position fraction
   > 0.4) are diagnostic prompts to investigate, not verdicts.
 - Malformed rule vocabulary (unknown axis/direction/radius/op,
-  non-integer parameters) still panics in engine paths, by the
-  Python-raises contract; the attack generator stays inside the
-  documented vocabulary and attacks values/bounds/palettes.
+  non-integer parameters) panicked in engine paths at the
+  2026-12-18 record date, by the Python-raises contract; total
+  parsers and `try_*` variants have since expanded, so re-check
+  this boundary before citing it as current. The attack
+  generator stays inside the documented vocabulary and attacks
+  values/bounds/palettes.

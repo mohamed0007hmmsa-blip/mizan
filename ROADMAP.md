@@ -3,7 +3,7 @@
 ## The ambition
 
 The future goal is for Mizan to become the best-known and most
-important standard for measuring model intelligence: a general,
+important standard for measuring model general capabilities: a general,
 intelligent measurement engine whose generalized algorithms read
 finer and more complex error patterns, catch any model's
 strengths and weaknesses (adversarially choosing what to put to
@@ -53,19 +53,20 @@ Whatever ships, these do not change:
   core battery, strict-distinct rejection (the default) makes
   prompt, non-empty symbol prompt, ideal and actual seed each
   pairwise distinct **within one emitted battery** (exact
-  equality only; near-duplicates and cross-battery repeats
-  are not covered; extension batteries enforce prompt+ideal
-  pairs only), with loud failure on exhaustion instead of
+  equality only; near-duplicates are not covered. Cross-battery
+  repeats are covered only when the opt-in `seen_set_file`
+  fingerprint file is used; extension batteries enforce
+  prompt+ideal pairs only), with loud failure on exhaustion instead of
   silent collisions, and the output states its
   `distinctness_guarantee` in words. Distinctness is not
   diversity: as of the 2026-12-20
-  post-fixes K1–K7 status (syndrome-witness list; 21 clauses,
-  6 killed, 4 survived-that-clause, 11 untested, none fully
-  adjudicated), no general diversity/non-stereotypy claim is
+  updated K1–K7 status (syndrome-witness list; 21 clauses,
+  6 killed outright, 5 survived-that-clause, 9 untested, 1 split
+  verdict, none fully adjudicated), no general diversity/non-stereotypy claim is
   made (K4(i) and K4(iii-a) kill signals fired and stand;
   seed-dependent semantic placement made exact duplication
   ~58x rarer in expectation, not impossible, and changed the
-  semantic ruler; K4(ii) untested).
+  semantic ruler; K4(ii) survived-that-test only).
 - **Fair measurement.** No internet, no tools, no harness for the
   tested model; no thinking limits; model score and harness gain
   reported separately; routed/relay identity and hidden
@@ -88,7 +89,7 @@ Whatever ships, these do not change:
   cryptographic boundary), no distance=difficulty claim
   (K3 untested — calibration only), puncture counts need
   checks neutralised (K5a; K5b/K5c untested), and locked
-  confirmation is unvalidated (K6a/K6b untested, K6d killed
+  confirmation is unvalidated (K6a untested, K6b split, K6d killed
   literal — context-bound lock rejects post-lock context
   substitution but pre-lock grinding is not prevented and no
   in-repo caller has migrated; K6c only).
@@ -113,19 +114,19 @@ Whatever ships, these do not change:
 
 The starting point, independent of any audience. The
 repository is public and CI is live; prebuilt release
-archives are **not yet published** (the release workflow
-exists in the repository but is not on GitHub yet), so
+archives are **not yet published**, so
 installing today means building from a clone:
 
 - Rust workspace, CLI, difficulty presets and custom profiles,
   strict-distinct stratified batteries.
 - Tracks: spatial 2D, noise/multilingual decoding, symbolic
   glyph drawing, semantic/compositional, custom questions, READ
-  description economy — reported per track, never one merged
+  description economy, relational rules, and cross-lingual
+  invariance where present — reported per track, never one merged
   number alone.
 - Lean proof corpus with mandatory refutations, quality
   certificate and verification matrix.
-- First measured results on the final engine, with partial runs
+- First measured results on the then-current engine, with partial runs
   and provider limits labelled.
 
 ### First external user — someone installs it from the docs alone
@@ -139,8 +140,9 @@ Ships in response to that signal:
   works verbatim from a clean checkout.
 - Issue templates and a contribution guide exercised by a real
   first issue.
-- Leaderboard data for the currently empty tracks
-  (noise/multilingual, READ economy) on at least the models
+- Leaderboard data for tracks not yet on the published
+  per-track board (noise/multilingual, READ economy; measured
+  data exists in research notes) on at least the models
   already measured spatially.
 
 Proof obligations: none new for docs; any behaviour change keeps

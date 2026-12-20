@@ -1,0 +1,139 @@
+# Automatic upload of corrections
+
+Standing rule (Mohamed, 2026-12-20): when a team finishes an improvement,
+its **proven/tested improvement is uploaded automatically** through a safe
+mechanism — never a blind push, never an assumption uploaded as if it were
+a result, and never a finished correction left sitting only in the local
+copy while GitHub shows the old text. Everything is measured by the Lean 4
+ruler: Lean proof for proof claims, executable tests/equivalence for
+executable claims, and every assumption labelled as an assumption.
+
+## The mechanism
+
+One command, from the repository root:
+
+```sh
+python3 tools/publish_corrections.py \
+  --evidence research/publish-evidence.json \
+  --message "Publish verified corrections"
+```
+
+`tools/publish_corrections.py` then, in order:
+
+1. **Manifest.** Lists every publishable file. Deliberate exclusions are
+   named in its output: build output (`target/`, `target-tmp/`,
+   `__pycache__/`, `.olean-out/`), generated Code Atlas data
+   (`tools/code-atlas/out/`, reproducible), sync records, and
+   `.github/workflows/release.yml` — the GitHub connector cannot write
+   workflow files, so that file stays local and no release archive is
+   claimed as published until it exists on GitHub with checksums.
+2. **Evidence gate.** Validates the packet named by `--evidence` against
+   the frozen manifest (schema below). The improvement's basis must be
+   proven, tested, measured, or refuted claims. A proven claim must cite
+   Lean theorems that exist and carry `#print axioms`, and every premise
+   of a proven claim must be listed as a labelled assumption. Assumptions
+   and hypotheses must be labelled where readers will see them and must
+   never be claimed as proven or used as the upload's basis.
+3. **Freeze and gate.** Copies the manifest to a frozen stage and runs
+   the full local gate there: `cargo fmt --check`, Clippy with warnings
+   denied, the workspace tests, `cargo doc` with warnings denied, the
+   proof-map gate, the organization ratchet, the Code Atlas tests, this
+   tool's own tests, the Lean counter, the full Lean build (which fails
+   on any `sorryAx`), and the four Python–Rust equivalence batteries.
+   Equivalence is part of the gate, not an optional extra, and
+   `--skip-gates` is rejected. If the live tree changed while the gate
+   ran, the run stops and must be rerun.
+4. **Secret and license check.** A secret-pattern hit, a non-UTF-8
+   file, or a `LICENSE` that does not state the Apache License stops
+   the run before any write. Mizan is Apache-2.0 only; an external
+   component's `MIT OR Apache-2.0` note describes that component, not
+   Mizan.
+5. **Remote comparison.** Reads the branch head and the whole remote
+   tree through the GitHub connector and compares git blob hashes file
+   by file: matched, differing, missing, extra. The evidence packet's
+   `file_patterns` must cover every differing/missing file. Extra remote
+   files stop the run, because a snapshot push cannot delete; they are
+   reconciled explicitly, never silently left or overwritten.
+6. **Bounded push from the frozen stage.** Re-checks that the remote
+   head and the live tree have not moved, then pushes only
+   differing/missing files, from the frozen copy the gate verified, in
+   chunks under the connector's size bound. The connector write still
+   asks for its normal approval; the tool does not bypass it. A lock
+   file prevents two publish runs racing each other.
+7. **Sync record.** Only a provider-confirmed commit SHA advances the
+   adjacent sync record, atomically. A failed or unconfirmed write
+   advances nothing and must be reconciled before retrying.
+8. **Readback.** Reads the whole remote tree again at the pushed commit
+   and requires an exact match — matched N/N, differing 0, missing 0,
+   extra 0 — before printing success.
+9. **CI.** Polls GitHub Actions for the exact pushed commit. Anything
+   other than a successful conclusion fails the run's success claim.
+   Local gate success is never reported as CI green, and
+   `--no-check-ci` is rejected when publishing.
+
+`--check-only` runs the manifest, evidence validation, gates, and remote
+comparison without pushing. Publishing without `--evidence` is rejected.
+
+## Evidence packet
+
+The packet is a JSON file inside the source tree, so it is frozen,
+published, and read back with the improvement it authorises:
+
+```json
+{
+  "schema_version": 1,
+  "improvement": "What improved, in one sentence",
+  "basis_claim_ids": ["proved-claim", "tested-claim"],
+  "claims": [
+    {
+      "id": "proved-claim",
+      "text": "Exact claim, with its conditions",
+      "status": "proven",
+      "lean_refs": [{"file": "lean/Example.lean", "theorem": "example_holds"}],
+      "premises": ["An explicitly labelled premise."]
+    },
+    {
+      "id": "tested-claim",
+      "text": "Exact executable claim",
+      "status": "tested",
+      "evidence_refs": [{"path": "tools/test_example.py",
+                         "result": "passed in the full gate"}]
+    },
+    {
+      "id": "bridge",
+      "text": "An explicitly labelled premise.",
+      "status": "assumption",
+      "claimed_as_proven": false,
+      "label": "Assumption: an explicitly labelled premise.",
+      "labelled_in": ["README.md"]
+    }
+  ],
+  "assumptions": [
+    {
+      "text": "An explicitly labelled premise.",
+      "claimed_as_proven": false,
+      "label": "Assumption: an explicitly labelled premise.",
+      "labelled_in": ["README.md"]
+    }
+  ],
+  "refutations_attempted": ["Counterexample or shortcut attempt and outcome"],
+  "file_patterns": ["README.md", "lean/*.lean", "tools/test_*.py"]
+}
+```
+
+Measured claims additionally require `denominator` and `settings`.
+Refuted claims cite Lean or executable evidence like tested claims. The
+packet does not prove anything by itself; it makes the claim boundary
+machine-checkable, while the Lean build, tests, equivalence, readback,
+and CI supply the evidence.
+
+## What "automatic" means here
+
+The mechanism removes the manual steps and the stale-local-copy failure
+mode: a finished proven/tested improvement is published by running one
+command, and the command refuses to publish anything unverified,
+assumption-based, divergent, or partial. It does not remove the
+connector's write approval, and it does not watch the filesystem and push
+half-finished edits: an improvement is uploaded when it is complete, its
+evidence packet passes, and the full Lean/test/equivalence gate passes,
+which is the earliest moment uploading it is honest.

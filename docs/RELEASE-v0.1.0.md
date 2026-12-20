@@ -2,17 +2,17 @@
 
 Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>
 
-Status: **prepared, not yet tagged.** These notes describe the
-v0.1.0 release as prepared in this repository (workspace version
-`0.1.0`). The version tag, the release archives, and their
-checksums are filled in at tagging time — see
-[Checksums](#checksums-placeholder--fill-in-at-tagging-time)
-below. Nothing in this file claims a tag or a GitHub Release
-exists until one is visible on the homepage above.
+Status: **historical notes for the older v0.1.0 release.**
+`v0.1.0` was published on 2026-12-18 from an older commit and has
+no downloadable program archive or checksum attached. Current
+`main` contains later work, so this file does not describe current
+`main` exactly. It is kept as the dated release record; the README
+and CHANGELOG describe the current state.
 
 Mizan is a fixed-ruler, proof-first engine that measures language
-models' **general capabilities** textually through symbol-drawing
-tasks. The ruler does not change between runs: tasks are generated
+models' **general capabilities** textually. At v0.1.0 the public
+description centred on symbol-drawing tasks; current `main` has
+broader tracks. The ruler does not change between runs: tasks are generated
 fresh from seeds, the ideal solution is constructed together with
 the task, and a task enters headline measurement only when its
 solution is *proven* unique. Tested models get no internet, no
@@ -30,19 +30,25 @@ measured separately.
   tenth before this release.) The repository root is the Cargo
   workspace root — there is no `rust/` subdirectory to enter.
   Runtime is std-only (normal dependencies only between the
-  workspace's own crates); the sole external crate is proptest
-  (MIT OR Apache-2.0), a dev-dependency of `engine-verify` that is
-  never linked into the engine. Python (`engine/`, `equivalence*.py`)
+  workspace's own crates); the sole external crate is proptest, a
+  dev-dependency of `engine-verify` that is never linked into the
+  engine. Its authors offer it under either MIT or Apache-2.0;
+  Mizan itself is Apache-2.0 only. Python (`engine/`, `equivalence*.py`)
   is internal only — the equivalence reference and measurement
   drivers, never a runtime requirement.
 - **Fixed ruler with proven-unique tasks.** Constructive
   generation: a task and its ideal reference solution are generated
   together, and uniqueness is proven by deterministic forced
-  propagation that scales to any size (with an exhaustive counter
+  propagation with no size bound in the certificate logic
+(certification may stall and such tasks are refused; practical
+size is resource-bounded; with an exhaustive counter
   as the legacy path). Only confirmed tasks — ideal proven correct
-  *and* uniqueness proven — enter headline numbers; unproven tasks
-  are secondary diagnostics only. TASK ids and SEEDs are
-  engine-private bookkeeping, never shown to the tested model and
+  *and* uniqueness proven — enter headline numbers. Uncertified
+  measurement tasks are refused or reseeded; manual tests are a
+  separate non-headline branch. TASK ids and SEEDs are
+  engine-private bookkeeping, never in the prompt shown to the
+tested model and never required by scoring (they appear in the
+operator-side record, which must not be forwarded), and
   never required by scoring.
 - **Task families:** symmetry, tiling, pyramid, irregular, and the
   combined symmetry_tiling / symmetry_irregular families, with
@@ -52,16 +58,18 @@ measured separately.
   embeds knowledge/reasoning inside the drawing (know the answer,
   then plan its spatial rendering), separating knowing-but-
   misdrawing from drawing a wrong answer correctly. Custom input
-  accepts a user-supplied question of any type together with its
-  known correct answer, alongside seeded random questions the
+  accepts a user-supplied question expressible in the custom
+  format, with its known correct answer and an injective
+  encoding (uniqueness via private constraints, not public
+  conditions alone), alongside seeded random questions the
   engine generates itself. Compositional tasks interweave letters,
   words, and full texts with symbols in one grid, verified as a
   whole composition, across languages and symbol types, with
   adjacency/meeting conditions.
-- **Extensions** (`engine-extensions`): the extension contract and
-  registry, noisy-channel tasks, mixed-language tasks,
-  glyph-drawing, and noise-distorted letters — all still under the
-  proven-unique-solution guarantee.
+- **Extensions** (`engine-extensions`): at the time of these notes,
+  the extension contract and registry, noisy-channel tasks,
+  mixed-language tasks, glyph-drawing, and noise-distorted letters.
+  Current `main` has eight registered extensions.
 - **Scoring.** The headline binary verdict (1.0 if and only if the
   drawing is the unique solution and all rules are satisfied, else
   0.0) is reported together with content score, form score, error
@@ -81,8 +89,8 @@ measured separately.
   The audit gain is a lower bound over those nine baselines, never
   over all shortcuts.
 - **Lean proofs** (`lean/`, kept separate from the Rust engine):
-  one linked structure (`Foundation.lean` shared helpers,
-  `Master.lean` composing 47 of the 51 other modules; 4 standalone files compiled by the same script), covering the measurement
+  one linked structure (`Foundation.lean` shared helpers;
+  current `Master.lean` imports all 51 other modules), covering the measurement
   claims in their exact conditional scope, including explicit
   refutations of the unconditional forms. Claim-by-claim matrix:
   `research/verification-matrix.md`; quality certificate:
@@ -129,28 +137,20 @@ sh lean/build.sh
 This compiles the whole Lean corpus as one linked structure
 (Foundation first, Master last) and fails if any file fails to
 compile or any `#print axioms` output mentions `sorryAx`.
-Lean toolchain pin: `leanprover/lean4:v4.36.0`. That pin is to be
-carried by the `lean-toolchain` file (placeholder until that file
-lands in the repository); if the file is absent in your checkout,
-select/install exactly that toolchain manually before running the
-proof check. The proofs use no Mathlib and no `native_decide`.
+Lean toolchain pin: `leanprover/lean4:v4.36.0`, carried by the
+`lean-toolchain` files in the repository. The proofs use no Mathlib and no `native_decide`.
 
-**CI honesty:** a CI workflow running the local gates above is
-prepared (`.github/workflows/ci.yml`), but its upload to GitHub
-is currently blocked by the GitHub App's lack of workflow
-permission. Until the workflow is visible and a run is green on
-GitHub, **no GitHub Actions result is claimed** for this release;
-the gates above are the locally run evidence, recorded in
-`research/quality-certificate.md`. The Lean proof check and the
-Python–Rust equivalence batteries are likewise not run by the
-prepared Rust CI.
+**CI honesty:** GitHub Actions is now live with Rust,
+Python–Rust equivalence, and Lean jobs. A green run proves
+repeatability on that exact commit, not measurement validity.
+These historical v0.1.0 notes do not claim that the older release
+commit contains current `main`.
 
-## Checksums (placeholder — fill in at tagging time)
+## Checksums
 
-No checksums are published yet, because no release archive exists
-yet. **Do not ship this section with placeholder values.** At
-tagging time, generate the real SHA-256 sums from the exact
-artifacts being published and replace the `TBD` cells:
+No downloadable archive or checksum is published for v0.1.0.
+The table below is retained only to show what must be filled from
+real artifacts before any future archive is announced:
 
 | Artifact | SHA-256 |
 |---|---|

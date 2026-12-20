@@ -1,0 +1,18 @@
+# Mizan Code Atlas configuration.
+# Any Rust + Lean 4 project can copy this file and adjust the globs;
+# with no config file the atlas uses layout-agnostic defaults
+# (**/*.rs, **/*.lean, **/proof/**/*.md) and invents no layering or
+# proof-card requirement.  See docs/CODE_ATLAS.md.
+name = "mizan"
+rust = ["crates/**/*.rs"]
+lean = ["lean/*.lean"]
+proof_cards = ["crates/**/proof/**/*.md"]
+exclude = ["target/**", ".git/**", ".lake/**", "node_modules/**"]
+crate_order = [
+  "engine-core", "engine-rules", "engine-verify", "engine-uniqueness",
+  "engine-text", "engine-generation", "engine-audit",
+  "engine-complexity", "engine-extensions", "engine-cli",
+]
+require_proof_cards = true
+proof_links = "cards"
+proof_card_segment = "path"

@@ -1,8 +1,12 @@
 # Architecture — Mizan (ميزان) Rust workspace
 
 A fixed-ruler, proof-first engine that measures language-model
-**general capabilities** through symbol-drawing tasks. The ruler
-never changes: tasks are generated fresh from a seed, the ideal
+**general capabilities** through fresh text tasks, including symbol
+drawing, language decoding, semantic composition, relational rules,
+custom questions, and READ descriptions. The fixed core is the
+verdict against one certified ideal; clarified wording or a changed
+task distribution is a labelled ruler version, not a silent merge.
+In that fixed-core sense, the ruler does not change: tasks are generated fresh from a seed, the ideal
 solution is constructed together with the task, and a headline
 task is issued only when its solution is *proven* unique.
 
@@ -13,16 +17,18 @@ equivalence harnesses, never a runtime requirement. Lean proofs
 live in `./lean/` and stay Lean. The repository root is the
 Cargo workspace root; there is no `rust/` subdirectory.
 
-At >30k lines a single crate compiles slowly and hides who owns
-what, so the engine is a Cargo **workspace of ten small
-single-responsibility crates** with an acyclic dependency graph.
+The engine is a Cargo **workspace of ten crates** with an acyclic
+dependency graph. They are not all small: the current tree has
+77 Rust files and 106,106 lines, and several modules are large split
+candidates tracked by the organization gate.
 Dependencies point one way only: vocabulary at the bottom,
 measurement design at the top, CLI as the composition root. The
 runtime is std only — normal dependencies are only between
-workspace crates. The sole external crate is proptest
-(MIT OR Apache-2.0), a dev-dependency of engine-verify used
-only by its property tests (`tests/proptest_scoring.rs`); it
-is never linked into the engine.
+workspace crates. The sole external crate is proptest, a dev-dependency of
+engine-verify used only by its property tests
+(`tests/proptest_scoring.rs`); it is never linked into the engine.
+Its authors offer it under either MIT or Apache-2.0. That choice
+applies to proptest only; Mizan itself is Apache-2.0 only.
 
 ## Dependency graph
 
@@ -99,8 +105,9 @@ had to be broken):
   verdict invariance hold for every profile. A verdict is
   defined by rule satisfaction, hence the edge to engine-rules.
 - **engine-uniqueness** proves exactly one solution exists:
-  deterministic forced propagation (`propagate`, scales to any
-  size) and the exhaustive counter/discriminator loop
+  deterministic forced propagation (`propagate`; no size bound
+  in the certificate logic, but certification may stall, such
+  tasks are refused, and practical size is resource-bounded) and the exhaustive counter/discriminator loop
   (`uniqueness`, legacy path). It needs rule semantics to
   propagate/count, and the scorer because its difficulty floor
   checks one-cell mutants through real verification.
@@ -139,8 +146,10 @@ had to be broken):
   `relational-rules`, `nested-attack`, `mosaic`.
 - **engine-cli** is the composition root: the `symbol-engine`
   binary, the equivalence-dump examples, and the `engine`
-  library facade that re-exports every crate's modules under
-  their old single-crate paths (`engine::drawing`,
+  library facade that re-exports 40 of the 49 public modules of
+  the other crates under their old single-crate paths; it owns
+  battery/leaderboard/analysis/UI composition logic, not new
+  measurement logic (`engine::drawing`,
   `engine::levels`, `engine::json_str`, …), so existing callers
   did not change when the workspace split. It contains no engine
   logic.
@@ -187,7 +196,7 @@ the newer modules — regenerate them before citing as current.
 | `crates/engine-complexity/src/levels.rs` | 311 | difficulty ladder (calls `generate_task`) + per-model level | core, verify, generation |
 | `crates/engine-complexity/src/planning.rs` | 1329 | non-spatial planning: text maze, blocksworld-lite | core |
 | `crates/engine-complexity/src/adversarial.rs` | 800 | randomised adversarial suite beside formal proof (criteria + proof levels) | core, uniqueness, text, generation, audit |
-| `crates/engine-complexity/src/diversity.rs` | 2369 | generator diversity metrics: entropy/coverage/concentration, duplicates/rejection, structural similarity, held-out combinations, stratified diverse batches (evidence in `crates/engine-complexity/DIVERSITY.md`; **not** a general diversity claim — K4(i)/K4(iii-a) kills, K4(ii) untested, see K1–K7 status below) | core, generation, verify |
+| `crates/engine-complexity/src/diversity.rs` | 2369 | generator diversity metrics: entropy/coverage/concentration, duplicates/rejection, structural similarity, held-out combinations, stratified diverse batches (evidence in `crates/engine-complexity/DIVERSITY.md`; **not** a general diversity claim — K4(i)/K4(iii-a) kills, K4(ii) survived-that-test only, see K1–K7 status below) | core, generation, verify |
 | `crates/engine-extensions/src/extension.rs` | 1807 | extension contract (`TaskExtension`), registry validation, strict-distinct extension batteries (**prompt+ideal pair only** — not the core battery's separate prompt/symbol-prompt/ideal/seed contract) | core |
 | `crates/engine-extensions/src/noise.rs` | 1018 | noisy-channel tasks: obfuscated question, answer re-encoded in the same pattern | core |
 | `crates/engine-extensions/src/dataset.rs` | 712 | built-in question dataset (1638 enumerated distinct entries) + user data files | text (JSON parser) |
@@ -209,7 +218,7 @@ the newer modules — regenerate them before citing as current.
 | `crates/engine-complexity/src/syndrome_witness.rs` | 1891 | syndrome-coded witness (fingerprint/index after K1 demotion); `Puzzle` scorer-private (`a`/`b`/`checks` private, redacted in `Debug`), only `PresentedPuzzle` (`n`/`q`/`r`) presentable — interface split, not a cryptographic boundary | core, verify, uniqueness |
 | `crates/engine-complexity/src/dual_witness.rs` | 1318 | dual cycle-regret witness | core, verify, uniqueness |
 | `crates/engine-complexity/src/unified_witness.rs` | 474 | merged syndrome + cycle-regret deviation witness | core, verify, uniqueness |
-| `crates/engine-complexity/src/pcas_lc.rs` | 1926 | locked-hypothesis confirmation mechanism (disjoint confirmation seeds; versioned `LockContext` bound lock rejects post-lock context substitution, legacy path legacy/unbound, no in-repo caller migrated); unvalidated as weakness confirmation — K6a/K6b untested, K6d killed literal (pre-lock grinding not prevented), only K6c survived | core, verify |
+| `crates/engine-complexity/src/pcas_lc.rs` | 1926 | locked-hypothesis confirmation mechanism (disjoint confirmation seeds; versioned `LockContext` bound lock rejects post-lock context substitution, legacy path legacy/unbound, no in-repo caller migrated); unvalidated as weakness confirmation — K6a untested, K6b split verdict, K6d killed literal (pre-lock grinding not prevented), only K6c survived | core, verify |
 | `crates/engine-complexity/src/shortcut_gate.rs` | 3174 | anti-shortcut admission gate, variant-drop audit | core, rules, verify, uniqueness, text, generation, audit |
 | `crates/engine-extensions/src/general.rs` | 1328 | general witness-first kernel for future modalities | core |
 | `crates/engine-extensions/src/crosslingual.rs` | 847 | cross-lingual invariance pairs (ar/en/de, shared pair_id) | core, text |
@@ -222,12 +231,11 @@ the newer modules — regenerate them before citing as current.
 | `crates/engine-cli/examples/legacy_dump.rs` | 589 | equivalence dump for the legacy generator | via facade |
 | `crates/engine-cli/examples/axes_dump.rs` | 649 | equivalence dump for axes/complexity/held-out/inference/levels/planning | via facade |
 
-**K1–K7 status (syndrome-witness list, 2026-12-20 post-fixes,
-uploaded 2026-12-20).** 21 clauses: 6 killed (K1a, K2a, K4(i), K4(iii-a),
-K6d literal, K7a), 4 survived-that-clause (K1c, K4(iii-b),
-K5a, K6c), 11 untested; no K fully adjudicated.
-(Pre-post-fix wording said 5/4/12; only K6d changed,
-untested → killed literal.) Architecturally: syndrome
+**K1–K7 status (syndrome-witness list, updated 2026-12-20).**
+21 clauses: 6 killed outright (K1a, K2a, K4(i), K4(iii-a),
+K6d literal, K7a), 5 survived-that-clause (K1c, K4(ii),
+K4(iii-b), K5a, K6c), 9 untested, and 1 split verdict (K6b);
+no K criterion is fully adjudicated. Architecturally: syndrome
 decoding is sparse-error recovery inside radius plus
 fingerprint/index, and syndrome similarity is
 fingerprint/index only (K1a/K7a); pin+syndrome checks stay
@@ -240,7 +248,7 @@ boundary; K2b/K2c untested); no distance=difficulty claim
 ~58x rarer in expectation after placement, not impossible);
 puncture q-count only with checks neutralised (K5a; K5b/K5c
 untested); locked confirmation is discovery heuristic plus
-certificate hygiene (K6c only; K6a/K6b untested; K6d killed
+certificate hygiene (K6c only; K6a untested, K6b split; K6d killed
 literal — bound `LockContext` rejects post-lock context
 substitution 12/12, pre-lock grinding not prevented, no
 in-repo caller migrated). Headline measurement of general
@@ -248,10 +256,13 @@ capabilities (قدرات عامة) is unchanged; hH remains
 unproven. Detail: `research/k1-k7-status-matrix-20261220.md`
 and `research/k-status-matrix-post-fixes-20261220.md`.
 
-Each module is a faithful port of its Python counterpart
-(`engine/blocks.py` → `blocks.rs`, `engine/shortcut_audit.py` →
-`audit.rs`, `random.Random` → `pyrng.rs`, …). Same seed = same
-task, byte-identical prompt/description; that is why CPython
+The ported families checked by the four equivalence harnesses
+mirror their Python counterparts; Rust-only families have no
+Python counterpart, and seed-for-seed identity holds only
+within a stated engine version (for example
+`engine/blocks.py` → `blocks.rs`, `engine/shortcut_audit.py` →
+`audit.rs`, `random.Random` → `pyrng.rs`). On equivalence batteries, the same seed gives
+the same task and byte-identical prompt/description; that is why CPython
 behaviour (RNG stream, set iteration order) is reproduced
 exactly where the Python engine depends on it.
 
@@ -274,7 +285,9 @@ uniqueness proof (engine-uniqueness): propagate::prove_unique,
 task text (engine-text::textgen): description, prompt,
   prompt_symbol, read_prompt — the exact text the model sees.
   TASK id and SEED stay in the engine's private record; they
-  never leak into what the model must produce.
+  never appear in the prompt shown to the tested model and are
+never required by scoring; they do appear in the operator-side
+task record/description, which must not be forwarded to the model.
   │
   ▼
 model answer (raw text, no tools/internet, no thinking limit)
@@ -469,7 +482,8 @@ symbol-engine extension gen --name glyph-drawing --seed 7 \
 Results are reported split into capability tracks (branches) —
 spatial 2D, noise/multilingual decoding, symbolic glyph
 drawing, semantic/compositional, custom question, READ
-description economy — with the overall row only alongside them,
+description economy, relational rules, and cross-lingual
+invariance where present — with the overall row only alongside them,
 never as a single merged number, because a merged number hides
 the strength/weakness profile (refuted as sufficient in
 `./lean/Leaderboard.lean`: models can tie overall while differing
@@ -550,6 +564,21 @@ total, not re-run in the docs refresh).
 
 ## Code map and the tools that generate it
 
+The current map-maker is the **Code Atlas**
+([`docs/CODE_ATLAS.md`](docs/CODE_ATLAS.md),
+`tools/code_atlas.py`): because the codebase is large and complex
+for humans and models alike, the project ships the engine's own
+generalized algorithm pointed at its code — typed relation
+dimensions (structure / declared / semantic / proof / duplication /
+impact), deviation from the declared architecture, per-dimension
+impact probes, numeric line/token identity, and compression
+candidates gated by tests and Lean spec preservation. Semantic
+edges are compiler-accurate when a rust-analyzer SCIP index is
+supplied and labelled approximate otherwise; 2D/3D views in
+`docs/code-atlas/` are projections of the multidimensional graph,
+not the graph itself. The older generated maps below are kept as
+history and are stale where noted.
+
 `docs/code-map-3d.html` (generated 2026-12-18; stale — it
 predates the relational/mosaic/nested/crosslingual,
 syndrome/manual/thinking-trace and UI/analysis modules) is a
@@ -570,7 +599,11 @@ which also rewrites `docs/cargo-tree.txt`, `docs/depgraph.dot`
 file is stamped with the tool and version that produced it; a
 missing tool is reported as missing, never faked.
 
-Tools evaluated/used, with licenses (2026-12-18):
+Tools evaluated/used, with licenses (versions as evaluated
+2026-12-18; not re-verified since). In this table,
+“MIT OR Apache-2.0” means the external tool's authors offer either
+license for that tool. It does not make Mizan dual-licensed:
+Mizan itself is Apache-2.0 only, and GPL code is not merged.
 
 | Tool | Version | License | Used for |
 |---|---|---|---|
@@ -579,9 +612,9 @@ Tools evaluated/used, with licenses (2026-12-18):
 | cargo-modules | 0.28.0 | MPL-2.0 | module tree (`docs/module-tree.txt`); external tool only, no code merged |
 | cargo-depgraph | 1.6.0 | GPL-3.0-or-later | **rejected** — GPL; the DOT graph is generated from `cargo metadata` instead |
 | three.js / 3d-force-graph | — | MIT | evaluated for the 3D view; not vendored — a large minified blob was judged worse than the small purpose-written canvas viewer in the generated HTML, fed by the same real metadata |
-| proptest | 1.12.0 (pinned in `Cargo.lock`) | MIT OR Apache-2.0 | property-based tests of the scoring core; **dev-dependency of engine-verify only** (default-features off), never linked into the engine; transitive dev-deps likewise MIT/Apache-2.0 |
-| cargo-arc | 0.6.2 | MIT OR Apache-2.0 (verified in the crate's `Cargo.toml` + `LICENSE-MIT`/`LICENSE-APACHE`) | collapsible arc diagram of crates/modules and their `use` dependencies: `docs/arc-diagram.svg`; also offers `cargo arc check` architecture rules (`arc-rules.toml`) — evaluated, no rules file adopted yet |
-| cargo-atlas | 0.19.1 | MIT OR Apache-2.0 (verified in the crate's `Cargo.toml` + `LICENSE-MIT`/`LICENSE-APACHE`; bundled Pele 1.8.0 renderer MIT, per its `NOTICE`) | file-level call-dependency diagram of all ten packages including `engine-extensions`: `docs/atlas-dependencies.svg` (SVG needs Node.js ≥ 20); generated 2026-12-18 from the then-current workspace (atlas reported: drew all 10 packages); stale for modules added since |
+| proptest | resolved to 1.12.0 in the local lockfile (`Cargo.toml` requires `proptest = "1"`; `Cargo.lock` is git-ignored) | MIT OR Apache-2.0 | property-based tests of the scoring core; **dev-dependency of engine-verify only** (default-features off), never linked into the engine; 16 external test-only packages in the local lockfile, each to be license-checked before redistribution |
+| cargo-arc | 0.6.2 | MIT OR Apache-2.0 (verified in that external crate's published source (`Cargo.toml` and its license files, not files in this repository)) | collapsible arc diagram of crates/modules and their `use` dependencies: `docs/arc-diagram.svg`; also offers `cargo arc check` architecture rules (`arc-rules.toml`) — evaluated, no rules file adopted yet |
+| cargo-atlas | 0.19.1 | MIT OR Apache-2.0 (verified in that external crate's published source (`Cargo.toml` and its license files, not files in this repository); bundled Pele 1.8.0 renderer MIT, per its `NOTICE`) | file-level call-dependency diagram of all ten packages including `engine-extensions`: `docs/atlas-dependencies.svg` (SVG needs Node.js ≥ 20); generated 2026-12-18 from the then-current workspace (atlas reported: drew all 10 packages); stale for modules added since |
 
 The two SVG diagrams are generated from the real workspace
 (not by `tools/gen_code_map.py`) with, from the repository root:
@@ -622,5 +655,6 @@ running in the background during both measurements):
 | crate root (`lib.rs`) | 15.4 s | 2.0 s (cli facade only) |
 
 The win is incremental: editing a leaf crate no longer rebuilds
-the other ~26k lines. A core edit still rebuilds the world —
+every other crate. The line total in that dated measurement is not
+the current 106,106-line tree. A core edit still rebuilds the world —
 that is the dependency graph being honest.

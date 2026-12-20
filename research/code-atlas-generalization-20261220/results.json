@@ -1,0 +1,557 @@
+{
+ "aeneas": {
+  "repo": "AeneasVerif/aeneas",
+  "license": "Apache-2.0",
+  "impact": "tests/src/vec.rs",
+  "build_seconds": 3.95,
+  "stats": {
+   "schema_version": 3,
+   "rust_files": 123,
+   "lean_files": 421,
+   "proof_cards": 0,
+   "nodes": 7091,
+   "edges": 6689,
+   "lines_indexed": 90183,
+   "items": 6547,
+   "edges_by_dimension": {
+    "D1_structure": 6547,
+    "D2_declared": 42,
+    "D4_proof": 100
+   },
+   "edges_by_precision": {
+    "approximate": 100,
+    "declared-text": 42,
+    "exact": 6547
+   },
+   "proof_mentions_only": 0,
+   "proof_declared_links": 0,
+   "cargo_dependencies_by_kind": {},
+   "config_source": "dict",
+   "project_name": "aeneas",
+   "stem_proof_links": 100,
+   "ambiguous_lean_basenames": 62,
+   "scip": null,
+   "semantic_precision": "approximate"
+  },
+  "discovery_rust": {
+   "truth": 123,
+   "got": 123,
+   "tp": 123,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "discovery_lean": {
+   "truth": 421,
+   "got": 421,
+   "tp": 421,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "cargo_manifests": 3,
+  "duplicate_package_names": [],
+  "cargo_internal_deps": {
+   "truth": 0,
+   "got": 0,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0,
+   "precision": null,
+   "recall": null,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "deviation_count": 0,
+  "crate_cycles": [],
+  "rust_without_proof_card": 123,
+  "lean_without_proof_link": 321,
+  "gap_signals": {
+   "lean_sorry_admit": {
+    "count": 22,
+    "files": 3,
+    "examples": [
+     {
+      "path": "backends/lean/Aeneas/Tactic/Step/StepStar.lean",
+      "line": 523,
+      "match": "sorry"
+     },
+     {
+      "path": "backends/lean/Aeneas/Tactic/Step/StepStar.lean",
+      "line": 611,
+      "match": "sorry"
+     },
+     {
+      "path": "backends/lean/Aeneas/Tactic/Step/StepStar.lean",
+      "line": 661,
+      "match": "sorry"
+     },
+     {
+      "path": "backends/lean/Aeneas/Tactic/Step/StepStar.lean",
+      "line": 787,
+      "match": "sorry"
+     },
+     {
+      "path": "backends/lean/AeneasMeta/Utils.lean",
+      "line": 1350,
+      "match": "sorry"
+     }
+    ]
+   },
+   "lean_axiom_decl": {
+    "count": 31,
+    "files": 20,
+    "examples": [
+     {
+      "path": "backends/lean/Aeneas/Command/Decompose/TestsRec.lean",
+      "line": 157,
+      "match": "axiom recAxOp"
+     },
+     {
+      "path": "backends/lean/Aeneas/Std/Core/Atomic.lean",
+      "line": 9,
+      "match": "axiom core.sync.atomic.AtomicBool"
+     },
+     {
+      "path": "backends/lean/Aeneas/Std/Core/Atomic.lean",
+      "line": 13,
+      "match": "axiom core.sync.atomic.AtomicU32"
+     },
+     {
+      "path": "backends/lean/Aeneas/Std/Core/Panic.lean",
+      "line": 10,
+      "match": "axiom core.panic.panic_info.PanicInfo"
+     },
+     {
+      "path": "backends/lean/Aeneas/Std/Core/Pin.lean",
+      "line": 9,
+      "match": "axiom core.pin.Pin"
+     }
+    ]
+   },
+   "rust_unsafe": {
+    "count": 9,
+    "files": 2,
+    "examples": [
+     {
+      "path": "tests/src/raw_pointers.rs",
+      "line": 5,
+      "match": "unsafe {"
+     },
+     {
+      "path": "tests/src/raw_pointers.rs",
+      "line": 12,
+      "match": "unsafe {"
+     },
+     {
+      "path": "tests/src/target-features.rs",
+      "line": 16,
+      "match": "unsafe fn"
+     },
+     {
+      "path": "tests/src/target-features.rs",
+      "line": 22,
+      "match": "unsafe fn"
+     },
+     {
+      "path": "tests/src/target-features.rs",
+      "line": 28,
+      "match": "unsafe fn"
+     }
+    ]
+   }
+  },
+  "raw_sorry_word_upper_bound": 56,
+  "stem_links": 100,
+  "stem_link_examples": [
+   [
+    "tests/src/adt.rs",
+    "tests/lean/Adt.lean"
+   ],
+   [
+    "tests/src/adt-borrows.rs",
+    "tests/lean/AdtBorrows.lean"
+   ],
+   [
+    "tests/src/array_slice_index.rs",
+    "tests/lean/ArraySliceIndex.lean"
+   ],
+   [
+    "tests/src/arrays.rs",
+    "tests/lean/Arrays.lean"
+   ],
+   [
+    "tests/src/arrays_defs.rs",
+    "tests/lean/ArraysDefs.lean"
+   ],
+   [
+    "tests/src/as_mut.rs",
+    "tests/lean/AsMut.lean"
+   ],
+   [
+    "tests/src/assert-cfg.rs",
+    "tests/lean/AssertCfg.lean"
+   ],
+   [
+    "tests/src/avl/src/avl.rs",
+    "tests/lean/Avl.lean"
+   ],
+   [
+    "tests/src/blanket_impl.rs",
+    "tests/lean/BlanketImpl.lean"
+   ],
+   [
+    "tests/src/bool-cmp.rs",
+    "tests/lean/BoolCmp.lean"
+   ]
+  ],
+  "impact_depth1": {
+   "query": "tests/src/vec.rs",
+   "nodes": 4,
+   "files": [
+    "tests/src/vec.rs"
+   ]
+  }
+ },
+ "hax": {
+  "repo": "cryspen/hax",
+  "license": "Apache-2.0",
+  "impact": "hax-types/src/lib.rs",
+  "build_seconds": 9.55,
+  "stats": {
+   "schema_version": 3,
+   "rust_files": 457,
+   "lean_files": 272,
+   "proof_cards": 0,
+   "nodes": 16407,
+   "edges": 18002,
+   "lines_indexed": 166971,
+   "items": 15640,
+   "edges_by_dimension": {
+    "D1_structure": 15794,
+    "D2_declared": 1610,
+    "D3_semantic": 594,
+    "D4_proof": 4
+   },
+   "edges_by_precision": {
+    "approximate": 598,
+    "declared-text": 1550,
+    "exact": 15854
+   },
+   "proof_mentions_only": 0,
+   "proof_declared_links": 0,
+   "cargo_dependencies_by_kind": {
+    "build": 6,
+    "dev": 2,
+    "normal": 51,
+    "target:normal": 1
+   },
+   "config_source": "dict",
+   "project_name": "hax",
+   "stem_proof_links": 4,
+   "ambiguous_lean_basenames": 23,
+   "scip": null,
+   "semantic_precision": "approximate"
+  },
+  "discovery_rust": {
+   "truth": 457,
+   "got": 457,
+   "tp": 457,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "discovery_lean": {
+   "truth": 272,
+   "got": 272,
+   "tp": 272,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "cargo_manifests": 43,
+  "duplicate_package_names": [],
+  "cargo_internal_deps": {
+   "truth": 60,
+   "got": 60,
+   "tp": 60,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "deviation_count": 0,
+  "crate_cycles": [],
+  "rust_without_proof_card": 457,
+  "lean_without_proof_link": 268,
+  "gap_signals": {
+   "lean_sorry_admit": {
+    "count": 50,
+    "files": 21,
+    "examples": [
+     {
+      "path": "examples/sha3/proofs/sha3/lean/Sha3/Verification/Equivalence.lean",
+      "line": 67,
+      "match": "sorry"
+     },
+     {
+      "path": "examples/sha3/proofs/sha3/lean/Sha3/Verification/Equivalence.lean",
+      "line": 76,
+      "match": "sorry"
+     },
+     {
+      "path": "examples/sha3/proofs/sha3/lean/Sha3/Verification/Equivalence.lean",
+      "line": 85,
+      "match": "sorry"
+     },
+     {
+      "path": "examples/sha3/proofs/sha3/lean/Sha3/Verification/Equivalence.lean",
+      "line": 92,
+      "match": "sorry"
+     },
+     {
+      "path": "examples/sha3/proofs/sha3/lean/Sha3/Verification/Equivalence.lean",
+      "line": 104,
+      "match": "sorry"
+     }
+    ]
+   },
+   "lean_axiom_decl": {
+    "count": 0,
+    "files": 0,
+    "examples": []
+   },
+   "rust_unsafe": {
+    "count": 98,
+    "files": 18,
+    "examples": [
+     {
+      "path": "engine/names/src/lib.rs",
+      "line": 157,
+      "match": "unsafe {"
+     },
+     {
+      "path": "frontend/exporter/src/body.rs",
+      "line": 43,
+      "match": "unsafe {"
+     },
+     {
+      "path": "frontend/exporter/src/body.rs",
+      "line": 50,
+      "match": "unsafe {"
+     },
+     {
+      "path": "frontend/exporter/src/body.rs",
+      "line": 75,
+      "match": "unsafe {"
+     },
+     {
+      "path": "frontend/exporter/src/body.rs",
+      "line": 94,
+      "match": "unsafe {"
+     }
+    ]
+   }
+  },
+  "raw_sorry_word_upper_bound": 51,
+  "stem_links": 4,
+  "stem_link_examples": [
+   [
+    "hax-lib/src/prop.rs",
+    "hax-lib/proof-libs/lean/CoreModels/HaxLib/Prop.lean"
+   ],
+   [
+    "tests/src/legacy/lean-core-models/function.rs",
+    "hax-lib/proof-libs/legacy-lean/Hax/core_models/epilogue/function.lean"
+   ],
+   [
+    "hax-lib/core-models/core-models/src/core/marker.rs",
+    "hax-lib/proof-libs/legacy-lean/Hax/core_models/prologue/marker.lean"
+   ],
+   [
+    "hax-lib/core-models/tests/rust_lean_equiv_test/source/src/alloc/boxed.rs",
+    "hax-lib/proof-libs/legacy-lean/Hax/rust_primitives/boxed.lean"
+   ]
+  ],
+  "impact_depth1": {
+   "query": "hax-types/src/lib.rs",
+   "nodes": 494,
+   "files": [
+    "cli/cargo-hax/build.rs",
+    "cli/cargo-hax/src/aeneas.rs",
+    "cli/cargo-hax/src/aeneas/package.rs",
+    "cli/cargo-hax/src/cargo_hax.rs",
+    "cli/cargo-hax/src/scenario.rs",
+    "cli/cargo-hax/src/tools.rs",
+    "cli/cargo-hax/src/tools/config.rs",
+    "cli/driver/src/callbacks_wrapper.rs",
+    "cli/driver/src/driver.rs",
+    "cli/driver/src/exporter.rs",
+    "cli/test-driver/src/directives.rs",
+    "hax-types/src/cli_options/extension.rs",
+    "hax-types/src/cli_options/mod.rs",
+    "hax-types/src/diagnostics/message.rs",
+    "hax-types/src/diagnostics/mod.rs",
+    "hax-types/src/driver_api.rs",
+    "hax-types/src/engine_api.rs",
+    "hax-types/src/lib.rs",
+    "rust-engine/src/hax_io.rs",
+    "rust-engine/src/phase/proverif_assume_items.rs"
+   ]
+  }
+ },
+ "libcrux": {
+  "repo": "cryspen/libcrux",
+  "license": "Apache-2.0 OR MIT",
+  "impact": "traits/src/kem.rs",
+  "build_seconds": 10.53,
+  "stats": {
+   "schema_version": 3,
+   "rust_files": 705,
+   "lean_files": 3,
+   "proof_cards": 0,
+   "nodes": 11717,
+   "edges": 15420,
+   "lines_indexed": 156629,
+   "items": 10953,
+   "edges_by_dimension": {
+    "D1_structure": 11186,
+    "D2_declared": 2100,
+    "D3_semantic": 2134
+   },
+   "edges_by_precision": {
+    "approximate": 2134,
+    "declared-text": 1854,
+    "exact": 11432
+   },
+   "proof_mentions_only": 0,
+   "proof_declared_links": 0,
+   "cargo_dependencies_by_kind": {
+    "build": 3,
+    "dev": 49,
+    "normal": 189,
+    "target:dev": 2,
+    "target:normal": 3
+   },
+   "config_source": "dict",
+   "project_name": "libcrux",
+   "stem_proof_links": 0,
+   "ambiguous_lean_basenames": 0,
+   "scip": null,
+   "semantic_precision": "approximate"
+  },
+  "discovery_rust": {
+   "truth": 705,
+   "got": 705,
+   "tp": 705,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "discovery_lean": {
+   "truth": 3,
+   "got": 3,
+   "tp": 3,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "cargo_manifests": 60,
+  "duplicate_package_names": [],
+  "cargo_internal_deps": {
+   "truth": 246,
+   "got": 246,
+   "tp": 246,
+   "fp": 0,
+   "fn": 0,
+   "precision": 1.0,
+   "recall": 1.0,
+   "fp_examples": [],
+   "fn_examples": []
+  },
+  "deviation_count": 0,
+  "crate_cycles": [],
+  "rust_without_proof_card": 705,
+  "lean_without_proof_link": 3,
+  "gap_signals": {
+   "lean_sorry_admit": {
+    "count": 0,
+    "files": 0,
+    "examples": []
+   },
+   "lean_axiom_decl": {
+    "count": 0,
+    "files": 0,
+    "examples": []
+   },
+   "rust_unsafe": {
+    "count": 365,
+    "files": 28,
+    "examples": [
+     {
+      "path": "benchmarks/benches/mlkem768.rs",
+      "line": 56,
+      "match": "unsafe {"
+     },
+     {
+      "path": "benchmarks/benches/mlkem768.rs",
+      "line": 164,
+      "match": "unsafe {"
+     },
+     {
+      "path": "benchmarks/benches/mlkem768.rs",
+      "line": 181,
+      "match": "unsafe {"
+     },
+     {
+      "path": "benchmarks/benches/mlkem768.rs",
+      "line": 263,
+      "match": "unsafe {"
+     },
+     {
+      "path": "benchmarks/benches/mlkem768.rs",
+      "line": 277,
+      "match": "unsafe {"
+     }
+    ]
+   }
+  },
+  "raw_sorry_word_upper_bound": 0,
+  "stem_links": 0,
+  "stem_link_examples": [],
+  "impact_depth1": {
+   "query": "traits/src/kem.rs",
+   "nodes": 172,
+   "files": [
+    "crates/algorithms/p256/src/impl_kem.rs",
+    "libcrux-psq/src/classic_mceliece.rs",
+    "libcrux-psq/src/handshake/ciphersuite/initiator.rs",
+    "libcrux-psq/src/handshake/ciphersuite/responder.rs",
+    "traits/src/kem.rs",
+    "traits/src/kem/owned.rs",
+    "traits/src/kem/slice.rs",
+    "traits/src/lib.rs"
+   ]
+  }
+ }
+}

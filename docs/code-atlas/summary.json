@@ -1,0 +1,331 @@
+{
+ "stats": {
+  "schema_version": 2,
+  "rust_files": 77,
+  "lean_files": 52,
+  "proof_cards": 77,
+  "nodes": 37258,
+  "edges": 75314,
+  "lines_indexed": 161930,
+  "items": 37042,
+  "edges_by_dimension": {
+   "D1_structure": 7497,
+   "D2_declared": 423,
+   "D3_semantic": 67210,
+   "D4_proof": 184
+  },
+  "edges_by_precision": {
+   "compiler": 67210,
+   "declared-text": 386,
+   "exact": 7718
+  },
+  "proof_mentions_only": 0,
+  "proof_declared_links": 107,
+  "cargo_dependencies_by_kind": {
+   "dev": 1,
+   "normal": 36
+  },
+  "scip": {
+   "documents": 76,
+   "definitions": 28582,
+   "references": 184153,
+   "imports": 0,
+   "local_symbol_nodes_scoped": 22917,
+   "multi_definition_symbols_scoped": 19,
+   "rust_files_not_indexed": [
+    "crates/engine-verify/src/kani_proofs.rs"
+   ]
+  },
+  "semantic_precision": "compiler"
+ },
+ "dimensions": {
+  "D1_structure": "containment: crate/file/item hierarchy",
+  "D2_declared": "declared dependencies: Cargo path deps, use text",
+  "D3_semantic": "definition/reference/import occurrences",
+  "D4_proof": "explicit proof-card declarations to Rust segments and canonical Lean files",
+  "D5_duplication": "repeated normalized line sequences (compression signal)",
+  "D6_impact": "derived reverse reachability (change propagation)"
+ },
+ "deviation": {
+  "declared_crate_order": [
+   "engine-core",
+   "engine-rules",
+   "engine-verify",
+   "engine-uniqueness",
+   "engine-text",
+   "engine-generation",
+   "engine-audit",
+   "engine-complexity",
+   "engine-extensions",
+   "engine-cli"
+  ],
+  "layering_violations": [],
+  "crate_dependency_cycles": [],
+  "rust_files_without_proof_card": [],
+  "deviation_count": 0,
+  "relative_score": 1.0
+ },
+ "top_compression_candidates": [
+  {
+   "count": 14,
+   "window_lines": 5,
+   "example": "crates/engine-complexity/src/adversarial.rs:609",
+   "examples": [
+    "crates/engine-complexity/src/adversarial.rs:609",
+    "crates/engine-complexity/src/adversarial.rs:730",
+    "crates/engine-complexity/src/held_out.rs:874",
+    "crates/engine-complexity/src/shortcut_gate.rs:2304",
+    "crates/engine-complexity/src/shortcut_gate.rs:2333"
+   ],
+   "saved_lines": 65
+  },
+  {
+   "count": 14,
+   "window_lines": 5,
+   "example": "crates/engine-complexity/src/shortcut_gate.rs:2143",
+   "examples": [
+    "crates/engine-complexity/src/shortcut_gate.rs:2143",
+    "crates/engine-core/src/program.rs:560",
+    "crates/engine-rules/src/rules.rs:2287",
+    "crates/engine-rules/src/rules.rs:2315",
+    "crates/engine-rules/src/rules.rs:2469"
+   ],
+   "saved_lines": 65
+  },
+  {
+   "count": 13,
+   "window_lines": 5,
+   "example": "crates/engine-complexity/src/adversarial.rs:610",
+   "examples": [
+    "crates/engine-complexity/src/adversarial.rs:610",
+    "crates/engine-complexity/src/adversarial.rs:731",
+    "crates/engine-complexity/src/held_out.rs:875",
+    "crates/engine-complexity/src/shortcut_gate.rs:2305",
+    "crates/engine-complexity/src/shortcut_gate.rs:2334"
+   ],
+   "saved_lines": 60
+  },
+  {
+   "count": 13,
+   "window_lines": 5,
+   "example": "crates/engine-complexity/src/adversarial.rs:611",
+   "examples": [
+    "crates/engine-complexity/src/adversarial.rs:611",
+    "crates/engine-complexity/src/adversarial.rs:732",
+    "crates/engine-complexity/src/held_out.rs:876",
+    "crates/engine-complexity/src/shortcut_gate.rs:2306",
+    "crates/engine-complexity/src/shortcut_gate.rs:2335"
+   ],
+   "saved_lines": 60
+  },
+  {
+   "count": 13,
+   "window_lines": 5,
+   "example": "crates/engine-complexity/src/held_out.rs:873",
+   "examples": [
+    "crates/engine-complexity/src/held_out.rs:873",
+    "crates/engine-core/src/program.rs:604",
+    "crates/engine-rules/src/rules.rs:2314",
+    "crates/engine-rules/src/rules.rs:2326",
+    "crates/engine-rules/src/rules.rs:2642"
+   ],
+   "saved_lines": 60
+  },
+  {
+   "count": 13,
+   "window_lines": 5,
+   "example": "crates/engine-complexity/src/shortcut_gate.rs:2144",
+   "examples": [
+    "crates/engine-complexity/src/shortcut_gate.rs:2144",
+    "crates/engine-core/src/program.rs:561",
+    "crates/engine-rules/src/rules.rs:2288",
+    "crates/engine-rules/src/rules.rs:2316",
+    "crates/engine-rules/src/rules.rs:2470"
+   ],
+   "saved_lines": 60
+  },
+  {
+   "count": 13,
+   "window_lines": 5,
+   "example": "crates/engine-complexity/src/shortcut_gate.rs:2145",
+   "examples": [
+    "crates/engine-complexity/src/shortcut_gate.rs:2145",
+    "crates/engine-core/src/program.rs:562",
+    "crates/engine-rules/src/rules.rs:2289",
+    "crates/engine-rules/src/rules.rs:2317",
+    "crates/engine-rules/src/rules.rs:2471"
+   ],
+   "saved_lines": 60
+  },
+  {
+   "count": 11,
+   "window_lines": 5,
+   "example": "lean/Bridge.lean:982",
+   "examples": [
+    "lean/Bridge.lean:982",
+    "lean/Bridge.lean:985",
+    "lean/Bridge.lean:2020",
+    "lean/Bridge.lean:2023",
+    "lean/Bridge.lean:2026"
+   ],
+   "saved_lines": 50
+  },
+  {
+   "count": 11,
+   "window_lines": 5,
+   "example": "lean/Bridge.lean:983",
+   "examples": [
+    "lean/Bridge.lean:983",
+    "lean/Bridge.lean:986",
+    "lean/Bridge.lean:2021",
+    "lean/Bridge.lean:2024",
+    "lean/Bridge.lean:2027"
+   ],
+   "saved_lines": 50
+  },
+  {
+   "count": 11,
+   "window_lines": 5,
+   "example": "lean/Bridge.lean:984",
+   "examples": [
+    "lean/Bridge.lean:984",
+    "lean/Bridge.lean:987",
+    "lean/Bridge.lean:2022",
+    "lean/Bridge.lean:2025",
+    "lean/Bridge.lean:2028"
+   ],
+   "saved_lines": 50
+  },
+  {
+   "count": 9,
+   "window_lines": 5,
+   "example": "crates/engine-audit/src/audit.rs:1200",
+   "examples": [
+    "crates/engine-audit/src/audit.rs:1200",
+    "crates/engine-audit/src/stereotypy.rs:1128",
+    "crates/engine-complexity/src/complexity.rs:5909",
+    "crates/engine-complexity/src/diversity.rs:2232",
+    "crates/engine-complexity/src/error_patterns.rs:2232"
+   ],
+   "saved_lines": 40
+  },
+  {
+   "count": 9,
+   "window_lines": 5,
+   "example": "crates/engine-audit/src/audit.rs:1202",
+   "examples": [
+    "crates/engine-audit/src/audit.rs:1202",
+    "crates/engine-audit/src/stereotypy.rs:1130",
+    "crates/engine-complexity/src/complexity.rs:5911",
+    "crates/engine-complexity/src/diversity.rs:2234",
+    "crates/engine-complexity/src/error_patterns.rs:2234"
+   ],
+   "saved_lines": 40
+  },
+  {
+   "count": 9,
+   "window_lines": 5,
+   "example": "crates/engine-audit/src/audit.rs:1203",
+   "examples": [
+    "crates/engine-audit/src/audit.rs:1203",
+    "crates/engine-audit/src/stereotypy.rs:1131",
+    "crates/engine-complexity/src/complexity.rs:5912",
+    "crates/engine-complexity/src/diversity.rs:2235",
+    "crates/engine-complexity/src/error_patterns.rs:2235"
+   ],
+   "saved_lines": 40
+  },
+  {
+   "count": 9,
+   "window_lines": 5,
+   "example": "lean/AuditConditional.lean:2279",
+   "examples": [
+    "lean/AuditConditional.lean:2279",
+    "lean/AuditConditional.lean:2306",
+    "lean/AuditConditional.lean:2317",
+    "lean/RedCounterexamples.lean:4941",
+    "lean/RedCounterexamples.lean:4963"
+   ],
+   "saved_lines": 40
+  },
+  {
+   "count": 9,
+   "window_lines": 5,
+   "example": "lean/Bridge.lean:6261",
+   "examples": [
+    "lean/Bridge.lean:6261",
+    "lean/Bridge.lean:6310",
+    "lean/Bridge.lean:6359",
+    "lean/Bridge.lean:6408",
+    "lean/Bridge.lean:6457"
+   ],
+   "saved_lines": 40
+  },
+  {
+   "count": 9,
+   "window_lines": 5,
+   "example": "lean/Bridge.lean:6262",
+   "examples": [
+    "lean/Bridge.lean:6262",
+    "lean/Bridge.lean:6311",
+    "lean/Bridge.lean:6360",
+    "lean/Bridge.lean:6409",
+    "lean/Bridge.lean:6458"
+   ],
+   "saved_lines": 40
+  },
+  {
+   "count": 8,
+   "window_lines": 5,
+   "example": "crates/engine-audit/src/audit.rs:24",
+   "examples": [
+    "crates/engine-audit/src/audit.rs:24",
+    "crates/engine-complexity/src/complexity.rs:474",
+    "crates/engine-complexity/src/held_out.rs:413",
+    "crates/engine-text/src/axes.rs:1907",
+    "crates/engine-text/src/compositional.rs:371"
+   ],
+   "saved_lines": 35
+  },
+  {
+   "count": 8,
+   "window_lines": 5,
+   "example": "crates/engine-extensions/src/general.rs:811",
+   "examples": [
+    "crates/engine-extensions/src/general.rs:811",
+    "crates/engine-extensions/src/general.rs:904",
+    "crates/engine-extensions/src/general.rs:984",
+    "crates/engine-extensions/src/general.rs:1074",
+    "crates/engine-extensions/src/general.rs:1132"
+   ],
+   "saved_lines": 35
+  },
+  {
+   "count": 8,
+   "window_lines": 5,
+   "example": "crates/engine-generation/src/drawing.rs:302",
+   "examples": [
+    "crates/engine-generation/src/drawing.rs:302",
+    "crates/engine-generation/src/drawing.rs:391",
+    "crates/engine-generation/src/drawing.rs:473",
+    "crates/engine-generation/src/drawing.rs:529",
+    "crates/engine-generation/src/drawing.rs:997"
+   ],
+   "saved_lines": 35
+  },
+  {
+   "count": 8,
+   "window_lines": 5,
+   "example": "lean/Bridge.lean:5051",
+   "examples": [
+    "lean/Bridge.lean:5051",
+    "lean/Bridge.lean:5054",
+    "lean/Bridge.lean:5057",
+    "lean/Bridge.lean:5060",
+    "lean/Bridge.lean:5063"
+   ],
+   "saved_lines": 35
+  }
+ ],
+ "compression_candidate_saved_lines_top50": 1875
+}

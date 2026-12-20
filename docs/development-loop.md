@@ -1,10 +1,10 @@
 # Three-way development loop — Mohamed, Muse team, Copilot
 
-Mohamed's order (2026-12-19): strengthen measurement,
-generalization and capabilities by connecting the development
-team with GitHub/Copilot **during** development — proposals,
-thinking, information and ideas exchanged three ways while the
-engine is being built, not a review after the fact.
+Mohamed's revised order (2026-12-19): Muse's team researches,
+builds, verifies, defends, and develops the engine. Copilot is the
+final reviewer and critic only: it evaluates and attacks finished
+team work, but it is not the proposer or investigator. Mohamed's
+live direction overrides both.
 
 ## Roles (no echo chamber)
 
@@ -19,19 +19,20 @@ engine is being built, not a review after the fact.
   verify the uploaded tree file by file, read CI for the exact
   commit. Worker claims are never evidence: the manager re-runs
   gates and re-reads numbers from files.
-- **Copilot — external reviewer and sparring partner.** Reads
-  the public repository as a stranger, attacks claims, proposes
-  alternatives, rates honestly. Copilot does not set direction
-  and its agreement is not evidence; its disagreements must be
-  answered with files, tests, proofs or an admitted limit.
+- **Copilot — final reviewer and critic only.** Reads the public
+  repository as a stranger, attacks claims, and rates honestly after
+  the team has built and verified its work. Copilot does not propose
+  the design, investigate instead of the team, or set direction. Its
+  agreement is not evidence; its disagreements must be answered with
+  files, tests, proofs, an improvement, or an admitted limit.
 
 ## The loop, per development round
 
-1. **Proposal packet (Muse → Mohamed + Copilot).** One page:
+1. **Proposal packet (Muse team, under Mohamed's direction).** One page:
    problem, hypothesis, design, certificate/uniqueness argument,
    measurement-value claim, cost, risks, what would refute it.
    No packet, no build for anything that touches the ruler.
-2. **Adversarial review (Copilot + red team).** Attack the
+2. **Team adversarial review.** The Muse red team attacks the
    packet against the current `main` commit: bypasses, prompt
    semantics gaps, stereotypy, shortcut learning, calibration
    and fairness holes, overstated claims. Every objection is
@@ -44,13 +45,18 @@ engine is being built, not a review after the fact.
    strict lint, full tests, docs, equivalence, proof count and
    full Lean build; numbers are re-read from output, incidents
    disclosed.
-5. **Upload and read back.** Check remote head, upload, compare
-   the whole remote tree against the local manifest file by
-   file, fix differences, repeat. Read CI for the exact commit;
-   pending is reported as pending, never as green.
-6. **Copilot re-review on the new commit.** Same objections
-   revisited: fixed, partially fixed, or still open — with the
-   commit named. Ratings may move only on evidence.
+5. **Upload and read back.** A finished proven/tested improvement is
+   uploaded automatically through `tools/publish_corrections.py` with an
+   evidence packet (`docs/AUTO_UPLOAD.md`): proven/tested/measured/refuted
+   basis, assumptions labelled and never claimed as proven, frozen
+   manifest, full Lean/test/equivalence gate, whole-tree remote
+   comparison, push from the frozen stage, exact readback, and CI for the
+   exact commit. Pending or failed CI is reported as such, never as green.
+6. **Copilot final review on the new commit.** Copilot criticizes
+   the finished work and revisits earlier objections: fixed,
+   partially fixed, or still open — with the commit named. The team
+   then defends or improves with evidence. Ratings may move only on
+   evidence.
 7. **Measure.** Comparable batteries (same tasks/seeds/order,
    maximum thinking, no tools/internet for tested models,
    provider identity and limits labelled), per-track results,

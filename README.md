@@ -1,131 +1,175 @@
-# Mizan (ميزان) — symbol-engine (Rust)
+# Mizan (ميزان)
 
-A fixed-ruler, proof-first engine that measures language-model
-**general capabilities** through symbol-drawing tasks. The ruler
-never changes: tasks are generated fresh from a seed, the ideal
-solution is constructed together with the task, and a task is only
-issued for headline measurement when its solution is *proven*
-unique. Models are measured raw — no internet, no tools, no
-thinking limits — so the score reflects logical inference, not
-memorised tool use or harness engineering.
+Mizan is a fixed-ruler, proof-first measurement engine for language
+models. It generates fresh text tasks from a seed, constructs the
+ideal answer together with each task, and admits a task to headline
+measurement only when a certificate proves that exactly one answer
+is accepted. The model receives the task text, not the ideal, the
+seed, or the task id. Its reply is scored deterministically; no
+language model judges another model.
 
-This workspace is the Rust port of the Python engine (`./engine/*.py`),
-ordered by Mohamed on 2026-12-18. The ruler must not change:
-divergence from the Python engine is a bug, and the equivalence
-harness below checks that continuously. Lean proofs stay in
-`./lean/`; the workspace runtime is std-only (normal
-dependencies only between its own crates). The sole external
-crate is proptest 1.12.0 (MIT OR Apache-2.0), a
-dev-dependency of engine-verify for property tests of the
-scoring core, never linked into the engine. Python is internal
-only — the equivalence reference below, never a runtime
-requirement.
+Current tracks include symbol drawing, semantic and compositional
+drawing, noisy and mixed-language decoding, letter distortion,
+dynamic relational rules, nested and mosaic tasks, custom questions
+with a known answer, cross-lingual variants, and READ descriptions.
+Manual user tests and adaptive attack rounds are separate diagnostic
+tools; they do not enter the headline score.
 
-Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>
+The measurement protocol is raw-model measurement: no internet, no
+tools, and no thinking limit for the tested model. A provider or
+relay may still add hidden instructions or limits, so results are
+labelled as model-as-reached through that route. Model score and
+harness gain are reported separately.
 
-## Future goals
+## Words used in this README
 
-The ambition for Mizan is to become the best-known and most
-important standard for measuring model intelligence — a general,
-intelligent measurement engine, not a narrow test: generalized
-algorithms that read finer and more complex error patterns, catch
-any model's strengths and weaknesses (including in an adversarial
-mode where the engine itself chooses what to put to the model),
-compare models by their deviation patterns, and extend to future
-task kinds (language, 3D, Blender-style performance tracing, and
-beyond) without artificial limits. Improving the generalized core
-should multiply measurement accuracy across every branch, and the
-same engine should be able to run other benchmarks' tests more
-intelligently than they run themselves.
+- **Ideal:** the one accepted answer constructed and certified with
+  the task.
+- **Verdict:** `1` only for a complete correct reply; otherwise `0`.
+- **Content and form:** what the reply says, scored separately from
+  layout and format defects.
+- **Headline measurement:** the fixed, comparable measurement. Every
+  headline task has a certificate-proven unique ideal.
+- **Diagnostic:** an adaptive or exploratory test used to find a
+  ceiling or error pattern. Diagnostics never enter headline scores.
+- **Fixed ruler:** the verdict, ideal, and task rules do not change
+  to flatter a model. Clarified prompt wording, a changed task
+  distribution, or a scoring-profile change is a different ruler
+  version and must be labelled; old and new scores are not silently
+  merged.
 
-That is a goal, not a claim about today: whether the score
-measures general intelligence is the hardest question, answered
-only by accumulating external evidence (independent reproduction,
-calibration, transfer), and this README states the current limits
-plainly below. Reaching the goal also needs an audience: the
-project needs GitHub stars to grow its fame and reach the users
-and independent replicators who can test it. A star is therefore
-genuinely useful — see [ROADMAP.md](ROADMAP.md) — while stars
-never buy a change to the ruler.
+## Try Mizan
 
-## Download (no programming needed) — not yet published
+**Prebuilt downloads are not published yet.** The GitHub Releases
+page has the older `v0.1.0` release with no downloadable program
+archive or checksum attached. Do not trust an archive from another
+source.
 
-No prebuilt release archives are claimed as published yet
-(checked locally 2026-12-20): the release workflow
-(`.github/workflows/release.yml`, five portable archives —
-Windows x86_64, macOS arm64/x86_64, Linux x86_64/arm64, each
-with a `.sha256` checksum, `START-HERE.txt` and the license)
-exists in the local working copy, but it is not in this
-uploaded tree or on GitHub yet, so
-there is no verified archive to download from the
-[Releases page](https://github.com/mohamed0007hmmsa-blip/mizan/releases)
-at the time of this check. Until a tagged release with
-checksums actually appears there, build from a clone instead:
-`./install.sh` (Linux/macOS) or `.\install.ps1` (Windows)
-builds once and opens the easy UI, or use the Quickstart
-below. Do not trust any archive that does not come with a
-matching `.sha256` file.
+Today Mizan runs from a clone and therefore needs Git and Rust
+1.87 or newer. Python is not needed to run the engine; it is used
+by some examples, internal equivalence checks, Code Atlas and
+proof-counting tooling, and research scripts. Provider calls from
+the UI use the system `curl` program for HTTPS; the engine
+runtime itself is Rust standard library only.
 
-Running the program opens the easy UI in your browser by itself
-at `http://127.0.0.1:7878`. Connect your model there (your key,
-a local model, or the no-key demo), pick difficulty and task
-count, and watch the live score and final strength/weakness
-report.
+- **Linux/macOS:** `./install.sh`
+- **Windows PowerShell:** `.\install.ps1`
 
-## Documentation
+The install script runs Cargo (reusing build artifacts when
+nothing changed) and tries to open the easy UI at
+`http://127.0.0.1:7878`. In the UI, connect a remote
+OpenAI-compatible provider with your own key, a local model, or the
+no-key demo; choose difficulty and task count; then watch the live
+score and the final strength and weakness report.
 
-Start here, in this order:
+Provider detection is a convenience, not a guarantee. If you enter a
+provider URL, Mizan uses it to infer the API base URL. If you enter
+only a key, it may infer the provider from the key prefix. You can
+always enter the base URL manually. Model lists can be filtered to
+free, paid, or all models; “all” includes models whose price is
+unknown. Classification uses pricing fields when present, a
+`:free` model id, and localhost as free; known paid-provider
+defaults may be labelled paid, while other unpriced models stay
+unknown rather than being guessed free. The server keeps your key
+in process memory only and does not write it to disk or logs;
+disconnecting or stopping erases the server's stored copy, not
+copies in your browser or at the provider.
 
-- [Release notes v0.1.0](docs/RELEASE-v0.1.0.md) — what's in the
-  release, verification commands, checksum instructions, and
-  exactly what is and is not claimed (including premise hH).
-- [CHANGELOG.md](CHANGELOG.md) — notable changes per version.
-- [ARCHITECTURE.md](ARCHITECTURE.md) — the ten-crate workspace,
-  dependency graph, module map, data flow, and the generated code
-  maps in [`docs/`](docs/) (including the interactive 3D map,
-  `docs/code-map-3d.html`).
-- [lean/INDEX.md](lean/INDEX.md) — the linked Lean proof corpus,
-  audited totals, and what each file proves or refutes.
+A no-programming download remains a goal, not a current claim.
+
+## Current status and limits
+
+- **Implemented:** the Rust engine, CLI, local UI, stratified
+  batteries, deterministic scoring, error-pattern diagnostics, and
+  the Code Atlas described below.
+- **Proofs:** Lean proves stated mathematical models under named
+  premises and includes refutations. Lean does not by itself prove
+  that the Rust executable is correct in every input, and it does
+  not prove that a score equals general intelligence.
+- **General capabilities, not certified general intelligence:**
+  strong performance is evidence for general capabilities and a
+  necessary gate, not a sufficient certificate. Premise `hH` —
+  held-out performance is general capability itself rather than
+  narrow skill or schema memorisation — remains explicit and
+  unproven.
+- **External evidence:** no independent reproduction or external
+  adoption is claimed yet. Difficulty calibration, ranking
+  stability, and transfer still need accumulated external evidence.
+- **CI:** GitHub Actions runs Rust, Python–Rust equivalence, and
+  Lean jobs. A green run proves repeatability on that commit, not
+  measurement validity. Check the Actions page for the exact commit
+  you are reading.
+- **Code size is not the claim:** the codebase is large and complex,
+  so the project ships a Code Atlas that applies the same generalized
+  relation, deviation, and impact ideas to its own code. Accuracy of
+  measurement and analysis comes first; speed is evaluated after it.
+
+## Beside the measurement engine: what else was built
+
+The measurement engine is the product. Beside it, the project
+built the tooling that keeps a codebase this size honest, applying
+the engine's own generalized algorithm to the code itself:
+
+- **Code Atlas** (`tools/code_atlas.py`, `docs/CODE_ATLAS.md`):
+  a typed multilayer relation graph over the code — structure,
+  declared dependencies, semantic definition/reference edges
+  (compiler-accurate via rust-analyzer SCIP when supplied,
+  labelled approximate otherwise), proof-card links as a
+  first-class dimension, duplication/compression candidates, and
+  derived change impact per dimension — with deviation from the
+  declared architecture, stable numeric line/token identity, and
+  compression accepted only through tests + equivalence + Lean
+  spec preservation. Its abstract laws and refutations are proven
+  beside the tool in `tools/code-atlas/CodeAtlasProofs.lean`
+  (50 theorems; not counted in the measurement proof corpus).
+  It is generalized by a simple `code-atlas.toml` config to any
+  Rust + Lean 4 project and was measured inertly on external
+  verification/critical-cryptography repositories (reports under
+  `research/code-atlas-*-20261220/`). Honest limits: it is the
+  widest integrated view here, not the most accurate specialist
+  at every function — semantic precision is inherited from
+  rust-analyzer, pattern similarity is a coarse signal, and it
+  proves nothing about general intelligence.
+- **Proof map and organization gates:** every Rust file carries
+  an adjacent certificate card linking its segment to Lean files,
+  covered capability, and stated gap (`crates/*/proof/`,
+  `proof-map/`); gates fail on a missing/stale card, broken link,
+  changed source fingerprint, or rising exact-duplicate proof
+  statements. Line/group proof architecture is being built out
+  honestly: organizational coverage is complete, line-by-line
+  proof coverage is not yet, and the docs say so with counts.
+- **Automatic proven-improvement upload**
+  (`tools/publish_corrections.py`, `docs/AUTO_UPLOAD.md`): a
+  finished improvement is uploaded only with an evidence packet
+  (proven/tested/measured/refuted basis, labelled assumptions),
+  a frozen full gate including the Lean build and equivalence
+  batteries, file-by-file remote comparison and readback, and CI
+  success on the exact pushed commit. Assumptions are never
+  uploaded as results.
+
+## Start here
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — crates, data flow, extension
+  contract, proof map, and Code Atlas.
+- [lean/INDEX.md](lean/INDEX.md) — what each Lean file proves,
+  refutes, or leaves conditional.
 - [research/verification-matrix.md](research/verification-matrix.md)
-  — claim-by-claim evidence layers (unbounded Lean model, bounded
-  Kani code checks, tested counts) and their exact boundaries.
+  — evidence layers and exact boundaries.
 - [research/quality-certificate.md](research/quality-certificate.md)
-  — what was verified, with counts, and the known limits.
-- [General engine architecture](docs/general-engine-architecture.md)
-  — witness-first kernel for future image / 3D / Blender /
-  interactive adapters: solution generated with the question,
-  compact certificate verified cheaply, no brute-force judging.
-- [Three-way development loop](docs/development-loop.md) —
-  Mohamed, Muse team and Copilot developing together during
-  the build: proposal packets, adversarial review, evidence
-  levels, upload/CI verification, re-review on the new commit.
-- [ROADMAP.md](ROADMAP.md) — milestones and the invariants that
-  never change. [CONTRIBUTING.md](CONTRIBUTING.md),
-  [SECURITY.md](SECURITY.md), and
-  [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) cover contributing and
+  — dated verification record and known limits.
+- [ROADMAP.md](ROADMAP.md) — future goals, star milestones, and the
+  invariants stars will never buy.
+- [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md),
+  and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — contribution and
   project conduct.
 
-## Easy UI for non-programmers
-
-Prebuilt archives are not yet published (see *Download*
-above), so today this runs from a clone: `./install.sh`
-(Linux/macOS) or `.\install.ps1` (Windows) builds once and opens
-the same UI. In the page you connect your own model — a remote
-OpenAI-compatible provider with your API key, or a local model
-(Ollama, LM Studio; key optional). The UI can detect your
-provider from the key's prefix shape and/or the provider site
-URL and guess its OpenAI-compatible base URL (any manual
-OpenAI-compatible base URL + key also works), then fetch the
-provider's model list and filter it to free, paid, or all
-available models (free/paid from the provider's pricing fields
-when present; unpriced models are labelled unknown, never
-guessed free). Pick difficulty and task
-count, and watch the score live during the run. The final report
-shows the strength range, weakness range, score per test family,
-the full conversation/context with the program, and the weakness
-profile. Your key stays in process memory only: never written to
-disk, never logged, never echoed back; disconnecting or stopping
-the program erases it. The terminal CLI below remains for experts.
+More detail: [Code Atlas](docs/CODE_ATLAS.md),
+[code and proof organization](docs/CODE_ORGANIZATION.md),
+[general engine architecture](docs/general-engine-architecture.md),
+[development loop](docs/development-loop.md), and
+[release notes for the older v0.1.0](docs/RELEASE-v0.1.0.md).
+The release notes are historical for that older release; current
+`main` contains later work and still has no downloadable archive.
 
 ## Quickstart
 
@@ -145,6 +189,10 @@ python3 -c "import json; t=json.load(open('/tmp/mizan-task.json')); print(json.d
 
 The `gen` command prints one JSON object (the task, its proven
 ideal rows, its rules, and the exact prompt a model would see).
+**Operator record, not model input:** send the tested model only
+`prompt` or `prompt_symbol`. Never forward the whole JSON,
+`ideal_rows`, `description`, seed, or task id; those are
+scorer-private bookkeeping.
 Exact output of the command above:
 
 <details>
@@ -167,7 +215,8 @@ output:
 A real measurement replaces the ideal rows with the model's
 reply; the verdict is 1 only for a fully correct reply.
 
-The full local gates:
+The Rust gates (Lean, equivalence, proof-map, organization, and
+Code Atlas checks are additional gates listed in CONTRIBUTING):
 
 ```sh
 cargo build --all-targets
@@ -177,17 +226,13 @@ cargo clippy --all-targets -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
 
-**CI status:** the CI workflow (`.github/workflows/ci.yml`) is
-live on GitHub with three jobs — Rust (fmt, clippy, build, test,
-doc), Python–Rust equivalence, and Lean (pinned toolchain) —
-running on pushes to `main`, on pull requests, and on manual
-dispatch. There is no dependency-audit job in CI and no release
-workflow on GitHub yet: `cargo audit` is a local check (see
-`docs/SECURITY-SCAN.md`), and the Windows/macOS/Linux release archives are **not yet
-published** — the release workflow exists only in the local
-working copy, not in this uploaded tree or on GitHub yet, so no downloadable archive or
-checksum is claimed (see *Download* above). Local gates above remain
-the same checks CI runs.
+**CI status:** GitHub Actions runs three jobs — Rust,
+Python–Rust equivalence, and Lean — on pushes to `main`, pull
+requests, and manual dispatch. There is no dependency-audit job in
+CI; `cargo audit` is a local check (see `docs/SECURITY-SCAN.md`).
+No downloadable Windows, macOS, or Linux archive or checksum is
+published yet. The local gates above overlap CI, but proof-map,
+organization, and Code Atlas checks are additional local gates.
 
 Proof check, one command from the repository root:
 
@@ -203,34 +248,38 @@ fails to compile or any `#print axioms` output mentions
 `lean/build.sh` fails loudly if your `lean --version` differs.
 The proofs use no Mathlib and no `native_decide`.
 
-Minimum Rust version: 1.87 (edition 2021), as declared in
-the workspace `Cargo.toml`. `python3` is needed only for the
-score-input wrapping above and the equivalence harness below;
-the engine itself has no Python runtime dependency.
+Minimum Rust version to build and run the engine: 1.87
+(edition 2021), as declared in the workspace `Cargo.toml`.
+The full property-test suite can require a newer Rust because
+the test-only proptest dependency currently requires 1.88.
+`python3` is used for the score-input wrapping above,
+equivalence harnesses, Code Atlas, proof counting, and research
+tooling; the engine itself has no Python runtime dependency.
 
 ## Status: what is implemented, what is evidence, what is not yet external
 
 | Area | Status | Evidence and limits |
 |---|---|---|
 | Rust engine: ten crates, CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`, `analyze`, `adaptive`, `diagnose`, `escalate`, `attack`, `compare`, `manual`, `trace`, `space`, `attack-rounds`, `ui`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
-| Per-task uniqueness for headline tasks | Implemented | `prove_unique` (forced propagation) or the exhaustive counter certifies exactly one solution; unproven tasks stay out of headline measurement. |
+| Per-task uniqueness for headline tasks | Implemented | Each headline family presents its declared certificate (forced propagation, exhaustive counting, injective encoding, relational skeleton, semantic construction, mosaic reconstruction, READ semantic acceptance, or a declared equivalence class); unproven tasks stay out of headline measurement. |
 | Python–Rust equivalence | Evidence present in repo | `equivalence*.py` harnesses against `./engine/`; last full match is recorded in `./research/quality-certificate.md`. Run by CI; `equivalence.py` re-verified runnable from the repository root on 2026-12-18 (ALL MATCH). |
 | Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` composing all 51 other modules into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
-| CI + release downloads | CI live; downloads not yet | `.github/workflows/ci.yml` runs three jobs on GitHub (Rust, equivalence, Lean; no audit job — `cargo audit` is local, see `docs/SECURITY-SCAN.md`). The release workflow exists only in the local working copy, not in this uploaded tree or on GitHub yet, so no Windows/macOS/Linux archive or checksum is claimed as published. |
-| Model results | One measured round (2026-12-18) | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
+| CI + release downloads | CI live; downloads not yet | GitHub Actions runs Rust, equivalence, and Lean jobs; no dependency-audit job is in CI. No Windows, macOS, or Linux archive or checksum is published yet. |
+| Model results | One full 30-task comparison round (2026-12-18, corrected 2026-12-19) plus later diagnostic/partial rounds | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
 | External replication / adoption | None claimed yet | No external users or independent replication are reported; `ROADMAP.md` milestones are goals, not results. |
-| Generated code maps (`docs/`) | Dated 2026-12-18, stale | Generated 2026-12-18 from the ten-crate workspace (`python3 tools/gen_code_map.py`, `cargo arc`, `cargo atlas`); modules added since (relational/mosaic/nested/crosslingual, syndrome/manual/thinking-trace, UI/analysis) are not in the maps yet — regenerate before citing them as current. |
+| Generated code maps (`docs/`) | Older maps dated 2026-12-18, stale; Code Atlas views dated 2026-12-20 | The Dec-18 maps (`python3 tools/gen_code_map.py`, `cargo arc`, `cargo atlas`) predate relational/mosaic/nested/crosslingual, syndrome/manual/thinking-trace, and UI/analysis. The newer Code Atlas views are separate; see `docs/CODE_ATLAS.md` for their measured scope and limits. |
 
 ## Architecture
 
-Ten small single-responsibility crates with an acyclic
-dependency graph — see [ARCHITECTURE.md](ARCHITECTURE.md) for
+Ten crates with an acyclic dependency graph. They are not all
+small: several modules are large split candidates, tracked by the
+organization gate — see [ARCHITECTURE.md](ARCHITECTURE.md) for
 the graph, module map, data flow and the generated 3D code map
 (`docs/code-map-3d.html`, regenerate with
-`python3 tools/gen_code_map.py`). One module per Python module;
-same seed = same task, byte-identical
-prompt / prompt_symbol / description on the equivalence
-batteries below. That requires reproducing
+`python3 tools/gen_code_map.py`). Some modules mirror Python modules;
+many Rust modules have no Python counterpart. On the equivalence
+batteries below, the same seed gives the same task and byte-identical
+prompt, symbol prompt, and description. That requires reproducing
 CPython behaviour exactly where the Python engine depends on it:
 `pyrng` is a bit-exact `random.Random` (MT19937 with CPython
 seeding), and `drawing::PySet` emulates the CPython 3.12 set table
@@ -264,7 +313,7 @@ run over them).
 | `crates/engine-text/src/description.rs`, `dsl.rs` | — | READ description language v2 |
 | `crates/engine-audit/src/stereotypy.rs` | — | distribution/stereotypy metrics |
 | `crates/engine-complexity/src/{adaptive,diagnostic,error_patterns}.rs` | — | ceiling finding, weakness diagnostic, error-pattern attack/compare |
-| `crates/engine-complexity/src/{syndrome_witness,dual_witness,unified_witness,pcas_lc}.rs` | — | deviation witness + locked confirmation (**unvalidated as weakness confirmation**: K6a/K6b untested, K6d killed in its literal form (pre-lock grinding not prevented; context-bound lock is a partial fix, no in-repo caller migrated), only K6c certificate fuzzing survived; syndrome `Puzzle` is scorer-private, only `PresentedPuzzle` (`n`/`q`/`r`) is presentable; see K1–K7 status below) |
+| `crates/engine-complexity/src/{syndrome_witness,dual_witness,unified_witness,pcas_lc}.rs` | — | deviation witness + locked confirmation (**unvalidated as weakness confirmation**: K6a untested, K6b split verdict, K6d killed in its literal form (pre-lock grinding not prevented; context-bound lock is a partial fix, no in-repo caller migrated), only K6c certificate fuzzing survived; syndrome `Puzzle` is scorer-private, only `PresentedPuzzle` (`n`/`q`/`r`) is presentable; see K1–K7 status below) |
 | `crates/engine-complexity/src/{manual_tests,thinking_trace,diversity,adversarial,shortcut_gate}.rs` | — | manual tests, thinking traces, diversity, adversarial suite, shortcut gate |
 | `crates/engine-extensions/src/*.rs` | — | eight registered extensions + general witness-first kernel (`general.rs`) |
 | `crates/engine-cli/src/{battery,leaderboard,analysis,ui}.rs` | — | batteries, leaderboard, offline analysis, easy UI |
@@ -285,7 +334,9 @@ issues/`Err` instead of panicking.
 
 ## CLI
 
-All subcommands print one JSON object on stdout; errors go to
+Most measurement subcommands print one JSON object on stdout;
+`ui` serves the web UI, `leaderboard --format md` prints
+Markdown, and no-argument invocation opens the UI. Errors go to
 stderr with a nonzero exit code. Examples below write
 `symbol-engine` for `./target/debug/symbol-engine` (the binary
 `cargo build` produces at the repository root).
@@ -372,9 +423,14 @@ in words (`distinctness_guarantee`) with separate
 `distinct_prompts`/`prompt_collisions`,
 `distinct_prompt_symbols`/`prompt_symbol_collisions` and
 `distinct_ideals`/`collisions` counts. Exact byte equality
-only, and **within one emitted battery only**: near-duplicates
-are not rejected, and two separately generated batteries can
-still share tasks. This contract is the core battery's;
+only. Within one emitted battery the guarantee above always
+applies. Near-duplicates are not rejected. Two separately generated
+batteries can still share tasks unless the opt-in profile key
+`seen_set_file` is used: it stores task fingerprints, rejects a
+candidate matching a prior prompt, symbol prompt, ideal, or combined
+task, counts the rejections, and fails loudly if the file is corrupt.
+Without that key, the output explicitly states that cross-battery
+deduplication is absent. This contract is the core battery's;
 extension batteries (`engine-extensions`) still enforce only
 pairwise-distinct prompt+ideal pairs. The honest boundary is
 exhaustion: a finite task space cannot supply more distinct
@@ -386,8 +442,8 @@ and the output then says `distinctness_guarantee: "none: ..."`
 with duplicates counted, not hidden. Distinctness is not a
 diversity or non-stereotypy claim: K4(i) surface-format
 classification and K4(iii-a) exact duplication both fired
-their kill signals, and K4(ii) specialist/transfer
-stereotypy is untested (see K1–K7 status below). Semantic
+their kill signals, and K4(ii) survived the tested specialist clauses only;
+that is not a diversity proof (see K1–K7 status below). Semantic
 placement is now seed-dependent (seed 0 stays centred), which
 made exact semantic duplication ~58x rarer in expectation
 (0/28680 exact pairs on both re-measured 240-task samples,
@@ -404,24 +460,29 @@ symbol-engine battery --profile my-profile.json
 symbol-engine battery --preset easy --count 8 --seed-encoding grid_index
 # {"schema_version":2,"preset":"hard","count":40,"grid_size":...,
 #  "excluded_combinations":[...],"strict_distinct":true,
-#  "distinctness_guarantee":"strict: prompts, non-empty prompt_symbols, ideals and actual seeds are pairwise distinct",
+#  "distinctness_guarantee":"strict: prompts, non-empty prompt_symbols, ideals and actual seeds are pairwise distinct; cross-battery deduplication: ... (absent unless seen_set_file is used)",
+#  "cross_battery_seen_file":null,"cross_battery_prior":0,
+#  "cross_battery_rejected":0,"cross_battery_appended":0,
 #  "seed_encoding":"slot","seeds_consumed":...,"seeds_skipped":...,
 #  "distinct_tasks":40,"distinct_prompts":40,"prompt_collisions":0,
 #  "distinct_prompt_symbols":...,"prompt_symbol_collisions":0,
 #  "distinct_ideals":40,"collisions":0,
-#  "entries":[{"order":0,"seed":...,"family":...,
+#  "entries":[{"order":0,"slot":...,"seed":...,
+#  "requested_seed":...,"combo_index":...,"family":...,
 #  "size":...,"content":...,"symbol":...,"generated":true,
-#  "unique":true,"prompt":...,"ideal_rows":[...]}, ...]}
+#  "unique":true,"task_hash":...,"certificate":...,
+#  "checker":...,"answer_domain":...,"equivalence":...,
+#  "prompt":...,"ideal_rows":[...]}, ...]}
 ```
 
 Presets `easy|medium|hard|extreme` are monotone in the
-engine's own difficulty score (size,
-coupling, content and permutation. A profile JSON may override
+engine's own difficulty score (size, coupling, content, and
+permutation). A profile JSON may override `preset`,
 `families`, `sizes`, `contents` (`single|multi`), `symbols`,
 `permutation`, `seed_start`, `count`, `custom_specs` (rotated
 when family `custom` is included, alongside `semantic` and
 `compositional`), `strict_distinct` (default `true`),
-`seed_encoding` (`slot|grid_index`), and
+`seed_encoding` (`slot|grid_index`), `seen_set_file`, and
 `max_attempts_per_slot`. Unknown keys/families are rejected loudly.
 Concept mapping (PCG quality/diversity/controllability, IRT
 difficulty placement, contamination): see
@@ -432,11 +493,12 @@ difficulty placement, contamination): see
 Evaluation has two layers, and only one is adjustable:
 
 - **Fixed core.** Every headline task has one explicit proven
-  solution, and the verdict measures right/wrong against it
-  deterministically: 1.0 only for a fully correct reply, else
-  0.0. No configuration can change the verdict, make a non-ideal
-  reply pass, or make the exact ideal fail. The full relative
-  grade (1.0) is likewise reserved for the exact ideal.
+  solution or one declared equivalence class, and the verdict
+  measures right/wrong against it deterministically: 1.0 only
+  for a fully correct reply, else 0.0 (JSON emits `1`/`0`). No
+  configuration can change the verdict, make a reply outside
+  the proven ideal/class pass, or make a member of it fail. The
+  full relative grade (1.0) is likewise reserved for that class.
 - **Adjustable relative layer.** How much each violation costs
   in the relative score of an imperfect reply. If you dispute
   the relative measurement, the dispute is about these points —
@@ -486,12 +548,18 @@ Future complexity features plug into the engine through an
 extension contract (`crates/engine-extensions`) without
 touching seed generation, battery fairness or the
 unique-solution guarantee: an extension provides
-`generate(seed, params) -> task + ideal`, `score`, and a stated
-uniqueness obligation; the registry validates the invariants
-(determinism, ideal passes, mutations fail, probe-seed
-distinctness, proven-unique claim) before it may enter a
-strict-distinct battery. Preservation is proven in
-`./lean/NoiseChannel.lean`.
+`generate(seed, params) -> task + ideal`, `score`, a stated
+uniqueness obligation, and a per-task certificate checker. The
+registry validates determinism, ideal passes, mutations fail,
+probe-seed distinctness, and the proven-unique claim; admission
+of every emitted or scored task additionally re-checks its
+certificate, prompt leakage, regeneration from seed+params,
+acceptance-class bounds, and size bound. The default checker is
+mutation-probe based and proves uniqueness only under the
+explicit premises in `./lean/CodeCertificate.lean`; families
+with stronger recipe/propagation certificates override it.
+Extension strict-distinct means pairwise-distinct prompt+ideal
+pairs, which is weaker than the core battery contract above.
 
 First extension, `noise-channel`: the question is sent
 obfuscated — symbols interleaved between its letters in a
@@ -516,8 +584,11 @@ echo '{"answer": "<obfuscated answer>"}' | \
   symbol-engine extension score --name noise-channel --seed 42
 ```
 
-Second extension, `mixed-language`: each question word comes
-from a different language (Arabic/English/German), every word
+Second extension, `mixed-language`: question words are drawn
+from Arabic/English/German with at least two languages among
+the word slots when the question has at least two word slots
+(words may repeat a language, and a single-language mode
+exists); every word
 is decomposed into letters interleaved with separator glyph
 patterns (`_+_`, `-=-`, `~^~`, …), and the answer must be
 produced encoded in the specified pattern — general linguistic
@@ -539,13 +610,16 @@ prompt states the mechanism completely with a worked example;
 only the donor letter and positions are unstated, recoverable
 from sentence context, so the test is fair and the measured
 skill is identifying the intruder letter semantically, not
-counting separators. Brute-forcing distortion sites costs a
+counting separators. Verdict 1 accepts the declared
+equivalence class of valid one-letter distortions under the
+stated per-part rule, not only the canonical ideal string.
+Brute-forcing distortion sites costs a
 product of word lengths (exponential in sentence length)
 against a linear smart scan — proven in
 `./lean/LetterDistortion.lean`.
 
 ```sh
-symbol-engine extension dataset
+symbol-engine extension dataset  # built-in mixed-language dataset summary
 symbol-engine extension gen --name mixed-language --seed 42
 symbol-engine extension gen --name noise-distort-letter --seed 42 \
     --param mode=chain-insert
@@ -599,6 +673,17 @@ symbols, Latin/Arabic letters, words, shapes and colours in
 one grid under dynamic interlocking rules). Each passes the
 same registry validation before battery admission.
 
+Relational diagnostics also expose `extension hunt` (one
+certified task targeted at a named flaw: plan, execution,
+colour, or form) and `extension break` (a certified
+inference-breaking battery with outcomes and breaking-level
+report). Both are diagnostics, never headline scores:
+
+```sh
+symbol-engine extension hunt --name relational-rules --seed 42 --flaw plan
+symbol-engine extension break --name relational-rules --count 5 --seed-start 7000 --outcomes 11100
+```
+
 ## Equivalence harness
 
 Four Python scripts compare this workspace against the Python engine
@@ -644,9 +729,9 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
   symbols + one fresh representative symbol, which decides the
   whole infinite symbol domain — never over the finite palette
   alone (`uniqueness::enforce_uniqueness_expanded`).
-- **The theory is proven or refuted in Lean** (`./lean/`: 52 files,
+- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 52 files,
   2,637 theorems, 55,824 lines, one linked structure composed by
-  `lean/Master.lean` plus standalone attack/witness files,
+  `lean/Master.lean`, which imports all 51 other modules,
   index in `lean/INDEX.md`, recountable with `lean/count.sh`), including
   mandatory refutations: e.g. success without general capability
   gets provably harder/costlier as engine complexity and coverage
@@ -748,20 +833,22 @@ claim is exact recovery of sparse errors inside the proven
 radius plus a compact fingerprint/index; syndrome similarity
 is demoted to fingerprint/index only, not error diagnosis or
 a similarity measure (K7). The observable error-pattern
-similarity above uses magnitude-aware Bray-Curtis for the
+similarity below uses magnitude-aware Bray-Curtis for the
 same reason. Detail:
 `research/k1-k7-dynamic-attack-20261220.md`.
 
-**K1–K7 status (syndrome-witness list, 2026-12-20 post-fixes,
-uploaded 2026-12-20).** Of 21 clauses, 6 were killed (K1a,
-K2a, K4(i), K4(iii-a), K6d literal, K7a), 4 survived that
-clause only (K1c, K4(iii-b), K5a, K6c), and 11 are untested
-(K1b, K2b, K2c, K3a, K3b, K4(ii), K5b, K5c, K6a, K6b, K7b);
+**K1–K7 status (syndrome-witness list, updated 2026-12-20).**
+Of 21 clauses, 6 were killed outright (K1a, K2a, K4(i),
+K4(iii-a), K6d literal, K7a), 5 survived that clause only
+(K1c, K4(ii), K4(iii-b), K5a, K6c), 9 are untested
+(K1b, K2b, K2c, K3a, K3b, K5b, K5c, K6a, K7b), and 1 has a
+split verdict (K6b: untestable as literally stated, survived a
+conditional-null simulation, and killed under adaptive targeting);
 no K criterion is fully adjudicated, and thresholds were
 illustrative defaults, not one preregistered protocol.
-(Pre-post-fix wording said 5 killed / 4 survived / 12
-untested; the only verdict change is K6d untested → killed
-literal. No killed claim was resurrected.) Consequences:
+(Earlier wording said 6 killed / 4 survived / 11 untested;
+K4(ii) then survived its tested specialist clauses and K6b received
+the split verdict above. No killed claim was resurrected.) Consequences:
 pin+syndrome checks must stay scorer-private or rank-limited
 (K2a: exact algorithmic recovery 135/135; the
 `PresentedPuzzle` split above removes `a`/`b`/`checks` from
@@ -776,12 +863,12 @@ semantic placement, exact pairs were 0/28680 on both
 re-measured 240-task samples, expected ~0.00651 per 240 vs
 ~0.377 before, ~58x rarer not impossible, near-duplicates
 1187/28680 = 4.1388% fresh and 1156/28680 = 4.0307%
-original; K4(ii) untested); the puncture count equals q only
+original; K4(ii) survived-that-test only); the puncture count equals q only
 with checks removed/neutralised (K5a 99/99 excluded, 80/81
 count 1 retained; K5b/K5c untested); locked confirmation is
 a discovery heuristic plus certificate hygiene, not
 validated weakness confirmation (K6c 0/470 mirror + 0/84 CLI
-invalid certificates accepted; K6a/K6b untested; K6d killed
+invalid certificates accepted; K6a untested and K6b split; K6d killed
 literal — the versioned `LockContext` bound lock rejects
 post-lock context substitution, 12/12 substitutions rejected
 as `ContextMismatch`, but **pre-lock grinding is not
@@ -801,12 +888,14 @@ are always `headline: false` with unproven uniqueness. Thinking
 traces (`thinking_trace`) track declared premise graphs, first
 error, contamination, effort/tokens and temporal error patterns,
 plus exact possibility-space checking/generation; no language
-model judges another. Prompt issuance is gated by an independent
+model judges another. Core drawing prompt issuance is gated by an independent
 prompt-to-rules correspondence check: the printed prompt must
 parse back to exactly the computed rules and re-render
-byte-identically, or the task is refused.
+byte-identically, or the task is refused. Other families have
+family-specific prompt checks; this is executable correspondence,
+not a Lean proof of English meaning.
 
-## Measured results (final Rust engine, 2026-12-18)
+## Measured results (one round, 2026-12-18; corrected below)
 
 One identical 30-task battery for every model (symmetry /
 tiling / irregular / pyramid at 25/33/41, multi-colour/symbol,
@@ -818,8 +907,8 @@ results). No internet or tools for the models.
 
 | Model (route as claimed) | Valid | Strict solved | Content-perfect | Mean content error | Mean form error |
 |---|---|---|---|---|---|
-| GPT-6.1 Sol (relay, xhigh) | 30/30 | 14 | 14 | 30.8% | 29.9% |
-| DeepSeek V4.1 Flash 1214 (free route) | 30/30 | 8 | 10 | 10.1% | 10.4% |
+| GPT-6.1 Sol (relay, xhigh) | 30/30 | 15 corrected | 14 as recorded | 29.56% corrected | 29.9% as recorded |
+| DeepSeek V4.1 Flash 1214 (free route) | 30/30 | 9 corrected | 10 as recorded | 5.67% corrected | 10.4% as recorded |
 | GPT-6 Astra (relay, xhigh) — **partial** | 13/30 | 11 | 11 | 15.4% | 15.4% |
 
 Astra is partial because the provider's daily quota ran out
@@ -839,8 +928,9 @@ that battery had prompts byte-identical to the unpermuted text
 while replies were unpermuted before scoring. Re-scoring the
 saved replies against the prompt as printed gives Sol 15/30,
 DeepSeek 9/30 and Gemini 4/8 partial; Astra is unchanged at
-11/13 because it never attempted those tasks. The historical
-rows above are preserved as originally recorded. Regenerating
+11/13 because it never attempted those tasks. The table above shows the corrected strict and content-error
+values. The originally recorded strict values were Sol 14/30 and
+DeepSeek 8/30; the historical run files are preserved unchanged. Regenerating
 the same 30 seeds after the prompt-correspondence fix keeps
 every seed, rule set and ideal identical (30/30); 23 prompts
 change wording to state the computed semantics exactly, and
@@ -854,7 +944,8 @@ measurement complexity increase.
 The merged row above is never the whole report. Results split
 into capability tracks — spatial 2D, noise/multilingual
 decoding, symbolic glyph drawing, semantic/compositional,
-custom question, READ description economy — so a model's
+custom question, READ description economy, relational rules, and
+cross-lingual invariance where present — so a model's
 strength in one branch is not hidden by weakness in another.
 Generate it from runner result files:
 
@@ -872,12 +963,12 @@ symbol-engine leaderboard \
 Per track it reports tasks, strict, content-perfect, mean
 content error, and READ economy when present; overall appears
 only alongside the tracks. An unmeasured track is shown as
-no-data, not zero. Current populated board:
+no-data, not zero. Dated populated board from that round:
 `./research/leaderboard-20261218.md`.
 
 ## Dynamic difficulty: adaptive ceiling finding
 
-`symbol-engine adaptive --track spatial --outcomes 1110010` replays
+`symbol-engine adaptive --track spatial --outcomes 1110` replays
 recorded strict outcomes (1 = pass, 0 = fail) through a 21-level
 monotone ladder shared by all tracks (size, coupling, permutation,
 multi-content, noise dose/density, languages, length, deviations
@@ -990,7 +1081,7 @@ beyond the stated limits (premise hH remains unproven).
 **Format clarity.** The engine format is taught explicitly
 before measurement. Knowing it is not cheating — tasks and
 seeds are fresh and answers unknown — and following it is
-measured intelligence (rule-following), visible in form score
+one measured rule-following component under premise hH, visible in form score
 and strictness. The format need not be the theoretically
 shortest description; the contract is a clear format plus
 proven exact regeneration.
@@ -1000,7 +1091,8 @@ expressive description language explicitly (region expressions:
 `rect`/`frame`/`circle`/`ring`/`ellipse`/`line`/`steps`/`poly`/
 `parity`/`bands`, boolean `union`/`inter`/`sub`/`xor`/`not`,
 transforms `shift`/`mx`/`my`/`rot`/`scale`, whole-grid
-`MIRRORX/Y/BOTH`/`TILE`/`FLIP`/`ROT90`, row-run fallback covering
+`PAINT`/`FILL`, `MIRRORX`/`MIRRORY`/`MIRRORBOTH`, `TILE`,
+`SHIFT`, `FLIPX`/`FLIPY`/`ROT90`, row-run fallback covering
 every finite drawing) and asks for the shortest description
 *inside this language* regenerating exactly the drawing. Any
 description that regenerates it is correct (semantic acceptance);
@@ -1013,14 +1105,32 @@ description in that space is shorter (`./lean/DescriptionDSL.lean`,
 language-independent shortest included). Shortest is meaningful
 only inside a fixed taught language — that is the provable form.
 Re-scoring stored DeepSeek READ replies under semantic
-acceptance: 0/15 → 10/15 correct (mean economy 0.256); the
+acceptance: 0/15 → 10/15 correct (mean economy 0.256 over
+the 10 correct replies); the
 remaining 5 named a shape without its occupancy profile and
 still do not determine the drawing.
 
-## Roadmap
+## Future goals and roadmap
 
-Stars are encouragement for development, not the goal in
-themselves. [ROADMAP.md](ROADMAP.md) ties community-growth
+The long-term goal is for Mizan to become the best-known and most
+important standard for measuring model general capabilities: a general,
+intelligent measurement engine, not a narrow test. Its generalized
+algorithms should read finer and more complex error patterns, probe
+models' strengths and weaknesses within certified task families,
+choose adversarial tasks itself, compare models by deviation
+pattern, and extend through the admission gate to future
+language, 3D, Blender-style performance, and other task kinds. Improving the generalized core should
+multiply measurement accuracy across branches, and the same engine
+should be able to run other benchmarks' tests more intelligently.
+
+That is a goal, not a claim about today. Whether the score measures
+general intelligence is earned only through external evidence:
+independent reproduction, calibration, and transfer.
+
+The project needs GitHub stars to grow its fame and reach users and
+independent replicators. Stars are therefore genuinely useful, but
+they are not the scientific goal and never buy a change to the
+ruler, scoring, or reported results. [ROADMAP.md](ROADMAP.md) ties community-growth
 milestones (first external user, 100/500/1000 stars) to work
 they unlock — more models measured, populated READ/noise/
 multilingual tracks, IRT calibration, an extensions gallery,
@@ -1030,4 +1140,12 @@ invariants that never change. No star count is promised.
 
 ## License
 
-Licensed under the Apache License, Version 2.0 — see `LICENSE`.
+Mizan itself is licensed under the Apache License, Version 2.0
+only — see `LICENSE`.
+
+The word “OR” in dependency notes does not change that. For example,
+the external test-only dependency `proptest` is offered by its
+authors under either the MIT license or the Apache License 2.0;
+the user of that library may choose either license for that library.
+`proptest` is not linked into the engine, and Mizan's own license
+remains Apache-2.0 only.
