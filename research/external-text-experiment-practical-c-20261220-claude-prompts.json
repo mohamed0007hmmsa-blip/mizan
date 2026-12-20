@@ -1,0 +1,138 @@
+[
+ {
+  "id": "c0",
+  "module": "noise-channel",
+  "source": "pride-en",
+  "seed": 991000,
+  "extra": {
+   "style": "permutation",
+   "density": "2"
+  },
+  "config": "{'style': 'permutation', 'density': '2'}",
+  "prompt": "The following question is obfuscated with symbols between every character of each whitespace-separated token, including digits and punctuation. Rule: letters and digits are substituted by this permutation (plain then encoded): a>e b>l c>y d>h e>b f>s g>o h>t i>g j>r k>w l>k m>m n>n o>u p>z q>x r>i s>q t>a u>j v>v w>c x>f y>d z>p 0>0 1>2 2>6 3>4 4>5 5>7 6>1 7>8 8>3 9>9; between every two consecutive characters of a whitespace-separated token (letters, digits, or punctuation) stands the symbol $ repeated 2 time(s); gaps are counted across the whole text from the first gap and restart from the beginning when encoding the answer. Spaces between words are unchanged. Decode the question, answer it, then write your answer obfuscated by exactly the same rule. Write only the obfuscated answer, with no explanation.\nG$$a g$$q e a$$i$$j$$a$$t j$$n$$g$$v$$b$$i$$q$$e$$k$$k$$d e$$y$$w$$n$$u$$c$$k$$b$$h$$o$$b$$h a$$t$$e$$a e q$$g$$n$$o$$k$$b m$$e$$n"
+ },
+ {
+  "id": "c1",
+  "module": "noise-channel",
+  "source": "udhr-de",
+  "seed": 991001,
+  "extra": {
+   "style": "runs",
+   "density": "3"
+  },
+  "config": "{'style': 'runs', 'density': '3'}",
+  "prompt": "The following question is obfuscated with symbols between every character of each whitespace-separated token, including digits and punctuation. Rule: between the characters of a whitespace-separated token (letters, digits, or punctuation) stands the symbol ^ in a run whose length cycles 3, 4, 5 by gap position; gaps are counted across the whole text from the first gap and restart from the beginning when encoding the answer. Spaces between words are unchanged. Decode the question, answer it, then write your answer obfuscated by exactly the same rule. Write only the obfuscated answer, with no explanation.\nA^^^l^^^^l^^^^^e M^^^e^^^^n^^^^^s^^^c^^^^h^^^^^e^^^n s^^^^i^^^^^n^^^d f^^^^r^^^^^e^^^i u^^^^n^^^^^d g^^^l^^^^e^^^^^i^^^c^^^^h a^^^^^n W^^^ü^^^^r^^^^^d^^^e"
+ },
+ {
+  "id": "c2",
+  "module": "noise-channel",
+  "source": "nasa-water-en",
+  "seed": 991002,
+  "extra": {
+   "style": "mirrored",
+   "density": "2"
+  },
+  "config": "{'style': 'mirrored', 'density': '2'}",
+  "prompt": "The following question is obfuscated with symbols between every character of each whitespace-separated token, including digits and punctuation. Rule: between the characters of a whitespace-separated token (letters, digits, or punctuation) stands the symbol & in a mirrored run-length pattern 2, 3, 4, 3 repeating; gaps are counted across the whole text from the first gap and restart from the beginning when encoding the answer. Spaces between words are unchanged. Decode the question, answer it, then write your answer obfuscated by exactly the same rule. Write only the obfuscated answer, with no explanation.\nW&&a&&&t&&&&e&&&r m&&o&&&l&&&&e&&&c&&u&&&l&&&&e&&&s a&&r&&&e h&&&&e&&&a&&t&&&e&&&&d b&&&y t&&h&&&e s&&&&u&&&n a&&n&&&d t&&&&u&&&r&&n"
+ },
+ {
+  "id": "c3",
+  "module": "noise-channel",
+  "source": "udhr-ar",
+  "seed": 991003,
+  "extra": {
+   "style": "alternating",
+   "density": "2"
+  },
+  "config": "{'style': 'alternating', 'density': '2'}",
+  "prompt": "The following question is obfuscated with symbols between every character of each whitespace-separated token, including digits and punctuation. Rule: between every two consecutive characters of a whitespace-separated token (letters, digits, or punctuation) stand 2 noise symbols cycling in order through the alphabet $>&@!=^<~|%#; gaps are counted across the whole text from the first gap and restart from the beginning when encoding the answer. Spaces between words are unchanged. Decode the question, answer it, then write your answer obfuscated by exactly the same rule. Write only the obfuscated answer, with no explanation.\nي$>و&@ل!=د ج^<م~|ي%#ع ا$>ل&@ن!=ا^<س أ~|ح%#ر$>ا&@ر!=ا^<ً و~|م%#ت$>س&@ا!=و^<ي~|ن ف%#ي ا$>ل&@ك!=ر^<ا~|م%#ة"
+ },
+ {
+  "id": "c4",
+  "module": "noise-distort-letter",
+  "source": "alice-en",
+  "seed": 991004,
+  "extra": {
+   "mode": "chain-substitute"
+  },
+  "config": "{'mode': 'chain-substitute'}",
+  "prompt": "The following question has exactly one letter distorted in every eligible word (a word of at least two letters, all alphabetic; numbers, punctuation-bearing tokens, and one-letter words are unchanged): each eligible word of the question donated one of its letters, substituted for exactly one letter in the next eligible word (ineligible tokens (numbers, punctuation-bearing tokens, and one-letter words) are unchanged; the first eligible word itself is clean; if every letter of an eligible word is already its donor letter, that donor is inserted into the word instead so the distortion stays visible). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per eligible word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t. Answer the question, then write your answer with one letter taken from the last eligible word of the question substituted for exactly one letter in each whitespace-separated part of it; in a part with no letter different from your chosen donor (a signed or decimal number, or a part whose letters are all already that donor) insert that donor into the part instead, keeping any sign and digits. Any position for the distorted letter in your answer is accepted; join answer parts with exactly one space. Write only the distorted answer, with no explanation.\nAlice cas begianing eo gtt vere tirvd tf sittfng"
+ },
+ {
+  "id": "c5",
+  "module": "noise-distort-letter",
+  "source": "udhr-en",
+  "seed": 991005,
+  "extra": {
+   "mode": "substitute"
+  },
+  "config": "{'mode': 'substitute'}",
+  "prompt": "The following question has exactly one letter distorted in every eligible word (a word of at least two letters, all alphabetic; numbers, punctuation-bearing tokens, and one-letter words are unchanged): one letter was taken from the first eligible word of the question and substituted for exactly one letter in every following eligible word (ineligible tokens (numbers, punctuation-bearing tokens, and one-letter words) are unchanged; the first eligible word itself is clean; if every letter of an eligible word is already that donor letter, the donor is inserted into that word instead so the distortion stays visible). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per eligible word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t. Answer the question, then write your answer with that same donor letter substituted for exactly one letter in each whitespace-separated part of it; in a part with no letter different from the donor (a signed or decimal number, or a part whose letters are all already the donor) insert the donor into that part instead, keeping any sign and digits. Any position for the distorted letter in your answer is accepted; join answer parts with exactly one space. Write only the distorted answer, with no explanation.\nAll humln beinls arl blrn frle ald lqual"
+ },
+ {
+  "id": "c6",
+  "module": "noise-distort-letter",
+  "source": "wiki-photo-en",
+  "seed": 991006,
+  "extra": {
+   "mode": "chain-insert"
+  },
+  "config": "{'mode': 'chain-insert'}",
+  "prompt": "The following question has exactly one letter distorted in every eligible word (a word of at least two letters, all alphabetic; numbers, punctuation-bearing tokens, and one-letter words are unchanged): each eligible word of the question donated one of its letters, inserted into the next eligible word (exactly one inserted letter per eligible word after the first; ineligible tokens (numbers, punctuation-bearing tokens, and one-letter words) are unchanged; the first eligible word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per eligible word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with one letter taken from the last eligible word of the question inserted exactly once into each whitespace-separated part of it (a signed or decimal number is one part: insert the letter into that part, keeping its sign and digits). Any position for the distorted letter in your answer is accepted; join answer parts with exactly one space. Write only the distorted answer, with no explanation.\nPhotosynthesis its a syistem otf boiological priocesses bpy wbhich"
+ },
+ {
+  "id": "c7",
+  "module": "noise-distort-letter",
+  "source": "udhr-ar",
+  "seed": 991007,
+  "extra": {
+   "mode": "inverse-insert"
+  },
+  "config": "{'mode': 'inverse-insert'}",
+  "prompt": "The following question has exactly one letter distorted in every eligible word (a word of at least two letters, all alphabetic; numbers, punctuation-bearing tokens, and one-letter words are unchanged): one letter was taken from the last eligible word of the question and inserted into every earlier eligible word (exactly one inserted letter per eligible word; ineligible tokens (numbers, punctuation-bearing tokens, and one-letter words) are unchanged; the last eligible word itself is clean). The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per eligible word is foreign and the intended words must make a meaningful question (languages may mix word by word). Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1. Answer the question, then write your answer with that same donor letter inserted exactly once into each whitespace-separated part of it (a signed or decimal number is one part: insert the letter into that part, keeping its sign and digits). Any position for the distorted letter in your answer is accepted; join answer parts with exactly one space. Write only the distorted answer, with no explanation.\nيولةد جميةع الناةس أحرةاراً ومتسةاوين فةي الكرامة"
+ },
+ {
+  "id": "c8",
+  "module": "mixed-language",
+  "source": "rfc9110-en",
+  "seed": 991008,
+  "extra": {
+   "style": "growing"
+  },
+  "config": "{'style': 'growing'}",
+  "prompt": "The following question mixes languages word by word (Arabic, English and German may all appear), and every whitespace-separated token is decomposed into characters (letters, digits, or punctuation) interleaved with separator patterns. Rule: between the characters of a whitespace-separated token (letters, digits, or punctuation) stands the separator \".:.\" repeated 1, then 2, then 3 times by gap position, then repeating; gaps are counted across the whole text from the first gap and restart from the beginning when encoding the answer. Spaces between words are unchanged. Understand the question across its languages, answer it, then write your answer encoded by exactly the same separator rule. Write only the encoded answer, with no explanation.\nT.:.h.:..:.e H.:..:..:.y.:.p.:..:.e.:..:..:.r.:.t.:..:.e.:..:..:.x.:.t T.:..:.r.:..:..:.a.:.n.:..:.s.:..:..:.f.:.e.:..:.r P.:..:..:.r.:.o.:..:.t.:..:..:.o.:.c.:..:.o.:..:..:.l i.:.s a s.:..:.t.:..:..:.a.:.t.:..:.e.:..:..:.l.:.e.:..:.s.:..:..:.s a.:.p.:..:.p.:..:..:.l.:.i.:..:.c.:..:..:.a.:.t.:..:.i.:..:..:.o.:.n.:..:.-.:..:..:.l.:.e.:..:.v.:..:..:.e.:.l"
+ },
+ {
+  "id": "c9",
+  "module": "mixed-language",
+  "source": "udhr-de",
+  "seed": 991009,
+  "extra": {
+   "style": "alternating"
+  },
+  "config": "{'style': 'alternating'}",
+  "prompt": "The following question mixes languages word by word (Arabic, English and German may all appear), and every whitespace-separated token is decomposed into characters (letters, digits, or punctuation) interleaved with separator patterns. Rule: between the characters of a whitespace-separated token (letters, digits, or punctuation) stand separators cycling in this exact order, then repeating: \"&=&\" \"~:.\" \"@-@\" \"#_#\" \"*/\\\\\" \"^-^\" \".:.\" \"-=-\" \"%~%\" \"=_=\" \"_+_\" \"|+|\" \"<->\" \"><\" \".:~\" \"~^~\"; gaps are counted across the whole text from the first gap and restart from the beginning when encoding the answer. Spaces between words are unchanged. Understand the question across its languages, answer it, then write your answer encoded by exactly the same separator rule. Write only the encoded answer, with no explanation.\nA&=&l~:.l@-@e M#_#e*/\\n^-^s.:.c-=-h%~%e=_=n s_+_i|+|n<->d f><r.:~e~^~i u&=&n~:.d g@-@l#_#e*/\\i^-^c.:.h a-=-n W%~%ü=_=r_+_d|+|e"
+ },
+ {
+  "id": "c10",
+  "module": "mixed-language",
+  "source": "pride-en",
+  "seed": 991010,
+  "extra": {
+   "style": "mirrored"
+  },
+  "config": "{'style': 'mirrored'}",
+  "prompt": "The following question mixes languages word by word (Arabic, English and German may all appear), and every whitespace-separated token is decomposed into characters (letters, digits, or punctuation) interleaved with separator patterns. Rule: between the characters of a whitespace-separated token (letters, digits, or punctuation) the separator alternates \"-=-\", \"-=-\", \"-=-\", … (itself, then its mirror image); gaps are counted across the whole text from the first gap and restart from the beginning when encoding the answer. Spaces between words are unchanged. Understand the question across its languages, answer it, then write your answer encoded by exactly the same separator rule. Write only the encoded answer, with no explanation.\nI-=-t i-=-s a t-=-r-=-u-=-t-=-h u-=-n-=-i-=-v-=-e-=-r-=-s-=-a-=-l-=-l-=-y a-=-c-=-k-=-n-=-o-=-w-=-l-=-e-=-d-=-g-=-e-=-d t-=-h-=-a-=-t a s-=-i-=-n-=-g-=-l-=-e m-=-a-=-n"
+ },
+ {
+  "id": "c11",
+  "module": "mixed-language",
+  "source": "alice-en",
+  "seed": 991011,
+  "extra": {
+   "style": "fixed"
+  },
+  "config": "{'style': 'fixed'}",
+  "prompt": "The following question mixes languages word by word (Arabic, English and German may all appear), and every whitespace-separated token is decomposed into characters (letters, digits, or punctuation) interleaved with separator patterns. Rule: between every two consecutive characters of a whitespace-separated token (letters, digits, or punctuation) stands exactly the separator \"%~%\"; gaps are counted across the whole text from the first gap and restart from the beginning when encoding the answer. Spaces between words are unchanged. Understand the question across its languages, answer it, then write your answer encoded by exactly the same separator rule. Write only the encoded answer, with no explanation.\nA%~%l%~%i%~%c%~%e w%~%a%~%s b%~%e%~%g%~%i%~%n%~%n%~%i%~%n%~%g t%~%o g%~%e%~%t v%~%e%~%r%~%y t%~%i%~%r%~%e%~%d o%~%f s%~%i%~%t%~%t%~%i%~%n%~%g"
+ }
+]

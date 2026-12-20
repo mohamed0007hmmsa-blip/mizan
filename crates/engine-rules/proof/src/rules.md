@@ -1,0 +1,43 @@
+# Proof certificate card — `crates/engine-rules/src/rules.rs`
+
+> Adjacent index card, generated from `proof-map/proof-map.json`.
+> Canonical proofs live once in `lean/`; do not copy theorem bodies here.
+
+- **Segment:** `crates/engine-rules/src/rules.rs` (2903 lines, 66 functions, 8 inline tests at snapshot)
+- **Crate:** `engine-rules`
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Source SHA-256 at classification:** `cb92f9b91c01504c0d04de22878e995468375e4419a2ac0b6288911001a29fbf`
+
+## Canonical Lean file(s)
+
+- [`lean/Propagation.lean`](../../../../lean/Propagation.lean)
+- [`lean/EngineVerification.lean`](../../../../lean/EngineVerification.lean)
+- [`lean/RelationalRules.lean`](../../../../lean/RelationalRules.lean)
+- [`lean/RustCorrespondence.lean`](../../../../lean/RustCorrespondence.lean)
+
+## Capability covered
+
+Rule satisfaction and propagator soundness models.
+
+## Explicit gap / refutation boundary
+
+Full Rust rule implementation/string rendering not extracted.
+
+This card does **not** prove that the compiled Rust binary equals the Lean
+model. Correspondence evidence is the named model plus executable tests,
+equivalence/fuzz checks, and re-verification at admission boundaries.
+
+## Re-verify
+
+```sh
+  cargo test -p engine-rules
+  sh lean/build.sh
+  python3 tools/check_proof_map.py
+```
+
+If the source hash changes, `check_proof_map.py` fails. Re-read the segment,
+reclassify it honestly, update the manifest hash/lines, then regenerate:
+
+```sh
+python3 tools/check_proof_map.py --write-cards
+```
