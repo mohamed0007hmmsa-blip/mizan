@@ -55,10 +55,11 @@
 
 use crate::propagate::prove_unique;
 use engine_core::blocks::{Block, Drawing};
-use engine_core::program::{Rule, Task, RULE_KINDS};
+use engine_core::program::{Rule, Task};
 use engine_core::py_repr_str;
 use engine_rules::rules::{
-    check_rule, check_rules, percent_to_count, pyramid_cells, rule_identity,
+    check_rule, percent_to_count, pyramid_cells, rule_identity, try_check_rule,
+    validate_rule_params,
 };
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -142,14 +143,40 @@ pub fn rule_mentions_symbol(rule: &Rule, symbol: &str) -> bool {
 /// Panics only if every candidate is taken (a palette/rule set
 /// using all eight; generation palettes never do).
 pub fn fresh_novel_symbol(alphabet: &[String], rules: &[Rule]) -> String {
-    NOVEL_SYMBOL_CANDIDATES
-        .iter()
-        .find(|cand| {
-            !alphabet.iter().any(|s| s == *cand)
-                && !rules.iter().any(|r| rule_mentions_symbol(r, cand))
-        })
-        .map(|cand| cand.to_string())
-        .expect("every novel-symbol candidate is in the palette or mentioned")
+    // First the documented candidates (valid tasks unchanged);
+    // if a corrupt palette mentions all eight, lengthen the
+    // representative instead of panicking -- a fresh symbol
+    // always exists.
+    for reps in 1..=64usize {
+        for cand in NOVEL_SYMBOL_CANDIDATES {
+            let symbol = cand.repeat(reps);
+            if !alphabet.contains(&symbol)
+                && !rules.iter().any(|r| rule_mentions_symbol(r, &symbol))
+            {
+                return symbol;
+            }
+        }
+    }
+    // Unreachable in practice (512 distinct candidates); still
+    // never panic on the certificate path.
+    let mut symbol = NOVEL_SYMBOL_CANDIDATES[0].repeat(65);
+    while alphabet.contains(&symbol) || rules.iter().any(|r| rule_mentions_symbol(r, &symbol)) {
+        symbol.push_str(NOVEL_SYMBOL_CANDIDATES[0]);
+    }
+    symbol
+}
+
+/// Deduplicate an alphabet preserving order (alphabets are sets;
+/// duplicates must not create phantom freedom or panic the
+/// freedom witness).
+fn dedup(values: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for v in values {
+        if !out.contains(v) {
+            out.push(v.clone());
+        }
+    }
+    out
 }
 
 /// The expanded uniqueness alphabet: palette, plus every symbol
@@ -159,7 +186,7 @@ pub fn fresh_novel_symbol(alphabet: &[String], rules: &[Rule]) -> String {
 /// module docs for why one representative decides the infinite
 /// domain.
 pub fn expanded_alphabet(alphabet: &[String], rules: &[Rule]) -> Vec<String> {
-    let mut out: Vec<String> = alphabet.to_vec();
+    let mut out: Vec<String> = dedup(alphabet);
     for rule in rules {
         let mentioned: Vec<String> = match rule.kind.as_str() {
             "count" | "percentage" if rule.get("target") == "symbol" => {
@@ -463,10 +490,12 @@ pub fn symmetry_classes(rules: &[Rule], width: usize, height: usize) -> Vec<Vec<
             continue;
         }
         let axis = rule.get("axis");
-        let axes: Vec<&str> = if axis == "both" {
-            vec!["vertical", "horizontal"]
-        } else {
-            vec![axis]
+        // Unknown axis: no collapse (was silently horizontal);
+        // count_solutions rejects such rules outright.
+        let axes: Vec<&str> = match axis {
+            "both" => vec!["vertical", "horizontal"],
+            "vertical" | "horizontal" => vec![axis],
+            _ => Vec::new(),
         };
         for &(x, y) in &cells {
             for ax in &axes {
@@ -939,14 +968,39 @@ pub fn count_solutions(
     ideal: Option<&Drawing>,
 ) -> CountOutcome {
     let t0 = Instant::now();
+    // Degenerate/corrupt inputs: count 0, NOT exhausted (an
+    // unproven lower bound), never a panic and never a verdict.
+    // Previously width=0 panicked (division), an empty palette
+    // "counted" the empty drawing as the unique solution, and
+    // bogus rule parameters panicked at the leaf checker.
+    let degenerate = |t0: Instant| CountOutcome {
+        count: 0,
+        solutions: Vec::new(),
+        nodes: 0,
+        seconds: t0.elapsed().as_secs_f64(),
+        exhausted: false,
+    };
+    if width == 0
+        || height == 0
+        || alphabet.is_empty()
+        || colors.is_empty()
+        || cap == 0
+        || width
+            .checked_mul(height)
+            .map(|n| n > 16_777_216)
+            .unwrap_or(true)
+    {
+        return degenerate(t0);
+    }
     for rule in rules {
-        if !RULE_KINDS.contains(&rule.kind.as_str()) {
-            panic!(
-                "no checker registered for rule kind {}",
-                py_repr_str(&rule.kind)
-            );
+        if validate_rule_params(rule).is_err() {
+            return degenerate(t0);
         }
     }
+    let alphabet_owned = dedup(alphabet);
+    let colors_owned = dedup(colors);
+    let alphabet = &alphabet_owned[..];
+    let colors = &colors_owned[..];
     let (pairs, other_c, other_s) = domain_pairs(rules, alphabet, colors);
     let (mentioned_colors, mentioned_symbols, _, _) = mentioned_values(rules, alphabet, colors);
     let mut domain_values: Vec<Option<(String, String)>> = pairs.into_iter().map(Some).collect();
@@ -1654,20 +1708,25 @@ fn freedom_witness(
     };
     for block in ideal.filled_cells() {
         if unmentioned_colors.contains(&&block.color) && unmentioned_colors.len() >= 2 {
-            let alt = unmentioned_colors
+            let Some(alt) = unmentioned_colors
                 .iter()
                 .find(|c| c.as_str() != block.color)
-                .unwrap()
-                .to_string();
+                .map(|c| c.to_string())
+            else {
+                continue;
+            };
             let mut changed = spec.clone();
             for pos in freedom_orbit((block.x as i64, block.y as i64), ideal, rules) {
-                let entry = changed
-                    .get_mut(&pos)
-                    .expect("freedom orbit cell is filled in the ideal");
-                entry.0 = alt.clone();
+                if let Some(entry) = changed.get_mut(&pos) {
+                    entry.0 = alt.clone();
+                }
             }
             let witness = build(&changed);
-            if rules.iter().all(|r| check_rule(r, &witness).satisfied) {
+            if rules.iter().all(|r| {
+                try_check_rule(r, &witness)
+                    .map(|v| v.satisfied)
+                    .unwrap_or(false)
+            }) {
                 return Ok(Some(witness));
             }
             return Err("freedom witness violates a rule: the reduced-domain \
@@ -1675,20 +1734,25 @@ fn freedom_witness(
                 .to_string());
         }
         if unmentioned_symbols.contains(&&block.symbol) && unmentioned_symbols.len() >= 2 {
-            let alt = unmentioned_symbols
+            let Some(alt) = unmentioned_symbols
                 .iter()
                 .find(|s| s.as_str() != block.symbol)
-                .unwrap()
-                .to_string();
+                .map(|s| s.to_string())
+            else {
+                continue;
+            };
             let mut changed = spec.clone();
             for pos in freedom_orbit((block.x as i64, block.y as i64), ideal, rules) {
-                let entry = changed
-                    .get_mut(&pos)
-                    .expect("freedom orbit cell is filled in the ideal");
-                entry.1 = alt.clone();
+                if let Some(entry) = changed.get_mut(&pos) {
+                    entry.1 = alt.clone();
+                }
             }
             let witness = build(&changed);
-            if rules.iter().all(|r| check_rule(r, &witness).satisfied) {
+            if rules.iter().all(|r| {
+                try_check_rule(r, &witness)
+                    .map(|v| v.satisfied)
+                    .unwrap_or(false)
+            }) {
                 return Ok(Some(witness));
             }
             return Err("freedom witness violates a rule: the reduced-domain \
@@ -1706,33 +1770,25 @@ fn mapped_ideal(
     rules: &[Rule],
     alphabet: &[String],
     colors: &[String],
-) -> Drawing {
+) -> Option<Drawing> {
     let (mentioned_colors, mentioned_symbols, other_c, other_s) =
         mentioned_values(rules, alphabet, colors);
-    let blocks: Vec<Block> = ideal
-        .filled_cells()
-        .iter()
-        .map(|b| {
-            let color = if mentioned_colors.contains(&b.color) {
-                b.color.clone()
-            } else {
-                other_c.clone().expect(
-                    "unmentioned colour with no representative: \
-                     ideal colour outside the palette",
-                )
-            };
-            let symbol = if mentioned_symbols.contains(&b.symbol) {
-                b.symbol.clone()
-            } else {
-                other_s.clone().expect(
-                    "unmentioned symbol with no representative: \
-                     ideal symbol outside the alphabet",
-                )
-            };
-            Block::new(b.x, b.y, color, symbol)
-        })
-        .collect();
-    Drawing::from_cells(ideal.width, ideal.height, blocks)
+    let mut blocks: Vec<Block> = Vec::new();
+    for b in ideal.filled_cells() {
+        let color = if mentioned_colors.contains(&b.color) {
+            b.color.clone()
+        } else {
+            // No representative: ideal value outside the palette.
+            other_c.clone()?
+        };
+        let symbol = if mentioned_symbols.contains(&b.symbol) {
+            b.symbol.clone()
+        } else {
+            other_s.clone()?
+        };
+        blocks.push(Block::new(b.x, b.y, color, symbol));
+    }
+    Some(Drawing::from_cells(ideal.width, ideal.height, blocks))
 }
 
 /// Whether the exhaustive counter can still decide this grid +
@@ -1775,10 +1831,56 @@ pub fn check_uniqueness(
     node_budget: u64,
     time_budget_s: f64,
 ) -> Result<UniquenessReport, String> {
-    let bad: Vec<String> = check_rules(rules, ideal)
-        .into_iter()
-        .filter(|r| !r.satisfied)
-        .map(|r| format!("{}: {}", r.rule_id, r.evidence))
+    // Hard gate guards: a certificate must never pass for an
+    // empty/degenerate or corrupt task, and corrupt inputs are a
+    // clean Err, never a panic. Previously an ideal outside the
+    // palette, or with dimensions differing from the counted
+    // grid, could be certified "exhaustive" unique.
+    if rules.is_empty() {
+        return Err("uniqueness check needs at least one rule".to_string());
+    }
+    if ideal.n_filled() == 0 {
+        return Err("uniqueness check needs a non-empty ideal".to_string());
+    }
+    if width == 0 || height == 0 || ideal.width != width || ideal.height != height {
+        return Err(format!(
+            "ideal dimensions {}x{} do not match the checked grid {width}x{height}",
+            ideal.width, ideal.height
+        ));
+    }
+    if alphabet.is_empty() || colors.is_empty() {
+        return Err("uniqueness check needs non-empty alphabets".to_string());
+    }
+    if cap < 2 {
+        return Err(
+            "uniqueness check needs cap >= 2 to distinguish unique from not-unique".to_string(),
+        );
+    }
+    for rule in rules {
+        validate_rule_params(rule)?;
+    }
+    let alphabet_owned = dedup(alphabet);
+    let colors_owned = dedup(colors);
+    let alphabet = &alphabet_owned[..];
+    let colors = &colors_owned[..];
+    for block in ideal.filled_cells() {
+        if block.x >= width || block.y >= height {
+            return Err("ideal holds a block outside the checked grid".to_string());
+        }
+        if !colors.contains(&block.color) || !alphabet.contains(&block.symbol) {
+            return Err(format!(
+                "ideal value {}:{} is outside the checked alphabets",
+                block.color, block.symbol
+            ));
+        }
+    }
+    let bad: Vec<String> = rules
+        .iter()
+        .filter_map(|r| match try_check_rule(r, ideal) {
+            Ok(v) if !v.satisfied => Some(format!("{}: {}", v.rule_id, v.evidence)),
+            Ok(_) => None,
+            Err(e) => Some(e),
+        })
         .collect();
     if !bad.is_empty() {
         return Err(format!(
@@ -1824,7 +1926,7 @@ pub fn check_uniqueness(
         let second = outcome
             .solutions
             .iter()
-            .find(|s| **s != mapped)
+            .find(|s| Some(*s) != mapped.as_ref())
             .unwrap_or(&outcome.solutions[0])
             .clone();
         let mut report = UniquenessReport::new(
@@ -2028,6 +2130,41 @@ pub fn verify_task_certificate(task: &Task) -> Result<UniquenessReport, String> 
             task.task_id
         ));
     }
+    // Empty ideal (hand-mutated past the constructor), duplicate
+    // alphabet entries and duplicate rules are degenerate/corrupt:
+    // duplicates dilute the position-rule fraction and the audit
+    // denominator, and an empty ideal is not a task.
+    if task.ideal.n_filled() == 0 {
+        return Err(format!(
+            "task {:?} ideal is empty; no certificate can bind to it",
+            task.task_id
+        ));
+    }
+    if dedup(&task.allowed_colors).len() != task.allowed_colors.len()
+        || dedup(&task.allowed_symbols).len() != task.allowed_symbols.len()
+    {
+        return Err(format!(
+            "task {:?} alphabets contain duplicates",
+            task.task_id
+        ));
+    }
+    {
+        let mut identities: Vec<String> = task.rules.iter().map(rule_identity).collect();
+        identities.sort();
+        let n = identities.len();
+        identities.dedup();
+        if identities.len() != n {
+            return Err(format!("task {:?} contains duplicate rules", task.task_id));
+        }
+    }
+    for block in task.ideal.filled_cells() {
+        if block.x >= task.width || block.y >= task.height {
+            return Err(format!(
+                "task {:?} ideal holds a block outside the grid",
+                task.task_id
+            ));
+        }
+    }
     if task.symbol_mode != "constrained" && task.symbol_mode != "unconstrained" {
         return Err(format!(
             "task {:?} has unknown symbol_mode {:?}",
@@ -2048,10 +2185,14 @@ pub fn verify_task_certificate(task: &Task) -> Result<UniquenessReport, String> 
             ));
         }
     }
-    let bad: Vec<String> = check_rules(&task.rules, &task.ideal)
-        .into_iter()
-        .filter(|r| !r.satisfied)
-        .map(|r| format!("{}: {}", r.rule_id, r.evidence))
+    let bad: Vec<String> = task
+        .rules
+        .iter()
+        .filter_map(|r| match try_check_rule(r, &task.ideal) {
+            Ok(v) if !v.satisfied => Some(format!("{}: {}", v.rule_id, v.evidence)),
+            Ok(_) => None,
+            Err(e) => Some(e),
+        })
         .collect();
     if !bad.is_empty() {
         return Err(format!(
@@ -2949,6 +3090,9 @@ pub fn one_cell_mutants(task: &Task) -> Vec<Drawing> {
                 .collect::<Vec<_>>(),
         )
     };
+    if colors.is_empty() || symbols.is_empty() || width == 0 || height == 0 {
+        return Vec::new();
+    }
     let mut mutants: Vec<Drawing> = Vec::new();
     for (pos, (color, symbol)) in &spec {
         for alt_color in colors {
@@ -3345,5 +3489,57 @@ mod tests {
         );
         assert!(rule_mentions_symbol(&rules[0], "\u{00b6}"));
         assert!(!rule_mentions_symbol(&rules[0], "\u{2020}"));
+    }
+
+    #[test]
+    fn adversarial_certificate_hard_gate() {
+        let alphabet = vec!["*".to_string()];
+        let colors = vec!["red".to_string()];
+        let count_star = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "symbol"),
+                ("value", "*"),
+                ("n", "1"),
+                ("op", "=="),
+            ],
+        )];
+        // Ideal outside the palette was certified exhaustive before.
+        let off = Drawing::from_cells(1, 1, [Block::new(0, 0, "blue", "*")]);
+        assert!(check_uniqueness_default(&count_star, &off, 1, 1, &alphabet, &colors).is_err());
+        // Dimension mismatch was certified before.
+        let pin = vec![Rule::from_pairs(
+            "position",
+            &[("x", "0"), ("y", "0"), ("color", "red"), ("symbol", "*")],
+        )];
+        let big = Drawing::from_cells(2, 2, [Block::new(0, 0, "red", "*")]);
+        assert!(check_uniqueness_default(&pin, &big, 1, 1, &alphabet, &colors).is_err());
+        // Empty rules / empty ideal / cap < 2: clean Err.
+        let ideal = Drawing::from_cells(1, 1, [Block::new(0, 0, "red", "*")]);
+        assert!(check_uniqueness_default(&[], &ideal, 1, 1, &alphabet, &colors).is_err());
+        assert!(
+            check_uniqueness_default(&pin, &Drawing::empty(1, 1), 1, 1, &alphabet, &colors)
+                .is_err()
+        );
+        assert!(check_uniqueness(&pin, &ideal, 1, 1, &alphabet, &colors, 1, 1000, 1.0).is_err());
+        // Duplicate palette: no panic (freedom witness unwrapped).
+        let dup_colors = vec!["red".to_string(), "red".to_string()];
+        let report =
+            check_uniqueness_default(&count_star, &ideal, 1, 1, &alphabet, &dup_colors).unwrap();
+        assert!(report.unique);
+        // Degenerate counter: 0, not exhausted, no panic.
+        let outcome = count_solutions_default(&[], 0, 3, &alphabet, &colors);
+        assert_eq!(outcome.count, 0);
+        assert!(!outcome.exhausted);
+        let outcome = count_solutions_default(&count_star, 2, 2, &[], &[]);
+        assert_eq!(outcome.count, 0);
+        assert!(!outcome.exhausted);
+        // Fresh symbol with every candidate taken: no panic.
+        let taken: Vec<String> = NOVEL_SYMBOL_CANDIDATES
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let fresh = fresh_novel_symbol(&taken, &[]);
+        assert!(!taken.contains(&fresh));
     }
 }

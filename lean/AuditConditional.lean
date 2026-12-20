@@ -857,35 +857,35 @@ structure ACRealModel where
   task : ACTask
   memorized : List ACTask
 
-/-- Empirical (NOT proved): real performance decomposes additively
+/-- Empirical premise (NOT proved, NOT an axiom): real performance decomposes additively
     with loadings into the shared factor plus specific factors.
     NOT used by any theorem. -/
-axiom ac_emp1_additive : ∀ (m : ACRealModel) (i : Nat),
+def ac_emp1_additive : Prop := ∀ (m : ACRealModel) (i : Nat),
   m.perf i = m.load i * m.L + m.spec i
 
-/-- Empirical (NOT proved): the audit is COMPLETE on fresh tasks —
+/-- Empirical premise (NOT proved, NOT an axiom): the audit is COMPLETE on fresh tasks —
     on a task outside the memorized set, the model's total specific
     factor is at most the audit gain. This is the bridge premise of
     `ac_audit_conditional`; its truth is a verification question
     about the engine's baselines, not a theorem. NOT used by any
     theorem. -/
-axiom ac_emp2_audit_complete : ∀ (m : ACRealModel),
+def ac_emp2_audit_complete : Prop := ∀ (m : ACRealModel),
   acFresh m.task m.memorized →
     (acBundle.map m.spec).sum ≤ m.gain
 
-/-- Empirical (NOT proved): real loadings on the bundle are 1.
+/-- Empirical premise (NOT proved, NOT an axiom): real loadings on the bundle are 1.
     NOT used by any theorem. -/
-axiom ac_emp3_unit_loads : ∀ (m : ACRealModel),
+def ac_emp3_unit_loads : Prop := ∀ (m : ACRealModel),
   ∀ i ∈ acBundle, m.load i = 1
 
-/-- Empirical (NOT proved): on a fresh task the audit gain is bounded
+/-- Empirical premise (NOT proved, NOT an axiom): on a fresh task the audit gain is bounded
     by ε. NOT used by any theorem. -/
-axiom ac_emp4_gain_bounded : ∀ (m : ACRealModel),
+def ac_emp4_gain_bounded : Prop := ∀ (m : ACRealModel),
   acFresh m.task m.memorized → m.gain ≤ m.eps
 
-/-- Empirical (NOT proved): the engine generates fresh tasks — the
+/-- Empirical premise (NOT proved, NOT an axiom): the engine generates fresh tasks — the
     task is outside the memorized set. NOT used by any theorem. -/
-axiom ac_emp5_fresh : ∀ (m : ACRealModel),
+def ac_emp5_fresh : Prop := ∀ (m : ACRealModel),
   acFresh m.task m.memorized
 
 /-- The audit-completeness axiom has content: a model violating it

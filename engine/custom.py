@@ -89,6 +89,7 @@ from .semantic import (
     SemanticTask,
     _internal_token,
     _private_rules,
+    _spell_number,
 )
 
 __all__ = [
@@ -1069,7 +1070,10 @@ def _prompt_texts(question: str, width: int, height: int,
                   bbox: Tuple[int, int, int, int], n_filled: int,
                   public_count: bool,
                   parts: Optional[List[Dict[str, str]]],
-                  connector=(),
+                  connector=(), scale: int = 1,
+                  has_arabic_answer: bool = False,
+                  has_non_arabic_answer: bool = True,
+                  wraps: bool = False,
                   ) -> List[Tuple[str, str, str]]:
     """(style, full prompt, boilerplate) attempts, clearest first.
 
@@ -1121,30 +1125,95 @@ def _prompt_texts(question: str, width: int, height: int,
         f"{dot_symbol!r} where a dot cell is filled, "
         "'.' where empty" if dot_symbol else
         "the filled symbol where filled, '.' where empty")
+    # Prompt-only fairness fix mirrored from Rust (2026-12-20):
+    # composition block (not ink bounding box), literal dot
+    # statement, and glyph/layout conventions.  Stored task
+    # fields and ideals are unchanged.
+    dot_sentence = ("" if dot_symbol else
+                    " There are no dot cells in this drawing.")
+    if has_arabic_answer and has_non_arabic_answer:
+        cell_sizes = ("Arabic glyph cells are seven base pixels "
+                      "wide by nine tall and other glyph cells are "
+                      "five base pixels wide by seven tall")
+    elif has_arabic_answer:
+        cell_sizes = "each glyph cell is seven base pixels wide by nine tall"
+    else:
+        cell_sizes = "each glyph cell is five base pixels wide by seven tall"
+    if has_arabic_answer:
+        direction = ("Arabic letters are drawn in their isolated "
+                     "forms, a word containing Arabic letters is "
+                     "laid out right to left (its first character "
+                     "is rightmost) with glyphs not mirrored, and "
+                     "words and other characters run left to "
+                     "right in their written order")
+    else:
+        direction = ("characters and words are laid out left to "
+                     "right in their written order (the first "
+                     "character is leftmost)")
+    block_name = "its part block" if parts is not None else "the composition block"
+    wrap_text = (
+        "explicit line breaks are kept, and a line wider in base "
+        "pixels than the grid width divided by the scale factor "
+        "(rounded down) wraps at word boundaries" if wraps else
+        "explicit line breaks are kept and lines are not wrapped")
+    scale_word = _spell_number(max(scale, 0))
+    conventions = (
+        " Glyph conventions: each character is drawn in the "
+        "conventional block-letter form of a fixed pixel font; "
+        f"{cell_sizes}; the scale factor is {scale_word}, so each "
+        f"base pixel becomes a {scale_word} by {scale_word} block "
+        "of cells; adjacent characters within a word are "
+        "separated by exactly one blank base-pixel column "
+        "(scaled with the glyphs), words in a line by exactly "
+        "three blank base-pixel columns, and lines by exactly "
+        "two blank base-pixel rows; glyph cells are "
+        f"bottom-aligned within their line; {direction}; a line "
+        "whose first word contains Arabic letters is "
+        f"right-aligned within {block_name} and every other line "
+        f"is left-aligned; {wrap_text}.")
+    parts_conventions = (
+        " Consecutive part blocks are separated by exactly two "
+        "blank base-pixel rows or columns (scaled with the "
+        "glyphs) in the stated direction; a part below or above "
+        "the previous part shares its left edge, unless the "
+        "part's first word contains Arabic letters, in which "
+        "case it shares the previous part's right edge; a part "
+        "to the right or left shares the previous part's top "
+        "edge." if parts is not None else "")
+    block_sentence = (
+        "The composition block (the rectangle spanning the glyph "
+        "cells and any spacing or part gaps between them, "
+        "including any empty rows or columns at the edges of "
+        f"glyph cells) is exactly x {x0} to {x1}, y {y0} to "
+        f"{y1}; ink need not touch all four sides of this block, "
+        "and every cell outside it is empty.")
     clear = (
         f"Draw the answer as glyphs on the specified grid. "
         f"Grid width {width}, height {height}, x from 0 to "
         f"{width - 1} left to right, y from 0 to {height - 1} "
         f"top to bottom. Use only the symbol {symbol!r}{dot_text}. "
-        f"The composition bounding box is exactly x {x0} to {x1}, "
-        f"y {y0} to {y1}; every cell outside the bounding box is "
-        f"empty.{count_text}{layout}{connector_text} Output "
+        f"{block_sentence}{dot_sentence}{count_text}{layout}"
+        f"{parts_conventions}{connector_text}{conventions} Output "
         f"exactly {height} lines of exactly {width} characters "
         f"each: {output_text}. No other text.")
     clear_alt = (
         f"Draw the answer as glyphs on the specified grid. "
         f"Grid width {width}, height {height}. "
         f"Use only the symbol {symbol!r}{dot_text}. "
-        f"The composition bounding box is exactly x {x0} to {x1}, "
-        f"y {y0} to {y1}; every cell outside the bounding box is "
-        f"empty.{count_text}{layout_alt}{connector_text} Output "
+        f"{block_sentence}{dot_sentence}{count_text}{layout_alt}"
+        f"{parts_conventions}{connector_text}{conventions} Output "
         f"exactly {height} lines of exactly {width} characters "
         f"each: {output_text}. No other text.")
+    compact_conventions = (
+        f" CBLOCK SC={scale_word} SP=one WG=three LG=two "
+        "BOT-ALIGN DIR="
+        + ("arabic-word-rtl" if has_arabic_answer else "ltr")
+        + ("" if dot_symbol else " NODOT"))
     def compact(layout_part: str) -> str:
         return (
             f"[GRID {width}x{height} SYM={symbol!r}"
             + (f" DOT={dot_symbol!r}" if dot_symbol else "")
-            + f" BBOX={x0},{y0},{x1},{y1}"
+            + f" BBOX={x0},{y0},{x1},{y1}{compact_conventions}"
             + (f" N={n_filled}" if public_count else "")
             + layout_part + connector_code
             + f" OUT={height} lines x {width} chars, '.'=empty]")
@@ -1152,7 +1221,7 @@ def _prompt_texts(question: str, width: int, height: int,
         return (
             f"[{width}x{height} {symbol!r}"
             + (f"/{dot_symbol!r}" if dot_symbol else "")
-            + f" ({x0},{y0})-({x1},{y1})"
+            + f" ({x0},{y0})-({x1},{y1}){compact_conventions}"
             + (f" #{n_filled}" if public_count else "")
             + layout_part + connector_code
             + f" {height}x{width} '.']")
@@ -1313,12 +1382,28 @@ def generate_custom_task(
             has_dots = bool(internal_dot) and any(
                 _has_dot_ink(t) for t in cand_texts)
             prompt_dot = dot_symbol if has_dots else None
+            # Display dot symbol for prompt text only: promised
+            # only when the ANSWER itself has dot ink.  The
+            # stored prompt_dot above is unchanged.
+            answer_texts = ([p["answer"] for p in parts]
+                            if parts else [answer])
+            display_dot = (dot_symbol if any(
+                _has_dot_ink(t) for t in answer_texts) else None)
+            has_arabic_answer = any(_has_arabic(t)
+                                    for t in answer_texts)
+            has_non_arabic_answer = any(
+                ch not in " \n" and ch not in _ARABIC_SET
+                for t in answer_texts for ch in t)
             chosen = None
             for style, prompt, boiler in _prompt_texts(
-                    question, width, height, symbol, prompt_dot, bbox,
-                    ideal.n_filled, public_count, parts,
+                    question, width, height, symbol, display_dot,
+                    bbox, ideal.n_filled, public_count, parts,
                     _connector_cells(parts, part_boxes)
-                    if connect and parts else ()) :
+                    if connect and parts else (),
+                    scale=scale,
+                    has_arabic_answer=has_arabic_answer,
+                    has_non_arabic_answer=has_non_arabic_answer,
+                    wraps=max_width_px is not None) :
                 if not _boilerplate_leaks(answer, answer_type, parts,
                                           boiler):
                     chosen = (style, prompt)

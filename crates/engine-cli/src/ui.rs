@@ -80,6 +80,41 @@ struct TaskResult {
     provider_error: Option<String>,
 }
 
+impl TaskResult {
+    /// Measured rows, the one validity contract: no provider
+    /// error, verdict exactly 0 or 1 (the binary fixed-ruler
+    /// verdict — 0.5, -1, 2 and NaN/inf are all invalid), and
+    /// content error finite in [0, 1]. Verdict 1 with content
+    /// error above 0 is invalid too: both producers guarantee
+    /// it cannot happen (`score_reply` gives 1 only when
+    /// exact; the extension registry rejects verdict 1 below
+    /// content score 1), so seeing it means the scorer broke.
+    /// Verdict 0 with content error 0 stays measured:
+    /// content-perfect form slips are legitimate model
+    /// results, explicitly allowed by the registry.
+    /// Invariant: completed = scored + provider_errors
+    /// + engine_errors.
+    fn is_scored(&self) -> bool {
+        self.provider_error.is_none()
+            && (self.verdict == 0.0 || self.verdict == 1.0)
+            && self.content_error.is_finite()
+            && (0.0..=1.0).contains(&self.content_error)
+            && !(self.verdict == 1.0 && self.content_error > 0.0)
+    }
+    /// An invalid verdict/content pair from an upstream
+    /// scorer is an engine error, not a model result: the
+    /// task was not measured. It is excluded from every
+    /// scored denominator, mean, range and profile and
+    /// counted in its own `engine_errors` count — never a
+    /// model failure (which would penalize the model for an
+    /// engine error) and never a success. A row already
+    /// carrying a provider error stays in that bucket only,
+    /// never double-counted, whatever values it carries.
+    fn is_engine_error(&self) -> bool {
+        self.provider_error.is_none() && !self.is_scored()
+    }
+}
+
 /// Live run state, polled by the page while tasks execute.
 #[derive(Default)]
 struct RunState {
@@ -88,11 +123,27 @@ struct RunState {
     total: usize,
     results: Vec<TaskResult>,
     error: Option<String>,
+    /// Run identity, exactly as chosen when the run started
+    /// (preset, requested count before clamping, seed_start).
+    /// Printed in the final report so two runs with different
+    /// task sets are visibly not the same ruler. `None` until
+    /// a run starts — reported as null (no data), never
+    /// invented. Shown to the operator only, never to the
+    /// tested model.
+    preset: Option<String>,
+    requested_count: Option<usize>,
+    seed_start: Option<u64>,
 }
 
 impl RunState {
     fn strict(&self) -> usize {
-        self.results.iter().filter(|r| r.verdict == 1.0).count()
+        // Scored verdict-1 rows only: an engine-error or
+        // provider-error row carrying verdict 1 is not a
+        // measured success.
+        self.results
+            .iter()
+            .filter(|r| r.is_scored() && r.verdict == 1.0)
+            .count()
     }
     fn provider_errors(&self) -> usize {
         self.results
@@ -100,56 +151,80 @@ impl RunState {
             .filter(|r| r.provider_error.is_some())
             .count()
     }
-    /// Per-family (strict, total, mean content error).
-    fn per_family(&self) -> BTreeMap<String, (usize, usize, f64)> {
-        let mut map: BTreeMap<String, (usize, usize, f64)> = BTreeMap::new();
+    fn engine_errors(&self) -> usize {
+        self.results.iter().filter(|r| r.is_engine_error()).count()
+    }
+    /// Per-family (strict, scored total, mean content error,
+    /// provider errors, engine errors). A family whose tasks
+    /// all failed at the provider or the engine stays present
+    /// with total 0 and a null mean (no data), never silently
+    /// absent and never zero error.
+    fn per_family(&self) -> BTreeMap<String, (usize, usize, Option<f64>, usize, usize)> {
+        // (strict, scored total, content-error sum, provider
+        // errors, engine errors). Every scored row carries a
+        // valid content error by contract, so the family mean
+        // is over exactly the scored total — no separate
+        // finite-only denominator. Provider/engine rows enter
+        // neither the total nor the mean.
+        let mut map: BTreeMap<String, (usize, usize, f64, usize, usize)> = BTreeMap::new();
         for r in &self.results {
+            let e = map.entry(r.family.clone()).or_default();
             if r.provider_error.is_some() {
+                e.3 += 1;
                 continue;
             }
-            let e = map.entry(r.family.clone()).or_default();
+            if r.is_engine_error() {
+                e.4 += 1;
+                continue;
+            }
             e.1 += 1;
             if r.verdict == 1.0 {
                 e.0 += 1;
             }
             e.2 += r.content_error;
         }
-        for e in map.values_mut() {
-            if e.1 > 0 {
-                e.2 /= e.1 as f64;
-            }
-        }
-        map
+        map.into_iter()
+            .map(|(f, (s, t, sum, pe, ee))| (f, (s, t, (t > 0).then(|| sum / t as f64), pe, ee)))
+            .collect()
     }
     fn to_json(&self) -> String {
-        let scored = self.results.len() - self.provider_errors();
-        let mean_err = if scored > 0 {
+        let scored = self.results.iter().filter(|r| r.is_scored()).count();
+        // No scored tasks = no data (null), never a perfect
+        // 0.0000 mean content error. Every scored row carries
+        // a valid content error by contract, so the mean is
+        // over exactly the scored denominator; provider/engine
+        // rows contribute no error at all.
+        let mean_err: Option<f64> = (scored > 0).then(|| {
             self.results
                 .iter()
-                .filter(|r| r.provider_error.is_none())
+                .filter(|r| r.is_scored())
                 .map(|r| r.content_error)
                 .sum::<f64>()
                 / scored as f64
-        } else {
-            0.0
+        });
+        let fmt_opt = |x: Option<f64>| match x {
+            Some(v) if v.is_finite() => format!("{v:.4}"),
+            _ => "null".to_string(),
         };
         let fams: Vec<String> = self
             .per_family()
             .iter()
-            .map(|(f, (s, t, e))| {
+            .map(|(f, (s, t, e, pe, ee))| {
                 format!(
-                    "{{\"family\":{},\"strict\":{},\"total\":{},\"mean_content_error\":{:.4}}}",
+                    "{{\"family\":{},\"strict\":{},\"total\":{},\"mean_content_error\":{},\"provider_errors\":{},\"engine_errors\":{}}}",
                     json_str(f),
                     s,
                     t,
-                    e
+                    fmt_opt(*e),
+                    pe,
+                    ee
                 )
             })
             .collect();
         // Strength range = families at/above half strict; weakness
         // range = families below half (only families with data).
         let (mut strong, mut weak) = (Vec::new(), Vec::new());
-        for (f, (s, t, _)) in self.per_family() {
+        for (f, (s, t, _, _, _)) in self.per_family() {
             if t > 0 && (s as f64) >= 0.5 * t as f64 {
                 strong.push(json_str(&f));
             } else if t > 0 {
@@ -160,14 +235,26 @@ impl RunState {
             .results
             .iter()
             .map(|r| {
+                // Provider-error and engine-error (invalid
+                // verdict/content pair) rows carry no verdict
+                // or content error: null, never a fabricated
+                // 0 / 1.0 model failure and never the invalid
+                // values themselves. The reply itself is kept.
+                // A scored row's pair is valid by contract, so
+                // it prints as-is (never a bare NaN/inf token).
+                let (verdict, content_error) = if !r.is_scored() {
+                    ("null".to_string(), "null".to_string())
+                } else {
+                    (r.verdict.to_string(), format!("{:.4}", r.content_error))
+                };
                 format!(
-                    "{{\"family\":{},\"size\":{},\"prompt\":{},\"reply\":{},\"verdict\":{},\"content_error\":{:.4},\"provider_error\":{}}}",
+                    "{{\"family\":{},\"size\":{},\"prompt\":{},\"reply\":{},\"verdict\":{},\"content_error\":{},\"provider_error\":{}}}",
                     json_str(&r.family),
                     r.size,
                     json_str(&r.prompt),
                     json_str(&r.reply),
-                    r.verdict,
-                    r.content_error,
+                    verdict,
+                    content_error,
                     r.provider_error
                         .as_deref()
                         .map(json_str)
@@ -180,7 +267,7 @@ impl RunState {
         let obs: Vec<String> = self
             .results
             .iter()
-            .filter(|r| r.provider_error.is_none() && r.family != "relational-rules")
+            .filter(|r| r.is_scored() && r.family != "relational-rules")
             .map(|r| {
                 let level = match r.size {
                     0..=17 => 4,
@@ -204,16 +291,33 @@ impl RunState {
                 Err(_) => "null".to_string(),
             }
         };
+        let preset_json = self
+            .preset
+            .as_deref()
+            .map(json_str)
+            .unwrap_or_else(|| "null".into());
+        let requested_json = self
+            .requested_count
+            .map(|n| n.to_string())
+            .unwrap_or_else(|| "null".into());
+        let seed_json = self
+            .seed_start
+            .map(|n| n.to_string())
+            .unwrap_or_else(|| "null".into());
         format!(
-            "{{\"running\":{},\"done\":{},\"total\":{},\"completed\":{},\"strict\":{},\"scored\":{},\"provider_errors\":{},\"mean_content_error\":{:.4},\"per_family\":[{}],\"strength_range\":[{}],\"weakness_range\":[{}],\"weakness_profile\":{},\"transcript\":[{}],\"error\":{}}}",
+            "{{\"running\":{},\"done\":{},\"preset\":{},\"requested_count\":{},\"seed_start\":{},\"total\":{},\"completed\":{},\"strict\":{},\"scored\":{},\"provider_errors\":{},\"engine_errors\":{},\"mean_content_error\":{},\"per_family\":[{}],\"strength_range\":[{}],\"weakness_range\":[{}],\"weakness_profile\":{},\"transcript\":[{}],\"error\":{}}}",
             self.running,
             self.done,
+            preset_json,
+            requested_json,
+            seed_json,
             self.total,
             self.results.len(),
             self.strict(),
             scored,
             self.provider_errors(),
-            mean_err,
+            self.engine_errors(),
+            fmt_opt(mean_err),
             fams.join(","),
             strong.join(","),
             weak.join(","),
@@ -235,6 +339,50 @@ struct App {
 /// Score a reply against the proven ideal rows: verdict 1 iff
 /// exact; content error = mismatched cells / ideal cells.
 fn score_reply(ideal_rows: &[String], reply: &str) -> (f64, f64) {
+    // Audit 2026-12-20: plain-symbol ideal rows (semantic /
+    // compositional, one character per cell, no commas) were
+    // tokenised as one token per row, so content error was
+    // per-row, not per-cell — one wrong cell in a 41-wide row
+    // read as a whole row wrong. Score those cell by cell;
+    // verdict stays exact-lines only.
+    let plain = !ideal_rows.is_empty()
+        && ideal_rows
+            .iter()
+            .all(|r| !r.contains(',') && !r.contains('=') && !r.contains(char::is_whitespace));
+    if plain {
+        let ideal: Vec<Vec<char>> = ideal_rows.iter().map(|r| r.chars().collect()).collect();
+        let total: usize = ideal.iter().map(|r| r.len()).sum();
+        if total == 0 {
+            return (0.0, 1.0);
+        }
+        let got: Vec<Vec<char>> = reply
+            .lines()
+            .map(|r| r.chars().filter(|c| !c.is_whitespace()).collect::<Vec<_>>())
+            .filter(|r: &Vec<char>| !r.is_empty())
+            .collect();
+        let mut mismatched = 0usize;
+        for (i, row) in ideal.iter().enumerate() {
+            for (j, cell) in row.iter().enumerate() {
+                if got.get(i).and_then(|r| r.get(j)) != Some(cell) {
+                    mismatched += 1;
+                }
+            }
+        }
+        let extra: usize = got
+            .iter()
+            .enumerate()
+            .map(|(i, row)| {
+                row.len()
+                    .saturating_sub(ideal.get(i).map_or(0, |r| r.len()))
+            })
+            .sum();
+        let exact = reply.lines().collect::<Vec<_>>()
+            == ideal_rows.iter().map(|r| r.as_str()).collect::<Vec<_>>();
+        return (
+            if exact { 1.0 } else { 0.0 },
+            ((mismatched + extra) as f64 / total as f64).min(1.0),
+        );
+    }
     let ideal: Vec<Vec<&str>> = ideal_rows
         .iter()
         .map(|r| {
@@ -272,10 +420,22 @@ fn score_reply(ideal_rows: &[String], reply: &str) -> (f64, f64) {
                 .saturating_sub(ideal.get(i).map_or(0, |r| r.len()))
         })
         .sum();
+    // Verdict form must match the prompt/scorer form (audit
+    // 2026-12-20): exactly the ideal number of lines, each line
+    // comma-separated into exactly the ideal cell count.
+    // Space-separated cells or blank lines keep their content
+    // error (0 when the cells are right) but verdict 0, as in
+    // `verify_answer`; token trimming matches that parser.
+    let reply_lines: Vec<&str> = reply.lines().collect();
     let exact = mismatched == 0
         && extra == 0
         && got.len() == ideal.len()
-        && got.iter().zip(&ideal).all(|(g, i)| g.len() == i.len());
+        && got.iter().zip(&ideal).all(|(g, i)| g.len() == i.len())
+        && reply_lines.len() == ideal_rows.len()
+        && reply_lines
+            .iter()
+            .zip(&ideal)
+            .all(|(line, row)| line.split(',').count() == row.len());
     (
         if exact { 1.0 } else { 0.0 },
         ((mismatched + extra) as f64 / total as f64).min(1.0),
@@ -606,10 +766,16 @@ fn models_json(body: &str, base_url: &str, filter: &str, search: &str) -> Result
     };
     let mut ranked: Vec<(usize, String, &'static str)> = Vec::new();
     let (mut free, mut paid, mut unknown) = (0usize, 0usize, 0usize);
+    // Rows without a model id are counted, never silently hidden
+    // from the displayed total.
+    let mut skipped = 0usize;
     for e in data {
         let id = match e.get("id").and_then(|x| x.as_str()) {
             Some(i) => i,
-            None => continue,
+            None => {
+                skipped += 1;
+                continue;
+            }
         };
         let kind = classify_model(id, e, base_url);
         match kind {
@@ -629,7 +795,7 @@ fn models_json(body: &str, base_url: &str, filter: &str, search: &str) -> Result
         .iter()
         .map(|(_, id, kind)| format!("{{\"id\":{},\"kind\":{}}}", json_str(id), json_str(kind)))
         .collect();
-    Ok(format!("{{\"models\":[{}],\"counts\":{{\"free\":{},\"paid\":{},\"unknown\":{},\"total\":{}}},\"filter\":{},\"search\":{},\"shown\":{}}}",out.join(","),free,paid,unknown,free+paid+unknown,json_str(filter),json_str(search.trim()),shown))
+    Ok(format!("{{\"models\":[{}],\"counts\":{{\"free\":{},\"paid\":{},\"unknown\":{},\"total\":{},\"skipped\":{}}},\"filter\":{},\"search\":{},\"shown\":{}}}",out.join(","),free,paid,unknown,free+paid+unknown,skipped,json_str(filter),json_str(search.trim()),shown))
 }
 /// Generic provider HTTP via curl stdin config; key never in argv.
 fn provider_http(
@@ -797,9 +963,13 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
                         // Re-certify through the registry at scoring
                         // time; never score an extension task directly.
                         let score = registry.score_task("relational-rules", task, &reply);
-                        let (verdict, content_error) = match score {
-                            Ok(sc) => (sc.verdict, sc.content_error_rate()),
-                            Err(_) => (0.0, 1.0),
+                        // An engine scoring failure is not a model
+                        // failure: count it separately (in the
+                        // provider/engine-error bucket), never as
+                        // verdict 0 with content error 1.
+                        let (verdict, content_error, engine_error) = match score {
+                            Ok(sc) => (sc.verdict, sc.content_error_rate(), None),
+                            Err(e) => (0.0, 1.0, Some(format!("engine scoring error: {e}"))),
                         };
                         TaskResult {
                             family: "relational-rules".into(),
@@ -808,7 +978,7 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
                             reply,
                             verdict,
                             content_error,
-                            provider_error: None,
+                            provider_error: engine_error,
                         }
                     }
                     Err(e) => TaskResult {
@@ -987,6 +1157,9 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
             };
             *app.run.lock().unwrap() = RunState {
                 running: true,
+                preset: Some(preset.clone()),
+                requested_count: Some(count),
+                seed_start: Some(seed_start),
                 ..Default::default()
             };
             let app2 = Arc::clone(app);
@@ -1257,15 +1430,30 @@ mod tests {
 
     #[test]
     fn scoring_exact_and_partial() {
-        let ideal = vec!["red=+ blue=-".to_string(), "blue=- red=+".to_string()];
+        let ideal = vec!["red=+,blue=-".to_string(), "blue=-,red=+".to_string()];
         assert_eq!(
-            score_reply(&ideal, "red=+ blue=-\nblue=- red=+"),
+            score_reply(&ideal, "red=+,blue=-\nblue=-,red=+"),
             (1.0, 0.0)
         );
-        let (v, e) = score_reply(&ideal, "red=+ blue=-\nblue=- blue=-");
+        // Right cells, wrong form: content error 0, verdict 0.
+        let (v, e) = score_reply(&ideal, "red=+ blue=-\nblue=- red=+");
+        assert_eq!((v, e), (0.0, 0.0));
+        let (v, e) = score_reply(&ideal, "red=+,blue=-\n\nblue=-,red=+");
+        assert_eq!((v, e), (0.0, 0.0));
+        let (v, e) = score_reply(&ideal, "red=+,blue=-\nblue=-,blue=-");
         assert_eq!(v, 0.0);
         assert!((e - 0.25).abs() < 1e-9);
         assert_eq!(score_reply(&ideal, ""), (0.0, 1.0));
+        // Plain-symbol rows: content error is per cell, not
+        // per row (audit 2026-12-20); verdict exact-lines only.
+        let plain = vec!["+.+.".to_string(), ".+.+".to_string()];
+        assert_eq!(score_reply(&plain, "+.+.\n.+.+"), (1.0, 0.0));
+        let (v, e) = score_reply(&plain, "-.+.\n.+.+");
+        assert_eq!(v, 0.0);
+        assert!((e - 0.125).abs() < 1e-9, "{e}");
+        let (v, e) = score_reply(&plain, "+ . + .\n.+.+");
+        assert_eq!(v, 0.0);
+        assert_eq!(e, 0.0);
     }
 
     #[test]
@@ -1303,6 +1491,167 @@ mod tests {
         ] {
             assert!(j.contains(field), "missing {field} in {j}");
         }
+    }
+
+    #[test]
+    fn empty_and_all_provider_error_runs_are_no_data_not_perfect() {
+        // Empty run: mean content error is null, not 0.0000.
+        let empty = RunState::default().to_json();
+        assert!(empty.contains("\"scored\":0"), "{empty}");
+        assert!(empty.contains("\"mean_content_error\":null"), "{empty}");
+        // All tasks provider-error: family stays visible with
+        // total 0 / null mean, transcript verdict is null.
+        let mut run = RunState {
+            done: true,
+            total: 2,
+            ..Default::default()
+        };
+        for _ in 0..2 {
+            run.results.push(TaskResult {
+                family: "symmetry".into(),
+                size: 13,
+                prompt: "p".into(),
+                reply: String::new(),
+                verdict: 0.0,
+                content_error: 1.0,
+                provider_error: Some("quota".into()),
+            });
+        }
+        let j = run.to_json();
+        assert!(j.contains("\"scored\":0"), "{j}");
+        assert!(j.contains("\"provider_errors\":2"), "{j}");
+        assert!(j.contains("\"mean_content_error\":null"), "{j}");
+        assert!(
+            j.contains(
+                "\"family\":\"symmetry\",\"strict\":0,\"total\":0,\"mean_content_error\":null,\"provider_errors\":2,\"engine_errors\":0"
+            ),
+            "{j}"
+        );
+        assert!(j.contains("\"verdict\":null,\"content_error\":null"), "{j}");
+        assert!(!j.contains("\"weakness_range\":[\"symmetry\"]"), "{j}");
+    }
+
+    #[test]
+    fn page_never_renders_null_mean_as_zero_percent() {
+        // The backend sends null mean_content_error for empty /
+        // all-provider-error runs; the page must show no-data,
+        // never (100*null).toFixed(1) == "0.0%" (a perfect score
+        // for no data). Pin the finite-only helpers and forbid
+        // the old unguarded expressions.
+        assert!(PAGE.contains("Number.isFinite(x)"), "finite guard missing");
+        assert!(PAGE.contains("pct(s.mean_content_error)"), "{PAGE}");
+        assert!(PAGE.contains("pct(f.mean_content_error)"));
+        assert!(PAGE.contains("pct(t.content_error)"));
+        for bad in [
+            "(100*s.mean_content_error)",
+            "(100*f.mean_content_error)",
+            "(100*t.content_error)",
+            "(100*m.fraction)",
+            "(100*a.redundancy)",
+            "r.space_log10.toFixed",
+            "tokens_per_correct_step.toFixed",
+        ] {
+            assert!(!PAGE.contains(bad), "unguarded display expression: {bad}");
+        }
+        // Provider-only families and unequal denominators are
+        // named in the report, and a run-level error is shown.
+        assert!(PAGE.contains("f.provider_errors"));
+        assert!(PAGE.contains("تنبيه مقارنة"));
+        assert!(PAGE.contains("s.error"));
+        assert!(PAGE.contains("لا بيانات مقاسة بعد"));
+        // Clean-run wording is unchanged.
+        assert!(PAGE.contains("صحيحة تمامًا من "));
+        assert!(PAGE.contains("أخطاء مزود: 0"));
+    }
+
+    #[test]
+    fn run_json_carries_identity_and_nulls_before_any_run() {
+        // Before any run: identity is null (no data), never an
+        // invented preset/count/seed.
+        let empty = RunState::default().to_json();
+        for field in [
+            "\"preset\":null",
+            "\"requested_count\":null",
+            "\"seed_start\":null",
+        ] {
+            assert!(empty.contains(field), "missing {field} in {empty}");
+        }
+        // A started run reports exactly what was chosen, so two
+        // runs with different task sets are visibly different.
+        let run = RunState {
+            done: true,
+            total: 12,
+            preset: Some("hard".into()),
+            requested_count: Some(12),
+            seed_start: Some(424_242),
+            ..Default::default()
+        };
+        let j = run.to_json();
+        for field in [
+            "\"preset\":\"hard\"",
+            "\"requested_count\":12",
+            "\"seed_start\":424242",
+            "\"total\":12",
+            "\"completed\":0",
+        ] {
+            assert!(j.contains(field), "missing {field} in {j}");
+        }
+    }
+
+    #[test]
+    fn run_start_stores_identity_before_spawning() {
+        // POST /api/run records preset/count/seed_start in the
+        // run state synchronously (the worker thread may fail
+        // with no session, but the identity is already known).
+        let app = Arc::new(App {
+            session: Mutex::new(None),
+            run: Mutex::new(RunState::default()),
+        });
+        let (code, _, _) = handle(
+            &app,
+            "POST",
+            "/api/run",
+            r#"{"preset":"hard","count":12,"seed_start":424242}"#,
+        );
+        assert_eq!(code, 200);
+        let j = app.run.lock().unwrap().to_json();
+        assert!(j.contains("\"preset\":\"hard\""), "{j}");
+        assert!(j.contains("\"requested_count\":12"), "{j}");
+        assert!(j.contains("\"seed_start\":424242"), "{j}");
+    }
+
+    #[test]
+    fn page_report_prints_identity_and_range_counts() {
+        // Final report names the run identity and warns that a
+        // different seed/preset/count is a different task set.
+        for needle in [
+            "هوية التشغيل",
+            "بذرة البداية",
+            "مهام مطلوبة",
+            "s.seed_start",
+            "s.preset",
+            "s.requested_count",
+            "مجموعة مهام مختلفة",
+            "نفس المسطرة",
+        ] {
+            assert!(PAGE.contains(needle), "report identity missing: {needle}");
+        }
+        // Strength/weakness families carry strict x/y counts
+        // beside the 50% threshold, looked up from per_family.
+        assert!(PAGE.contains("famByName"), "range count lookup missing");
+        assert!(PAGE.contains("f.strict+'/'+f.total"), "strict x/y missing");
+        assert!(PAGE.contains("50% فأكثر صحيحة تمامًا"));
+        assert!(PAGE.contains("أقل من 50% صحيحة تمامًا"));
+        // Missing identity renders as no data, never invented.
+        assert!(PAGE.contains("v==null?'لا بيانات':v"));
+    }
+
+    #[test]
+    fn models_json_counts_rows_without_id_as_skipped() {
+        let body = r#"{"data":[{"id":"a"},{"pricing":{}},42,{"id":"b"}]}"#;
+        let j = models_json(body, "https://openrouter.ai/api/v1", "all", "").unwrap();
+        assert!(j.contains("\"total\":2"), "{j}");
+        assert!(j.contains("\"skipped\":2"), "{j}");
     }
 
     #[test]
@@ -1381,5 +1730,341 @@ mod tests {
         assert!(PAGE.contains("model-search"));
         assert!(PAGE.contains("model-results"));
         assert!(PAGE.contains("renderModels"));
+    }
+
+    #[test]
+    fn nonfinite_result_values_render_null_and_skip_means() {
+        // A scorer returning NaN content error (empty-evidence
+        // reports now carry NaN upstream) or NaN verdict makes
+        // that row an engine error: it must not poison the
+        // family/run mean, enter the scored denominator, or
+        // emit bare NaN tokens (invalid JSON the page cannot
+        // parse at all).
+        let mut run = RunState {
+            done: true,
+            total: 3,
+            ..Default::default()
+        };
+        for (verdict, content_error) in [(1.0, 0.0), (0.0, f64::NAN), (f64::NAN, 0.5)] {
+            run.results.push(TaskResult {
+                family: "relational-rules".into(),
+                size: 13,
+                prompt: "p".into(),
+                reply: "r".into(),
+                verdict,
+                content_error,
+                provider_error: None,
+            });
+        }
+        let j = run.to_json();
+        assert!(!j.contains("NaN") && !j.contains("inf"), "{j}");
+        // Both NaN rows (verdict and content error) are engine
+        // errors: excluded from the scored total and the mean,
+        // counted in engine_errors. Mean over the one scored
+        // row (error 0) only.
+        assert!(j.contains("\"scored\":1"), "{j}");
+        assert!(j.contains("\"engine_errors\":2"), "{j}");
+        assert!(j.contains("\"mean_content_error\":0.0000"), "{j}");
+        assert!(
+            j.contains("\"family\":\"relational-rules\",\"strict\":1,\"total\":1,\"mean_content_error\":0.0000,\"provider_errors\":0,\"engine_errors\":2"),
+            "{j}"
+        );
+        // NaN rows show null verdict/content error in transcript.
+        assert_eq!(
+            j.matches("\"verdict\":null,\"content_error\":null").count(),
+            2,
+            "{j}"
+        );
+        // All-nonfinite family: mean is null (no data), not NaN.
+        let mut run = RunState {
+            done: true,
+            total: 1,
+            ..Default::default()
+        };
+        run.results.push(TaskResult {
+            family: "relational-rules".into(),
+            size: 13,
+            prompt: "p".into(),
+            reply: "r".into(),
+            verdict: 0.0,
+            content_error: f64::INFINITY,
+            provider_error: None,
+        });
+        let j = run.to_json();
+        // The inf content error alone: no scored rows at all.
+        assert!(j.contains("\"scored\":0"), "{j}");
+        assert!(j.contains("\"engine_errors\":1"), "{j}");
+        assert!(j.contains("\"mean_content_error\":null"), "{j}");
+        assert!(!j.contains("inf"), "{j}");
+    }
+
+    fn fnv1a(text: &str) -> u64 {
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        for byte in text.bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        hash
+    }
+
+    fn row(
+        family: &str,
+        verdict: f64,
+        content_error: f64,
+        provider_error: Option<&str>,
+    ) -> TaskResult {
+        TaskResult {
+            family: family.into(),
+            size: 13,
+            prompt: "p".into(),
+            reply: "r".into(),
+            verdict,
+            content_error,
+            provider_error: provider_error.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn valid_run_json_fingerprint() {
+        // Fixed valid run (strict + failed + provider error):
+        // bytes must not move except the explicitly added
+        // engine_errors count fields (0 here).
+        let run = RunState {
+            done: true,
+            total: 3,
+            preset: Some("hard".into()),
+            requested_count: Some(3),
+            seed_start: Some(7),
+            results: vec![
+                row("relational-rules", 1.0, 0.0, None),
+                row("relational-rules", 0.0, 0.5, None),
+                TaskResult {
+                    reply: String::new(),
+                    ..row("symmetry", 0.0, 1.0, Some("quota"))
+                },
+            ],
+            ..Default::default()
+        };
+        let j = run.to_json();
+        assert_eq!(
+            j,
+            "{\"running\":false,\"done\":true,\"preset\":\"hard\",\"requested_count\":3,\"seed_start\":7,\"total\":3,\"completed\":3,\"strict\":1,\"scored\":2,\"provider_errors\":1,\"engine_errors\":0,\"mean_content_error\":0.2500,\"per_family\":[{\"family\":\"relational-rules\",\"strict\":1,\"total\":2,\"mean_content_error\":0.2500,\"provider_errors\":0,\"engine_errors\":0},{\"family\":\"symmetry\",\"strict\":0,\"total\":0,\"mean_content_error\":null,\"provider_errors\":1,\"engine_errors\":0}],\"strength_range\":[\"relational-rules\"],\"weakness_range\":[],\"weakness_profile\":null,\"transcript\":[{\"family\":\"relational-rules\",\"size\":13,\"prompt\":\"p\",\"reply\":\"r\",\"verdict\":1,\"content_error\":0.0000,\"provider_error\":null},{\"family\":\"relational-rules\",\"size\":13,\"prompt\":\"p\",\"reply\":\"r\",\"verdict\":0,\"content_error\":0.5000,\"provider_error\":null},{\"family\":\"symmetry\",\"size\":13,\"prompt\":\"p\",\"reply\":\"\",\"verdict\":null,\"content_error\":null,\"provider_error\":\"quota\"}],\"error\":null}"
+        );
+        assert_eq!(j.len(), 902, "fingerprint len {}", j.len());
+        assert_eq!(
+            fnv1a(&j),
+            0x4c01_02a9_84aa_31ee,
+            "fingerprint {:016x}",
+            fnv1a(&j)
+        );
+    }
+
+    #[test]
+    fn nonfinite_verdict_rows_are_engine_errors_not_model_failures() {
+        // 4 valid rows (3 strict, 1 failed) + 1 NaN-verdict row
+        // + 1 inf-verdict row + 1 provider-error row. The two
+        // non-finite verdicts are engine errors: excluded from
+        // the scored denominator and from the mean, counted in
+        // their own engine_errors count, never model failures.
+        // completed(7) = scored(4) + provider_errors(1)
+        //              + engine_errors(2).
+        let run = RunState {
+            done: true,
+            total: 7,
+            preset: Some("hard".into()),
+            requested_count: Some(7),
+            seed_start: Some(7),
+            results: vec![
+                row("symmetry", 1.0, 0.0, None),
+                row("symmetry", 1.0, 0.0, None),
+                row("symmetry", 1.0, 0.0, None),
+                row("symmetry", 0.0, 0.5, None),
+                row("relational-rules", f64::NAN, 0.5, None),
+                row("relational-rules", f64::INFINITY, 0.0, None),
+                row("relational-rules", 0.0, 1.0, Some("quota")),
+            ],
+            ..Default::default()
+        };
+        let j = run.to_json();
+        for field in [
+            "\"requested_count\":7",
+            "\"total\":7",
+            "\"completed\":7",
+            "\"strict\":3",
+            "\"scored\":4",
+            "\"provider_errors\":1",
+            "\"engine_errors\":2",
+            // Mean over the 4 scored rows only: 0.5/4. The NaN
+            // row's finite 0.5 error must not enter it.
+            "\"mean_content_error\":0.1250",
+            "{\"family\":\"relational-rules\",\"strict\":0,\"total\":0,\"mean_content_error\":null,\"provider_errors\":1,\"engine_errors\":2}",
+            "{\"family\":\"symmetry\",\"strict\":3,\"total\":4,\"mean_content_error\":0.1250,\"provider_errors\":0,\"engine_errors\":0}",
+            "\"strength_range\":[\"symmetry\"]",
+            "\"weakness_range\":[]",
+            // Engine-error transcript rows: no verdict, no
+            // content error, no provider error, reply kept.
+            "\"reply\":\"r\",\"verdict\":null,\"content_error\":null,\"provider_error\":null",
+        ] {
+            assert!(j.contains(field), "missing {field} in {j}");
+        }
+        assert!(!j.contains("NaN") && !j.contains("inf"), "{j}");
+    }
+
+    #[test]
+    fn all_nonfinite_verdict_and_empty_runs_are_no_data() {
+        // All verdicts non-finite (+ one provider row whose
+        // verdict is also NaN: counted once, as provider):
+        // scored 0, no-data mean, no strength/weakness family.
+        let run = RunState {
+            done: true,
+            total: 3,
+            results: vec![
+                row("symmetry", f64::NAN, 0.5, None),
+                row("symmetry", f64::NEG_INFINITY, 0.0, None),
+                row("symmetry", f64::NAN, 1.0, Some("quota")),
+            ],
+            ..Default::default()
+        };
+        let j = run.to_json();
+        for field in [
+            "\"completed\":3",
+            "\"strict\":0",
+            "\"scored\":0",
+            "\"provider_errors\":1",
+            "\"engine_errors\":2",
+            "\"mean_content_error\":null",
+            "{\"family\":\"symmetry\",\"strict\":0,\"total\":0,\"mean_content_error\":null,\"provider_errors\":1,\"engine_errors\":2}",
+            "\"strength_range\":[]",
+            "\"weakness_range\":[]",
+            "\"weakness_profile\":null",
+        ] {
+            assert!(j.contains(field), "missing {field} in {j}");
+        }
+        // Empty run: every count zero, mean no-data.
+        let j = RunState::default().to_json();
+        for field in [
+            "\"completed\":0",
+            "\"strict\":0",
+            "\"scored\":0",
+            "\"provider_errors\":0",
+            "\"engine_errors\":0",
+            "\"mean_content_error\":null",
+        ] {
+            assert!(j.contains(field), "missing {field} in {j}");
+        }
+    }
+
+    #[test]
+    fn invalid_verdict_or_content_rows_are_engine_errors() {
+        // Contract: a scored row needs verdict exactly 0 or 1
+        // and content error finite in [0, 1]. Anything else
+        // without a provider error is an engine error, excluded
+        // from denominator, mean, ranges and profile alike.
+        // Verdict 1 with content error > 0 is also an engine
+        // error: both producers guarantee it cannot happen
+        // (score_reply is exact-only; the registry rejects
+        // verdict 1 below content 1). Verdict 0 with content
+        // error 0 stays scored: content-perfect form slips are
+        // legitimate and the registry explicitly allows them.
+        // 3 valid + 3 odd verdicts (0.5, -1, 2) + 4 bad
+        // content errors (NaN, inf, -0.5, 1.5) + 1 inconsistent
+        // (1, 0.25) + 3 provider rows carrying such values
+        // (counted once, as provider).
+        // completed(14) = scored(3) + provider(3) + engine(8).
+        let valid = vec![
+            row("symmetry", 1.0, 0.0, None),
+            row("symmetry", 0.0, 0.5, None),
+            row("symmetry", 0.0, 0.0, None),
+        ];
+        let mut results = valid.clone();
+        results.extend([
+            row("bad-verdict", 0.5, 0.0, None),
+            row("bad-verdict", -1.0, 0.5, None),
+            row("bad-verdict", 2.0, 0.0, None),
+            row("bad-content", 0.0, f64::NAN, None),
+            row("bad-content", 0.0, f64::INFINITY, None),
+            row("bad-content", 0.0, -0.5, None),
+            row("bad-content", 0.0, 1.5, None),
+            row("inconsistent", 1.0, 0.25, None),
+            row("bad-verdict", 0.5, f64::NAN, Some("quota")),
+            row("bad-content", 1.0, 1.5, Some("quota")),
+            row("inconsistent", 2.0, -1.0, Some("quota")),
+        ]);
+        let run = RunState {
+            done: true,
+            total: 14,
+            results,
+            ..Default::default()
+        };
+        let j = run.to_json();
+        for field in [
+            "\"completed\":14",
+            // Strict counts scored verdict-1 rows only: the
+            // inconsistent row and the provider row carrying
+            // verdict 1 must not inflate it.
+            "\"strict\":1",
+            "\"scored\":3",
+            "\"provider_errors\":3",
+            "\"engine_errors\":8",
+            // Mean over the 3 scored rows only: 0.5/3.
+            "\"mean_content_error\":0.1667",
+            "{\"family\":\"bad-content\",\"strict\":0,\"total\":0,\"mean_content_error\":null,\"provider_errors\":1,\"engine_errors\":4}",
+            "{\"family\":\"bad-verdict\",\"strict\":0,\"total\":0,\"mean_content_error\":null,\"provider_errors\":1,\"engine_errors\":3}",
+            "{\"family\":\"inconsistent\",\"strict\":0,\"total\":0,\"mean_content_error\":null,\"provider_errors\":1,\"engine_errors\":1}",
+            "{\"family\":\"symmetry\",\"strict\":1,\"total\":3,\"mean_content_error\":0.1667,\"provider_errors\":0,\"engine_errors\":0}",
+            "\"strength_range\":[]",
+            "\"weakness_range\":[\"symmetry\"]",
+        ] {
+            assert!(j.contains(field), "missing {field} in {j}");
+        }
+        assert!(!j.contains("NaN") && !j.contains("inf"), "{j}");
+        // Engine-error transcript rows: nulls, reply kept, no
+        // provider error invented. 8 engine + 3 provider rows
+        // carry null verdict/content error; 3 valid rows do not.
+        assert_eq!(
+            j.matches("\"verdict\":null,\"content_error\":null").count(),
+            11,
+            "{j}"
+        );
+        assert_eq!(
+            j.matches("\"verdict\":null,\"content_error\":null,\"provider_error\":null")
+                .count(),
+            8,
+            "{j}"
+        );
+        // Weakness profile sees the valid rows only: identical
+        // to the profile of a run with just those rows.
+        let profile_of = |json: &str| {
+            let start = json.find("\"weakness_profile\":").unwrap() + 19;
+            let end = json[start..].find(",\"transcript\"").unwrap() + start;
+            json[start..end].to_string()
+        };
+        let valid_only = RunState {
+            done: true,
+            total: 3,
+            results: valid,
+            ..Default::default()
+        }
+        .to_json();
+        assert_eq!(profile_of(&j), profile_of(&valid_only), "{j}");
+    }
+
+    #[test]
+    fn page_shows_engine_errors_as_not_measured() {
+        // The page names the engine-error count separately
+        // whenever it is nonzero and treats it as unequal
+        // denominators; clean-run wording is unchanged.
+        for needle in [
+            "s.engine_errors",
+            "f.engine_errors",
+            "حكم أو خطأ محتوى غير صالح",
+            "لم تدخل المقام",
+        ] {
+            assert!(
+                PAGE.contains(needle),
+                "page engine-error handling missing: {needle}"
+            );
+        }
+        assert!(PAGE.contains("أخطاء مزود: 0"));
     }
 }

@@ -988,6 +988,14 @@ class AxesTask:
         if len(lines) != height:
             issues.append(f"answer has {len(lines)} lines, "
                           f"expected {height}")
+        # Unknown-symbol cells are kept under a sentinel token
+        # distinct from every configured internal token, so
+        # extra unknown ink is one content mismatch plus one
+        # form issue per cell (mirrors Rust; dropping it hid
+        # background ink from the content score).
+        unknown_token = "unknown_token"
+        while unknown_token in self.internal_by_plain.values():
+            unknown_token += "x"
         blocks: List[Block] = []
         for y, line in enumerate(lines[:height]):
             if len(line) != width:
@@ -999,6 +1007,9 @@ class AxesTask:
                 if ch not in allowed:
                     issues.append(f"line {y} cell {x}: symbol {ch!r} "
                                   f"not allowed")
+                    blocks.append(Block(
+                        x=x, y=y, color=self.spec.color,
+                        symbol=unknown_token))
                     continue
                 blocks.append(Block(
                     x=x, y=y, color=self.spec.color,
@@ -1012,6 +1023,26 @@ class AxesTask:
 
     def _score(self, drawing: Drawing, rows: Tuple[str, ...],
                issues: List[str]) -> AxesResult:
+        # Alphabet symbols absent from the ideal's filled answer
+        # cells are not promised by the prompt; using one is a
+        # form issue per cell, content still counted (Rust).
+        present = {
+            self.plain_by_internal.get(
+                self.ideal.cells[y][x].symbol,
+                self.ideal.cells[y][x].symbol)
+            for (x, y) in self.content_positions
+            if self.ideal.cells[y][x] is not None}
+        forbidden = {sym for sym in self.alphabet.plain_chars
+                     if sym != self.alphabet.empty_char
+                     and sym not in present}
+        if forbidden:
+            issues = list(issues)
+            for b in drawing.filled_cells():
+                plain = self.plain_by_internal.get(b.symbol, b.symbol)
+                if plain in forbidden:
+                    issues.append(
+                        f"line {b.y} cell {b.x}: symbol {plain!r} "
+                        f"not allowed")
         write = verify_drawing(self.task, drawing)
         if issues:
             write.verdict = 0.0
@@ -1255,11 +1286,76 @@ def build_axes_task(spec: AxesSpec, seed: int = 0,
             detail += (f"; prove_unique status={result.status} "
                        f"(not certified at this size)")
 
-    # Prompt: states every axis choice and relation, never bitmap.
+    # Prompt-only fairness fix mirrored from Rust (2026-12-20):
+    # composition blocks, literal body/dot/absent statements,
+    # direction and glyph-cell sizes.  Ideal/spec/seeds fixed.
+    def _direction(seg):
+        if get_script(seg.script).rtl and seg.script == "arabic":
+            return (" (Arabic letters in isolated forms, read "
+                    "right to left, first character rightmost, "
+                    "glyphs not mirrored)")
+        if get_script(seg.script).rtl:
+            return (" (read right to left, first character "
+                    "rightmost, glyphs not mirrored)")
+        return " (read left to right, first character leftmost)"
     seg_text = "; ".join(
         f"part {i}: the {seg.script} text {seg.text!r}"
-        + (" (read right to left)" if get_script(seg.script).rtl else "")
+        + _direction(seg)
         for i, seg in enumerate(segments))
+    glyph_sizes = "; ".join(
+        f"part {i}: " + " and ".join(
+            f"{w} wide by {h} tall" for (w, h) in sorted({
+                (len(glyph_rows_axes(ch, seg.script)[0]),
+                 len(glyph_rows_axes(ch, seg.script)))
+                for ch in seg.text}))
+        for i, seg in enumerate(segments))
+    has_dot_ink = any(info.ink == "o"
+                      for info in composed.cells.values())
+    has_body_ink = any(info.ink == "#"
+                       for info in composed.cells.values())
+    body_dot = (alphabet.kind == "two_symbol"
+                and alphabet.pattern == "body_dot")
+    if body_dot and has_body_ink and not has_dot_ink:
+        alphabet_text = (
+            f"only the symbol {alphabet.symbols[0]!r} for every "
+            "filled answer cell; there are no dot cells in this "
+            "drawing")
+    elif body_dot and has_dot_ink and not has_body_ink:
+        alphabet_text = (
+            f"only the symbol {alphabet.symbols[1]!r} for every "
+            "filled answer cell; there are no body cells in this "
+            "drawing, every filled answer cell is a dot cell")
+    elif not has_dot_ink and not has_body_ink:
+        alphabet_text = ("no filled answer cells; there are no "
+                         "dot cells in this drawing")
+    else:
+        alphabet_text = (alphabet.describe()
+                         .replace("for every filled cell",
+                                  "for every filled answer cell")
+                         .replace("filled cells alternate",
+                                  "filled answer cells alternate")
+                         .replace("for filled cells and",
+                                  "for filled answer cells and"))
+        if has_dot_ink and alphabet.kind == "one_symbol":
+            alphabet_text += (
+                "; the glyphs' dot cells are drawn with the same "
+                f"symbol {alphabet.symbols[0]!r} as the body and "
+                "are not distinguished from body cells")
+        elif has_dot_ink and not body_dot:
+            alphabet_text += (
+                "; dot cells follow the same rule as body cells "
+                "and are not distinguished by ink class")
+        elif not has_dot_ink:
+            alphabet_text += "; there are no dot cells in this drawing"
+    present = set(content_plain.values())
+    absent = [sym for sym in alphabet.plain_chars
+              if sym not in present]
+    absent_text = ""
+    if absent and not body_dot and content_plain:
+        absent_text = (
+            " The symbol(s) "
+            + ", ".join(repr(sym) for sym in absent)
+            + " do not appear among the answer's filled cells.")
     layout_text = (
         f"the parts side by side left to right, bottom-aligned, "
         f"with {gap} empty column(s) between part blocks"
@@ -1268,21 +1364,33 @@ def build_axes_task(spec: AxesSpec, seed: int = 0,
         f"with {gap} empty row(s) between part blocks")
     sentences = [
         f"Draw {seg_text}, as glyphs, {layout_text}.",
-        f"Each glyph pixel becomes a block {spec.scale_x} cell(s) "
-        f"wide and {spec.scale_y} cell(s) tall; glyphs inside a "
-        f"part are separated by {spec.char_spacing} glyph-pixel(s) "
-        f"and bottom-aligned.",
+        "Each character is drawn in the conventional "
+        "block-letter form of a fixed pixel font. Glyph cell "
+        f"sizes in base pixels: {glyph_sizes}. Each glyph pixel "
+        f"becomes a block {spec.scale_x} cell(s) wide and "
+        f"{spec.scale_y} cell(s) tall (the horizontal and "
+        "vertical scale factors); glyphs inside a part are "
+        f"separated by {spec.char_spacing} glyph-pixel(s) and "
+        "bottom-aligned within the part's block.",
         f"Draw on a {width} by {height} grid, x from 0 to "
         f"{width - 1} left to right, y from 0 to {height - 1} top "
-        f"to bottom, using {alphabet.describe()}.",
-        f"The answer's bounding box is exactly x {answer_bbox[0]} "
-        f"to {answer_bbox[2]}, y {answer_bbox[1]} to "
-        f"{answer_bbox[3]}.",
+        f"to bottom, using {alphabet_text}.{absent_text}",
+        "The answer's composition block (the rectangle spanning "
+        "the parts' glyph cells and the spacing between them, "
+        "including any empty rows or columns at the edges of "
+        f"glyph cells) is exactly x {answer_bbox[0]} to "
+        f"{answer_bbox[2]}, y {answer_bbox[1]} to "
+        f"{answer_bbox[3]}; ink need not touch all four sides of "
+        "this block. Relation symbols, if any, lie outside this "
+        "block; every other cell outside this block is empty, "
+        "and cells inside this block not filled by glyphs are "
+        "empty.",
     ]
     for i, bb in enumerate(segment_bboxes):
         sentences.append(
-            f"Part {i} occupies x {bb[0]} to {bb[2]}, "
-            f"y {bb[1]} to {bb[3]}.")
+            f"Part {i}'s composition block is exactly x {bb[0]} "
+            f"to {bb[2]}, y {bb[1]} to {bb[3]}; ink need not "
+            "touch all four sides of it.")
     for rel in relations:
         if rel.kind == "between_columns":
             sentences.append(
@@ -1323,8 +1431,11 @@ def build_axes_task(spec: AxesSpec, seed: int = 0,
         sentences.append(
             f"Exactly {ideal.n_filled} cells are filled in total "
             f"(answer plus relation symbols).")
-    allowed_text = ", ".join(repr(c) for c in
-                             sorted(set(internal_by_plain) | {empty}))
+    has_empty_cells = len({**content_plain, **deco_final}) < width * height
+    allowed_set = {c for c in internal_by_plain if c not in absent}
+    if has_empty_cells:
+        allowed_set.add(empty)
+    allowed_text = ", ".join(repr(c) for c in sorted(allowed_set))
     sentences.append(
         f"Answer with exactly {height} lines of exactly {width} "
         f"characters each, using only {allowed_text}. No other text.")

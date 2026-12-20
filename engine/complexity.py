@@ -83,8 +83,10 @@ from .semantic import (
     ARABIC_GLYPHS,
     GLYPHS,
     SemanticTask,
+    _answer_has_dot_ink,
     _internal_token,
     _private_rules,
+    _spell_number,
     decode_semantic,
     generate_arithmetic_task,
     generate_glyph_task,
@@ -520,6 +522,11 @@ def _parse_plain_grid(answer: object, width: int, height: int,
     if len(lines) != height:
         issues.append(f"answer has {len(lines)} lines, "
                       f"expected {height}")
+    # Unknown cells kept under sentinel: extra ink counts as
+    # content mismatch + form issue, never dropped (Rust).
+    unknown_token = "unknown-symbol"
+    while unknown_token in plain_to_internal.values():
+        unknown_token += "x"
     blocks: List[Block] = []
     for y, line in enumerate(lines[:height]):
         if len(line) != width:
@@ -531,6 +538,8 @@ def _parse_plain_grid(answer: object, width: int, height: int,
             if ch not in plain_to_internal:
                 issues.append(f"line {y} cell {x}: symbol {ch!r} "
                               "not allowed")
+                blocks.append(Block(x=x, y=y, color=color,
+                                    symbol=unknown_token))
                 continue
             blocks.append(Block(x=x, y=y, color=color,
                                 symbol=plain_to_internal[ch]))
@@ -731,6 +740,79 @@ def _cell_key(drawing: Drawing, x: int, y: int):
     return None if b is None else (b.color, b.symbol)
 
 
+
+def _dot_wording(sem: SemanticTask, body_symbol: str,
+                 dot_symbol):
+    """(sym_text, dot_sentence) promising dot only with ink."""
+    has_dot_token_ink = bool(sem.internal_dot) and any(
+        b.symbol == sem.internal_dot
+        for b in sem.ideal.filled_cells())
+    distinct_dot = (dot_symbol if dot_symbol
+                    and dot_symbol != body_symbol
+                    and has_dot_token_ink else None)
+    if distinct_dot:
+        return (f"only the symbol {body_symbol!r} for the body "
+                f"and {distinct_dot!r} for dots", None)
+    sym_text = f"only the symbol {body_symbol!r}"
+    if _answer_has_dot_ink(sem.answer_text):
+        return (sym_text,
+                "The glyphs' dot cells are drawn with the same "
+                "symbol as the body and are not distinguished "
+                "from body cells.")
+    return sym_text, "There are no dot cells in this drawing."
+
+
+def _glyph_conventions(sem: SemanticTask) -> str:
+    arabic = set(ARABIC_GLYPHS)
+    has_arabic = any(ch in arabic for ch in sem.answer_text)
+    has_non_arabic = any(ch not in arabic
+                         for ch in sem.answer_text)
+    if has_arabic and has_non_arabic:
+        cell_sizes = ("Arabic glyph cells are seven base pixels "
+                      "wide by nine tall and other glyph cells are "
+                      "five base pixels wide by seven tall")
+    elif has_arabic:
+        cell_sizes = "each glyph cell is seven base pixels wide by nine tall"
+    else:
+        cell_sizes = "each glyph cell is five base pixels wide by seven tall"
+    direction = (
+        "Arabic letters are drawn in their isolated forms, "
+        "characters are laid out right to left (the first "
+        "character is rightmost), and glyphs are not mirrored"
+        if has_arabic else
+        "characters are laid out left to right (the first "
+        "character is leftmost)")
+    scale_word = _spell_number(sem.scale)
+    x0, y0, x1, y1 = sem.bbox
+    text = (
+        "Glyph conventions for the answer glyph grid: each "
+        "character is drawn in the conventional block-letter "
+        f"form of a fixed pixel font; {cell_sizes}; the scale "
+        f"factor is {scale_word}, so each base pixel becomes a "
+        f"{scale_word} by {scale_word} block of cells; adjacent "
+        "glyph cells, when there is more than one character, "
+        "are separated by exactly one blank base-pixel column "
+        "(scaled with the glyphs), and glyph cells are "
+        "bottom-aligned within the composition block; "
+        f"{direction}. In the answer glyph grid, the "
+        "composition block (the rectangle occupied by the glyph "
+        "cells, including any empty rows or columns at the "
+        f"edges of glyph cells) is exactly x {x0} to {x1}, "
+        f"y {y0} to {y1}; ink need not touch all four sides of "
+        "this block, and every cell of that grid outside it is "
+        "empty.")
+    if "ي" in sem.answer_text:
+        if sem.scale == 1:
+            text += (" The letter ي has two dots below its body, "
+                     "side by side on a single row.")
+        else:
+            text += (f" The letter ي has two dots below its body, "
+                     f"side by side; at this scale each dot is a "
+                     f"{scale_word} by {scale_word} block, so the "
+                     f"dot ink spans {scale_word} rows.")
+    return text
+
+
 def compose_semantic(sem: SemanticTask, coupling: str = "mirror",
                      repeats: Tuple[int, int] = (2, 2),
                      certify: bool = True) -> ComposedTask:
@@ -777,9 +859,8 @@ def compose_semantic(sem: SemanticTask, coupling: str = "mirror",
     rules, unique, detail = _certify_private(
         ideal, [coupling_rule], sem.color, internal_symbols, certify)
     x0, y0, x1, y1 = _bbox(ideal)
-    sym_text = f"only the symbol {sem.symbol!r}"
-    if sem.dot_symbol:
-        sym_text += f" for the body and {sem.dot_symbol!r} for dots"
+    sym_text, dot_sentence = _dot_wording(
+        sem, sem.symbol, sem.dot_symbol)
     if coupling == "mirror":
         coupling_text = (
             f"Draw the answer glyph grid in the left half "
@@ -793,19 +874,25 @@ def compose_semantic(sem: SemanticTask, coupling: str = "mirror",
             f"exact tile in every position of a {repeats[0]} by "
             f"{repeats[1]} tiling, so the pattern repeats every "
             f"{bw} cells in x and every {bh} cells in y.")
-    prompt = " ".join([
+    sentences = [
         sem.question,
         coupling_text,
         f"The full grid is {width} by {height}, x from 0 to "
         f"{width - 1} left to right, y from 0 to {height - 1} "
         f"top to bottom, using {sym_text}.",
-        f"The drawing's bounding box is exactly x {x0} to {x1}, "
-        f"y {y0} to {y1}; every cell outside it is empty.",
+    ]
+    if dot_sentence:
+        sentences.append(dot_sentence)
+    sentences += [
+        _glyph_conventions(sem),
+        f"The drawing's ink bounding box is exactly x {x0} to "
+        f"{x1}, y {y0} to {y1}; every cell outside it is empty.",
         f"Exactly {ideal.n_filled} cells are filled.",
         f"Answer with exactly {height} lines of exactly {width} "
         f"characters each: the filled symbol where a cell is "
         f"filled, '.' where it is empty. No other text.",
-    ])
+    ]
+    prompt = " ".join(sentences)
     leaks = _answer_leak_issues(sem, prompt, ideal, internal_to_plain)
     if leaks:
         raise RuntimeError(f"composed task leaks: {leaks}")
@@ -1026,28 +1113,37 @@ def nested_semantic(sem: SemanticTask,
     steps: List[str] = []
     for op in transforms:
         steps.append(_TRANSFORM_WORDS[op])
-    relabels = [f"replace every {src!r} with {dst!r}"
+    relabels = [f"every {src!r} becomes {dst!r}"
                 for src, dst in symbol_map.items() if src != dst]
-    steps.extend(relabels)
+    if relabels:
+        steps.append(
+            "replace symbols simultaneously ("
+            + ", ".join(relabels)
+            + "), so a symbol produced by the replacement is "
+              "not replaced again")
     if not steps:
         steps.append("leave the drawing unchanged")
-    sym_text = f"only the symbol {final_symbol!r}"
-    if final_dot:
-        sym_text += f" for the body and {final_dot!r} for dots"
-    prompt = " ".join([
+    base_sym_text, _ = _dot_wording(sem, sem.symbol, sem.dot_symbol)
+    sym_text, dot_sentence = _dot_wording(sem, final_symbol, final_dot)
+    sentences = [
         sem.question,
         f"First form the answer glyph grid on a "
-        f"{sem.ideal.width} by {sem.ideal.height} grid using "
-        f"the symbol {sem.symbol!r}"
-        + (f" for the body and {sem.dot_symbol!r} for dots"
-           if sem.dot_symbol else "") + ".",
+        f"{sem.ideal.width} by {sem.ideal.height} grid, x from "
+        f"0 to {sem.ideal.width - 1} left to right, y from 0 to "
+        f"{sem.ideal.height - 1} top to bottom, using "
+        f"{base_sym_text}.",
+    ]
+    if dot_sentence:
+        sentences.append(dot_sentence)
+    sentences += [
+        _glyph_conventions(sem),
         "Then transform that whole drawing: "
         + "; then ".join(steps) + ".",
         f"Draw the transformed result on a {ideal.width} by "
         f"{ideal.height} grid, x from 0 to {ideal.width - 1} "
         f"left to right, y from 0 to {ideal.height - 1} top to "
         f"bottom, using {sym_text}.",
-        f"The transformed drawing's bounding box is exactly "
+        f"The transformed drawing's ink bounding box is exactly "
         f"x {x0} to {x1}, y {y0} to {y1}; every cell outside "
         f"it is empty.",
         f"Exactly {ideal.n_filled} cells are filled.",
@@ -1055,7 +1151,8 @@ def nested_semantic(sem: SemanticTask,
         f"{ideal.width} characters each: the filled symbol "
         f"where a cell is filled, '.' where it is empty. "
         f"No other text.",
-    ])
+    ]
+    prompt = " ".join(sentences)
     internal_to_plain = {v: symbol_map[k] for k, v in
                          plain_to_internal_base.items()}
     leaks = _answer_leak_issues(sem, prompt, ideal, internal_to_plain)

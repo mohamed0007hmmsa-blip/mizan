@@ -24,13 +24,13 @@
 //! measures a model; hH is untouched.
 
 use engine_audit::audit::audit_task;
-use engine_core::blocks::{Block, Drawing, COLORS, SYMBOLS};
+use engine_core::blocks::{is_valid_token, Block, Drawing, COLORS, SYMBOLS};
 use engine_core::program::{Rule, Task};
 use engine_core::pyrng::PyRandom;
 use engine_generation::drawing::{generate_propagation_task, PropagationOptions};
 use engine_text::semantic::{
     arabic_glyphs, decode_semantic, generate_arithmetic_task, generate_glyph_task,
-    generate_word_task, leak_check, SemanticOptions, SemanticResult, SemanticTask,
+    generate_word_task, glyph_rows, leak_check, SemanticOptions, SemanticResult, SemanticTask,
     ARABIC_GLYPH_TABLE,
 };
 use engine_text::textgen;
@@ -467,6 +467,23 @@ pub fn exact_pvariance(vals: &[f64]) -> f64 {
 // MechanismParams
 // ---------------------------------------------------------------------------
 
+/// JSON number rendering: finite values keep their exact
+/// `Display` form; non-finite (empty/corrupt evidence) renders
+/// `null`, never bare `NaN`/`inf` (invalid JSON).
+fn json_f64(x: f64) -> String {
+    if x.is_finite() {
+        format!("{x}")
+    } else {
+        "null".to_string()
+    }
+}
+fn json_opt_f64(v: Option<f64>) -> String {
+    match v {
+        Some(x) => json_f64(x),
+        None => "null".to_string(),
+    }
+}
+
 /// One `extra` value (Python dict of heterogeneous objects).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ParamValue {
@@ -491,7 +508,7 @@ impl ParamValue {
     pub fn to_json(&self) -> String {
         match self {
             ParamValue::Int(v) => v.to_string(),
-            ParamValue::Float(v) => format!("{v}"),
+            ParamValue::Float(v) => json_f64(*v),
             ParamValue::Bool(v) => v.to_string(),
             ParamValue::Str(v) => engine_core::json_str(v),
             ParamValue::StrList(v) => format!(
@@ -582,10 +599,7 @@ impl MechanismParams {
             },
             engine_core::json_str(&self.freshness_basis),
             self.permutation_count_p,
-            match self.audit_gain {
-                Some(g) => format!("{g}"),
-                None => "null".to_string(),
-            },
+            json_opt_f64(self.audit_gain),
             engine_core::json_str(&self.audit_basis),
             extra.join(", ")
         )
@@ -785,6 +799,23 @@ pub fn permute_task(task: &Task, seed: i64) -> Result<PermutationVariant, String
              the prompt must not be regenerated from private rules"
             .to_string());
     }
+    // Corrupt allowed/ideal tokens would panic in
+    // `Block::new` while building the variant ideal.
+    for token in task
+        .allowed_colors
+        .iter()
+        .chain(task.allowed_symbols.iter())
+        .chain(
+            task.ideal
+                .filled_cells()
+                .iter()
+                .flat_map(|b| [&b.color, &b.symbol]),
+        )
+    {
+        if !is_valid_token(token) {
+            return Err(format!("invalid token {}", engine_core::py_repr_str(token)));
+        }
+    }
     let colors = expanded_alphabet(&task.allowed_colors, &COLORS);
     let symbols = expanded_alphabet(&task.allowed_symbols, &SYMBOLS);
     let used_colors: BTreeSet<String> = task.ideal.colors_used().into_iter().collect();
@@ -967,10 +998,10 @@ impl AuditGainMeasurement {
              \"shortcut_solves\": {}, \"rules_total\": {}, \
              \"seconds\": {}}}",
             engine_core::json_str(&self.task_id),
-            self.audit_gain,
+            json_f64(self.audit_gain),
             self.shortcut_solves,
             self.rules_total,
-            self.seconds
+            json_f64(self.seconds)
         )
     }
 }
@@ -1050,7 +1081,15 @@ pub fn transform_drawing(drawing: &Drawing, ops: &[&str]) -> Result<Drawing, Str
                 .iter()
                 .map(|b| {
                     let (nx, ny) = move_cell(b.x as i64, b.y as i64);
-                    Block::new(nx as usize, ny as usize, b.color.clone(), b.symbol.clone())
+                    // Direct construction: a hand-mutated
+                    // corrupt token propagates for the scorer
+                    // to charge, instead of panicking here.
+                    Block {
+                        x: nx as usize,
+                        y: ny as usize,
+                        color: b.color.clone(),
+                        symbol: b.symbol.clone(),
+                    }
                 })
                 .collect::<Vec<_>>(),
         );
@@ -1084,13 +1123,318 @@ fn plain_rows(drawing: &Drawing, reverse: &[(String, String)]) -> Vec<String> {
         .collect()
 }
 
+/// Internal token generation would have stored for a plain
+/// symbol, mirroring `engine-text` semantic's private
+/// `internal_token` (2026-12-20 panic residuals): exactly one
+/// character, not the empty-cell marker, aliases included
+/// (`,` -> `comma`). `None` when the plain symbol cannot be
+/// represented at all (whitespace, multi-character, `.`).
+fn rebuilt_internal_token(plain: &str) -> Option<String> {
+    if plain == "." || plain.chars().count() != 1 {
+        return None;
+    }
+    engine_text::axes::internal_token(plain).ok()
+}
+
+/// Valid sentinel token distinct from every reserved token.
+fn sentinel_token<'a>(base: &str, reserved: impl Iterator<Item = &'a str>) -> String {
+    let reserved: Vec<&str> = reserved.collect();
+    let mut sentinel = base.to_string();
+    while reserved.contains(&sentinel.as_str()) {
+        sentinel.push('x');
+    }
+    sentinel
+}
+
+/// Effective internal body token: the configured token when
+/// valid, otherwise the token generation would have stored
+/// for the plain body symbol, otherwise a sentinel distinct
+/// from every ideal symbol and the configured dot token.
+/// Hand-edited corrupt tokens (`""`, `" "`, `"a b"`) fed
+/// verbatim to `Block::new` panicked; this never does, and
+/// the scorers add an explicit form issue per affected cell
+/// so the verdict can never pass through a corrupt token.
+fn effective_internal_body(sem: &SemanticTask) -> String {
+    if is_valid_token(&sem.internal_symbol) {
+        return sem.internal_symbol.clone();
+    }
+    rebuilt_internal_token(&sem.symbol).unwrap_or_else(|| {
+        sentinel_token(
+            "corrupt-body-symbol",
+            sem.ideal()
+                .filled_cells()
+                .iter()
+                .map(|b| b.symbol.as_str())
+                .chain(sem.internal_dot.iter().map(|s| s.as_str())),
+        )
+    })
+}
+
+/// Effective colour token: the configured colour when valid,
+/// otherwise the ideal's own colour (so content accounting
+/// still compares cell for cell), otherwise a sentinel
+/// distinct from every ideal colour.
+fn effective_color(color: &str, ideal: &Drawing) -> String {
+    if is_valid_token(color) {
+        return color.to_string();
+    }
+    match ideal
+        .filled_cells()
+        .iter()
+        .find(|b| is_valid_token(&b.color))
+    {
+        Some(b) => b.color.clone(),
+        None => sentinel_token(
+            "corrupt-colour",
+            ideal.filled_cells().iter().map(|b| b.color.as_str()),
+        ),
+    }
+}
+
+/// Clone with corrupt internal body/colour tokens repaired
+/// for delegation to `engine-text` scorers, which would
+/// otherwise panic in `Block::new` on the corrupt token.
+/// The dot token is left exactly as configured: semantic's
+/// own `effective_internal_dot` already rebuilds a missing
+/// or corrupt dot token and charges a form issue per dot
+/// cell. Returns `(clone, body_corrupt, colour_corrupt)`;
+/// callers charge the body/colour form issues themselves.
+fn sanitized_semantic(sem: &SemanticTask) -> (SemanticTask, bool, bool) {
+    let body_corrupt = !is_valid_token(&sem.internal_symbol);
+    let colour_corrupt = !is_valid_token(&sem.color);
+    let mut clone = sem.clone();
+    if body_corrupt {
+        clone.internal_symbol = effective_internal_body(sem);
+    }
+    if colour_corrupt {
+        clone.color = effective_color(&sem.color, sem.ideal());
+    }
+    (clone, body_corrupt, colour_corrupt)
+}
+
+/// Clone safe for `decode_semantic`/`candidate_ideal`:
+/// body, colour and dot tokens all repaired (dot rebuilt
+/// from its plain symbol, or dropped to merged ink when
+/// reconstruction is impossible or collides with the body).
+fn sanitized_semantic_for_decode(sem: &SemanticTask) -> SemanticTask {
+    let (mut clone, _, _) = sanitized_semantic(sem);
+    if let Some(token) = &clone.internal_dot {
+        if !is_valid_token(token) {
+            clone.internal_dot = clone
+                .dot_symbol
+                .as_deref()
+                .and_then(rebuilt_internal_token)
+                .filter(|t| t != &clone.internal_symbol);
+        }
+    }
+    clone
+}
+
+/// Construction entry points return `Err` on corrupt
+/// internal tokens instead of panicking downstream.
+fn validate_semantic_tokens(sem: &SemanticTask) -> Result<(), String> {
+    if !is_valid_token(&sem.internal_symbol) {
+        return Err(format!(
+            "invalid internal symbol token {}",
+            engine_core::py_repr_str(&sem.internal_symbol)
+        ));
+    }
+    if !is_valid_token(&sem.color) {
+        return Err(format!(
+            "invalid colour token {}",
+            engine_core::py_repr_str(&sem.color)
+        ));
+    }
+    if let Some(token) = &sem.internal_dot {
+        if !is_valid_token(token) {
+            return Err(format!(
+                "invalid internal dot token {}",
+                engine_core::py_repr_str(token)
+            ));
+        }
+    }
+    for b in sem.ideal().filled_cells() {
+        if !is_valid_token(&b.color) || !is_valid_token(&b.symbol) {
+            return Err(format!(
+                "invalid ideal block token ({}, {})",
+                engine_core::py_repr_str(&b.color),
+                engine_core::py_repr_str(&b.symbol)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Configured dot-symbol acceptance for a plain-grid scorer,
+/// mirroring the semantic/custom/compositional fixes
+/// (2026-12-20): the prompt promises a distinct dot symbol
+/// only when the answer really has dot ink, but the configured
+/// `dot_symbol` may still be set on a no-dot task. Acceptance
+/// must match prompt + ideal exactly: a dot symbol is allowed
+/// only when it is distinct from the body symbol, its internal
+/// token is distinct from the body's, the answer has dot ink,
+/// AND the ideal actually contains dot-token cells. Otherwise
+/// each dot-symbol cell is an explicit form issue, exactly
+/// like any other unpromised symbol -- but the cell is still
+/// kept in the drawing, so the content error against the
+/// ideal is counted cell for cell (substituted for body ink
+/// or added on background, it mismatches either way) and the
+/// binary verdict can never pass through an unpromised dot.
+/// When dot ink is merged into the body symbol (no dot symbol
+/// configured, or dot symbol == body symbol) there is no
+/// distinct dot symbol to police and this returns `None`.
+struct DotAcceptance {
+    plain: String,
+    internal: String,
+    promised: bool,
+    /// Flag `PlainAnswer::Drawing` cells carrying the dot
+    /// token too (only meaningful when the token is distinct
+    /// from the body token; a merged token is body ink).
+    flag_drawing_cells: bool,
+}
+
+fn dot_acceptance(
+    body_plain: &str,
+    dot_plain: Option<&str>,
+    internal_body: &str,
+    internal_dot: Option<&str>,
+    has_dot_ink: bool,
+    ideal: &Drawing,
+) -> Option<DotAcceptance> {
+    let dot = dot_plain?;
+    if dot == body_plain {
+        return None;
+    }
+    // A configured dot symbol with a missing or explicitly
+    // corrupt internal token (`None`, `Some("")`, `Some(" ")`,
+    // `Some("a b")`; only reachable by hand-editing stored
+    // fields, generation always stores both) is never
+    // promised, but its cells must still be kept so extra
+    // ink counts as a content error: use the token generation
+    // would have stored (aliases included, mirroring
+    // semantic's `effective_internal_dot`), or a sentinel
+    // distinct from the effective body token and every ideal
+    // symbol when the plain symbol cannot be represented or
+    // reconstruction would collide with the body. Using a
+    // corrupt token verbatim panicked in `Block::new` inside
+    // `parse_plain_grid`, reachable through
+    // `verify_semantic_with_checksum` (2026-12-20 residual).
+    // A corrupt internal body token is charged on the body
+    // cells themselves in `parse_plain_grid`; the dot promise
+    // is judged against the effective (rebuilt) body token,
+    // matching the checksum path's repaired delegation.
+    let body_valid = is_valid_token(internal_body);
+    let effective_body = if body_valid {
+        internal_body.to_string()
+    } else {
+        rebuilt_internal_token(body_plain).unwrap_or_else(|| {
+            sentinel_token(
+                "corrupt-body-symbol",
+                ideal
+                    .filled_cells()
+                    .iter()
+                    .map(|b| b.symbol.as_str())
+                    .chain(internal_dot),
+            )
+        })
+    };
+    let internal = match internal_dot {
+        Some(token) if is_valid_token(token) => token.to_string(),
+        _ => rebuilt_internal_token(dot)
+            .filter(|token| token != &effective_body)
+            .unwrap_or_else(|| {
+                sentinel_token(
+                    "unpromiseddot",
+                    std::iter::once(effective_body.as_str())
+                        .chain(ideal.filled_cells().iter().map(|b| b.symbol.as_str())),
+                )
+            }),
+    };
+    let promised = matches!(internal_dot, Some(token) if is_valid_token(token))
+        && internal != effective_body
+        && has_dot_ink
+        && ideal.filled_cells().iter().any(|b| b.symbol == internal);
+    Some(DotAcceptance {
+        plain: dot.to_string(),
+        flag_drawing_cells: !promised && internal != effective_body,
+        internal,
+        promised,
+    })
+}
+
+/// Sentinel internal token for wholly unknown-symbol cells,
+/// mirroring the semantic/custom/compositional fix
+/// (2026-12-20): a valid token distinct from every reserved
+/// symbol (configured body/dot tokens and every ideal symbol
+/// the caller passes), so no ideal cell can ever match it.
+/// Distinct unknown characters collapse to it; that loses
+/// nothing, since content is scored cell-by-cell against the
+/// ideal and every such cell mismatches regardless of which
+/// unknown character it was (the character itself is
+/// preserved in the form issue).
+fn unknown_sentinel<'a>(reserved: impl Iterator<Item = &'a str>) -> String {
+    let reserved: Vec<&str> = reserved.collect();
+    let mut sentinel = "unknown-symbol".to_string();
+    while reserved.contains(&sentinel.as_str()) {
+        sentinel.push('x');
+    }
+    sentinel
+}
+
 fn parse_plain_grid(
     answer: &PlainAnswer,
-    width: usize,
-    height: usize,
     plain_to_internal: &[(String, String)],
     color: &str,
+    dot: Option<&DotAcceptance>,
+    ideal: &Drawing,
+    extra_reserved: &[String],
 ) -> (Drawing, Vec<String>) {
+    let (width, height) = (ideal.width, ideal.height);
+    // Corrupt internal tokens (hand-edited stored fields:
+    // `""`, `" "`, `"a b"` for body, dot or colour) must
+    // never reach `Block::new`, which panics on them
+    // (2026-12-20 residual). Each corrupt map entry is
+    // rebuilt from its plain symbol exactly as generation
+    // would have stored it (aliases included); when that is
+    // impossible or would collide with the dot token or
+    // another entry, a sentinel distinct from every ideal
+    // symbol stands in, so the cell is exactly one content
+    // mismatch. A corrupt colour falls back to the ideal's
+    // colour, or a sentinel distinct from every ideal
+    // colour. Every affected cell takes an explicit form
+    // issue, so the verdict is 0 while content stays counted
+    // cell for cell -- the semantic rebuild pattern. Valid
+    // configurations take the identical path as before.
+    let colour_corrupt = !is_valid_token(color);
+    let eff_color = effective_color(color, ideal);
+    // (plain, effective internal, configured internal corrupt)
+    let mut entries: Vec<(String, String, bool)> = Vec::new();
+    for (plain, internal) in plain_to_internal {
+        if is_valid_token(internal) {
+            entries.push((plain.clone(), internal.clone(), false));
+        } else {
+            let rebuilt = rebuilt_internal_token(plain).filter(|token| {
+                dot.map(|d| d.internal.as_str()) != Some(token.as_str())
+                    && !plain_to_internal
+                        .iter()
+                        .any(|(_, v)| is_valid_token(v) && v == token)
+                    && !entries.iter().any(|(_, v, _)| v == token)
+            });
+            let effective = rebuilt.unwrap_or_else(|| {
+                sentinel_token(
+                    "corrupt-internal-symbol",
+                    ideal
+                        .filled_cells()
+                        .iter()
+                        .map(|b| b.symbol.as_str())
+                        .chain(extra_reserved.iter().map(|s| s.as_str()))
+                        .chain(dot.iter().map(|d| d.internal.as_str()))
+                        .chain(entries.iter().map(|(_, v, _)| v.as_str())),
+                )
+            });
+            entries.push((plain.clone(), effective, true));
+        }
+    }
     if let PlainAnswer::Drawing(drawing) = answer {
         if (drawing.width, drawing.height) != (width, height) {
             return (
@@ -1101,7 +1445,69 @@ fn parse_plain_grid(
                 )],
             );
         }
-        return (drawing.clone(), Vec::new());
+        // Programmatic drawings carry internal tokens, not
+        // plain symbols; an unpromised dot token is the same
+        // form violation as the plain dot symbol in text, and
+        // a token that is neither configured nor an ideal
+        // symbol is a wholly unknown symbol, likewise one
+        // form issue per cell (the cell is already kept, so
+        // its content mismatch was always counted). Ideal
+        // symbols are allowed so the exact ideal drawing --
+        // including merged-dot ideals whose dot token is not
+        // in the plain map -- stays clean. Cells carrying a
+        // rebuilt corrupt-config token, the effective colour
+        // under a corrupt configured colour, or an invalid
+        // token of their own take the same explicit issue.
+        let mut issues: Vec<String> = Vec::new();
+        for b in drawing.filled_cells() {
+            let dot_flagged = dot.is_some_and(|d| d.flag_drawing_cells && b.symbol == d.internal);
+            if dot_flagged {
+                issues.push(format!(
+                    "line {} cell {}: symbol {} not allowed",
+                    b.y,
+                    b.x,
+                    engine_core::py_repr_str(&dot.unwrap().plain)
+                ));
+            } else if let Some((plain, _, _)) = entries
+                .iter()
+                .find(|(_, v, corrupt)| *corrupt && *v == b.symbol)
+            {
+                issues.push(format!(
+                    "line {} cell {}: symbol {} not allowed \
+                     (invalid internal symbol token)",
+                    b.y,
+                    b.x,
+                    engine_core::py_repr_str(plain)
+                ));
+            } else if !is_valid_token(&b.symbol)
+                || !entries.iter().any(|(_, v, _)| *v == b.symbol)
+                    && !ideal.filled_cells().iter().any(|c| c.symbol == b.symbol)
+                    && !dot.is_some_and(|d| d.promised && d.internal == b.symbol)
+            {
+                issues.push(format!(
+                    "line {} cell {}: symbol {} not allowed",
+                    b.y,
+                    b.x,
+                    engine_core::py_repr_str(&b.symbol)
+                ));
+            }
+            if colour_corrupt && b.color == eff_color {
+                issues.push(format!(
+                    "line {} cell {}: invalid colour token {}",
+                    b.y,
+                    b.x,
+                    engine_core::py_repr_str(color)
+                ));
+            } else if !is_valid_token(&b.color) {
+                issues.push(format!(
+                    "line {} cell {}: invalid colour token {}",
+                    b.y,
+                    b.x,
+                    engine_core::py_repr_str(&b.color)
+                ));
+            }
+        }
+        return (drawing.clone(), issues);
     }
     let text = match answer {
         PlainAnswer::Text(t) => t.clone(),
@@ -1119,6 +1525,31 @@ fn parse_plain_grid(
             lines.len()
         ));
     }
+    // A wholly unknown symbol -- neither body nor configured
+    // dot -- is kept under a sentinel distinct from every
+    // configured token and every ideal symbol (2026-12-20
+    // residual, mirroring semantic/custom/compositional):
+    // the prompt allows only the stated symbol(s) and '.',
+    // so such a cell differs from the ideal whatever the
+    // ideal holds there, and dropping it hid the content
+    // error of extra ink on background (the verdict was
+    // already 0 via the form issue). The actual character
+    // may not be a valid engine token at all (space, tab,
+    // delimiters), hence the sentinel, in the task colour:
+    // exactly one form issue and one content mismatch per
+    // unknown cell, the same accounting as an unpromised
+    // dot symbol. `extra_reserved` carries the base semantic
+    // ideal's symbols for composed/nested, whose semantic /
+    // inverse comparisons run against that ideal, not only
+    // the composed/transformed one.
+    let sentinel = unknown_sentinel(
+        entries
+            .iter()
+            .map(|(_, v, _)| v.as_str())
+            .chain(dot.iter().map(|d| d.internal.as_str()))
+            .chain(ideal.filled_cells().iter().map(|b| b.symbol.as_str()))
+            .chain(extra_reserved.iter().map(|s| s.as_str())),
+    );
     let mut blocks: Vec<Block> = Vec::new();
     for (y, line) in lines.iter().take(height).enumerate() {
         let chars: Vec<char> = line.chars().collect();
@@ -1133,13 +1564,45 @@ fn parse_plain_grid(
                 continue;
             }
             let ch_s = ch.to_string();
-            match plain_to_internal.iter().find(|(k, _)| *k == ch_s) {
-                None => issues.push(format!(
-                    "line {y} cell {x}: symbol {} not allowed",
-                    engine_core::py_repr_str(&ch_s)
-                )),
-                Some((_, internal)) => {
-                    blocks.push(Block::new(x, y, color.to_string(), internal.clone()))
+            if colour_corrupt {
+                issues.push(format!(
+                    "line {y} cell {x}: invalid colour token {}",
+                    engine_core::py_repr_str(color)
+                ));
+            }
+            if let Some(dot) = dot.filter(|d| d.plain == ch_s) {
+                if !dot.promised {
+                    issues.push(format!(
+                        "line {y} cell {x}: symbol {} not allowed",
+                        engine_core::py_repr_str(&ch_s)
+                    ));
+                }
+                blocks.push(Block::new(x, y, eff_color.clone(), dot.internal.clone()));
+                continue;
+            }
+            match entries.iter().find(|(k, _, _)| *k == ch_s) {
+                None => {
+                    issues.push(format!(
+                        "line {y} cell {x}: symbol {} not allowed",
+                        engine_core::py_repr_str(&ch_s)
+                    ));
+                    // Kept, not dropped: extra ink on
+                    // background must count as a content
+                    // mismatch exactly as allowed-symbol
+                    // extra ink does; substitution for ideal
+                    // ink was already one mismatch and stays
+                    // exactly one.
+                    blocks.push(Block::new(x, y, eff_color.clone(), sentinel.clone()));
+                }
+                Some((_, internal, corrupt)) => {
+                    if *corrupt {
+                        issues.push(format!(
+                            "line {y} cell {x}: symbol {} not allowed \
+                             (invalid internal symbol token)",
+                            engine_core::py_repr_str(&ch_s)
+                        ));
+                    }
+                    blocks.push(Block::new(x, y, eff_color.clone(), internal.clone()))
                 }
             }
         }
@@ -1317,6 +1780,201 @@ fn semantic_plain_maps(sem: &SemanticTask) -> SymbolMaps {
     (plain_to_internal, internal_to_plain)
 }
 
+/// Whether the composed answer actually contains dot ink
+/// ('o' cells in the canonical glyphs). Mirrors the private
+/// check in `engine-text` semantic prompts (2026-12-20 fix).
+fn answer_has_dot_ink(answer_text: &str) -> bool {
+    answer_text.chars().any(|ch| {
+        glyph_rows(&ch.to_string())
+            .map(|rows| rows.iter().any(|row| row.contains('o')))
+            .unwrap_or(false)
+    })
+}
+
+/// Dot-symbol wording for a composed/nested prompt, given the
+/// body/dot plain symbols of the drawing being described.
+/// Returns `(sym_text, dot_sentence)`: a distinct dot symbol is
+/// promised only when the ideal really contains dot-token ink
+/// under a distinct configured dot symbol (the configured
+/// `dot_symbol` may be set on a no-dot task, and promising it
+/// was false in 714 of 1058 sampled composed prompts and 2856
+/// of 4232 nested prompts, 2026-12-20 audit). Merged dot ink
+/// and absent dot ink are stated instead of left implicit.
+/// Prompt text only: ideals, stored symbols and selection are
+/// untouched.
+fn dot_wording(
+    sem: &SemanticTask,
+    body_symbol: &str,
+    dot_symbol: Option<&str>,
+) -> (String, Option<String>) {
+    let distinct_dot: Option<&str> = match dot_symbol {
+        Some(d) if d != body_symbol => {
+            let has_dot_token_ink = match &sem.internal_dot {
+                Some(token) => sem
+                    .ideal()
+                    .filled_cells()
+                    .iter()
+                    .any(|b| &b.symbol == token),
+                None => false,
+            };
+            if has_dot_token_ink {
+                Some(d)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
+    let sym_text = match distinct_dot {
+        Some(d) => format!(
+            "only the symbol {} for the body and {} for dots",
+            engine_core::py_repr_str(body_symbol),
+            engine_core::py_repr_str(d)
+        ),
+        None => format!("only the symbol {}", engine_core::py_repr_str(body_symbol)),
+    };
+    let dot_sentence = if distinct_dot.is_some() {
+        None
+    } else if answer_has_dot_ink(&sem.answer_text) {
+        Some(
+            "The glyphs' dot cells are drawn with the same symbol \
+             as the body and are not distinguished from body cells."
+                .to_string(),
+        )
+    } else {
+        Some("There are no dot cells in this drawing.".to_string())
+    };
+    (sym_text, dot_sentence)
+}
+
+/// Spell a small non-negative integer in English words, so a
+/// stated scale cannot collide with a standalone arithmetic
+/// answer digit in the leak audit (same reason as the spelled
+/// conventions in `engine-text` semantic prompts).
+fn spell_number(n: usize) -> String {
+    const ONES: [&str; 20] = [
+        "zero",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
+    ];
+    const TENS: [&str; 10] = [
+        "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+    ];
+    fn under_thousand(n: usize, ones: &[&str; 20], tens: &[&str; 10]) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if n >= 100 {
+            parts.push(format!("{} hundred", ones[n / 100]));
+        }
+        let rest = n % 100;
+        if rest >= 20 {
+            if rest.is_multiple_of(10) {
+                parts.push(tens[rest / 10].to_string());
+            } else {
+                parts.push(format!("{}-{}", tens[rest / 10], ones[rest % 10]));
+            }
+        } else if rest > 0 {
+            parts.push(ones[rest].to_string());
+        }
+        parts.join(" ")
+    }
+    if n < 20 {
+        return ONES[n].to_string();
+    }
+    if n < 1000 {
+        return under_thousand(n, &ONES, &TENS);
+    }
+    let thousands = under_thousand(n / 1000, &ONES, &TENS);
+    let rest = n % 1000;
+    if rest == 0 {
+        format!("{thousands} thousand")
+    } else {
+        format!(
+            "{thousands} thousand {}",
+            under_thousand(rest, &ONES, &TENS)
+        )
+    }
+}
+
+/// Glyph composition conventions for the base answer glyph
+/// grid, mirroring the wording `engine-text` semantic prompts
+/// gained in the 2026-12-20 prompt fix: cell size, scale,
+/// spacing, bottom alignment, direction and isolated forms,
+/// plus where the composition block sits inside the base grid.
+/// Composed/nested prompts previously stated none of these, so
+/// the base glyph grid was not determined by the prompt (the
+/// exact pixel shapes remain a fixed-font convention, stated
+/// as such, exactly as in the semantic prompt).
+fn glyph_conventions(sem: &SemanticTask) -> String {
+    let has_arabic = sem
+        .answer_text
+        .chars()
+        .any(|ch| ARABIC_GLYPH_TABLE.iter().any(|(c, _)| c.starts_with(ch)));
+    let has_non_arabic = sem
+        .answer_text
+        .chars()
+        .any(|ch| !ARABIC_GLYPH_TABLE.iter().any(|(c, _)| c.starts_with(ch)));
+    let cell_sizes = match (has_arabic, has_non_arabic) {
+        (true, true) => "Arabic glyph cells are seven base pixels wide by nine tall and other glyph cells are five base pixels wide by seven tall",
+        (true, false) => "each glyph cell is seven base pixels wide by nine tall",
+        _ => "each glyph cell is five base pixels wide by seven tall",
+    };
+    let direction = if has_arabic {
+        "Arabic letters are drawn in their isolated forms, characters are laid out right to left (the first character is rightmost), and glyphs are not mirrored"
+    } else {
+        "characters are laid out left to right (the first character is leftmost)"
+    };
+    let scale_word = spell_number(sem.scale);
+    let (x0, y0, x1, y1) = sem.bbox;
+    let mut text = format!(
+        "Glyph conventions for the answer glyph grid: each \
+         character is drawn in the conventional block-letter form \
+         of a fixed pixel font; {cell_sizes}; the scale factor \
+         is {scale_word}, so each base pixel becomes a \
+         {scale_word} by {scale_word} block of cells; adjacent \
+         glyph cells, when there is more than one character, are \
+         separated by exactly one blank base-pixel column (scaled \
+         with the glyphs), and glyph cells are bottom-aligned \
+         within the composition block; {direction}. In the answer \
+         glyph grid, the composition block (the rectangle \
+         occupied by the glyph cells, including any empty rows \
+         or columns at the edges of glyph cells) is exactly \
+         x {x0} to {x1}, y {y0} to {y1}; ink need not touch all \
+         four sides of this block, and every cell of that grid \
+         outside it is empty."
+    );
+    if sem.answer_text.contains('ي') {
+        if sem.scale == 1 {
+            text += " The letter ي has two dots below its body, \
+                     side by side on a single row.";
+        } else {
+            text += &format!(
+                " The letter ي has two dots below its body, side \
+                 by side; at this scale each dot is a {scale_word} \
+                 by {scale_word} block, so the dot ink spans \
+                 {scale_word} rows."
+            );
+        }
+    }
+    text
+}
+
 /// Leak audit for composed/nested prompts.
 fn answer_leak_issues(
     sem: &SemanticTask,
@@ -1408,11 +2066,11 @@ impl ComposedResult {
              \"coupling_score\": {}, \"coupling_errors\": {}, \
              \"decoded_text\": {}, \"semantic_correct\": {}, \
              \"form_issues\": [{}]}}",
-            self.verdict,
+            json_f64(self.verdict),
             engine_core::json_str(&self.classification),
-            self.semantic_cell_score,
+            json_f64(self.semantic_cell_score),
             self.semantic_errors,
-            self.coupling_score,
+            json_f64(self.coupling_score),
             self.coupling_errors,
             match &self.decoded_text {
                 Some(t) => engine_core::json_str(t),
@@ -1469,12 +2127,21 @@ impl ComposedTask {
     pub fn score(&self, answer: &PlainAnswer) -> ComposedResult {
         let sem = &self.semantic;
         let (plain_to_internal, _) = semantic_plain_maps(sem);
+        let dot = dot_acceptance(
+            &sem.symbol,
+            sem.dot_symbol.as_deref(),
+            &sem.internal_symbol,
+            sem.internal_dot.as_deref(),
+            answer_has_dot_ink(&sem.answer_text),
+            &self.task.ideal,
+        );
         let (drawing, issues) = parse_plain_grid(
             answer,
-            self.task.width,
-            self.task.height,
             &plain_to_internal,
             &sem.color,
+            dot.as_ref(),
+            &self.task.ideal,
+            &sem.ideal().symbols_used(),
         );
         let write = verify_drawing(&self.task, &drawing);
         let verdict = if issues.is_empty() {
@@ -1538,7 +2205,7 @@ impl ComposedTask {
         } else {
             1.0
         };
-        let (decoded, _dist) = decode_semantic(sem, &base);
+        let (decoded, _dist) = decode_semantic(&sanitized_semantic_for_decode(sem), &base);
         let classification = if verdict == 1.0 {
             "correct-perfect"
         } else if semantic_errors == 0 && coupling_errors > 0 {
@@ -1570,6 +2237,7 @@ pub fn compose_semantic(
     repeats: (i64, i64),
     certify: bool,
 ) -> Result<ComposedTask, String> {
+    validate_semantic_tokens(sem)?;
     if coupling != "mirror" && coupling != "tile" {
         return Err(format!(
             "unknown coupling {}",
@@ -1638,13 +2306,10 @@ pub fn compose_semantic(
         certify,
     );
     let (x0, y0, x1, y1) = bbox(&ideal);
-    let mut sym_text = format!("only the symbol {}", engine_core::py_repr_str(&sem.symbol));
-    if let Some(dot) = &sem.dot_symbol {
-        sym_text += &format!(
-            " for the body and {} for dots",
-            engine_core::py_repr_str(dot)
-        );
-    }
+    // Prompt-only fairness fix (2026-12-20 audit): promise a
+    // dot symbol only when dot ink exists, and state the glyph
+    // conventions; ideal/seeds/selection untouched.
+    let (sym_text, dot_sentence) = dot_wording(sem, &sem.symbol, sem.dot_symbol.as_deref());
     let coupling_text = if coupling == "mirror" {
         format!(
             "Draw the answer glyph grid in the left half \
@@ -1666,7 +2331,7 @@ pub fn compose_semantic(
             repeats_out.1
         )
     };
-    let prompt = [
+    let mut sentences = vec![
         sem.question.clone(),
         coupling_text,
         format!(
@@ -1676,18 +2341,26 @@ pub fn compose_semantic(
             width - 1,
             height - 1
         ),
-        format!(
-            "The drawing's bounding box is exactly x {x0} to {x1}, \
-             y {y0} to {y1}; every cell outside it is empty."
-        ),
-        format!("Exactly {} cells are filled.", ideal.n_filled()),
-        format!(
-            "Answer with exactly {height} lines of exactly {width} \
-             characters each: the filled symbol where a cell is \
-             filled, '.' where it is empty. No other text."
-        ),
-    ]
-    .join(" ");
+    ];
+    if let Some(s) = dot_sentence {
+        sentences.push(s);
+    }
+    sentences.push(glyph_conventions(sem));
+    // `bbox` here is the true ink bounding box of the ideal
+    // (unlike the composition block in engine-text prompts), so
+    // the exact claim was and stays literally true; "ink" only
+    // names which box is meant.
+    sentences.push(format!(
+        "The drawing's ink bounding box is exactly x {x0} to \
+         {x1}, y {y0} to {y1}; every cell outside it is empty."
+    ));
+    sentences.push(format!("Exactly {} cells are filled.", ideal.n_filled()));
+    sentences.push(format!(
+        "Answer with exactly {height} lines of exactly {width} \
+         characters each: the filled symbol where a cell is \
+         filled, '.' where it is empty. No other text."
+    ));
+    let prompt = sentences.join(" ");
     let leaks = answer_leak_issues(sem, &prompt, &ideal, &internal_to_plain);
     if !leaks.is_empty() {
         return Err(format!(
@@ -1800,10 +2473,10 @@ impl NestedResult {
              \"transform_errors\": {}, \"inverse_semantic_score\": {}, \
              \"decoded_text\": {}, \"semantic_correct\": {}, \
              \"skipped_transform\": {}, \"form_issues\": [{}]}}",
-            self.verdict,
+            json_f64(self.verdict),
             engine_core::json_str(&self.classification),
             self.transform_errors,
-            self.inverse_semantic_score,
+            json_f64(self.inverse_semantic_score),
             match &self.decoded_text {
                 Some(t) => engine_core::json_str(t),
                 None => "null".to_string(),
@@ -1844,13 +2517,35 @@ impl NestedTask {
         &self.task.ideal
     }
     fn final_maps(&self) -> SymbolMaps {
-        let internal = engine_text::axes::internal_token(&self.final_symbol)
-            .expect("final symbol is a valid plain symbol");
+        // Hand-edited corrupt final plain symbols must not
+        // panic the scorer: fall back to a sentinel distinct
+        // from every ideal symbol, so text cells take the
+        // unknown-symbol form issue and content mismatch.
+        let internal = rebuilt_internal_token(&self.final_symbol).unwrap_or_else(|| {
+            sentinel_token(
+                "corrupt-final-symbol",
+                self.task
+                    .ideal
+                    .filled_cells()
+                    .iter()
+                    .map(|b| b.symbol.as_str()),
+            )
+        });
         let mut plain_to_internal = vec![(self.final_symbol.clone(), internal.clone())];
-        let mut internal_to_plain = vec![(internal, self.final_symbol.clone())];
+        let mut internal_to_plain = vec![(internal.clone(), self.final_symbol.clone())];
         if let Some(dot) = &self.final_dot_symbol {
-            let internal_dot = engine_text::axes::internal_token(dot)
-                .expect("final dot symbol is a valid plain symbol");
+            let internal_dot = rebuilt_internal_token(dot).unwrap_or_else(|| {
+                sentinel_token(
+                    "corrupt-final-dot",
+                    std::iter::once(internal.as_str()).chain(
+                        self.task
+                            .ideal
+                            .filled_cells()
+                            .iter()
+                            .map(|b| b.symbol.as_str()),
+                    ),
+                )
+            });
             plain_to_internal.push((dot.clone(), internal_dot.clone()));
             internal_to_plain.push((internal_dot, dot.clone()));
         }
@@ -1860,13 +2555,65 @@ impl NestedTask {
     pub fn score(&self, answer: &PlainAnswer) -> NestedResult {
         let sem = &self.semantic;
         let (plain_to_internal, _) = self.final_maps();
-        let (drawing, issues) = parse_plain_grid(
+        // Dot acceptance in final (post-relabel) symbols: the
+        // glyph dot ink is the base answer's, the dot cells
+        // are the transformed ideal's.
+        let dot = dot_acceptance(
+            &self.final_symbol,
+            self.final_dot_symbol.as_deref(),
+            &plain_to_internal[0].1,
+            plain_to_internal.get(1).map(|(_, v)| v.as_str()),
+            answer_has_dot_ink(&sem.answer_text),
+            &self.task.ideal,
+        );
+        let (drawing, mut issues) = parse_plain_grid(
             answer,
-            self.task.width,
-            self.task.height,
             &plain_to_internal,
             &sem.color,
+            dot.as_ref(),
+            &self.task.ideal,
+            &sem.ideal().symbols_used(),
         );
+        // The final-symbol map is derived from plain symbols,
+        // so a corrupt base internal body token would
+        // otherwise go uncharged here (it only reaches the
+        // sanitized decode below): charge one explicit form
+        // issue per final body cell, verdict 0, content
+        // unchanged. A corrupt colour is already charged
+        // per ink cell by `parse_plain_grid`.
+        if !is_valid_token(&sem.internal_symbol) {
+            for b in drawing.filled_cells() {
+                if b.symbol == plain_to_internal[0].1 {
+                    issues.push(format!(
+                        "line {} cell {}: symbol {} not allowed \
+                         (invalid internal symbol token)",
+                        b.y,
+                        b.x,
+                        engine_core::py_repr_str(&self.final_symbol)
+                    ));
+                }
+            }
+        }
+        // Same for a missing/corrupt base internal dot token
+        // with a configured dot symbol: one form issue per
+        // final dot cell.
+        let dot_token_broken = sem.dot_symbol.is_some()
+            && !matches!(&sem.internal_dot, Some(token) if is_valid_token(token));
+        if dot_token_broken {
+            if let Some((plain, token)) = plain_to_internal.get(1) {
+                for b in drawing.filled_cells() {
+                    if b.symbol == *token {
+                        issues.push(format!(
+                            "line {} cell {}: symbol {} not allowed \
+                             (invalid internal dot token)",
+                            b.y,
+                            b.x,
+                            engine_core::py_repr_str(plain)
+                        ));
+                    }
+                }
+            }
+        }
         let write = verify_drawing(&self.task, &drawing);
         let verdict = if issues.is_empty() {
             write.verdict
@@ -1891,18 +2638,68 @@ impl NestedTask {
             .iter()
             .map(|(k, v)| (v.clone(), k.clone()))
             .collect();
+        // Unknown-symbol cells (the sentinel from
+        // parse_plain_grid, or an unknown/invalid token in a
+        // programmatic drawing) must survive the inverse
+        // mapping as a mismatch against the base ideal, not
+        // collapse onto a base symbol through the lookup
+        // fallbacks and not panic on a token that is not a
+        // valid engine token. A symbol that is in the ideal
+        // but not in the final map (hand-edited final dot
+        // symbol removed) is preserved as itself, so the
+        // exact ideal's inverse is unchanged.
+        let sem_symbols = sem.ideal().symbols_used();
+        let base_unknown = unknown_sentinel(
+            plain_to_internal
+                .iter()
+                .map(|(_, v)| v.as_str())
+                .chain(dot.iter().map(|d| d.internal.as_str()))
+                .chain(
+                    self.task
+                        .ideal
+                        .filled_cells()
+                        .iter()
+                        .map(|b| b.symbol.as_str()),
+                )
+                .chain(sem_symbols.iter().map(|s| s.as_str()))
+                .chain([sem.internal_symbol.as_str()])
+                .chain(sem.internal_dot.iter().map(|s| s.as_str())),
+        );
         let base_blocks: Vec<Block> = drawing
             .filled_cells()
             .iter()
             .map(|b| {
-                let plain = map_lookup(&internal_to_plain, &b.symbol).to_string();
-                let base_plain = map_lookup(&inverse_plain, &plain).to_string();
-                Block::new(
-                    b.x,
-                    b.y,
-                    b.color.clone(),
-                    engine_text::axes::internal_token(&base_plain).expect("base plain symbol"),
-                )
+                let symbol = if internal_to_plain.iter().any(|(k, _)| *k == b.symbol) {
+                    let plain = map_lookup(&internal_to_plain, &b.symbol).to_string();
+                    let base_plain = map_lookup(&inverse_plain, &plain).to_string();
+                    engine_text::axes::internal_token(&base_plain)
+                        .unwrap_or_else(|_| base_unknown.clone())
+                } else if self
+                    .task
+                    .ideal
+                    .filled_cells()
+                    .iter()
+                    .any(|c| c.symbol == b.symbol)
+                    && engine_text::axes::internal_token(&b.symbol).is_ok()
+                {
+                    b.symbol.clone()
+                } else {
+                    base_unknown.clone()
+                };
+                // A corrupt block colour (hand-mutated
+                // programmatic drawing) must not panic here;
+                // parse_plain_grid already charged its form
+                // issue, and a sentinel colour keeps the cell
+                // a content mismatch against the base ideal.
+                let color = if is_valid_token(&b.color) {
+                    b.color.clone()
+                } else {
+                    sentinel_token(
+                        "corrupt-colour",
+                        sem.ideal().filled_cells().iter().map(|c| c.color.as_str()),
+                    )
+                };
+                Block::new(b.x, b.y, color, symbol)
             })
             .collect();
         let unlabelled = Drawing::from_cells(drawing.width, drawing.height, base_blocks);
@@ -1924,7 +2721,7 @@ impl NestedTask {
                     }
                 }
                 let score = 1.0 - inverse_errors as f64 / (base.width * base.height) as f64;
-                let (decoded, _d) = decode_semantic(sem, &base);
+                let (decoded, _d) = decode_semantic(&sanitized_semantic_for_decode(sem), &base);
                 (score, decoded)
             } else {
                 (0.0, None)
@@ -1993,6 +2790,7 @@ pub fn nested_semantic(
     plain_symbol_map: Option<&[(String, String)]>,
     certify: bool,
 ) -> Result<NestedTask, String> {
+    validate_semantic_tokens(sem)?;
     for op in transforms {
         if transform_words(op).is_none() {
             return Err(format!(
@@ -2025,7 +2823,7 @@ pub fn nested_semantic(
                 engine_core::py_repr_str(src)
             ));
         }
-        if dst.chars().count() != 1 || dst == "." {
+        if rebuilt_internal_token(dst).is_none() {
             return Err(format!(
                 "symbol map target {} must be one character other than '.'",
                 engine_core::py_repr_str(dst)
@@ -2089,71 +2887,78 @@ pub fn nested_semantic(
         .iter()
         .map(|op| transform_words(op).unwrap().to_string())
         .collect();
-    for (src, dst) in &symbol_map {
-        if src != dst {
-            steps.push(format!(
-                "replace every {} with {}",
+    // Symbol relabelling is one simultaneous map, not a
+    // sequence of replacements: stated sequentially, a
+    // body<->dot swap would undo itself (2026-12-20 audit:
+    // all 339 sampled swap prompts read sequentially).
+    let relabels: Vec<String> = symbol_map
+        .iter()
+        .filter(|(src, dst)| src != dst)
+        .map(|(src, dst)| {
+            format!(
+                "every {} becomes {}",
                 engine_core::py_repr_str(src),
                 engine_core::py_repr_str(dst)
-            ));
-        }
+            )
+        })
+        .collect();
+    if !relabels.is_empty() {
+        steps.push(format!(
+            "replace symbols simultaneously ({}), so a symbol \
+             produced by the replacement is not replaced again",
+            relabels.join(", ")
+        ));
     }
     if steps.is_empty() {
         steps.push("leave the drawing unchanged".to_string());
     }
-    let mut sym_text = format!(
-        "only the symbol {}",
-        engine_core::py_repr_str(&final_symbol)
-    );
-    if let Some(dot) = &final_dot {
-        sym_text += &format!(
-            " for the body and {} for dots",
-            engine_core::py_repr_str(dot)
-        );
-    }
-    let prompt = [
+    // Prompt-only fairness fix (2026-12-20 audit), as in
+    // compose_semantic: dot promise only with real dot ink,
+    // glyph conventions stated, ideal/seeds/selection untouched.
+    let (base_sym_text, _) = dot_wording(sem, &sem.symbol, sem.dot_symbol.as_deref());
+    let (sym_text, dot_sentence) = dot_wording(sem, &final_symbol, final_dot.as_deref());
+    let mut sentences = vec![
         sem.question.clone(),
         format!(
-            "First form the answer glyph grid on a {} by {} grid \
-             using the symbol {}{}.",
+            "First form the answer glyph grid on a {} by {} grid, \
+             x from 0 to {} left to right, y from 0 to {} top to \
+             bottom, using {base_sym_text}.",
             sem.ideal().width,
             sem.ideal().height,
-            engine_core::py_repr_str(&sem.symbol),
-            match &sem.dot_symbol {
-                Some(dot) => format!(
-                    " for the body and {} for dots",
-                    engine_core::py_repr_str(dot)
-                ),
-                None => String::new(),
-            }
+            sem.ideal().width - 1,
+            sem.ideal().height - 1
         ),
-        format!(
-            "Then transform that whole drawing: {}.",
-            steps.join("; then ")
-        ),
-        format!(
-            "Draw the transformed result on a {} by {} grid, x from \
-             0 to {} left to right, y from 0 to {} top to bottom, \
-             using {sym_text}.",
-            ideal.width,
-            ideal.height,
-            ideal.width - 1,
-            ideal.height - 1
-        ),
-        format!(
-            "The transformed drawing's bounding box is exactly \
-             x {x0} to {x1}, y {y0} to {y1}; every cell outside \
-             it is empty."
-        ),
-        format!("Exactly {} cells are filled.", ideal.n_filled()),
-        format!(
-            "Answer with exactly {} lines of exactly {} characters \
-             each: the filled symbol where a cell is filled, '.' \
-             where it is empty. No other text.",
-            ideal.height, ideal.width
-        ),
-    ]
-    .join(" ");
+    ];
+    if let Some(s) = dot_sentence {
+        sentences.push(s);
+    }
+    sentences.push(glyph_conventions(sem));
+    sentences.push(format!(
+        "Then transform that whole drawing: {}.",
+        steps.join("; then ")
+    ));
+    sentences.push(format!(
+        "Draw the transformed result on a {} by {} grid, x from \
+         0 to {} left to right, y from 0 to {} top to bottom, \
+         using {sym_text}.",
+        ideal.width,
+        ideal.height,
+        ideal.width - 1,
+        ideal.height - 1
+    ));
+    sentences.push(format!(
+        "The transformed drawing's ink bounding box is exactly \
+         x {x0} to {x1}, y {y0} to {y1}; every cell outside \
+         it is empty."
+    ));
+    sentences.push(format!("Exactly {} cells are filled.", ideal.n_filled()));
+    sentences.push(format!(
+        "Answer with exactly {} lines of exactly {} characters \
+         each: the filled symbol where a cell is filled, '.' \
+         where it is empty. No other text.",
+        ideal.height, ideal.width
+    ));
+    let prompt = sentences.join(" ");
     let internal_to_plain: Vec<(String, String)> = plain_to_internal_base
         .iter()
         .map(|(plain, internal)| (internal.clone(), map_lookup(&symbol_map, plain).to_string()))
@@ -2333,7 +3138,7 @@ pub struct BundleResult {
 impl BundleResult {
     /// Serialise to JSON (same keys and order as the Python `to_dict`).
     pub fn to_json(&self) -> String {
-        let verdicts: Vec<String> = self.verdicts.iter().map(|v| v.to_string()).collect();
+        let verdicts: Vec<String> = self.verdicts.iter().map(|v| json_f64(*v)).collect();
         let families: Vec<String> = self
             .families
             .iter()
@@ -2344,12 +3149,12 @@ impl BundleResult {
              \"all_pass\": {}, \"stdev\": {}, \"variance\": {}, \
              \"score_range\": {}, \"k\": {}, \"families\": [{}]}}",
             verdicts.join(", "),
-            self.mean,
-            self.minimum,
+            json_f64(self.mean),
+            json_f64(self.minimum),
             self.all_pass,
-            self.stdev,
-            self.variance,
-            self.score_range,
+            json_f64(self.stdev),
+            json_f64(self.variance),
+            json_f64(self.score_range),
             self.k,
             families.join(", ")
         )
@@ -2599,6 +3404,16 @@ pub fn score_bundle(bundle: &Bundle, answers: &[BundleAnswer]) -> Result<BundleR
         let verdict = match answer {
             BundleAnswer::Drawing(drawing) => verify_drawing(&item.task, drawing).verdict,
             BundleAnswer::Text(text) => match &item.semantic {
+                // Corrupt internal body/colour tokens would
+                // panic inside the semantic scorer; the
+                // verdict is 0 and no delegation happens. A
+                // corrupt/missing dot token is already handled
+                // there with per-cell form issues.
+                Some(sem)
+                    if !is_valid_token(&sem.internal_symbol) || !is_valid_token(&sem.color) =>
+                {
+                    0.0
+                }
                 Some(sem) => sem.verify_semantic_answer(text).write.verdict,
                 None => verify_answer(&item.task, text, "word").verdict,
             },
@@ -2641,7 +3456,7 @@ impl BundleAudit {
         let gains: Vec<String> = self
             .gains
             .iter()
-            .map(|(k, v)| format!("{}: {}", engine_core::json_str(k), v))
+            .map(|(k, v)| format!("{}: {}", engine_core::json_str(k), json_f64(*v)))
             .collect();
         format!(
             "{{\"audited_items\": {}, \"excluded_semantic_items\": {}, \
@@ -2649,14 +3464,8 @@ impl BundleAudit {
             self.audited_items,
             self.excluded_semantic_items,
             gains.join(", "),
-            match self.mean_gain {
-                Some(v) => v.to_string(),
-                None => "null".to_string(),
-            },
-            match self.max_gain {
-                Some(v) => v.to_string(),
-                None => "null".to_string(),
-            }
+            json_opt_f64(self.mean_gain),
+            json_opt_f64(self.max_gain)
         )
     }
 }
@@ -2744,6 +3553,15 @@ pub fn prime_task(task: &Task, seed: u64, decoy: Option<&Drawing>) -> Result<Pri
         return Err("prime_task is for public-rule tasks; use \
              prime_semantic_task for semantic tasks"
             .to_string());
+    }
+    for b in task.ideal.filled_cells() {
+        if !is_valid_token(&b.color) || !is_valid_token(&b.symbol) {
+            return Err(format!(
+                "invalid ideal block token ({}, {})",
+                engine_core::py_repr_str(&b.color),
+                engine_core::py_repr_str(&b.symbol)
+            ));
+        }
     }
     let mut rng = PyRandom::new(seed);
     let candidates: Vec<Drawing> = match decoy {
@@ -2860,6 +3678,7 @@ pub fn prime_semantic_task(
     sem: &SemanticTask,
     wrong_answer: &str,
 ) -> Result<PrimedSemanticTask, String> {
+    validate_semantic_tokens(sem)?;
     if wrong_answer == sem.answer_text {
         return Err("priming suggestion must be wrong".to_string());
     }
@@ -2984,8 +3803,8 @@ impl ChecksumResult {
              \"claimed\": {}, \"actual\": {}, \"issues\": [{}]}}",
             self.consistent,
             self.total_correct,
-            self.row_match_fraction,
-            self.subscore,
+            json_f64(self.row_match_fraction),
+            json_f64(self.subscore),
             match &self.claimed {
                 Some(c) => c.to_json(),
                 None => "null".to_string(),
@@ -3218,14 +4037,81 @@ impl SemanticChecksumResult {
 /// Verify a semantic answer carrying a COUNT/ROWS checksum.
 pub fn verify_semantic_with_checksum(sem: &SemanticTask, answer: &str) -> SemanticChecksumResult {
     let (drawing_lines, claimed, issues) = parse_answer_with_checksum(answer, sem.task.height);
-    let semantic = sem.verify_semantic_answer(&drawing_lines.join("\n"));
+    // Corrupt internal body/colour tokens would panic inside
+    // the semantic scorer (`Block::new` on the verbatim
+    // token); delegate on a clone with those two tokens
+    // rebuilt (see `sanitized_semantic`) and charge an
+    // explicit form issue per affected cell below, forcing
+    // verdict 0 while content stays counted cell for cell.
+    // A missing/corrupt dot token needs no clone repair:
+    // semantic's `effective_internal_dot` already rebuilds
+    // it and charges a form issue per dot cell, and
+    // `dot_acceptance`/`parse_plain_grid` below now rebuild
+    // it too instead of panicking on `Some("")`
+    // (2026-12-20 residual).
+    let (delegate, body_corrupt, colour_corrupt) = sanitized_semantic(sem);
+    let mut semantic = delegate.verify_semantic_answer(&drawing_lines.join("\n"));
+    if body_corrupt || colour_corrupt {
+        let mut extra: Vec<String> = Vec::new();
+        for (y, line) in drawing_lines.iter().take(sem.task.height).enumerate() {
+            for (x, ch) in line.chars().take(sem.task.width).enumerate() {
+                if ch == '.' {
+                    continue;
+                }
+                if colour_corrupt {
+                    extra.push(format!(
+                        "line {y} cell {x}: invalid colour token {}",
+                        engine_core::py_repr_str(&sem.color)
+                    ));
+                }
+                if body_corrupt && ch.to_string() == sem.symbol {
+                    extra.push(format!(
+                        "line {y} cell {x}: symbol {} not allowed \
+                         (invalid internal symbol token)",
+                        engine_core::py_repr_str(&sem.symbol)
+                    ));
+                }
+            }
+        }
+        if !extra.is_empty() {
+            semantic.write.verdict = 0.0;
+            semantic.write.result = 0.0;
+            let mut form_issues = extra.clone();
+            form_issues.extend(semantic.form_issues.iter().cloned());
+            semantic.form_issues = form_issues;
+            let mut write_issues = extra;
+            write_issues.extend(semantic.write.form_issues.iter().cloned());
+            semantic.write.form_issues = write_issues;
+            semantic.write.form_issue_count = semantic.write.form_issues.len();
+            semantic.write.form_score =
+                0.0f64.max(1.0 - semantic.form_issues.len() as f64 / 1.max(sem.task.height) as f64);
+            if semantic.classification == "correct-perfect" {
+                semantic.classification = "correct-imperfect".to_string();
+            }
+        }
+    }
     let (plain_to_internal, _) = semantic_plain_maps(sem);
+    // Same dot acceptance as the semantic verifier above
+    // (which owns the form issues and verdict); here it only
+    // keeps unpromised dot cells -- and, since the
+    // unknown-symbol residual fix, wholly unknown-symbol
+    // cells -- in the counted drawing, so extra ink breaks
+    // the claimed row counts instead of vanishing.
+    let dot = dot_acceptance(
+        &sem.symbol,
+        sem.dot_symbol.as_deref(),
+        &sem.internal_symbol,
+        sem.internal_dot.as_deref(),
+        answer_has_dot_ink(&sem.answer_text),
+        sem.ideal(),
+    );
     let (drawing, _form_issues) = parse_plain_grid(
         &PlainAnswer::Text(drawing_lines.join("\n")),
-        sem.task.width,
-        sem.task.height,
         &plain_to_internal,
         &sem.color,
+        dot.as_ref(),
+        sem.ideal(),
+        &[],
     );
     let checksum = score_checksum(&drawing, claimed.as_ref(), &issues);
     SemanticChecksumResult { semantic, checksum }
@@ -3248,10 +4134,7 @@ impl DetectionStats {
             "{{\"detected\": {}, \"total\": {}, \"rate\": {}}}",
             self.detected,
             self.total,
-            match self.rate {
-                Some(v) => v.to_string(),
-                None => "null".to_string(),
-            }
+            json_opt_f64(self.rate)
         )
     }
 }
@@ -3265,16 +4148,46 @@ pub fn measure_single_cell_detection(
     swap_symbol: Option<&str>,
 ) -> Vec<(String, DetectionStats)> {
     let claimed = checksum_of_drawing(drawing);
-    let color = if drawing.n_filled() > 0 {
+    // Corrupt tokens (hand-mutated drawing or swap symbol)
+    // must not panic in `Block::new`: fall back to sentinels
+    // distinct from the drawing's own tokens. Detection is
+    // by cell counts, so the accounting is unchanged.
+    let raw_color = if drawing.n_filled() > 0 {
         drawing.colors_used()[0].clone()
     } else {
         "red".to_string()
     };
-    let symbol = if drawing.n_filled() > 0 {
+    let color = if is_valid_token(&raw_color) {
+        raw_color
+    } else {
+        sentinel_token(
+            "corrupt-colour",
+            drawing.filled_cells().iter().map(|b| b.color.as_str()),
+        )
+    };
+    let raw_symbol = if drawing.n_filled() > 0 {
         drawing.symbols_used()[0].clone()
     } else {
         "+".to_string()
     };
+    let symbol = if is_valid_token(&raw_symbol) {
+        raw_symbol
+    } else {
+        sentinel_token(
+            "corrupt-symbol",
+            drawing.filled_cells().iter().map(|b| b.symbol.as_str()),
+        )
+    };
+    let swap_symbol: Option<String> = swap_symbol.map(|swap| {
+        if is_valid_token(swap) {
+            swap.to_string()
+        } else {
+            sentinel_token(
+                "corrupt-swap-symbol",
+                drawing.filled_cells().iter().map(|b| b.symbol.as_str()),
+            )
+        }
+    });
     let mut stats: Vec<(String, usize, usize)> = vec![
         ("filled_to_empty".to_string(), 0, 0),
         ("empty_to_filled".to_string(), 0, 0),
@@ -3299,14 +4212,19 @@ pub fn measure_single_cell_detection(
                         .collect();
                     let variant = Drawing::from_cells(drawing.width, drawing.height, removed);
                     bump(&mut stats, "filled_to_empty", &variant);
-                    if let Some(swap) = swap_symbol {
-                        if swap != block.symbol {
+                    if let Some(swap) = &swap_symbol {
+                        if *swap != block.symbol {
                             let swapped: Vec<Block> = drawing
                                 .filled_cells()
                                 .iter()
                                 .map(|b| {
                                     if b.x == x && b.y == y {
-                                        Block::new(x, y, b.color.clone(), swap.to_string())
+                                        Block {
+                                            x,
+                                            y,
+                                            color: b.color.clone(),
+                                            symbol: swap.clone(),
+                                        }
                                     } else {
                                         (*b).clone()
                                     }
@@ -3409,21 +4327,18 @@ impl AuditSelection {
                 format!(
                     "{{\"task_id\": {}, \"gain\": {}, \"solves\": {}}}",
                     engine_core::json_str(id),
-                    gain,
+                    json_f64(*gain),
                     solves
                 )
             })
             .collect();
-        let opt = |v: Option<f64>| match v {
-            Some(v) => v.to_string(),
-            None => "null".to_string(),
-        };
+        let opt = json_opt_f64;
         format!(
             "{{\"threshold\": {}, \"selected\": [{}], \
              \"rejected\": [{}], \"gains\": [{}], \
              \"before_mean_gain\": {}, \"before_max_gain\": {}, \
              \"after_mean_gain\": {}, \"after_max_gain\": {}}}",
-            self.threshold,
+            json_f64(self.threshold),
             selected.join(", "),
             rejected.join(", "),
             gains.join(", "),
@@ -3436,7 +4351,9 @@ impl AuditSelection {
 }
 
 fn py_float_repr(v: f64) -> String {
-    if v == v.trunc() && v.abs() < 1e16 {
+    if !v.is_finite() {
+        "no_data".to_string()
+    } else if v == v.trunc() && v.abs() < 1e16 {
         format!("{v:.1}")
     } else {
         v.to_string()
@@ -3881,5 +4798,1392 @@ mod tests {
         assert_eq!(battery.seeds_tried, 3);
         assert!(battery.distinct_ideals >= 1);
         assert_eq!(battery.freshness_lower_bound_n, battery.distinct_ideals);
+    }
+
+    #[test]
+    fn prompt_wording_dot_promise_and_conventions() {
+        // 2026-12-20 prompt audit: a dot symbol is promised
+        // only when dot ink exists; merged/absent dots and the
+        // glyph conventions are stated. Prompt text only.
+        let opts = SemanticOptions {
+            seed: 7,
+            scale: Some(1),
+            certify: false,
+            ..Default::default()
+        };
+        // Undotted glyph with a configured dot symbol: no promise.
+        let sem = generate_glyph_task("ا", &opts).unwrap();
+        assert!(sem.dot_symbol.is_some());
+        let composed = compose_semantic(&sem, "mirror", (2, 2), false).unwrap();
+        assert!(
+            !composed.prompt().contains("for dots"),
+            "{}",
+            composed.prompt()
+        );
+        assert!(composed.prompt().contains("no dot cells"));
+        assert!(composed.prompt().contains("scale factor is one"));
+        assert!(composed.prompt().contains("bottom-aligned"));
+        assert!(composed.prompt().contains("composition block"));
+        assert!(composed.prompt().contains("ink bounding box is exactly"));
+        let nested = nested_semantic(&sem, &["rotate90"], None, false).unwrap();
+        assert!(!nested.prompt().contains("for dots"), "{}", nested.prompt());
+        assert!(nested.prompt().contains("no dot cells"));
+        // Dotted glyph: distinct dot symbol promised.
+        let sem = generate_glyph_task("ي", &opts).unwrap();
+        let composed = compose_semantic(&sem, "tile", (2, 2), false).unwrap();
+        assert!(
+            composed.prompt().contains("for dots"),
+            "{}",
+            composed.prompt()
+        );
+        assert!(composed.prompt().contains("two dots below"));
+        // Word task with merged dots: merging stated, no promise.
+        let sem = generate_word_task("يي", &opts).unwrap();
+        assert!(sem.dot_symbol.is_none());
+        let nested = nested_semantic(&sem, &[], None, false).unwrap();
+        assert!(!nested.prompt().contains("for dots"), "{}", nested.prompt());
+        assert!(nested.prompt().contains("not distinguished"));
+        // Body<->dot swap is one simultaneous replacement.
+        let sem = generate_glyph_task("ي", &opts).unwrap();
+        let dot = sem.dot_symbol.clone().unwrap();
+        let map = vec![(sem.symbol.clone(), dot.clone()), (dot, sem.symbol.clone())];
+        let nested = nested_semantic(&sem, &[], Some(&map), false).unwrap();
+        assert!(
+            nested.prompt().contains("simultaneously"),
+            "{}",
+            nested.prompt()
+        );
+        assert!(!nested.prompt().contains("then replace every"));
+        // Spelled scale cannot leak an arithmetic answer digit.
+        assert_eq!(spell_number(1), "one");
+        assert_eq!(spell_number(12), "twelve");
+        assert_eq!(spell_number(105), "one hundred five");
+    }
+
+    #[test]
+    fn no_dot_composed_nested_dot_symbol_is_form_and_content_error() {
+        // 2026-12-20 residual: the prompt no longer promises a
+        // configured dot symbol on a no-dot task, but the
+        // composed/nested scorers still accepted it form-clean.
+        // Now each such cell is a form issue and a content
+        // error; the exact ideal still passes.
+        let opts = SemanticOptions {
+            seed: 7,
+            scale: Some(1),
+            certify: false,
+            ..Default::default()
+        };
+        let sem = generate_glyph_task("ا", &opts).unwrap();
+        let body = sem.symbol.chars().next().unwrap();
+        let dot = sem.dot_symbol.clone().unwrap().chars().next().unwrap();
+        assert_ne!(body, dot);
+        assert!(!composed_dot_promised(&sem));
+        let composed = compose_semantic(&sem, "mirror", (2, 2), false).unwrap();
+        let (_, reverse) = semantic_plain_maps(&sem);
+        let ideal_rows = plain_rows(composed.ideal(), &reverse);
+        let perfect = composed.score(&PlainAnswer::Text(ideal_rows.join("\n")));
+        assert_eq!(perfect.verdict, 1.0);
+        assert!(perfect.form_issues.is_empty());
+        let perfect_drawing = composed.score(&PlainAnswer::Drawing(composed.ideal().clone()));
+        assert_eq!(perfect_drawing.verdict, 1.0);
+        assert!(perfect_drawing.form_issues.is_empty());
+        // One body cell in the base region replaced by the dot
+        // symbol, and one extra dot cell on background there:
+        // verdict 0, one form issue, one semantic (content)
+        // error each.
+        let mut rows: Vec<Vec<char>> = ideal_rows.iter().map(|r| r.chars().collect()).collect();
+        let (bx, by) = (0..composed.base_height)
+            .flat_map(|y| (0..composed.base_width).map(move |x| (x, y)))
+            .find(|&(x, y)| rows[y][x] == body)
+            .unwrap();
+        rows[by][bx] = dot;
+        let sub: Vec<String> = rows.iter().map(|r| r.iter().collect()).collect();
+        let result = composed.score(&PlainAnswer::Text(sub.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1, "{:?}", result.form_issues);
+        assert!(result.form_issues[0].contains("not allowed"));
+        assert_eq!(result.semantic_errors, 1);
+        assert_eq!(
+            result.write.cells_total - result.write.cells_matching,
+            1,
+            "content error cell-counted over the whole grid"
+        );
+        let mut rows: Vec<Vec<char>> = ideal_rows.iter().map(|r| r.chars().collect()).collect();
+        let (ex, ey) = (0..composed.base_height)
+            .flat_map(|y| (0..composed.base_width).map(move |x| (x, y)))
+            .find(|&(x, y)| rows[y][x] == '.')
+            .unwrap();
+        rows[ey][ex] = dot;
+        let extra: Vec<String> = rows.iter().map(|r| r.iter().collect()).collect();
+        let result = composed.score(&PlainAnswer::Text(extra.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1, "{:?}", result.form_issues);
+        assert_eq!(result.semantic_errors, 1);
+        // Every body cell drawn with the dot symbol: one form
+        // issue per filled cell, every base cell a content
+        // error, verdict 0.
+        let all_dot: Vec<String> = ideal_rows
+            .iter()
+            .map(|r| r.chars().map(|c| if c == body { dot } else { c }).collect())
+            .collect();
+        let result = composed.score(&PlainAnswer::Text(all_dot.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), composed.ideal().n_filled());
+        assert_eq!(result.semantic_errors, sem.ideal().n_filled());
+        // Programmatic drawing carrying the internal dot token
+        // is the same violation.
+        let mut blocks: Vec<Block> = composed
+            .ideal()
+            .filled_cells()
+            .iter()
+            .map(|b| (*b).clone())
+            .collect();
+        blocks[0].symbol = sem.internal_dot.clone().unwrap();
+        let drawing = Drawing::from_cells(composed.task.width, composed.task.height, blocks);
+        let result = composed.score(&PlainAnswer::Drawing(drawing));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1, "{:?}", result.form_issues);
+        // Missing internal dot token (hand-edited): the dot
+        // cell is kept, not dropped, so extra ink still
+        // counts as a content error and nothing panics.
+        let mut edited = composed.clone();
+        edited.semantic.internal_dot = None;
+        let result = edited.score(&PlainAnswer::Text(extra.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1, "{:?}", result.form_issues);
+        assert_eq!(result.semantic_errors, 1);
+        // Nested, same task: exact ideal passes; one dot cell
+        // substituted for body ink is form + content error.
+        let nested = nested_semantic(&sem, &["rotate90"], None, false).unwrap();
+        let (_, reverse) = nested.final_maps();
+        let ideal_rows = plain_rows(nested.ideal(), &reverse);
+        let perfect = nested.score(&PlainAnswer::Text(ideal_rows.join("\n")));
+        assert_eq!(perfect.verdict, 1.0);
+        assert!(perfect.form_issues.is_empty());
+        let mut rows: Vec<Vec<char>> = ideal_rows.iter().map(|r| r.chars().collect()).collect();
+        let (bx, by) = (0..nested.task.height)
+            .flat_map(|y| (0..nested.task.width).map(move |x| (x, y)))
+            .find(|&(x, y)| rows[y][x] == body)
+            .unwrap();
+        rows[by][bx] = dot;
+        let sub: Vec<String> = rows.iter().map(|r| r.iter().collect()).collect();
+        let result = nested.score(&PlainAnswer::Text(sub.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1, "{:?}", result.form_issues);
+        assert!(result.form_issues[0].contains("not allowed"));
+        assert_eq!(result.transform_errors, 1);
+        // Extra dot ink on background counts too.
+        let mut rows: Vec<Vec<char>> = ideal_rows.iter().map(|r| r.chars().collect()).collect();
+        let (ex, ey) = (0..nested.task.height)
+            .flat_map(|y| (0..nested.task.width).map(move |x| (x, y)))
+            .find(|&(x, y)| rows[y][x] == '.')
+            .unwrap();
+        rows[ey][ex] = dot;
+        let extra: Vec<String> = rows.iter().map(|r| r.iter().collect()).collect();
+        let result = nested.score(&PlainAnswer::Text(extra.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1, "{:?}", result.form_issues);
+        assert_eq!(result.transform_errors, 1);
+    }
+
+    fn composed_dot_promised(sem: &SemanticTask) -> bool {
+        dot_acceptance(
+            &sem.symbol,
+            sem.dot_symbol.as_deref(),
+            &sem.internal_symbol,
+            sem.internal_dot.as_deref(),
+            answer_has_dot_ink(&sem.answer_text),
+            sem.ideal(),
+        )
+        .map(|d| d.promised)
+        .unwrap_or(false)
+    }
+
+    #[test]
+    fn dotted_composed_nested_pass_and_dot_equals_body_never_passes() {
+        let opts = SemanticOptions {
+            seed: 7,
+            scale: Some(1),
+            certify: false,
+            ..Default::default()
+        };
+        // Exact ideals still pass under the stricter acceptance,
+        // dotted and undotted alike.
+        for glyph in ["ا", "ب", "س", "ي"] {
+            let sem = generate_glyph_task(glyph, &opts).unwrap();
+            let composed = compose_semantic(&sem, "mirror", (2, 2), false).unwrap();
+            let (_, reverse) = semantic_plain_maps(&sem);
+            let rows = plain_rows(composed.ideal(), &reverse);
+            let result = composed.score(&PlainAnswer::Text(rows.join("\n")));
+            assert_eq!(result.verdict, 1.0, "{glyph}");
+            assert!(result.form_issues.is_empty(), "{glyph}");
+            let nested = nested_semantic(&sem, &["rotate180"], None, false).unwrap();
+            let (_, reverse) = nested.final_maps();
+            let rows = plain_rows(nested.ideal(), &reverse);
+            let result = nested.score(&PlainAnswer::Text(rows.join("\n")));
+            assert_eq!(result.verdict, 1.0, "{glyph}");
+            assert!(result.form_issues.is_empty(), "{glyph}");
+        }
+        // Dotted glyph: body/dot swapped everywhere is pure
+        // content error, no form issue (the dot is promised).
+        let sem = generate_glyph_task("ي", &opts).unwrap();
+        assert!(composed_dot_promised(&sem));
+        let body = sem.symbol.chars().next().unwrap();
+        let dot = sem.dot_symbol.clone().unwrap().chars().next().unwrap();
+        let composed = compose_semantic(&sem, "tile", (2, 2), false).unwrap();
+        let (_, reverse) = semantic_plain_maps(&sem);
+        let ideal_rows = plain_rows(composed.ideal(), &reverse);
+        let swapped: Vec<String> = ideal_rows
+            .iter()
+            .map(|r| {
+                r.chars()
+                    .map(|c| {
+                        if c == body {
+                            dot
+                        } else if c == dot {
+                            body
+                        } else {
+                            c
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        let result = composed.score(&PlainAnswer::Text(swapped.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert!(result.form_issues.is_empty(), "{:?}", result.form_issues);
+        assert_eq!(result.semantic_errors, sem.ideal().n_filled());
+        // Dot symbol == body symbol (generation rejects this
+        // upstream; constructible here by hand-editing the
+        // stored field): merged ink. On the dotted task an
+        // all-body answer never passes -- every dot cell is a
+        // content error. On a no-dot task the exact ideal,
+        // drawn with that same symbol, still passes.
+        let mut merged = sem.clone();
+        merged.dot_symbol = Some(merged.symbol.clone());
+        let composed = compose_semantic(&merged, "mirror", (2, 2), false).unwrap();
+        let all_body: Vec<String> = plain_rows(composed.ideal(), &reverse)
+            .iter()
+            .map(|r| r.chars().map(|c| if c == dot { body } else { c }).collect())
+            .collect();
+        let result = composed.score(&PlainAnswer::Text(all_body.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        let base_dot_cells = sem
+            .ideal()
+            .filled_cells()
+            .iter()
+            .filter(|b| Some(&b.symbol) == sem.internal_dot.as_ref())
+            .count();
+        assert!(base_dot_cells > 0);
+        assert_eq!(result.semantic_errors, base_dot_cells);
+        // Nested generation from a merged semantic task merges
+        // the ideal's dot ink into the body token itself, so
+        // the scorer-side case is a final dot symbol hand-edited
+        // onto the final body symbol of a dotted nested task:
+        // the ideal keeps its dot-token cells and an all-body
+        // answer still never passes.
+        let mut nested = nested_semantic(&sem, &[], None, false).unwrap();
+        nested.final_dot_symbol = Some(nested.final_symbol.clone());
+        let base_rows = semantic_plain_rows(&sem);
+        let all_body: Vec<String> = base_rows
+            .iter()
+            .map(|r| r.chars().map(|c| if c == dot { body } else { c }).collect())
+            .collect();
+        let result = nested.score(&PlainAnswer::Text(all_body.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.transform_errors, base_dot_cells);
+        let mut merged = generate_glyph_task("ا", &opts).unwrap();
+        merged.dot_symbol = Some(merged.symbol.clone());
+        let composed = compose_semantic(&merged, "mirror", (2, 2), false).unwrap();
+        let (_, reverse) = semantic_plain_maps(&merged);
+        let rows = plain_rows(composed.ideal(), &reverse);
+        let result = composed.score(&PlainAnswer::Text(rows.join("\n")));
+        assert_eq!(result.verdict, 1.0);
+        assert!(result.form_issues.is_empty());
+        // Internal dot token hand-edited onto the body token,
+        // plain dot symbol still distinct: the dot symbol is
+        // unpromised, so the exact-ideal text (with dot cells)
+        // takes a form issue per dot cell and never passes.
+        let composed = compose_semantic(&sem, "mirror", (2, 2), false).unwrap();
+        let (_, reverse) = semantic_plain_maps(&sem);
+        let ideal_rows = plain_rows(composed.ideal(), &reverse);
+        let mut edited = composed.clone();
+        edited.semantic.internal_dot = Some(edited.semantic.internal_symbol.clone());
+        let result = edited.score(&PlainAnswer::Text(ideal_rows.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(
+            result.form_issues.len(),
+            ideal_rows
+                .iter()
+                .map(|r| r.chars().filter(|&c| c == dot).count())
+                .sum::<usize>()
+        );
+        assert_eq!(result.semantic_errors, base_dot_cells);
+    }
+
+    #[test]
+    fn unknown_symbol_counts_as_content_mismatch() {
+        // 2026-12-20 residual (mirror of the semantic/custom/
+        // compositional unknown-symbol fix): a wholly unknown
+        // symbol -- neither body nor configured dot -- was
+        // dropped from the measured drawing with one form
+        // issue per cell, so extra unknown ink on background
+        // read as zero content error (verdict was already 0).
+        // Now the cell is kept under a sentinel distinct from
+        // every configured and ideal symbol: exactly one form
+        // issue and one content mismatch per unknown cell,
+        // substituted for ink or added on background alike,
+        // and the exact ideal stays clean.
+        let opts = SemanticOptions {
+            seed: 7,
+            scale: Some(1),
+            certify: false,
+            ..Default::default()
+        };
+        let unknown = '§';
+        let sem = generate_glyph_task("ا", &opts).unwrap();
+        let body = sem.symbol.chars().next().unwrap();
+        let dot = sem.dot_symbol.clone().unwrap().chars().next().unwrap();
+        for ch in [unknown, ' ', '\t', ',', ':', ';', '|', 'e', 'q'] {
+            assert_ne!(ch, body);
+            assert_ne!(ch, dot);
+        }
+        // --- Composed (mirror), undotted glyph. ---
+        let composed = compose_semantic(&sem, "mirror", (2, 2), false).unwrap();
+        let (_, reverse) = semantic_plain_maps(&sem);
+        let ideal_rows = plain_rows(composed.ideal(), &reverse);
+        let base_filled = sem.ideal().n_filled();
+        let base_bg = composed.base_width * composed.base_height - base_filled;
+        let whole_filled = composed.ideal().n_filled();
+        let whole_bg = composed.task.width * composed.task.height - whole_filled;
+        assert!(base_bg > 0 && whole_bg == 2 * base_bg);
+        let perfect = composed.score(&PlainAnswer::Text(ideal_rows.join("\n")));
+        assert_eq!(perfect.verdict, 1.0);
+        assert!(perfect.form_issues.is_empty());
+        assert_eq!(perfect.semantic_errors, 0);
+        assert_eq!(perfect.coupling_errors, 0);
+        let perfect_drawing = composed.score(&PlainAnswer::Drawing(composed.ideal().clone()));
+        assert_eq!(perfect_drawing.verdict, 1.0);
+        assert!(perfect_drawing.form_issues.is_empty());
+        let grid = |rows: &[String]| -> Vec<Vec<char>> {
+            rows.iter().map(|r| r.chars().collect()).collect()
+        };
+        let ungrid = |rows: &[Vec<char>]| -> String {
+            rows.iter()
+                .map(|r| r.iter().collect::<String>())
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let find_cell = |rows: &[Vec<char>], want: char, x_max: usize| -> (usize, usize) {
+            (0..rows.len())
+                .flat_map(|y| (0..x_max).map(move |x| (x, y)))
+                .find(|&(x, y)| rows[y][x] == want)
+                .unwrap()
+        };
+        // One extra unknown cell on base background (and, in
+        // the loop, every unknown character class): verdict
+        // 0, one form issue, one semantic/content error, one
+        // coupling error (its mirror cell is background).
+        let rows = grid(&ideal_rows);
+        let (ex, ey) = find_cell(&rows, '.', composed.base_width);
+        for ch in [unknown, ' ', '\t', ',', ':', ';', '|', 'e', 'q'] {
+            let mut rows = rows.clone();
+            rows[ey][ex] = ch;
+            let result = composed.score(&PlainAnswer::Text(ungrid(&rows)));
+            assert_eq!(result.verdict, 0.0, "{ch:?}");
+            assert_eq!(
+                result.form_issues.len(),
+                1,
+                "{ch:?} {:?}",
+                result.form_issues
+            );
+            assert!(result.form_issues[0].contains("not allowed"), "{ch:?}");
+            assert_eq!(result.semantic_errors, 1, "{ch:?}");
+            assert_eq!(result.coupling_errors, 1, "{ch:?}");
+            assert_eq!(
+                result.write.cells_total - result.write.cells_matching,
+                1,
+                "{ch:?}"
+            );
+        }
+        // Extra unknown ink in the mirrored half only: no
+        // semantic error, but content and coupling count it.
+        let mut rows = grid(&ideal_rows);
+        let (mx, my) = (0..composed.task.height)
+            .flat_map(|y| (composed.base_width..composed.task.width).map(move |x| (x, y)))
+            .find(|&(x, y)| rows[y][x] == '.')
+            .unwrap();
+        rows[my][mx] = unknown;
+        let result = composed.score(&PlainAnswer::Text(ungrid(&rows)));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1);
+        assert_eq!(result.semantic_errors, 0);
+        assert_eq!(result.coupling_errors, 1);
+        assert_eq!(result.write.cells_total - result.write.cells_matching, 1);
+        // Every background cell unknown: form and content
+        // errors per background cell; coupling stays 0
+        // because mirror pairs agree with each other.
+        let all_bg: Vec<String> = ideal_rows
+            .iter()
+            .map(|r| {
+                r.chars()
+                    .map(|c| if c == '.' { unknown } else { c })
+                    .collect()
+            })
+            .collect();
+        let result = composed.score(&PlainAnswer::Text(all_bg.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), whole_bg);
+        assert_eq!(result.semantic_errors, base_bg);
+        assert_eq!(result.coupling_errors, 0);
+        assert_eq!(
+            result.write.cells_total - result.write.cells_matching,
+            whole_bg
+        );
+        // Unknown over body ink: one substituted cell, then
+        // every ink cell unknown.
+        let mut rows = grid(&ideal_rows);
+        let (bx, by) = find_cell(&rows, body, composed.base_width);
+        rows[by][bx] = unknown;
+        let result = composed.score(&PlainAnswer::Text(ungrid(&rows)));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1);
+        assert_eq!(result.semantic_errors, 1);
+        assert_eq!(result.coupling_errors, 1);
+        assert_eq!(result.write.cells_total - result.write.cells_matching, 1);
+        let all_ink: Vec<String> = ideal_rows
+            .iter()
+            .map(|r| {
+                r.chars()
+                    .map(|c| if c == body { unknown } else { c })
+                    .collect()
+            })
+            .collect();
+        let result = composed.score(&PlainAnswer::Text(all_ink.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), whole_filled);
+        assert_eq!(result.semantic_errors, base_filled);
+        assert_eq!(result.coupling_errors, 0);
+        assert_eq!(
+            result.write.cells_total - result.write.cells_matching,
+            whole_filled
+        );
+        // Programmatic drawing with an unknown token (even a
+        // token that is not a valid engine token, reachable
+        // only by mutating the pub field past the checked
+        // constructor) on background: same form + content
+        // accounting.
+        for token in ["unknown-symbol", "a b"] {
+            let mut blocks: Vec<Block> = composed
+                .ideal()
+                .filled_cells()
+                .iter()
+                .map(|b| (*b).clone())
+                .collect();
+            let mut extra_block = Block::new(ex, ey, sem.color.clone(), "unknown-symbol");
+            extra_block.symbol = token.to_string();
+            blocks.push(extra_block);
+            let drawing = Drawing::from_cells(composed.task.width, composed.task.height, blocks);
+            let result = composed.score(&PlainAnswer::Drawing(drawing));
+            assert_eq!(result.verdict, 0.0, "{token}");
+            assert_eq!(
+                result.form_issues.len(),
+                1,
+                "{token} {:?}",
+                result.form_issues
+            );
+            assert_eq!(result.semantic_errors, 1, "{token}");
+            assert_eq!(result.coupling_errors, 1, "{token}");
+        }
+        // Sentinel distinctness against a hand-edited ideal
+        // whose symbol IS the sentinel's base name: unknown
+        // over ink still mismatches every filled cell.
+        let mut edited = composed.clone();
+        edited.task.ideal = Drawing::from_cells(
+            composed.task.width,
+            composed.task.height,
+            composed
+                .ideal()
+                .filled_cells()
+                .iter()
+                .map(|b| Block::new(b.x, b.y, b.color.clone(), "unknown-symbol".to_string()))
+                .collect::<Vec<_>>(),
+        );
+        let mut rows = grid(&ideal_rows);
+        rows[by][bx] = unknown;
+        let result = edited.score(&PlainAnswer::Text(ungrid(&rows)));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1);
+        assert_eq!(result.semantic_errors, 1);
+        assert_eq!(
+            result.write.cells_total - result.write.cells_matching,
+            whole_filled
+        );
+        // Tile coupling: extra unknown ink in a non-base tile
+        // is content + coupling error with no semantic error;
+        // all-background unknown agrees across tiles.
+        let tiled = compose_semantic(&sem, "tile", (2, 2), false).unwrap();
+        let (_, reverse) = semantic_plain_maps(&sem);
+        let ideal_rows = plain_rows(tiled.ideal(), &reverse);
+        let perfect = tiled.score(&PlainAnswer::Text(ideal_rows.join("\n")));
+        assert_eq!(perfect.verdict, 1.0);
+        assert!(perfect.form_issues.is_empty());
+        let mut rows = grid(&ideal_rows);
+        let (tx, ty) = (0..tiled.task.height)
+            .flat_map(|y| (tiled.base_width..tiled.task.width).map(move |x| (x, y)))
+            .find(|&(x, y)| rows[y][x] == '.')
+            .unwrap();
+        rows[ty][tx] = unknown;
+        let result = tiled.score(&PlainAnswer::Text(ungrid(&rows)));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1);
+        assert_eq!(result.semantic_errors, 0);
+        assert_eq!(result.coupling_errors, 1);
+        assert_eq!(result.write.cells_total - result.write.cells_matching, 1);
+        // Merged-dot word task: the exact ideal as a
+        // programmatic drawing stays clean even though no
+        // distinct dot symbol is configured.
+        let merged = generate_word_task("يي", &opts).unwrap();
+        assert!(merged.dot_symbol.is_none());
+        let composed = compose_semantic(&merged, "mirror", (2, 2), false).unwrap();
+        let perfect = composed.score(&PlainAnswer::Drawing(composed.ideal().clone()));
+        assert_eq!(perfect.verdict, 1.0);
+        assert!(perfect.form_issues.is_empty(), "{:?}", perfect.form_issues);
+        let nested = nested_semantic(&merged, &["rotate90"], None, false).unwrap();
+        let perfect = nested.score(&PlainAnswer::Drawing(nested.ideal().clone()));
+        assert_eq!(perfect.verdict, 1.0);
+        assert!(perfect.form_issues.is_empty(), "{:?}", perfect.form_issues);
+        // --- Nested (rotate90), same undotted glyph. ---
+        let nested = nested_semantic(&sem, &["rotate90"], None, false).unwrap();
+        let (_, reverse) = nested.final_maps();
+        let ideal_rows = plain_rows(nested.ideal(), &reverse);
+        let filled = nested.ideal().n_filled();
+        let bg = nested.task.width * nested.task.height - filled;
+        assert_eq!(filled, base_filled);
+        assert_eq!(bg, base_bg);
+        let perfect = nested.score(&PlainAnswer::Text(ideal_rows.join("\n")));
+        assert_eq!(perfect.verdict, 1.0);
+        assert!(perfect.form_issues.is_empty());
+        assert_eq!(perfect.transform_errors, 0);
+        let perfect_drawing = nested.score(&PlainAnswer::Drawing(nested.ideal().clone()));
+        assert_eq!(perfect_drawing.verdict, 1.0);
+        assert!(perfect_drawing.form_issues.is_empty());
+        let rows = grid(&ideal_rows);
+        let (ex, ey) = find_cell(&rows, '.', nested.task.width);
+        let (bx, by) = find_cell(&rows, body, nested.task.width);
+        let base_cells = (sem.ideal().width * sem.ideal().height) as f64;
+        // Extra unknown on background.
+        let mut rows = rows.clone();
+        rows[ey][ex] = unknown;
+        let result = nested.score(&PlainAnswer::Text(ungrid(&rows)));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1, "{:?}", result.form_issues);
+        assert_eq!(result.transform_errors, 1);
+        assert_eq!(result.inverse_semantic_score, 1.0 - 1.0 / base_cells);
+        assert_eq!(result.write.cells_total - result.write.cells_matching, 1);
+        // Every background cell unknown.
+        let all_bg: Vec<String> = ideal_rows
+            .iter()
+            .map(|r| {
+                r.chars()
+                    .map(|c| if c == '.' { unknown } else { c })
+                    .collect()
+            })
+            .collect();
+        let result = nested.score(&PlainAnswer::Text(all_bg.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), bg);
+        assert_eq!(result.transform_errors, bg);
+        assert_eq!(result.inverse_semantic_score, 1.0 - bg as f64 / base_cells);
+        // Unknown over ink: one cell, then every ink cell.
+        let mut rows = grid(&ideal_rows);
+        rows[by][bx] = unknown;
+        let result = nested.score(&PlainAnswer::Text(ungrid(&rows)));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1);
+        assert_eq!(result.transform_errors, 1);
+        assert_eq!(result.inverse_semantic_score, 1.0 - 1.0 / base_cells);
+        let all_ink: Vec<String> = ideal_rows
+            .iter()
+            .map(|r| {
+                r.chars()
+                    .map(|c| if c == body { unknown } else { c })
+                    .collect()
+            })
+            .collect();
+        let result = nested.score(&PlainAnswer::Text(all_ink.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), filled);
+        assert_eq!(result.transform_errors, filled);
+        // Programmatic unknown token on background, including
+        // an invalid engine token (field mutation only): no
+        // panic in the inverse mapping, same accounting.
+        for token in ["unknown-symbol", "a b"] {
+            let mut blocks: Vec<Block> = nested
+                .ideal()
+                .filled_cells()
+                .iter()
+                .map(|b| (*b).clone())
+                .collect();
+            let mut extra_block = Block::new(ex, ey, sem.color.clone(), "unknown-symbol");
+            extra_block.symbol = token.to_string();
+            blocks.push(extra_block);
+            let drawing = Drawing::from_cells(nested.task.width, nested.task.height, blocks);
+            let result = nested.score(&PlainAnswer::Drawing(drawing));
+            assert_eq!(result.verdict, 0.0, "{token}");
+            assert_eq!(
+                result.form_issues.len(),
+                1,
+                "{token} {:?}",
+                result.form_issues
+            );
+            assert_eq!(result.transform_errors, 1, "{token}");
+            assert_eq!(
+                result.inverse_semantic_score,
+                1.0 - 1.0 / base_cells,
+                "{token}"
+            );
+        }
+        // Sentinel distinct from a hand-edited nested ideal
+        // carrying the sentinel's base name as its symbol.
+        let mut edited = nested.clone();
+        edited.task.ideal = Drawing::from_cells(
+            nested.task.width,
+            nested.task.height,
+            nested
+                .ideal()
+                .filled_cells()
+                .iter()
+                .map(|b| Block::new(b.x, b.y, b.color.clone(), "unknown-symbol".to_string()))
+                .collect::<Vec<_>>(),
+        );
+        let mut rows = grid(&ideal_rows);
+        rows[by][bx] = unknown;
+        let result = edited.score(&PlainAnswer::Text(ungrid(&rows)));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1);
+        assert_eq!(result.transform_errors, filled);
+        // Nested with a plain-symbol relabel: the unknown
+        // symbol is unknown in final symbols too, and the
+        // exact relabelled ideal stays clean.
+        let map = vec![(sem.symbol.clone(), "Q".to_string())];
+        let relabelled = nested_semantic(&sem, &["rotate90"], Some(&map), false).unwrap();
+        assert_eq!(relabelled.final_symbol, "Q");
+        let (_, reverse) = relabelled.final_maps();
+        let ideal_rows = plain_rows(relabelled.ideal(), &reverse);
+        let perfect = relabelled.score(&PlainAnswer::Text(ideal_rows.join("\n")));
+        assert_eq!(perfect.verdict, 1.0);
+        assert!(perfect.form_issues.is_empty());
+        let mut rows = grid(&ideal_rows);
+        let (ex, ey) = find_cell(&rows, '.', relabelled.task.width);
+        rows[ey][ex] = unknown;
+        let result = relabelled.score(&PlainAnswer::Text(ungrid(&rows)));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1);
+        assert_eq!(result.transform_errors, 1);
+        assert_eq!(result.inverse_semantic_score, 1.0 - 1.0 / base_cells);
+        // --- Dotted glyph: unknown over dot ink counts too,
+        // in composed and nested, exact ideals clean. ---
+        let sem = generate_glyph_task("ي", &opts).unwrap();
+        let body = sem.symbol.chars().next().unwrap();
+        let dot = sem.dot_symbol.clone().unwrap().chars().next().unwrap();
+        assert_ne!(unknown, body);
+        assert_ne!(unknown, dot);
+        let composed = compose_semantic(&sem, "mirror", (2, 2), false).unwrap();
+        let (_, reverse) = semantic_plain_maps(&sem);
+        let ideal_rows = plain_rows(composed.ideal(), &reverse);
+        let perfect = composed.score(&PlainAnswer::Text(ideal_rows.join("\n")));
+        assert_eq!(perfect.verdict, 1.0);
+        assert!(perfect.form_issues.is_empty());
+        let mut rows = grid(&ideal_rows);
+        let (dx, dy) = find_cell(&rows, dot, composed.base_width);
+        rows[dy][dx] = unknown;
+        let result = composed.score(&PlainAnswer::Text(ungrid(&rows)));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1);
+        assert_eq!(result.semantic_errors, 1);
+        assert_eq!(result.coupling_errors, 1);
+        let nested = nested_semantic(&sem, &["rotate180"], None, false).unwrap();
+        let (_, reverse) = nested.final_maps();
+        let ideal_rows = plain_rows(nested.ideal(), &reverse);
+        let perfect = nested.score(&PlainAnswer::Text(ideal_rows.join("\n")));
+        assert_eq!(perfect.verdict, 1.0);
+        assert!(perfect.form_issues.is_empty());
+        let mut rows = grid(&ideal_rows);
+        let (dx, dy) = find_cell(&rows, dot, nested.task.width);
+        rows[dy][dx] = unknown;
+        let result = nested.score(&PlainAnswer::Text(ungrid(&rows)));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), 1);
+        assert_eq!(result.transform_errors, 1);
+        // --- Checksum counting (shared parser): extra
+        // unknown ink breaks the ideal's claimed counts
+        // instead of vanishing from the counted drawing. ---
+        let sem = generate_glyph_task("ا", &opts).unwrap();
+        let rows = semantic_plain_rows(&sem);
+        let checksum = checksum_of_drawing(sem.ideal());
+        let exact = format!("{}\n{}", rows.join("\n"), format_checksum(&checksum));
+        let result = verify_semantic_with_checksum(&sem, &exact);
+        assert_eq!(result.semantic.write.verdict, 1.0);
+        assert!(result.checksum.consistent);
+        let mut rows = grid(&rows);
+        let (ex, ey) = find_cell(&rows, '.', sem.task.width);
+        rows[ey][ex] = unknown;
+        let answer = format!("{}\n{}", ungrid(&rows), format_checksum(&checksum));
+        let result = verify_semantic_with_checksum(&sem, &answer);
+        assert_eq!(result.semantic.write.verdict, 0.0);
+        assert!(!result.checksum.consistent);
+        assert!(!result.checksum.total_correct);
+        assert_eq!(
+            result.checksum.actual.total_filled,
+            sem.ideal().n_filled() as i64 + 1
+        );
+    }
+    #[test]
+    fn corrupt_internal_dot_never_panics_checksum_composed_nested() {
+        // 2026-12-20 residual: `internal_dot = Some("")` (and
+        // every other corrupt token) panicked in
+        // `parse_plain_grid` via `verify_semantic_with_checksum`,
+        // after semantic's own rebuild had already charged the
+        // dot cells. Now the token is rebuilt from the plain
+        // dot symbol (aliases included) or sentineled: verdict
+        // 0, one explicit form issue per dot cell, content
+        // counted cell for cell, checksum counts intact.
+        let opts = SemanticOptions {
+            seed: 7,
+            scale: Some(1),
+            certify: false,
+            ..Default::default()
+        };
+        let sem = generate_glyph_task("ي", &opts).unwrap();
+        let body = sem.symbol.chars().next().unwrap();
+        let dot = sem.dot_symbol.clone().unwrap().chars().next().unwrap();
+        let rows = semantic_plain_rows(&sem);
+        let dot_cells = rows.iter().map(|r| r.matches(dot).count()).sum::<usize>();
+        assert_eq!(dot_cells, 2);
+        let checksum = checksum_of_drawing(sem.ideal());
+        let exact = format!("{}\n{}", rows.join("\n"), format_checksum(&checksum));
+        // One extra dot cell on background.
+        let mut extra_rows: Vec<Vec<char>> = rows.iter().map(|r| r.chars().collect()).collect();
+        let (ex, ey) = (0..sem.task.height)
+            .flat_map(|y| (0..sem.task.width).map(move |x| (x, y)))
+            .find(|&(x, y)| extra_rows[y][x] == '.')
+            .unwrap();
+        extra_rows[ey][ex] = dot;
+        let extra: Vec<String> = extra_rows.iter().map(|r| r.iter().collect()).collect();
+        let extra_answer = format!("{}\n{}", extra.join("\n"), format_checksum(&checksum));
+        let composed = compose_semantic(&sem, "mirror", (2, 2), false).unwrap();
+        let (_, reverse) = semantic_plain_maps(&sem);
+        let composed_rows = plain_rows(composed.ideal(), &reverse);
+        let composed_dot_cells = composed_rows
+            .iter()
+            .map(|r| r.matches(dot).count())
+            .sum::<usize>();
+        assert_eq!(composed_dot_cells, 2 * dot_cells);
+        let nested = nested_semantic(&sem, &["rotate180"], None, false).unwrap();
+        let (_, reverse) = nested.final_maps();
+        let nested_rows = plain_rows(nested.ideal(), &reverse);
+        for corrupt in ["", " ", "a b", ",", "x,y", "\t"] {
+            let mut edited = sem.clone();
+            edited.internal_dot = Some(corrupt.to_string());
+            let result = verify_semantic_with_checksum(&edited, &exact);
+            assert_eq!(result.semantic.write.verdict, 0.0, "{corrupt:?}");
+            assert_eq!(
+                result.semantic.form_issues.len(),
+                dot_cells,
+                "{corrupt:?} {:?}",
+                result.semantic.form_issues
+            );
+            assert_eq!(
+                result.semantic.write.cells_total - result.semantic.write.cells_matching,
+                0,
+                "{corrupt:?}: rebuilt dot token matches the ideal"
+            );
+            assert_eq!(result.semantic.classification, "correct-imperfect");
+            assert!(result.checksum.consistent, "{corrupt:?}");
+            let result = verify_semantic_with_checksum(&edited, &extra_answer);
+            assert_eq!(result.semantic.write.verdict, 0.0, "{corrupt:?}");
+            assert_eq!(
+                result.semantic.form_issues.len(),
+                dot_cells + 1,
+                "{corrupt:?}"
+            );
+            assert_eq!(
+                result.semantic.write.cells_total - result.semantic.write.cells_matching,
+                1,
+                "{corrupt:?}: extra dot ink is one content error"
+            );
+            assert!(!result.checksum.consistent, "{corrupt:?}");
+            assert_eq!(
+                result.checksum.actual.total_filled,
+                sem.ideal().n_filled() as i64 + 1,
+                "{corrupt:?}"
+            );
+            let mut edited_composed = composed.clone();
+            edited_composed.semantic.internal_dot = Some(corrupt.to_string());
+            let result = edited_composed.score(&PlainAnswer::Text(composed_rows.join("\n")));
+            assert_eq!(result.verdict, 0.0, "{corrupt:?}");
+            assert_eq!(result.form_issues.len(), composed_dot_cells, "{corrupt:?}");
+            assert_eq!(result.semantic_errors, 0, "{corrupt:?}");
+            assert_eq!(result.coupling_errors, 0, "{corrupt:?}");
+            let result = edited_composed.score(&PlainAnswer::Drawing(composed.ideal().clone()));
+            assert_eq!(result.verdict, 0.0, "{corrupt:?}");
+            assert_eq!(result.form_issues.len(), composed_dot_cells, "{corrupt:?}");
+            let mut edited_nested = nested.clone();
+            edited_nested.semantic.internal_dot = Some(corrupt.to_string());
+            let result = edited_nested.score(&PlainAnswer::Text(nested_rows.join("\n")));
+            assert_eq!(result.verdict, 0.0, "{corrupt:?}");
+            assert_eq!(result.form_issues.len(), dot_cells, "{corrupt:?}");
+            assert_eq!(result.transform_errors, 0, "{corrupt:?}");
+        }
+        // Missing dot token in nested is charged the same way.
+        let mut edited_nested = nested.clone();
+        edited_nested.semantic.internal_dot = None;
+        let result = edited_nested.score(&PlainAnswer::Text(nested_rows.join("\n")));
+        assert_eq!(result.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), dot_cells);
+        assert_eq!(result.transform_errors, 0);
+        // A valid multi-character internal token is not
+        // corrupt and is not rebuilt: it simply does not match
+        // the ideal dot token, so each dot cell is a form
+        // issue and a content error.
+        let mut edited = sem.clone();
+        edited.internal_dot = Some("ab".to_string());
+        let result = verify_semantic_with_checksum(&edited, &exact);
+        assert_eq!(result.semantic.write.verdict, 0.0);
+        assert_eq!(result.semantic.form_issues.len(), dot_cells);
+        assert_eq!(
+            result.semantic.write.cells_total - result.semantic.write.cells_matching,
+            dot_cells
+        );
+        // Alias plain dot symbol: reconstruction must produce
+        // `comma`, matching the ideal, not the raw `,`.
+        let alias_opts = SemanticOptions {
+            dot_symbol: Some(Some(",".to_string())),
+            ..opts.clone()
+        };
+        let alias = generate_glyph_task("ي", &alias_opts).unwrap();
+        assert_eq!(alias.internal_dot.as_deref(), Some("comma"));
+        let alias_rows = semantic_plain_rows(&alias);
+        assert_eq!(
+            alias_rows
+                .iter()
+                .map(|r| r.matches(',').count())
+                .sum::<usize>(),
+            dot_cells
+        );
+        let alias_checksum = checksum_of_drawing(alias.ideal());
+        let alias_exact = format!(
+            "{}\n{}",
+            alias_rows.join("\n"),
+            format_checksum(&alias_checksum)
+        );
+        let mut edited = alias.clone();
+        edited.internal_dot = Some(String::new());
+        let result = verify_semantic_with_checksum(&edited, &alias_exact);
+        assert_eq!(result.semantic.write.verdict, 0.0);
+        assert_eq!(result.semantic.form_issues.len(), dot_cells);
+        assert_eq!(
+            result.semantic.write.cells_total - result.semantic.write.cells_matching,
+            0
+        );
+        assert!(result.checksum.consistent);
+        // Valid task unchanged: exact ideal still passes.
+        let result = verify_semantic_with_checksum(&sem, &exact);
+        assert_eq!(result.semantic.write.verdict, 1.0);
+        assert!(result.semantic.form_issues.is_empty());
+        assert!(result.checksum.consistent);
+        let _ = body;
+    }
+
+    #[test]
+    fn corrupt_internal_body_and_colour_never_panic() {
+        // Same residual audit, body and colour: corrupt
+        // `internal_symbol`/`color` panicked in the semantic
+        // delegation and in `parse_plain_grid`. Now rebuilt
+        // (body from its plain symbol, colour from the ideal)
+        // with one explicit form issue per affected cell,
+        // verdict 0, content counted cell for cell.
+        let opts = SemanticOptions {
+            seed: 7,
+            scale: Some(1),
+            certify: false,
+            ..Default::default()
+        };
+        let sem = generate_glyph_task("ي", &opts).unwrap();
+        let body = sem.symbol.chars().next().unwrap();
+        let rows = semantic_plain_rows(&sem);
+        let body_cells = rows.iter().map(|r| r.matches(body).count()).sum::<usize>();
+        let filled = sem.ideal().n_filled();
+        assert!(body_cells > 0 && filled > body_cells);
+        let checksum = checksum_of_drawing(sem.ideal());
+        let exact = format!("{}\n{}", rows.join("\n"), format_checksum(&checksum));
+        let composed = compose_semantic(&sem, "mirror", (2, 2), false).unwrap();
+        let (_, reverse) = semantic_plain_maps(&sem);
+        let composed_rows = plain_rows(composed.ideal(), &reverse);
+        let composed_body_cells = composed_rows
+            .iter()
+            .map(|r| r.matches(body).count())
+            .sum::<usize>();
+        let composed_filled = composed.ideal().n_filled();
+        let nested = nested_semantic(&sem, &["rotate180"], None, false).unwrap();
+        let (_, reverse) = nested.final_maps();
+        let nested_rows = plain_rows(nested.ideal(), &reverse);
+        for corrupt in ["", " ", "a b", "x,y"] {
+            // --- Body ---
+            let mut edited = sem.clone();
+            edited.internal_symbol = corrupt.to_string();
+            let result = verify_semantic_with_checksum(&edited, &exact);
+            assert_eq!(result.semantic.write.verdict, 0.0, "body {corrupt:?}");
+            assert_eq!(
+                result.semantic.form_issues.len(),
+                body_cells,
+                "body {corrupt:?} {:?}",
+                result.semantic.form_issues
+            );
+            assert!(result
+                .semantic
+                .form_issues
+                .iter()
+                .all(|i| i.contains("invalid internal symbol token")));
+            assert_eq!(
+                result.semantic.write.cells_total - result.semantic.write.cells_matching,
+                0,
+                "body {corrupt:?}: rebuilt body token matches the ideal"
+            );
+            assert_eq!(result.semantic.classification, "correct-imperfect");
+            assert!(result.checksum.consistent, "body {corrupt:?}");
+            let mut edited_composed = composed.clone();
+            edited_composed.semantic.internal_symbol = corrupt.to_string();
+            let result = edited_composed.score(&PlainAnswer::Text(composed_rows.join("\n")));
+            assert_eq!(result.verdict, 0.0, "body {corrupt:?}");
+            assert_eq!(
+                result.form_issues.len(),
+                composed_body_cells,
+                "body {corrupt:?}"
+            );
+            assert_eq!(result.semantic_errors, 0, "body {corrupt:?}");
+            let result = edited_composed.score(&PlainAnswer::Drawing(composed.ideal().clone()));
+            assert_eq!(result.verdict, 0.0, "body {corrupt:?}");
+            assert_eq!(
+                result.form_issues.len(),
+                composed_body_cells,
+                "body {corrupt:?}"
+            );
+            let mut edited_nested = nested.clone();
+            edited_nested.semantic.internal_symbol = corrupt.to_string();
+            let result = edited_nested.score(&PlainAnswer::Text(nested_rows.join("\n")));
+            assert_eq!(result.verdict, 0.0, "body {corrupt:?}");
+            assert_eq!(result.form_issues.len(), body_cells, "body {corrupt:?}");
+            assert_eq!(result.transform_errors, 0, "body {corrupt:?}");
+            // Construction refuses corrupt tokens cleanly.
+            assert!(compose_semantic(&edited, "mirror", (2, 2), false).is_err());
+            assert!(nested_semantic(&edited, &[], None, false).is_err());
+            assert!(prime_semantic_task(&edited, "ا").is_err());
+            // Bundle scoring: verdict 0, no delegation panic.
+            let bundle = Bundle {
+                items: vec![BundleItem {
+                    family: "semantic_glyph".to_string(),
+                    task: edited.task.clone(),
+                    semantic: Some(edited.clone()),
+                    attempts: 1,
+                }],
+                seed: 7,
+                params: MechanismParams::new("test"),
+            };
+            let scored = score_bundle(&bundle, &[BundleAnswer::Text(rows.join("\n"))]).unwrap();
+            assert_eq!(scored.verdicts, vec![0.0], "body {corrupt:?}");
+            // --- Colour ---
+            let mut edited = sem.clone();
+            edited.color = corrupt.to_string();
+            let result = verify_semantic_with_checksum(&edited, &exact);
+            assert_eq!(result.semantic.write.verdict, 0.0, "colour {corrupt:?}");
+            assert_eq!(
+                result.semantic.form_issues.len(),
+                filled,
+                "colour {corrupt:?} {:?}",
+                result.semantic.form_issues
+            );
+            assert!(result
+                .semantic
+                .form_issues
+                .iter()
+                .all(|i| i.contains("invalid colour token")));
+            assert_eq!(
+                result.semantic.write.cells_total - result.semantic.write.cells_matching,
+                0,
+                "colour {corrupt:?}: ideal colour stands in"
+            );
+            assert!(result.checksum.consistent, "colour {corrupt:?}");
+            let mut edited_composed = composed.clone();
+            edited_composed.semantic.color = corrupt.to_string();
+            let result = edited_composed.score(&PlainAnswer::Text(composed_rows.join("\n")));
+            assert_eq!(result.verdict, 0.0, "colour {corrupt:?}");
+            assert_eq!(
+                result.form_issues.len(),
+                composed_filled,
+                "colour {corrupt:?}"
+            );
+            assert_eq!(result.semantic_errors, 0, "colour {corrupt:?}");
+            let result = edited_composed.score(&PlainAnswer::Drawing(composed.ideal().clone()));
+            assert_eq!(result.verdict, 0.0, "colour {corrupt:?}");
+            assert_eq!(
+                result.form_issues.len(),
+                composed_filled,
+                "colour {corrupt:?}"
+            );
+            let mut edited_nested = nested.clone();
+            edited_nested.semantic.color = corrupt.to_string();
+            let result = edited_nested.score(&PlainAnswer::Text(nested_rows.join("\n")));
+            assert_eq!(result.verdict, 0.0, "colour {corrupt:?}");
+            assert_eq!(result.form_issues.len(), filled, "colour {corrupt:?}");
+            assert_eq!(result.transform_errors, 0, "colour {corrupt:?}");
+            assert!(compose_semantic(&edited, "mirror", (2, 2), false).is_err());
+        }
+        // Both corrupt at once: per-field accounting adds up.
+        let mut edited = sem.clone();
+        edited.internal_symbol = String::new();
+        edited.color = "a b".to_string();
+        edited.internal_dot = Some(String::new());
+        let result = verify_semantic_with_checksum(&edited, &exact);
+        assert_eq!(result.semantic.write.verdict, 0.0);
+        assert_eq!(
+            result.semantic.form_issues.len(),
+            filled + body_cells + 2,
+            "{:?}",
+            result.semantic.form_issues
+        );
+        assert_eq!(
+            result.semantic.write.cells_total - result.semantic.write.cells_matching,
+            0
+        );
+        // Alias plain body symbol rebuilds to `comma`.
+        let alias_opts = SemanticOptions {
+            symbol: Some(",".to_string()),
+            ..opts.clone()
+        };
+        let alias = generate_glyph_task("ي", &alias_opts).unwrap();
+        assert_eq!(alias.internal_symbol, "comma");
+        let alias_rows = semantic_plain_rows(&alias);
+        let alias_body_cells = alias_rows
+            .iter()
+            .map(|r| r.matches(',').count())
+            .sum::<usize>();
+        let alias_checksum = checksum_of_drawing(alias.ideal());
+        let alias_exact = format!(
+            "{}\n{}",
+            alias_rows.join("\n"),
+            format_checksum(&alias_checksum)
+        );
+        let mut edited = alias.clone();
+        edited.internal_symbol = " ".to_string();
+        let result = verify_semantic_with_checksum(&edited, &alias_exact);
+        assert_eq!(result.semantic.write.verdict, 0.0);
+        assert_eq!(result.semantic.form_issues.len(), alias_body_cells);
+        assert_eq!(
+            result.semantic.write.cells_total - result.semantic.write.cells_matching,
+            0
+        );
+        // Unrepresentable plain body symbol plus corrupt
+        // internal token: sentinel path, every body cell a
+        // form issue and a content error, still no panic.
+        let mut edited = sem.clone();
+        edited.symbol = " ".to_string();
+        edited.internal_symbol = String::new();
+        let result = verify_semantic_with_checksum(&edited, &exact);
+        assert_eq!(result.semantic.write.verdict, 0.0);
+        assert_eq!(result.semantic.form_issues.len(), body_cells);
+        assert_eq!(
+            result.semantic.write.cells_total - result.semantic.write.cells_matching,
+            body_cells
+        );
+        // Corrupt swap symbol / drawing tokens in detection
+        // measurement: counts unchanged, no panic.
+        let stats = measure_single_cell_detection(sem.ideal(), Some(""));
+        assert_eq!(stats.len(), 3);
+        assert!(stats.iter().all(|(_, s)| s.total > 0));
+        // Valid task unchanged.
+        let result = verify_semantic_with_checksum(&sem, &exact);
+        assert_eq!(result.semantic.write.verdict, 1.0);
+        assert!(result.semantic.form_issues.is_empty());
+    }
+
+    fn fnv_20261220(s: &str) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+    fn bare_nonfinite_20261220(s: &str) -> bool {
+        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
+    }
+
+    fn valid_outputs_20261220() -> String {
+        let task = propagation("tiling", 3, 5);
+        let write = verify_drawing(&task, &task.ideal);
+        let mut params = MechanismParams::new("mech");
+        params.audit_gain = Some(0.5);
+        params.extra = vec![
+            ("rate".into(), ParamValue::Float(0.25)),
+            ("n".into(), ParamValue::Int(3)),
+        ];
+        let composed = ComposedResult {
+            verdict: 1.0,
+            classification: "correct-perfect".into(),
+            semantic_cell_score: 1.0,
+            semantic_errors: 0,
+            coupling_score: 0.5,
+            coupling_errors: 2,
+            decoded_text: Some("4".into()),
+            semantic_correct: true,
+            form_issues: vec![],
+            write: write.clone(),
+        };
+        let nested = NestedResult {
+            verdict: 0.0,
+            classification: "imperfect".into(),
+            transform_errors: 1,
+            inverse_semantic_score: 0.75,
+            decoded_text: None,
+            semantic_correct: false,
+            skipped_transform: false,
+            form_issues: vec!["x".into()],
+            write: write.clone(),
+        };
+        let checksum = ChecksumResult {
+            consistent: true,
+            total_correct: true,
+            row_match_fraction: 0.8,
+            subscore: 0.8333333333333334,
+            claimed: Some(Checksum {
+                total_filled: 3,
+                row_counts: vec![1, 2],
+            }),
+            actual: Checksum {
+                total_filled: 3,
+                row_counts: vec![1, 2],
+            },
+            issues: vec![],
+        };
+        let semantic_checksum = SemanticChecksumResult {
+            semantic: SemanticResult {
+                write,
+                classification: "correct-perfect".into(),
+                decoded_text: Some("4".into()),
+                decode_distance: Some(0),
+                semantic_correct: true,
+                form_issues: vec![],
+            },
+            checksum: checksum.clone(),
+        };
+        [
+            ParamValue::Float(0.25).to_json(),
+            params.to_json(),
+            AuditGainMeasurement {
+                task_id: "t".into(),
+                audit_gain: 0.6,
+                shortcut_solves: false,
+                rules_total: 10,
+                seconds: 1.25,
+            }
+            .to_json(),
+            composed.to_json(),
+            nested.to_json(),
+            BundleResult {
+                verdicts: vec![1.0, 0.0, 1.0],
+                mean: 0.6666666666666666,
+                minimum: 0.0,
+                all_pass: false,
+                stdev: 0.4714045207910317,
+                variance: 0.2222222222222222,
+                score_range: 1.0,
+                k: 3,
+                families: vec!["tiling".into()],
+            }
+            .to_json(),
+            BundleAudit {
+                audited_items: 2,
+                excluded_semantic_items: 1,
+                gains: vec![("a".into(), 0.5), ("b".into(), 0.25)],
+                mean_gain: Some(0.375),
+                max_gain: Some(0.5),
+            }
+            .to_json(),
+            Checksum {
+                total_filled: 3,
+                row_counts: vec![1, 2],
+            }
+            .to_json(),
+            checksum.to_json(),
+            semantic_checksum.to_json(),
+            detection_stats_json(&[(
+                "empty_to_filled".into(),
+                DetectionStats {
+                    detected: 3,
+                    total: 4,
+                    rate: Some(0.75),
+                },
+            )]),
+            AuditSelection {
+                selected: vec![],
+                rejected: vec![],
+                gains: vec![("a".into(), 0.5, false)],
+                threshold: 0.75,
+                before_mean_gain: Some(0.5),
+                before_max_gain: Some(0.5),
+                after_mean_gain: Some(0.5),
+                after_max_gain: Some(0.5),
+                params: MechanismParams::new("sel"),
+            }
+            .to_json(),
+            FreshnessBattery {
+                family: "tiling".into(),
+                size: (5, 5),
+                seeds_tried: 10,
+                failures: 1,
+                distinct_ideals: 9,
+                freshness_lower_bound_n: 9,
+                basis: "observed".into(),
+            }
+            .to_json(),
+        ]
+        .join("\n")
+    }
+    #[test]
+    fn valid_output_fingerprint_20261220() {
+        let s = valid_outputs_20261220();
+        assert_eq!(
+            (s.len(), fnv_20261220(&s)),
+            (4448, 4784308779113019092),
+            "{s}"
+        );
+    }
+    #[test]
+    fn nonfinite_json_renders_null_20261220() {
+        let task = propagation("tiling", 3, 5);
+        let write = verify_drawing(&task, &task.ideal);
+        let mut params = MechanismParams::new("mech");
+        params.audit_gain = Some(f64::NAN);
+        params.extra = vec![("rate".into(), ParamValue::Float(f64::INFINITY))];
+        let outputs = [
+            ParamValue::Float(f64::NAN).to_json(),
+            params.to_json(),
+            AuditGainMeasurement {
+                task_id: "t".into(),
+                audit_gain: f64::NAN,
+                shortcut_solves: false,
+                rules_total: 10,
+                seconds: f64::INFINITY,
+            }
+            .to_json(),
+            ComposedResult {
+                verdict: f64::NAN,
+                classification: "x".into(),
+                semantic_cell_score: f64::INFINITY,
+                semantic_errors: 0,
+                coupling_score: f64::NEG_INFINITY,
+                coupling_errors: 0,
+                decoded_text: None,
+                semantic_correct: false,
+                form_issues: vec![],
+                write: write.clone(),
+            }
+            .to_json(),
+            NestedResult {
+                verdict: f64::INFINITY,
+                classification: "x".into(),
+                transform_errors: 0,
+                inverse_semantic_score: f64::NAN,
+                decoded_text: None,
+                semantic_correct: false,
+                skipped_transform: false,
+                form_issues: vec![],
+                write: write.clone(),
+            }
+            .to_json(),
+            BundleResult {
+                verdicts: vec![f64::NAN, 1.0],
+                mean: f64::NAN,
+                minimum: f64::NEG_INFINITY,
+                all_pass: false,
+                stdev: f64::INFINITY,
+                variance: f64::NAN,
+                score_range: f64::INFINITY,
+                k: 2,
+                families: vec![],
+            }
+            .to_json(),
+            BundleAudit {
+                audited_items: 1,
+                excluded_semantic_items: 0,
+                gains: vec![("a".into(), f64::NAN)],
+                mean_gain: Some(f64::INFINITY),
+                max_gain: Some(f64::NEG_INFINITY),
+            }
+            .to_json(),
+            ChecksumResult {
+                consistent: false,
+                total_correct: false,
+                row_match_fraction: f64::NAN,
+                subscore: f64::INFINITY,
+                claimed: None,
+                actual: Checksum {
+                    total_filled: 0,
+                    row_counts: vec![],
+                },
+                issues: vec![],
+            }
+            .to_json(),
+            SemanticChecksumResult {
+                semantic: SemanticResult {
+                    write,
+                    classification: "x".into(),
+                    decoded_text: None,
+                    decode_distance: None,
+                    semantic_correct: false,
+                    form_issues: vec![],
+                },
+                checksum: ChecksumResult {
+                    consistent: false,
+                    total_correct: false,
+                    row_match_fraction: f64::NAN,
+                    subscore: 0.0,
+                    claimed: None,
+                    actual: Checksum {
+                        total_filled: 0,
+                        row_counts: vec![],
+                    },
+                    issues: vec![],
+                },
+            }
+            .to_json(),
+            detection_stats_json(&[(
+                "k".into(),
+                DetectionStats {
+                    detected: 0,
+                    total: 0,
+                    rate: Some(f64::NAN),
+                },
+            )]),
+            AuditSelection {
+                selected: vec![],
+                rejected: vec![],
+                gains: vec![("a".into(), f64::INFINITY, false)],
+                threshold: f64::NAN,
+                before_mean_gain: Some(f64::NAN),
+                before_max_gain: Some(f64::INFINITY),
+                after_mean_gain: None,
+                after_max_gain: Some(f64::NEG_INFINITY),
+                params: MechanismParams::new("sel"),
+            }
+            .to_json(),
+        ];
+        for s in &outputs {
+            assert!(!bare_nonfinite_20261220(s), "{s}");
+            assert!(s.contains("null"), "{s}");
+        }
     }
 }

@@ -56,6 +56,23 @@ use crate::diagnostic::Axis;
 use engine_core::json_str;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// JSON number rendering at fixed precision: finite values keep
+/// their exact formatted form; non-finite (empty/corrupt
+/// evidence) renders `null`, never bare `NaN`/`inf`.
+fn json_f64_prec(x: f64, prec: usize) -> String {
+    if x.is_finite() {
+        format!("{x:.prec$}")
+    } else {
+        "null".to_string()
+    }
+}
+fn json_opt_f64_prec(v: Option<f64>, prec: usize) -> String {
+    match v {
+        Some(x) => json_f64_prec(x, prec),
+        None => "null".to_string(),
+    }
+}
+
 /// What kind of error a scored reply exhibited. `None` is a
 /// strict pass. The taxonomy is deliberately about the *reply*,
 /// not about hidden cognition: content vs form vs specific
@@ -135,7 +152,7 @@ impl ErrorKind {
 /** Task modality. Error-pattern laws are modality-general: the
 same axis x error-kind signature observed systematically in two
 or more modalities (text, programming, 3D scene, Blender, ...)
-is a general patterned-thinking law candidate, not a surface
+is a general observable error-pattern law candidate, not a surface
 quirk of one format. */
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Modality {
@@ -931,14 +948,12 @@ fn patterns_json(patterns: &[PatternStat]) -> String {
         .iter()
         .map(|p| {
             format!(
-                "{{\"pattern\":{},\"cell_trials\":{},\"occurrences\":{},\"rate\":{:.4},\"mean_content_error\":{},\"min_level\":{},\"max_level\":{},\"systematic\":{}}}",
+                "{{\"pattern\":{},\"cell_trials\":{},\"occurrences\":{},\"rate\":{},\"mean_content_error\":{},\"min_level\":{},\"max_level\":{},\"systematic\":{}}}",
                 json_str(&p.key.label()),
                 p.cell_trials,
                 p.occurrences,
-                p.rate,
-                p.mean_content_error
-                    .map(|v| format!("{v:.4}"))
-                    .unwrap_or_else(|| "null".into()),
+                json_f64_prec(p.rate, 4),
+                json_opt_f64_prec(p.mean_content_error, 4),
                 p.min_level,
                 p.max_level,
                 p.systematic
@@ -1004,9 +1019,11 @@ pub fn comparison_json(cmp: &ModelComparison) -> String {
         .iter()
         .map(|(l, ra, rb)| {
             format!(
-                "{{\"pattern\":{},\"rate_a\":{ra:.4},\"rate_b\":{rb:.4},\"gap\":{:.4}}}",
+                "{{\"pattern\":{},\"rate_a\":{},\"rate_b\":{},\"gap\":{}}}",
                 json_str(l),
-                (ra - rb).abs()
+                json_f64_prec(*ra, 4),
+                json_f64_prec(*rb, 4),
+                json_f64_prec((ra - rb).abs(), 4)
             )
         })
         .collect();
@@ -1464,21 +1481,21 @@ pub fn attack_rounds_json(rounds: &[AttackRound], start_level: u64) -> String {
         .iter()
         .map(|r| {
             format!(
-                "{{\"round\":{},\"level\":{},\"tasks\":{},\"passes\":{},\"rate\":{:.4}}}",
+                "{{\"round\":{},\"level\":{},\"tasks\":{},\"passes\":{},\"rate\":{}}}",
                 r.round,
                 r.level,
                 r.tasks,
                 r.passes,
-                r.rate()
+                json_f64_prec(r.rate(), 4)
             )
         })
         .collect();
     format!(
-        "{{\"kind\":\"attack_rounds\",\"diagnostic_only\":true,\"headline_ruler_changed\":false,\"rule\":\"escalate rounds until a confirmed 0% round; higher surviving rounds = higher score; no zero within budget = lower bound only\",\"rounds\":[{}],\"rounds_survived\":{},\"attack_score_level\":{},\"area\":{:.4},\"zero_reached\":{},\"zero_round\":{},\"zero_level\":{},\"score_is_lower_bound_only\":{},\"next_level\":{}}}",
+        "{{\"kind\":\"attack_rounds\",\"diagnostic_only\":true,\"headline_ruler_changed\":false,\"rule\":\"escalate rounds until a confirmed 0% round; higher surviving rounds = higher score; no zero within budget = lower bound only\",\"rounds\":[{}],\"rounds_survived\":{},\"attack_score_level\":{},\"area\":{},\"zero_reached\":{},\"zero_round\":{},\"zero_level\":{},\"score_is_lower_bound_only\":{},\"next_level\":{}}}",
         entries.join(","),
         s.rounds_survived,
         opt(s.highest_level_with_pass),
-        s.area,
+        json_f64_prec(s.area, 4),
         s.zero_reached,
         s.zero_round.map(|n| n.to_string()).unwrap_or_else(|| "null".into()),
         opt(s.zero_level),
@@ -1570,19 +1587,22 @@ mod attack_round_tests {
     }
 }
 
-/// Strength of one error pattern in one model: rate weighted by
-/// evidence volume, 0..=1. A pattern seen 3/3 times is weaker
-/// evidence than 30/30 at the same rate; strength says so.
-pub fn pattern_strength(stat: &PatternStat) -> f64 {
+/// Strength of one WEAKNESS (error) pattern in one model: rate
+/// weighted by evidence volume, 0..=1. This is how strongly the
+/// flaw manifests -- a high value is a worse weakness, never a
+/// skill or capability strength. A pattern seen 3/3 times is
+/// weaker evidence than 30/30 at the same rate; this says so.
+pub fn weakness_pattern_strength(stat: &PatternStat) -> f64 {
     let evidence = (stat.occurrences.min(10) as f64) / 10.0;
     stat.rate * (0.5 + 0.5 * evidence)
 }
 
-/// A modality-general patterned-thinking law candidate: the same
-/// axis x error-kind signature, systematic in >= 2 modalities.
-/// Example: permutation collapse in text AND programming AND a
-/// 3D scene is one general law of the model's thinking, not
-/// three unrelated quirks.
+/// A modality-general observable error-pattern law candidate:
+/// the same axis x error-kind signature, systematic in >= 2
+/// modalities. Example: permutation collapse in text AND
+/// programming AND a 3D scene is one general observable flaw
+/// signature, not three unrelated quirks. It describes replies,
+/// not internal thinking or mechanism.
 #[derive(Clone, Debug)]
 pub struct PatternLaw {
     /// Axis of the signature.
@@ -1591,8 +1611,9 @@ pub struct PatternLaw {
     pub kind: ErrorKind,
     /// Modalities where it is systematic.
     pub modalities: Vec<Modality>,
-    /// Mean strength across those modalities.
-    pub mean_strength: f64,
+    /// Mean weakness-pattern strength across those modalities
+    /// (higher = flaw manifests more strongly, not a skill).
+    pub mean_weakness_pattern_strength: f64,
     /// Total occurrences across modalities.
     pub occurrences: usize,
 }
@@ -1616,7 +1637,10 @@ pub fn collect_pattern_laws(patterns: &[PatternStat]) -> Vec<PatternLaw> {
             Some(PatternLaw {
                 axis,
                 kind,
-                mean_strength: rows.iter().map(|r| pattern_strength(r)).sum::<f64>()
+                mean_weakness_pattern_strength: rows
+                    .iter()
+                    .map(|r| weakness_pattern_strength(r))
+                    .sum::<f64>()
                     / rows.len() as f64,
                 occurrences: rows.iter().map(|r| r.occurrences).sum(),
                 modalities,
@@ -1624,64 +1648,161 @@ pub fn collect_pattern_laws(patterns: &[PatternStat]) -> Vec<PatternLaw> {
         })
         .collect();
     laws.sort_by(|a, b| {
-        b.mean_strength
-            .partial_cmp(&a.mean_strength)
+        b.mean_weakness_pattern_strength
+            .partial_cmp(&a.mean_weakness_pattern_strength)
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     laws
 }
 
-/// Thinking-pattern similarity between two models on the same
-/// tasks, as exact components plus one weighted percentage.
+/// Magnitude-aware similarity of two error-pattern rate vectors
+/// over the union of pattern keys (missing key = rate 0), as
+/// Bray-Curtis similarity (quantitative Sorensen-Dice):
+/// `2 * sum(min(x_i, y_i)) / sum(x_i + y_i)`, in 0..=1.
+///
+/// Why not cosine (the previous component)? Cosine is
+/// magnitude-blind: it compares direction only. Refutation,
+/// observed live (Muse vs DeepSeek, 15 shared tasks): rates
+/// position 0.80 vs 0.0667 and form 0.20 vs 0.0 gave cosine
+/// 0.9701 -- near-identical by cosine despite a 12x rate gap --
+/// inflating the weighted percentage to 31.77 while outcome
+/// agreement was 0.0667 and systematic Jaccard 0. Cosine is now
+/// reported only as a labelled direction diagnostic and carries
+/// no weight.
+///
+/// Why not `1 - mean|x_i - y_i|`? Refutation: disjoint patterns
+/// at small rates (0.01 on key A vs 0.01 on key B) score 0.99,
+/// i.e. near-identical despite sharing no error pattern at all.
+/// Bray-Curtis is 0 there, at any magnitude.
+///
+/// Properties (each pinned by an adversarial test below):
+/// identical vectors = 1; both error-free (empty/all-zero) = 1;
+/// disjoint support = 0; one error-free, other any errors = 0;
+/// same direction at 10x magnitude is far from 1
+/// (0.08 vs 0.80 on one key = 0.182); the live case above =
+/// 0.125. Symmetric; bounded 0..=1 for rates in 0..=1
+/// (non-finite / out-of-range inputs are clamped to 0..=1).
+///
+/// Limit: rates are within-cell proportions and each pattern key
+/// contributes its rate mass equally; keys backed by different
+/// cell trial counts are not trial-weighted. The per-pattern
+/// rates and gaps stay explicit in the report for that reason.
+pub fn pattern_rate_similarity(pairs: &[(f64, f64)]) -> f64 {
+    let clean = |v: f64| {
+        if v.is_finite() {
+            v.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
+    let (mut min_sum, mut total) = (0.0f64, 0.0f64);
+    for &(x, y) in pairs {
+        let (x, y) = (clean(x), clean(y));
+        min_sum += x.min(y);
+        total += x + y;
+    }
+    if total == 0.0 {
+        1.0 // both error-free: identical observable error profile
+    } else {
+        (2.0 * min_sum / total).clamp(0.0, 1.0)
+    }
+}
+
+/// Observable error-pattern similarity between two models on the
+/// same tasks, as exact components plus one weighted percentage.
+/// This compares observable replies only (strict outcomes and
+/// classified error patterns); it is NOT a measure of internal
+/// thinking, reasoning process, or mechanism, and must not be
+/// reported as one.
 ///
 /// Components (each 0..=1, all reported, never hidden inside the
 /// headline percentage):
 /// * outcome agreement: same strict verdict per task;
-/// * pattern cosine: cosine of the two pattern-rate vectors
-///   over the union of pattern keys (1 if both error-free);
+/// * pattern-rate similarity: magnitude-aware Bray-Curtis over
+///   the union of pattern keys (see `pattern_rate_similarity`;
+///   1 if both error-free, 0 if disjoint);
 /// * systematic Jaccard: shared systematic weaknesses over
 ///   their union (1 if neither has any).
 ///
-/// `thinking_similarity_pct = 100*(0.4*agreement + 0.3*cosine +
-/// 0.3*jaccard)`. This measures patterned-thinking similarity on
-/// these tasks; it is not a claim about internal mechanisms.
+/// The direction-only cosine is kept as a labelled diagnostic
+/// with zero weight, because alone it is magnitude-blind (see
+/// the refutation on `pattern_rate_similarity`).
+///
+/// `observable_error_pattern_similarity_pct =
+/// 100*(0.4*agreement + 0.3*pattern_rate_similarity +
+/// 0.3*jaccard)`. The weights are a declared reporting choice,
+/// not a measured quantity; the components are the evidence.
 #[derive(Clone, Debug)]
-pub struct ThinkingSimilarity {
+pub struct ObservableErrorPatternSimilarity {
     /// Outcome agreement 0..=1.
     pub outcome_agreement: f64,
-    /// Pattern-rate cosine 0..=1.
-    pub pattern_cosine: f64,
+    /// Magnitude-aware pattern-rate similarity 0..=1
+    /// (Bray-Curtis; the weighted component).
+    pub pattern_rate_similarity: f64,
+    /// Direction-only pattern-rate cosine 0..=1. Diagnostic
+    /// only, zero weight: magnitude-blind, so a high value with
+    /// a low `pattern_rate_similarity` means "same kinds of
+    /// errors at very different rates", not similar models.
+    pub pattern_direction_cosine_diagnostic: f64,
     /// Systematic-weakness Jaccard 0..=1.
     pub systematic_jaccard: f64,
-    /// Weighted similarity percentage 0..=100.
-    pub thinking_similarity_pct: f64,
+    /// Weighted observable error-pattern similarity 0..=100.
+    pub observable_error_pattern_similarity_pct: f64,
     /// Pattern labels where rates differ most (label, a, b).
     pub biggest_differences: Vec<(String, f64, f64)>,
 }
 
-/// Compute thinking similarity from a two-model comparison plus
-/// the underlying observations (for pattern vectors).
-pub fn thinking_similarity(
+/// Backwards-compatible alias. The old name overclaimed internal
+/// thinking; prefer `ObservableErrorPatternSimilarity`.
+pub type ThinkingSimilarity = ObservableErrorPatternSimilarity;
+
+/// Compute observable error-pattern similarity from a two-model
+/// comparison plus the underlying observations (pattern vectors).
+pub fn observable_error_pattern_similarity(
     cmp: &ModelComparison,
     a: &[PatternObservation],
     b: &[PatternObservation],
-) -> ThinkingSimilarity {
+) -> ObservableErrorPatternSimilarity {
     let agreement = if cmp.compared_tasks == 0 {
         0.0
     } else {
         (cmp.both_pass + cmp.both_fail) as f64 / cmp.compared_tasks as f64
     };
-    let pa = collect_patterns(a);
-    let pb = collect_patterns(b);
+    // Pattern vectors are restricted to the shared task ids
+    // (provider rows excluded), matching `cmp`: under
+    // allow_intersection, non-shared tasks must not leak into
+    // the similarity through the rate vectors.
+    let ids = |rows: &[PatternObservation]| -> BTreeSet<String> {
+        rows.iter()
+            .filter(|o| o.kind != ErrorKind::Provider)
+            .map(|o| o.task_id.clone())
+            .collect()
+    };
+    let (ia, ib) = (ids(a), ids(b));
+    let shared: BTreeSet<&String> = ia.intersection(&ib).collect();
+    let restrict = |rows: &[PatternObservation]| -> Vec<PatternObservation> {
+        rows.iter()
+            .filter(|o| shared.contains(&o.task_id))
+            .cloned()
+            .collect()
+    };
+    let pa = collect_patterns(&restrict(a));
+    let pb = collect_patterns(&restrict(b));
     let va: BTreeMap<String, f64> = pa.iter().map(|p| (p.key.label(), p.rate)).collect();
     let vb: BTreeMap<String, f64> = pb.iter().map(|p| (p.key.label(), p.rate)).collect();
     let labels: BTreeSet<&String> = va.keys().chain(vb.keys()).collect();
+    let pairs: Vec<(f64, f64)> = labels
+        .iter()
+        .map(|l| {
+            (
+                va.get(*l).copied().unwrap_or(0.0),
+                vb.get(*l).copied().unwrap_or(0.0),
+            )
+        })
+        .collect();
+    let rate_similarity = pattern_rate_similarity(&pairs);
     let (mut dot, mut na, mut nb) = (0.0f64, 0.0f64, 0.0f64);
-    for l in &labels {
-        let (x, y) = (
-            va.get(*l).copied().unwrap_or(0.0),
-            vb.get(*l).copied().unwrap_or(0.0),
-        );
+    for &(x, y) in &pairs {
         dot += x * y;
         na += x * x;
         nb += y * y;
@@ -1699,19 +1820,33 @@ pub fn thinking_similarity(
     } else {
         cmp.shared_weaknesses.len() as f64 / union as f64
     };
-    ThinkingSimilarity {
+    ObservableErrorPatternSimilarity {
         outcome_agreement: agreement,
-        pattern_cosine: cosine,
+        pattern_rate_similarity: rate_similarity,
+        pattern_direction_cosine_diagnostic: cosine,
         systematic_jaccard: jaccard,
-        thinking_similarity_pct: 100.0 * (0.4 * agreement + 0.3 * cosine + 0.3 * jaccard),
+        observable_error_pattern_similarity_pct: 100.0
+            * (0.4 * agreement + 0.3 * rate_similarity + 0.3 * jaccard),
         biggest_differences: cmp.pattern_rates.iter().take(5).cloned().collect(),
     }
 }
 
+/// Backwards-compatible wrapper; the old name overclaimed
+/// internal thinking. Prefer `observable_error_pattern_similarity`.
+#[deprecated(note = "observable error patterns only; use observable_error_pattern_similarity")]
+pub fn thinking_similarity(
+    cmp: &ModelComparison,
+    a: &[PatternObservation],
+    b: &[PatternObservation],
+) -> ObservableErrorPatternSimilarity {
+    observable_error_pattern_similarity(cmp, a, b)
+}
+
 /// Precise per-model score bundle: not one number. Strict rate,
-/// mean content/form error, systematic pattern count and total
-/// pattern strength, modality-general laws, and (when rounds are
-/// supplied) the attack score. Every component exact from rows.
+/// mean content/form error, systematic weakness patterns with
+/// their weakness-pattern strengths, modality-general laws, and
+/// (when rounds are supplied) the attack score. Every component
+/// exact from rows.
 #[derive(Clone, Debug)]
 pub struct PreciseScore {
     /// Valid tasks (provider excluded).
@@ -1724,8 +1859,10 @@ pub struct PreciseScore {
     pub mean_content_error: Option<f64>,
     /// Mean form error if recorded.
     pub mean_form_error: Option<f64>,
-    /// Systematic patterns, strongest first (label, strength).
-    pub systematic_strengths: Vec<(String, f64)>,
+    /// Systematic WEAKNESS patterns, strongest flaw first
+    /// (label, weakness-pattern strength). High = the error
+    /// pattern manifests strongly; never a skill strength.
+    pub systematic_weakness_pattern_strengths: Vec<(String, f64)>,
     /// Modality-general laws.
     pub laws: Vec<PatternLaw>,
 }
@@ -1742,12 +1879,12 @@ pub fn precise_score(observations: &[PatternObservation]) -> PreciseScore {
         (!vals.is_empty()).then(|| vals.iter().sum::<f64>() / vals.len() as f64)
     };
     let patterns = collect_patterns(observations);
-    let mut strengths: Vec<(String, f64)> = patterns
+    let mut weakness_strengths: Vec<(String, f64)> = patterns
         .iter()
         .filter(|p| p.systematic)
-        .map(|p| (p.key.label(), pattern_strength(p)))
+        .map(|p| (p.key.label(), weakness_pattern_strength(p)))
         .collect();
-    strengths.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal));
+    weakness_strengths.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal));
     PreciseScore {
         valid_tasks: valid.len(),
         passes,
@@ -1758,7 +1895,7 @@ pub fn precise_score(observations: &[PatternObservation]) -> PreciseScore {
         },
         mean_content_error: mean(|o| o.content_error),
         mean_form_error: mean(|o| o.form_error),
-        systematic_strengths: strengths,
+        systematic_weakness_pattern_strengths: weakness_strengths,
         laws: collect_pattern_laws(&patterns),
     }
 }
@@ -1768,7 +1905,7 @@ fn laws_json(laws: &[PatternLaw]) -> String {
         .iter()
         .map(|l| {
             format!(
-                "{{\"axis\":{},\"kind\":{},\"modalities\":[{}],\"mean_strength\":{:.4},\"occurrences\":{}}}",
+                "{{\"axis\":{},\"kind\":{},\"modalities\":[{}],\"mean_weakness_pattern_strength\":{},\"occurrences\":{}}}",
                 json_str(l.axis.name()),
                 json_str(l.kind.name()),
                 l.modalities
@@ -1776,7 +1913,7 @@ fn laws_json(laws: &[PatternLaw]) -> String {
                     .map(|m| json_str(m.name()))
                     .collect::<Vec<_>>()
                     .join(","),
-                l.mean_strength,
+                json_f64_prec(l.mean_weakness_pattern_strength, 4),
                 l.occurrences
             )
         })
@@ -1784,36 +1921,49 @@ fn laws_json(laws: &[PatternLaw]) -> String {
     format!("[{}]", entries.join(","))
 }
 
-/// Full two-model report: comparison + thinking similarity % +
-/// precise score bundle per model + modality-general laws each.
-/// This is the refined deliverable: not just a score, but how
-/// similarly the two models think in patterns, where they
-/// differ, and how strong each wrong-inference pattern is.
+/// Full two-model report: comparison + observable error-pattern
+/// similarity % + precise score bundle per model +
+/// modality-general laws each. Not just a score, but how similar
+/// the two models' OBSERVABLE error patterns are, where they
+/// differ, and how strongly each weakness pattern manifests.
+/// Nothing here measures internal thinking or mechanism.
+///
+/// JSON compatibility: `thinking_similarity_pct` is retained
+/// ONLY as a deprecated alias of
+/// `observable_error_pattern_similarity_pct` (same value) because
+/// existing consumers in other files read it (manual_tests.rs
+/// assertion, engine-cli ui.html label); those callers should
+/// migrate to the observable name and drop the thinking label.
+/// No alias is kept for the old `systematic_strengths`: no
+/// consumer reads it, and the name invited reading an error
+/// pattern's strength as a skill.
 pub fn full_comparison_json(
     a: &[PatternObservation],
     b: &[PatternObservation],
     allow_intersection: bool,
 ) -> Result<String, String> {
     let cmp = compare_models(a, b, allow_intersection)?;
-    let sim = thinking_similarity(&cmp, a, b);
+    let sim = observable_error_pattern_similarity(&cmp, a, b);
     let score = |s: &PreciseScore| {
-        let strengths: Vec<String> = s
-            .systematic_strengths
+        let weakness_strengths: Vec<String> = s
+            .systematic_weakness_pattern_strengths
             .iter()
-            .map(|(l, v)| format!("{{\"pattern\":{},\"strength\":{v:.4}}}", json_str(l)))
+            .map(|(l, v)| {
+                format!(
+                    "{{\"pattern\":{},\"weakness_pattern_strength\":{}}}",
+                    json_str(l),
+                    json_f64_prec(*v, 4)
+                )
+            })
             .collect();
         format!(
-            "{{\"valid_tasks\":{},\"passes\":{},\"strict_rate\":{:.4},\"mean_content_error\":{},\"mean_form_error\":{},\"systematic_strengths\":[{}],\"general_laws\":{}}}",
+            "{{\"valid_tasks\":{},\"passes\":{},\"strict_rate\":{},\"mean_content_error\":{},\"mean_form_error\":{},\"systematic_weakness_pattern_strengths\":[{}],\"general_laws\":{}}}",
             s.valid_tasks,
             s.passes,
-            s.strict_rate,
-            s.mean_content_error
-                .map(|v| format!("{v:.4}"))
-                .unwrap_or_else(|| "null".into()),
-            s.mean_form_error
-                .map(|v| format!("{v:.4}"))
-                .unwrap_or_else(|| "null".into()),
-            strengths.join(","),
+            json_f64_prec(s.strict_rate, 4),
+            json_opt_f64_prec(s.mean_content_error, 4),
+            json_opt_f64_prec(s.mean_form_error, 4),
+            weakness_strengths.join(","),
             laws_json(&s.laws)
         )
     };
@@ -1822,18 +1972,22 @@ pub fn full_comparison_json(
         .iter()
         .map(|(l, ra, rb)| {
             format!(
-                "{{\"pattern\":{},\"rate_a\":{ra:.4},\"rate_b\":{rb:.4}}}",
-                json_str(l)
+                "{{\"pattern\":{},\"rate_a\":{},\"rate_b\":{}}}",
+                json_str(l),
+                json_f64_prec(*ra, 4),
+                json_f64_prec(*rb, 4)
             )
         })
         .collect();
     Ok(format!(
-        "{{\"kind\":\"thinking_pattern_comparison\",\"diagnostic_only\":true,\"headline_ruler_changed\":false,\"comparison\":{},\"thinking_similarity_pct\":{:.2},\"components\":{{\"outcome_agreement\":{:.4},\"pattern_cosine\":{:.4},\"systematic_jaccard\":{:.4},\"weights\":\"0.4 agreement + 0.3 cosine + 0.3 jaccard\"}},\"biggest_differences\":[{}],\"model_a\":{},\"model_b\":{}}}",
+        "{{\"kind\":\"observable_error_pattern_comparison\",\"diagnostic_only\":true,\"headline_ruler_changed\":false,\"interpretation\":\"observable error patterns only; not internal thinking or mechanism\",\"comparison\":{},\"observable_error_pattern_similarity_pct\":{},\"thinking_similarity_pct\":{},\"thinking_similarity_pct_deprecated_alias_of\":\"observable_error_pattern_similarity_pct\",\"components\":{{\"outcome_agreement\":{},\"pattern_rate_similarity\":{},\"pattern_rate_similarity_method\":\"bray_curtis_2_sum_min_over_sum_rates\",\"pattern_direction_cosine_diagnostic_only\":{},\"systematic_jaccard\":{},\"weights\":\"0.4 agreement + 0.3 pattern_rate_similarity + 0.3 jaccard; cosine diagnostic only, zero weight\"}},\"biggest_differences\":[{}],\"model_a\":{},\"model_b\":{}}}",
         comparison_json(&cmp),
-        sim.thinking_similarity_pct,
-        sim.outcome_agreement,
-        sim.pattern_cosine,
-        sim.systematic_jaccard,
+        json_f64_prec(sim.observable_error_pattern_similarity_pct, 2),
+        json_f64_prec(sim.observable_error_pattern_similarity_pct, 2),
+        json_f64_prec(sim.outcome_agreement, 4),
+        json_f64_prec(sim.pattern_rate_similarity, 4),
+        json_f64_prec(sim.pattern_direction_cosine_diagnostic, 4),
+        json_f64_prec(sim.systematic_jaccard, 4),
         diffs.join(","),
         score(&precise_score(a)),
         score(&precise_score(b))
@@ -1886,15 +2040,22 @@ mod similarity_tests {
         let a = mk(ErrorKind::Permutation);
         let same = full_comparison_json(&a, &a.clone(), false).unwrap();
         assert!(
+            same.contains("\"observable_error_pattern_similarity_pct\":100.00"),
+            "{same}"
+        );
+        // Deprecated alias carries the same (magnitude-aware) value.
+        assert!(
             same.contains("\"thinking_similarity_pct\":100.00"),
             "{same}"
         );
+        assert!(!same.contains("systematic_strengths"), "{same}");
         let b = mk(ErrorKind::Form);
         let cmp = compare_models(&a, &b, false).unwrap();
-        let sim = thinking_similarity(&cmp, &a, &b);
-        // Same outcomes, disjoint patterns: agreement 1, cosine 0,
-        // jaccard 0 -> 40%.
-        assert!((sim.thinking_similarity_pct - 40.0).abs() < 0.01);
+        let sim = observable_error_pattern_similarity(&cmp, &a, &b);
+        // Same outcomes, disjoint patterns: agreement 1,
+        // pattern-rate similarity 0, jaccard 0 -> 40%.
+        assert_eq!(sim.pattern_rate_similarity, 0.0);
+        assert!((sim.observable_error_pattern_similarity_pct - 40.0).abs() < 0.01);
         assert_eq!(sim.biggest_differences.len(), 2);
     }
 
@@ -1929,8 +2090,8 @@ mod similarity_tests {
         assert_eq!(score.laws.len(), 1);
         assert_eq!(score.laws[0].modalities.len(), 3);
         assert_eq!(score.laws[0].occurrences, 12);
-        assert!(score.laws[0].mean_strength > 0.5);
-        assert_eq!(score.systematic_strengths.len(), 3);
+        assert!(score.laws[0].mean_weakness_pattern_strength > 0.5);
+        assert_eq!(score.systematic_weakness_pattern_strengths.len(), 3);
         // Parse with modality field.
         let parsed = parse_pattern_observations(
             "x1:spatial:symmetry:permutation:12:7:0:permutation:blender",
@@ -1940,7 +2101,7 @@ mod similarity_tests {
     }
 
     #[test]
-    fn pattern_strength_weights_evidence() {
+    fn weakness_pattern_strength_weights_evidence() {
         let mk = |n: usize| PatternStat {
             key: PatternKey {
                 modality: Modality::Text,
@@ -1957,7 +2118,229 @@ mod similarity_tests {
             max_level: 1,
             systematic: true,
         };
-        assert!(pattern_strength(&mk(10)) > pattern_strength(&mk(3)));
-        assert!((pattern_strength(&mk(10)) - 1.0).abs() < 1e-9);
+        assert!(weakness_pattern_strength(&mk(10)) > weakness_pattern_strength(&mk(3)));
+        assert!((weakness_pattern_strength(&mk(10)) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn pattern_rate_similarity_adversarial_properties() {
+        // Identical, incl. identical non-trivial vectors.
+        assert_eq!(pattern_rate_similarity(&[(0.8, 0.8), (0.2, 0.2)]), 1.0);
+        // Both error-free.
+        assert_eq!(pattern_rate_similarity(&[]), 1.0);
+        assert_eq!(pattern_rate_similarity(&[(0.0, 0.0)]), 1.0);
+        // Disjoint support = 0 at ANY magnitude (refutes
+        // 1 - mean|x-y|, which scores the small case 0.99).
+        assert_eq!(pattern_rate_similarity(&[(0.01, 0.0), (0.0, 0.01)]), 0.0);
+        assert_eq!(pattern_rate_similarity(&[(1.0, 0.0), (0.0, 1.0)]), 0.0);
+        // One error-free, other all-error: 0, not near 1.
+        assert_eq!(pattern_rate_similarity(&[(0.0, 1.0), (0.0, 1.0)]), 0.0);
+        // Same direction, 10x magnitude: NOT near 1 (cosine = 1).
+        let ten_x = pattern_rate_similarity(&[(0.08, 0.80)]);
+        assert!((ten_x - 0.1818).abs() < 0.001, "{ten_x}");
+        assert!(ten_x < 0.25);
+        // Symmetry and boundedness on a mixed case.
+        let pairs = [(0.9, 0.1), (0.3, 0.7), (0.0, 0.5)];
+        let swapped: Vec<(f64, f64)> = pairs.iter().map(|&(x, y)| (y, x)).collect();
+        assert_eq!(
+            pattern_rate_similarity(&pairs),
+            pattern_rate_similarity(&swapped)
+        );
+        assert!((0.0..=1.0).contains(&pattern_rate_similarity(&pairs)));
+        // Non-finite / out-of-range inputs cannot escape 0..=1.
+        let dirty = pattern_rate_similarity(&[(f64::NAN, 0.5), (2.0, -1.0)]);
+        assert!((0.0..=1.0).contains(&dirty), "{dirty}");
+    }
+
+    #[test]
+    fn live_case_magnitude_gap_no_longer_inflated() {
+        // Exact verified live case (Muse vs DeepSeek, 15 shared):
+        // position 0.80 vs 0.0667, form 0.20 vs 0.0; outcome
+        // agreement 0.0667, systematic Jaccard 0. Old cosine
+        // 0.9701 inflated the weighted pct to 31.77.
+        let sim = pattern_rate_similarity(&[(0.80, 0.0667), (0.20, 0.0)]);
+        // Bray-Curtis: 2*0.0667 / (0.80+0.0667+0.20) = 0.1251.
+        assert!((sim - 0.1251).abs() < 0.001, "{sim}");
+        let pct = 100.0 * (0.4 * 0.0667 + 0.3 * sim + 0.3 * 0.0);
+        assert!((pct - 6.42).abs() < 0.05, "{pct}");
+        assert!(pct < 10.0, "bounded well below old 31.77: {pct}");
+    }
+
+    #[test]
+    fn similarity_vectors_restricted_to_shared_tasks() {
+        // Under allow_intersection, a pattern present only on a
+        // non-shared task must not leak into the rate vectors.
+        let shared_rows: Vec<PatternObservation> = (0..4u64)
+            .map(|i| {
+                row(
+                    &format!("t{i}"),
+                    Modality::Text,
+                    Axis::Size,
+                    false,
+                    ErrorKind::Position,
+                    100 + i,
+                )
+            })
+            .collect();
+        let mut a = shared_rows.clone();
+        a.push(row(
+            "only_a",
+            Modality::Text,
+            Axis::Form,
+            false,
+            ErrorKind::Form,
+            999,
+        ));
+        let cmp = compare_models(&a, &shared_rows, true).unwrap();
+        let sim = observable_error_pattern_similarity(&cmp, &a, &shared_rows);
+        assert_eq!(sim.pattern_rate_similarity, 1.0);
+        assert_eq!(sim.observable_error_pattern_similarity_pct, 100.0);
+    }
+
+    #[test]
+    fn weakness_strength_json_never_reads_as_skill() {
+        // A systematic position-error pattern at rate 0.8 must be
+        // labelled weakness-pattern strength, with no bare
+        // "systematic_strengths"/"strength" skill-like key.
+        let a: Vec<PatternObservation> = (0..5u64)
+            .map(|i| {
+                row(
+                    &format!("t{i}"),
+                    Modality::Text,
+                    Axis::Size,
+                    i == 4,
+                    ErrorKind::Position,
+                    100 + i,
+                )
+            })
+            .collect();
+        let json = full_comparison_json(&a, &a.clone(), false).unwrap();
+        assert!(
+            json.contains("\"systematic_weakness_pattern_strengths\""),
+            "{json}"
+        );
+        assert!(json.contains("\"weakness_pattern_strength\":"), "{json}");
+        assert!(!json.contains("systematic_strengths"), "{json}");
+        assert!(
+            json.contains("\"kind\":\"observable_error_pattern_comparison\""),
+            "{json}"
+        );
+        assert!(
+            json.contains("not internal thinking or mechanism"),
+            "{json}"
+        );
+    }
+
+    fn fnv_20261220(s: &str) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+    fn bare_nonfinite_20261220(s: &str) -> bool {
+        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
+    }
+
+    #[test]
+    fn valid_output_fingerprint_20261220() {
+        let a: Vec<PatternObservation> = (0..5u64)
+            .map(|i| {
+                row(
+                    &format!("t{i}"),
+                    Modality::Text,
+                    Axis::Size,
+                    i == 4,
+                    ErrorKind::Position,
+                    100 + i,
+                )
+            })
+            .collect();
+        let cmp = ModelComparison {
+            compared_tasks: 5,
+            passes_a: 1,
+            passes_b: 2,
+            both_pass: 1,
+            both_fail: 3,
+            a_only: 0,
+            b_only: 1,
+            shared_weaknesses: vec!["w".into()],
+            exclusive_a: vec![],
+            exclusive_b: vec!["x".into()],
+            pattern_rates: vec![("p".into(), 0.8, 0.2)],
+        };
+        let s = [
+            attack_report_json(&a, 2),
+            comparison_json(&cmp),
+            attack_rounds_json(
+                &[
+                    AttackRound {
+                        round: 1,
+                        level: 10,
+                        tasks: 5,
+                        passes: 5,
+                    },
+                    AttackRound {
+                        round: 2,
+                        level: 14,
+                        tasks: 5,
+                        passes: 0,
+                    },
+                ],
+                10,
+            ),
+            full_comparison_json(&a, &a.clone(), false).unwrap(),
+        ]
+        .join("\n");
+        assert_eq!(
+            (s.len(), fnv_20261220(&s)),
+            (4228, 14801669720484111779),
+            "{s}"
+        );
+    }
+    #[test]
+    fn nonfinite_json_renders_null_20261220() {
+        let mut a: Vec<PatternObservation> = (0..5u64)
+            .map(|i| {
+                row(
+                    &format!("t{i}"),
+                    Modality::Text,
+                    Axis::Size,
+                    i == 4,
+                    ErrorKind::Position,
+                    100 + i,
+                )
+            })
+            .collect();
+        for o in &mut a {
+            o.content_error = Some(f64::NAN);
+            o.form_error = Some(f64::INFINITY);
+        }
+        let s = attack_report_json(&a, 2);
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("\"mean_content_error\":null"), "{s}");
+        let s = full_comparison_json(&a, &a.clone(), false).unwrap();
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("\"mean_content_error\":null"), "{s}");
+        assert!(s.contains("\"mean_form_error\":null"), "{s}");
+        let cmp = ModelComparison {
+            compared_tasks: 5,
+            passes_a: 1,
+            passes_b: 2,
+            both_pass: 1,
+            both_fail: 3,
+            a_only: 0,
+            b_only: 1,
+            shared_weaknesses: vec![],
+            exclusive_a: vec![],
+            exclusive_b: vec![],
+            pattern_rates: vec![("p".into(), f64::NAN, f64::INFINITY)],
+        };
+        let s = comparison_json(&cmp);
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("\"rate_a\":null"), "{s}");
+        assert!(s.contains("\"gap\":null"), "{s}");
     }
 }

@@ -97,16 +97,31 @@
   exact_ideal inside `score_violations` itself, and that part
   is proven unconditionally (`relativeScore_eq_one_iff`).
 
-  CONSISTENCY BOUNDARY: `Violations` fields are public in Rust
-  and can be mutually inconsistent if constructed by hand
-  (e.g. form_issue_count = 0 while form_violations is
-  non-empty). `exact_ideal` reads some fields, `penalty` reads
-  others. The model mirrors this faithfully: exact-ideal does
-  NOT imply penalty = 0 for arbitrary field values
-  (`exact_ideal_inconsistent_penalty_positive`), only under
-  the consistency that `from_write_result` guarantees
-  (`penalty_eq_zero_of_exact_consistent`). The score is still
-  exactly 1 for exact-ideal either way, by the explicit branch.
+  CONSISTENCY BOUNDARY (updated 2026-12-20 audit): `Violations`
+  fields are public in Rust and can be mutually inconsistent if
+  constructed by hand (e.g. form_issue_count = 0 while
+  form_violations is non-empty). Rust now rejects such values:
+  `Violations::validate` runs inside both `exact_ideal` and
+  `score_violations`, so a contradiction is never exact-ideal
+  and never takes the full grade. The model mirrors that:
+  `ValidViolations` is the validate predicate (minus unknown
+  rule/form-kind rejection and usize-overflow rejection, which
+  have no Nat-model counterpart), `exactIdealBool` requires it
+  plus every form entry zero, and `scoreViolationsChecked`
+  mirrors the `Result` rejection as `Option` (`none` = rejected;
+  the error text is not modelled). Refutation kept:
+  `inconsistent_never_exact` — the pre-fix witness (exact-ideal
+  with positive penalty) is now rejected, while the raw
+  `penalty` function on that witness is still positive.
+  Two further 2026-12-20 Rust boundaries are stated, not hidden:
+  closeness components saturate at `i64::MAX` in Rust while the
+  model uses unbounded `Int` (`closenessKeySat` below mirrors
+  the saturation; they agree below the cap), a penalty
+  overflowing f64 caps at `f64::MAX` in Rust while the Rat
+  penalty is exact, and `verify_drawing` never passes a
+  degenerate task (no rules or empty ideal) — modelled by
+  `verdictDrawing` / `degenerate_never_passes`, separate from
+  the scoring-layer `verdictOf`.
 
   Standalone Lean 4.36.0, no Mathlib, no imports, no `sorry`,
   no `native_decide`. `#print axioms` for the main theorems at
@@ -349,20 +364,59 @@ def mkViolations (mismatches total matching : Nat) : Violations where
   formDenominator := 1
   semanticCorrect := none
 
-/-- Mirror of `Violations::exact_ideal`, field for field:
-    no cell mismatch, every per-kind rule count zero, no form
-    issue, not semantically wrong. -/
+/-- Sum of per-kind counts, mirroring the checked map sums in
+    `Violations::validate` (Nat here: no overflow counterpart). -/
+def entrySum (l : List (String × Nat)) : Nat :=
+  (l.map Prod.snd).foldr (· + ·) 0
+
+/-- Mirror of `Violations::validate` (2026-12-20), minus
+    unknown rule/form-kind rejection and usize-overflow
+    rejection: matching + mismatches = total, the form map sums
+    to the form count, the form denominator is at least 1, and
+    contentful-satisfied + rule violations do not exceed the
+    rule total. -/
+def ValidViolations (v : Violations) : Prop :=
+  v.contentCellsMatching + v.cellMismatches = v.cellsTotal ∧
+  entrySum v.formViolations = v.formIssueCount ∧
+  1 ≤ v.formDenominator ∧
+  v.contentfulRulesSatisfied + entrySum v.ruleViolations ≤
+    v.rulesTotal
+
+/-- Boolean form of `ValidViolations`. -/
+def validViolationsBool (v : Violations) : Bool :=
+  (v.contentCellsMatching + v.cellMismatches == v.cellsTotal) &&
+  (entrySum v.formViolations == v.formIssueCount) &&
+  (1 <= v.formDenominator) &&
+  (v.contentfulRulesSatisfied + entrySum v.ruleViolations <=
+    v.rulesTotal)
+
+theorem validViolationsBool_iff (v : Violations) :
+    validViolationsBool v = true ↔ ValidViolations v := by
+  unfold validViolationsBool ValidViolations
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩; exact ⟨h1, h2, h3, h4⟩
+  · rintro ⟨h1, h2, h3, h4⟩; exact ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
+
+/-- Mirror of `Violations::exact_ideal` (2026-12-20 form):
+    internally consistent counts, no cell mismatch, every
+    per-kind rule count zero, no form issue in either the count
+    or the per-kind map, not semantically wrong. -/
 def exactIdealBool (v : Violations) : Bool :=
+  validViolationsBool v &&
   v.cellMismatches == 0 &&
   v.ruleViolations.all (fun kv => kv.2 == 0) &&
   v.formIssueCount == 0 &&
+  v.formViolations.all (fun kv => kv.2 == 0) &&
   v.semanticCorrect != some false
 
 /-- Propositional form of exact-ideal. -/
 def ExactIdeal (v : Violations) : Prop :=
+  ValidViolations v ∧
   v.cellMismatches = 0 ∧
   (∀ kv ∈ v.ruleViolations, kv.2 = 0) ∧
   v.formIssueCount = 0 ∧
+  (∀ kv ∈ v.formViolations, kv.2 = 0) ∧
   v.semanticCorrect ≠ some false
 
 theorem exactIdealBool_iff (v : Violations) :
@@ -371,10 +425,18 @@ theorem exactIdealBool_iff (v : Violations) :
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
     bne_iff_ne, ne_eq]
   constructor
-  · rintro ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
-    exact ⟨h1, fun kv hkv => h2 kv hkv, h3, h4⟩
-  · rintro ⟨h1, h2, h3, h4⟩
-    exact ⟨⟨⟨h1, fun kv hkv => h2 kv hkv⟩, h3⟩, h4⟩
+  · rintro ⟨⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩
+    exact ⟨(validViolationsBool_iff v).mp h0, h1,
+      fun kv hkv => h2 kv hkv, h3, fun kv hkv => h4 kv hkv, h5⟩
+  · rintro ⟨h0, h1, h2, h3, h4, h5⟩
+    exact ⟨⟨⟨⟨⟨(validViolationsBool_iff v).mpr h0, h1⟩,
+      fun kv hkv => h2 kv hkv⟩, h3⟩,
+      fun kv hkv => h4 kv hkv⟩, h5⟩
+
+/-- Exact-ideal implies internally consistent counts: the
+    2026-12-20 validate gate is part of exactness itself. -/
+theorem exactIdeal_valid {v : Violations} (h : ExactIdeal v) :
+    ValidViolations v := h.1
 
 /-- The fixed-core verdict as a function of violations:
     1.0 iff exact ideal, else 0.0. This is what the caller of
@@ -648,6 +710,103 @@ def scoreViolations (verdict : Rat) (v : Violations) (p : Profile) :
   relativeScore := relativeScore p v
   closenessKey := closenessKey p verdict v
 
+/-- Boolean form of `ValidProfile` (Rat order is decidable). -/
+def validProfileBool (p : Profile) : Bool :=
+  decide (0 ≤ p.cellWeight) && decide (0 ≤ p.ruleWeight) &&
+  decide (0 ≤ p.formWeight) && decide (0 ≤ p.semanticWeight) &&
+  p.ruleKindWeights.all (fun kv => decide (0 ≤ kv.2)) &&
+  p.formKindWeights.all (fun kv => decide (0 ≤ kv.2))
+
+theorem validProfileBool_iff (p : Profile) :
+    validProfileBool p = true ↔ ValidProfile p := by
+  unfold validProfileBool ValidProfile
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+  constructor
+  · rintro ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩
+    exact ⟨h1, h2, h3, h4, fun kv hkv => h5 kv hkv,
+      fun kv hkv => h6 kv hkv⟩
+  · rintro ⟨h1, h2, h3, h4, h5, h6⟩
+    exact ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩,
+      fun kv hkv => h5 kv hkv⟩, fun kv hkv => h6 kv hkv⟩
+
+/-- Mirror of the `Result` rejection in Rust
+    `score_violations` (2026-12-20): an invalid profile or
+    internally inconsistent violations are rejected (`none`),
+    never scored. The error text is not modelled. -/
+def scoreViolationsChecked (verdict : Rat) (v : Violations)
+    (p : Profile) : Option ProfileScore :=
+  if validViolationsBool v && validProfileBool p then
+    some (scoreViolations verdict v p)
+  else
+    none
+
+theorem scoreViolationsChecked_none_of_invalid_violations
+    (verdict : Rat) {v : Violations} (p : Profile)
+    (h : ¬ ValidViolations v) :
+    scoreViolationsChecked verdict v p = none := by
+  unfold scoreViolationsChecked
+  rw [ite_eq_right]
+  simp only [Bool.and_eq_true]
+  intro hboth
+  exact h ((validViolationsBool_iff v).mp hboth.1)
+
+theorem scoreViolationsChecked_some_of_valid
+    (verdict : Rat) {v : Violations} {p : Profile}
+    (hv : ValidViolations v) (hp : ValidProfile p) :
+    scoreViolationsChecked verdict v p =
+      some (scoreViolations verdict v p) := by
+  unfold scoreViolationsChecked
+  rw [ite_eq_left]
+  simp only [Bool.and_eq_true]
+  exact ⟨(validViolationsBool_iff v).mpr hv,
+    (validProfileBool_iff p).mpr hp⟩
+
+/-- Saturating closeness component, mirroring Rust's
+    `n.min(i64::MAX as usize) as i64` (2026-12-20): counts
+    above `i64::MAX` tie at the cap instead of wrapping. -/
+def saturatingI64 (n : Nat) : Int :=
+  (min n 9223372036854775807 : Nat)
+
+theorem saturatingI64_eq_of_le {n : Nat}
+    (h : n ≤ 9223372036854775807) :
+    saturatingI64 n = (n : Int) := by
+  unfold saturatingI64
+  rw [Nat.min_eq_left h]
+
+theorem saturatingI64_cap {n : Nat}
+    (h : 9223372036854775807 ≤ n) :
+    saturatingI64 n = 9223372036854775807 := by
+  unfold saturatingI64
+  rw [Nat.min_eq_right h]
+  rfl
+
+/-- Mirror of `verify_drawing`'s verdict shape (2026-12-20):
+    a degenerate task (no rules, or an empty ideal) never
+    passes, whatever the drawing; otherwise all rules must be
+    satisfied, a unique task requires the ideal itself, and
+    form must be clean. Booleans are the outcomes of the Rust
+    checks, which are not themselves modelled here. -/
+def verdictDrawing (rulesEmpty idealEmpty allSatisfied unique
+    drawingEqIdeal formClean : Bool) : Rat :=
+  if !rulesEmpty && !idealEmpty && allSatisfied &&
+      (!unique || drawingEqIdeal) && formClean then 1 else 0
+
+theorem degenerate_never_passes {idealEmpty allSatisfied unique
+    drawingEqIdeal formClean : Bool} :
+    verdictDrawing true idealEmpty allSatisfied unique
+      drawingEqIdeal formClean = 0 := by
+  unfold verdictDrawing
+  rw [ite_eq_right]
+  simp
+
+theorem empty_ideal_never_passes {rulesEmpty allSatisfied unique
+    drawingEqIdeal formClean : Bool} :
+    verdictDrawing rulesEmpty true allSatisfied unique
+      drawingEqIdeal formClean = 0 := by
+  unfold verdictDrawing
+  rw [ite_eq_right]
+  simp
+
 /-- Mirror of `WriteResult::content_error_rate`. -/
 def contentErrorRate (matching total : Nat) : Rat :=
   if total = 0 then 0 else 1 - (matching : Rat) / (total : Rat)
@@ -688,10 +847,11 @@ theorem verdictOf_of_exact {v : Violations} (h : ExactIdeal v) :
     All quantified over arbitrary counts and arbitrary-length
     per-kind entry lists. -/
 
-/-- Consistency that `Violations::from_write_result`
-    guarantees: form count is the sum of per-kind form counts,
-    and matching + mismatches = total. Hand-built inconsistent
-    values are the boundary case below. -/
+/-- The two consistency relations `from_write_result`
+    guarantees, kept as a named subset of `ValidViolations`
+    (which also bounds the rule counts and the form
+    denominator). Exact-ideal now implies both, via
+    `exactIdeal_valid`. -/
 def Consistent (v : Violations) : Prop :=
   v.formIssueCount =
     (v.formViolations.map Prod.snd).foldr (· + ·) 0 ∧
@@ -744,8 +904,8 @@ theorem entry_counts_eq_zero_of_foldr_eq_zero
     (valid or not), any counts/list lengths. -/
 theorem penalty_eq_zero_of_exact_consistent (p : Profile)
     {v : Violations} (hexact : ExactIdeal v)
-    (hcons : Consistent v) : penalty p v = 0 := by
-  obtain ⟨hcell, hrule, hform, hsem⟩ := hexact
+    (_hcons : Consistent v) : penalty p v = 0 := by
+  obtain ⟨_, hcell, hrule, _hform, hformEntries, hsem⟩ := hexact
   unfold penalty
   have hcellTerm : p.cellWeight *
       rate p.normalize v.cellMismatches v.cellsTotal = 0 := by
@@ -757,9 +917,6 @@ theorem penalty_eq_zero_of_exact_consistent (p : Profile)
     intro x hx
     obtain ⟨kv, hkv, rfl⟩ := List.mem_map.mp hx
     rw [hrule kv hkv, rate_zero_count, Rat.mul_zero]
-  have hformEntries : ∀ kv ∈ v.formViolations, kv.2 = 0 := by
-    apply entry_counts_eq_zero_of_foldr_eq_zero
-    rw [← hcons.1, hform]
   have hformTerm : (if p.countForm then
       sumRat (v.formViolations.map fun kv =>
         lookupWeight p.formWeight p.formKindWeights kv.1 *
@@ -777,29 +934,38 @@ theorem penalty_eq_zero_of_exact_consistent (p : Profile)
   rw [hcellTerm, hruleTerm, hformTerm, hsemTerm]
   simp [Rat.add_zero]
 
-/-- REFUTATION / boundary: exact-ideal does NOT imply
-    penalty = 0 for hand-built inconsistent `Violations`
-    (form_issue_count = 0 but a form entry is present, exactly
-    as Rust's public fields allow). The relative score is
-    still 1, by the explicit exact branch — see
-    `relativeScore_eq_one_iff`. -/
-theorem exact_ideal_inconsistent_penalty_positive :
+/-- REFUTATION / boundary (2026-12-20 form): the pre-fix
+    witness — form_issue_count = 0 with a form entry present —
+    is NOT exact-ideal and is rejected by the checked scorer,
+    even though the raw penalty function on it is positive.
+    A contradiction can no longer read as exact or take the
+    full grade; `relativeScore` on it is capped below 1. -/
+theorem inconsistent_never_exact :
     ∃ (p : Profile) (v : Violations),
-      ExactIdeal v ∧ 0 < penalty p v ∧ relativeScore p v = 1 := by
+      ¬ ValidViolations v ∧ ¬ ExactIdeal v ∧
+      0 < penalty p v ∧ relativeScore p v < 1 ∧
+      scoreViolationsChecked 1 v p = none := by
   refine ⟨{ defaultProfile with formWeight := 1, normalize := false },
     { cellMismatches := 0, cellsTotal := 1, contentCellsMatching := 1,
       ruleViolations := [], rulesTotal := 0,
       contentfulRulesSatisfied := 0,
       formViolations := [("other", 1)], formIssueCount := 0,
-      formDenominator := 1, semanticCorrect := none }, ?_, ?_, ?_⟩
-  · exact ⟨rfl, by simp, rfl, by simp⟩
+      formDenominator := 1, semanticCorrect := none },
+    ?_, ?_, ?_, ?_, ?_⟩
+  · intro h
+    exact absurd h.2.1 (by decide)
+  · intro h
+    exact absurd h.1.2.1 (by decide)
   · unfold penalty
     simp [defaultProfile, rate, sumRat, lookupWeight, Rat.zero_add,
       Rat.add_zero]
     exact rat_zero_lt_one
   · unfold relativeScore
-    rw [ite_eq_left]
-    rfl
+    rw [ite_eq_right (by decide)]
+    exact rat_lt_of_le_of_lt (minRat_le_right _ _) nonIdealCap_lt_one
+  · apply scoreViolationsChecked_none_of_invalid_violations
+    intro h
+    exact absurd h.2.1 (by decide)
 
 /-- Pointwise ≤ on per-kind entry lists: same kinds in the
     same order, counts ≤. Any length. -/
@@ -987,8 +1153,15 @@ theorem relativeScore_mono_cellMismatches {p : Profile}
   apply relativeScore_antitone_of_penalty_le hp
     (penalty_mono_cellMismatches hp v h)
   intro hexact
-  obtain ⟨hcell, hrule, hform, hsem⟩ := hexact
-  exact ⟨Nat.eq_zero_of_le_zero (hcell ▸ h), hrule, hform, hsem⟩
+  obtain ⟨hvalid, hcell, hrule, hform, hformEntries, hsem⟩ := hexact
+  dsimp only at hvalid hcell hrule hform hformEntries hsem
+  have hcell0 : v.cellMismatches = 0 :=
+    Nat.eq_zero_of_le_zero (hcell ▸ h)
+  refine ⟨⟨?_, hvalid.2.1, hvalid.2.2.1, hvalid.2.2.2⟩,
+    hcell0, hrule, hform, hformEntries, hsem⟩
+  have hmatch := hvalid.1
+  dsimp only at hmatch
+  omega
 
 /-! ## score_violations correspondence: pass-through verdict -/
 
@@ -1024,9 +1197,9 @@ theorem passed_verdict_one_nonideal :
       (scoreViolations 1 v p).verdict = 1 ∧
       (scoreViolations 1 v p).relativeScore < 1 := by
   refine ⟨mkViolations 1 1 0, defaultProfile, ?_, rfl, ?_⟩
-  · intro h; exact absurd h.1 (by simp [mkViolations])
+  · intro h; exact absurd h.2.1 (by simp [mkViolations])
   · exact relativeScore_lt_one_of_not_exact defaultProfile
-      (fun h => absurd h.1 (by simp [mkViolations]))
+      (fun h => absurd h.2.1 (by simp [mkViolations]))
 
 /-! ## Default profile and countForm -/
 
@@ -1118,9 +1291,9 @@ theorem zero_weights_collapse_relative :
       relativeScore zeroProfile v₁ = relativeScore zeroProfile v₂ ∧
       verdictOf v₁ = 0 ∧ verdictOf v₂ = 0 := by
   have hne1 : ¬ ExactIdeal (mkViolations 1 10 9) :=
-    fun h => absurd h.1 (by simp [mkViolations])
+    fun h => absurd h.2.1 (by simp [mkViolations])
   have hne2 : ¬ ExactIdeal (mkViolations 9 10 1) :=
-    fun h => absurd h.1 (by simp [mkViolations])
+    fun h => absurd h.2.1 (by simp [mkViolations])
   refine ⟨mkViolations 1 10 9, mkViolations 9 10 1, by simp [mkViolations],
     hne1, hne2,
     by rw [penalty_zeroProfile, penalty_zeroProfile], ?_,
@@ -1374,9 +1547,9 @@ def violationsFromCells {α : Type} [DecidableEq α]
   cellsTotal := pairs.length
   contentCellsMatching := countMatches pairs
   ruleViolations := ruleViolations
-  rulesTotal := ruleViolations.length
+  rulesTotal := entrySum ruleViolations
   contentfulRulesSatisfied := 0
-  formViolations := []
+  formViolations := [("other", formIssueCount)]
   formIssueCount := formIssueCount
   formDenominator := 1
   semanticCorrect := semanticCorrect
@@ -1395,9 +1568,24 @@ theorem verdictOf_violationsFromCells_eq_one_iff
       formIssueCount = 0 ∧
       semanticCorrect ≠ some false := by
   rw [verdictOf_eq_one_iff]
-  unfold ExactIdeal violationsFromCells
-  simp only []
-  rw [countMismatches_eq_zero_iff]
+  unfold ExactIdeal ValidViolations violationsFromCells entrySum
+  simp only [List.map_cons, List.map_nil, List.foldr_cons,
+    List.foldr_nil, Nat.zero_add, Nat.add_zero]
+  constructor
+  · rintro ⟨⟨hmatch, -, -, -⟩, hcell, hrule, hform, -, hsem⟩
+    exact ⟨(countMismatches_eq_zero_iff pairs).mp hcell,
+      hrule, hform, hsem⟩
+  · rintro ⟨hpairs, hrule, hform, hsem⟩
+    have hcell : countMismatches pairs = 0 :=
+      (countMismatches_eq_zero_iff pairs).mpr hpairs
+    refine ⟨⟨?_, trivial, by omega, by omega⟩,
+      hcell, hrule, hform, ?_, hsem⟩
+    · have hadd := countMismatches_add_countMatches pairs
+      omega
+    · intro kv hkv
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hkv
+      rw [hkv]
+      exact hform
 
 /-! ## Content error rate (verify.rs) -/
 
@@ -3110,6 +3298,13 @@ end AnswerParsing
 -- expect PropStatus.proven
 
 #print axioms verdictOf_eq_one_iff
+#print axioms validViolationsBool_iff
+#print axioms exactIdeal_valid
+#print axioms inconsistent_never_exact
+#print axioms scoreViolationsChecked_none_of_invalid_violations
+#print axioms scoreViolationsChecked_some_of_valid
+#print axioms degenerate_never_passes
+#print axioms saturatingI64_cap
 #print axioms verdictOf_violationsFromCells_eq_one_iff
 #print axioms penalty_nonneg
 #print axioms penalty_eq_zero_of_exact_consistent

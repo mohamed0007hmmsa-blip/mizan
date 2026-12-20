@@ -24,7 +24,7 @@
 //! CPython set iteration order wherever a candidate list or a
 //! `next(...)` over a set decides an outcome.
 
-use engine_core::blocks::{Block, Drawing, COLORS, LETTERS, SYMBOLS};
+use engine_core::blocks::{is_valid_token, Block, Drawing, COLORS, LETTERS, SYMBOLS};
 use engine_core::program::{rule_sort_key, Rule, Task, RULE_KINDS, SHAPE_KINDS};
 use engine_core::pyrng::PyRandom;
 use engine_rules::rules::{check_rule, percent_to_count, pyramid_cells, validate_rule_set};
@@ -69,6 +69,53 @@ fn default_colors() -> Vec<String> {
 }
 fn default_symbols() -> Vec<String> {
     SYMBOLS[..4].iter().map(|s| s.to_string()).collect()
+}
+
+/// Alphabets are sets: a duplicated colour/symbol must be
+/// rejected at generation, not issued in a task claiming
+/// uniqueness (duplicates create phantom freedom downstream).
+/// Every palette token must also be usable in a block, a rule
+/// parameter and a printed prompt sentence: a token failing
+/// [`is_valid_token`] (empty, ASCII whitespace, a canonical
+/// delimiter) used to panic inside `Block::new` during
+/// candidate construction, and a token carrying other Unicode
+/// whitespace, a control character or a bidi/zero-width format
+/// character panicked or silently spoofed the prompt text.
+/// A colour ending in `.` cannot end a prompt sentence
+/// unambiguously (it was refused only later, by the prompt
+/// correspondence gate, with an internal error); symbols are
+/// quoted in prompts, so a trailing dot stays legal there.
+/// Valid palettes (colour words, multi-character tokens, emoji
+/// including ZWJ sequences) are unaffected.
+fn check_palette(name: &str, values: &Option<Vec<String>>) -> Result<(), String> {
+    if let Some(values) = values {
+        for value in values {
+            let unusable = !is_valid_token(value)
+                || value.chars().any(|ch| {
+                    ch.is_whitespace()
+                        || ch.is_control()
+                        || matches!(
+                            ch,
+                            '\u{200b}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+                                | '\u{feff}'
+                        )
+                })
+                || (name == "colours" && value.ends_with('.'));
+            if unusable {
+                return Err(format!(
+                    "{name} palette contains unusable token {}",
+                    engine_core::py_repr_str(value)
+                ));
+            }
+        }
+        let mut sorted = values.clone();
+        sorted.sort();
+        sorted.dedup();
+        if sorted.len() != values.len() {
+            return Err(format!("{name} must not contain duplicates"));
+        }
+    }
+    Ok(())
 }
 
 /// Fresh random seed (Python `secrets.randbits(31)`).
@@ -146,9 +193,40 @@ fn prop_content_rules(color: &str, symbol: &str, total: usize) -> Vec<Rule> {
     ]
 }
 
+/// Drop exact duplicate rules (same kind and same params),
+/// keeping the first occurrence and the relative order of the
+/// rest. A rule list with no duplicates is returned unchanged,
+/// and no RNG is consumed, so clean tasks keep their seed,
+/// ideal, rule order, description and prompt byte-for-byte.
+/// Removing an exact copy never changes the solution set, so a
+/// uniqueness proof over the deduplicated set (which the
+/// propagation path re-runs before issuing) proves the same
+/// claim the duplicated set would have. This is the issuance
+/// backstop for every candidate constructor in this file; the
+/// known source was the tiling seed-cell list, whose fixed
+/// probes coincide on a dimension of 2 (e.g. width 2 gives
+/// `(width / 2, 0) == (width - 1, 0)`), emitting the same
+/// position pin twice (seed 1907042637, tiling 2x7 multi).
+fn dedupe_rules(rules: Vec<Rule>) -> Vec<Rule> {
+    let mut out: Vec<Rule> = Vec::with_capacity(rules.len());
+    for rule in rules {
+        if !out.contains(&rule) {
+            out.push(rule);
+        }
+    }
+    out
+}
+
 fn prop_position_rules(drawing: &Drawing, cells: &[Cell]) -> Vec<Rule> {
     let mut rules = Vec::new();
+    let mut seen: Vec<Cell> = Vec::new();
     for &(x, y) in cells {
+        // Fixed probe lists can repeat a cell on tiny grids
+        // (tiling probes at dimension 2); pin each cell once.
+        if seen.contains(&(x, y)) {
+            continue;
+        }
+        seen.push((x, y));
         if let Some(block) = drawing.at(x as usize, y as usize) {
             rules.push(rule(
                 "position",
@@ -587,7 +665,10 @@ fn prop_irregular_candidate(
         }
     }
 
-    let n_pairs = (deviations + 1) / 2;
+    // Saturating, not `(deviations + 1) / 2`: the latter
+    // overflowed (panic in debug, wrap in release) at
+    // `deviations == i64::MAX`.
+    let n_pairs = deviations.saturating_add(1) / 2;
     for _pair in 0..n_pairs {
         let mut applied = false;
         for _try in 0..200 {
@@ -1459,8 +1540,10 @@ fn prop_symmetry_irregular_candidate(
     }
     let _ = mirror;
 
+    // Saturating, not `(deviations + 3) / 4` (overflow at
+    // `deviations` near `i64::MAX`).
     let n_groups = if deviations > 0 {
-        (deviations + 3) / 4
+        deviations.saturating_add(3) / 4
     } else {
         0
     };
@@ -1779,11 +1862,16 @@ pub struct PropagationOptions {
     pub height: Option<usize>,
     /// Task family tag.
     pub family: Option<String>,
-    /// Colours.
+    /// Colours. `None` or an empty list means the default
+    /// palette (Python truthiness, as in [`GenerateOptions`]);
+    /// every given token must be a usable palette token (see
+    /// `check_palette`), and duplicates are refused.
     pub colors: Option<Vec<String>>,
-    /// Symbols.
+    /// Symbols; same empty-means-default rule as `colors`.
     pub symbols: Option<Vec<String>>,
-    /// Maximum generation attempts.
+    /// Maximum generation attempts. `0` issues nothing and
+    /// returns `Ok(None)` -- no attempt, no task, never a
+    /// vacuous success.
     pub max_attempts: usize,
     /// Number of deviations.
     pub deviations: Option<i64>,
@@ -1880,15 +1968,42 @@ pub fn generate_propagation_task(opts: &PropagationOptions) -> Result<Option<Tas
             return Err(format!("deviations must be >= 0, got {d}"));
         }
     }
-    let w = opts.width.unwrap_or(13) as i64;
-    let h = opts.height.unwrap_or(13) as i64;
-    if w <= 0 || h <= 0 {
-        return Err(format!("grid size must be positive, got {w}x{h}"));
+    check_palette("colours", &opts.colors)?;
+    check_palette("symbols", &opts.symbols)?;
+    // Validate in `usize` before casting: `width as i64` wrapped
+    // a huge width to a negative number, so the error message
+    // reported a size the caller never asked for.
+    let w_usize = opts.width.unwrap_or(13);
+    let h_usize = opts.height.unwrap_or(13);
+    if w_usize == 0 || h_usize == 0 {
+        return Err(format!(
+            "grid size must be positive, got {w_usize}x{h_usize}"
+        ));
     }
-    if ((w * h) as usize) < MIN_FILLED_CELLS {
+    if w_usize > 16_777_216 || h_usize > 16_777_216 {
+        return Err(format!("grid size too large, got {w_usize}x{h_usize}"));
+    }
+    let w = w_usize as i64;
+    let h = h_usize as i64;
+    let cells = w * h;
+    if cells > 16_777_216 {
+        return Err(format!("grid size too large, got {w}x{h}"));
+    }
+    if (cells as usize) < MIN_FILLED_CELLS {
         return Err(format!(
             "a {w}x{h} grid cannot hold the minimum {MIN_FILLED_CELLS} filled cells"
         ));
+    }
+    // More deviations than cells can never be applied (each
+    // deviation flips one cell); refuse up front instead of
+    // burning every attempt, and never let the candidate
+    // arithmetic see an absurd count.
+    if let Some(d) = opts.deviations {
+        if d > cells {
+            return Err(format!(
+                "deviations={d} cannot be applied on a {w}x{h} grid ({cells} cells)"
+            ));
+        }
     }
     let palette_colors = match &opts.colors {
         Some(c) if !c.is_empty() => c.clone(),
@@ -1965,6 +2080,11 @@ pub fn generate_propagation_task(opts: &PropagationOptions) -> Result<Option<Tas
             Some(c) => c,
             None => continue,
         };
+        // No issued task may carry an exact duplicate rule.
+        // Dedupe before the fraction gate and the uniqueness
+        // proof, so both judge the exact rule set that will be
+        // printed and scored; clean candidates are unchanged.
+        let base_rules = dedupe_rules(base_rules);
         // Position-fraction gate on the candidate's own rule
         // set, BEFORE any extra-kind substitution: extra rules
         // must never dilute the fraction past the gate.
@@ -1974,7 +2094,10 @@ pub fn generate_propagation_task(opts: &PropagationOptions) -> Result<Option<Tas
         let (rules, extra_kinds): (Vec<Rule>, Vec<String>) = if opts.extra_rule_kinds {
             let extras = derive_extra_rule_kinds(&ideal, &base_rules);
             let kinds = extras.iter().map(|r| r.kind.clone()).collect();
-            (substitute_extra_rule_kinds(base_rules, extras), kinds)
+            (
+                dedupe_rules(substitute_extra_rule_kinds(base_rules, extras)),
+                kinds,
+            )
         } else {
             (base_rules, Vec::new())
         };
@@ -2123,7 +2246,11 @@ pub fn generate_propagation_task(opts: &PropagationOptions) -> Result<Option<Tas
 }
 
 /// Share of the rule set that is per-cell `position` rules
-/// (Python `engine.uniqueness.position_rule_fraction`).
+/// (Python `engine.uniqueness.position_rule_fraction`). The
+/// empty set's share is `0.0` by definition here; it is a
+/// share, not an issuance gate -- empty rule sets are refused
+/// by `validate_rule_set` / `prove_unique`, never by this
+/// fraction alone.
 pub fn position_rule_fraction(rules: &[Rule]) -> f64 {
     if rules.is_empty() {
         return 0.0;
@@ -2987,6 +3114,15 @@ fn try_generate_task(
 ) -> Result<Option<Task>, String> {
     let w = width.unwrap_or_else(|| rng.randint(3, 13));
     let h = height.unwrap_or_else(|| rng.randint(3, 13));
+    // The cell cap must hold for the EFFECTIVE grid, not only
+    // when both dimensions were given: `width=16_777_216` with
+    // a random height used to enter shape generation on a grid
+    // far above the cap (tens of millions of cells, effectively
+    // a hang/OOM) instead of failing the attempt. Attempts
+    // whose drawn grid fits proceed exactly as before.
+    if w.checked_mul(h).map(|n| n > 16_777_216).unwrap_or(true) {
+        return Ok(None);
+    }
     let mut kind: String = match shape_kind {
         Some(k) => k.to_string(),
         None => rng.choice(&SHAPE_KINDS).to_string(),
@@ -3089,7 +3225,9 @@ fn try_generate_task(
                 if candidates.is_empty() {
                     return Ok(None);
                 }
-                structural.push(candidates[0].clone());
+                if !structural.contains(&candidates[0]) {
+                    structural.push(candidates[0].clone());
+                }
             }
             for kind_name in &structural_wanted {
                 let candidates = structural_candidates(
@@ -3310,6 +3448,9 @@ fn try_generate_task(
             &palette_colors,
             &kind,
         ) {
+            if task.rules.contains(&cand) {
+                continue;
+            }
             if cand.kind == "position" && !position_add_allowed(&task.rules) {
                 continue;
             }
@@ -3368,6 +3509,20 @@ fn try_generate_task(
     if uniq_position_rule_fraction(&task.rules) >= 0.5 {
         return Ok(None);
     }
+    // Issuance backstop (see `dedupe_rules`): the derive loop,
+    // structural extras and discriminator search already refuse
+    // exact duplicates, but no path out of this file may issue
+    // one. Removing an exact copy leaves the solution set --
+    // and therefore any uniqueness verdict -- unchanged; the
+    // position fraction is recomputed on the issued set.
+    let deduped = dedupe_rules(task.rules.clone());
+    if deduped.len() != task.rules.len() {
+        task.rules = deduped;
+        task.position_rule_fraction = uniq_position_rule_fraction(&task.rules);
+        if task.position_rule_fraction >= 0.5 {
+            return Ok(None);
+        }
+    }
     Ok(Some(task))
 }
 
@@ -3391,6 +3546,15 @@ fn fmt_opt_i64(v: Option<i64>) -> String {
 /// engine, never-asks-without-ideal gate passed.
 pub fn generate_task(opts: &GenerateOptions) -> Result<Task, String> {
     let (mut rng, effective_seed) = rng_for(opts.seed);
+    if opts.width.map(|w| w > 16_777_216).unwrap_or(false)
+        || opts.height.map(|h| h > 16_777_216).unwrap_or(false)
+    {
+        return Err(format!(
+            "grid size too large, got {}x{}",
+            fmt_opt_i64(opts.width),
+            fmt_opt_i64(opts.height)
+        ));
+    }
     if let Some(width) = opts.width {
         if width <= 0 {
             return Err(format!(
@@ -3409,7 +3573,16 @@ pub fn generate_task(opts: &GenerateOptions) -> Result<Task, String> {
             ));
         }
     }
+    check_palette("colours", &opts.colors)?;
+    check_palette("symbols", &opts.symbols)?;
     if let (Some(width), Some(height)) = (opts.width, opts.height) {
+        if width
+            .checked_mul(height)
+            .map(|n| n > 16_777_216)
+            .unwrap_or(true)
+        {
+            return Err(format!("grid size too large, got {width}x{height}"));
+        }
         if width * height < MIN_FILLED_CELLS as i64 {
             return Err(format!(
                 "a {width}x{height} grid cannot hold the minimum \
@@ -3824,5 +3997,343 @@ mod tests {
         assert!(generate_task(&bad_shape)
             .unwrap_err()
             .contains("unknown shape kind"));
+    }
+
+    #[test]
+    fn adversarial_generation_inputs() {
+        // Duplicate palettes issued unique tasks before.
+        let opts = PropagationOptions {
+            seed: Some(3),
+            width: Some(5),
+            height: Some(5),
+            family: Some("tiling".to_string()),
+            colors: Some(vec!["red".to_string(), "red".to_string()]),
+            ..Default::default()
+        };
+        assert!(generate_propagation_task(&opts).is_err());
+        let opts = GenerateOptions {
+            seed: Some(1),
+            width: Some(5),
+            height: Some(5),
+            colors: Some(vec!["red".to_string(), "red".to_string()]),
+            ..Default::default()
+        };
+        assert!(generate_task(&opts).is_err());
+        // Huge dimensions overflowed w*h before.
+        let opts = PropagationOptions {
+            seed: Some(1),
+            width: Some(1usize << 32),
+            height: Some(1usize << 32),
+            ..Default::default()
+        };
+        assert!(generate_propagation_task(&opts).is_err());
+        let opts = GenerateOptions {
+            seed: Some(1),
+            width: Some(1i64 << 32),
+            height: Some(1i64 << 32),
+            ..Default::default()
+        };
+        assert!(generate_task(&opts).is_err());
+    }
+
+    #[test]
+    fn adversarial_palette_deviations_and_dimensions() {
+        // Unusable palette tokens panicked inside candidate
+        // construction (Block::new) or the prompt parser before
+        // the 2026-12-20 blocks/drawing audit; now a clean Err
+        // on both generation paths, before any attempt.
+        for bad in [
+            "a b",
+            "=",
+            "",
+            "a,b",
+            "color:red",
+            " ",
+            "a\u{a0}b",
+            "a\u{1}b",
+            "a\u{202e}b",
+        ] {
+            let opts = PropagationOptions {
+                seed: Some(42),
+                width: Some(13),
+                height: Some(13),
+                family: Some("symmetry".into()),
+                colors: Some(vec![bad.to_string()]),
+                ..Default::default()
+            };
+            assert!(generate_propagation_task(&opts).is_err(), "colour {bad:?}");
+            let opts = PropagationOptions {
+                seed: Some(42),
+                width: Some(13),
+                height: Some(13),
+                family: Some("symmetry".into()),
+                symbols: Some(vec![bad.to_string()]),
+                ..Default::default()
+            };
+            assert!(generate_propagation_task(&opts).is_err(), "symbol {bad:?}");
+            let legacy = GenerateOptions {
+                seed: Some(1),
+                width: Some(5),
+                height: Some(5),
+                colors: Some(vec![bad.to_string()]),
+                ..Default::default()
+            };
+            assert!(generate_task(&legacy).is_err(), "legacy colour {bad:?}");
+        }
+        // A colour ending in '.' was refused only by the prompt
+        // correspondence gate with an internal error; now the
+        // palette gate refuses it up front. A '.' symbol is
+        // quoted in prompts and stays legal, as do multi-char
+        // and emoji palette tokens.
+        let opts = PropagationOptions {
+            seed: Some(42),
+            width: Some(13),
+            height: Some(13),
+            family: Some("symmetry".into()),
+            colors: Some(vec!["red.".into()]),
+            ..Default::default()
+        };
+        let err = generate_propagation_task(&opts).unwrap_err();
+        assert!(err.contains("palette"), "{err}");
+        let opts = PropagationOptions {
+            seed: Some(42),
+            width: Some(13),
+            height: Some(13),
+            family: Some("symmetry".into()),
+            colors: Some(vec!["crimson".into(), "azure".into()]),
+            symbols: Some(vec![".".into(), "🙂".into()]),
+            ..Default::default()
+        };
+        assert!(generate_propagation_task(&opts).unwrap().is_some());
+        // Deviations at i64::MAX overflowed (deviations + 1) /
+        // (deviations + 3); now refused up front (more
+        // deviations than cells can never be applied).
+        for family in ["irregular", "symmetry_irregular"] {
+            let opts = PropagationOptions {
+                seed: Some(42),
+                width: Some(13),
+                height: Some(13),
+                family: Some(family.into()),
+                deviations: Some(i64::MAX),
+                ..Default::default()
+            };
+            assert!(generate_propagation_task(&opts).is_err(), "{family}");
+        }
+        // Huge usize dimensions wrapped through `as i64` and
+        // the error reported a negative size never requested.
+        let opts = PropagationOptions {
+            seed: Some(1),
+            width: Some(usize::MAX),
+            height: Some(13),
+            ..Default::default()
+        };
+        let err = generate_propagation_task(&opts).unwrap_err();
+        assert!(err.contains(&format!("{}x13", usize::MAX)), "{err}");
+        // Legacy: one huge dimension with the other random
+        // entered shape generation far above the cell cap
+        // (effective hang); now every attempt fails cleanly
+        // and the request is Err.
+        let legacy = GenerateOptions {
+            seed: Some(1),
+            width: Some(16_777_216),
+            height: None,
+            shape_kind: Some("rectangle_solid".into()),
+            ..Default::default()
+        };
+        assert!(generate_task(&legacy).is_err());
+    }
+
+    fn assert_no_duplicate_rules(task: &Task) {
+        for (i, rule) in task.rules.iter().enumerate() {
+            assert!(
+                !task.rules[..i].contains(rule),
+                "duplicate rule {rule:?} in {}",
+                task.task_id
+            );
+        }
+    }
+
+    /// FNV-1a fingerprint over id, dims, rules in issued order,
+    /// ideal cells, description, prompt and position fraction
+    /// (uniqueness detail excluded: it carries elapsed time).
+    /// Pins below were captured BEFORE the duplicate-rule fix
+    /// on tasks that had no duplicates; they must not move.
+    fn clean_task_fingerprint(task: &Task) -> u64 {
+        let mut h: u64 = 0xcbf29ce484222325;
+        let mut mix = |bytes: &[u8]| {
+            for &b in bytes {
+                h ^= b as u64;
+                h = h.wrapping_mul(0x100000001b3);
+            }
+            h ^= 0xff;
+            h = h.wrapping_mul(0x100000001b3);
+        };
+        mix(task.task_id.as_bytes());
+        mix(format!("{}x{}", task.width, task.height).as_bytes());
+        for r in &task.rules {
+            mix(r.kind.as_bytes());
+            for (k, v) in &r.params {
+                mix(k.as_bytes());
+                mix(v.as_bytes());
+            }
+        }
+        for cell in task.ideal.filled_cells() {
+            mix(format!("{},{},{},{}", cell.x, cell.y, cell.color, cell.symbol).as_bytes());
+        }
+        mix(task.description.as_bytes());
+        // The answer-format sentence appended 2026-12-20
+        // (prompt/scorer audit) is wording, not task identity:
+        // strip it so these pre-duplicate-fix pins keep
+        // proving seeds/rules/ideals/specification did not move.
+        let spec = task
+            .prompt
+            .strip_suffix(&format!(
+                " {}",
+                textgen::answer_format_sentence(task.width, task.height)
+            ))
+            .unwrap_or(&task.prompt);
+        mix(spec.as_bytes());
+        mix(format!("{:.17}", task.position_rule_fraction).as_bytes());
+        h
+    }
+
+    #[test]
+    fn dedupe_rules_preserves_clean_lists_and_order() {
+        let a = rule(
+            "count",
+            &[
+                ("target", "color"),
+                ("value", "red"),
+                ("n", "3"),
+                ("op", "=="),
+            ],
+        );
+        let b = rule("symmetry", &[("axis", "vertical")]);
+        assert_eq!(
+            dedupe_rules(vec![a.clone(), b.clone()]),
+            vec![a.clone(), b.clone()]
+        );
+        assert_eq!(
+            dedupe_rules(vec![a.clone(), b.clone(), a.clone(), b.clone(), a.clone()]),
+            vec![a, b]
+        );
+        assert!(dedupe_rules(Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn named_duplicate_position_pin_seed_is_fixed_and_reproven() {
+        // Incident 2026-12-20: seed 1907042637, tiling 2x7
+        // multi issued 15 rules with the (1, 0) position pin
+        // twice. The fixed task carries it once (14 rules),
+        // same seed/ideal, and the certificate re-proves.
+        let opts = PropagationOptions {
+            seed: Some(1907042637),
+            width: Some(2),
+            height: Some(7),
+            family: Some("tiling".to_string()),
+            content: Some("multi".to_string()),
+            ..Default::default()
+        };
+        let task = generate_propagation_task(&opts).unwrap().unwrap();
+        assert_no_duplicate_rules(&task);
+        assert_eq!(task.rules.len(), 14);
+        assert_eq!(
+            task.rules.iter().filter(|r| r.kind == "position").count(),
+            2
+        );
+        assert!(task.unique);
+        let proof = prove_unique(
+            &task.rules,
+            &task.ideal,
+            task.width,
+            task.height,
+            &default_colors(),
+            &default_symbols(),
+            true,
+        );
+        assert_eq!(proof.status, "proven");
+    }
+
+    #[test]
+    fn no_family_issues_duplicate_rules_on_small_grids() {
+        // Dimension 2 is where the tiling probes coincide;
+        // sweep every family/content there plus a normal size.
+        let combos: [(&str, Option<&str>); 9] = [
+            ("symmetry", Some("single")),
+            ("symmetry", Some("multi")),
+            ("tiling", Some("single")),
+            ("tiling", Some("multi")),
+            ("pyramid", Some("single")),
+            ("pyramid", Some("multi")),
+            ("irregular", Some("single")),
+            ("symmetry_tiling", None),
+            ("symmetry_irregular", None),
+        ];
+        let mut issued = 0usize;
+        for (family, content) in combos {
+            for (w, h) in [(2usize, 7usize), (7, 2), (2, 13), (13, 2), (5, 5)] {
+                for seed in 0..20u64 {
+                    for extra in [false, true] {
+                        let opts = PropagationOptions {
+                            seed: Some(seed),
+                            width: Some(w),
+                            height: Some(h),
+                            family: Some(family.to_string()),
+                            content: content.map(|c| c.to_string()),
+                            extra_rule_kinds: extra,
+                            ..Default::default()
+                        };
+                        if let Some(task) = generate_propagation_task(&opts).unwrap() {
+                            issued += 1;
+                            assert_no_duplicate_rules(&task);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(issued > 500, "sweep issued only {issued} tasks");
+    }
+
+    #[test]
+    fn clean_tasks_unchanged_by_duplicate_rule_fix() {
+        // Fingerprints captured pre-fix (see helper doc).
+        for (family, content, w, h, seed, expected) in [
+            (
+                "tiling",
+                "multi",
+                13usize,
+                13usize,
+                97u64,
+                0x27735c85ddd84315u64,
+            ),
+            ("symmetry", "single", 5, 5, 97, 0xb7392b981881fb27),
+            ("irregular", "single", 13, 13, 97, 0xcdf9b48ed51b58fb),
+        ] {
+            let opts = PropagationOptions {
+                seed: Some(seed),
+                width: Some(w),
+                height: Some(h),
+                family: Some(family.to_string()),
+                content: Some(content.to_string()),
+                ..Default::default()
+            };
+            let task = generate_propagation_task(&opts).unwrap().unwrap();
+            assert_no_duplicate_rules(&task);
+            assert_eq!(
+                clean_task_fingerprint(&task),
+                expected,
+                "{family}/{content} {w}x{h} seed={seed} moved"
+            );
+        }
+        let legacy = generate_task(&GenerateOptions {
+            seed: Some(11),
+            width: Some(5),
+            height: Some(5),
+            shape_kind: Some("rectangle_solid".to_string()),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_no_duplicate_rules(&legacy);
+        assert_eq!(clean_task_fingerprint(&legacy), 0x99ff96209a3b27ea);
     }
 }

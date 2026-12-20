@@ -49,6 +49,12 @@
 //! (violating board given -> corrected board). Diagnostics are
 //! reported separately and never change the headline verdict:
 //! verdict 1 iff the answer is exactly the unique ideal.
+//! Content and form are separate scores (see
+//! `score_board_recovery`): content credits recoverable
+//! position+colour even in a malformed rendering, with a
+//! duplicate-occurrence cost that bounds hedging/spam; form
+//! measures rendering shape/token validity only, so a
+//! well-formed wrong board has form 1 and low content.
 
 use crate::extension::{
     param, reject_unknown_params, ExtensionParams, ExtensionScore, ExtensionTask, TaskExtension,
@@ -1559,6 +1565,378 @@ fn parse_plan(answer: &str, built: &Built) -> Option<Vec<Option<(i32, i32)>>> {
     Some(pos)
 }
 
+/// Separate content/form recovery scoring (Mohamed's rule:
+/// verdict strict, but content and form are separate scores
+/// and closeness is prominent). Definitions, board mode:
+///
+/// Content credits what is recoverable, per symbol at most 1:
+/// 0.5 for an occurrence at the ideal cell, plus 0.5 more if
+/// that occurrence also carries the ideal colour (colour is
+/// only credited at the ideal cell: the colour law is a
+/// function of position, so a colour detached from its cell
+/// is not half a solution). Occurrences are recovered even
+/// when the rendering is malformed — wrong row width/count,
+/// a missing/invalid colour letter, a bare glyph, or cells
+/// glued without spaces (unambiguous fixed-width 2-char
+/// chunks) — because position+colour are still determined.
+/// Anti-gaming: every occurrence beyond the one chosen per
+/// symbol costs 0.5 (half a symbol). Hence k guesses for one
+/// symbol net at most `1 - 0.5*(k-1)`: two guesses cap at
+/// 0.5, and filling the board with repeated symbols (spam)
+/// clamps to 0. Adding a duplicate can never raise content
+/// above the honest single placement it hedges. Missing
+/// symbols earn 0; extra empty cells and prose lines outside
+/// the board earn and cost no content (they are form defects,
+/// below). Unknown ink is not prose: a cell-shaped token
+/// whose glyph is not one of the configured symbols (an
+/// absent-alphabet glyph, a wholly unknown symbol, a lone
+/// `.`, glued chunks with an unknown glyph, or a multi-char
+/// token occupying a board cell) collapses to a sentinel
+/// bucket distinct from every configured glyph and every
+/// ideal token, and every sentinel occurrence costs the same
+/// 0.5 as one extra duplicate occurrence. Extra unknown ink
+/// on the background therefore costs exactly as much content
+/// as extra configured ink, and unknown ink over ideal ink
+/// costs the missing symbol plus that half — the same total
+/// as overwriting it with a duplicate of another symbol.
+/// Collapsing distinct unknown symbols to one sentinel loses
+/// nothing: no unknown cell can match the ideal, whatever
+/// the symbol. The sentinel never earns credit and is
+/// excluded from the form factors, so form, verdict and
+/// classification are unchanged; content only tightens.
+///
+/// Form measures rendering only, never correctness: the
+/// product of shape (fraction of rows of exactly the right
+/// width, over max(rows, size)), token validity (valid cell
+/// tokens over claimed cell slots), a bounded completeness
+/// factor `(1 + exactly-once symbols/n)/2`, and a bounded
+/// spacing factor `(1 + canonically spaced lines/lines)/2`.
+/// Bounded factors keep one defect class from zeroing an
+/// otherwise rendered board, while shape/token collapse can.
+/// A well-formed but wrong board therefore scores form 1,
+/// content low; a mostly-correct board with one wrong-width
+/// row scores content high, form `(size-1)/size`; empty or
+/// garbage scores 0/0; only the exact ideal scores 1/1 with
+/// verdict 1 (content 1 alone, e.g. an extra empty row,
+/// still has verdict 0).
+struct Recovery {
+    content: f64,
+    form: f64,
+    /// Symbols whose chosen occurrence sits at the ideal cell.
+    right_pos: usize,
+    /// Symbols whose chosen occurrence is ideal cell+colour.
+    right_colour: usize,
+}
+
+fn clamp01(x: f64) -> f64 {
+    x.clamp(0.0, 1.0)
+}
+
+fn score_board_recovery(answer: &str, built: &Built) -> Recovery {
+    let n = built.glyphs.len();
+    let trimmed = answer.trim();
+    if trimmed.is_empty() {
+        return Recovery {
+            content: 0.0,
+            form: 0.0,
+            right_pos: 0,
+            right_colour: 0,
+        };
+    }
+    let lines: Vec<&str> = trimmed.lines().collect();
+    // Per symbol: (row, col, colour if a valid colour letter).
+    // Index `n` is the unknown-ink sentinel: distinct from
+    // every configured glyph (indices 0..n) and from every
+    // ideal token, never credited, always extra cost below.
+    let sentinel = n;
+    let mut occurrences: Vec<Vec<(i32, i32, Option<char>)>> = vec![Vec::new(); n + 1];
+    let mut valid_slots = 0usize;
+    let mut total_slots = 0usize;
+    let mut correct_width_rows = 0usize;
+    for (r, line) in lines.iter().enumerate() {
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        if tokens.len() == built.size {
+            correct_width_rows += 1;
+        }
+        let mut col = 0i32;
+        for token in tokens {
+            let chars: Vec<char> = token.chars().collect();
+            // Glued cells: fixed-width chunks, each ".." or a
+            // valid colour+glyph pair, are unambiguous content
+            // but invalid form (missing separators).
+            let glued = chars.len() > 2
+                && chars.len().is_multiple_of(2)
+                && chars.chunks(2).all(|pair| {
+                    pair == ['.', '.']
+                        || (COLOURS.contains(&pair[0]) && built.glyphs.contains(&pair[1]))
+                });
+            if glued {
+                for pair in chars.chunks(2) {
+                    total_slots += 1;
+                    if pair != ['.', '.'] {
+                        let symbol = built.glyphs.iter().position(|g| *g == pair[1]).unwrap();
+                        occurrences[symbol].push((r as i32, col, Some(pair[0])));
+                    }
+                    col += 1;
+                }
+                continue;
+            }
+            total_slots += 1;
+            // A token inside the board rectangle occupies a
+            // cell whatever it says; outside it, only
+            // cell-shaped unknown ink counts (prose lines
+            // stay form-only). Column advance is exactly as
+            // before for every non-glued token, so configured
+            // credits cannot change: the sentinel only adds
+            // extra cost, never recovers or drops a symbol.
+            let inside = r < built.size && col >= 0 && (col as usize) < built.size;
+            if token == ".." {
+                valid_slots += 1;
+            } else if chars.len() == 2 {
+                match built.glyphs.iter().position(|g| *g == chars[1]) {
+                    Some(symbol) => {
+                        let colour = COLOURS.contains(&chars[0]).then_some(chars[0]);
+                        if colour.is_some() {
+                            valid_slots += 1;
+                        }
+                        occurrences[symbol].push((r as i32, col, colour));
+                    }
+                    // Unknown/absent glyph in the glyph slot
+                    // (including `R.`): one sentinel cell.
+                    None => occurrences[sentinel].push((r as i32, col, None)),
+                }
+            } else if chars.len() == 1 {
+                match built.glyphs.iter().position(|g| *g == chars[0]) {
+                    Some(symbol) => occurrences[symbol].push((r as i32, col, None)),
+                    // Bare unknown symbol (including a lone
+                    // `.`, which is not the `..` empty cell).
+                    None => occurrences[sentinel].push((r as i32, col, None)),
+                }
+            } else if chars.len().is_multiple_of(2)
+                && chars.chunks(2).all(|pair| {
+                    pair[0].is_uppercase() || pair[0] == '.' || !pair[0].is_alphanumeric()
+                })
+            {
+                // Cell-shaped glued token that is not valid
+                // glued (handled above): each chunk whose
+                // glyph is unknown is one sentinel cell.
+                // Chunks with a configured glyph stay dropped
+                // exactly as before (no new credit).
+                let mut unknown_chunks = 0usize;
+                for (chunk, pair) in chars.chunks(2).enumerate() {
+                    if pair != ['.', '.'] && !built.glyphs.contains(&pair[1]) {
+                        unknown_chunks += 1;
+                        occurrences[sentinel].push((r as i32, col + chunk as i32, None));
+                    }
+                }
+                if unknown_chunks == 0 {
+                    // Invalid-colour glued known glyphs: wrong
+                    // cell content, once per token (spaced
+                    // duplicates would cost more; glued form
+                    // must not be free).
+                    occurrences[sentinel].push((r as i32, col, None));
+                }
+            } else if inside
+                || (chars.iter().all(|c| !c.is_alphanumeric()) && chars.iter().any(|c| *c != '.'))
+                || (chars[0].is_uppercase()
+                    && chars[1..].iter().all(|c| !c.is_alphanumeric())
+                    && chars[1..].iter().any(|c| *c != '.'))
+            {
+                // Multi-char token occupying a board cell, or
+                // symbol-only / colour+symbol multi-char ink
+                // outside it: one sentinel cell. Alphanumeric
+                // prose outside the board remains form-only.
+                occurrences[sentinel].push((r as i32, col, None));
+            }
+            col += 1;
+        }
+    }
+    let total_occurrences: usize = occurrences.iter().map(|o| o.len()).sum();
+    let mut credits = Vec::with_capacity(n);
+    let (mut right_pos, mut right_colour) = (0usize, 0usize);
+    // Credits only for configured symbols; the sentinel
+    // bucket (index n) can never match the ideal.
+    for (symbol, occ) in occurrences[..n].iter().enumerate() {
+        let (ir, ic) = built.positions[symbol];
+        let ideal_colour = built.law.colour(symbol, ir, ic);
+        let credit = occ
+            .iter()
+            .map(|&(r, c, colour)| {
+                if (r, c) != (ir as i32, ic as i32) {
+                    0.0
+                } else if colour == Some(ideal_colour) {
+                    1.0
+                } else {
+                    0.5
+                }
+            })
+            .fold(0.0f64, f64::max);
+        if credit >= 0.5 {
+            right_pos += 1;
+        }
+        if credit >= 1.0 {
+            right_colour += 1;
+        }
+        credits.push(credit);
+    }
+    // Chosen occurrences = configured symbols with at least
+    // one occurrence (a wrong-cell occurrence earns 0 credit
+    // but is chosen, so only further occurrences are duplicate
+    // cost). Sentinel occurrences are never chosen: each one
+    // is extra cost, exactly like a duplicate occurrence.
+    let chosen = occurrences[..n].iter().filter(|o| !o.is_empty()).count();
+    let extra = total_occurrences.saturating_sub(chosen);
+    let content = clamp01((credits.iter().sum::<f64>() - 0.5 * extra as f64) / n.max(1) as f64);
+    let shape = correct_width_rows as f64 / lines.len().max(built.size) as f64;
+    let token_validity = if total_slots == 0 {
+        0.0
+    } else {
+        valid_slots as f64 / total_slots as f64
+    };
+    // Form factors count configured symbols only, exactly as
+    // before the sentinel existed.
+    let exactly_once = occurrences[..n].iter().filter(|o| o.len() == 1).count();
+    let completeness = (1.0 + exactly_once as f64 / n.max(1) as f64) / 2.0;
+    let all_lines: Vec<&str> = answer.split('\n').collect();
+    let canonical = all_lines
+        .iter()
+        .filter(|line| {
+            !line.is_empty() && **line == line.split_whitespace().collect::<Vec<_>>().join(" ")
+        })
+        .count();
+    let spacing = (1.0 + canonical as f64 / all_lines.len().max(1) as f64) / 2.0;
+    Recovery {
+        content,
+        form: clamp01(shape * token_validity * completeness * spacing),
+        right_pos,
+        right_colour,
+    }
+}
+
+/// Plan-mode recovery, same separation: content is per-symbol
+/// placement credit (1 at the ideal cell, else 0) minus the
+/// same 0.5-per-extra-occurrence duplicate cost, so listing
+/// every symbol at every cell clamps to 0 and two guesses for
+/// one symbol cap at 0.5. A placement line whose glyph is
+/// unknown, absent from the configured alphabet, `.`, or
+/// multi-char collapses to the same sentinel bucket as board
+/// mode (distinct from every configured glyph, never
+/// credited, excluded from form factors) and costs the same
+/// 0.5, provided its coordinates parse — exactly the
+/// condition under which a configured-glyph line becomes an
+/// occurrence. Line order does not affect content
+/// (it is form). Form is the product of structure
+/// (min/max line count), line validity (glyph + in-range
+/// coordinates), and bounded completeness / distinct-cell /
+/// order / spacing factors `(1 + fraction)/2` each, so a
+/// reordered but otherwise perfect plan scores content 1,
+/// form 0.5, verdict 0; empty/garbage scores 0/0.
+fn score_plan_recovery(answer: &str, built: &Built) -> Recovery {
+    let n = built.glyphs.len();
+    let trimmed = answer.trim();
+    if trimmed.is_empty() {
+        return Recovery {
+            content: 0.0,
+            form: 0.0,
+            right_pos: 0,
+            right_colour: 0,
+        };
+    }
+    let lines: Vec<&str> = trimmed.lines().collect();
+    // Index `n` is the unknown-ink sentinel, as in board mode.
+    let sentinel = n;
+    let mut occurrences: Vec<Vec<(i32, i32)>> = vec![Vec::new(); n + 1];
+    let mut valid_lines = 0usize;
+    let mut in_order = 0usize;
+    let mut valid_cells: Vec<(i32, i32)> = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() != 3 {
+            continue;
+        }
+        // Coordinates first: a line becomes an occurrence
+        // (configured or sentinel) only when they parse,
+        // exactly as configured lines did before.
+        let (Ok(row), Ok(col)) = (parts[1].parse::<i32>(), parts[2].parse::<i32>()) else {
+            continue;
+        };
+        let mut glyph_chars = parts[0].chars();
+        let symbol = match (glyph_chars.next(), glyph_chars.next()) {
+            (Some(glyph), None) => built
+                .glyphs
+                .iter()
+                .position(|g| *g == glyph)
+                .unwrap_or(sentinel),
+            // Multi-char glyph: unknown ink, one sentinel.
+            _ => sentinel,
+        };
+        occurrences[symbol].push((row - 1, col - 1));
+        if symbol == sentinel {
+            continue;
+        }
+        if (1..=built.size as i32).contains(&row) && (1..=built.size as i32).contains(&col) {
+            valid_lines += 1;
+            valid_cells.push((row - 1, col - 1));
+            if symbol == index {
+                in_order += 1;
+            }
+        }
+    }
+    let total_occurrences: usize = occurrences.iter().map(|o| o.len()).sum();
+    let mut credits = Vec::with_capacity(n);
+    let mut right_pos = 0usize;
+    for (symbol, occ) in occurrences[..n].iter().enumerate() {
+        let ideal = (
+            built.positions[symbol].0 as i32,
+            built.positions[symbol].1 as i32,
+        );
+        let credit = if occ.contains(&ideal) { 1.0 } else { 0.0 };
+        if credit >= 1.0 {
+            right_pos += 1;
+        }
+        credits.push(credit);
+    }
+    // Sentinel occurrences are never chosen: each is extra
+    // cost, exactly like a duplicated plan line.
+    let chosen = occurrences[..n].iter().filter(|o| !o.is_empty()).count();
+    let extra = total_occurrences.saturating_sub(chosen);
+    let content = clamp01((credits.iter().sum::<f64>() - 0.5 * extra as f64) / n.max(1) as f64);
+    let structure = lines.len().min(n) as f64 / lines.len().max(n).max(1) as f64;
+    let line_validity = valid_lines as f64 / lines.len().max(1) as f64;
+    let exactly_once = occurrences[..n].iter().filter(|o| o.len() == 1).count();
+    let completeness = (1.0 + exactly_once as f64 / n.max(1) as f64) / 2.0;
+    let distinct = {
+        let mut seen = HashSet::new();
+        valid_cells.iter().filter(|c| seen.insert(**c)).count()
+    };
+    let distinct_factor = if valid_lines == 0 {
+        1.0
+    } else {
+        (1.0 + distinct as f64 / valid_lines as f64) / 2.0
+    };
+    let order_factor = if valid_lines == 0 {
+        1.0
+    } else {
+        (1.0 + in_order as f64 / valid_lines as f64) / 2.0
+    };
+    let all_lines: Vec<&str> = answer.split('\n').collect();
+    let canonical = all_lines
+        .iter()
+        .filter(|line| {
+            !line.is_empty() && **line == line.split_whitespace().collect::<Vec<_>>().join(" ")
+        })
+        .count();
+    let spacing = (1.0 + canonical as f64 / all_lines.len().max(1) as f64) / 2.0;
+    Recovery {
+        content,
+        form: clamp01(
+            structure * line_validity * completeness * distinct_factor * order_factor * spacing,
+        ),
+        right_pos,
+        right_colour: right_pos,
+    }
+}
+
 /// Violation report for a placement: which stated rules break.
 fn violations(
     built_glyphs: &[char],
@@ -1766,13 +2144,68 @@ pub struct BreakReport {
     /// Reverse-engineered threshold score in `0..=100`:
     /// breaking level mapped linearly over the 0..=20 ladder
     /// (levels above 20 clamp to 100), reported with its
-    /// uncertainty interval below.
+    /// uncertainty interval below. `NaN` iff `no_data`: with
+    /// zero attempts there is no score, and a numeric default
+    /// (the old 100) read as "not broken". The field stays
+    /// `f64` because existing callers format it directly;
+    /// prefer [`BreakReport::threshold_score_opt`], the
+    /// `Option` surface matching the codebase's null pattern.
     pub threshold_score: f64,
     /// Uncertainty interval `(low, high)` for the score:
     /// between last-pass level and breaking level.
+    /// `(NaN, NaN)` iff `no_data`.
     pub score_interval: (f64, f64),
-    /// broken | not_broken_within_range | breaks_at_floor
+    /// no_data | broken | not_broken_within_range |
+    /// breaks_at_floor, with `broken`/`not_broken_within_range`
+    /// suffixed `_non_monotone` when the evidence contradicts
+    /// a single threshold (see `monotonicity_violations`;
+    /// `breaks_at_floor` has no pass, so it cannot be
+    /// non-monotone). A plain
+    /// status therefore never hides contradictory evidence,
+    /// and `no_data` never reads as a finding either way.
     pub status: String,
+    /// True iff zero attempts were supplied. Then
+    /// `breaking_level`/`last_pass_level` are `None`, the
+    /// score and interval are `NaN`, and `status` is
+    /// `no_data` -- absence of evidence, stated as such.
+    pub no_data: bool,
+    /// Discordant (failure, pass) pairs with the failure at a
+    /// strictly lower level than the pass. Zero exactly when
+    /// the evidence is consistent with one threshold (every
+    /// pass below every failure, same-level mixtures aside).
+    /// Non-zero qualifies `status` with `_non_monotone`; the
+    /// sustained-zero `breaking_level` definition is unchanged.
+    pub monotonicity_violations: usize,
+    /// True iff the input levels arrived in non-decreasing
+    /// order. Order never affects any other field; this flag
+    /// exists so unsorted input is visible, not silently
+    /// normalised away.
+    pub input_sorted: bool,
+    /// Distinct levels attempted. Duplicate levels are
+    /// separate attempts (the allocation repeats levels by
+    /// design), so `attempted - distinct_levels` counts
+    /// repeat attempts; nothing is deduplicated.
+    pub distinct_levels: usize,
+}
+
+impl BreakReport {
+    /// Threshold score as `Option`: `None` iff `no_data`.
+    pub fn threshold_score_opt(&self) -> Option<f64> {
+        if self.no_data {
+            None
+        } else {
+            Some(self.threshold_score)
+        }
+    }
+
+    /// Score interval as `Option`: `None` iff `no_data`.
+    pub fn score_interval_opt(&self) -> Option<(f64, f64)> {
+        if self.no_data {
+            None
+        } else {
+            Some(self.score_interval)
+        }
+    }
 }
 
 /// Allocate `count` questions over levels lo..=hi, concentrated
@@ -1817,40 +2250,68 @@ pub fn break_allocation(count: usize, lo: usize, hi: usize) -> Vec<usize> {
 /// smallest level L such that every attempt at level >= L
 /// failed and at least one attempt was made at L. Score is
 /// reverse-engineered from the threshold with an interval.
+///
+/// Input contract (explicit; previously implicit): any order
+/// is accepted and never changes the result (`input_sorted`
+/// reports the order as given); duplicate levels are separate
+/// attempts and are never deduplicated, so a level with both
+/// a pass and a failure cannot be the breaking level; and
+/// non-monotone evidence (a failure below a pass) keeps the
+/// same sustained-zero threshold but qualifies `status` with
+/// `_non_monotone` and counts the discordant pairs in
+/// `monotonicity_violations`, so e.g. fail-at-0/pass-at-5 can
+/// no longer read as plain `not_broken_within_range` at
+/// score 100. Empty input is `no_data` with `NaN` score and
+/// interval: no attempts is not evidence of not breaking.
 pub fn break_report(results: &[(usize, bool)]) -> BreakReport {
     let attempted = results.len();
     let passes = results.iter().filter(|(_, p)| *p).count();
     let last_pass_level = results.iter().filter(|(_, p)| *p).map(|(l, _)| *l).max();
+    let input_sorted = results.windows(2).all(|w| w[0].0 <= w[1].0);
     let mut levels: Vec<usize> = results.iter().map(|(l, _)| *l).collect();
     levels.sort_unstable();
     levels.dedup();
+    let distinct_levels = levels.len();
+    // Discordant pairs: failures strictly below a pass.
+    let mut pass_levels: Vec<usize> = results
+        .iter()
+        .filter(|(_, p)| *p)
+        .map(|(l, _)| *l)
+        .collect();
+    pass_levels.sort_unstable();
+    let monotonicity_violations: usize = results
+        .iter()
+        .filter(|(_, p)| !p)
+        .map(|(l, _)| pass_levels.len() - pass_levels.partition_point(|&p| p <= *l))
+        .sum();
     let breaking_level = levels.iter().copied().find(|&l| {
         results.iter().any(|(x, _)| *x == l)
             && results.iter().filter(|(x, _)| *x >= l).all(|(_, p)| !p)
     });
     // Clamp to the documented 0..=100 range (ladder 0..=20).
     let score_of = |level: usize| (level.min(20) * 5) as f64;
-    let (threshold_score, score_interval, status) = match (breaking_level, last_pass_level) {
-        (Some(b), Some(last)) if last < b => (
-            score_of(b),
-            (score_of(last), score_of(b)),
-            "broken".to_string(),
-        ),
-        (Some(b), None) => (
-            score_of(b),
-            (0.0, score_of(b)),
-            "breaks_at_floor".to_string(),
-        ),
-        (Some(b), Some(_)) => (
-            score_of(b),
-            (score_of(b), score_of(b)),
-            "broken".to_string(),
-        ),
-        (None, _) => (
-            100.0,
-            (last_pass_level.map(score_of).unwrap_or(0.0), 100.0),
-            "not_broken_within_range".to_string(),
-        ),
+    let no_data = attempted == 0;
+    let (threshold_score, score_interval, status) = if no_data {
+        (f64::NAN, (f64::NAN, f64::NAN), "no_data".to_string())
+    } else {
+        let (score, interval, base) = match (breaking_level, last_pass_level) {
+            (Some(b), Some(last)) if last < b => {
+                (score_of(b), (score_of(last), score_of(b)), "broken")
+            }
+            (Some(b), None) => (score_of(b), (0.0, score_of(b)), "breaks_at_floor"),
+            (Some(b), Some(_)) => (score_of(b), (score_of(b), score_of(b)), "broken"),
+            (None, _) => (
+                100.0,
+                (last_pass_level.map(score_of).unwrap_or(0.0), 100.0),
+                "not_broken_within_range",
+            ),
+        };
+        let status = if monotonicity_violations > 0 {
+            format!("{base}_non_monotone")
+        } else {
+            base.to_string()
+        };
+        (score, interval, status)
     };
     BreakReport {
         attempted,
@@ -1860,6 +2321,10 @@ pub fn break_report(results: &[(usize, bool)]) -> BreakReport {
         threshold_score,
         score_interval,
         status,
+        no_data,
+        monotonicity_violations,
+        input_sorted,
+        distinct_levels,
     }
 }
 
@@ -1926,49 +2391,58 @@ impl TaskExtension for RelationalRules {
         // blank lines are a form defect, scored in content/form
         // diagnostics below, never silently trimmed into a pass.
         let exact = answer == task.ideal;
-        // Content: placement correctness; form: exact rendering.
-        let (content, classification) = match options.mode.as_str() {
-            "plan" => match parse_plan(answer, &built) {
-                Some(pos) => {
-                    let right = pos
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, q)| {
-                            q.is_some_and(|y| {
-                                y == (built.positions[*i].0 as i32, built.positions[*i].1 as i32)
-                            })
-                        })
-                        .count();
-                    let frac = right as f64 / built.glyphs.len() as f64;
-                    let broken = violations(&built.glyphs, &[], &pos, &built.constraints).len();
-                    (
-                        frac,
-                        if exact {
-                            "exact"
-                        } else if broken == 0 {
+        // Content and form are scored separately by recovery
+        // (see score_board_recovery / score_plan_recovery):
+        // content credits recoverable position+colour even
+        // when malformed, form measures rendering only. The
+        // strict parsers still decide the classification
+        // names, which are unchanged.
+        let (content, form, classification) = match options.mode.as_str() {
+            "plan" => {
+                let rec = score_plan_recovery(answer, &built);
+                let classification = if exact {
+                    "exact"
+                } else {
+                    match parse_plan(answer, &built) {
+                        Some(pos)
+                            if violations(&built.glyphs, &[], &pos, &built.constraints)
+                                .is_empty() =>
+                        {
                             "valid_plan_wrong_order_or_form"
-                        } else {
-                            "plan_violates_rules"
-                        },
-                    )
-                }
-                None => (0.0, "malformed_plan"),
-            },
+                        }
+                        Some(_) => "plan_violates_rules",
+                        None => "malformed_plan",
+                    }
+                };
+                (rec.content, rec.form, classification)
+            }
             "plan-board" => {
-                let mut parts = answer.splitn(2, "\nBOARD\n");
-                let plan = parts.next().unwrap_or("");
-                let board = parts.next().unwrap_or("");
-                match diagnose(task.seed, &task.params, plan, board) {
+                // Recover the two parts around a BOARD line
+                // (exact separator is form; a trimmed variant
+                // still separates, at bounded form cost).
+                let lines: Vec<&str> = answer.split('\n').collect();
+                let sep = lines.iter().position(|line| line.trim() == "BOARD");
+                let (plan, board, separator_factor) = match sep {
+                    Some(i) => (
+                        lines[..i].join("\n"),
+                        lines[i + 1..].join("\n"),
+                        if lines[i] == "BOARD" { 1.0 } else { 0.5 },
+                    ),
+                    None => (answer.to_string(), String::new(), 1.0),
+                };
+                match diagnose(task.seed, &task.params, &plan, &board) {
                     Ok(d) => {
-                        let frac = if d.board_valid {
-                            1.0
-                        } else if d.plan_valid {
-                            0.5
-                        } else {
-                            0.0
-                        };
+                        let plan_rec = score_plan_recovery(&plan, &built);
+                        let board_rec = score_board_recovery(&board, &built);
+                        // Half plan placement, half board
+                        // position+colour: each half keeps its
+                        // own closeness instead of the old
+                        // 1 / 0.5 / 0 coarse steps.
+                        let content = (plan_rec.content + board_rec.content) / 2.0;
+                        let form = (plan_rec.form + board_rec.form) / 2.0 * separator_factor;
                         (
-                            frac,
+                            content,
+                            form,
                             match d.classification.as_str() {
                                 "plan_and_execution_correct" => "plan_and_execution_correct",
                                 "plan_correct_execution_failed" => "plan_correct_execution_failed",
@@ -1978,53 +2452,39 @@ impl TaskExtension for RelationalRules {
                             },
                         )
                     }
-                    Err(_) => (0.0, "malformed"),
+                    Err(_) => (0.0, 0.0, "malformed"),
                 }
             }
-            _ => match parse_board(answer, &built) {
-                Some((pos, colours)) => {
-                    let right_pos = pos
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, q)| {
-                            q.is_some_and(|y| {
-                                y == (built.positions[*i].0 as i32, built.positions[*i].1 as i32)
-                            })
-                        })
-                        .count();
-                    let right_colour = colours
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, c)| {
-                            c.is_some_and(|colour| {
-                                let (r, col) = built.positions[*i];
-                                colour == built.law.colour(*i, r, col)
-                            })
-                        })
-                        .count();
-                    let n = built.glyphs.len() as f64;
-                    let frac = (right_pos + right_colour) as f64 / (2.0 * n);
-                    let broken = violations(&built.glyphs, &[], &pos, &built.constraints).len();
-                    (
-                        frac,
-                        if exact {
-                            "exact"
-                        } else if right_pos as f64 == n && right_colour as f64 != n {
-                            "right_shape_wrong_colour"
-                        } else if broken > 0 {
-                            "board_violates_rules"
-                        } else {
-                            "wrong_board"
-                        },
-                    )
-                }
-                None => (0.0, "malformed_board"),
-            },
+            _ => {
+                let rec = score_board_recovery(answer, &built);
+                let classification = if exact {
+                    "exact"
+                } else {
+                    match parse_board(answer, &built) {
+                        Some((pos, _)) => {
+                            let n = built.glyphs.len();
+                            if rec.right_pos == n && rec.right_colour != n {
+                                "right_shape_wrong_colour"
+                            } else if !violations(&built.glyphs, &[], &pos, &built.constraints)
+                                .is_empty()
+                            {
+                                "board_violates_rules"
+                            } else {
+                                "wrong_board"
+                            }
+                        }
+                        // Name preserved; content/form are no
+                        // longer zeroed by malformation.
+                        None => "malformed_board",
+                    }
+                };
+                (rec.content, rec.form, classification)
+            }
         };
         Ok(ExtensionScore {
             verdict: if exact { 1.0 } else { 0.0 },
-            content_score: content,
-            form_score: if exact { 1.0 } else { content.min(0.99) },
+            content_score: if exact { 1.0 } else { content },
+            form_score: if exact { 1.0 } else { form },
             classification: classification.to_string(),
             decoded_answer: None,
         })
@@ -2546,6 +3006,567 @@ mod tests {
     }
 
     #[test]
+    fn content_and_form_are_separate_and_recoverable() {
+        // Refutations of the old conflation (form = content,
+        // malformed = content 0): each case below would have
+        // failed under it.
+        let approx = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        let task = RelationalRules
+            .generate(31, &params(&[("level", "8")]))
+            .unwrap();
+        let options = Options::parse(&task.params).unwrap();
+        let built = build(task.seed, &options).unwrap();
+        let (n, size) = (built.glyphs.len(), built.size);
+        let score = |t: &ExtensionTask, a: &str| RelationalRules.score(t, a).unwrap();
+
+        // Exact: verdict/content/form all 1, every mode.
+        for mode in ["board", "plan", "plan-board"] {
+            let t = RelationalRules
+                .generate(31, &params(&[("level", "8"), ("mode", mode)]))
+                .unwrap();
+            let s = score(&t, &t.ideal);
+            assert_eq!(
+                (s.verdict, s.content_score, s.form_score),
+                (1.0, 1.0, 1.0),
+                "{mode}"
+            );
+        }
+
+        // Malformed but mostly correct: one row too wide.
+        // Content fully recoverable, form drops by the shape
+        // factor, verdict stays 0, name preserved.
+        let mut lines: Vec<String> = task.ideal.lines().map(|l| l.to_string()).collect();
+        lines[0].push_str(" ..");
+        let s = score(&task, &lines.join("\n"));
+        assert_eq!(s.verdict, 0.0);
+        assert!(approx(s.content_score, 1.0), "content {}", s.content_score);
+        assert!(
+            approx(s.form_score, (size - 1) as f64 / size as f64),
+            "form {}",
+            s.form_score
+        );
+        assert_eq!(s.classification, "malformed_board");
+
+        // Glued row (no spaces): positions still recoverable.
+        let mut lines: Vec<String> = task.ideal.lines().map(|l| l.to_string()).collect();
+        lines[0] = lines[0].replace(' ', "");
+        let s = score(&task, &lines.join("\n"));
+        assert_eq!(s.verdict, 0.0);
+        assert!(
+            approx(s.content_score, 1.0),
+            "glued content {}",
+            s.content_score
+        );
+        assert!(s.form_score < 0.8, "glued form {}", s.form_score);
+
+        // Invalid colour letter at the right cell: half credit
+        // for that symbol, near-perfect form.
+        let bad_colour = task
+            .ideal
+            .replacen(&built.token(0), &format!("Z{}", built.glyphs[0]), 1);
+        let s = score(&task, &bad_colour);
+        assert!(
+            approx(s.content_score, 1.0 - 0.5 / n as f64),
+            "{}",
+            s.content_score
+        );
+        assert!(s.form_score < 1.0 && s.form_score > 0.9, "{}", s.form_score);
+
+        // Missing one symbol: content loses exactly that symbol.
+        let missing = task.ideal.replacen(&built.token(0), "..", 1);
+        let s = score(&task, &missing);
+        assert!(
+            approx(s.content_score, (n - 1) as f64 / n as f64),
+            "{}",
+            s.content_score
+        );
+        assert_eq!(s.classification, "malformed_board");
+
+        // Well-formed but wrong: swap two symbols (colours
+        // recomputed by law at the rendered cells). Form 1,
+        // content loses exactly the two moved symbols.
+        let mut swapped = built.positions.clone();
+        swapped.swap(0, 1);
+        let mut grid = vec![vec!["..".to_string(); size]; size];
+        for (symbol, &(r, c)) in swapped.iter().enumerate() {
+            grid[r][c] = format!("{}{}", built.law.colour(symbol, r, c), built.glyphs[symbol]);
+        }
+        let wrong = grid
+            .iter()
+            .map(|row| row.join(" "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let s = score(&task, &wrong);
+        assert_eq!(s.verdict, 0.0);
+        assert!(approx(s.form_score, 1.0), "wrong form {}", s.form_score);
+        assert!(
+            approx(s.content_score, (n - 2) as f64 / n as f64),
+            "{}",
+            s.content_score
+        );
+
+        // Right shape, one wrong colour: form 1, half a symbol
+        // of content lost, classification preserved.
+        let other = COLOURS
+            .iter()
+            .copied()
+            .find(|&c| {
+                c != built
+                    .law
+                    .colour(0, built.positions[0].0, built.positions[0].1)
+            })
+            .unwrap();
+        let recoloured =
+            task.ideal
+                .replacen(&built.token(0), &format!("{other}{}", built.glyphs[0]), 1);
+        let s = score(&task, &recoloured);
+        assert!(approx(s.form_score, 1.0));
+        assert!(approx(s.content_score, 1.0 - 0.5 / n as f64));
+        assert_eq!(s.classification, "right_shape_wrong_colour");
+
+        // Duplicate hedging is bounded: duplicating every
+        // symbol once nets exactly half content, never more
+        // than the honest placement; full spam clamps to 0.
+        let dup_row = (0..n).map(|i| built.token(i)).collect::<Vec<_>>().join(" ");
+        let s = score(&task, &format!("{}\n{dup_row}", task.ideal));
+        assert_eq!(s.verdict, 0.0);
+        assert!(approx(s.content_score, 0.5), "hedge {}", s.content_score);
+        let spam = (0..size)
+            .map(|r| {
+                (0..size)
+                    .map(|c| built.token((r * size + c) % n))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let s = score(&task, &spam);
+        assert_eq!((s.verdict, s.content_score), (0.0, 0.0), "spam {s:?}");
+        assert!(s.form_score <= 0.5, "spam form {}", s.form_score);
+
+        // Empty / garbage / all-empty board.
+        for reply in ["", "hello world\nfoo bar baz"] {
+            let s = score(&task, reply);
+            assert_eq!(
+                (s.verdict, s.content_score, s.form_score),
+                (0.0, 0.0, 0.0),
+                "{reply:?}"
+            );
+        }
+        let empty_board = vec![vec![".."; size].join(" "); size].join("\n");
+        let s = score(&task, &empty_board);
+        assert_eq!(s.content_score, 0.0);
+        assert!(approx(s.form_score, 0.5), "empty form {}", s.form_score);
+
+        // Plan: reordered is content-perfect, form halved;
+        // a duplicated line costs half a symbol of content;
+        // listing every symbol everywhere clamps to 0.
+        let plan_task = RelationalRules
+            .generate(31, &params(&[("level", "8"), ("mode", "plan")]))
+            .unwrap();
+        let mut plan_lines: Vec<&str> = plan_task.ideal.lines().collect();
+        plan_lines.reverse();
+        let s = score(&plan_task, &plan_lines.join("\n"));
+        assert_eq!((s.verdict, s.content_score), (0.0, 1.0));
+        assert!(approx(s.form_score, 0.5), "reordered form {}", s.form_score);
+        let dup_plan = format!(
+            "{}\n{}",
+            plan_task.ideal,
+            plan_task.ideal.lines().next().unwrap()
+        );
+        let s = score(&plan_task, &dup_plan);
+        assert!(
+            approx(s.content_score, 1.0 - 0.5 / n as f64),
+            "{}",
+            s.content_score
+        );
+        assert!(s.form_score < 1.0);
+        assert_eq!(s.classification, "malformed_plan");
+        let mut spam_lines = Vec::new();
+        for glyph in built.glyphs.iter().take(n) {
+            for r in 0..size {
+                for c in 0..size {
+                    spam_lines.push(format!("{} {} {}", glyph, r + 1, c + 1));
+                }
+            }
+        }
+        let plan_spam = spam_lines.join("\n");
+        let s = score(&plan_task, &plan_spam);
+        assert_eq!((s.verdict, s.content_score), (0.0, 0.0), "plan spam {s:?}");
+        let s = score(&plan_task, "garbage");
+        assert_eq!((s.content_score, s.form_score), (0.0, 0.0));
+
+        // Plan-board: halves keep separate closeness. Exact
+        // plan + wrong-width board row: content 1, form the
+        // mean of the halves; exact plan + well-formed wrong
+        // board: form 1, content the mean of 1 and (n-2)/n.
+        let pb_task = RelationalRules
+            .generate(31, &params(&[("level", "8"), ("mode", "plan-board")]))
+            .unwrap();
+        let (plan, board) = pb_task.ideal.split_once("\nBOARD\n").unwrap();
+        let mut board_lines: Vec<String> = board.lines().map(|l| l.to_string()).collect();
+        board_lines[0].push_str(" ..");
+        let s = score(
+            &pb_task,
+            &format!("{plan}\nBOARD\n{}", board_lines.join("\n")),
+        );
+        assert_eq!(s.verdict, 0.0);
+        assert!(
+            approx(s.content_score, 1.0),
+            "pb content {}",
+            s.content_score
+        );
+        assert!(
+            approx(s.form_score, (1.0 + (size - 1) as f64 / size as f64) / 2.0),
+            "pb form {}",
+            s.form_score
+        );
+        let s = score(&pb_task, &format!("{plan}\nBOARD\n{wrong}"));
+        assert!(approx(s.form_score, 1.0), "pb wrong form {}", s.form_score);
+        assert!(
+            approx(s.content_score, (1.0 + (n - 2) as f64 / n as f64) / 2.0),
+            "pb wrong content {}",
+            s.content_score
+        );
+    }
+
+    #[test]
+    fn unknown_symbol_counts_as_content_mismatch() {
+        // Adversarial audit (2026-12-20): unknown ink used to be
+        // dropped from content recovery, so extra unknown ink on
+        // the background scored content 1. It now collapses to a
+        // sentinel distinct from every configured glyph, costing
+        // the same 0.5 as one extra (duplicate) occurrence.
+        let approx = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        let task = RelationalRules
+            .generate(31, &params(&[("level", "8")]))
+            .unwrap();
+        let options = Options::parse(&task.params).unwrap();
+        let built = build(task.seed, &options).unwrap();
+        let (n, size) = (built.glyphs.len(), built.size);
+        assert_eq!((n, size), (8, 7));
+        let score = |t: &ExtensionTask, a: &str| RelationalRules.score(t, a).unwrap();
+        let absent = GLYPHS
+            .iter()
+            .copied()
+            .find(|g| !built.glyphs.contains(g))
+            .unwrap();
+        let unknown_tokens = [
+            "R\u{20ac}".to_string(),
+            "\u{20ac}".to_string(),
+            "R.".to_string(),
+            ".".to_string(),
+            "\u{20ac}\u{20ac}".to_string(),
+            format!("R{absent}"),
+            absent.to_string(),
+            "R\u{e9}".to_string(),
+            "\u{2605}".to_string(),
+        ];
+
+        // Exact ideal stays clean in every mode.
+        for mode in ["board", "plan", "plan-board"] {
+            let t = RelationalRules
+                .generate(31, &params(&[("level", "8"), ("mode", mode)]))
+                .unwrap();
+            let s = score(&t, &t.ideal);
+            assert_eq!(
+                (s.verdict, s.content_score, s.form_score),
+                (1.0, 1.0, 1.0),
+                "{mode}"
+            );
+        }
+
+        // One unknown cell on the background: half a symbol of
+        // content (exactly one duplicate occurrence), form the
+        // pre-existing token-validity 48/49, verdict 0. Over
+        // ideal ink: the missing symbol plus the same half.
+        for token in &unknown_tokens {
+            let on_bg = task.ideal.replacen("..", token, 1);
+            assert_ne!(on_bg, task.ideal);
+            let s = score(&task, &on_bg);
+            assert_eq!(s.verdict, 0.0, "bg {token:?}");
+            assert!(
+                approx(s.content_score, 1.0 - 0.5 / n as f64),
+                "bg {token:?} content {}",
+                s.content_score
+            );
+            assert!(
+                approx(s.form_score, 48.0 / 49.0),
+                "bg {token:?} form {}",
+                s.form_score
+            );
+            assert_eq!(s.classification, "malformed_board", "bg {token:?}");
+
+            let over_ink = task.ideal.replacen(&built.token(0), token, 1);
+            let s = score(&task, &over_ink);
+            assert_eq!(s.verdict, 0.0, "over ink {token:?}");
+            assert!(
+                approx(s.content_score, (n as f64 - 1.5) / n as f64),
+                "over ink {token:?} content {}",
+                s.content_score
+            );
+            // Token validity 48/49 x completeness 15/16.
+            assert!(
+                approx(s.form_score, 45.0 / 49.0),
+                "over ink {token:?} form {}",
+                s.form_score
+            );
+        }
+
+        // Parity with extra configured ink, and additivity:
+        // duplicate alone = unknown alone; both together cost
+        // a full symbol. Duplicate-spam penalty is preserved.
+        let dup_bg = task.ideal.replacen("..", &built.token(0), 1);
+        let s_dup = score(&task, &dup_bg);
+        assert!(approx(s_dup.content_score, 1.0 - 0.5 / n as f64));
+        let both = dup_bg.replacen("..", "R\u{20ac}", 1);
+        let s = score(&task, &both);
+        assert!(
+            approx(s.content_score, 1.0 - 1.0 / n as f64),
+            "dup+unknown content {}",
+            s.content_score
+        );
+        let dup_row = (0..n).map(|i| built.token(i)).collect::<Vec<_>>().join(" ");
+        let s = score(&task, &format!("{}\n{dup_row}", task.ideal));
+        assert!(approx(s.content_score, 0.5), "dup row {}", s.content_score);
+        let unknown_row = vec!["R\u{20ac}"; n].join(" ");
+        let s = score(&task, &format!("{}\n{unknown_row}", task.ideal));
+        assert!(
+            approx(s.content_score, 0.5),
+            "unknown row {}",
+            s.content_score
+        );
+
+        // Unknown ink in every background cell clamps content
+        // to 0 (41 background cells x 0.5 against 8 symbols);
+        // unknown over every ideal ink is likewise 0.
+        let all_bg = task.ideal.replace("..", "R\u{20ac}");
+        let s = score(&task, &all_bg);
+        assert_eq!((s.verdict, s.content_score), (0.0, 0.0), "all bg {s:?}");
+        assert!(
+            approx(s.form_score, 8.0 / 49.0),
+            "all bg form {}",
+            s.form_score
+        );
+        let mut grid = vec![vec!["..".to_string(); size]; size];
+        for &(r, c) in &built.positions {
+            grid[r][c] = "R\u{20ac}".to_string();
+        }
+        let all_ink = grid
+            .iter()
+            .map(|row| row.join(" "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let s = score(&task, &all_ink);
+        assert_eq!((s.verdict, s.content_score), (0.0, 0.0), "all ink {s:?}");
+
+        // Glued unknown chunks count per chunk; an odd
+        // multi-char unknown token in (or appended as) a cell
+        // counts once; prose inside a cell counts once, while
+        // prose lines outside the board stay form-only.
+        for reply in [
+            task.ideal.replacen("..", "R\u{20ac}R\u{20ac}", 1),
+            format!("{} R\u{20ac}R\u{20ac}", task.ideal),
+        ] {
+            let s = score(&task, &reply);
+            assert!(
+                approx(s.content_score, 1.0 - 1.0 / n as f64),
+                "glued unknown content {}",
+                s.content_score
+            );
+        }
+        // Invalid-colour glued known glyphs are not free
+        // either, inside or outside the board.
+        let invalid_glued = format!("Z{0}Z{0}", built.glyphs[0]);
+        for reply in [
+            task.ideal.replacen("..", &invalid_glued, 1),
+            format!("{} {invalid_glued}", task.ideal),
+        ] {
+            let s = score(&task, &reply);
+            assert!(
+                approx(s.content_score, 1.0 - 0.5 / n as f64),
+                "invalid-colour glued content {}",
+                s.content_score
+            );
+        }
+        for reply in [
+            task.ideal.replacen("..", "\u{20ac}\u{20ac}\u{20ac}", 1),
+            task.ideal.replacen("..", "R\u{20ac}\u{20ac}", 1),
+            task.ideal.replacen("..", "hello", 1),
+            format!("{} \u{20ac}\u{20ac}\u{20ac}", task.ideal),
+        ] {
+            let s = score(&task, &reply);
+            assert_eq!(s.verdict, 0.0);
+            assert!(
+                approx(s.content_score, 1.0 - 0.5 / n as f64),
+                "multi-char/prose cell content {}",
+                s.content_score
+            );
+        }
+        let s = score(&task, &format!("{}\nhello world", task.ideal));
+        assert_eq!((s.verdict, s.content_score), (0.0, 1.0), "prose {s:?}");
+        assert!(s.form_score < 1.0);
+
+        // Plan mode: an extra unknown-glyph line costs the
+        // same half symbol as a duplicated line (form the
+        // pre-existing 64/81); replacing a glyph costs the
+        // missing symbol plus the half; all-unknown is 0.
+        let plan_task = RelationalRules
+            .generate(31, &params(&[("level", "8"), ("mode", "plan")]))
+            .unwrap();
+        for glyph in ["\u{20ac}", ".", "\u{20ac}\u{20ac}", "\u{e9}"] {
+            let extra = format!("{}\n{glyph} 1 1", plan_task.ideal);
+            let s = score(&plan_task, &extra);
+            assert_eq!(s.verdict, 0.0, "plan extra {glyph:?}");
+            assert!(
+                approx(s.content_score, 1.0 - 0.5 / n as f64),
+                "plan extra {glyph:?} content {}",
+                s.content_score
+            );
+            assert!(
+                approx(s.form_score, 64.0 / 81.0),
+                "plan extra {glyph:?} form {}",
+                s.form_score
+            );
+        }
+        let absent_line = format!("{}\n{absent} 1 1", plan_task.ideal);
+        let s = score(&plan_task, &absent_line);
+        assert!(approx(s.content_score, 1.0 - 0.5 / n as f64));
+        let mut plan_lines: Vec<String> = plan_task.ideal.lines().map(|l| l.to_string()).collect();
+        let first: Vec<&str> = plan_lines[0].split_whitespace().collect();
+        plan_lines[0] = format!("\u{20ac} {} {}", first[1], first[2]);
+        let s = score(&plan_task, &plan_lines.join("\n"));
+        assert!(
+            approx(s.content_score, (n as f64 - 1.5) / n as f64),
+            "plan over ink content {}",
+            s.content_score
+        );
+        assert!(
+            approx(s.form_score, 105.0 / 128.0),
+            "plan over ink form {}",
+            s.form_score
+        );
+        let all_unknown_plan = plan_task
+            .ideal
+            .lines()
+            .map(|line| {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                format!("\u{20ac} {} {}", parts[1], parts[2])
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let s = score(&plan_task, &all_unknown_plan);
+        assert_eq!((s.verdict, s.content_score), (0.0, 0.0));
+        // Out-of-range unknown placement counts, exactly like
+        // an out-of-range duplicated configured line.
+        let s = score(&plan_task, &format!("{}\n\u{20ac} 99 99", plan_task.ideal));
+        assert!(approx(s.content_score, 1.0 - 0.5 / n as f64));
+        assert!(approx(s.form_score, 64.0 / 81.0));
+        // Unknown glyph with unparseable coordinates is not a
+        // placement claim, exactly like a configured glyph
+        // with unparseable coordinates: form-only.
+        let s = score(&plan_task, &format!("{}\n\u{20ac} x y", plan_task.ideal));
+        assert_eq!((s.verdict, s.content_score), (0.0, 1.0));
+        assert!(s.form_score < 1.0);
+
+        // Plan-board: either half carrying one unknown cell
+        // loses half of that half's half-symbol cost.
+        let pb_task = RelationalRules
+            .generate(31, &params(&[("level", "8"), ("mode", "plan-board")]))
+            .unwrap();
+        let (plan, board) = pb_task.ideal.split_once("\nBOARD\n").unwrap();
+        let expected = (1.0 + (1.0 - 0.5 / n as f64)) / 2.0;
+        let s = score(
+            &pb_task,
+            &format!("{plan}\nBOARD\n{}", board.replacen("..", "R\u{20ac}", 1)),
+        );
+        assert!(
+            approx(s.content_score, expected),
+            "pb board unknown {}",
+            s.content_score
+        );
+        let s = score(&pb_task, &format!("{plan}\n\u{20ac} 1 1\nBOARD\n{board}"));
+        assert!(
+            approx(s.content_score, expected),
+            "pb plan unknown {}",
+            s.content_score
+        );
+
+        // Seed sweep: exact ideal clean, one background
+        // unknown cell costs exactly half a symbol everywhere.
+        for seed in 0..20u64 {
+            let t = RelationalRules
+                .generate(seed, &params(&[("level", "8")]))
+                .unwrap();
+            let s = score(&t, &t.ideal);
+            assert_eq!(
+                (s.verdict, s.content_score, s.form_score),
+                (1.0, 1.0, 1.0),
+                "seed {seed} exact"
+            );
+            let s = score(&t, &t.ideal.replacen("..", "R\u{20ac}", 1));
+            assert_eq!(s.verdict, 0.0, "seed {seed}");
+            assert!(
+                approx(s.content_score, 1.0 - 0.5 / n as f64),
+                "seed {seed} unknown bg content {}",
+                s.content_score
+            );
+        }
+    }
+
+    #[test]
+    fn unrepresentable_symbols_rejected_at_construction() {
+        // '.' / space / multi-char symbols cannot be configured:
+        // glyphs come only from the fixed pool (single chars,
+        // no '.' empty marker, no whitespace, distinct), the
+        // `symbols` parameter is a count, unknown parameters
+        // are loud, and a directly tampered glyph list is
+        // rejected by the correspondence checker.
+        let mut glyphs_seen = HashSet::new();
+        for g in GLYPHS {
+            assert!(g != '.' && !g.is_whitespace(), "pool glyph {g:?}");
+            assert!(glyphs_seen.insert(g), "pool glyph {g:?} duplicated");
+        }
+        let mut colours_seen = HashSet::new();
+        for c in COLOURS {
+            assert!(c != '.' && !c.is_whitespace(), "colour {c:?}");
+            assert!(colours_seen.insert(c), "colour {c:?} duplicated");
+        }
+        for pairs in [
+            vec![("glyph", ".")],
+            vec![("glyph", " ")],
+            vec![("glyph", "++")],
+            vec![("symbols", ".")],
+            vec![("symbols", " ")],
+            vec![("symbols", "++")],
+            vec![("symbols", "\u{20ac}")],
+            vec![("level", "..")],
+        ] {
+            assert!(
+                Options::parse(&params(&pairs)).is_err(),
+                "params {pairs:?} must be rejected"
+            );
+            assert!(
+                RelationalRules.generate(3, &params(&pairs)).is_err(),
+                "generate {pairs:?} must be rejected"
+            );
+        }
+        let options = Options::parse(&params(&[("level", "8")])).unwrap();
+        let built = build(31, &options).unwrap();
+        for bad in ['.', ' ', '\t', '\u{20ac}'] {
+            let mut tampered = built.clone();
+            tampered.glyphs[0] = bad;
+            assert!(
+                verify_correspondence(&tampered).is_err(),
+                "glyph {bad:?} must be rejected"
+            );
+        }
+        let mut duplicated = built.clone();
+        duplicated.glyphs[0] = duplicated.glyphs[1];
+        assert!(verify_correspondence(&duplicated).is_err());
+    }
+
+    #[test]
     fn rule_count_is_exact_or_loud() {
         // Below the certificate minimum: loud, not silently more.
         assert!(RelationalRules
@@ -2611,5 +3632,138 @@ mod tests {
         // Huge range, small count: allocation stays bounded.
         let allocation = break_allocation(5, 0, usize::MAX / 2);
         assert_eq!(allocation.len(), 5);
+    }
+
+    #[test]
+    fn break_report_empty_is_no_data_never_not_broken() {
+        // Regression (2026-12-20 audit): zero attempts used to
+        // report not_broken_within_range, score 100, interval
+        // (0, 100) -- no evidence reading as a positive finding.
+        let report = break_report(&[]);
+        assert!(report.no_data);
+        assert_eq!(report.status, "no_data");
+        assert_eq!(report.attempted, 0);
+        assert_eq!(report.passes, 0);
+        assert_eq!(report.breaking_level, None);
+        assert_eq!(report.last_pass_level, None);
+        assert!(report.threshold_score.is_nan());
+        assert!(report.score_interval.0.is_nan() && report.score_interval.1.is_nan());
+        assert_eq!(report.threshold_score_opt(), None);
+        assert_eq!(report.score_interval_opt(), None);
+        assert_eq!(report.monotonicity_violations, 0);
+        assert_eq!(report.distinct_levels, 0);
+        assert!(report.input_sorted);
+    }
+
+    #[test]
+    fn break_report_non_monotone_evidence_is_loudly_qualified() {
+        // Fail at the floor, pass above, nothing above the pass:
+        // sustained-zero threshold is absent, but the plain
+        // not_broken label at score 100 hid the floor failure.
+        let report = break_report(&[(0, false), (5, true)]);
+        assert_eq!(report.status, "not_broken_within_range_non_monotone");
+        assert_eq!(report.monotonicity_violations, 1);
+        assert_eq!(report.breaking_level, None);
+        assert!(!report.no_data);
+        assert_eq!(report.threshold_score_opt(), Some(100.0));
+        // Stray pass inside the zero region: same sustained-zero
+        // breaking level as before (16), now qualified, with
+        // the discordant pairs counted (fails at 10..=14 below
+        // the pass at 15).
+        let mut results: Vec<(usize, bool)> = (0..=20).map(|l| (l, l < 10)).collect();
+        results.push((15, true));
+        let report = break_report(&results);
+        assert_eq!(report.breaking_level, Some(16));
+        assert_eq!(report.status, "broken_non_monotone");
+        assert_eq!(report.monotonicity_violations, 5);
+        // Same-level pass+failure mixture is not a violation
+        // (no failure strictly below a pass), and the mixed
+        // level cannot be the breaking level.
+        let report = break_report(&[(5, true), (5, false), (6, false)]);
+        assert_eq!(report.monotonicity_violations, 0);
+        assert_eq!(report.status, "broken");
+        assert_eq!(report.breaking_level, Some(6));
+        assert_eq!(report.distinct_levels, 2);
+        assert_eq!(report.attempted, 3);
+    }
+
+    #[test]
+    fn break_report_order_and_duplicates_are_explicit_not_silent() {
+        // Any order, duplicates as separate attempts: every
+        // field except input_sorted/attempted/passes is
+        // invariant, and the flags say what arrived.
+        let monotone: Vec<(usize, bool)> = (0..=12).map(|l| (l, l < 8)).collect();
+        let base = break_report(&monotone);
+        assert!(base.input_sorted);
+        assert_eq!(base.distinct_levels, 13);
+        let mut shuffled = monotone.clone();
+        shuffled.reverse();
+        shuffled.extend(monotone.iter().copied());
+        let report = break_report(&shuffled);
+        assert!(!report.input_sorted);
+        assert_eq!(report.attempted, 26);
+        assert_eq!(report.passes, 16);
+        assert_eq!(report.distinct_levels, 13);
+        assert_eq!(report.breaking_level, base.breaking_level);
+        assert_eq!(report.last_pass_level, base.last_pass_level);
+        assert_eq!(report.threshold_score, base.threshold_score);
+        assert_eq!(report.score_interval, base.score_interval);
+        assert_eq!(report.status, base.status);
+        assert_eq!(report.monotonicity_violations, 0);
+        // Permutations of non-monotone evidence agree on every
+        // field except input_sorted.
+        let evidence = [(0, false), (3, true), (3, false), (7, true), (9, false)];
+        let reference = break_report(&evidence);
+        for shift in 0..evidence.len() {
+            let rotated: Vec<(usize, bool)> = (0..evidence.len())
+                .map(|i| evidence[(i + shift) % evidence.len()])
+                .collect();
+            let report = break_report(&rotated);
+            assert_eq!(report.breaking_level, reference.breaking_level);
+            assert_eq!(report.status, reference.status);
+            assert_eq!(
+                report.monotonicity_violations,
+                reference.monotonicity_violations
+            );
+            assert_eq!(report.threshold_score, reference.threshold_score);
+        }
+        assert_eq!(reference.status, "broken_non_monotone");
+        assert!(reference.monotonicity_violations > 0);
+    }
+
+    #[test]
+    fn break_report_monotone_fingerprint_unchanged() {
+        // Byte-identical pre-existing fields for valid monotone
+        // evidence, fingerprinted before the no_data change
+        // (2026-12-20): FNV-1a over the formatted fields of
+        // five monotone reports.
+        let mut text = String::new();
+        for results in [
+            (0..=12usize).map(|l| (l, l < 8)).collect::<Vec<_>>(),
+            vec![(0, true), (5, true), (10, true)],
+            vec![(2, false), (3, false)],
+            vec![(25, false), (30, false)],
+            (0..=20usize).map(|l| (l, l <= 9)).collect::<Vec<_>>(),
+        ] {
+            let r = break_report(&results);
+            assert!(!r.no_data && r.monotonicity_violations == 0);
+            text.push_str(&format!(
+                "{:?}|{}|{}|{:?}|{:?}|{}|{};",
+                r.attempted,
+                r.passes,
+                r.status,
+                r.breaking_level,
+                r.last_pass_level,
+                r.threshold_score,
+                r.score_interval.0
+            ));
+            text.push_str(&format!("{};", r.score_interval.1));
+        }
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for byte in text.bytes() {
+            hash ^= byte as u64;
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        assert_eq!(hash, 0xb55e_45d7_d794_0174);
     }
 }

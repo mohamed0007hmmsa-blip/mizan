@@ -345,7 +345,7 @@ impl JsonValue {
     pub fn parse(text: &str) -> Result<JsonValue, String> {
         let chars: Vec<char> = text.chars().collect();
         let mut pos = 0usize;
-        let v = parse_value(&chars, &mut pos)?;
+        let v = parse_value(&chars, &mut pos, 0)?;
         skip_ws(&chars, &mut pos);
         if pos != chars.len() {
             return Err(format!("Extra data: line 1 column {}", pos + 1));
@@ -376,7 +376,12 @@ fn skip_ws(chars: &[char], pos: &mut usize) {
     }
 }
 
-fn parse_value(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
+fn parse_value(chars: &[char], pos: &mut usize, depth: usize) -> Result<JsonValue, String> {
+    // A spec nests at most a handful of levels; unbounded
+    // nesting overflowed the stack (abort, not a clean error).
+    if depth > 128 {
+        return Err("JSON nesting exceeds 128 levels".into());
+    }
     skip_ws(chars, pos);
     match chars.get(*pos) {
         Some('{') => {
@@ -389,7 +394,7 @@ fn parse_value(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
             }
             loop {
                 skip_ws(chars, pos);
-                let key = match parse_value(chars, pos)? {
+                let key = match parse_value(chars, pos, depth + 1)? {
                     JsonValue::Str(s) => s,
                     _ => return Err(format!("Expecting property name at column {}", *pos + 1)),
                 };
@@ -398,7 +403,7 @@ fn parse_value(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
                     return Err(format!("Expecting ':' delimiter at column {}", *pos + 1));
                 }
                 *pos += 1;
-                let value = parse_value(chars, pos)?;
+                let value = parse_value(chars, pos, depth + 1)?;
                 pairs.push((key, value));
                 skip_ws(chars, pos);
                 match chars.get(*pos) {
@@ -420,7 +425,7 @@ fn parse_value(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
                 return Ok(JsonValue::Arr(items));
             }
             loop {
-                items.push(parse_value(chars, pos)?);
+                items.push(parse_value(chars, pos, depth + 1)?);
                 skip_ws(chars, pos);
                 match chars.get(*pos) {
                     Some(',') => *pos += 1,
@@ -466,6 +471,11 @@ fn parse_number(chars: &[char], pos: &mut usize) -> Result<JsonValue, String> {
         *pos += 1;
     }
     if *pos == int_start {
+        return Err(format!("Expecting value at column {}", start + 1));
+    }
+    if *pos - int_start > 1 && chars[int_start] == '0' {
+        // JSON forbids leading zeros; accepting "040" as 40
+        // silently built a different spec than supplied.
         return Err(format!("Expecting value at column {}", start + 1));
     }
     let mut is_float = false;
@@ -535,7 +545,10 @@ fn parse_json_string(chars: &[char], pos: &mut usize) -> Result<String, String> 
                             .map_err(|_| "Invalid \\u escape".to_string())?;
                         *pos += 4;
                         if (0xD800..0xDC00).contains(&code) {
-                            if chars.get(*pos + 1) == Some(&'\\')
+                            // A lone surrogate has no char; it
+                            // used to become U+FFFD silently, so
+                            // the prompt differed from the spec.
+                            let paired = if chars.get(*pos + 1) == Some(&'\\')
                                 && chars.get(*pos + 2) == Some(&'u')
                             {
                                 let hex2: String = chars
@@ -543,20 +556,22 @@ fn parse_json_string(chars: &[char], pos: &mut usize) -> Result<String, String> 
                                     .unwrap_or(&[])
                                     .iter()
                                     .collect();
-                                if let Ok(low) = u32::from_str_radix(&hex2, 16) {
-                                    if (0xDC00..0xE000).contains(&low) {
-                                        *pos += 6;
-                                        let c = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
-                                        out.push(char::from_u32(c).unwrap_or('\u{FFFD}'));
-                                    } else {
-                                        out.push('\u{FFFD}');
-                                    }
-                                } else {
-                                    out.push('\u{FFFD}');
-                                }
+                                u32::from_str_radix(&hex2, 16)
+                                    .ok()
+                                    .filter(|low| (0xDC00..0xE000).contains(low))
                             } else {
-                                out.push('\u{FFFD}');
+                                None
+                            };
+                            match paired {
+                                Some(low) => {
+                                    *pos += 6;
+                                    let c = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                                    out.push(char::from_u32(c).unwrap_or('\u{FFFD}'));
+                                }
+                                None => return Err("Invalid lone surrogate in string".into()),
                             }
+                        } else if (0xDC00..0xE000).contains(&code) {
+                            return Err("Invalid lone surrogate in string".into());
                         } else {
                             out.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
                         }
@@ -633,8 +648,18 @@ fn normalize_number(raw: &JsonValue, errors: &mut Vec<String>, what: &str) -> St
             errors.push(format!("{what} must be a number string or int, got bool"));
             String::new()
         }
-        JsonValue::Int(s) => JsonValue::Int(s.clone()).py_repr(),
+        JsonValue::Int(s) => {
+            if s.trim_start_matches('-').len() > MAX_ANSWER_CHARS {
+                errors.push(format!("{what} exceeds {MAX_ANSWER_CHARS} characters"));
+                return String::new();
+            }
+            JsonValue::Int(s.clone()).py_repr()
+        }
         JsonValue::Str(raw_s) => {
+            if raw_s.chars().count() > MAX_ANSWER_CHARS {
+                errors.push(format!("{what} exceeds {MAX_ANSWER_CHARS} characters"));
+                return String::new();
+            }
             let text = py_strip(raw_s);
             if !is_plain_number(text) {
                 errors.push(format!(
@@ -951,8 +976,52 @@ pub fn compose_custom_text(
     scale: i64,
     max_width_px: Option<i64>,
 ) -> Result<ComposedText, String> {
-    if scale < 1 {
-        return Err("scale >= 1 required".into());
+    if !(1..=MAX_SCALE).contains(&scale) {
+        return Err(format!("scale must be 1..={MAX_SCALE}"));
+    }
+    if max_width_px.is_some_and(|w| w < 1) {
+        return Err("max_width_px must be >= 1".into());
+    }
+    if text.chars().count() > 100_000 {
+        return Err("text exceeds 100000 characters".into());
+    }
+    // Unsupported characters and inkless lines used to panic
+    // on glyph-table unwraps below; they are clean errors.
+    // (Validated answers/candidates never reach these.)
+    for line in text.split('\n') {
+        if !line.chars().any(|c| c != ' ') {
+            return Err("text contains an inkless line".into());
+        }
+        for ch in line.chars() {
+            if ch != ' ' && !is_supported(ch) {
+                return Err(format!(
+                    "no canonical glyph for {}",
+                    py_repr_str(&ch.to_string())
+                ));
+            }
+        }
+    }
+    // Bound the expanded ink before allocating it: a huge
+    // scale used to loop scale^2 times per ink cell.
+    let ink_px: i64 = text
+        .chars()
+        .filter(|c| *c != ' ' && *c != '\n')
+        .map(|c| {
+            custom_glyph_rows(&c.to_string())
+                .map(|rows| {
+                    rows.iter()
+                        .map(|r| r.chars().filter(|ink| *ink != '.').count() as i64)
+                        .sum::<i64>()
+                })
+                .unwrap_or(0)
+        })
+        .sum();
+    if ink_px
+        .checked_mul(scale)
+        .and_then(|n| n.checked_mul(scale))
+        .is_none_or(|cells| cells > MAX_GRID_CELLS)
+    {
+        return Err(format!("composed text exceeds {MAX_GRID_CELLS} ink cells"));
     }
     let mut wrapped: Vec<String> = Vec::new();
     for line in text.split('\n') {
@@ -1052,6 +1121,9 @@ fn compose_parts(
     max_width_px: Option<i64>,
     connect: bool,
 ) -> Result<ComposedParts, String> {
+    if parts.is_empty() {
+        return Err("a multi-part answer needs at least one part".into());
+    }
     let mut blocks = Vec::new();
     for part in parts {
         blocks.push(compose_custom_text(&part.answer, scale, max_width_px)?);
@@ -1102,7 +1174,23 @@ fn compose_parts(
     let mut bboxes: Vec<BBox> = Vec::new();
     for ((ox, oy), (bcells, w, h)) in origins.iter().zip(&blocks) {
         for ((x, y), ink) in bcells {
-            cells.insert((ox + x, oy + y), *ink);
+            // Parts can chain back over earlier parts (right
+            // then left). Same-class overlap unions harmlessly,
+            // but a body cell over a dot cell (or vice versa)
+            // cannot satisfy both parts' prompt statements;
+            // silently keeping the later ink made the ideal
+            // contradict the prompt. Reject the conflict.
+            match cells.get(&(ox + x, oy + y)) {
+                Some(existing) if existing != ink => {
+                    return Err(
+                        "parts overlap with conflicting body/dot ink; choose other relations"
+                            .into(),
+                    );
+                }
+                _ => {
+                    cells.insert((ox + x, oy + y), *ink);
+                }
+            }
         }
         bboxes.push((*ox, *oy, ox + w - 1, oy + h - 1));
     }
@@ -1123,6 +1211,11 @@ fn compose_parts(
                     (b1 + 1, y0 - 1)
                 };
                 for y in lo..=hi {
+                    if cells.get(&(cx, y)) == Some(&'o') {
+                        return Err(
+                            "connector would overwrite dot ink; choose other relations".into()
+                        );
+                    }
                     cells.entry((cx, y)).or_insert('#');
                 }
             } else {
@@ -1137,6 +1230,11 @@ fn compose_parts(
                     (a1 + 1, x0 - 1)
                 };
                 for x in lo..=hi {
+                    if cells.get(&(x, cy)) == Some(&'o') {
+                        return Err(
+                            "connector would overwrite dot ink; choose other relations".into()
+                        );
+                    }
                     cells.entry((x, cy)).or_insert('#');
                 }
             }
@@ -2181,6 +2279,17 @@ fn canonical_spec_json(norm: &CustomSpec) -> String {
 // Custom task
 // ---------------------------------------------------------------------------
 
+/// Render a float for JSON: finite values keep their exact
+/// `Display` form; non-finite values (corrupt fields) become
+/// `null`, never a bare `NaN`/`inf` token (2026-12-20 audit).
+fn json_f64(x: f64) -> String {
+    if x.is_finite() {
+        format!("{x}")
+    } else {
+        "null".to_string()
+    }
+}
+
 /// Per-part diagnostic of `verify_custom_answer`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CustomPartDiagnostic {
@@ -2241,7 +2350,7 @@ impl CustomResult {
         format!(
             "{{\"classification\": {}, \"verdict\": {}, \"semantic_correct\": {}, \"decoded_text\": {}, \"decode_distance\": {}, \"parts\": [{}], \"write\": {}}}",
             json_str(&self.classification),
-            self.verdict,
+            json_f64(self.verdict),
             self.semantic_correct,
             decoded,
             distance,
@@ -2270,7 +2379,10 @@ pub struct CustomTask {
     pub candidates: Vec<String>,
     /// Drawing symbol.
     pub symbol: String,
-    /// Dot symbol, when the glyph has dots.
+    /// Stored dot symbol (candidate-based). It may be set even
+    /// when the answer has no dot ink; the prompt promises it
+    /// only when the answer itself has dot ink, and verification
+    /// accepts it only then (2026-12-20 fixes).
     pub dot_symbol: Option<String>,
     /// Colour name.
     pub color: String,
@@ -2349,6 +2461,22 @@ impl CustomTask {
         text: &str,
         cparts: Option<&[CustomPart]>,
     ) -> Result<Drawing, String> {
+        // Hand-mutated colour/token fields must not panic in
+        // Block::new during decode/candidate rendering.
+        let color = if is_valid_token(&self.color) {
+            self.color.as_str()
+        } else {
+            "red"
+        };
+        let internal_symbol = if is_valid_token(&self.internal_symbol) {
+            self.internal_symbol.as_str()
+        } else {
+            "unknown-symbol"
+        };
+        let internal_dot = self
+            .internal_dot
+            .as_deref()
+            .filter(|tok| is_valid_token(tok));
         // Render at the answer composition's origin; fall back to
         // centred only if the candidate overflows at that origin.
         let at_origin = render(
@@ -2357,9 +2485,9 @@ impl CustomTask {
             self.task.width as i64,
             self.task.height as i64,
             self.scale,
-            &self.internal_symbol,
-            self.internal_dot.as_deref(),
-            &self.color,
+            internal_symbol,
+            internal_dot,
+            color,
             self.connect,
             self.max_width_px,
             Some((self.bbox.0, self.bbox.1)),
@@ -2373,9 +2501,9 @@ impl CustomTask {
                     self.task.width as i64,
                     self.task.height as i64,
                     self.scale,
-                    &self.internal_symbol,
-                    self.internal_dot.as_deref(),
-                    &self.color,
+                    internal_symbol,
+                    internal_dot,
+                    color,
                     self.connect,
                     self.max_width_px,
                     None,
@@ -2448,6 +2576,40 @@ impl CustomTask {
     /// with the custom candidate rendering).
     pub fn verify_semantic_answer(&self, answer: &str) -> SemanticResult {
         let (width, height) = (self.task.width, self.task.height);
+        if width == 0 || height == 0 {
+            // Hand-mutated zero grid (mirrors semantic.rs):
+            // Drawing::from_cells would panic; no answer can
+            // be correct on a zero grid.
+            let issue = format!("task grid is {width}x{height}; no answer can be correct");
+            return SemanticResult {
+                write: WriteResult {
+                    result: 0.0,
+                    all_satisfied: false,
+                    test_a: None,
+                    test_b: None,
+                    rule_results: Vec::new(),
+                    form_issues: vec![issue.clone()],
+                    n_filled: 0,
+                    reference_size: self.ideal().n_filled(),
+                    verdict: 0.0,
+                    rules_satisfied: 0,
+                    rules_total: self.task.rules.len(),
+                    contentful_rules_satisfied: 0,
+                    cells_matching: 0,
+                    cells_total: 0,
+                    content_score: 0.0,
+                    content_cells_matching: 0,
+                    content_cells_total: self.ideal().n_filled(),
+                    form_score: 0.0,
+                    form_issue_count: 1,
+                },
+                classification: "undecodable".to_string(),
+                decoded_text: None,
+                decode_distance: None,
+                semantic_correct: false,
+                form_issues: vec![issue],
+            };
+        }
         let lines: Vec<&str> = answer.trim_matches('\n').split('\n').collect();
         let mut issues: Vec<String> = Vec::new();
         if lines.len() != height {
@@ -2455,6 +2617,91 @@ impl CustomTask {
                 "answer has {} lines, expected {height}",
                 lines.len()
             ));
+        }
+        // The prompt promises a distinct dot symbol only when the
+        // ANSWER itself has dot ink (2026-12-20 prompt fix); the
+        // stored `dot_symbol` is candidate-based and may still be
+        // set on a no-dot answer (dotted candidate, undotted
+        // answer). Acceptance must match prompt + ideal exactly,
+        // mirroring semantic.rs: a dot symbol is allowed only when
+        // it is distinct from the body symbol (plain and internal),
+        // the answer (or some answer part) has dot ink, AND the
+        // ideal actually contains dot-token cells. Otherwise each
+        // dot-symbol cell is a form issue, exactly like any other
+        // unpromised symbol -- but the cell is still kept in the
+        // drawing so the content error against the ideal is
+        // counted cell for cell: substituted for body ink or added
+        // on background, it mismatches the ideal either way, and
+        // the form issue forces the binary verdict to 0. A wholly
+        // unknown symbol (neither body nor the configured dot) is
+        // kept the same way (2026-12-20 unknown-symbol residual,
+        // mirroring semantic.rs): the prompt allows only the
+        // stated symbol(s) and '.', so an unknown-symbol cell
+        // differs from the ideal whatever the ideal holds there,
+        // and dropping it hid the content error of extra ink on
+        // background (verdict was already 0 via the form issue,
+        // but content error read 0 and decode distance ignored
+        // the ink entirely). It is kept under a sentinel token
+        // distinct from both internal tokens and from every ideal
+        // token -- the actual character may not be a valid engine
+        // token at all (space, delimiters) -- in the task colour,
+        // so each such cell is exactly one content mismatch plus
+        // one form issue, the same accounting as an unpromised dot
+        // symbol, never two content mismatches for one cell. When
+        // the dot symbol equals the body symbol those cells arrive as
+        // body cells (merged dots); generation rejects that
+        // configuration, and content comparison then decides.
+        let answer_has_dot_ink = match &self.parts {
+            Some(parts) => parts.iter().any(|p| has_dot_ink(&p.answer)),
+            None => has_dot_ink(&self.answer_text),
+        };
+        let dot_promised = match (&self.dot_symbol, &self.internal_dot) {
+            (Some(plain), Some(token)) => {
+                plain != &self.symbol
+                    && token != &self.internal_symbol
+                    && answer_has_dot_ink
+                    && self
+                        .ideal()
+                        .filled_cells()
+                        .iter()
+                        .any(|b| &b.symbol == token)
+            }
+            _ => false,
+        };
+        // Sentinel for unknown-symbol cells (see above): a valid
+        // token guaranteed distinct from both internal tokens and
+        // from every token in the ideal, so no ideal cell can ever
+        // match it. Distinct unknown characters collapse to it;
+        // that loses nothing, since content is scored cell-by-cell
+        // against the ideal and every such cell mismatches
+        // regardless of which unknown character it was (the
+        // character itself is preserved in the form issue).
+        let mut unknown_token = "unknown-symbol".to_string();
+        while unknown_token == self.internal_symbol
+            || self.internal_dot.as_deref() == Some(unknown_token.as_str())
+            || self
+                .ideal()
+                .filled_cells()
+                .iter()
+                .any(|b| b.symbol == unknown_token)
+        {
+            unknown_token.push('x');
+        }
+        // Hand-mutated colour/token fields that are not valid
+        // engine tokens score as form issues, never panic in
+        // Block::new; generated tasks are valid by construction.
+        let block_color = if is_valid_token(&self.color) {
+            self.color.clone()
+        } else {
+            issues.push(format!(
+                "task colour {} is not a valid token",
+                py_repr_str(&self.color)
+            ));
+            "red".to_string()
+        };
+        if self.ideal().n_filled() == 0 {
+            // Empty evidence must not classify correct-perfect.
+            issues.push("task ideal is empty; no answer can be correct".to_string());
         }
         let mut blocks: Vec<Block> = Vec::new();
         for (y, line) in lines.iter().take(height).enumerate() {
@@ -2470,21 +2717,56 @@ impl CustomTask {
                     continue;
                 }
                 let ch_s = ch.to_string();
-                let allowed =
-                    ch_s == self.symbol || self.dot_symbol.as_deref() == Some(ch_s.as_str());
-                if !allowed {
+                let is_body = ch_s == self.symbol;
+                let is_dot = !is_body && self.dot_symbol.as_deref() == Some(ch_s.as_str());
+                if !is_body && !is_dot {
                     issues.push(format!(
                         "line {y} cell {x}: symbol {} not allowed",
                         py_repr_str(&ch_s)
                     ));
+                    // Kept, not dropped: extra ink on background
+                    // must count as a content mismatch exactly as
+                    // allowed-symbol extra ink does; substitution
+                    // for ideal ink was already one mismatch and
+                    // stays exactly one.
+                    blocks.push(Block::new(x, y, block_color.clone(), unknown_token.clone()));
                     continue;
                 }
-                let token = if ch_s == self.symbol {
-                    self.internal_symbol.clone()
+                if is_dot && !dot_promised {
+                    issues.push(format!(
+                        "line {y} cell {x}: symbol {} not allowed",
+                        py_repr_str(&ch_s)
+                    ));
+                }
+                let token = if is_body {
+                    if is_valid_token(&self.internal_symbol) {
+                        self.internal_symbol.clone()
+                    } else {
+                        issues.push(format!(
+                            "line {y} cell {x}: symbol {} not allowed",
+                            py_repr_str(&ch_s)
+                        ));
+                        unknown_token.clone()
+                    }
                 } else {
-                    self.internal_dot.clone().unwrap_or_default()
+                    // Fall back to the token generation would have
+                    // stored (never an empty token, which Block
+                    // rejects) when no internal dot token is set.
+                    self.internal_dot.clone().unwrap_or_else(|| {
+                        internal_token(self.dot_symbol.as_deref().unwrap_or("-"))
+                            .unwrap_or_else(|_| "unpromised-dot".to_string())
+                    })
                 };
-                blocks.push(Block::new(x, y, self.color.clone(), token));
+                let token = if is_valid_token(&token) {
+                    token
+                } else {
+                    issues.push(format!(
+                        "line {y} cell {x}: symbol {} not allowed",
+                        py_repr_str(&ch_s)
+                    ));
+                    unknown_token.clone()
+                };
+                blocks.push(Block::new(x, y, block_color.clone(), token));
             }
         }
         let drawing = Drawing::from_cells(width, height, blocks);
@@ -2536,10 +2818,22 @@ impl CustomTask {
             .collect();
         let mut part_diag = Vec::new();
         for (i, &(x0, y0, x1, y1)) in self.part_bboxes.iter().enumerate() {
-            let total = ((x1 - x0 + 1) * (y1 - y0 + 1)) as usize;
+            // Intersect with the ideal grid: a hand-mutated
+            // bbox outside it must not panic or loop over an
+            // absurd range; it simply cannot be exact.
+            let grid_h = ideal_rows.len() as i64;
+            let grid_w = ideal_rows.first().map_or(0, |r| r.len()) as i64;
+            let in_grid = x0 >= 0 && y0 >= 0 && x1 < grid_w && y1 < grid_h && x0 <= x1 && y0 <= y1;
+            let (ix0, iy0) = (x0.max(0), y0.max(0));
+            let (ix1, iy1) = (x1.min(grid_w - 1), y1.min(grid_h - 1));
+            let total = if ix1 >= ix0 && iy1 >= iy0 {
+                ((ix1 - ix0 + 1) * (iy1 - iy0 + 1)) as usize
+            } else {
+                0
+            };
             let mut matching = 0usize;
-            for y in y0..=y1 {
-                for x in x0..=x1 {
+            for y in iy0..=iy1 {
+                for x in ix0..=ix1 {
                     let got = lines.get(y as usize).and_then(|line| line.get(x as usize));
                     if got == Some(&ideal_rows[y as usize][x as usize]) {
                         matching += 1;
@@ -2549,7 +2843,7 @@ impl CustomTask {
             part_diag.push(CustomPartDiagnostic {
                 part: i,
                 bbox: (x0, y0, x1, y1),
-                exact: matching == total,
+                exact: in_grid && total > 0 && matching == total,
                 cells_matching: matching,
                 cells_total: total,
             });
@@ -2656,6 +2950,95 @@ fn connector_cells(parts: &[CustomPart], part_boxes: &[BBox]) -> Vec<(i64, i64)>
     out
 }
 
+/// Spell a non-negative integer in English words. Prompt
+/// conventions (scale, spacing, glyph-cell size) are spelled out
+/// rather than written as digits on purpose: a new standalone
+/// digit in the prompt could coincide with a numeric answer and
+/// trip the boilerplate leak check, changing which prompt form
+/// (or, in compositional/axes, which task) is selected -- a
+/// prompt-only fix must not do that. Shared by the sibling
+/// prompt builders in `compositional` and `axes`.
+pub(crate) fn spell_number(n: usize) -> String {
+    const ONES: [&str; 20] = [
+        "zero",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
+    ];
+    const TENS: [&str; 10] = [
+        "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+    ];
+    fn under_thousand(n: usize, ones: &[&str; 20], tens: &[&str; 10]) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if n >= 100 {
+            parts.push(format!("{} hundred", ones[n / 100]));
+        }
+        let rest = n % 100;
+        if rest >= 20 {
+            if rest.is_multiple_of(10) {
+                parts.push(tens[rest / 10].to_string());
+            } else {
+                parts.push(format!("{}-{}", tens[rest / 10], ones[rest % 10]));
+            }
+        } else if rest > 0 {
+            parts.push(ones[rest].to_string());
+        }
+        parts.join(" ")
+    }
+    if n < 20 {
+        return ONES[n].to_string();
+    }
+    let mut parts: Vec<String> = Vec::new();
+    let mut rest = n;
+    for (value, name) in [
+        (1_000_000_000usize, "billion"),
+        (1_000_000, "million"),
+        (1_000, "thousand"),
+    ] {
+        if rest >= value {
+            parts.push(format!(
+                "{} {name}",
+                under_thousand(rest / value, &ONES, &TENS)
+            ));
+            rest %= value;
+        }
+    }
+    if rest > 0 {
+        parts.push(under_thousand(rest, &ONES, &TENS));
+    }
+    parts.join(" ")
+}
+
+// Prompt-only fairness fix (prompt-wording siblings audit
+// 2026-12-20, following the semantic fix): `dot_symbol` here is
+// the DISPLAY dot symbol -- promised only when the ANSWER itself
+// has dot ink. The caller keeps the stored task fields
+// (candidate-based `dot_symbol`/`internal_dot`, symbol set,
+// verifier acceptance) exactly as before; only what the prompt
+// promises changes. The composition rectangle is named a block,
+// not an ink bounding box: ink need not touch its sides. The
+// clear forms state the composition conventions (glyph-cell
+// size, scale, spacing, alignment, direction, wrapping, part
+// placement); the compact form states them as terse tokens; the
+// coded form stays minimal on purpose -- it is the last-resort
+// leak-avoidance form, and adding words/digits to it could make
+// previously buildable specs unbuildable, changing selection.
 #[allow(clippy::too_many_arguments)]
 fn prompt_texts(
     question: &str,
@@ -2668,6 +3051,10 @@ fn prompt_texts(
     public_count: bool,
     parts: Option<&[CustomPart]>,
     connector: &[(i64, i64)],
+    scale: i64,
+    has_arabic_answer: bool,
+    has_non_arabic_answer: bool,
+    wraps: bool,
 ) -> Vec<(String, String, String)> {
     let (x0, y0, x1, y1) = bbox;
     let spelled = [
@@ -2759,25 +3146,74 @@ fn prompt_texts(
     } else {
         "the filled symbol where filled, '.' where empty".to_string()
     };
+    // No dot ink in the answer: say so and name no dot symbol.
+    // (Dot ink with no dot symbol cannot occur here: validation
+    // rejects a dotted answer with dot_symbol=null, so there is
+    // no merged-dot case in custom tasks.)
+    let dot_sentence = if dot_symbol.is_none() {
+        " There are no dot cells in this drawing."
+    } else {
+        ""
+    };
+    let cell_sizes = match (has_arabic_answer, has_non_arabic_answer) {
+        (true, true) => "Arabic glyph cells are seven base pixels wide by nine tall and other glyph cells are five base pixels wide by seven tall",
+        (true, false) => "each glyph cell is seven base pixels wide by nine tall",
+        _ => "each glyph cell is five base pixels wide by seven tall",
+    };
+    let direction = if has_arabic_answer {
+        "Arabic letters are drawn in their isolated forms, a word containing Arabic letters is laid out right to left (its first character is rightmost) with glyphs not mirrored, and words and other characters run left to right in their written order"
+    } else {
+        "characters and words are laid out left to right in their written order (the first character is leftmost)"
+    };
+    let block_name = if parts.is_some() {
+        "its part block"
+    } else {
+        "the composition block"
+    };
+    let wrap_text = if wraps {
+        "explicit line breaks are kept, and a line wider in base pixels than the grid width divided by the scale factor (rounded down) wraps at word boundaries"
+    } else {
+        "explicit line breaks are kept and lines are not wrapped"
+    };
+    let scale_word = spell_number(scale.max(0) as usize);
+    let conventions = format!(
+        " Glyph conventions: each character is drawn in the conventional block-letter form of a fixed pixel font; {cell_sizes}; the scale factor is {scale_word}, so each base pixel becomes a {scale_word} by {scale_word} block of cells; adjacent characters within a word are separated by exactly one blank base-pixel column (scaled with the glyphs), words in a line by exactly three blank base-pixel columns, and lines by exactly two blank base-pixel rows; glyph cells are bottom-aligned within their line; {direction}; a line whose first word contains Arabic letters is right-aligned within {block_name} and every other line is left-aligned; {wrap_text}."
+    );
+    let parts_conventions = if parts.is_some() {
+        " Consecutive part blocks are separated by exactly two blank base-pixel rows or columns (scaled with the glyphs) in the stated direction; a part below or above the previous part shares its left edge, unless the part's first word contains Arabic letters, in which case it shares the previous part's right edge; a part to the right or left shares the previous part's top edge."
+    } else {
+        ""
+    };
+    let block_sentence = format!(
+        "The composition block (the rectangle spanning the glyph cells and any spacing or part gaps between them, including any empty rows or columns at the edges of glyph cells) is exactly x {x0} to {x1}, y {y0} to {y1}; ink need not touch all four sides of this block, and every cell outside it is empty."
+    );
     let clear = format!(
-        "Draw the answer as glyphs on the specified grid. Grid width {width}, height {height}, x from 0 to {} left to right, y from 0 to {} top to bottom. Use only the symbol {}{dot_text}. The composition bounding box is exactly x {x0} to {x1}, y {y0} to {y1}; every cell outside the bounding box is empty.{count_text}{layout}{connector_text} Output exactly {height} lines of exactly {width} characters each: {output_text}. No other text.",
+        "Draw the answer as glyphs on the specified grid. Grid width {width}, height {height}, x from 0 to {} left to right, y from 0 to {} top to bottom. Use only the symbol {}{dot_text}. {block_sentence}{dot_sentence}{count_text}{layout}{parts_conventions}{connector_text}{conventions} Output exactly {height} lines of exactly {width} characters each: {output_text}. No other text.",
         width - 1,
         height - 1,
         py_repr_str(symbol)
     );
     let clear_alt = format!(
-        "Draw the answer as glyphs on the specified grid. Grid width {width}, height {height}. Use only the symbol {}{dot_text}. The composition bounding box is exactly x {x0} to {x1}, y {y0} to {y1}; every cell outside the bounding box is empty.{count_text}{layout_alt}{connector_text} Output exactly {height} lines of exactly {width} characters each: {output_text}. No other text.",
+        "Draw the answer as glyphs on the specified grid. Grid width {width}, height {height}. Use only the symbol {}{dot_text}. {block_sentence}{dot_sentence}{count_text}{layout_alt}{parts_conventions}{connector_text}{conventions} Output exactly {height} lines of exactly {width} characters each: {output_text}. No other text.",
         py_repr_str(symbol)
+    );
+    let compact_conventions = format!(
+        " CBLOCK SC={scale_word} SP=one WG=three LG=two BOT-ALIGN DIR={}{}",
+        if has_arabic_answer {
+            "arabic-word-rtl"
+        } else {
+            "ltr"
+        },
+        if dot_symbol.is_none() { " NODOT" } else { "" }
     );
     let compact = |layout_part: &str| {
         format!(
-            "[GRID {width}x{height} SYM={}{}{} BBOX={x0},{y0},{x1},{y1}{}{layout_part}{connector_code} OUT={height} lines x {width} chars, '.'=empty]",
+            "[GRID {width}x{height} SYM={}{} BBOX={x0},{y0},{x1},{y1}{compact_conventions}{}{layout_part}{connector_code} OUT={height} lines x {width} chars, '.'=empty]",
             py_repr_str(symbol),
             match dot_symbol {
                 Some(d) => format!(" DOT={}", py_repr_str(d)),
                 None => String::new(),
             },
-            "",
             if public_count {
                 format!(" N={n_filled}")
             } else {
@@ -2842,6 +3278,11 @@ fn generate_from_norm(
     certify: bool,
     padding: i64,
 ) -> Result<CustomTask, CustomSpecError> {
+    if !(0..=10_000).contains(&padding) {
+        return Err(CustomSpecError::single(format!(
+            "padding must be 0..=10000, got {padding}"
+        )));
+    }
     let question = norm.question.clone();
     let answer = norm.answer.clone();
     let answer_type = norm.answer_type.clone();
@@ -2997,7 +3438,10 @@ fn generate_from_norm(
     for pad in pad_options {
         let width = width_in.unwrap_or(max_w + 2 * pad);
         let height = height_in.unwrap_or(max_h + 2 * pad);
-        if width * height > MAX_GRID_CELLS {
+        if width
+            .checked_mul(height)
+            .is_none_or(|cells| cells > MAX_GRID_CELLS)
+        {
             return Err(CustomSpecError::single(format!(
                 "grid {width}x{height} exceeds {MAX_GRID_CELLS} cells"
             )));
@@ -3032,6 +3476,25 @@ fn generate_from_norm(
             .map_err(CustomSpecError::single)?;
             let has_dots = internal_dot.is_some() && cand_texts.iter().any(|t| has_dot_ink(t));
             let prompt_dot: Option<String> = if has_dots { dot_symbol.clone() } else { None };
+            // Display dot symbol for the prompt text only: promised
+            // only when the ANSWER itself has dot ink (a dotted
+            // candidate alone must not promise dot cells the ideal
+            // does not contain). `prompt_dot` above still feeds the
+            // stored task fields unchanged.
+            let answer_texts: Vec<&str> = match &parts {
+                Some(ps) => ps.iter().map(|p| p.answer.as_str()).collect(),
+                None => vec![answer.as_str()],
+            };
+            let display_dot: Option<String> = if answer_texts.iter().any(|t| has_dot_ink(t)) {
+                dot_symbol.clone()
+            } else {
+                None
+            };
+            let has_arabic_answer = answer_texts.iter().any(|t| has_arabic(t));
+            let has_non_arabic_answer = answer_texts.iter().any(|t| {
+                t.chars()
+                    .any(|ch| ch != ' ' && ch != '\n' && !is_arabic_char(ch))
+            });
             let connector = if connect {
                 parts
                     .as_deref()
@@ -3046,12 +3509,16 @@ fn generate_from_norm(
                 width,
                 height,
                 &symbol,
-                prompt_dot.as_deref(),
+                display_dot.as_deref(),
                 bbox,
                 ideal.n_filled(),
                 public_count,
                 parts.as_deref(),
                 &connector,
+                scale,
+                has_arabic_answer,
+                has_non_arabic_answer,
+                max_width_px.is_some(),
             ) {
                 if !boilerplate_leaks(&answer, &answer_type, parts.as_deref(), &boiler) {
                     chosen = Some((style, prompt));
@@ -3486,6 +3953,95 @@ mod tests {
     }
 
     #[test]
+    fn prompt_dot_promised_only_when_answer_has_dot_ink() {
+        // Dotted candidate, undotted answer: no dot promise, even
+        // though the stored dot_symbol stays candidate-based.
+        let t = generate_custom_task(
+            &spec("{\"question\":\"Q?\",\"answer\":\"سلام\",\"answer_type\":\"word\",\"candidates\":[\"كتاب\",\"نور\"],\"scale\":1}"),
+            false,
+            2,
+        )
+        .unwrap();
+        assert_eq!(t.dot_symbol.as_deref(), Some("-"));
+        assert!(!t.prompt().contains("for dots"), "{}", t.prompt());
+        assert!(
+            t.prompt()
+                .contains("There are no dot cells in this drawing."),
+            "{}",
+            t.prompt()
+        );
+        assert!(t.prompt().contains("composition block"), "{}", t.prompt());
+        assert!(t.prompt().contains("ink need not touch"), "{}", t.prompt());
+        assert!(
+            !t.prompt().contains("bounding box is exactly"),
+            "{}",
+            t.prompt()
+        );
+        assert!(t.prompt().contains("right to left"), "{}", t.prompt());
+        assert!(t.prompt().contains("isolated forms"), "{}", t.prompt());
+        assert!(t.prompt().contains("scale factor is one"), "{}", t.prompt());
+        // Dotted answer: dot symbol promised.
+        let t = generate_custom_task(
+            &spec("{\"question\":\"Q?\",\"answer\":\"كتاب\",\"answer_type\":\"word\",\"scale\":1}"),
+            false,
+            2,
+        )
+        .unwrap();
+        assert!(t.prompt().contains("for dots"), "{}", t.prompt());
+        assert!(!t.prompt().contains("no dot cells"), "{}", t.prompt());
+    }
+
+    #[test]
+    fn spelled_conventions_do_not_leak_or_fall_back() {
+        // Answer equals the scale factor; spelled-out conventions
+        // must not trip the boilerplate leak check.
+        let t = generate_custom_task(
+            &spec(r#"{"question":"What is one plus one?","answer":"2","answer_type":"number","scale":2}"#),
+            false,
+            2,
+        )
+        .unwrap();
+        assert_eq!(t.prompt_style, "clear");
+        assert!(
+            t.prompt().contains("the scale factor is two"),
+            "{}",
+            t.prompt()
+        );
+        // Compact fallback states conventions as tokens, no dot.
+        let t = generate_custom_task(
+            &spec(r#"{"question":"Q?","answer":"SYMBOL","answer_type":"word"}"#),
+            false,
+            2,
+        )
+        .unwrap();
+        assert_eq!(t.prompt_style, "compact");
+        assert!(t.prompt().contains("CBLOCK SC=two"), "{}", t.prompt());
+        assert!(t.prompt().contains("NODOT"), "{}", t.prompt());
+        assert!(!t.prompt().contains("DOT="), "{}", t.prompt());
+    }
+
+    #[test]
+    fn parts_placement_conventions_stated() {
+        let t = generate_custom_task(
+            &spec(r#"{"question":"Name and count?","parts":[{"answer":"STAR","answer_type":"word"},{"answer":"7","answer_type":"number","relation":"below"}],"scale":1}"#),
+            false,
+            2,
+        )
+        .unwrap();
+        assert!(
+            t.prompt()
+                .contains("exactly two blank base-pixel rows or columns"),
+            "{}",
+            t.prompt()
+        );
+        assert!(
+            t.prompt().contains("shares its left edge"),
+            "{}",
+            t.prompt()
+        );
+    }
+
+    #[test]
     fn arabic_word() {
         let t = generate_custom_task(
             &spec("{\"question\":\"What is the Arabic word for peace?\",\"answer\":\"سلام\",\"answer_type\":\"word\",\"scale\":1}"),
@@ -3496,5 +4052,569 @@ mod tests {
         assert!(t.task.unique);
         let ideal = t.ideal_plain_rows().join("\n");
         assert_eq!(t.verify_custom_answer(&ideal).verdict, 1.0);
+    }
+
+    fn replace_first(text: &str, from: char, to: char) -> String {
+        let mut done = false;
+        text.chars()
+            .map(|c| {
+                if c == from && !done {
+                    done = true;
+                    to
+                } else {
+                    c
+                }
+            })
+            .collect()
+    }
+
+    fn mismatches(result: &SemanticResult) -> usize {
+        result.write.content_cells_total - result.write.content_cells_matching
+    }
+
+    #[test]
+    fn no_dot_answer_dot_symbol_is_form_and_content_error() {
+        // Adversarial (2026-12-20 sibling verify fix): undotted
+        // answer, dotted candidate, so '-' stays stored as
+        // dot_symbol while the prompt promises only '+' and says
+        // there are no dot cells. Before the fix a '-' cell was
+        // accepted as an allowed symbol (no form issue, full form
+        // score); it already lost the verdict and counted as a
+        // content mismatch, but acceptance contradicted the
+        // prompt. Now it must be both form and content error.
+        let t = generate_custom_task(
+            &spec("{\"question\":\"Q?\",\"answer\":\"سلام\",\"answer_type\":\"word\",\"candidates\":[\"كتاب\",\"نور\"],\"scale\":1}"),
+            false,
+            2,
+        )
+        .unwrap();
+        assert_eq!(t.symbol, "+");
+        assert_eq!(t.dot_symbol.as_deref(), Some("-"));
+        assert!(t.prompt().contains("There are no dot cells"));
+        let ideal = t.ideal_plain_rows().join("\n");
+        assert!(ideal.contains('+') && !ideal.contains('-'));
+
+        // Exact ideal still passes cleanly.
+        let result = t.verify_semantic_answer(&ideal);
+        assert_eq!(result.write.verdict, 1.0);
+        assert_eq!(result.classification, "correct-perfect");
+        assert!(result.form_issues.is_empty());
+        assert_eq!(mismatches(&result), 0);
+        assert_eq!(t.verify_custom_answer(&ideal).verdict, 1.0);
+
+        // One body cell drawn with the dot symbol.
+        let answer = replace_first(&ideal, '+', '-');
+        let result = t.verify_semantic_answer(&answer);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_eq!(result.write.result, 0.0);
+        assert_ne!(result.classification, "correct-perfect");
+        assert_eq!(mismatches(&result), 1, "content error counted");
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(
+            result.form_issues[0].contains("symbol '-' not allowed"),
+            "{:?}",
+            result.form_issues
+        );
+        assert!(result.write.form_score < 1.0);
+        assert_eq!(t.verify_custom_answer(&answer).verdict, 0.0);
+
+        // Dot symbol as extra ink on background: kept in the
+        // drawing, so the extra ink counts as content error too
+        // (kept in the drawing, like a wholly unknown symbol).
+        let answer = replace_first(&ideal, '.', '-');
+        let result = t.verify_semantic_answer(&answer);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_ne!(result.classification, "correct-perfect");
+        assert_eq!(mismatches(&result), 1, "extra ink counted");
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(result.form_issues[0].contains("symbol '-' not allowed"));
+
+        // Every body cell drawn with the dot symbol.
+        let body_cells = ideal.matches('+').count();
+        assert!(body_cells > 1);
+        let answer = ideal.replace('+', "-");
+        let result = t.verify_semantic_answer(&answer);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_ne!(result.classification, "correct-perfect");
+        assert_eq!(mismatches(&result), body_cells);
+        assert_eq!(result.form_issues.len(), body_cells);
+
+        // Hand-mutated stored fields: dot symbol configured but
+        // no internal dot token. Still form + content error,
+        // never a pass.
+        let mut mutated = t.clone();
+        mutated.internal_dot = None;
+        let answer = replace_first(&ideal, '.', '-');
+        let result = mutated.verify_semantic_answer(&answer);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_eq!(mismatches(&result), 1);
+        assert_eq!(result.form_issues.len(), 1);
+    }
+
+    #[test]
+    fn dotted_answer_passes_and_dot_equals_body_never_passes() {
+        // Symmetric case: the answer really has dot ink, so '-'
+        // is promised and the exact ideal passes; confusing body
+        // and dot symbols is a pure content error (both symbols
+        // allowed, no form issue) and must never verdict-pass.
+        let t = generate_custom_task(
+            &spec("{\"question\":\"Q?\",\"answer\":\"كتاب\",\"answer_type\":\"word\",\"scale\":1}"),
+            false,
+            2,
+        )
+        .unwrap();
+        assert!(t.prompt().contains("for dots"));
+        let ideal = t.ideal_plain_rows().join("\n");
+        assert!(ideal.contains('+') && ideal.contains('-'));
+        let result = t.verify_semantic_answer(&ideal);
+        assert_eq!(result.write.verdict, 1.0);
+        assert_eq!(result.classification, "correct-perfect");
+        assert!(result.form_issues.is_empty());
+        assert_eq!(mismatches(&result), 0);
+
+        for (from, to) in [('-', '+'), ('+', '-'), ('.', '-')] {
+            let answer = replace_first(&ideal, from, to);
+            let result = t.verify_semantic_answer(&answer);
+            assert_eq!(result.write.verdict, 0.0, "{from}->{to}");
+            assert_ne!(result.classification, "correct-perfect");
+            assert_eq!(mismatches(&result), 1, "{from}->{to}");
+            assert!(
+                result.form_issues.is_empty(),
+                "{from}->{to}: {:?}",
+                result.form_issues
+            );
+        }
+
+        // Full body/dot swap: every filled cell mismatches.
+        let filled = ideal.matches(['+', '-']).count();
+        let answer: String = ideal
+            .chars()
+            .map(|c| match c {
+                '+' => '-',
+                '-' => '+',
+                other => other,
+            })
+            .collect();
+        let result = t.verify_semantic_answer(&answer);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_eq!(mismatches(&result), filled);
+        assert!(result.form_issues.is_empty());
+
+        // Multi-part answer where only one part has dots: custom
+        // has ONE symbol pair for the whole composition and the
+        // prompt promises the dot symbol globally, so the exact
+        // ideal passes and a dot cell in the undotted part is a
+        // pure content error (unlike compositional, whose prompt
+        // promises per part).
+        let t = generate_custom_task(
+            &spec("{\"question\":\"Q?\",\"parts\":[{\"answer\":\"كتاب\",\"answer_type\":\"word\"},{\"answer\":\"سلام\",\"answer_type\":\"word\",\"relation\":\"below\"}],\"scale\":1}"),
+            false,
+            2,
+        )
+        .unwrap();
+        assert!(t.prompt().contains("for dots"), "{}", t.prompt());
+        let ideal = t.ideal_plain_rows().join("\n");
+        assert!(ideal.contains('-'));
+        assert_eq!(t.verify_custom_answer(&ideal).verdict, 1.0);
+        let (x0, y0, x1, y1) = t.part_bboxes[1];
+        let mut rows: Vec<Vec<char>> = t
+            .ideal_plain_rows()
+            .iter()
+            .map(|r| r.chars().collect())
+            .collect();
+        let mut done = false;
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                if !done && rows[y as usize][x as usize] == '+' {
+                    rows[y as usize][x as usize] = '-';
+                    done = true;
+                }
+            }
+        }
+        assert!(done);
+        let answer: Vec<String> = rows.iter().map(|r| r.iter().collect()).collect();
+        let result = t.verify_semantic_answer(&answer.join("\n"));
+        assert_eq!(result.write.verdict, 0.0);
+        assert_eq!(mismatches(&result), 1);
+        assert!(result.form_issues.is_empty(), "{:?}", result.form_issues);
+
+        // Dot symbol == body symbol: generation rejects it.
+        let e = generate_custom_task(
+            &spec("{\"question\":\"Q?\",\"answer\":\"كتاب\",\"answer_type\":\"word\",\"symbol\":\"+\",\"dot_symbol\":\"+\",\"scale\":1}"),
+            false,
+            2,
+        )
+        .unwrap_err();
+        assert!(e.errors.iter().any(|x| x.contains("must differ")), "{e}");
+        // Hand-mutated to dot == body on a dotted task: the
+        // all-body-symbol rendering of the ideal must not pass;
+        // every dot cell is a content mismatch.
+        let t = generate_custom_task(
+            &spec("{\"question\":\"Q?\",\"answer\":\"كتاب\",\"answer_type\":\"word\",\"scale\":1}"),
+            false,
+            2,
+        )
+        .unwrap();
+        let dot_cells = t.ideal_plain_rows().join("\n").matches('-').count();
+        assert!(dot_cells > 0);
+        let mut mutated = t.clone();
+        mutated.dot_symbol = Some(mutated.symbol.clone());
+        let answer = mutated.ideal_plain_rows().join("\n");
+        assert!(!answer.contains('-'));
+        let result = mutated.verify_semantic_answer(&answer);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_eq!(mismatches(&result), dot_cells);
+        // On a no-dot task dot == body is just the body symbol:
+        // the exact ideal still passes (merged equivalence).
+        let t = generate_custom_task(
+            &spec("{\"question\":\"Q?\",\"answer\":\"سلام\",\"answer_type\":\"word\",\"candidates\":[\"كتاب\",\"نور\"],\"scale\":1}"),
+            false,
+            2,
+        )
+        .unwrap();
+        let mut mutated = t.clone();
+        mutated.dot_symbol = Some(mutated.symbol.clone());
+        let ideal = mutated.ideal_plain_rows().join("\n");
+        assert_eq!(mutated.verify_semantic_answer(&ideal).write.verdict, 1.0);
+
+        // Hand-mutated internal dot token == internal body token
+        // on a dotted task: the distinct plain dot symbol is no
+        // longer promised, so each dot cell is a form issue and
+        // the verdict cannot pass through this path.
+        let t = generate_custom_task(
+            &spec("{\"question\":\"Q?\",\"answer\":\"كتاب\",\"answer_type\":\"word\",\"scale\":1}"),
+            false,
+            2,
+        )
+        .unwrap();
+        let ideal = t.ideal_plain_rows().join("\n");
+        let dot_cells = ideal.matches('-').count();
+        let mut mutated = t.clone();
+        mutated.internal_dot = Some(mutated.internal_symbol.clone());
+        let result = mutated.verify_semantic_answer(&ideal);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_eq!(result.form_issues.len(), dot_cells);
+    }
+
+    #[test]
+    fn unknown_symbol_counts_as_content_mismatch() {
+        // Adversarial (2026-12-20 unknown-symbol residual,
+        // mirroring semantic.rs): a wholly unknown symbol (neither
+        // body '+' nor configured dot '-') was dropped from the
+        // drawing with a form issue, so extra unknown ink on
+        // background counted as content error 0 (verdict was
+        // already 0). Now the cell is kept under a sentinel token
+        // distinct from both internal tokens: exactly one content
+        // mismatch plus one form issue per unknown cell, whether
+        // it is extra ink or replaces ideal ink. Tightening only.
+        let t = generate_custom_task(
+            &spec("{\"question\":\"Q?\",\"answer\":\"سلام\",\"answer_type\":\"word\",\"candidates\":[\"كتاب\",\"نور\"],\"scale\":1}"),
+            false,
+            2,
+        )
+        .unwrap();
+        assert_eq!(t.symbol, "+");
+        assert_eq!(t.dot_symbol.as_deref(), Some("-"));
+        let ideal = t.ideal_plain_rows().join("\n");
+        let body_cells = ideal.matches('+').count();
+        let background_cells = ideal.matches('.').count();
+        assert!(body_cells > 1 && background_cells > body_cells);
+
+        // Exact ideal still passes cleanly.
+        let result = t.verify_semantic_answer(&ideal);
+        assert_eq!(result.write.verdict, 1.0);
+        assert_eq!(result.classification, "correct-perfect");
+        assert!(result.form_issues.is_empty());
+        assert_eq!(mismatches(&result), 0);
+
+        // One unknown cell as extra ink on background: counted,
+        // exactly like allowed-symbol extra ink in content.
+        let answer = replace_first(&ideal, '.', 'X');
+        let result = t.verify_semantic_answer(&answer);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_eq!(result.write.result, 0.0);
+        assert_ne!(result.classification, "correct-perfect");
+        assert_eq!(mismatches(&result), 1, "extra unknown ink counted");
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(
+            result.form_issues[0].contains("symbol 'X' not allowed"),
+            "{:?}",
+            result.form_issues
+        );
+        assert_eq!(result.decode_distance, Some(1));
+        assert!(result.write.form_score < 1.0);
+        assert_eq!(t.verify_custom_answer(&answer).verdict, 0.0);
+        let allowed_extra = t.verify_semantic_answer(&replace_first(&ideal, '.', '+'));
+        assert!(allowed_extra.form_issues.is_empty());
+        assert_eq!(
+            mismatches(&result),
+            mismatches(&allowed_extra),
+            "unknown extra ink costs the same content as allowed extra ink"
+        );
+
+        // One unknown cell replacing body ink: was already one
+        // content mismatch (dropped cell read as empty), stays
+        // exactly one, never two.
+        let answer = replace_first(&ideal, '+', 'X');
+        let result = t.verify_semantic_answer(&answer);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_ne!(result.classification, "correct-perfect");
+        assert_eq!(mismatches(&result), 1);
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(result.form_issues[0].contains("symbol 'X' not allowed"));
+
+        // Extra plus replacement together: two of each.
+        let answer = replace_first(&replace_first(&ideal, '.', 'X'), '+', 'X');
+        let result = t.verify_semantic_answer(&answer);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_eq!(mismatches(&result), 2);
+        assert_eq!(result.form_issues.len(), 2);
+
+        // Unknown ink on every background cell: every such cell
+        // mismatches (before the fix this read as content error
+        // 0 with the exact body ink present).
+        let answer = ideal.replace('.', "X");
+        let result = t.verify_semantic_answer(&answer);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_eq!(result.write.result, 0.0);
+        assert_eq!(mismatches(&result), background_cells);
+        assert_eq!(result.form_issues.len(), background_cells);
+        assert_eq!(result.classification, "undecodable");
+        assert!(!result.semantic_correct);
+
+        // Every body cell unknown: every filled cell mismatches.
+        let answer = ideal.replace('+', "X");
+        let result = t.verify_semantic_answer(&answer);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_eq!(mismatches(&result), body_cells);
+        assert_eq!(result.form_issues.len(), body_cells);
+
+        // Unknown characters that are not valid engine tokens
+        // (space, tab, delimiters, alias letters) behave the
+        // same as extra ink and as substitution.
+        for ch in [' ', '\t', ',', ':', ';', '|', 'e', 'q'] {
+            for from in ['.', '+'] {
+                let answer = replace_first(&ideal, from, ch);
+                let result = t.verify_semantic_answer(&answer);
+                assert_eq!(result.write.verdict, 0.0, "{ch:?} over {from}");
+                assert_eq!(mismatches(&result), 1, "{ch:?} over {from}");
+                assert_eq!(result.form_issues.len(), 1, "{ch:?} over {from}");
+            }
+        }
+
+        // Dotted answer: unknown replacing a dot cell, replacing
+        // a body cell, and as extra ink are each one content
+        // mismatch plus one form issue; exact ideal passes.
+        let t = generate_custom_task(
+            &spec("{\"question\":\"Q?\",\"answer\":\"كتاب\",\"answer_type\":\"word\",\"scale\":1}"),
+            false,
+            2,
+        )
+        .unwrap();
+        let ideal = t.ideal_plain_rows().join("\n");
+        assert!(ideal.contains('+') && ideal.contains('-'));
+        let result = t.verify_semantic_answer(&ideal);
+        assert_eq!(result.write.verdict, 1.0);
+        assert!(result.form_issues.is_empty());
+        assert_eq!(mismatches(&result), 0);
+        for from in ['-', '+', '.'] {
+            let answer = replace_first(&ideal, from, 'X');
+            let result = t.verify_semantic_answer(&answer);
+            assert_eq!(result.write.verdict, 0.0, "X over {from}");
+            assert_ne!(result.classification, "correct-perfect");
+            assert_eq!(mismatches(&result), 1, "X over {from}");
+            assert_eq!(result.form_issues.len(), 1, "X over {from}");
+            assert!(result.form_issues[0].contains("symbol 'X' not allowed"));
+        }
+        // Unknown ink on every background cell of the dotted task.
+        let background_cells = ideal.matches('.').count();
+        let answer = ideal.replace('.', "X");
+        let result = t.verify_semantic_answer(&answer);
+        assert_eq!(result.write.verdict, 0.0);
+        assert_eq!(mismatches(&result), background_cells);
+        assert_eq!(result.form_issues.len(), background_cells);
+    }
+
+    #[test]
+    fn malformed_json_compose_and_corrupt_verify_are_clean() {
+        // 2026-12-20 audit: deep nesting, leading zeros and
+        // lone surrogates are clean JSON errors.
+        assert!(JsonValue::parse(&"[".repeat(100_000)).is_err());
+        assert!(generate_custom_task_json(
+            "{\"question\":\"Q?\",\"answer\":\"42\",\"answer_type\":\"number\",\"width\":040,\"height\":20}",
+            false, 2).is_err());
+        assert!(JsonValue::parse("{\"question\":\"bad \\ud800 q\"}").is_err());
+        assert!(JsonValue::parse("{\"question\":\"bad \\udc00 q\"}").is_err());
+        // compose_custom_text: inkless/unsupported/huge inputs
+        // are errors, never glyph-table panics or giant loops.
+        assert!(compose_custom_text(" ", 1, None).is_err());
+        assert!(compose_custom_text("abc", 1, None).is_err());
+        assert!(compose_custom_text("HELLO WORLD", 1, Some(-5)).is_err());
+        assert!(compose_custom_text("I", 1000, None).is_err());
+        assert!(compose_custom_text("HELLO", 1, None).is_ok());
+        // Padding overflow and over-long numbers are rejected.
+        assert!(generate_custom_task_json(
+            "{\"question\":\"Q?\",\"answer\":\"42\",\"answer_type\":\"number\"}",
+            false,
+            i64::MAX
+        )
+        .is_err());
+        let big = format!(
+            "{{\"question\":\"Big?\",\"answer\":\"{}\",\"answer_type\":\"number\"}}",
+            "1".repeat(600)
+        );
+        assert!(generate_custom_task_json(&big, false, 2).is_err());
+        // Parts chaining back over a dotted part with body ink
+        // cannot satisfy both prompt statements: rejected.
+        assert!(generate_custom_task_json(
+            "{\"question\":\"Parts?\",\"parts\":[{\"answer\":\"ت\",\"answer_type\":\"letter\"},{\"answer\":\"A\",\"answer_type\":\"letter\",\"relation\":\"right\"},{\"answer\":\"EEE\",\"answer_type\":\"word\",\"relation\":\"left\"}]}",
+            false, 2).is_err());
+        // Hand-mutated bbox/colour/ideal/dims score, no panic;
+        // empty ideal never classifies correct-perfect.
+        let mut t = generate_custom_task_json(
+            "{\"question\":\"Q?\",\"answer\":\"42\",\"answer_type\":\"number\"}",
+            false,
+            2,
+        )
+        .unwrap();
+        let ideal = t.ideal_plain_rows().join("\n");
+        assert!(t.candidate_ideal(" ").is_err());
+        assert!(t.candidate_ideal("abc").is_err());
+        t.part_bboxes = vec![(0, 0, 9999, 9999)];
+        assert!(!t.verify_custom_answer(&ideal).parts[0].exact);
+        t.color = "bad color!".into();
+        assert_eq!(t.verify_custom_answer(&ideal).verdict, 0.0);
+        t.color = "red".into();
+        for row in t.task.ideal.cells.iter_mut() {
+            for cell in row.iter_mut() {
+                *cell = None;
+            }
+        }
+        let blank = vec![".".repeat(t.task.width); t.task.height].join("\n");
+        let result = t.verify_custom_answer(&blank);
+        assert_eq!(result.verdict, 0.0);
+        assert_ne!(result.classification, "correct-perfect");
+        t.task.width = 0;
+        t.task.height = 0;
+        assert_eq!(t.verify_custom_answer("").verdict, 0.0);
+    }
+
+    fn nested_fnv(s: &str) -> (usize, u64) {
+        let mut h: u64 = 14695981039346656037;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(1099511628211);
+        }
+        (s.len(), h)
+    }
+
+    fn nested_bare(s: &str) -> usize {
+        s.matches("NaN").count() + s.matches("inf").count()
+    }
+
+    #[test]
+    fn nested_json_nan_custom_corrupt_floats() {
+        for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e308, -1e308] {
+            let mut w = WriteResult {
+                result: 0.5,
+                all_satisfied: false,
+                test_a: Some(100.0),
+                test_b: None,
+                rule_results: Vec::new(),
+                form_issues: vec!["gap".to_string()],
+                n_filled: 3,
+                reference_size: 4,
+                verdict: 0.0,
+                rules_satisfied: 1,
+                rules_total: 2,
+                contentful_rules_satisfied: 1,
+                cells_matching: 5,
+                cells_total: 6,
+                content_score: 0.75,
+                content_cells_matching: 3,
+                content_cells_total: 4,
+                form_score: 0.25,
+                form_issue_count: 1,
+            };
+            w.result = v;
+            w.verdict = v;
+            w.test_a = Some(v);
+            w.test_b = Some(v);
+            w.content_score = v;
+            w.form_score = v;
+            let result = CustomResult {
+                classification: "gap".to_string(),
+                verdict: v,
+                semantic_correct: false,
+                decoded_text: Some("hi".to_string()),
+                decode_distance: Some(0),
+                parts: vec![CustomPartDiagnostic {
+                    part: 0,
+                    bbox: (0, 0, 1, 1),
+                    exact: false,
+                    cells_matching: 5,
+                    cells_total: 6,
+                }],
+                write: w,
+            };
+            let json = result.to_json();
+            eprintln!(
+                "custom v={v} bare={} nulls={}",
+                nested_bare(&json),
+                json.matches("null").count()
+            );
+            assert_eq!(nested_bare(&json), 0, "{json}");
+            // Own verdict + 8 nested write.
+            assert_eq!(
+                json.matches("null").count(),
+                if v.is_finite() { 0 } else { 9 },
+                "{json}"
+            );
+        }
+    }
+
+    #[test]
+    fn nested_json_valid_fingerprint() {
+        let result = CustomResult {
+            classification: "gap".to_string(),
+            verdict: 1.0,
+            semantic_correct: true,
+            decoded_text: Some("hi".to_string()),
+            decode_distance: Some(0),
+            parts: vec![CustomPartDiagnostic {
+                part: 0,
+                bbox: (0, 0, 1, 1),
+                exact: true,
+                cells_matching: 6,
+                cells_total: 6,
+            }],
+            write: WriteResult {
+                result: 0.5,
+                all_satisfied: false,
+                test_a: Some(100.0),
+                test_b: None,
+                rule_results: Vec::new(),
+                form_issues: vec!["gap".to_string()],
+                n_filled: 3,
+                reference_size: 4,
+                verdict: 0.0,
+                rules_satisfied: 1,
+                rules_total: 2,
+                contentful_rules_satisfied: 1,
+                cells_matching: 5,
+                cells_total: 6,
+                content_score: 0.75,
+                content_cells_matching: 3,
+                content_cells_total: 4,
+                form_score: 0.25,
+                form_issue_count: 1,
+            },
+        };
+        let json = result.to_json();
+        assert_eq!(
+            nested_fnv(&json),
+            (762, 0x59c94d85ecf65779),
+            "actual fingerprint for {json}"
+        );
     }
 }

@@ -31,6 +31,34 @@
 //! and a relative score equal to the content score (capped
 //! strictly below 1.0 for any non-exact reply, per the fixed
 //! core invariant above).
+//!
+//! [`Violations`] are validated for internal consistency before
+//! scoring, exactly like profiles: contradictory counts (for
+//! example a form-error map summing to 2 beside
+//! `form_issue_count == 0`) are rejected loudly, never silently
+//! repaired and never read as the exact ideal. Audit
+//! 2026-12-20 found that contradiction previously yielded
+//! `exact_ideal == true`, a positive penalty, and relative
+//! score 1.0 at the same time, because exactness read the form
+//! count but not the form map.
+//!
+//! Huge counts (audit 2026-12-20): the checked-add branches of
+//! [`Violations::validate`] reject overflow loudly (form-map
+//! sum, rule-map sum, matching + mismatches, contentful +
+//! rule violations, all probed near `usize::MAX`). Consistent
+//! counts above `i64::MAX` still score: the `i64` closeness
+//! components saturate at `i64::MAX` instead of wrapping
+//! (a wrapping cast read `usize::MAX` form issues as the
+//! *best* form component, +1, and negating 2^63 panicked in
+//! debug / wrapped in release), and a penalty overflowing
+//! `f64` caps at `f64::MAX` instead of `inf` (which also
+//! serialised as invalid JSON). Both saturations are monotone
+//! -- they can tie beyond the cap, never invert an ordering
+//! or raise a score. The public map-sum helpers
+//! ([`Violations::rule_violation_count`],
+//! [`Violations::form_violation_count`]) panic loudly on
+//! overflow in every build profile rather than wrapping in
+//! release; such counts are exactly what `validate` rejects.
 
 use crate::verify::WriteResult;
 use engine_core::json_str;
@@ -325,6 +353,13 @@ impl ScoringProfile {
 /// The violation counts of one reply, the input to the relative
 /// layer. Denominators are fixed per task so normalised penalties
 /// stay monotone in the counts.
+///
+/// The fields are redundant by design (per-kind maps beside
+/// totals, matching beside mismatches), so they must agree:
+/// see [`Violations::validate`]. Verifier-produced counts
+/// ([`Violations::from_write_result`] on a verifier result)
+/// always do; hand-built contradictory counts are rejected at
+/// scoring time and are never the exact ideal.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Violations {
     /// Content cells differing from the ideal (after form
@@ -383,26 +418,147 @@ impl Violations {
             rules_total: result.rules_total,
             contentful_rules_satisfied: result.contentful_rules_satisfied,
             form_violations,
-            form_issue_count: result.form_issue_count,
+            // Never let a stale/hand-built count hide listed
+            // issues: a result carrying issues with count 0
+            // would otherwise read as form-clean. The max keeps
+            // the listed issues visible; if the supplied count
+            // exceeds the listed issues, the map and the count
+            // disagree and `validate` rejects at scoring time
+            // instead of silently trusting either. Verifier-
+            // produced results always agree exactly.
+            form_issue_count: result.form_issue_count.max(result.form_issues.len()),
             form_denominator: form_denominator.max(1),
             semantic_correct,
         }
     }
 
-    /// True iff the reply is the exact proven ideal: no content
-    /// mismatch, no rule violation, no form issue, and not
+    /// Validate internal consistency. Contradictory counts are
+    /// rejected, never silently repaired (the same style as
+    /// [`ScoringProfile::validate`]): a disputed measurement
+    /// must be explicit, and no contradiction may read as the
+    /// exact ideal or take the full relative grade.
+    ///
+    /// The definitional relations a verifier result satisfies:
+    ///
+    /// * `content_cells_matching + cell_mismatches == cells_total`
+    /// * the form map sums to `form_issue_count` (both
+    ///   directions: a map hiding behind a zero count, and a
+    ///   count with no per-kind breakdown, are contradictions)
+    /// * rule violations plus contentful rules satisfied do
+    ///   not exceed `rules_total` (a violated rule is not a
+    ///   satisfied contentful rule; both are subsets of the
+    ///   task's rules, so this also bounds each part alone)
+    /// * only known rule/form kinds appear in the maps
+    /// * `form_denominator >= 1`
+    pub fn validate(&self) -> Result<(), String> {
+        let checked_sum =
+            |label: &str, values: &BTreeMap<String, usize>| -> Result<usize, String> {
+                values.values().try_fold(0usize, |acc, &n| {
+                    acc.checked_add(n)
+                        .ok_or_else(|| format!("inconsistent violations: {label} counts overflow"))
+                })
+            };
+        for kind in self.rule_violations.keys() {
+            if !RULE_KINDS.contains(&kind.as_str()) {
+                return Err(format!(
+                    "inconsistent violations: unknown rule kind {kind:?} \
+                     in rule_violations (known: {})",
+                    RULE_KINDS.join(", ")
+                ));
+            }
+        }
+        for kind in self.form_violations.keys() {
+            if !FORM_ISSUE_KINDS.contains(&kind.as_str()) {
+                return Err(format!(
+                    "inconsistent violations: unknown form issue kind {kind:?} \
+                     in form_violations (known: {})",
+                    FORM_ISSUE_KINDS.join(", ")
+                ));
+            }
+        }
+        match self
+            .content_cells_matching
+            .checked_add(self.cell_mismatches)
+        {
+            Some(sum) if sum == self.cells_total => {}
+            _ => {
+                return Err(format!(
+                    "inconsistent violations: content_cells_matching ({}) + \
+                     cell_mismatches ({}) != cells_total ({})",
+                    self.content_cells_matching, self.cell_mismatches, self.cells_total
+                ))
+            }
+        }
+        let form_map_total = checked_sum("form_violations", &self.form_violations)?;
+        if form_map_total != self.form_issue_count {
+            return Err(format!(
+                "inconsistent violations: form_violations sum to \
+                 {form_map_total} but form_issue_count is {}",
+                self.form_issue_count
+            ));
+        }
+        if self.form_denominator == 0 {
+            return Err("inconsistent violations: form_denominator must be at least 1".into());
+        }
+        let rule_total = checked_sum("rule_violations", &self.rule_violations)?;
+        match self.contentful_rules_satisfied.checked_add(rule_total) {
+            Some(sum) if sum <= self.rules_total => {}
+            _ => {
+                return Err(format!(
+                    "inconsistent violations: contentful_rules_satisfied ({}) + \
+                     rule violations ({rule_total}) exceeds rules_total ({})",
+                    self.contentful_rules_satisfied, self.rules_total
+                ))
+            }
+        }
+        Ok(())
+    }
+
+    /// True iff the reply is the exact proven ideal: internally
+    /// consistent counts (see [`Violations::validate`]), no
+    /// content mismatch, no rule violation, no form issue in
+    /// either the count or the per-kind map, and not
     /// semantically wrong. This is fixed-core territory; no
-    /// profile can redefine it.
+    /// profile can redefine it, and contradictory counts are
+    /// never exact even when every field exactness used to
+    /// read happens to be zero.
     pub fn exact_ideal(&self) -> bool {
-        self.cell_mismatches == 0
+        // Audit 2026-12-20: all-zero counts over a zero-cell
+        // task read as the exact ideal (full relative grade
+        // for describing nothing). A real ideal has cells.
+        self.validate().is_ok()
+            && self.cells_total > 0
+            && self.cell_mismatches == 0
             && self.rule_violations.values().all(|&n| n == 0)
             && self.form_issue_count == 0
+            && self.form_violations.values().all(|&n| n == 0)
             && self.semantic_correct != Some(false)
     }
 
     /// Total rule violations across kinds.
+    ///
+    /// Panics loudly if the per-kind counts sum past
+    /// `usize::MAX` (in release builds too, where a plain
+    /// `sum()` would wrap to a small count); such counts are
+    /// contradictory and [`Violations::validate`] rejects
+    /// them, so call that first on untrusted counts.
     pub fn rule_violation_count(&self) -> usize {
-        self.rule_violations.values().sum()
+        self.rule_violations.values().fold(0usize, |acc, &n| {
+            acc.checked_add(n)
+                .expect("rule_violations counts overflow usize; validate() rejects such counts")
+        })
+    }
+
+    /// Total form issues across kinds, from the per-kind map.
+    /// For consistent counts this equals `form_issue_count`.
+    ///
+    /// Panics loudly on sum overflow, like
+    /// [`Violations::rule_violation_count`].
+    pub fn form_violation_count(&self) -> usize {
+        self.form_violations.values().fold(0usize, |acc, &n| {
+            acc.checked_add(n)
+                .expect("form_violations counts overflow usize; validate() rejects such counts")
+        })
     }
 }
 
@@ -416,7 +572,9 @@ pub struct ProfileScore {
     pub verdict: f64,
     /// True iff the reply is the exact proven ideal.
     pub exact_ideal: bool,
-    /// Weighted violation penalty under the profile (>= 0).
+    /// Weighted violation penalty under the profile (>= 0,
+    /// capped at `f64::MAX` when finite weights times huge
+    /// counts would overflow to `inf`).
     pub penalty: f64,
     /// Relative score in [0, 1]; 1.0 only for the exact ideal.
     pub relative_score: f64,
@@ -426,18 +584,29 @@ pub struct ProfileScore {
 }
 
 impl ProfileScore {
-    /// Serialise to JSON.
+    /// Serialise to JSON. Non-finite fields (only reachable
+    /// through a hand-built score / forged verdict argument)
+    /// render as `null`, never as bare `NaN`/`inf` tokens
+    /// that are not JSON (audit 2026-12-20, same guard as
+    /// `WriteResult::to_json`).
     pub fn to_json(&self) -> String {
+        let f = |x: f64| {
+            if x.is_finite() {
+                format!("{x}")
+            } else {
+                "null".to_string()
+            }
+        };
         format!(
             "{{\"profile\": {}, \"verdict\": {}, \"exact_ideal\": {}, \
              \"penalty\": {}, \"relative_score\": {}, \
              \"closeness_key\": [{}, {}, {}, {}]}}",
             json_str(&self.profile_name),
-            self.verdict,
+            f(self.verdict),
             self.exact_ideal,
-            self.penalty,
-            self.relative_score,
-            self.closeness_key.0,
+            f(self.penalty),
+            f(self.relative_score),
+            f(self.closeness_key.0),
             self.closeness_key.1,
             self.closeness_key.2,
             self.closeness_key.3
@@ -465,13 +634,16 @@ pub fn score_with_profile(
 /// Apply a profile to explicit violation counts and a fixed-core
 /// verdict. Enforces the invariants: verdict unchanged, exact
 /// ideal uniquely maximal at 1.0, monotonicity under valid
-/// (non-negative) weights.
+/// (non-negative) weights. Internally contradictory violation
+/// counts are rejected (see [`Violations::validate`]) rather
+/// than scored, so no contradiction can take the full grade.
 pub fn score_violations(
     verdict: f64,
     violations: &Violations,
     profile: &ScoringProfile,
 ) -> Result<ProfileScore, String> {
     profile.validate()?;
+    violations.validate()?;
     let rate = |count: usize, total: usize| -> f64 {
         if profile.normalize {
             if total == 0 {
@@ -498,7 +670,16 @@ pub fn score_violations(
     }
     // Weights are validated non-negative and counts are counts,
     // so penalty >= 0 by construction; clamp float dust only.
-    let penalty = penalty.max(0.0);
+    // A finite huge weight times a huge count can overflow to
+    // +inf (never NaN: every term is non-negative); cap at
+    // f64::MAX so the penalty stays finite and serialises as
+    // valid JSON. The relative score is already 0 there, and
+    // the cap is monotone, so no ordering inverts.
+    let penalty = if penalty.is_finite() {
+        penalty.max(0.0)
+    } else {
+        f64::MAX
+    };
     let exact = violations.exact_ideal();
     let raw = if profile.normalize {
         (1.0 - penalty).clamp(0.0, 1.0)
@@ -511,22 +692,28 @@ pub fn score_violations(
     } else {
         raw.min(NON_IDEAL_CAP)
     };
+    // Saturating cast: consistent counts above i64::MAX must
+    // not wrap (usize::MAX as i64 == -1 read as the worst
+    // matching / best form component, and negating 2^63
+    // panicked in debug and wrapped in release). Saturation
+    // ties beyond the cap but never inverts the ordering.
+    let saturating_i64 = |n: usize| n.min(i64::MAX as usize) as i64;
     let form_component = if profile.count_form {
-        -(violations.form_issue_count as i64)
+        -saturating_i64(violations.form_issue_count)
     } else {
         0
     };
     let closeness_key = match profile.ordering {
         Ordering::CellFirst => (
             verdict,
-            violations.content_cells_matching as i64,
-            violations.contentful_rules_satisfied as i64,
+            saturating_i64(violations.content_cells_matching),
+            saturating_i64(violations.contentful_rules_satisfied),
             form_component,
         ),
         Ordering::RuleFirst => (
             verdict,
-            violations.contentful_rules_satisfied as i64,
-            violations.content_cells_matching as i64,
+            saturating_i64(violations.contentful_rules_satisfied),
+            saturating_i64(violations.content_cells_matching),
             form_component,
         ),
     };
@@ -840,6 +1027,55 @@ mod tests {
     }
 
     #[test]
+    fn non_ideal_never_exact_ideal_or_full_grade() {
+        // Regression: a drawing larger than the ideal with
+        // unknown extra ink outside the ideal rectangle, rules
+        // satisfied, unique task. It previously produced
+        // content 6/6 and form_issue_count 0, so the scoring
+        // layer read exact-ideal and gave relative 1.0 at
+        // verdict 0.
+        let mut t = task();
+        t.rules = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "color"),
+                ("value", "red"),
+                ("n", "2"),
+                ("op", "=="),
+            ],
+        )];
+        let bigger = Drawing::from_cells(
+            4,
+            2,
+            [
+                Block::new(0, 0, "red", "*"),
+                Block::new(2, 0, "red", "*"),
+                Block::new(1, 1, "blue", "#"),
+                Block::new(3, 0, "blue", "€"),
+                Block::new(3, 1, "blue", "€"),
+            ],
+        );
+        let result = crate::verify::verify_drawing(&t, &bigger);
+        assert_eq!(result.verdict, 0.0);
+        let scored = score_with_profile(&result, None, 2, &ScoringProfile::default()).unwrap();
+        assert!(!scored.exact_ideal);
+        assert!(scored.relative_score < 1.0);
+        assert!(scored.penalty > 0.0);
+        // A stale/hand-built count must not hide listed issues.
+        let mut stale = result.clone();
+        stale.form_issue_count = 0;
+        assert!(!stale.form_issues.is_empty());
+        let violations = Violations::from_write_result(&stale, None, 2);
+        assert_eq!(violations.form_issue_count, stale.form_issues.len());
+        // Unknown ink inside the grid costs content penalty.
+        let unknown = verify_answer(&task(), "red=*,red=€,red=*\n.,blue=#,.", "word");
+        let scored = score_with_profile(&unknown, None, 2, &ScoringProfile::default()).unwrap();
+        assert_eq!(scored.verdict, 0.0);
+        assert!(!scored.exact_ideal);
+        assert!((scored.penalty - 1.0 / 6.0).abs() < 1e-12);
+    }
+
+    #[test]
     fn custom_profile_changes_relative_not_verdict() {
         let t = task();
         let strict = ScoringProfile::from_json(
@@ -962,6 +1198,157 @@ mod tests {
         assert!(scored.relative_score < 1.0);
     }
 
+    fn consistent_ideal() -> Violations {
+        Violations {
+            cell_mismatches: 0,
+            cells_total: 6,
+            content_cells_matching: 6,
+            rule_violations: BTreeMap::new(),
+            rules_total: 2,
+            contentful_rules_satisfied: 2,
+            form_violations: BTreeMap::new(),
+            form_issue_count: 0,
+            form_denominator: 2,
+            semantic_correct: None,
+        }
+    }
+
+    #[test]
+    fn zero_cell_counts_never_exact_and_json_is_finite() {
+        // Audit 2026-12-20: all-zero counts over zero cells
+        // read as exact ideal / full grade; a forged NaN
+        // verdict serialised as a bare NaN token.
+        let mut v = consistent_ideal();
+        v.cells_total = 0;
+        v.content_cells_matching = 0;
+        assert!(v.validate().is_ok());
+        assert!(!v.exact_ideal());
+        let scored = score_violations(0.0, &v, &ScoringProfile::default()).unwrap();
+        assert!(!scored.exact_ideal);
+        assert!(scored.relative_score < 1.0);
+        let forged = ProfileScore {
+            profile_name: "x".into(),
+            verdict: f64::NAN,
+            exact_ideal: false,
+            penalty: f64::INFINITY,
+            relative_score: f64::NAN,
+            closeness_key: (f64::NAN, 0, 0, 0),
+        };
+        let json = forged.to_json();
+        assert!(!json.contains("NaN") && !json.contains("inf"), "{json}");
+        assert!(json.contains("\"verdict\": null"), "{json}");
+    }
+
+    #[test]
+    fn contradictory_form_map_never_exact_or_perfect() {
+        // Audit 2026-12-20 forgery case: form map has 2 errors,
+        // form_issue_count is 0. Before the fix this scored
+        // exact=true, penalty=2, relative=1 simultaneously,
+        // because exact_ideal read the count only.
+        let mut v = consistent_ideal();
+        v.form_violations.insert("other".into(), 2);
+        assert_eq!(v.form_violation_count(), 2);
+        assert_eq!(v.form_issue_count, 0);
+        assert!(!v.exact_ideal());
+        let err = v.validate().unwrap_err();
+        assert!(err.contains("form_violations sum to 2"), "{err}");
+        let profile = ScoringProfile::from_json(r#"{"form_weight":1,"normalize":false}"#).unwrap();
+        let err = score_violations(1.0, &v, &profile).unwrap_err();
+        assert!(err.contains("inconsistent violations"), "{err}");
+    }
+
+    #[test]
+    fn contradictory_violations_rejected_not_perfect() {
+        // Every definitional contradiction: never exact, and
+        // scoring rejects loudly instead of repairing silently.
+        let mut cases: Vec<(&str, Violations)> = Vec::new();
+        let mut v = consistent_ideal();
+        v.form_violations.insert("other".into(), 2);
+        v.form_issue_count = 1;
+        cases.push(("form map 2, count 1", v));
+        let mut v = consistent_ideal();
+        v.form_issue_count = 2;
+        cases.push(("form map 0, count 2", v));
+        let mut v = consistent_ideal();
+        v.content_cells_matching = 5;
+        cases.push(("mismatches 0, matching 5 of 6", v));
+        let mut v = consistent_ideal();
+        v.content_cells_matching = 7;
+        cases.push(("mismatches 0, matching 7 of 6", v));
+        let mut v = consistent_ideal();
+        v.cell_mismatches = 1;
+        cases.push(("mismatches 1, matching 6 of 6", v));
+        let mut v = consistent_ideal();
+        v.contentful_rules_satisfied = 3;
+        cases.push(("contentful 3 of 2 rules", v));
+        let mut v = consistent_ideal();
+        v.rule_violations.insert("symmetry".into(), 3);
+        v.contentful_rules_satisfied = 0;
+        cases.push(("rule violations 3 of 2 rules", v));
+        let mut v = consistent_ideal();
+        v.rule_violations.insert("symmetry".into(), 1);
+        cases.push(("contentful 2 plus 1 violation of 2 rules", v));
+        let mut v = consistent_ideal();
+        v.form_violations.insert("bogus_form".into(), 1);
+        v.form_issue_count = 1;
+        cases.push(("unknown form kind", v));
+        let mut v = consistent_ideal();
+        v.rule_violations.insert("bogus_rule".into(), 1);
+        v.contentful_rules_satisfied = 1;
+        cases.push(("unknown rule kind", v));
+        let mut v = consistent_ideal();
+        v.form_violations.insert("other".into(), 1);
+        v.form_issue_count = 1;
+        v.form_denominator = 0;
+        cases.push(("form denominator 0", v));
+        assert_eq!(cases.len(), 11);
+        let profile = ScoringProfile::default();
+        for (name, v) in &cases {
+            assert!(!v.exact_ideal(), "{name}");
+            assert!(v.validate().is_err(), "{name}");
+            assert!(score_violations(1.0, v, &profile).is_err(), "{name}");
+        }
+        // Consistent inputs are untouched: the exact ideal is
+        // still exact and full grade, zero-valued known-kind
+        // entries included, and a consistent non-ideal scores.
+        let mut ideal = consistent_ideal();
+        ideal.rule_violations.insert("symmetry".into(), 0);
+        ideal.form_violations.insert("other".into(), 0);
+        assert!(ideal.validate().is_ok());
+        assert!(ideal.exact_ideal());
+        let scored = score_violations(1.0, &ideal, &profile).unwrap();
+        assert!(scored.exact_ideal);
+        assert_eq!(scored.penalty, 0.0);
+        assert_eq!(scored.relative_score, 1.0);
+        let mut non_ideal = consistent_ideal();
+        non_ideal.cell_mismatches = 1;
+        non_ideal.content_cells_matching = 5;
+        let scored = score_violations(0.0, &non_ideal, &profile).unwrap();
+        assert!(!scored.exact_ideal);
+        assert!(scored.relative_score < 1.0);
+    }
+
+    #[test]
+    fn stale_write_result_counts_surface_at_scoring() {
+        // Count above the listed issues: map and count disagree
+        // after extraction, so scoring rejects instead of
+        // trusting the larger count silently.
+        let t = task();
+        let mut inflated = verify_answer(&t, IDEAL, "word");
+        inflated.form_issue_count = 2;
+        assert!(inflated.form_issues.is_empty());
+        let err = score_with_profile(&inflated, None, 2, &ScoringProfile::default()).unwrap_err();
+        assert!(err.contains("form_violations sum to 0"), "{err}");
+        // Count below the listed issues is normalised up to the
+        // listed issues (never hidden) and scores non-exact.
+        let mut stale = verify_answer(&t, SLIPPED, "word");
+        assert!(!stale.form_issues.is_empty());
+        stale.form_issue_count = 0;
+        let scored = score_with_profile(&stale, None, 2, &ScoringProfile::default()).unwrap();
+        assert!(!scored.exact_ideal);
+        assert!(scored.relative_score < 1.0);
+    }
+
     /// Deterministic xorshift for fuzz-style invariant tests.
     struct Rng(u64);
     impl Rng {
@@ -983,8 +1370,15 @@ mod tests {
     }
 
     fn random_violations(rng: &mut Rng) -> Violations {
+        // Consistent counts only (the validate contract):
+        // matching + mismatches == total, form map sums to the
+        // form count, and contentful + rule violations stay
+        // within rules_total even after the one-step worsening
+        // below (rule sum <= 22, contentful <= 11, +1 worsening
+        // <= 34). Mismatches stay below the total so the cell
+        // worsening also stays consistent.
         let cells_total = 1 + rng.below(50) as usize;
-        let mismatches = rng.below(cells_total as u64 + 1) as usize;
+        let mismatches = rng.below(cells_total as u64) as usize;
         let mut rule_violations = BTreeMap::new();
         for kind in RULE_KINDS {
             let n = rng.below(3) as usize;
@@ -1006,7 +1400,7 @@ mod tests {
             cells_total,
             content_cells_matching: cells_total - mismatches,
             rule_violations,
-            rules_total: 11,
+            rules_total: 34,
             contentful_rules_satisfied: rng.below(12) as usize,
             form_violations,
             form_issue_count,
@@ -1137,5 +1531,432 @@ mod tests {
         assert!(a2.relative_score > b2.relative_score);
         assert_eq!(a1.verdict, b1.verdict);
         assert_eq!(a2.verdict, b2.verdict);
+    }
+
+    #[test]
+    fn huge_counts_checked_add_paths_reject_loudly() {
+        // Audit 2026-12-20: every checked-add overflow branch
+        // of `validate`, built through the public fields with
+        // counts near usize::MAX. Each must reject loudly,
+        // never wrap, saturate into agreement, or read exact.
+        let profile = ScoringProfile::default();
+        let mut cases: Vec<(&str, Violations, &str)> = Vec::new();
+        // Form-map sum overflows (MAX + 1).
+        let mut v = consistent_ideal();
+        v.form_violations.insert("other".into(), usize::MAX);
+        v.form_violations.insert("colour".into(), 1);
+        v.form_issue_count = usize::MAX;
+        cases.push(("form map sum", v, "form_violations counts overflow"));
+        // Rule-map sum overflows (MAX + 1).
+        let mut v = consistent_ideal();
+        v.rule_violations.insert("symmetry".into(), usize::MAX);
+        v.rule_violations.insert("count".into(), 1);
+        v.rules_total = usize::MAX;
+        v.contentful_rules_satisfied = 0;
+        cases.push(("rule map sum", v, "rule_violations counts overflow"));
+        // Matching + mismatches overflows (MAX + 1).
+        let mut v = consistent_ideal();
+        v.content_cells_matching = usize::MAX;
+        v.cell_mismatches = 1;
+        v.cells_total = usize::MAX;
+        cases.push(("matching + mismatches", v, "!= cells_total"));
+        // Contentful + rule violations overflows (MAX + 1).
+        let mut v = consistent_ideal();
+        v.contentful_rules_satisfied = usize::MAX;
+        v.rule_violations.insert("symmetry".into(), 1);
+        v.rules_total = usize::MAX;
+        cases.push(("contentful + rules", v, "exceeds rules_total"));
+        assert_eq!(cases.len(), 4);
+        for (name, v, needle) in &cases {
+            let err = v.validate().unwrap_err();
+            assert!(err.contains(needle), "{name}: {err}");
+            assert!(!v.exact_ideal(), "{name}");
+            assert!(score_violations(1.0, v, &profile).is_err(), "{name}");
+        }
+    }
+
+    #[test]
+    fn huge_consistent_counts_never_wrap_closeness_or_penalty() {
+        // Consistent counts above i64::MAX are representable
+        // and must score without wrapping the i64 closeness
+        // key (MAX as i64 == -1, and negating 2^63 panics in
+        // debug / wraps in release) or emitting an infinite
+        // penalty (invalid JSON, silently saturated score).
+        let profile = ScoringProfile::default();
+        // Exact ideal with matching = 2^63.
+        let mut v = consistent_ideal();
+        v.content_cells_matching = (i64::MAX as usize) + 1;
+        v.cells_total = (i64::MAX as usize) + 1;
+        assert!(v.validate().is_ok());
+        assert!(v.exact_ideal());
+        let scored = score_violations(1.0, &v, &profile).unwrap();
+        assert_eq!(scored.relative_score, 1.0);
+        assert_eq!(scored.closeness_key.1, i64::MAX);
+        // Form count = 2^63 in one entry, count agreeing.
+        let mut v = consistent_ideal();
+        v.form_violations
+            .insert("other".into(), (i64::MAX as usize) + 1);
+        v.form_issue_count = (i64::MAX as usize) + 1;
+        v.form_denominator = 1;
+        assert!(v.validate().is_ok());
+        let scored = score_violations(0.0, &v, &profile).unwrap();
+        assert_eq!(scored.closeness_key.3, -i64::MAX);
+        assert!(!scored.exact_ideal);
+        assert!(scored.relative_score < 1.0);
+        // Form count = usize::MAX: closeness stays most-negative
+        // (saturated), never +1 as the wrapping cast gave.
+        let mut v = consistent_ideal();
+        v.form_violations.insert("other".into(), usize::MAX);
+        v.form_issue_count = usize::MAX;
+        v.form_denominator = 1;
+        assert!(v.validate().is_ok());
+        let scored = score_violations(0.0, &v, &profile).unwrap();
+        assert_eq!(scored.closeness_key.3, -i64::MAX);
+        // Penalty overflow: finite huge weight x huge raw count
+        // must cap at f64::MAX, stay finite in JSON, and score
+        // 1/(1+f64::MAX) -- effectively 0, never negative/NaN.
+        let heavy = ScoringProfile {
+            form_weight: 1e308,
+            normalize: false,
+            ..ScoringProfile::default()
+        };
+        let scored = score_violations(0.0, &v, &heavy).unwrap();
+        assert_eq!(scored.penalty, f64::MAX);
+        assert!(scored.penalty.is_finite());
+        assert_eq!(scored.relative_score, 1.0 / (1.0 + f64::MAX));
+        assert!(scored.relative_score < 1e-300);
+        assert!(!scored.to_json().contains("inf"), "{}", scored.to_json());
+    }
+
+    #[test]
+    #[should_panic(expected = "rule_violations counts overflow")]
+    fn rule_violation_count_overflow_panics_loudly() {
+        // The public sum helper cannot return an error; on
+        // counts `validate` would reject it must fail loudly
+        // in release too, never wrap to a small count.
+        let mut v = consistent_ideal();
+        v.rule_violations.insert("symmetry".into(), usize::MAX);
+        v.rule_violations.insert("count".into(), 1);
+        let _ = v.rule_violation_count();
+    }
+
+    #[test]
+    #[should_panic(expected = "form_violations counts overflow")]
+    fn form_violation_count_overflow_panics_loudly() {
+        let mut v = consistent_ideal();
+        v.form_violations.insert("other".into(), usize::MAX);
+        v.form_violations.insert("colour".into(), 1);
+        let _ = v.form_violation_count();
+    }
+
+    #[test]
+    fn rule_weight_fallback_on_present_entry_without_override() {
+        // Audit 2026-12-20: a present rule entry whose kind has
+        // no per-kind override must be charged `rule_weight`
+        // exactly (the branch the Kani harnesses never hit),
+        // while a kind with an override keeps its override.
+        let mut v = consistent_ideal();
+        v.cells_total = 10;
+        v.content_cells_matching = 10;
+        v.rules_total = 4;
+        v.contentful_rules_satisfied = 2;
+        v.rule_violations.insert("count".into(), 1);
+        v.rule_violations.insert("symmetry".into(), 1);
+        let mut profile = ScoringProfile {
+            name: "fallback".into(),
+            cell_weight: 0.0,
+            rule_weight: 3.0,
+            form_weight: 0.0,
+            semantic_weight: 0.0,
+            normalize: false,
+            ..ScoringProfile::default()
+        };
+        profile.rule_kind_weights.insert("symmetry".into(), 10.0);
+        // count falls back to 3, symmetry uses override 10.
+        let scored = score_violations(0.0, &v, &profile).unwrap();
+        assert_eq!(scored.penalty, 13.0);
+        // The fallback tracks rule_weight, not a constant.
+        profile.rule_weight = 5.0;
+        let scored = score_violations(0.0, &v, &profile).unwrap();
+        assert_eq!(scored.penalty, 15.0);
+        // No overrides at all: both entries fall back.
+        profile.rule_weight = 3.0;
+        profile.rule_kind_weights.clear();
+        let scored = score_violations(0.0, &v, &profile).unwrap();
+        assert_eq!(scored.penalty, 6.0);
+        // Normalised fallback: (3 + 10) / 4 rules.
+        profile.rule_kind_weights.insert("symmetry".into(), 10.0);
+        profile.normalize = true;
+        let scored = score_violations(0.0, &v, &profile).unwrap();
+        assert_eq!(scored.penalty, 3.25);
+        // Form fallback is the same shape: other -> form_weight,
+        // trailing_period -> its override.
+        let mut v = consistent_ideal();
+        v.form_violations.insert("other".into(), 1);
+        v.form_violations.insert("trailing_period".into(), 1);
+        v.form_issue_count = 2;
+        let mut profile = ScoringProfile {
+            cell_weight: 0.0,
+            rule_weight: 0.0,
+            form_weight: 2.0,
+            normalize: false,
+            ..ScoringProfile::default()
+        };
+        profile
+            .form_kind_weights
+            .insert("trailing_period".into(), 7.0);
+        let scored = score_violations(0.0, &v, &profile).unwrap();
+        assert_eq!(scored.penalty, 9.0);
+    }
+
+    #[test]
+    fn invalid_weights_every_slot_rejected() {
+        // Audit 2026-12-20: NaN / +inf / -inf / negative in
+        // every weight slot (4 scalars + per-rule-kind +
+        // per-form-kind = 6 slots x 4 values = 24), plus
+        // unknown kinds, must reject at validate and at
+        // scoring time -- even for the exact ideal at verdict
+        // 1, so no invalid profile can mint a full grade.
+        let ideal = consistent_ideal();
+        let bad_values = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.5];
+        let mut checked = 0usize;
+        for bad in bad_values {
+            let mut slots: Vec<ScoringProfile> = vec![
+                ScoringProfile {
+                    cell_weight: bad,
+                    ..ScoringProfile::default()
+                },
+                ScoringProfile {
+                    rule_weight: bad,
+                    ..ScoringProfile::default()
+                },
+                ScoringProfile {
+                    form_weight: bad,
+                    ..ScoringProfile::default()
+                },
+                ScoringProfile {
+                    semantic_weight: bad,
+                    ..ScoringProfile::default()
+                },
+            ];
+            let mut p = ScoringProfile::default();
+            p.rule_kind_weights.insert("symmetry".into(), bad);
+            slots.push(p);
+            let mut p = ScoringProfile::default();
+            p.form_kind_weights.insert("other".into(), bad);
+            slots.push(p);
+            assert_eq!(slots.len(), 6);
+            for p in &slots {
+                assert!(p.validate().is_err(), "{bad} in {p:?}");
+                assert!(score_violations(1.0, &ideal, p).is_err(), "{bad}");
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 24);
+        // Unknown kinds reject whatever the weight, valid or not.
+        for bad in [1.0, f64::NAN, -1.0] {
+            let mut p = ScoringProfile::default();
+            p.rule_kind_weights.insert("bogus_rule".into(), bad);
+            assert!(p.validate().is_err());
+            assert!(score_violations(1.0, &ideal, &p).is_err());
+            let mut p = ScoringProfile::default();
+            p.form_kind_weights.insert("bogus_form".into(), bad);
+            assert!(p.validate().is_err());
+            assert!(score_violations(1.0, &ideal, &p).is_err());
+        }
+        // JSON surface: negative and overflow-to-infinite
+        // weights and unknown kinds all reject at parse.
+        for bad_json in [
+            r#"{"rule_weight":-1}"#,
+            r#"{"form_weight":-1}"#,
+            r#"{"semantic_weight":-1}"#,
+            r#"{"form_kind_weights":{"other":-1}}"#,
+            r#"{"cell_weight":1e999}"#,
+            r#"{"rule_kind_weights":{"symmetry":1e999}}"#,
+            r#"{"rule_kind_weights":{"bogus_rule":1}}"#,
+            r#"{"form_kind_weights":{"bogus_form":1}}"#,
+        ] {
+            assert!(ScoringProfile::from_json(bad_json).is_err(), "{bad_json}");
+        }
+        // -0.0 is finite and not negative: allowed, costs 0.
+        let p = ScoringProfile {
+            cell_weight: -0.0,
+            rule_weight: -0.0,
+            ..ScoringProfile::default()
+        };
+        assert!(p.validate().is_ok());
+        let scored = score_violations(1.0, &ideal, &p).unwrap();
+        assert_eq!(scored.penalty, 0.0);
+        assert_eq!(scored.relative_score, 1.0);
+    }
+
+    #[test]
+    fn consistent_input_fingerprint_unchanged_by_overflow_fix() {
+        // FNV-1a fingerprint over a consistent-input grid
+        // (verdict, exact flag, penalty bits, relative-score
+        // bits, closeness key), computed before the
+        // 2026-12-20 overflow fix; the fix must not move any
+        // consistent-input score. Grid: 4 cell weights x 2 rule
+        // weights x 2 form weights x 2 semantic weights x
+        // normalize x count_form x ordering x rule-override x
+        // form-override profiles, against mismatches 0..=3,
+        // rule (count, symmetry) in {(0,0),(1,0),(0,1),(1,1),
+        // (2,1)}, form (other, trailing) in {(0,0),(1,0),
+        // (0,2),(1,1)}, semantic in {None, true, false}.
+        fn mix(hash: &mut u64, bytes: &[u8]) {
+            for &b in bytes {
+                *hash ^= b as u64;
+                *hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        }
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut cases = 0usize;
+        for cell_weight in [0.0, 0.5, 1.0, 2.0] {
+            for rule_weight in [0.0, 3.0] {
+                for form_weight in [0.0, 0.25] {
+                    for semantic_weight in [0.0, 2.0] {
+                        for normalize in [true, false] {
+                            for count_form in [true, false] {
+                                for ordering in [Ordering::CellFirst, Ordering::RuleFirst] {
+                                    for rule_override in [false, true] {
+                                        for form_override in [false, true] {
+                                            let mut profile = ScoringProfile {
+                                                name: "grid".into(),
+                                                cell_weight,
+                                                rule_weight,
+                                                form_weight,
+                                                semantic_weight,
+                                                count_form,
+                                                ordering,
+                                                normalize,
+                                                ..ScoringProfile::default()
+                                            };
+                                            if rule_override {
+                                                profile
+                                                    .rule_kind_weights
+                                                    .insert("symmetry".into(), 10.0);
+                                            }
+                                            if form_override {
+                                                profile
+                                                    .form_kind_weights
+                                                    .insert("trailing_period".into(), 7.0);
+                                            }
+                                            for mismatches in 0..=3usize {
+                                                for (count_n, sym_n) in
+                                                    [(0, 0), (1, 0), (0, 1), (1, 1), (2, 1)]
+                                                {
+                                                    for (other_n, trail_n) in
+                                                        [(0, 0), (1, 0), (0, 2), (1, 1)]
+                                                    {
+                                                        for semantic in
+                                                            [None, Some(true), Some(false)]
+                                                        {
+                                                            let mut rule_violations =
+                                                                BTreeMap::new();
+                                                            if count_n > 0 {
+                                                                rule_violations.insert(
+                                                                    "count".into(),
+                                                                    count_n,
+                                                                );
+                                                            }
+                                                            if sym_n > 0 {
+                                                                rule_violations.insert(
+                                                                    "symmetry".into(),
+                                                                    sym_n,
+                                                                );
+                                                            }
+                                                            let mut form_violations =
+                                                                BTreeMap::new();
+                                                            if other_n > 0 {
+                                                                form_violations.insert(
+                                                                    "other".into(),
+                                                                    other_n,
+                                                                );
+                                                            }
+                                                            if trail_n > 0 {
+                                                                form_violations.insert(
+                                                                    "trailing_period".into(),
+                                                                    trail_n,
+                                                                );
+                                                            }
+                                                            let v = Violations {
+                                                                cell_mismatches: mismatches,
+                                                                cells_total: 10,
+                                                                content_cells_matching: 10
+                                                                    - mismatches,
+                                                                rule_violations,
+                                                                rules_total: 4,
+                                                                contentful_rules_satisfied: 4
+                                                                    - count_n
+                                                                    - sym_n,
+                                                                form_violations,
+                                                                form_issue_count: other_n + trail_n,
+                                                                form_denominator: 10,
+                                                                semantic_correct: semantic,
+                                                            };
+                                                            let verdict = if v.exact_ideal() {
+                                                                1.0
+                                                            } else {
+                                                                0.0
+                                                            };
+                                                            let scored = score_violations(
+                                                                verdict, &v, &profile,
+                                                            )
+                                                            .unwrap();
+                                                            mix(
+                                                                &mut hash,
+                                                                &scored
+                                                                    .verdict
+                                                                    .to_bits()
+                                                                    .to_le_bytes(),
+                                                            );
+                                                            mix(
+                                                                &mut hash,
+                                                                &[scored.exact_ideal as u8],
+                                                            );
+                                                            mix(
+                                                                &mut hash,
+                                                                &scored
+                                                                    .penalty
+                                                                    .to_bits()
+                                                                    .to_le_bytes(),
+                                                            );
+                                                            mix(
+                                                                &mut hash,
+                                                                &scored
+                                                                    .relative_score
+                                                                    .to_bits()
+                                                                    .to_le_bytes(),
+                                                            );
+                                                            mix(
+                                                                &mut hash,
+                                                                &scored
+                                                                    .closeness_key
+                                                                    .0
+                                                                    .to_bits()
+                                                                    .to_le_bytes(),
+                                                            );
+                                                            for part in [
+                                                                scored.closeness_key.1,
+                                                                scored.closeness_key.2,
+                                                                scored.closeness_key.3,
+                                                            ] {
+                                                                mix(&mut hash, &part.to_le_bytes());
+                                                            }
+                                                            cases += 1;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!((cases, hash), (245_760, 2_088_809_750_309_793_253));
     }
 }

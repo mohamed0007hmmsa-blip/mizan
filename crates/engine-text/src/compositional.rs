@@ -25,10 +25,10 @@
 
 use crate::custom::{
     exclusion_cover_rules, internal_token, py_isspace, py_repr_tuple, py_strip, sha256_hex,
-    JsonValue,
+    spell_number, JsonValue,
 };
 use crate::semantic::{arabic_glyphs, compose_text, glyph_rows};
-use engine_core::blocks::{Block, Drawing};
+use engine_core::blocks::{is_valid_token, Block, Drawing};
 use engine_core::program::{Rule, Task};
 use engine_core::py_repr_str;
 use engine_core::pyrng::PyRandom;
@@ -142,6 +142,17 @@ pub const LATIN_LETTERS: [&str; 26] = [
 ];
 /// Symbol palette.
 pub const SYMBOL_PALETTE: [&str; 10] = ["#", "+", "*", "@", "%", "=", "~", "/", "o", "-"];
+
+/// Input-size bounds for malformed-spec handling, mirroring
+/// axes/custom: absurd grids, paddings, part counts, motif
+/// sizes or text lengths are clean errors, never overflow
+/// panics or giant allocations. Generated tasks stay far
+/// below every bound (at most five parts, grids under
+/// roughly 100x70).
+const MAX_GRID_DIM: i64 = 10_000;
+const MAX_GRID_CELLS: i64 = 1_000_000;
+const MAX_PARTS: usize = 256;
+const MAX_TEXT_CHARS: usize = 10_000;
 
 fn validate_symbol(symbol: &str, what: &str) -> Result<String, String> {
     if symbol.chars().count() != 1 || symbol == "." || symbol.chars().any(py_isspace) {
@@ -332,7 +343,10 @@ pub struct PlacedPart {
     pub anchor: Option<i64>,
     /// Drawing symbol.
     pub symbol: String,
-    /// Dot symbol, when the glyph has dots.
+    /// Configured dot symbol. It may be set even when the part
+    /// has no dot ink; the prompt promises it only when the
+    /// part really has dot ink, and verification accepts it
+    /// only then (2026-12-20 fixes).
     pub dot_symbol: Option<String>,
     /// Internal (non-plain) symbol token.
     pub internal_symbol: String,
@@ -348,6 +362,17 @@ pub struct PlacedPart {
     pub language: Option<String>,
     /// (x, y) -> internal symbol token.
     pub ink: BTreeMap<(i64, i64), String>,
+}
+
+/// Render a float for JSON: finite values keep their exact
+/// `Display` form; non-finite values (corrupt fields) become
+/// `null`, never a bare `NaN`/`inf` token (2026-12-20 audit).
+fn json_f64(x: f64) -> String {
+    if x.is_finite() {
+        format!("{x}")
+    } else {
+        "null".to_string()
+    }
 }
 
 /// Per-part diagnostic ONLY -- never a separate task score.
@@ -391,7 +416,7 @@ impl PartDiagnostic {
             self.cells_matching,
             self.cells_total,
             self.error_cells,
-            self.error_rate()
+            json_f64(self.error_rate())
         )
     }
 }
@@ -443,10 +468,10 @@ impl CompositionalResult {
             .collect();
         format!(
             "{{\"verdict\": {}, \"content_score\": {}, \"form_score\": {}, \"error_rate\": {}, \"wrong_parts\": [{}], \"per_part\": [{}], \"form_issues\": [{}], \"write\": {}}}",
-            self.verdict(),
-            self.content_score(),
-            self.form_score(),
-            self.error_rate(),
+            json_f64(self.verdict()),
+            json_f64(self.content_score()),
+            json_f64(self.form_score()),
+            json_f64(self.error_rate()),
             wrong.join(", "),
             per_part.join(", "),
             issues.join(", "),
@@ -469,6 +494,12 @@ fn motif_ink(motif: &str, w: i64, h: i64) -> Result<BTreeMap<(i64, i64), char>, 
     }
     if w < 3 || h < 3 {
         return Err(format!("motif needs width,height >= 3, got {w}x{h}"));
+    }
+    if w > MAX_GRID_DIM
+        || h > MAX_GRID_DIM
+        || w.checked_mul(h).is_none_or(|cells| cells > MAX_GRID_CELLS)
+    {
+        return Err(format!("motif size {w}x{h} is too large"));
     }
     let mut ink = BTreeMap::new();
     for y in 0..h {
@@ -541,6 +572,57 @@ fn part_local_ink(spec: &PartSpec) -> Result<PartInk, String> {
             return Err("dot_symbol must differ from symbol".into());
         }
     }
+    // Fields a kind does not use must not be set: silently
+    // ignoring e.g. a word part's width/height/motif or an
+    // arithmetic part's language would build a task different
+    // from the spec supplied. (`op` defaults to "+", so only a
+    // non-default op is evidence of a stray field; motif scale
+    // is stated in the prompt as not applying, so it stays.)
+    let stray = |what: &str| -> String { format!("{} part does not take {what}", spec.kind) };
+    match spec.kind.as_str() {
+        "motif" => {
+            if spec.b.is_some() {
+                return Err(stray("b"));
+            }
+            if spec.language.is_some() {
+                return Err(stray("language"));
+            }
+            if spec.op != "+" {
+                return Err(stray("op"));
+            }
+        }
+        "arithmetic" => {
+            for (set, what) in [
+                (spec.motif.is_some(), "motif"),
+                (spec.width.is_some(), "width"),
+                (spec.height.is_some(), "height"),
+                (spec.language.is_some(), "language"),
+            ] {
+                if set {
+                    return Err(stray(what));
+                }
+            }
+        }
+        _ => {
+            for (set, what) in [
+                (spec.a.is_some(), "a"),
+                (spec.b.is_some(), "b"),
+                (spec.motif.is_some(), "motif"),
+                (spec.width.is_some(), "width"),
+                (spec.height.is_some(), "height"),
+            ] {
+                if set {
+                    return Err(stray(what));
+                }
+            }
+            if spec.op != "+" {
+                return Err(stray("op"));
+            }
+            if spec.kind == "number" && spec.language.is_some() {
+                return Err(stray("language"));
+            }
+        }
+    }
     if spec.kind == "motif" {
         if spec.text.is_some() || spec.a.is_some() {
             return Err("motif part takes motif/width/height, not text/arithmetic fields".into());
@@ -561,16 +643,17 @@ fn part_local_ink(spec: &PartSpec) -> Result<PartInk, String> {
             return Err("arithmetic part needs both a and b".into());
         };
         let result = match spec.op.as_str() {
-            "+" => a + b,
-            "-" => a - b,
-            "*" => a * b,
+            "+" => a.checked_add(b),
+            "-" => a.checked_sub(b),
+            "*" => a.checked_mul(b),
             other => {
                 return Err(format!(
                     "unsupported op {} (use +, -, *)",
                     py_repr_str(other)
                 ))
             }
-        };
+        }
+        .ok_or_else(|| format!("arithmetic result of {a} {} {b} overflows", spec.op))?;
         if result < 0 {
             return Err("negative arithmetic result is unsupported; choose other operands".into());
         }
@@ -593,6 +676,12 @@ fn part_local_ink(spec: &PartSpec) -> Result<PartInk, String> {
         Some(t) if !t.is_empty() => t.clone(),
         _ => return Err(format!("{} part needs non-empty text", spec.kind)),
     };
+    if text.chars().count() > MAX_TEXT_CHARS {
+        return Err(format!(
+            "{} part text exceeds {MAX_TEXT_CHARS} characters",
+            spec.kind
+        ));
+    }
     if spec.kind == "letter" && text.chars().count() != 1 {
         return Err(format!(
             "letter part needs exactly one character, got {}",
@@ -670,6 +759,17 @@ fn part_local_ink(spec: &PartSpec) -> Result<PartInk, String> {
         }
         _ => format!("draw the {lang}text {} as glyphs", py_repr_str(&text)),
     };
+    if ink.is_empty() {
+        // E.g. a letter part whose text is a space: the part
+        // would occupy a block with no ink, and a composition
+        // of only such parts an empty ideal (which panicked in
+        // task construction). Clean error, as in axes.
+        return Err(format!(
+            "{} part text {} contains no ink",
+            spec.kind,
+            py_repr_str(&text)
+        ));
+    }
     Ok((ink, cw as i64, chh as i64, Some(text), req))
 }
 
@@ -1118,6 +1218,36 @@ impl CompositionalTask {
     /// Score a plain-grid answer JOINTLY, with per-part diagnostics.
     pub fn verify_compositional_answer(&self, answer: &str) -> CompositionalResult {
         let (width, height) = (self.task.width, self.task.height);
+        if width == 0 || height == 0 {
+            // Hand-mutated zero grid: Drawing::from_cells would
+            // panic. No answer can be correct on a zero grid.
+            let issue = format!("task grid is {width}x{height}; no answer can be correct");
+            return CompositionalResult {
+                write: WriteResult {
+                    result: 0.0,
+                    all_satisfied: false,
+                    test_a: None,
+                    test_b: None,
+                    rule_results: Vec::new(),
+                    form_issues: vec![issue.clone()],
+                    n_filled: 0,
+                    reference_size: self.ideal().n_filled(),
+                    verdict: 0.0,
+                    rules_satisfied: 0,
+                    rules_total: self.task.rules.len(),
+                    contentful_rules_satisfied: 0,
+                    cells_matching: 0,
+                    cells_total: 0,
+                    content_score: 0.0,
+                    content_cells_matching: 0,
+                    content_cells_total: 0,
+                    form_score: 0.0,
+                    form_issue_count: 1,
+                },
+                per_part: Vec::new(),
+                form_issues: vec![issue],
+            };
+        }
         let lines: Vec<&str> = answer.trim_matches('\n').split('\n').collect();
         let mut issues: Vec<String> = Vec::new();
         if lines.len() != height {
@@ -1126,12 +1256,156 @@ impl CompositionalTask {
                 lines.len()
             ));
         }
+        // The prompt promises a part's dot symbol only when that
+        // part really has dot ink (2026-12-20 prompt fix); a
+        // configured `dot_symbol` may still be stored on a no-dot
+        // part. Acceptance must match prompt + ideal exactly,
+        // mirroring semantic.rs per part: a part's dot symbol is
+        // promised only when it is distinct from that part's body
+        // symbol (plain and internal), the part's ink contains
+        // dot-token cells, AND the ideal contains dot-token
+        // cells. A cell drawn with some part's dot symbol is a
+        // form issue unless it sits in the composition block of a
+        // part that allows that symbol there (as its body symbol,
+        // or as its promised dot symbol), or outside every part's
+        // block while some part allows it (extra ink with an
+        // allowed symbol: a pure content error, as in semantic).
+        // So in a mixed composition the dot symbol of the dotted
+        // part is still a form issue inside a no-dot part's block,
+        // and a dot symbol promised by no part is a form issue
+        // everywhere. The cell is still kept in the drawing so
+        // the content error is counted cell for cell, and the
+        // form issue forces the binary verdict to 0. A wholly
+        // unknown symbol (neither any part's body nor any part's
+        // configured dot) is kept the same way (2026-12-20
+        // unknown-symbol residual, mirroring semantic.rs): the
+        // prompt allows only the stated symbol(s) and '.', so an
+        // unknown-symbol cell differs from the ideal whatever the
+        // ideal holds there, and dropping it hid the content
+        // error of extra ink on background (verdict was already 0
+        // via the form issue, but content error read 0). It is
+        // kept under a sentinel token distinct from every part's
+        // internal body/dot tokens and from every ideal token --
+        // the actual character may not be a valid engine token at
+        // all (space, delimiters) -- in the task colour, so each
+        // such cell is exactly one content mismatch plus one form
+        // issue, the same accounting as an unpromised dot symbol,
+        // never two content mismatches for one cell. Overlapping
+        // blocks are lenient: a cell inside any allowing part's
+        // block is allowed, since part attribution there is
+        // ambiguous. When a dot symbol equals a body symbol those
+        // cells are body cells (merged dots); generation rejects
+        // dot == body within a part, and content comparison then
+        // decides.
+        let dot_promised: Vec<bool> = self
+            .parts
+            .iter()
+            .map(|p| match (&p.dot_symbol, &p.internal_dot) {
+                (Some(dot), Some(idot)) => {
+                    dot != &p.symbol
+                        && idot != &p.internal_symbol
+                        && p.ink.values().any(|tok| tok == idot)
+                        && self
+                            .ideal()
+                            .filled_cells()
+                            .iter()
+                            .any(|b| &b.symbol == idot)
+                }
+                _ => false,
+            })
+            .collect();
+        // Plain -> internal token. Insert in increasing priority
+        // so an unpromised dot entry can never shadow a body or
+        // promised-dot entry for the same plain symbol (in
+        // generated tasks the token is a function of the plain
+        // symbol, so entries agree; the priority only matters
+        // for hand-mutated part fields).
         let mut plain_to_internal: BTreeMap<String, String> = BTreeMap::new();
+        for (p, promised) in self.parts.iter().zip(&dot_promised) {
+            if !promised {
+                if let Some(dot) = &p.dot_symbol {
+                    // Kept (with the token generation would have
+                    // stored when no internal dot token is set,
+                    // never an empty token, which Block rejects)
+                    // so the content error is counted, exactly as
+                    // for a wholly unknown symbol.
+                    plain_to_internal.insert(
+                        dot.clone(),
+                        p.internal_dot.clone().unwrap_or_else(|| {
+                            internal_token(dot).unwrap_or_else(|_| "unpromised-dot".to_string())
+                        }),
+                    );
+                }
+            }
+        }
+        for (p, promised) in self.parts.iter().zip(&dot_promised) {
+            if *promised {
+                if let (Some(dot), Some(idot)) = (&p.dot_symbol, &p.internal_dot) {
+                    plain_to_internal.insert(dot.clone(), idot.clone());
+                }
+            }
+        }
         for p in &self.parts {
             plain_to_internal.insert(p.symbol.clone(), p.internal_symbol.clone());
-            if let (Some(dot), Some(idot)) = (&p.dot_symbol, &p.internal_dot) {
-                plain_to_internal.insert(dot.clone(), idot.clone());
+        }
+        // Sentinel for unknown-symbol cells (see above): a valid
+        // token guaranteed distinct from every configured internal
+        // token (any part's body or dot), from every token a known
+        // cell can carry, and from every token in the ideal, so no
+        // ideal cell can ever match it. Distinct unknown
+        // characters collapse to it; that loses nothing, since
+        // content is scored cell-by-cell against the ideal and
+        // every such cell mismatches regardless of which unknown
+        // character it was (the character itself is preserved in
+        // the form issue).
+        let mut unknown_token = "unknown-symbol".to_string();
+        while self.parts.iter().any(|p| {
+            p.internal_symbol == unknown_token
+                || p.internal_dot.as_deref() == Some(unknown_token.as_str())
+        }) || plain_to_internal.values().any(|tok| tok == &unknown_token)
+            || self
+                .ideal()
+                .filled_cells()
+                .iter()
+                .any(|b| b.symbol == unknown_token)
+        {
+            unknown_token.push('x');
+        }
+        let in_block = |p: &PlacedPart, x: usize, y: usize| {
+            let (x0, y0, x1, y1) = p.bbox;
+            x as i64 >= x0 && x as i64 <= x1 && y as i64 >= y0 && y as i64 <= y1
+        };
+        let dot_symbol_allowed_at = |ch_s: &str, x: usize, y: usize| -> bool {
+            let mut allowed_somewhere = false;
+            let mut in_any_block = false;
+            for (p, promised) in self.parts.iter().zip(&dot_promised) {
+                let allows =
+                    ch_s == p.symbol || (*promised && p.dot_symbol.as_deref() == Some(ch_s));
+                allowed_somewhere |= allows;
+                if in_block(p, x, y) {
+                    in_any_block = true;
+                    if allows {
+                        return true;
+                    }
+                }
             }
+            allowed_somewhere && !in_any_block
+        };
+        // Hand-mutated colour/token fields that are not valid
+        // engine tokens score as form issues, never panic in
+        // Block::new; generated tasks are valid by construction.
+        let block_color = if is_valid_token(&self.color) {
+            self.color.clone()
+        } else {
+            issues.push(format!(
+                "task colour {} is not a valid token",
+                py_repr_str(&self.color)
+            ));
+            "red".to_string()
+        };
+        if self.ideal().n_filled() == 0 {
+            // Empty evidence is not a perfect content score.
+            issues.push("task ideal is empty; no answer can be correct".to_string());
         }
         let mut blocks: Vec<Block> = Vec::new();
         for (y, line) in lines.iter().take(height).enumerate() {
@@ -1148,11 +1422,39 @@ impl CompositionalTask {
                 }
                 let ch_s = ch.to_string();
                 match plain_to_internal.get(&ch_s) {
-                    None => issues.push(format!(
-                        "line {y} cell {x}: symbol {} not allowed",
-                        py_repr_str(&ch_s)
-                    )),
-                    Some(token) => blocks.push(Block::new(x, y, self.color.clone(), token.clone())),
+                    None => {
+                        issues.push(format!(
+                            "line {y} cell {x}: symbol {} not allowed",
+                            py_repr_str(&ch_s)
+                        ));
+                        // Kept, not dropped: extra ink on
+                        // background must count as a content
+                        // mismatch exactly as allowed-symbol extra
+                        // ink does; substitution for ideal ink was
+                        // already one mismatch and stays exactly
+                        // one.
+                        blocks.push(Block::new(x, y, block_color.clone(), unknown_token.clone()));
+                    }
+                    Some(token) if !is_valid_token(token) => {
+                        issues.push(format!(
+                            "line {y} cell {x}: symbol {} not allowed",
+                            py_repr_str(&ch_s)
+                        ));
+                        blocks.push(Block::new(x, y, block_color.clone(), unknown_token.clone()));
+                    }
+                    Some(token) => {
+                        let is_dot_symbol = self
+                            .parts
+                            .iter()
+                            .any(|p| p.dot_symbol.as_deref() == Some(ch_s.as_str()));
+                        if is_dot_symbol && !dot_symbol_allowed_at(&ch_s, x, y) {
+                            issues.push(format!(
+                                "line {y} cell {x}: symbol {} not allowed",
+                                py_repr_str(&ch_s)
+                            ));
+                        }
+                        blocks.push(Block::new(x, y, block_color.clone(), token.clone()));
+                    }
                 }
             }
         }
@@ -1162,12 +1464,24 @@ impl CompositionalTask {
         write.content_cells_matching = (0..height)
             .map(|y| {
                 (0..width)
-                    .filter(|&x| drawing.cells[y][x] == self.ideal().cells[y][x])
+                    .filter(|&x| {
+                        drawing.cells[y][x]
+                            == self
+                                .ideal()
+                                .cells
+                                .get(y)
+                                .and_then(|row| row.get(x))
+                                .cloned()
+                                .unwrap_or(None)
+                    })
                     .count()
             })
             .sum();
-        write.content_score =
-            write.content_cells_matching as f64 / write.content_cells_total as f64;
+        write.content_score = if write.content_cells_total > 0 && self.ideal().n_filled() > 0 {
+            write.content_cells_matching as f64 / write.content_cells_total as f64
+        } else {
+            0.0
+        };
         if !issues.is_empty() {
             write.verdict = 0.0;
             write.result = 0.0;
@@ -1180,13 +1494,33 @@ impl CompositionalTask {
         let mut per_part = Vec::new();
         for p in &self.parts {
             let (x0, y0, x1, y1) = p.bbox;
-            let cells_total = ((x1 - x0 + 1) * (y1 - y0 + 1)) as usize;
+            // Intersect with the grid: a hand-mutated bbox
+            // outside it (or inverted) must not panic or loop
+            // over an absurd range; it simply cannot be exact.
+            let (ix0, iy0) = (x0.max(0), y0.max(0));
+            let (ix1, iy1) = (x1.min(width as i64 - 1), y1.min(height as i64 - 1));
+            let bbox_in_grid = x0 >= 0
+                && y0 >= 0
+                && x1 < width as i64
+                && y1 < height as i64
+                && x0 <= x1
+                && y0 <= y1;
+            let cells_total = if ix1 >= ix0 && iy1 >= iy0 {
+                ((ix1 - ix0 + 1) * (iy1 - iy0 + 1)) as usize
+            } else {
+                0
+            };
             let mut cells_matching = 0usize;
-            for y in y0..=y1 {
-                for x in x0..=x1 {
-                    if drawing.cells[y as usize][x as usize]
-                        == self.ideal().cells[y as usize][x as usize]
-                    {
+            for y in iy0..=iy1 {
+                for x in ix0..=ix1 {
+                    let ideal_cell = self
+                        .ideal()
+                        .cells
+                        .get(y as usize)
+                        .and_then(|row| row.get(x as usize))
+                        .cloned()
+                        .unwrap_or(None);
+                    if drawing.cells[y as usize][x as usize] == ideal_cell {
                         cells_matching += 1;
                     }
                 }
@@ -1195,15 +1529,23 @@ impl CompositionalTask {
                 .ink
                 .iter()
                 .filter(|((x, y), tok)| {
-                    drawing.cells[*y as usize][*x as usize]
-                        .as_ref()
-                        .is_some_and(|b| &b.symbol == *tok)
+                    *x >= 0
+                        && *y >= 0
+                        && drawing
+                            .cells
+                            .get(*y as usize)
+                            .and_then(|row| row.get(*x as usize))
+                            .and_then(|cell| cell.as_ref())
+                            .is_some_and(|b| &b.symbol == *tok)
                 })
                 .count();
             per_part.push(PartDiagnostic {
                 index: p.index,
                 kind: p.kind.clone(),
-                correct: cells_matching == cells_total && ink_matching == p.ink.len(),
+                correct: bbox_in_grid
+                    && cells_total > 0
+                    && cells_matching == cells_total
+                    && ink_matching == p.ink.len(),
                 ink_matching,
                 ink_total: p.ink.len(),
                 cells_matching,
@@ -1279,16 +1621,16 @@ fn relation_text(rel: &str, anchor: Option<i64>, anchor2: Option<i64>) -> String
             "with rows interleaved with part {a} (row ranges partially overlap, columns disjoint)"
         ),
         "shared_border" => {
-            format!("sharing a border with part {a} (bounding boxes touch, rows overlap)")
+            format!("sharing a border with part {a} (composition blocks touch, rows overlap)")
         }
         "connected" => {
-            format!("connected to part {a} by a shared border (bounding boxes touch, rows overlap)")
+            format!("connected to part {a} by a shared border (composition blocks touch, rows overlap)")
         }
         "overlap_bbox" => format!(
-            "with bounding box overlapping part {a}'s bounding box (ink cells never collide)"
+            "with composition block overlapping part {a}'s composition block (ink cells never collide)"
         ),
         "beside" => format!("beside part {a} (columns disjoint, rows overlap)"),
-        "touching" => format!("touching part {a} (bounding boxes touch, rows overlap)"),
+        "touching" => format!("touching part {a} (composition blocks touch, rows overlap)"),
         "between" => format!("between part {a} and part {b}"),
         other => other.to_string(),
     }
@@ -1311,11 +1653,35 @@ fn assemble(
     if specs.is_empty() {
         return Err("a composition needs at least one part".into());
     }
+    if specs.len() > MAX_PARTS {
+        return Err(format!("a composition is capped at {MAX_PARTS} parts"));
+    }
+    if !(0..=MAX_GRID_DIM).contains(&padding) {
+        return Err(format!("padding must be 0..={MAX_GRID_DIM}, got {padding}"));
+    }
+    for (name, dim) in [("width", width), ("height", height)] {
+        if let Some(dim) = dim {
+            if !(1..=MAX_GRID_DIM).contains(&dim) {
+                return Err(format!("{name} must be 1..={MAX_GRID_DIM}, got {dim}"));
+            }
+        }
+    }
+    if !is_valid_token(color) {
+        return Err(format!("invalid colour {}", py_repr_str(color)));
+    }
     let mut placed = place(specs, 2)?;
     let comp_w = placed.iter().map(|p| p.bbox.2).max().unwrap() + 1;
     let comp_h = placed.iter().map(|p| p.bbox.3).max().unwrap() + 1;
     let grid_w = width.unwrap_or(comp_w + 2 * padding);
     let grid_h = height.unwrap_or(comp_h + 2 * padding);
+    if grid_w > MAX_GRID_DIM
+        || grid_h > MAX_GRID_DIM
+        || grid_w
+            .checked_mul(grid_h)
+            .is_none_or(|cells| cells > MAX_GRID_CELLS)
+    {
+        return Err(format!("grid {grid_w}x{grid_h} is too large"));
+    }
     if comp_w > grid_w || comp_h > grid_h {
         return Err(format!(
             "composition needs {comp_w}x{comp_h}, grid is {grid_w}x{grid_h}; enlarge the grid (never clipped)"
@@ -1405,18 +1771,44 @@ fn assemble(
             );
         }
     }
+    // Prompt-only fairness fix (prompt-wording siblings audit
+    // 2026-12-20, following the semantic fix): each part's
+    // rectangle is named a composition block, not an ink
+    // bounding box (ink need not touch its sides); a dot symbol
+    // is promised only when the part really has dot ink, merged
+    // dots are stated, and a part with no dot ink says so
+    // without naming any dot symbol; glyph conventions (cell
+    // size, scale, spacing, alignment, direction) and the exact
+    // motif geometry are stated. Stored part fields (including
+    // a configured but unused dot_symbol), the ideal, seeds and
+    // selection are untouched. Convention numbers are spelled
+    // out so no new standalone digit can coincide with an
+    // arithmetic answer and trigger a redraw.
     let mut sentences: Vec<String> = vec![format!(
-        "Draw ONE composition of {} part(s) on a {grid_w} by {grid_h} grid, x from 0 to {} left to right, y from 0 to {} top to bottom. The parts form a single drawing and are verified together as one composition, not separately.",
+        "Draw ONE composition of {} part(s) on a {grid_w} by {grid_h} grid, x from 0 to {} left to right, y from 0 to {} top to bottom. The parts form a single drawing and are verified together as one composition, not separately. Each part's composition block is the rectangle occupied by the part, including any empty rows or columns at its edges; ink need not touch all four sides of a part's block. Every cell not filled by a part or a frame border is empty.",
         parts.len(),
         grid_w - 1,
         grid_h - 1
     )];
-    for p in &parts {
+    for (p, placed_part) in parts.iter().zip(placed.iter()) {
         let (x0, y0, x1, y1) = p.bbox;
-        let mut sym = format!("using only the symbol {}", py_repr_str(&p.symbol));
-        if let Some(dot) = &p.dot_symbol {
-            sym += &format!(" for the body and {} for dots", py_repr_str(dot));
-        }
+        let has_dot_ink = placed_part.ink.values().any(|cls| *cls == 'o');
+        let sym = match (&p.dot_symbol, has_dot_ink) {
+            (Some(dot), true) => format!(
+                "using only the symbol {} for the body and {} for dots",
+                py_repr_str(&p.symbol),
+                py_repr_str(dot)
+            ),
+            (None, true) => format!(
+                "using only the symbol {}; the glyphs' dot cells are drawn with the same symbol {} as the body and are not distinguished from body cells",
+                py_repr_str(&p.symbol),
+                py_repr_str(&p.symbol)
+            ),
+            (_, false) => format!(
+                "using only the symbol {}; there are no dot cells in this part",
+                py_repr_str(&p.symbol)
+            ),
+        };
         let mut rel = String::new();
         if let Some(r) = &p.relation {
             rel = format!(", {}", relation_text(r, p.anchor, p.anchor2));
@@ -1429,11 +1821,45 @@ fn assemble(
         let mut inner = String::new();
         if let Some((ix0, iy0, ix1, iy1)) = p.inner_bbox {
             inner = format!(
-                " The frame border is the rectangle x {x0} to {x1}, y {y0} to {y1}; the part itself occupies x {ix0} to {ix1}, y {iy0} to {iy1}."
+                " The frame border is the rectangle x {x0} to {x1}, y {y0} to {y1}, drawn with the symbol {}; the part itself occupies the block x {ix0} to {ix1}, y {iy0} to {iy1}, including any empty rows or columns at its edges.",
+                py_repr_str(&p.symbol)
             );
         }
+        // Glyph conventions for glyph parts; exact geometry for
+        // motifs (motif width/height are cells directly, the
+        // part scale does not apply to them).
+        let conventions = if p.kind == "motif" {
+            let motif = placed_part.spec.motif.as_deref().unwrap_or("frame");
+            let geometry = match motif {
+                "frame" => "the border cells of its block are filled and its interior cells are empty in this part",
+                "diamond" => "a cell at offset (dx, dy) from the block's top-left corner is filled exactly when the absolute difference between one and (the absolute value of dx minus cx, divided by cx, plus the absolute value of dy minus cy, divided by cy) is less than thirty-four hundredths, where cx is half of (the block width minus one) and cy is half of (the block height minus one), each at least one",
+                "cross" => "the middle column and the middle row of its block are filled (the column and row whose offsets from the block's top-left corner are the block width and height divided by two, rounded down) and its other cells are empty in this part",
+                "checker" => "cells whose offsets from the block's top-left corner sum to an even number are filled and its other cells are empty in this part",
+                "triangle" => "the whole bottom row of its block is filled, and in each row at offset dy from the block's top, cells are also filled at horizontal offset floor((the block width minus one) times dy divided by (the block height minus one)) and at that offset's mirror image in the block; its other cells are empty in this part",
+                _ => "every other row of its block is filled starting with the top row, and its other rows are empty in this part",
+            };
+            format!(" Motif geometry: {geometry}.")
+        } else {
+            let answer = p.answer_text.as_deref().unwrap_or("");
+            let has_arabic = answer.chars().any(is_arabic_char);
+            let has_non_arabic = answer.chars().any(|ch| ch != ' ' && !is_arabic_char(ch));
+            let cell_sizes = match (has_arabic, has_non_arabic) {
+                (true, true) => "Arabic glyph cells are seven base pixels wide by nine tall and other glyph cells are five base pixels wide by seven tall",
+                (true, false) => "each glyph cell is seven base pixels wide by nine tall",
+                _ => "each glyph cell is five base pixels wide by seven tall",
+            };
+            let direction = if has_arabic {
+                "Arabic letters are drawn in their isolated forms and the characters are laid out right to left (the first character is rightmost) with glyphs not mirrored"
+            } else {
+                "the characters are laid out left to right (the first character is leftmost)"
+            };
+            let scale_word = spell_number(placed_part.spec.scale.max(0) as usize);
+            format!(
+                " Glyph conventions for this part: each character is drawn in the conventional block-letter form of a fixed pixel font; {cell_sizes}; the scale factor is {scale_word}, so each base pixel becomes a {scale_word} by {scale_word} block of cells; adjacent glyph cells are separated by exactly one blank base-pixel column (scaled with the glyphs) and glyph cells are bottom-aligned within the part's block; {direction}."
+            )
+        };
         sentences.push(format!(
-            "Part {}: {}, {sym}{rel}; its bounding box is exactly x {x0} to {x1}, y {y0} to {y1}.{inner}",
+            "Part {}: {}, {sym}{rel}; its composition block is exactly x {x0} to {x1}, y {y0} to {y1}.{inner}{conventions}",
             p.index, p.request
         ));
     }
@@ -1660,8 +2086,8 @@ pub fn generate_compositional_task(
         ));
     }
     if let Some(n) = opts.n_parts {
-        if n < 1 {
-            return Err("n_parts must be >= 1".into());
+        if !(1..=MAX_PARTS).contains(&n) {
+            return Err(format!("n_parts must be 1..={MAX_PARTS}"));
         }
     }
     let language_pool: Vec<String> = match &opts.languages {
@@ -1904,9 +2330,17 @@ pub fn measure_distinctness(
     start_seed: u64,
     opts: &CompositionalOptions,
 ) -> Result<Distinctness, String> {
+    if n_seeds > 100_000 {
+        return Err(format!(
+            "distinctness measurement is capped at 100000 seeds, got {n_seeds}"
+        ));
+    }
+    let end_seed = start_seed
+        .checked_add(n_seeds as u64)
+        .ok_or_else(|| "seed range overflows".to_string())?;
     let mut ideals: BTreeSet<(usize, usize, String)> = BTreeSet::new();
     let mut prompts: BTreeSet<String> = BTreeSet::new();
-    for seed in start_seed..start_seed + n_seeds as u64 {
+    for seed in start_seed..end_seed {
         let comp = generate_compositional_task(seed, opts)?;
         let digest = sha256_hex(comp.plain_rows().join("\n").as_bytes());
         ideals.insert((comp.task.width, comp.task.height, digest));
@@ -2070,9 +2504,852 @@ mod tests {
     }
 
     #[test]
+    fn prompt_dot_block_and_conventions_per_part() {
+        let opts = CompositionalOptions {
+            certify: false,
+            ..Default::default()
+        };
+        // Undotted Arabic word with a configured dot symbol: the
+        // prompt must not promise dots (stored field unchanged).
+        let mut p = PartSpec::new("word");
+        p.text = Some("سلام".into());
+        p.language = Some("ar".into());
+        p.dot_symbol = Some("-".into());
+        let comp = generate_compositional_custom(&[p], 0, &opts).unwrap();
+        assert_eq!(comp.parts[0].dot_symbol.as_deref(), Some("-"));
+        assert!(!comp.prompt().contains("for dots"), "{}", comp.prompt());
+        assert!(
+            comp.prompt()
+                .contains("there are no dot cells in this part"),
+            "{}",
+            comp.prompt()
+        );
+        assert!(
+            comp.prompt().contains("composition block is exactly"),
+            "{}",
+            comp.prompt()
+        );
+        assert!(
+            comp.prompt().contains("ink need not touch"),
+            "{}",
+            comp.prompt()
+        );
+        assert!(
+            !comp.prompt().contains("bounding box is exactly"),
+            "{}",
+            comp.prompt()
+        );
+        assert!(comp.prompt().contains("right to left"), "{}", comp.prompt());
+        assert!(
+            comp.prompt().contains("isolated forms"),
+            "{}",
+            comp.prompt()
+        );
+        assert!(
+            comp.prompt().contains("scale factor is one"),
+            "{}",
+            comp.prompt()
+        );
+        // Dotted Arabic word with no dot symbol: merged dots stated.
+        let mut p = PartSpec::new("word");
+        p.text = Some("كتاب".into());
+        p.language = Some("ar".into());
+        let comp = generate_compositional_custom(&[p], 0, &opts).unwrap();
+        assert!(
+            comp.prompt().contains("not distinguished from body cells"),
+            "{}",
+            comp.prompt()
+        );
+        // Motif: exact geometry stated, no glyph scale claimed.
+        let mut p = PartSpec::new("motif");
+        p.motif = Some("diamond".into());
+        p.width = Some(13);
+        p.height = Some(9);
+        p.dot_symbol = Some("-".into());
+        let comp = generate_compositional_custom(&[p], 0, &opts).unwrap();
+        assert!(
+            comp.prompt().contains("Motif geometry:"),
+            "{}",
+            comp.prompt()
+        );
+        assert!(
+            comp.prompt().contains("thirty-four hundredths"),
+            "{}",
+            comp.prompt()
+        );
+        assert!(!comp.prompt().contains("scale factor"), "{}", comp.prompt());
+        assert!(!comp.prompt().contains("for dots"), "{}", comp.prompt());
+    }
+
+    #[test]
+    fn seed_prompts_never_promise_absent_dots() {
+        let opts = CompositionalOptions {
+            certify: false,
+            ..Default::default()
+        };
+        for seed in 0..30u64 {
+            let comp = generate_compositional_task(seed, &opts).unwrap();
+            assert!(
+                !comp.prompt().contains("bounding box is exactly"),
+                "seed {seed}: {}",
+                comp.prompt()
+            );
+            // Every "for dots" promise belongs to a part that
+            // really has dot-token cells.
+            let promises = comp.prompt().matches("for dots").count();
+            let dotted_parts = comp
+                .parts
+                .iter()
+                .filter(|p| {
+                    p.internal_dot
+                        .as_ref()
+                        .is_some_and(|idot| p.ink.values().any(|tok| tok == idot))
+                })
+                .count();
+            assert_eq!(promises, dotted_parts, "seed {seed}: {}", comp.prompt());
+        }
+    }
+
+    fn replace_first(text: &str, from: char, to: char) -> String {
+        let mut done = false;
+        text.chars()
+            .map(|c| {
+                if c == from && !done {
+                    done = true;
+                    to
+                } else {
+                    c
+                }
+            })
+            .collect()
+    }
+
+    fn mismatches(result: &CompositionalResult) -> usize {
+        result.write.content_cells_total - result.write.content_cells_matching
+    }
+
+    fn replace_in_block(comp: &CompositionalTask, part: usize, from: char, to: char) -> String {
+        let (x0, y0, x1, y1) = comp.parts[part].bbox;
+        let mut rows: Vec<Vec<char>> = comp
+            .plain_rows()
+            .iter()
+            .map(|r| r.chars().collect())
+            .collect();
+        let mut done = false;
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                if !done && rows[y as usize][x as usize] == from {
+                    rows[y as usize][x as usize] = to;
+                    done = true;
+                }
+            }
+        }
+        assert!(done, "no {from} cell in part {part} block");
+        rows.iter()
+            .map(|r| r.iter().collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn no_dot_part_dot_symbol_is_form_and_content_error() {
+        // Adversarial (2026-12-20 sibling verify fix): a part
+        // with a configured dot symbol but no dot ink. The prompt
+        // promises only the body symbol and says there are no dot
+        // cells in this part; before the fix a '-' cell was
+        // accepted as an allowed symbol (no form issue, full form
+        // score). Now it must be both form and content error.
+        let opts = CompositionalOptions {
+            certify: false,
+            ..Default::default()
+        };
+        let mut p = PartSpec::new("word");
+        p.text = Some("سلام".into());
+        p.language = Some("ar".into());
+        p.dot_symbol = Some("-".into());
+        let comp = generate_compositional_custom(&[p], 0, &opts).unwrap();
+        assert_eq!(comp.parts[0].dot_symbol.as_deref(), Some("-"));
+        assert!(comp
+            .prompt()
+            .contains("there are no dot cells in this part"));
+        let ideal = comp.plain_rows().join("\n");
+        assert!(ideal.contains('#') && !ideal.contains('-'));
+
+        // Exact ideal still passes cleanly.
+        let result = comp.verify_compositional_answer(&ideal);
+        assert_eq!(result.verdict(), 1.0);
+        assert!(result.form_issues.is_empty());
+        assert_eq!(mismatches(&result), 0);
+
+        // One body cell drawn with the dot symbol.
+        let answer = replace_first(&ideal, '#', '-');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(result.write.result, 0.0);
+        assert_eq!(mismatches(&result), 1, "content error counted");
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(
+            result.form_issues[0].contains("symbol '-' not allowed"),
+            "{:?}",
+            result.form_issues
+        );
+        assert!(result.write.form_score < 1.0);
+
+        // Dot symbol as extra ink on background: kept in the
+        // drawing, so the extra ink counts as content error too.
+        let answer = replace_first(&ideal, '.', '-');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), 1, "extra ink counted");
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(result.form_issues[0].contains("symbol '-' not allowed"));
+
+        // Every body cell drawn with the dot symbol.
+        let body_cells = ideal.matches('#').count();
+        assert!(body_cells > 1);
+        let answer = ideal.replace('#', "-");
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), body_cells);
+        assert_eq!(result.form_issues.len(), body_cells);
+
+        // Same for a motif part with a configured dot symbol
+        // (motifs never have dot ink).
+        let mut p = PartSpec::new("motif");
+        p.motif = Some("diamond".into());
+        p.width = Some(13);
+        p.height = Some(9);
+        p.dot_symbol = Some("-".into());
+        let comp = generate_compositional_custom(&[p], 0, &opts).unwrap();
+        let ideal = comp.plain_rows().join("\n");
+        assert_eq!(comp.verify_compositional_answer(&ideal).verdict(), 1.0);
+        let answer = replace_first(&ideal, '#', '-');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), 1);
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(result.form_issues[0].contains("symbol '-' not allowed"));
+
+        // Hand-mutated stored fields: dot symbol configured but
+        // no internal dot token. Still form + content error.
+        let mut p = PartSpec::new("word");
+        p.text = Some("سلام".into());
+        p.language = Some("ar".into());
+        p.dot_symbol = Some("-".into());
+        let mut comp = generate_compositional_custom(&[p], 0, &opts).unwrap();
+        comp.parts[0].internal_dot = None;
+        let ideal = comp.plain_rows().join("\n");
+        let answer = replace_first(&ideal, '.', '-');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), 1);
+        assert_eq!(result.form_issues.len(), 1);
+    }
+
+    #[test]
+    fn dotted_part_passes_and_mixed_parts_dot_confined_to_dotted_part() {
+        let opts = CompositionalOptions {
+            certify: false,
+            ..Default::default()
+        };
+        // Genuine dotted part: '-' is promised, exact ideal
+        // passes; body/dot confusion is a pure content error.
+        let mut p = PartSpec::new("word");
+        p.text = Some("كتاب".into());
+        p.language = Some("ar".into());
+        p.dot_symbol = Some("-".into());
+        let comp = generate_compositional_custom(&[p], 0, &opts).unwrap();
+        assert!(comp.prompt().contains("for dots"));
+        let ideal = comp.plain_rows().join("\n");
+        assert!(ideal.contains('#') && ideal.contains('-'));
+        let result = comp.verify_compositional_answer(&ideal);
+        assert_eq!(result.verdict(), 1.0);
+        assert!(result.form_issues.is_empty());
+        assert_eq!(mismatches(&result), 0);
+        for (from, to) in [('-', '#'), ('#', '-'), ('.', '-')] {
+            let answer = replace_first(&ideal, from, to);
+            let result = comp.verify_compositional_answer(&answer);
+            assert_eq!(result.verdict(), 0.0, "{from}->{to}");
+            assert_eq!(mismatches(&result), 1, "{from}->{to}");
+            assert!(
+                result.form_issues.is_empty(),
+                "{from}->{to}: {:?}",
+                result.form_issues
+            );
+        }
+        // Full body/dot swap: every filled cell mismatches.
+        let filled = ideal.matches(['#', '-']).count();
+        let answer: String = ideal
+            .chars()
+            .map(|c| match c {
+                '#' => '-',
+                '-' => '#',
+                other => other,
+            })
+            .collect();
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), filled);
+        assert!(result.form_issues.is_empty());
+
+        // Mixed composition: part 0 undotted, part 1 dotted, both
+        // configured with dot symbol '-'. The prompt promises
+        // '-' only for part 1, so a '-' cell inside part 0's
+        // block is a form issue even though '-' is promised
+        // elsewhere in the same composition.
+        let mut undotted = PartSpec::new("word");
+        undotted.text = Some("سلام".into());
+        undotted.language = Some("ar".into());
+        undotted.dot_symbol = Some("-".into());
+        let mut dotted = PartSpec::new("word");
+        dotted.text = Some("كتاب".into());
+        dotted.language = Some("ar".into());
+        dotted.dot_symbol = Some("-".into());
+        dotted.relation = Some("below".into());
+        dotted.anchor = Some(0);
+        let comp = generate_compositional_custom(&[undotted, dotted], 0, &opts).unwrap();
+        assert!(comp
+            .prompt()
+            .contains("there are no dot cells in this part"));
+        assert!(comp.prompt().contains("for dots"));
+        let ideal = comp.plain_rows().join("\n");
+        let result = comp.verify_compositional_answer(&ideal);
+        assert_eq!(result.verdict(), 1.0);
+        assert!(result.form_issues.is_empty());
+        assert_eq!(mismatches(&result), 0);
+
+        // Dot symbol substituted into the undotted part.
+        let answer = replace_in_block(&comp, 0, '#', '-');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), 1);
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(
+            result.form_issues[0].contains("symbol '-' not allowed"),
+            "{:?}",
+            result.form_issues
+        );
+        assert!(!result.per_part[0].correct);
+        assert!(result.per_part[1].correct);
+
+        // Dot symbol substituted into the dotted part: allowed
+        // symbol there, pure content error.
+        let answer = replace_in_block(&comp, 1, '#', '-');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), 1);
+        assert!(result.form_issues.is_empty(), "{:?}", result.form_issues);
+        assert!(result.per_part[0].correct);
+        assert!(!result.per_part[1].correct);
+
+        // Extra dot ink outside every part's block: allowed
+        // symbol (promised for part 1), pure content error.
+        assert!(ideal.starts_with('.'));
+        let answer = replace_first(&ideal, '.', '-');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), 1);
+        assert!(result.form_issues.is_empty(), "{:?}", result.form_issues);
+
+        // A part whose BODY symbol is another part's unpromised
+        // dot symbol: the exact ideal still passes (body cells
+        // in their own block), but that symbol inside the
+        // undotted part's block is a form issue.
+        let mut body_dash = PartSpec::new("word");
+        body_dash.text = Some("STAR".into());
+        body_dash.language = Some("en".into());
+        body_dash.symbol = "-".into();
+        let mut undotted = PartSpec::new("word");
+        undotted.text = Some("سلام".into());
+        undotted.language = Some("ar".into());
+        undotted.dot_symbol = Some("-".into());
+        undotted.relation = Some("below".into());
+        undotted.anchor = Some(0);
+        let comp = generate_compositional_custom(&[body_dash, undotted], 0, &opts).unwrap();
+        let ideal = comp.plain_rows().join("\n");
+        assert!(ideal.contains('-') && ideal.contains('#'));
+        let result = comp.verify_compositional_answer(&ideal);
+        assert_eq!(result.verdict(), 1.0);
+        assert!(result.form_issues.is_empty(), "{:?}", result.form_issues);
+        let answer = replace_in_block(&comp, 1, '#', '-');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), 1);
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(result.form_issues[0].contains("symbol '-' not allowed"));
+    }
+
+    #[test]
+    fn dot_equals_body_never_passes_and_seed_ideals_still_pass() {
+        let opts = CompositionalOptions {
+            certify: false,
+            ..Default::default()
+        };
+        // Dot symbol == body symbol: generation rejects it.
+        let mut p = PartSpec::new("word");
+        p.text = Some("كتاب".into());
+        p.language = Some("ar".into());
+        p.dot_symbol = Some("#".into());
+        let e = generate_compositional_custom(&[p], 0, &opts).unwrap_err();
+        assert!(e.contains("must differ"), "{e}");
+
+        // Hand-mutated to dot == body on a dotted part: the
+        // all-body-symbol rendering of the ideal must not pass;
+        // every dot cell is a content mismatch.
+        let mut p = PartSpec::new("word");
+        p.text = Some("كتاب".into());
+        p.language = Some("ar".into());
+        p.dot_symbol = Some("-".into());
+        let mut comp = generate_compositional_custom(&[p], 0, &opts).unwrap();
+        let dot_cells = comp.plain_rows().join("\n").matches('-').count();
+        assert!(dot_cells > 0);
+        comp.parts[0].dot_symbol = Some(comp.parts[0].symbol.clone());
+        let answer = comp.plain_rows().join("\n");
+        assert!(!answer.contains('-'));
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), dot_cells);
+
+        // On a no-dot part dot == body is just the body symbol:
+        // the exact ideal still passes (merged equivalence).
+        let mut p = PartSpec::new("word");
+        p.text = Some("سلام".into());
+        p.language = Some("ar".into());
+        p.dot_symbol = Some("-".into());
+        let mut comp = generate_compositional_custom(&[p], 0, &opts).unwrap();
+        comp.parts[0].dot_symbol = Some(comp.parts[0].symbol.clone());
+        let ideal = comp.plain_rows().join("\n");
+        let result = comp.verify_compositional_answer(&ideal);
+        assert_eq!(result.verdict(), 1.0);
+        assert!(result.form_issues.is_empty());
+
+        // Hand-mutated internal dot token == internal body token
+        // on a dotted part: the distinct plain dot symbol is no
+        // longer promised, so each dot cell is a form issue and
+        // the verdict cannot pass through this path.
+        let mut p = PartSpec::new("word");
+        p.text = Some("كتاب".into());
+        p.language = Some("ar".into());
+        p.dot_symbol = Some("-".into());
+        let mut comp = generate_compositional_custom(&[p], 0, &opts).unwrap();
+        let ideal = comp.plain_rows().join("\n");
+        let dot_cells = ideal.matches('-').count();
+        comp.parts[0].internal_dot = Some(comp.parts[0].internal_symbol.clone());
+        let result = comp.verify_compositional_answer(&ideal);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(result.form_issues.len(), dot_cells);
+
+        // Seed sweep guard: every generated task's exact ideal
+        // still passes with no form issues under the stricter
+        // acceptance (mixed symbols, dotted and undotted parts).
+        for seed in 0..30u64 {
+            let comp = generate_compositional_task(seed, &opts).unwrap();
+            let ideal = comp.plain_rows().join("\n");
+            let result = comp.verify_compositional_answer(&ideal);
+            assert_eq!(result.verdict(), 1.0, "seed {seed}");
+            assert!(
+                result.form_issues.is_empty(),
+                "seed {seed}: {:?}",
+                result.form_issues
+            );
+            assert_eq!(mismatches(&result), 0, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn unknown_symbol_counts_as_content_mismatch() {
+        // Adversarial (2026-12-20 unknown-symbol residual,
+        // mirroring semantic.rs): a wholly unknown symbol (neither
+        // any part's body nor any part's configured dot) was
+        // dropped from the drawing with a form issue, so extra
+        // unknown ink on background counted as content error 0
+        // (verdict was already 0). Now the cell is kept under a
+        // sentinel token distinct from every part's internal
+        // tokens: exactly one content mismatch plus one form
+        // issue per unknown cell, whether it is extra ink or
+        // replaces ideal ink. Tightening only.
+        let opts = CompositionalOptions {
+            certify: false,
+            ..Default::default()
+        };
+        let mut p = PartSpec::new("word");
+        p.text = Some("سلام".into());
+        p.language = Some("ar".into());
+        p.dot_symbol = Some("-".into());
+        let comp = generate_compositional_custom(&[p], 0, &opts).unwrap();
+        let ideal = comp.plain_rows().join("\n");
+        assert!(ideal.contains('#') && !ideal.contains('-'));
+        let body_cells = ideal.matches('#').count();
+        let background_cells = ideal.matches('.').count();
+        assert!(body_cells > 1 && background_cells > body_cells);
+
+        // Exact ideal still passes cleanly.
+        let result = comp.verify_compositional_answer(&ideal);
+        assert_eq!(result.verdict(), 1.0);
+        assert!(result.form_issues.is_empty());
+        assert_eq!(mismatches(&result), 0);
+
+        // One unknown cell as extra ink on background: counted,
+        // exactly like allowed-symbol extra ink in content.
+        let answer = replace_first(&ideal, '.', 'X');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(result.write.result, 0.0);
+        assert_eq!(mismatches(&result), 1, "extra unknown ink counted");
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(
+            result.form_issues[0].contains("symbol 'X' not allowed"),
+            "{:?}",
+            result.form_issues
+        );
+        assert!(result.write.form_score < 1.0);
+        let allowed_extra = comp.verify_compositional_answer(&replace_first(&ideal, '.', '#'));
+        assert!(allowed_extra.form_issues.is_empty());
+        assert_eq!(
+            mismatches(&result),
+            mismatches(&allowed_extra),
+            "unknown extra ink costs the same content as allowed extra ink"
+        );
+
+        // One unknown cell replacing body ink: was already one
+        // content mismatch (dropped cell read as empty), stays
+        // exactly one, never two.
+        let answer = replace_first(&ideal, '#', 'X');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), 1);
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(result.form_issues[0].contains("symbol 'X' not allowed"));
+        assert!(!result.per_part[0].correct);
+
+        // Extra plus replacement together: two of each.
+        let answer = replace_first(&replace_first(&ideal, '.', 'X'), '#', 'X');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), 2);
+        assert_eq!(result.form_issues.len(), 2);
+
+        // Unknown ink on every background cell: every such cell
+        // mismatches (before the fix this read as content error
+        // 0 with the exact body ink present).
+        let answer = ideal.replace('.', "X");
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(result.write.result, 0.0);
+        assert_eq!(mismatches(&result), background_cells);
+        assert_eq!(result.form_issues.len(), background_cells);
+        assert!(!result.per_part[0].correct);
+
+        // Every body cell unknown: every filled cell mismatches.
+        let answer = ideal.replace('#', "X");
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), body_cells);
+        assert_eq!(result.form_issues.len(), body_cells);
+
+        // Unknown characters that are not valid engine tokens
+        // (space, tab, delimiters, alias letters) behave the
+        // same as extra ink and as substitution.
+        for ch in [' ', '\t', ',', ':', ';', '|', 'e', 'q'] {
+            for from in ['.', '#'] {
+                let answer = replace_first(&ideal, from, ch);
+                let result = comp.verify_compositional_answer(&answer);
+                assert_eq!(result.verdict(), 0.0, "{ch:?} over {from}");
+                assert_eq!(mismatches(&result), 1, "{ch:?} over {from}");
+                assert_eq!(result.form_issues.len(), 1, "{ch:?} over {from}");
+            }
+        }
+
+        // Dotted part: unknown replacing a dot cell, replacing a
+        // body cell, and as extra ink are each one content
+        // mismatch plus one form issue; exact ideal passes.
+        let mut p = PartSpec::new("word");
+        p.text = Some("كتاب".into());
+        p.language = Some("ar".into());
+        p.dot_symbol = Some("-".into());
+        let comp = generate_compositional_custom(&[p], 0, &opts).unwrap();
+        let ideal = comp.plain_rows().join("\n");
+        assert!(ideal.contains('#') && ideal.contains('-'));
+        let result = comp.verify_compositional_answer(&ideal);
+        assert_eq!(result.verdict(), 1.0);
+        assert!(result.form_issues.is_empty());
+        assert_eq!(mismatches(&result), 0);
+        for from in ['-', '#', '.'] {
+            let answer = replace_first(&ideal, from, 'X');
+            let result = comp.verify_compositional_answer(&answer);
+            assert_eq!(result.verdict(), 0.0, "X over {from}");
+            assert_eq!(mismatches(&result), 1, "X over {from}");
+            assert_eq!(result.form_issues.len(), 1, "X over {from}");
+            assert!(result.form_issues[0].contains("symbol 'X' not allowed"));
+        }
+        // Unknown ink on every background cell of the dotted part.
+        let background_cells = ideal.matches('.').count();
+        let answer = ideal.replace('.', "X");
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), background_cells);
+        assert_eq!(result.form_issues.len(), background_cells);
+
+        // Mixed composition: an unknown symbol is a form issue in
+        // every position -- inside the undotted part's block,
+        // inside the dotted part's block (over a dot cell), and
+        // outside every block (unlike a promised dot symbol
+        // outside the blocks, which is a pure content error).
+        let mut undotted = PartSpec::new("word");
+        undotted.text = Some("سلام".into());
+        undotted.language = Some("ar".into());
+        undotted.dot_symbol = Some("-".into());
+        let mut dotted = PartSpec::new("word");
+        dotted.text = Some("كتاب".into());
+        dotted.language = Some("ar".into());
+        dotted.dot_symbol = Some("-".into());
+        dotted.relation = Some("below".into());
+        dotted.anchor = Some(0);
+        let comp = generate_compositional_custom(&[undotted, dotted], 0, &opts).unwrap();
+        let ideal = comp.plain_rows().join("\n");
+        let result = comp.verify_compositional_answer(&ideal);
+        assert_eq!(result.verdict(), 1.0);
+        assert!(result.form_issues.is_empty());
+        assert_eq!(mismatches(&result), 0);
+
+        let answer = replace_in_block(&comp, 0, '#', 'X');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), 1);
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(!result.per_part[0].correct);
+        assert!(result.per_part[1].correct);
+
+        let answer = replace_in_block(&comp, 1, '-', 'X');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), 1);
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(result.per_part[0].correct);
+        assert!(!result.per_part[1].correct);
+
+        assert!(ideal.starts_with('.'));
+        let answer = replace_first(&ideal, '.', 'X');
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), 1, "extra unknown ink counted");
+        assert_eq!(result.form_issues.len(), 1);
+        assert!(result.form_issues[0].contains("symbol 'X' not allowed"));
+
+        // Unknown ink on every background cell of the mixed
+        // composition: all of it counts, none is dropped.
+        let background_cells = ideal.matches('.').count();
+        let answer = ideal.replace('.', "X");
+        let result = comp.verify_compositional_answer(&answer);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(mismatches(&result), background_cells);
+        assert_eq!(result.form_issues.len(), background_cells);
+    }
+
+    #[test]
     fn parameter_estimate() {
         let est = parameter_space_estimate();
         assert_eq!(est.symbol_choices, 10);
         assert!(est.three_part_skeleton_combinations > 0);
+    }
+
+    #[test]
+    fn malformed_specs_and_corrupt_verify_are_clean() {
+        // 2026-12-20 audit: inkless part, arithmetic overflow,
+        // absurd motif/grid/padding/colour, stray fields and
+        // seed-range overflow are clean errors, never panics
+        // or silent acceptance.
+        let opts = CompositionalOptions {
+            certify: false,
+            ..CompositionalOptions::default()
+        };
+        let mut space = PartSpec::new("letter");
+        space.text = Some(" ".into());
+        assert!(generate_compositional_custom(&[space], 0, &opts)
+            .unwrap_err()
+            .contains("no ink"));
+        let mut arith = PartSpec::new("arithmetic");
+        arith.a = Some(i64::MAX);
+        arith.b = Some(1);
+        assert!(generate_compositional_custom(&[arith], 0, &opts)
+            .unwrap_err()
+            .contains("overflows"));
+        let mut motif = PartSpec::new("motif");
+        motif.width = Some(20_000);
+        motif.height = Some(3);
+        assert!(generate_compositional_custom(&[motif], 0, &opts).is_err());
+        let mut word = PartSpec::new("word");
+        word.text = Some("STAR".into());
+        word.width = Some(999);
+        assert!(generate_compositional_custom(&[word.clone()], 0, &opts)
+            .unwrap_err()
+            .contains("does not take width"));
+        word.width = None;
+        for bad in [
+            CompositionalOptions {
+                padding: i64::MAX,
+                ..opts.clone()
+            },
+            CompositionalOptions {
+                width: Some(100_000),
+                height: Some(10),
+                ..opts.clone()
+            },
+            CompositionalOptions {
+                color: "bad color!".into(),
+                ..opts.clone()
+            },
+        ] {
+            assert!(generate_compositional_custom(&[word.clone()], 0, &bad).is_err());
+            assert!(generate_compositional_task(0, &bad).is_err());
+        }
+        // n_parts bounds the seed generator (custom takes an
+        // explicit part list, capped in assemble).
+        let bad = CompositionalOptions {
+            n_parts: Some(300),
+            ..opts.clone()
+        };
+        assert!(generate_compositional_task(0, &bad).is_err());
+        assert!(measure_distinctness(2, u64::MAX, &opts).is_err());
+        assert!(measure_distinctness(100_001, 0, &opts).is_err());
+        // Hand-mutated bbox/colour/ideal/dims score, no panic;
+        // empty ideal is not a perfect content score.
+        let mut comp = generate_compositional_custom(&[word], 0, &opts).unwrap();
+        let ideal = comp.plain_rows().join("\n");
+        comp.parts[0].bbox = (0, 0, 9999, 9999);
+        let result = comp.verify_compositional_answer(&ideal);
+        assert!(!result.per_part[0].correct);
+        comp.color = "bad color!".into();
+        assert_eq!(comp.verify_compositional_answer(&ideal).verdict(), 0.0);
+        comp.color = "red".into();
+        for row in comp.task.ideal.cells.iter_mut() {
+            for cell in row.iter_mut() {
+                *cell = None;
+            }
+        }
+        let blank = vec![".".repeat(comp.task.width); comp.task.height].join("\n");
+        let result = comp.verify_compositional_answer(&blank);
+        assert_eq!(result.verdict(), 0.0);
+        assert_eq!(result.content_score(), 0.0);
+        comp.task.width = 0;
+        assert_eq!(comp.verify_compositional_answer(&blank).verdict(), 0.0);
+    }
+
+    fn nested_fnv(s: &str) -> (usize, u64) {
+        let mut h: u64 = 14695981039346656037;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(1099511628211);
+        }
+        (s.len(), h)
+    }
+
+    fn nested_bare(s: &str) -> usize {
+        s.matches("NaN").count() + s.matches("inf").count()
+    }
+
+    #[test]
+    fn nested_json_nan_compositional_corrupt_floats() {
+        for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e308, -1e308] {
+            let mut w = WriteResult {
+                result: 0.5,
+                all_satisfied: false,
+                test_a: Some(100.0),
+                test_b: None,
+                rule_results: Vec::new(),
+                form_issues: vec!["gap".to_string()],
+                n_filled: 3,
+                reference_size: 4,
+                verdict: 0.0,
+                rules_satisfied: 1,
+                rules_total: 2,
+                contentful_rules_satisfied: 1,
+                cells_matching: 5,
+                cells_total: 6,
+                content_score: 0.75,
+                content_cells_matching: 3,
+                content_cells_total: 4,
+                form_score: 0.25,
+                form_issue_count: 1,
+            };
+            w.result = v;
+            w.verdict = v;
+            w.test_a = Some(v);
+            w.test_b = Some(v);
+            w.content_score = v;
+            w.form_score = v;
+            let result = CompositionalResult {
+                write: w,
+                per_part: vec![PartDiagnostic {
+                    index: 0,
+                    kind: "word".to_string(),
+                    correct: false,
+                    ink_matching: 2,
+                    ink_total: 3,
+                    cells_matching: 5,
+                    cells_total: 6,
+                    error_cells: 1,
+                }],
+                form_issues: Vec::new(),
+            };
+            let json = result.to_json();
+            eprintln!(
+                "compositional v={v} bare={} nulls={}",
+                nested_bare(&json),
+                json.matches("null").count()
+            );
+            assert_eq!(nested_bare(&json), 0, "{json}");
+            // verdict/content/form duplicates + 8 nested write;
+            // error rates are integer-derived and stay finite.
+            assert_eq!(
+                json.matches("null").count(),
+                if v.is_finite() { 0 } else { 11 },
+                "{json}"
+            );
+        }
+    }
+
+    #[test]
+    fn nested_json_valid_fingerprint() {
+        let result = CompositionalResult {
+            write: WriteResult {
+                result: 0.5,
+                all_satisfied: false,
+                test_a: Some(100.0),
+                test_b: None,
+                rule_results: Vec::new(),
+                form_issues: vec!["gap".to_string()],
+                n_filled: 3,
+                reference_size: 4,
+                verdict: 0.0,
+                rules_satisfied: 1,
+                rules_total: 2,
+                contentful_rules_satisfied: 1,
+                cells_matching: 5,
+                cells_total: 6,
+                content_score: 0.75,
+                content_cells_matching: 3,
+                content_cells_total: 4,
+                form_score: 0.25,
+                form_issue_count: 1,
+            },
+            per_part: vec![PartDiagnostic {
+                index: 0,
+                kind: "word".to_string(),
+                correct: false,
+                ink_matching: 2,
+                ink_total: 3,
+                cells_matching: 5,
+                cells_total: 6,
+                error_cells: 1,
+            }],
+            form_issues: Vec::new(),
+        };
+        let json = result.to_json();
+        assert_eq!(
+            nested_fnv(&json),
+            (858, 0x2afed28672ff668a),
+            "actual fingerprint for {json}"
+        );
     }
 }

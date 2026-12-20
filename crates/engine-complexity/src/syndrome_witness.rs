@@ -41,6 +41,15 @@
 //! difficulty (that must come from the presentation layer).
 //! The seed regenerates the witness, so seed and witness are
 //! engine-private and must never be shown to a tested model.
+//! Presentation split (2026-12-20, K2a): `a`, `b` and `checks`
+//! are scorer-private too — `a`+`b` alone determine the witness
+//! exactly by forward substitution, and `checks` alone do once
+//! `r >= n` — so [`Puzzle`] itself must never be presented.
+//! The only presentable surface is [`PresentedPuzzle`]
+//! (`n`/`q`/`r` only, via [`Puzzle::presented`] or the JSON
+//! `present` mode). This is in-process API separation, not a
+//! cryptographic boundary: code holding a `Puzzle`, a seed, or
+//! scorer JSON output holds the witness.
 //! Syndrome zero means "in the witness's syndrome class", not
 //! "equal to the witness": past distance `r` a different
 //! candidate can have syndrome zero (tested below). Decoding
@@ -226,9 +235,21 @@ impl SplitMix64 {
 // ---------------------------------------------------------------------
 
 /// A syndrome-coded puzzle: unit lower-triangular pinning
-/// equations plus Vandermonde syndrome checks. Carries no seed
-/// and no witness, so it is the part that may be presented.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// equations plus Vandermonde syndrome checks.
+///
+/// **Scorer-private: never present this type to a tested
+/// model.** Although it carries no seed and no witness field,
+/// `a`+`b` determine the witness exactly by forward
+/// substitution (and `checks` alone determine it once
+/// `r >= n`), so presenting a `Puzzle` hands over the answer
+/// (K2a exact-recovery hazard, reproduced 50/50 before this
+/// split). The presentable surface is [`PresentedPuzzle`],
+/// obtained via [`Puzzle::presented`]. Accordingly `a`, `b`
+/// and `checks` are private fields with no public accessors,
+/// and `Debug` redacts them; the scoring methods
+/// (`reconstruct`, `accepts`, `syndrome`, `correct`, ...) are
+/// scorer-side API for whoever legitimately holds a `Puzzle`.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Puzzle {
     /// Number of variables.
     pub n: usize,
@@ -238,32 +259,97 @@ pub struct Puzzle {
     pub r: usize,
     /// Strict-lower-triangular coefficients: `a[i]` has length
     /// `i`, `a[i][j]` multiplies `x_j` in equation `i`. The
-    /// diagonal coefficient is implicitly 1.
-    pub a: Vec<Vec<u64>>,
+    /// diagonal coefficient is implicitly 1. Scorer-private.
+    a: Vec<Vec<u64>>,
     /// Right-hand sides of the pinning equations.
-    pub b: Vec<u64>,
+    /// Scorer-private: with `a`, determines the witness.
+    b: Vec<u64>,
     /// Syndrome checks `d_k = sum_i (i+1)^k w_i`, `k = 0..r-1`,
     /// computed from the witness at generation time.
-    pub checks: Vec<u64>,
+    /// Scorer-private: determines the witness once `r >= n`.
+    checks: Vec<u64>,
 }
 
-/// Output of [`generate`]: the puzzle plus the engine-private
-/// seed and witness. Seed and witness regenerate each other;
-/// neither may be shown to a tested model.
-#[derive(Debug, Clone, PartialEq, Eq)]
+impl std::fmt::Debug for Puzzle {
+    /// Redacted: `a`/`b`/`checks` determine the witness, so
+    /// they must not leak through formatting/logging either.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Puzzle")
+            .field("n", &self.n)
+            .field("q", &self.q)
+            .field("r", &self.r)
+            .field("a", &"<redacted>")
+            .field("b", &"<redacted>")
+            .field("checks", &"<redacted>")
+            .finish()
+    }
+}
+
+/// The only part of a syndrome puzzle that may be presented
+/// to a tested model: the public shape parameters. Carries
+/// no `a`, `b`, `checks`, seed or witness, so it does not
+/// determine the witness (all `q^n` vectors remain possible
+/// for the same presented view). It is also not by itself a
+/// task: the presentation layer must supply the actual task
+/// content, under its own uniqueness/shortcut audit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PresentedPuzzle {
+    /// Number of variables.
+    pub n: usize,
+    /// Prime field modulus.
+    pub q: u64,
+    /// Number of syndrome checks held by the scorer.
+    pub r: usize,
+}
+
+impl PresentedPuzzle {
+    /// Unique-decoding radius `floor(r/2)` of the scorer's
+    /// checks (public parameter arithmetic, no check values).
+    pub fn decoding_radius(&self) -> usize {
+        self.r / 2
+    }
+}
+
+/// Output of [`generate`]: the scorer-private puzzle plus the
+/// engine-private seed and witness. Seed and witness
+/// regenerate each other; none of the three may be shown to a
+/// tested model — present [`GeneratedPuzzle::presented`]
+/// instead. `Debug` redacts seed and witness.
+#[derive(Clone, PartialEq, Eq)]
 pub struct GeneratedPuzzle {
     /// Generation seed (engine-private).
     pub seed: u64,
-    /// The presentable puzzle.
+    /// The scorer-private puzzle (never present it; see
+    /// [`Puzzle`] and [`GeneratedPuzzle::presented`]).
     pub puzzle: Puzzle,
     /// The unique witness (engine-private).
     pub witness: Vec<u64>,
 }
 
+impl std::fmt::Debug for GeneratedPuzzle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GeneratedPuzzle")
+            .field("seed", &"<redacted>")
+            .field("puzzle", &self.puzzle)
+            .field("witness", &"<redacted>")
+            .finish()
+    }
+}
+
+impl GeneratedPuzzle {
+    /// The presentable view of this generated puzzle
+    /// (`n`/`q`/`r` only; see [`PresentedPuzzle`]).
+    pub fn presented(&self) -> PresentedPuzzle {
+        self.puzzle.presented()
+    }
+}
+
 /// Certificate returned by [`Puzzle::verify_unique`].
+/// Scorer-private: `reconstructed` is the witness itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UniquenessCertificate {
-    /// The reconstructed unique solution.
+    /// The reconstructed unique solution (the witness;
+    /// scorer-private, never present it).
     pub reconstructed: Vec<u64>,
     /// Always true on success; inconsistency is an `Err`.
     pub unique: bool,
@@ -351,6 +437,12 @@ pub struct AttackProbe {
 /// Vandermonde checks of a vector: `d_k = sum_i (i+1)^k y_i
 /// mod q` for `k = 0..r-1`.
 pub fn vandermonde_checks(q: u64, r: usize, y: &[u64]) -> Result<Vec<u64>, String> {
+    if r > MAX_R {
+        return Err(format!("r must be in 0..={MAX_R}, got {r}"));
+    }
+    if y.is_empty() {
+        return Err("y must be non-empty: checks of an empty vector are empty evidence".into());
+    }
     if !is_prime(q) {
         return Err(format!("q must be prime, got {q}"));
     }
@@ -437,6 +529,19 @@ impl Puzzle {
     /// Unique-decoding radius `floor(r/2)`.
     pub fn decoding_radius(&self) -> usize {
         self.r / 2
+    }
+
+    /// The presentable view of this puzzle: `n`/`q`/`r` only,
+    /// with no `a`/`b`/`checks`. This (plus whatever task
+    /// content the presentation layer adds under its own
+    /// audit) is the only syndrome-puzzle data that may be
+    /// shown to a tested model; `self` stays scorer-side.
+    pub fn presented(&self) -> PresentedPuzzle {
+        PresentedPuzzle {
+            n: self.n,
+            q: self.q,
+            r: self.r,
+        }
     }
 
     /// Forward substitution on the unit lower-triangular
@@ -927,17 +1032,60 @@ fn matrix_json(m: &[Vec<u64>]) -> String {
             .join(",")
     )
 }
-fn get_u64(input: &JsonValue, key: &str) -> Option<u64> {
+/// Strict optional integer field: absent is `Ok(None)`, but a
+/// present field of the wrong type, a negative or fractional
+/// value, or a float too large to name an exact integer
+/// (> 2^53 - 1, where float64 stops distinguishing integers)
+/// is a loud error, never a silent default or saturation.
+fn get_u64(input: &JsonValue, key: &str) -> Result<Option<u64>, String> {
     match input.get(key) {
-        Some(JsonValue::Int(s)) => s.parse().ok(),
-        Some(JsonValue::Float(f)) if *f >= 0.0 && f.fract() == 0.0 && *f <= u64::MAX as f64 => {
-            Some(*f as u64)
+        None => Ok(None),
+        Some(JsonValue::Int(s)) => s
+            .parse::<u64>()
+            .map(Some)
+            .map_err(|_| format!("\"{key}\" must be a non-negative integer")),
+        Some(JsonValue::Float(f))
+            if f.is_finite() && *f >= 0.0 && f.fract() == 0.0 && *f <= 9_007_199_254_740_991.0 =>
+        {
+            Ok(Some(*f as u64))
         }
-        _ => None,
+        Some(_) => Err(format!("\"{key}\" must be a non-negative integer")),
     }
 }
-fn get_usize(input: &JsonValue, key: &str) -> Option<usize> {
-    get_u64(input, key).and_then(|v| usize::try_from(v).ok())
+fn get_usize(input: &JsonValue, key: &str) -> Result<Option<usize>, String> {
+    match get_u64(input, key)? {
+        None => Ok(None),
+        Some(v) => usize::try_from(v)
+            .map(Some)
+            .map_err(|_| format!("\"{key}\" is too large")),
+    }
+}
+/// Reject duplicate object keys anywhere in the input (the
+/// parser's last-wins lookup would otherwise let a second
+/// `mode`/`headline` silently override the first) and any
+/// forged `headline`/`unique_ideal_proven` flag with a
+/// non-false value, at any nesting level.
+fn scan_input(v: &JsonValue) -> Result<(), String> {
+    match v {
+        JsonValue::Obj(pairs) => {
+            for (i, (k, val)) in pairs.iter().enumerate() {
+                if pairs[..i].iter().any(|(prev, _)| prev == k) {
+                    return Err(format!("duplicate key \"{k}\" in input"));
+                }
+                if (k == "headline" || k == "unique_ideal_proven")
+                    && !matches!(val, JsonValue::Bool(false))
+                {
+                    return Err(format!(
+                        "forged \"{k}\" flag: syndrome witness output is never headline"
+                    ));
+                }
+                scan_input(val)?;
+            }
+            Ok(())
+        }
+        JsonValue::Arr(items) => items.iter().try_for_each(scan_input),
+        _ => Ok(()),
+    }
 }
 fn parse_u64_array(v: Option<&JsonValue>, name: &str) -> Result<Vec<u64>, String> {
     match v {
@@ -962,9 +1110,9 @@ fn parse_puzzle(v: &JsonValue) -> Result<Puzzle, String> {
         _ => return Err("puzzle needs \"a\" array of arrays".into()),
     };
     let puzzle = Puzzle {
-        n: get_usize(v, "n").ok_or("puzzle needs \"n\"")?,
-        q: get_u64(v, "q").ok_or("puzzle needs \"q\"")?,
-        r: get_usize(v, "r").ok_or("puzzle needs \"r\"")?,
+        n: get_usize(v, "n")?.ok_or("puzzle needs \"n\"")?,
+        q: get_u64(v, "q")?.ok_or("puzzle needs \"q\"")?,
+        r: get_usize(v, "r")?.ok_or("puzzle needs \"r\"")?,
         a,
         b: parse_u64_array(v.get("b"), "b")?,
         checks: parse_u64_array(v.get("checks"), "checks")?,
@@ -972,6 +1120,9 @@ fn parse_puzzle(v: &JsonValue) -> Result<Puzzle, String> {
     puzzle.validate()?;
     Ok(puzzle)
 }
+/// Scorer-private serialization: carries `a`/`b`/`checks`,
+/// which determine the witness. Never present this output;
+/// use [`presented_json`] for anything a tested model sees.
 fn puzzle_json(p: &Puzzle) -> String {
     format!(
         "{{\"n\":{},\"q\":{},\"r\":{},\"a\":{},\"b\":{},\"checks\":{}}}",
@@ -983,42 +1134,84 @@ fn puzzle_json(p: &Puzzle) -> String {
         arr_json(&p.checks)
     )
 }
-/// Puzzle from an explicit `"puzzle"` object, else regenerated
-/// from `seed`/`n`/`q`/`r` (witness discarded).
+/// Presentable serialization: `n`/`q`/`r` and the decoding
+/// radius only — no `a`/`b`/`checks`/seed/witness.
+fn presented_json(p: &PresentedPuzzle) -> String {
+    format!(
+        "{{\"n\":{},\"q\":{},\"r\":{},\"decoding_radius\":{}}}",
+        p.n,
+        p.q,
+        p.r,
+        p.decoding_radius()
+    )
+}
+/// Puzzle from an explicit scorer-private `"puzzle"` object
+/// (carrying `a`/`b`/`checks`; input side of the scorer
+/// boundary, never model-facing), else regenerated from
+/// `seed`/`n`/`q`/`r` (witness discarded).
 fn puzzle_from_input(input: &JsonValue) -> Result<Puzzle, String> {
     if let Some(p) = input.get("puzzle") {
+        if ["seed", "n", "q", "r"]
+            .iter()
+            .any(|k| input.get(k).is_some())
+        {
+            return Err(
+                "ambiguous input: give either \"puzzle\" or \"seed\"/\"n\"/\"q\"/\"r\", not both"
+                    .into(),
+            );
+        }
         return parse_puzzle(p);
     }
     let seed =
-        get_u64(input, "seed").ok_or("needs \"puzzle\" object or \"seed\"/\"n\"/\"q\"/\"r\"")?;
-    let n = get_usize(input, "n").ok_or("needs \"n\"")?;
-    let q = get_u64(input, "q").ok_or("needs \"q\"")?;
-    let r = get_usize(input, "r").ok_or("needs \"r\"")?;
+        get_u64(input, "seed")?.ok_or("needs \"puzzle\" object or \"seed\"/\"n\"/\"q\"/\"r\"")?;
+    let n = get_usize(input, "n")?.ok_or("needs \"n\"")?;
+    let q = get_u64(input, "q")?.ok_or("needs \"q\"")?;
+    let r = get_usize(input, "r")?.ok_or("needs \"r\"")?;
     Ok(generate(seed, n, q, r)?.puzzle)
 }
 
 /// JSON modes: `generate` (seed/n/q/r, optional
-/// `include_witness` default true; witness and seed are
-/// engine-private), `verify_unique`, `syndrome` (candidate),
-/// `decode` (syndrome, or candidate to correct), `puncture`
-/// (index), `attack`. Non-generate modes take an explicit
-/// `"puzzle"` object or regenerate from seed/n/q/r.
+/// `include_witness` default true), `present`,
+/// `verify_unique`, `syndrome` (candidate), `decode`
+/// (syndrome, or candidate to correct), `puncture` (index),
+/// `attack`. Non-generate modes take an explicit
+/// scorer-private `"puzzle"` object or regenerate from
+/// seed/n/q/r.
+///
+/// Privacy: every mode's output is scorer-private except
+/// `present`, whose output carries only `n`/`q`/`r` and the
+/// decoding radius and is the only output that may be shown
+/// to a tested model. In particular `generate` with
+/// `include_witness: true` (the default) emits seed, witness
+/// and the full `a`/`b`/`checks` puzzle; with
+/// `include_witness: false` it emits the presented view
+/// instead of the puzzle (before 2026-12-20 it still emitted
+/// `a`/`b`/`checks`, which determine the witness exactly).
+/// `verify_unique` emits the reconstructed witness.
 pub fn syndrome_witness_from_json(input: &JsonValue) -> Result<String, String> {
-    let mode = input
-        .get("mode")
-        .and_then(|v| v.as_str())
-        .unwrap_or("generate");
+    if !matches!(input, JsonValue::Obj(_)) {
+        return Err("input must be a JSON object".into());
+    }
+    scan_input(input)?;
+    let mode = match input.get("mode") {
+        None => "generate",
+        Some(v) => v.as_str().ok_or("\"mode\" must be a string")?,
+    };
     match mode {
         "generate" => {
-            let seed = get_u64(input, "seed").unwrap_or(1);
-            let n = get_usize(input, "n").unwrap_or(12);
-            let q = get_u64(input, "q").unwrap_or(101);
-            let r = get_usize(input, "r").unwrap_or(6);
-            let include_witness = !matches!(input.get("include_witness"), Some(JsonValue::Bool(false)));
+            let seed = get_u64(input, "seed")?.unwrap_or(1);
+            let n = get_usize(input, "n")?.unwrap_or(12);
+            let q = get_u64(input, "q")?.unwrap_or(101);
+            let r = get_usize(input, "r")?.unwrap_or(6);
+            let include_witness = match input.get("include_witness") {
+                None => true,
+                Some(JsonValue::Bool(b)) => *b,
+                Some(_) => return Err("\"include_witness\" must be a boolean".into()),
+            };
             let g = generate(seed, n, q, r)?;
             let cert = g.puzzle.verify_unique()?;
             Ok(format!(
-                "{{\"mode\":\"generate\",\"headline\":false,\"seed\":{},\"witness_private\":true,\"decoding_radius\":{},\"unique\":{},\"certificate\":{},\"puzzle\":{}{}}}",
+                "{{\"mode\":\"generate\",\"headline\":false,\"seed\":{},\"witness_private\":true,\"decoding_radius\":{},\"unique\":{},\"certificate\":{},{}{}}}",
                 if include_witness {
                     seed.to_string()
                 } else {
@@ -1027,12 +1220,28 @@ pub fn syndrome_witness_from_json(input: &JsonValue) -> Result<String, String> {
                 g.puzzle.decoding_radius(),
                 cert.unique,
                 js(&cert.method),
-                puzzle_json(&g.puzzle),
+                // Withholding the witness must also withhold
+                // a/b/checks (they determine it exactly): emit
+                // the presented view instead of the puzzle.
+                // The include_witness=true bytes are unchanged.
+                if include_witness {
+                    format!("\"puzzle\":{}", puzzle_json(&g.puzzle))
+                } else {
+                    format!("\"presented\":{}", presented_json(&g.presented()))
+                },
                 if include_witness {
                     format!(",\"witness\":{}", arr_json(&g.witness))
                 } else {
                     String::new()
                 },
+            ))
+        }
+        "present" => {
+            // The only model-facing output: n/q/r + radius.
+            let p = puzzle_from_input(input)?;
+            Ok(format!(
+                "{{\"mode\":\"present\",\"headline\":false,\"presented\":{}}}",
+                presented_json(&p.presented())
             ))
         }
         "verify_unique" => {
@@ -1057,6 +1266,12 @@ pub fn syndrome_witness_from_json(input: &JsonValue) -> Result<String, String> {
             ))
         }
         "decode" => {
+            if input.get("candidate").is_some() && input.get("syndrome").is_some() {
+                return Err(
+                    "ambiguous decode input: give \"candidate\" or \"syndrome\", not both"
+                        .into(),
+                );
+            }
             let p = puzzle_from_input(input)?;
             if let Some(candidate_v) = input.get("candidate") {
                 let candidate = parse_u64_array(Some(candidate_v), "candidate")?;
@@ -1099,7 +1314,7 @@ pub fn syndrome_witness_from_json(input: &JsonValue) -> Result<String, String> {
         }
         "puncture" => {
             let p = puzzle_from_input(input)?;
-            let index = get_usize(input, "index").ok_or("puncture needs \"index\"")?;
+            let index = get_usize(input, "index")?.ok_or("puncture needs \"index\"")?;
             let rep = p.puncture(index)?;
             Ok(format!(
                 "{{\"mode\":\"puncture\",\"index\":{},\"solution_count\":{},\"method\":{},\"enumerated_assignments\":{},\"with_checks_solution_count\":{},\"note\":\"solution_count is the punctured pinning system (checks excluded); with_checks_solution_count retains the checks\"}}",
@@ -1151,7 +1366,7 @@ pub fn syndrome_witness_from_json(input: &JsonValue) -> Result<String, String> {
             ))
         }
         other => Err(format!(
-            "unknown syndrome_witness mode {other}: use generate, verify_unique, syndrome, decode, puncture, attack"
+            "unknown syndrome_witness mode {other}: use generate, present, verify_unique, syndrome, decode, puncture, attack"
         )),
     }
 }
@@ -1527,5 +1742,150 @@ mod tests {
         assert!(syndrome_witness_from_json(&input).is_err());
         let input = JsonValue::parse(r#"{"mode":"generate","seed":1,"n":4,"q":15,"r":2}"#).unwrap();
         assert!(syndrome_witness_from_json(&input).is_err());
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+    use engine_text::custom::JsonValue;
+
+    fn j(s: &str) -> JsonValue {
+        JsonValue::parse(s).unwrap()
+    }
+
+    #[test]
+    fn audit_json_present_but_invalid_fields_are_loud() {
+        for bad in [
+            r#"{"mode":"generate","n":"bad"}"#,
+            r#"{"mode":"generate","q":12.9}"#,
+            r#"{"mode":"generate","seed":-1}"#,
+            r#"{"mode":123}"#,
+            r#"{"mode":"generate","include_witness":"false"}"#,
+            r#"{"mode":"generate","include_witness":0}"#,
+            r#"{"mode":"generate","headline":true}"#,
+            r#"{"mode":"generate","headline":true,"headline":false}"#,
+            r#"{"mode":"verify_unique","mode":"generate","seed":1}"#,
+            r#"{"mode":"generate","seed":9007199254740993.0}"#,
+            r#"{"mode":"generate","seed":1.8446744073709552e19}"#,
+            r#"{"mode":"generate","n":1e999}"#,
+            r#"{"mode":"verify_unique","puzzle":{"n":1,"q":101,"r":0,"a":[[]],"b":[5],"checks":[],"headline":true}}"#,
+            r#"{"mode":"attack","seed":9,"n":4,"q":101,"r":2,"puzzle":{"n":1,"q":101,"r":0,"a":[[]],"b":[5],"checks":[]}}"#,
+        ] {
+            assert!(syndrome_witness_from_json(&j(bad)).is_err(), "{bad}");
+        }
+        // Absent fields still default; explicit false hides witness.
+        let out = syndrome_witness_from_json(&j(r#"{"mode":"generate","include_witness":false}"#))
+            .unwrap();
+        assert!(!out.contains("\"witness\":"));
+        assert!(out.contains("\"headline\":false"));
+        // Decode with both candidate and syndrome is ambiguous.
+        let g = generate(1, 4, 101, 2).unwrap();
+        let inp = format!(
+            r#"{{"mode":"decode","seed":1,"n":4,"q":101,"r":2,"candidate":{:?},"syndrome":[1,1]}}"#,
+            g.witness
+        );
+        assert!(syndrome_witness_from_json(&j(&inp)).is_err());
+    }
+
+    #[test]
+    fn audit_degenerate_checks_and_ambiguity() {
+        assert!(vandermonde_checks(101, MAX_R + 1, &[1]).is_err());
+        assert!(vandermonde_checks(101, 6, &[]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod presentation_split_tests {
+    use super::*;
+    use engine_text::custom::JsonValue;
+
+    fn j(s: &str) -> JsonValue {
+        JsonValue::parse(s).unwrap()
+    }
+
+    /// Regression (K2a, 2026-12-20): before the split, the
+    /// documented-as-presentable `Puzzle` carried public
+    /// `a`/`b`/`checks` and exact witness recovery from the
+    /// presented data alone succeeded 50/50 (external probe).
+    /// The presented view must carry only `n`/`q`/`r`: two
+    /// different witnesses share one presented view, so the
+    /// view cannot determine the witness.
+    #[test]
+    fn presented_view_does_not_determine_witness() {
+        let mut seen: Vec<(PresentedPuzzle, Vec<u64>)> = Vec::new();
+        for seed in 0..20u64 {
+            let g = generate(seed * 131 + 7, 12, 101, 6).unwrap();
+            let view = g.presented();
+            assert_eq!(view, g.puzzle.presented());
+            assert_eq!((view.n, view.q, view.r), (12, 101, 6));
+            assert_eq!(view.decoding_radius(), 3);
+            if let Some((_, other_witness)) =
+                seen.iter().find(|(v, w)| *v == view && *w != g.witness)
+            {
+                assert_ne!(*other_witness, g.witness);
+                // Scorer side is unchanged by the split.
+                assert!(g.puzzle.accepts(&g.witness).unwrap());
+                assert_eq!(g.puzzle.reconstruct().unwrap(), g.witness);
+                return;
+            }
+            seen.push((view, g.witness.clone()));
+        }
+        panic!("20 seeds, one presented view, all witnesses equal: view would determine witness");
+    }
+
+    #[test]
+    fn debug_redacts_scorer_private_fields() {
+        let g = generate(42, 12, 101, 6).unwrap();
+        assert_eq!(
+            format!("{:?}", g.puzzle),
+            "Puzzle { n: 12, q: 101, r: 6, a: \"<redacted>\", b: \"<redacted>\", \
+             checks: \"<redacted>\" }"
+        );
+        let dbg = format!("{:?}", g);
+        assert!(dbg.contains("seed: \"<redacted>\""), "{dbg}");
+        assert!(dbg.contains("witness: \"<redacted>\""), "{dbg}");
+        // No witness/check values anywhere in either rendering.
+        for v in g.witness.iter().chain(g.puzzle.checks.iter()) {
+            assert!(!dbg.contains(&format!("[{v}")), "{dbg}");
+        }
+    }
+
+    #[test]
+    fn json_present_and_withheld_witness_carry_no_private_fields() {
+        for input in [
+            r#"{"mode":"present","seed":42,"n":12,"q":101,"r":6}"#,
+            r#"{"mode":"generate","seed":42,"n":12,"q":101,"r":6,"include_witness":false}"#,
+        ] {
+            let out = syndrome_witness_from_json(&j(input)).unwrap();
+            for key in [
+                "\"a\":",
+                "\"b\":",
+                "\"checks\":",
+                "\"puzzle\":",
+                "\"witness\":[",
+            ] {
+                assert!(!out.contains(key), "{input} -> {out} leaks {key}");
+            }
+            assert!(
+                out.contains("\"presented\":{\"n\":12,\"q\":101,\"r\":6"),
+                "{out}"
+            );
+        }
+        let out = syndrome_witness_from_json(&j(
+            r#"{"mode":"generate","seed":42,"n":12,"q":101,"r":6,"include_witness":false}"#,
+        ))
+        .unwrap();
+        assert!(out.contains("\"seed\":null"), "{out}");
+        // Default generate is scorer-private in full and its
+        // bytes are pinned elsewhere; it must keep the puzzle.
+        let out =
+            syndrome_witness_from_json(&j(r#"{"mode":"generate","seed":42,"n":12,"q":101,"r":6}"#))
+                .unwrap();
+        assert!(
+            out.contains("\"puzzle\":{\"n\":12,\"q\":101,\"r\":6,\"a\":[["),
+            "{out}"
+        );
+        assert!(out.contains("\"witness\":["), "{out}");
     }
 }

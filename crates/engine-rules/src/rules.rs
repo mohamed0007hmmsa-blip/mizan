@@ -26,8 +26,8 @@
 //! module owns the same spelling for descriptions. The two must
 //! agree byte for byte -- divergence is a bug.
 
-use engine_core::blocks::{Block, Drawing};
-use engine_core::program::{rule_param_order, Rule, RULE_KINDS};
+use engine_core::blocks::{is_valid_token, Block, Drawing, MAX_DRAWING_CELLS};
+use engine_core::program::{rule_param_order, try_rule_params, Rule, RULE_KINDS};
 use engine_core::{py_repr_str, py_repr_str_list};
 use std::collections::BTreeSet;
 
@@ -82,8 +82,17 @@ impl std::error::Error for FeasibilityError {}
 // ---------------------------------------------------------------------------
 
 /// Half-up rounding: floor(x + 0.5). 3.5 -> 4, 2.5 -> 3.
+/// Panics on a non-finite or out-of-`i64` input (Python
+/// `math.floor` raises there too): the saturating float-to-int
+/// cast silently turned NaN into 0 and infinity into
+/// `i64::MAX`, a plausible-looking count from corrupt input.
 pub fn half_up(x: f64) -> i64 {
-    (x + 0.5).floor() as i64
+    let y = (x + 0.5).floor();
+    assert!(
+        y.is_finite() && y >= i64::MIN as f64 && y < -(i64::MIN as f64),
+        "half_up({x}) is not a finite i64 count"
+    );
+    y as i64
 }
 
 /// Required count for `p` percent of `total`, half-up, in exact
@@ -93,7 +102,10 @@ pub fn percent_to_count(p: i64, total: i64) -> i64 {
     if total <= 0 {
         return 0;
     }
-    (2 * p * total + 100) / 200
+    // i128: a corrupt huge `p` must not overflow (panic in debug,
+    // wrap to a passable small required count in release).
+    let required = (2i128 * p as i128 * total as i128 + 100).div_euclid(200);
+    required.clamp(i64::MIN as i128, i64::MAX as i128) as i64
 }
 
 // ---------------------------------------------------------------------------
@@ -146,10 +158,18 @@ impl DetailValue {
                 format!("[{}]", inner.join(", "))
             }
             DetailValue::Counts(counts) => {
-                let inner: Vec<String> = counts
-                    .iter()
-                    .map(|(k, v)| format!("{}: {v}", engine_core::json_str(k)))
-                    .collect();
+                // Hand-built duplicate keys: keep the first, as
+                // `detail_get` does, never emit duplicate JSON
+                // keys a parser would resolve to the last.
+                let mut seen: Vec<&str> = Vec::new();
+                let mut inner: Vec<String> = Vec::new();
+                for (k, v) in counts {
+                    if seen.contains(&k.as_str()) {
+                        continue;
+                    }
+                    seen.push(k.as_str());
+                    inner.push(format!("{}: {v}", engine_core::json_str(k)));
+                }
                 format!("{{{}}}", inner.join(", "))
             }
         }
@@ -195,11 +215,17 @@ impl RuleResult {
 
     /// Python dict shape as JSON.
     pub fn to_json(&self) -> String {
-        let detail: Vec<String> = self
-            .detail
-            .iter()
-            .map(|(k, v)| format!("{}: {}", engine_core::json_str(k), v.to_json()))
-            .collect();
+        // Duplicate detail keys (hand-built only; checkers emit
+        // unique keys): keep the first, matching `detail_get`.
+        let mut seen: Vec<&str> = Vec::new();
+        let mut detail: Vec<String> = Vec::new();
+        for (k, v) in &self.detail {
+            if seen.contains(&k.as_str()) {
+                continue;
+            }
+            seen.push(k.as_str());
+            detail.push(format!("{}: {}", engine_core::json_str(k), v.to_json()));
+        }
         format!(
             "{{\"rule_id\": {}, \"rule_kind\": {}, \"satisfied\": {}, \
              \"detail\": {{{}}}, \"evidence\": {}}}",
@@ -218,14 +244,42 @@ impl RuleResult {
 
 /// The canonical one-line text stating `rule` exactly, in the
 /// unified vocabulary (`RULE <kind> <params>` in declaration
-/// order). Identical spelling to `engine/textgen.describe_rule`.
+/// order). Identical spelling to `engine/textgen.describe_rule`
+/// for every valid rule.
+///
+/// A hand-built corrupt rule (unknown kind, missing / extra /
+/// duplicated parameters) never panics here and never collides
+/// with a valid rule's identity: it renders every stored
+/// parameter in sorted order, which is visibly non-canonical
+/// (wrong parameter set) and `parse_rule_line` rejects it.
+/// Before this, unknown/missing panicked (so the certificate
+/// gate panicked on a corrupt rule instead of refusing it) and
+/// an extra/duplicated parameter silently shared the clean
+/// rule's identity. Parameter order alone is not corruption:
+/// a rule whose parameter set is exact renders canonically
+/// whatever its storage order, so identity still catches
+/// duplicates across storage orders.
 pub fn describe_rule(rule: &Rule) -> String {
-    let order = rule_param_order(&rule.kind);
-    let params: Vec<String> = order
-        .iter()
-        .map(|k| format!("{k}={}", rule.get(k)))
-        .collect();
-    format!("RULE {} {}", rule.kind, params.join(" "))
+    if RULE_KINDS.contains(&rule.kind.as_str()) {
+        let order = rule_param_order(&rule.kind);
+        let exact = rule.params.len() == order.len()
+            && order
+                .iter()
+                .all(|k| rule.params.iter().filter(|(pk, _)| pk == k).count() == 1);
+        if exact {
+            let params: Vec<String> = order
+                .iter()
+                .map(|k| format!("{k}={}", rule.get(k)))
+                .collect();
+            return format!("RULE {} {}", rule.kind, params.join(" "))
+                .trim_end()
+                .to_string();
+        }
+    }
+    let mut params = rule.params.clone();
+    params.sort();
+    let rendered: Vec<String> = params.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    format!("RULE {} {}", rule.kind, rendered.join(" "))
         .trim_end()
         .to_string()
 }
@@ -235,36 +289,58 @@ pub fn describe_rule(rule: &Rule) -> String {
 /// `;` (sentence punctuation) is not part of the rule.
 /// `describe_rule(parse_rule_text(t)) == t` for every canonical
 /// line (round-trip); a non-canonical spelling is an error, as in
-/// `engine/textgen.parse_rule_line`.
+/// `engine/textgen.parse_rule_line`. Semantically invalid rules
+/// (bad target/op/integer, duplicate equal-division values,
+/// corrupt tokens, out-of-range counts/percents) are errors too:
+/// parsing must not issue a rule the checker would refuse.
+///
+/// The exact text is tried first, so a canonical line whose last
+/// value legitimately ends in `.` (a position symbol) round-trips
+/// unchanged; only when the exact text is not a valid rule is one
+/// trailing sentence punctuation stripped and the parse retried
+/// (`... op===.` is `op` `==` plus a full stop, because `==.`
+/// is not a valid op).
 pub fn parse_rule_text(text: &str) -> Result<Rule, FeasibilityError> {
-    let mut text = text.trim().to_string();
+    let text = text.trim();
     if text.is_empty() {
         return Err(FeasibilityError::Infeasible("empty rule text".into()));
     }
-    if text.ends_with('.') || text.ends_with(';') {
-        text = text[..text.len() - 1].trim_end().to_string();
+    let candidate = if text.starts_with("RULE ") {
+        text.to_string()
+    } else {
+        format!("RULE {text}")
+    };
+    match parse_rule_line(&candidate) {
+        Ok(rule) => Ok(rule),
+        Err(exact_err) => {
+            if candidate.ends_with('.') || candidate.ends_with(';') {
+                let stripped = candidate[..candidate.len() - 1].trim_end();
+                if let Ok(rule) = parse_rule_line(stripped) {
+                    return Ok(rule);
+                }
+            }
+            // First word (after optional "RULE ") must be a known
+            // kind, reported as UnknownKind as before.
+            let first = text
+                .strip_prefix("RULE ")
+                .unwrap_or(text)
+                .split_whitespace()
+                .next()
+                .unwrap_or("");
+            if !RULE_KINDS.contains(&first) {
+                return Err(FeasibilityError::UnknownKind(format!(
+                    "no checker registered for rule kind {}",
+                    py_repr_str(first)
+                )));
+            }
+            Err(exact_err)
+        }
     }
-    // First word (after optional "RULE ") must be a known kind.
-    let first = text
-        .strip_prefix("RULE ")
-        .unwrap_or(&text)
-        .split_whitespace()
-        .next()
-        .unwrap_or("");
-    if !RULE_KINDS.contains(&first) {
-        return Err(FeasibilityError::UnknownKind(format!(
-            "no checker registered for rule kind {}",
-            py_repr_str(first)
-        )));
-    }
-    if !text.starts_with("RULE ") {
-        text = format!("RULE {text}");
-    }
-    parse_rule_line(&text)
 }
 
 /// `engine/textgen.parse_rule_line`: strict canonical `RULE ...`
-/// line; re-serialising must reproduce the line exactly.
+/// line; re-serialising must reproduce the line exactly, and the
+/// rule must be semantically valid ([`validate_rule_params`]).
 pub fn parse_rule_line(line: &str) -> Result<Rule, FeasibilityError> {
     let line = line.trim();
     let rest = line.strip_prefix("RULE ").ok_or_else(|| {
@@ -286,7 +362,9 @@ pub fn parse_rule_line(line: &str) -> Result<Rule, FeasibilityError> {
     }
     let param_text = parts.next().unwrap_or("");
     // Python _PARAM_RE = ([A-Za-z_][A-Za-z0-9_]*)=(\S+), findall,
-    // later duplicates overwrite earlier ones in the dict.
+    // later duplicates overwrite earlier ones in the dict. The
+    // canonical re-serialisation check below then rejects any
+    // line that carried a duplicate or junk token.
     let mut params: Vec<(String, String)> = Vec::new();
     for token in param_text.split_whitespace() {
         if let Some(eq) = token.find('=') {
@@ -303,8 +381,7 @@ pub fn parse_rule_line(line: &str) -> Result<Rule, FeasibilityError> {
         .collect();
     let rule = Rule::try_new(
         kind,
-        engine_core::program::try_rule_params(kind, &pairs)
-            .map_err(FeasibilityError::Infeasible)?,
+        try_rule_params(kind, &pairs).map_err(FeasibilityError::Infeasible)?,
     )
     .map_err(FeasibilityError::Infeasible)?;
     if describe_rule(&rule) != line {
@@ -313,6 +390,7 @@ pub fn parse_rule_line(line: &str) -> Result<Rule, FeasibilityError> {
             py_repr_str(line)
         )));
     }
+    validate_rule_params(&rule).map_err(FeasibilityError::Infeasible)?;
     Ok(rule)
 }
 
@@ -378,7 +456,12 @@ fn matches_side(side: &str, block: &Block) -> Result<bool, String> {
 /// left/right: the immediate neighbour on that side. Radius 2:
 /// horizontal only (same row, one or two block-steps away); the
 /// direction restricts the side, "any" takes both. Order matches
-/// Python `_cells_in_direction` exactly.
+/// Python `_cells_in_direction` exactly. Non-positive bounds, a
+/// radius other than 1/2, and an unknown direction are errors,
+/// never an empty neighbour list a ban would vacuously pass.
+/// Neighbour coordinates use checked arithmetic: a cell at the
+/// `i64` extreme has no neighbour beyond it, not a saturated
+/// duplicate of itself.
 pub fn cells_in_direction(
     width: i64,
     height: i64,
@@ -387,26 +470,12 @@ pub fn cells_in_direction(
     radius: i64,
     direction: &str,
 ) -> Result<Vec<(i64, i64)>, String> {
-    let mut out: Vec<(i64, i64)> = Vec::new();
-    if radius == 1 {
-        if direction == "any" || direction == "left" {
-            out.push((x - 1, y));
-        }
-        if direction == "any" || direction == "right" {
-            out.push((x + 1, y));
-        }
-        if direction == "any" {
-            out.push((x, y - 1));
-            out.push((x, y + 1));
-        }
-    } else if radius == 2 {
-        if direction == "any" || direction == "left" {
-            out.extend([1, 2].iter().map(|s| (x - s, y)));
-        }
-        if direction == "any" || direction == "right" {
-            out.extend([1, 2].iter().map(|s| (x + s, y)));
-        }
-    } else {
+    if width <= 0 || height <= 0 {
+        return Err(format!(
+            "adjacency bounds must be positive, got {width}x{height}"
+        ));
+    }
+    if radius != 1 && radius != 2 {
         return Err(format!("adjacency radius must be 1 or 2, got {radius}"));
     }
     if !matches!(direction, "any" | "left" | "right") {
@@ -414,6 +483,35 @@ pub fn cells_in_direction(
             "unknown adjacency direction {}",
             py_repr_str(direction)
         ));
+    }
+    let mut out: Vec<(i64, i64)> = Vec::new();
+    let mut push = |cx: Option<i64>, cy: Option<i64>| {
+        if let (Some(cx), Some(cy)) = (cx, cy) {
+            out.push((cx, cy));
+        }
+    };
+    if radius == 1 {
+        if direction == "any" || direction == "left" {
+            push(x.checked_sub(1), Some(y));
+        }
+        if direction == "any" || direction == "right" {
+            push(x.checked_add(1), Some(y));
+        }
+        if direction == "any" {
+            push(Some(x), y.checked_sub(1));
+            push(Some(x), y.checked_add(1));
+        }
+    } else {
+        if direction == "any" || direction == "left" {
+            for step in [1, 2] {
+                push(x.checked_sub(step), Some(y));
+            }
+        }
+        if direction == "any" || direction == "right" {
+            for step in [1, 2] {
+                push(x.checked_add(step), Some(y));
+            }
+        }
     }
     Ok(out
         .into_iter()
@@ -423,8 +521,34 @@ pub fn cells_in_direction(
 
 /// Pyramid cells below apex `(apex_x, apex_y)` for `rows` rows
 /// (widths 1, 3, 5, ...), Python `_pyramid_cells` order.
+/// `rows <= 0` is the empty pyramid. A pyramid larger than
+/// [`MAX_DRAWING_CELLS`] cells (the bound every engine gate
+/// already refuses above; a pyramid that fits a valid grid has
+/// at most that many cells) or one whose coordinates overflow
+/// `i64` panics with a message instead of hanging / exhausting
+/// memory materialising a corrupt rule's cell list -- callers
+/// that must refuse such rules cleanly gate on
+/// [`validate_rule_params`] first, which bounds `rows`.
 pub fn pyramid_cells(apex_x: i64, apex_y: i64, rows: i64) -> Vec<(i64, i64)> {
+    if rows <= 0 {
+        return Vec::new();
+    }
+    let total = (rows as i128) * (rows as i128);
+    assert!(
+        total <= MAX_DRAWING_CELLS as i128,
+        "pyramid of {rows} rows has {total} cells, above the {MAX_DRAWING_CELLS} engine bound"
+    );
+    let span = rows - 1;
+    assert!(
+        apex_x.checked_sub(span).is_some()
+            && apex_x.checked_add(span).is_some()
+            && apex_y.checked_add(span).is_some(),
+        "pyramid apex ({apex_x}, {apex_y}) with {rows} rows overflows i64 coordinates"
+    );
     let mut cells = Vec::new();
+    cells
+        .try_reserve_exact(total as usize)
+        .unwrap_or_else(|_| panic!("pyramid of {rows} rows too large to materialise"));
     for i in 0..rows {
         let y = apex_y + i;
         for x in (apex_x - i)..=(apex_x + i) {
@@ -432,6 +556,212 @@ pub fn pyramid_cells(apex_x: i64, apex_y: i64, rows: i64) -> Vec<(i64, i64)> {
         }
     }
     cells
+}
+
+/// Semantic parameter validation shared by the feasibility gate,
+/// the checker dispatcher, and rule-text parsing: known kind,
+/// exactly the required parameters in canonical sorted storage
+/// (no missing / extra / duplicated / unsorted parameters, plain
+/// token values), integer parameters in canonical decimal
+/// spelling, enum parameters holding a documented value, and
+/// value tokens that are usable alphabet units. A hand-built
+/// rule failing this
+/// is rejected cleanly instead of panicking a checker, passing
+/// vacuously on an empty drawing (an unknown target/op/side was
+/// never consulted there), or being silently reinterpreted
+/// (e.g. an unknown symmetry axis as horizontal, a duplicated
+/// equal-division value inflating the required total, `n=01`
+/// duplicating `n=1` under a different identity).
+///
+/// Deliberately NOT range-checked here, because the checker
+/// defines their meaning (the independent spec in
+/// engine-uniqueness encodes the same quirks and compares
+/// against this checker on degenerate rules): negative counts,
+/// percents outside 0..=100, mixed rules with equal values,
+/// duplicated equal-division values, inverted exclusion
+/// rectangles (vacuous), construction `rows <= 0` (false),
+/// tiling periods (0 is one-axis tiling, negative shifts the
+/// other way), and out-of-grid position / apex coordinates.
+/// Those degenerate forms are rejected at issuance by
+/// [`validate_rule_set`]'s static feasibility, never issued as
+/// tasks, but their checker verdicts stay exactly as documented
+/// so scores and the independent audit remain comparable.
+pub fn validate_rule_params(rule: &Rule) -> Result<(), String> {
+    if !RULE_KINDS.contains(&rule.kind.as_str()) {
+        return Err(format!(
+            "no checker registered for rule kind {}",
+            py_repr_str(&rule.kind)
+        ));
+    }
+    // Exact parameter set, plain tokens, canonical sorted
+    // storage -- the same contract Rule::try_new enforces,
+    // re-checked because struct literals bypass it.
+    let pairs: Vec<(&str, &str)> = rule
+        .params
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let canonical = try_rule_params(&rule.kind, &pairs)?;
+    if canonical != rule.params {
+        return Err(format!(
+            "rule {} parameters are not in canonical sorted storage",
+            py_repr_str(&rule.kind)
+        ));
+    }
+    fn int(rule: &Rule, key: &str) -> Result<i64, String> {
+        let raw = rule.get_opt(key).unwrap_or("");
+        let value = raw.parse::<i64>().map_err(|_| {
+            format!(
+                "invalid literal for int() with base 10: {}",
+                py_repr_str(raw)
+            )
+        })?;
+        if value.to_string() != raw {
+            return Err(format!(
+                "rule {} parameter {key}={} is not canonical decimal",
+                rule.kind,
+                py_repr_str(raw)
+            ));
+        }
+        Ok(value)
+    }
+    fn token<'a>(rule: &'a Rule, key: &str) -> Result<&'a str, String> {
+        let value = rule.get_opt(key).unwrap_or("");
+        if !is_valid_token(value) {
+            return Err(format!(
+                "rule {} parameter {key}={} is not a valid token",
+                rule.kind,
+                py_repr_str(value)
+            ));
+        }
+        Ok(value)
+    }
+    fn target(rule: &Rule) -> Result<(), String> {
+        match rule.get_opt("target") {
+            Some("color" | "symbol") => Ok(()),
+            other => Err(format!(
+                "unknown rule target {}",
+                py_repr_str(other.unwrap_or(""))
+            )),
+        }
+    }
+    fn op(rule: &Rule) -> Result<(), String> {
+        match rule.get_opt("op") {
+            Some("==" | ">=" | "<=") => Ok(()),
+            other => Err(format!(
+                "unknown comparison op {}",
+                py_repr_str(other.unwrap_or(""))
+            )),
+        }
+    }
+    match rule.kind.as_str() {
+        "count" => {
+            target(rule)?;
+            op(rule)?;
+            token(rule, "value")?;
+            int(rule, "n")?;
+        }
+        "percentage" => {
+            target(rule)?;
+            op(rule)?;
+            token(rule, "value")?;
+            int(rule, "p")?;
+        }
+        "mixed" => {
+            target(rule)?;
+            token(rule, "value1")?;
+            token(rule, "value2")?;
+            int(rule, "n1")?;
+            int(rule, "p2")?;
+        }
+        "equal_division" => {
+            target(rule)?;
+            for value in rule.get_opt("values").unwrap_or("").split(',') {
+                if !is_valid_token(value) {
+                    return Err(format!(
+                        "equal division value {} is not a valid token",
+                        py_repr_str(value)
+                    ));
+                }
+            }
+            int(rule, "each")?;
+        }
+        "adjacency_ban" | "adjacency_require" => {
+            for key in ["first", "second"] {
+                let side = rule.get_opt(key).unwrap_or("");
+                match side.split_once(':') {
+                    Some(("color" | "symbol", v)) if is_valid_token(v) => {}
+                    _ => return Err(format!("bad adjacency side {}", py_repr_str(side))),
+                }
+            }
+            match rule.get_opt("direction") {
+                Some("any" | "left" | "right") => {}
+                other => {
+                    return Err(format!(
+                        "unknown adjacency direction {}",
+                        py_repr_str(other.unwrap_or(""))
+                    ))
+                }
+            }
+            match int(rule, "radius")? {
+                1 | 2 => {}
+                r => return Err(format!("adjacency radius must be 1 or 2, got {r}")),
+            }
+        }
+        "position" => {
+            int(rule, "x")?;
+            int(rule, "y")?;
+            token(rule, "color")?;
+            token(rule, "symbol")?;
+        }
+        "symmetry" => match rule.get_opt("axis") {
+            Some("vertical" | "horizontal" | "both") => {}
+            other => {
+                return Err(format!(
+                    "unknown symmetry axis {}",
+                    py_repr_str(other.unwrap_or(""))
+                ))
+            }
+        },
+        "tiling" => {
+            int(rule, "period_x")?;
+            int(rule, "period_y")?;
+        }
+        "exclusion" => {
+            for k in ["x0", "y0", "x1", "y1"] {
+                int(rule, k)?;
+            }
+        }
+        "construction" => {
+            if rule.get_opt("shape") != Some("pyramid") {
+                return Err(format!(
+                    "unknown construction shape {}",
+                    py_repr_str(rule.get_opt("shape").unwrap_or(""))
+                ));
+            }
+            int(rule, "apex_x")?;
+            int(rule, "apex_y")?;
+            int(rule, "rows")?;
+        }
+        _ => unreachable!("kind checked above"),
+    }
+    Ok(())
+}
+
+fn try_int_param(rule: &Rule, key: &str) -> Result<i64, String> {
+    let raw = rule.get_opt(key).ok_or_else(|| {
+        format!(
+            "rule {} has no parameter {}",
+            py_repr_str(&rule.kind),
+            py_repr_str(key)
+        )
+    })?;
+    raw.parse::<i64>().map_err(|_| {
+        format!(
+            "invalid literal for int() with base 10: {}",
+            py_repr_str(raw)
+        )
+    })
 }
 
 fn int_param(rule: &Rule, key: &str) -> i64 {
@@ -467,9 +797,20 @@ fn detail(pairs: Vec<(&str, DetailValue)>) -> Vec<(String, DetailValue)> {
     pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
+/// Cell lookup that never panics on a hand-built ragged drawing
+/// (storage shorter than the declared dimensions): a missing
+/// cell is empty. Valid drawings are unaffected.
+fn cell_at(drawing: &Drawing, x: usize, y: usize) -> Option<&Block> {
+    drawing
+        .cells
+        .get(y)
+        .and_then(|row| row.get(x))
+        .and_then(|cell| cell.as_ref())
+}
+
 fn check_count(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> {
     let (target, value) = (rule.get("target"), rule.get("value"));
-    let n = int_param(rule, "n");
+    let n = try_int_param(rule, "n")?;
     let op = rule.get("op");
     let mut observed = 0i64;
     for b in drawing.filled_cells() {
@@ -495,7 +836,7 @@ fn check_count(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> {
 
 fn check_percentage(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> {
     let (target, value) = (rule.get("target"), rule.get("value"));
-    let p = int_param(rule, "p");
+    let p = try_int_param(rule, "p")?;
     let op = rule.get("op");
     let total = drawing.n_filled() as i64;
     let mut observed = 0i64;
@@ -530,8 +871,8 @@ fn check_percentage(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String
 
 fn check_mixed(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> {
     let target = rule.get("target");
-    let (value1, n1) = (rule.get("value1"), int_param(rule, "n1"));
-    let (value2, p2) = (rule.get("value2"), int_param(rule, "p2"));
+    let (value1, n1) = (rule.get("value1"), try_int_param(rule, "n1")?);
+    let (value2, p2) = (rule.get("value2"), try_int_param(rule, "p2")?);
     let filled = drawing.filled_cells();
     let mut observed1 = 0i64;
     let mut rest: Vec<&Block> = Vec::new();
@@ -580,7 +921,7 @@ fn check_equal_division(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, St
         .split(',')
         .map(|s| s.to_string())
         .collect();
-    let each = int_param(rule, "each");
+    let each = try_int_param(rule, "each")?;
     let filled = drawing.filled_cells();
     // Python dict comprehension: duplicate values collapse, first
     // insertion order kept.
@@ -597,8 +938,9 @@ fn check_equal_division(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, St
         }
         counts.push((v.clone(), c));
     }
-    let total = values.len() as i64 * each;
-    let ok = drawing.n_filled() as i64 == total && counts.iter().all(|(_, c)| *c == each);
+    let total_wide = values.len() as i128 * each as i128;
+    let total = total_wide.clamp(i64::MIN as i128, i64::MAX as i128) as i64;
+    let ok = drawing.n_filled() as i128 == total_wide && counts.iter().all(|(_, c)| *c == each);
     let counts_repr = format!(
         "{{{}}}",
         counts
@@ -628,7 +970,7 @@ fn check_equal_division(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, St
 fn check_adjacency(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> {
     let (first, second) = (rule.get("first"), rule.get("second"));
     let direction = rule.get("direction");
-    let radius = int_param(rule, "radius");
+    let radius = try_int_param(rule, "radius")?;
     let mut a_cells: Vec<(i64, i64)> = Vec::new();
     for b in drawing.filled_cells() {
         if matches_side(first, b)? {
@@ -647,7 +989,7 @@ fn check_adjacency(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String>
             if (cx, cy) == (x, y) {
                 continue;
             }
-            if let Some(other) = drawing.at(cx as usize, cy as usize) {
+            if let Some(other) = cell_at(drawing, cx as usize, cy as usize) {
                 if matches_side(second, other)? {
                     return Ok(true);
                 }
@@ -700,7 +1042,7 @@ fn check_adjacency(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String>
 }
 
 fn check_position(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> {
-    let (x, y) = (int_param(rule, "x"), int_param(rule, "y"));
+    let (x, y) = (try_int_param(rule, "x")?, try_int_param(rule, "y")?);
     let (color, symbol) = (rule.get("color"), rule.get("symbol"));
     if x < 0 || x >= drawing.width as i64 || y < 0 || y >= drawing.height as i64 {
         return Ok(result(
@@ -710,7 +1052,7 @@ fn check_position(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> 
             format!("position ({x}, {y}) is outside the grid"),
         ));
     }
-    let block = drawing.at(x as usize, y as usize);
+    let block = cell_at(drawing, x as usize, y as usize);
     let ok = matches!(block, Some(b) if b.color == color && b.symbol == symbol);
     let holds = match block {
         Some(b) => format!("{}:{}", b.color, b.symbol),
@@ -750,13 +1092,21 @@ fn check_symmetry(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> 
 }
 
 fn check_tiling(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> {
-    let (px, py) = (int_param(rule, "period_x"), int_param(rule, "period_y"));
+    let (px, py) = (
+        try_int_param(rule, "period_x")?,
+        try_int_param(rule, "period_y")?,
+    );
     let mut mismatches: Vec<((i64, i64), (i64, i64))> = Vec::new();
     for b in drawing.filled_cells() {
         for (ox, oy) in [(px, 0), (0, py), (px, py)] {
-            let (nx, ny) = (b.x as i64 + ox, b.y as i64 + oy);
+            let Some((nx, ny)) = (b.x as i64)
+                .checked_add(ox)
+                .zip((b.y as i64).checked_add(oy))
+            else {
+                continue;
+            };
             if nx >= 0 && nx < drawing.width as i64 && ny >= 0 && ny < drawing.height as i64 {
-                if let Some(other) = drawing.at(nx as usize, ny as usize) {
+                if let Some(other) = cell_at(drawing, nx as usize, ny as usize) {
                     if (other.color.as_str(), other.symbol.as_str())
                         != (b.color.as_str(), b.symbol.as_str())
                     {
@@ -783,17 +1133,28 @@ fn check_tiling(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> {
 }
 
 fn check_exclusion(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> {
-    let (x0, y0) = (int_param(rule, "x0"), int_param(rule, "y0"));
-    let (x1, y1) = (int_param(rule, "x1"), int_param(rule, "y1"));
+    let (x0, y0) = (try_int_param(rule, "x0")?, try_int_param(rule, "y0")?);
+    let (x1, y1) = (try_int_param(rule, "x1")?, try_int_param(rule, "y1")?);
+    // Iterate the stored cells, not the rectangle: a corrupt
+    // huge rectangle (or huge declared dimensions over ragged
+    // storage) must not iterate / hang on cells that do not
+    // exist. Row-major storage order gives the identical filled
+    // list for every valid drawing.
     let mut filled = Vec::new();
-    for y in y0..=y1 {
-        for x in x0..=x1 {
-            if x >= 0
-                && x < drawing.width as i64
-                && y >= 0
-                && y < drawing.height as i64
-                && drawing.at(x as usize, y as usize).is_some()
-            {
+    for (y, row) in drawing.cells.iter().enumerate() {
+        if y >= drawing.height {
+            break;
+        }
+        let y = y as i64;
+        if y < y0 || y > y1 {
+            continue;
+        }
+        for (x, cell) in row.iter().enumerate() {
+            if x >= drawing.width {
+                break;
+            }
+            let x = x as i64;
+            if x >= x0 && x <= x1 && cell.is_some() {
                 filled.push((x, y));
             }
         }
@@ -815,22 +1176,31 @@ fn check_exclusion(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String>
 
 fn check_construction(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> {
     let shape = rule.get("shape");
-    let (apex_x, apex_y) = (int_param(rule, "apex_x"), int_param(rule, "apex_y"));
-    let rows = int_param(rule, "rows");
+    let (apex_x, apex_y) = (
+        try_int_param(rule, "apex_x")?,
+        try_int_param(rule, "apex_y")?,
+    );
+    let rows = try_int_param(rule, "rows")?;
     if shape != "pyramid" {
         return Err(format!("unknown construction shape {}", py_repr_str(shape)));
     }
-    let cells = pyramid_cells(apex_x, apex_y, rows);
-    let empty_cells: Vec<(i64, i64)> = cells
-        .into_iter()
-        .filter(|(x, y)| {
-            *x < 0
-                || *x >= drawing.width as i64
-                || *y < 0
-                || *y >= drawing.height as i64
-                || drawing.at(*x as usize, *y as usize).is_none()
-        })
-        .collect();
+    // rows <= 0 is degenerate (vacuously true before); a pyramid
+    // that cannot fit the grid fails without materialising a
+    // corrupt huge cell list. Exact enumeration only when the
+    // pyramid fits the grid bounds (every valid task).
+    let fits = rows > 0
+        && apex_y >= 0
+        && apex_y.saturating_add(rows - 1) < drawing.height as i64
+        && apex_x.saturating_sub(rows - 1) >= 0
+        && apex_x.saturating_add(rows - 1) < drawing.width as i64;
+    let empty_cells: Vec<(i64, i64)> = if fits {
+        pyramid_cells(apex_x, apex_y, rows)
+            .into_iter()
+            .filter(|(x, y)| cell_at(drawing, *x as usize, *y as usize).is_none())
+            .collect()
+    } else {
+        vec![(apex_x, apex_y)]
+    };
     let ok = empty_cells.is_empty();
     let evidence = format!(
         "pyramid apex ({apex_x}, {apex_y}), {rows} rows: {} empty cell(s)",
@@ -853,8 +1223,30 @@ fn check_construction(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, Stri
 
 /// Checked [`check_rule`]: Python raises `UnknownRuleKind` /
 /// `ValueError` for a kind with no checker or malformed params;
-/// here that is `Err` with the same message.
+/// here that is `Err` with the same message. The rule is
+/// validated ([`validate_rule_params`]) before checking, so an
+/// invalid rule is `Err` on every drawing, empty included.
 pub fn try_check_rule(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> {
+    // Fail closed on a semantically invalid rule before any
+    // checker runs: several checkers only consult target / op /
+    // sides when a filled cell exists, so an invalid rule over
+    // an empty drawing used to pass vacuously, and a missing
+    // parameter panicked instead of erroring.
+    validate_rule_params(rule)?;
+    if drawing.width == 0
+        || drawing.height == 0
+        || drawing.width > i64::MAX as usize
+        || drawing.height > i64::MAX as usize
+    {
+        // Zero dimensions have no cells to judge; dimensions
+        // above i64::MAX wrap negative in the checkers'
+        // coordinate arithmetic and made structural rules pass
+        // vacuously over a hand-built literal.
+        return Err(format!(
+            "drawing dimensions {}x{} are not a positive i64 grid",
+            drawing.width, drawing.height
+        ));
+    }
     match rule.kind.as_str() {
         "count" => check_count(rule, drawing),
         "percentage" => check_percentage(rule, drawing),
@@ -903,12 +1295,17 @@ pub fn check_rules(rules: &[Rule], drawing: &Drawing) -> Vec<RuleResult> {
 /// True iff `drawing` holds a witness cell for `rule`'s subject.
 /// Says nothing about satisfaction.
 pub fn rule_has_witness(rule: &Rule, drawing: &Drawing) -> bool {
+    // An invalid rule has no witness (never contentful) instead
+    // of panicking on a missing parameter.
+    if validate_rule_params(rule).is_err() {
+        return false;
+    }
     let filled = drawing.filled_cells();
     let any_pick = |target: &str, values: &[&str]| -> bool {
         filled.iter().any(|b| {
             pick(b, target)
                 .map(|v| values.contains(&v))
-                .unwrap_or_else(|e| panic!("{e}"))
+                .unwrap_or(false)
         })
     };
     match rule.kind.as_str() {
@@ -923,23 +1320,34 @@ pub fn rule_has_witness(rule: &Rule, drawing: &Drawing) -> bool {
         }
         "adjacency_ban" | "adjacency_require" => filled
             .iter()
-            .any(|b| matches_side(rule.get("first"), b).unwrap_or_else(|e| panic!("{e}"))),
+            .any(|b| matches_side(rule.get("first"), b).unwrap_or(false)),
         "position" => {
-            // Python drawing.at(x, y) raises outside the grid.
-            drawing
-                .at(int_param(rule, "x") as usize, int_param(rule, "y") as usize)
-                .is_some()
+            // Out-of-grid pin has no witness cell (was a panic via
+            // drawing.at on a wrapped negative coordinate).
+            match (try_int_param(rule, "x"), try_int_param(rule, "y")) {
+                (Ok(x), Ok(y))
+                    if x >= 0
+                        && y >= 0
+                        && x < drawing.width as i64
+                        && y < drawing.height as i64 =>
+                {
+                    cell_at(drawing, x as usize, y as usize).is_some()
+                }
+                _ => false,
+            }
         }
         "symmetry" | "tiling" | "construction" => drawing.n_filled() > 0,
         "exclusion" => true,
-        other => panic!("no witness rule for rule kind {}", py_repr_str(other)),
+        // Unknown kind: no witness, never contentful (was a panic).
+        _ => false,
     }
 }
 
 /// True iff `rule` is satisfied by `drawing` AND the satisfaction
 /// is non-vacuous.
 pub fn rule_is_contentful(rule: &Rule, drawing: &Drawing) -> bool {
-    check_rule(rule, drawing).satisfied && rule_has_witness(rule, drawing)
+    // Invalid rule: not contentful, never a panic.
+    matches!(try_check_rule(rule, drawing), Ok(v) if v.satisfied) && rule_has_witness(rule, drawing)
 }
 
 /// How many of `rules` are contentfully satisfied by `drawing`.
@@ -970,11 +1378,15 @@ pub struct FeasibilityReport {
     pub reasons: Vec<String>,
 }
 
-fn rect_cells(rect: (i64, i64, i64, i64)) -> Vec<(i64, i64)> {
+/// Rectangle cells clamped to the grid: a corrupt huge rectangle
+/// must not materialise billions of out-of-grid cells (OOM).
+/// Callers that must detect out-of-grid rectangles check the
+/// rectangle bounds separately.
+fn rect_cells(rect: (i64, i64, i64, i64), width: i64, height: i64) -> Vec<(i64, i64)> {
     let (x0, y0, x1, y1) = rect;
     let mut out = Vec::new();
-    for y in y0..=y1 {
-        for x in x0..=x1 {
+    for y in y0.max(0)..=y1.min(height - 1) {
+        for x in x0.max(0)..=x1.min(width - 1) {
             out.push((x, y));
         }
     }
@@ -998,6 +1410,11 @@ fn static_feasibility(rules: &[Rule], width: i64, height: i64) -> Vec<String> {
     for rule in rules {
         match rule.kind.as_str() {
             "count" => {
+                // Degenerate-but-defined checker semantics are
+                // refused at issuance (see validate_rule_params).
+                if int_param(rule, "n") < 0 {
+                    reasons.push(format!("count {} must not be negative", rule.get("n")));
+                }
                 if rule.get("op") == "==" {
                     let n = int_param(rule, "n");
                     if n > n_cells {
@@ -1018,24 +1435,58 @@ fn static_feasibility(rules: &[Rule], width: i64, height: i64) -> Vec<String> {
                 }
             }
             "percentage" => {
-                if rule.get("op") == "==" && int_param(rule, "p") > 100 {
-                    reasons.push(format!("percent {} exceeds 100", rule.get("p")));
+                let p = int_param(rule, "p");
+                if !(0..=100).contains(&p) {
+                    reasons.push(format!("percent {p} is outside 0..=100"));
                 }
             }
             "mixed" => {
+                if int_param(rule, "n1") < 0 {
+                    reasons.push(format!(
+                        "mixed count {} must not be negative",
+                        rule.get("n1")
+                    ));
+                }
+                if !(0..=100).contains(&int_param(rule, "p2")) {
+                    reasons.push(format!(
+                        "mixed percent {} is outside 0..=100",
+                        rule.get("p2")
+                    ));
+                }
+                if rule.get("value1") == rule.get("value2") {
+                    reasons.push(format!(
+                        "mixed values must differ, both are {}",
+                        rule.get("value1")
+                    ));
+                }
                 if int_param(rule, "n1") > n_cells {
                     reasons.push(format!(
                         "mixed count {} exceeds {n_cells} cells",
                         rule.get("n1")
                     ));
                 }
-                if int_param(rule, "p2") > 100 {
-                    reasons.push(format!("mixed percent {} exceeds 100", rule.get("p2")));
-                }
             }
             "equal_division" => {
-                let total = int_param(rule, "each") * rule.get("values").split(',').count() as i64;
-                if total > n_cells {
+                if int_param(rule, "each") < 0 {
+                    reasons.push(format!(
+                        "equal division each {} must not be negative",
+                        rule.get("each")
+                    ));
+                }
+                {
+                    let values: Vec<&str> = rule.get("values").split(',').collect();
+                    let mut seen: Vec<&str> = Vec::new();
+                    for value in &values {
+                        if seen.contains(value) {
+                            reasons.push(format!("equal division value {value} is duplicated"));
+                            break;
+                        }
+                        seen.push(value);
+                    }
+                }
+                let total =
+                    int_param(rule, "each") as i128 * rule.get("values").split(',').count() as i128;
+                if total > n_cells as i128 {
                     reasons.push(format!(
                         "equal division total {total} exceeds {n_cells} cells"
                     ));
@@ -1069,13 +1520,22 @@ fn static_feasibility(rules: &[Rule], width: i64, height: i64) -> Vec<String> {
                     int_param(rule, "x1"),
                     int_param(rule, "y1"),
                 );
-                let cells = rect_cells(rect);
-                if cells.iter().any(|(x, y)| !in_bounds(*x, *y)) {
+                if rect.0 > rect.2 || rect.1 > rect.3 {
                     reasons.push(format!(
-                        "exclusion zone ({}, {}, {}, {}) exceeds the \
-                         {width}x{height} grid",
+                        "exclusion zone ({}, {}, {}, {}) has inverted corners",
                         rect.0, rect.1, rect.2, rect.3
                     ));
+                }
+                let cells = rect_cells(rect, width, height);
+                if rect.0 < 0 || rect.1 < 0 || rect.2 >= width || rect.3 >= height {
+                    // (only when the rectangle is non-empty)
+                    if rect.0 <= rect.2 && rect.1 <= rect.3 {
+                        reasons.push(format!(
+                            "exclusion zone ({}, {}, {}, {}) exceeds the \
+                         {width}x{height} grid",
+                            rect.0, rect.1, rect.2, rect.3
+                        ));
+                    }
                 }
                 exclusion_cells.extend(cells);
             }
@@ -1128,12 +1588,17 @@ fn static_feasibility(rules: &[Rule], width: i64, height: i64) -> Vec<String> {
                 }
             }
             "construction" => {
-                let cells = pyramid_cells(
+                let (apex_x, apex_y, rows) = (
                     int_param(rule, "apex_x"),
                     int_param(rule, "apex_y"),
                     int_param(rule, "rows"),
                 );
-                if cells.iter().any(|(x, y)| !in_bounds(*x, *y)) {
+                let fits = rows > 0
+                    && apex_y >= 0
+                    && apex_y.saturating_add(rows - 1) < height
+                    && apex_x.saturating_sub(rows - 1) >= 0
+                    && apex_x.saturating_add(rows - 1) < width;
+                if !fits {
                     reasons.push(format!(
                         "pyramid apex ({}, {}) rows {} exceeds the \
                          {width}x{height} grid",
@@ -1147,12 +1612,29 @@ fn static_feasibility(rules: &[Rule], width: i64, height: i64) -> Vec<String> {
         }
     }
 
+    // Two exact counts of the same target/value must agree.
+    for i in 0..exact_counts.len() {
+        for j in (i + 1)..exact_counts.len() {
+            let (key_a, n_a) = &exact_counts[i];
+            let (key_b, n_b) = &exact_counts[j];
+            if key_a == key_b && n_a != n_b {
+                reasons.push(format!(
+                    "exact counts of {} {} disagree: {n_a} vs {n_b}",
+                    key_a.0, key_a.1
+                ));
+            }
+        }
+    }
+
     // Disjoint exact counts must fit in the grid together.
     for i in 0..exact_counts.len() {
         for j in (i + 1)..exact_counts.len() {
             let (key_a, n_a) = &exact_counts[i];
             let (key_b, n_b) = &exact_counts[j];
-            if key_a.0 == key_b.0 && key_a.1 != key_b.1 && n_a + n_b > n_cells {
+            if key_a.0 == key_b.0
+                && key_a.1 != key_b.1
+                && *n_a as i128 + *n_b as i128 > n_cells as i128
+            {
                 reasons.push(format!(
                     "disjoint exact counts {n_a} + {n_b} exceed {n_cells} cells"
                 ));
@@ -1173,8 +1655,9 @@ fn static_feasibility(rules: &[Rule], width: i64, height: i64) -> Vec<String> {
     }
     for rule in rules {
         if rule.kind == "equal_division" {
-            let total = int_param(rule, "each") * rule.get("values").split(',').count() as i64;
-            if total > free_cells {
+            let total =
+                int_param(rule, "each") as i128 * rule.get("values").split(',').count() as i128;
+            if total > free_cells as i128 {
                 reasons.push(format!(
                     "equal division total {total} cannot fit in {free_cells} \
                      cells outside the exclusion zones"
@@ -1251,6 +1734,12 @@ fn candidate_values(
     for rule in rules {
         values.extend(mentioned_pairs(rule, alphabet, colors));
     }
+    // Only pairs the alphabets actually allow may witness
+    // feasibility. A rule mentioning a value outside the
+    // alphabets (count of red with colours=[blue]) used to
+    // "prove" feasibility with an undeclared red block no
+    // issued task could contain.
+    values.retain(|(color, symbol)| colors.contains(color) && alphabet.contains(symbol));
     let mut ordered: Vec<Option<(String, String)>> = vec![None];
     ordered.extend(values.iter().cloned().map(Some));
     if !colors.is_empty() && !alphabet.is_empty() {
@@ -1313,12 +1802,16 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                 }
             }
             "exclusion" => {
-                for pos in rect_cells((
-                    int_param(rule, "x0"),
-                    int_param(rule, "y0"),
-                    int_param(rule, "x1"),
-                    int_param(rule, "y1"),
-                )) {
+                for pos in rect_cells(
+                    (
+                        int_param(rule, "x0"),
+                        int_param(rule, "y0"),
+                        int_param(rule, "x1"),
+                        int_param(rule, "y1"),
+                    ),
+                    width,
+                    height,
+                ) {
                     if pos.0 >= 0 && pos.0 < width && pos.1 >= 0 && pos.1 < height {
                         if let Some(Some(_)) = &assignment[idx(pos.0, pos.1)] {
                             return false;
@@ -1363,12 +1856,16 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                 if counts.iter().any(|(_, c)| *c > each) {
                     return false;
                 }
-                let total = values.len() as i64 * each;
+                // i128: a corrupt huge `each` overflowed i64
+                // here (panic in debug, wrap in release) when
+                // find_witness was called directly, bypassing
+                // static feasibility.
+                let total = values.len() as i128 * each as i128;
                 let sum: i64 = counts.iter().map(|(_, c)| *c).sum();
-                if sum + n_remaining < total {
+                if (sum as i128) + (n_remaining as i128) < total {
                     return false;
                 }
-                if filled.len() as i64 + n_remaining < total {
+                if (filled.len() as i128) + (n_remaining as i128) < total {
                     return false;
                 }
             }
@@ -1406,6 +1903,9 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
             }
             "symmetry" => {
                 let axis = rule.get("axis");
+                if !matches!(axis, "vertical" | "horizontal" | "both") {
+                    return false;
+                }
                 let axes: Vec<&str> = if axis == "both" {
                     vec!["vertical", "horizontal"]
                 } else {
@@ -1435,7 +1935,9 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                 let (px, py) = (int_param(rule, "period_x"), int_param(rule, "period_y"));
                 for (ox, oy) in [(px, 0), (0, py), (px, py)] {
                     for (pos, val) in &filled {
-                        let other = (pos.0 + ox, pos.1 + oy);
+                        let Some(other) = pos.0.checked_add(ox).zip(pos.1.checked_add(oy)) else {
+                            continue;
+                        };
                         if other.0 >= 0 && other.0 < width && other.1 >= 0 && other.1 < height {
                             if let Some(assigned) = &assignment[idx(other.0, other.1)] {
                                 match assigned {
@@ -1452,15 +1954,24 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                 }
             }
             "construction" => {
-                for pos in pyramid_cells(
+                // Prune only on an assigned-empty pyramid cell.
+                // Test the assigned cells against the pyramid
+                // equation instead of enumerating the pyramid:
+                // a corrupt huge `rows` / far apex cannot make
+                // this materialise cells outside the grid.
+                let (apex_x, apex_y, rows) = (
                     int_param(rule, "apex_x"),
                     int_param(rule, "apex_y"),
                     int_param(rule, "rows"),
-                ) {
-                    if pos.0 >= 0 && pos.0 < width && pos.1 >= 0 && pos.1 < height {
-                        if let Some(None) = &assignment[idx(pos.0, pos.1)] {
-                            return false;
-                        }
+                );
+                for (i, assigned) in assignment.iter().enumerate() {
+                    if !matches!(assigned, Some(None)) {
+                        continue;
+                    }
+                    let (x, y) = ((i as i64) % width, (i as i64) / width);
+                    let dy = y as i128 - apex_y as i128;
+                    if dy >= 0 && dy < rows as i128 && (x as i128 - apex_x as i128).abs() <= dy {
+                        return false;
                     }
                 }
             }
@@ -1468,6 +1979,56 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
         }
     }
     true
+}
+
+/// Alphabets are sets of usable tokens: empty, duplicated, or
+/// corrupt entries are refused cleanly. A corrupt token used to
+/// reach `Block::new` inside the witness search and panic; a
+/// duplicate inflates the domain and can panic downstream
+/// freedom analysis.
+fn validate_alphabets(alphabet: &[String], colors: &[String]) -> Result<(), FeasibilityError> {
+    if alphabet.is_empty() || colors.is_empty() {
+        return Err(FeasibilityError::Infeasible(
+            "alphabet and colours must be non-empty".into(),
+        ));
+    }
+    for (name, values) in [("alphabet", alphabet), ("colours", colors)] {
+        let mut sorted = values.to_vec();
+        sorted.sort();
+        sorted.dedup();
+        if sorted.len() != values.len() {
+            return Err(FeasibilityError::Infeasible(format!(
+                "{name} must not contain duplicates"
+            )));
+        }
+        for token in values {
+            if !is_valid_token(token) {
+                return Err(FeasibilityError::Infeasible(format!(
+                    "{name} token {} is not a valid token",
+                    py_repr_str(token)
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Unknown kinds are `UnknownKind`, other invalid parameters
+/// `Infeasible` -- in that order, so the classification the
+/// error type promises is the one callers actually get.
+fn validate_rules(rules: &[Rule]) -> Result<(), FeasibilityError> {
+    for rule in rules {
+        if !RULE_KINDS.contains(&rule.kind.as_str()) {
+            return Err(FeasibilityError::UnknownKind(format!(
+                "no checker registered for rule kind {}",
+                py_repr_str(&rule.kind)
+            )));
+        }
+    }
+    for rule in rules {
+        validate_rule_params(rule).map_err(FeasibilityError::Infeasible)?;
+    }
+    Ok(())
 }
 
 /// Bounded backtracking search for a drawing satisfying every rule.
@@ -1485,6 +2046,18 @@ pub fn find_witness(
     colors: &[String],
     budget: u64,
 ) -> Result<Option<Drawing>, FeasibilityError> {
+    if rules.is_empty() || width == 0 || height == 0 {
+        return Err(FeasibilityError::Infeasible(
+            "witness search needs rules, positive bounds and non-empty alphabets".into(),
+        ));
+    }
+    validate_alphabets(alphabet, colors)?;
+    if width.checked_mul(height).is_none() || width * height > 16_777_216 {
+        return Err(FeasibilityError::Unproven(
+            "witness search grid too large to enumerate".into(),
+        ));
+    }
+    validate_rules(rules)?;
     let values = candidate_values(rules, alphabet, colors);
     let cells: Vec<(i64, i64)> = (0..height as i64)
         .flat_map(|y| (0..width as i64).map(move |x| (x, y)))
@@ -1593,17 +2166,28 @@ pub fn validate_rule_set(
             "drawing bounds must be positive, got {width}x{height}"
         )));
     }
-    if alphabet.is_empty() || colors.is_empty() {
-        return Err(FeasibilityError::Infeasible(
-            "alphabet and colours must be non-empty".into(),
+    validate_alphabets(alphabet, colors)?;
+    if width.checked_mul(height).is_none() || width * height > 16_777_216 {
+        return Err(FeasibilityError::Unproven(
+            "drawing bounds too large to validate".into(),
         ));
     }
-    for rule in rules {
-        if !RULE_KINDS.contains(&rule.kind.as_str()) {
-            return Err(FeasibilityError::UnknownKind(format!(
-                "no checker registered for rule kind {}",
-                py_repr_str(&rule.kind)
-            )));
+    validate_rules(rules)?;
+    // No duplicate rules in an issued set: a duplicate dilutes
+    // the position-rule fraction and the audit denominator
+    // while adding no constraint. Identity is canonical here
+    // (parameters were just validated), so semantic duplicates
+    // under a different spelling cannot slip past either --
+    // non-canonical spellings were refused above.
+    {
+        let mut identities: Vec<String> = rules.iter().map(rule_identity).collect();
+        identities.sort();
+        let n = identities.len();
+        identities.dedup();
+        if identities.len() != n {
+            return Err(FeasibilityError::Infeasible(
+                "rule set contains duplicate rules".into(),
+            ));
         }
     }
     let reasons = static_feasibility(rules, width as i64, height as i64);
@@ -1616,6 +2200,34 @@ pub fn validate_rule_set(
                 "witness is {}x{}, bounds are {width}x{height}",
                 witness.width, witness.height
             )));
+        }
+        // The witness must be a real drawing of the bounds over
+        // the declared alphabets: ragged storage, a block
+        // claiming a different cell than it sits in, or an
+        // undeclared colour/symbol used to "prove" feasibility
+        // no issued task could realise.
+        if witness.cells.len() != height || witness.cells.iter().any(|row| row.len() != width) {
+            return Err(FeasibilityError::Infeasible(
+                "witness cells do not match its declared dimensions".into(),
+            ));
+        }
+        for (y, row) in witness.cells.iter().enumerate() {
+            for (x, cell) in row.iter().enumerate() {
+                if let Some(block) = cell {
+                    if block.x != x || block.y != y {
+                        return Err(FeasibilityError::Infeasible(format!(
+                            "witness block at ({x}, {y}) claims position ({}, {})",
+                            block.x, block.y
+                        )));
+                    }
+                    if !colors.contains(&block.color) || !alphabet.contains(&block.symbol) {
+                        return Err(FeasibilityError::Infeasible(format!(
+                            "witness block at ({x}, {y}) uses undeclared {}:{}",
+                            block.color, block.symbol
+                        )));
+                    }
+                }
+            }
         }
         let results = check_rules(rules, witness);
         let bad: Vec<&RuleResult> = results.iter().filter(|r| !r.satisfied).collect();
@@ -1893,5 +2505,399 @@ mod tests {
             find_witness(&rules, 3, 3, &alphabet, &colors, 1),
             Err(FeasibilityError::Unproven(_))
         ));
+    }
+
+    #[test]
+    fn adversarial_degenerate_and_overflow() {
+        // Overflow: huge p / each must not wrap to a passable count.
+        assert!(percent_to_count(i64::MAX / 2, 100) > 1_000_000);
+        let eq = Rule::from_pairs(
+            "equal_division",
+            &[
+                ("target", "color"),
+                ("values", "red,blue"),
+                ("each", "9223372036854775807"),
+            ],
+        );
+        assert!(!check_rule(&eq, &Drawing::empty(2, 2)).satisfied);
+        // Tiling period overflow: partner outside, no panic.
+        let tiling = Rule::from_pairs(
+            "tiling",
+            &[("period_x", "9223372036854775807"), ("period_y", "0")],
+        );
+        let d = Drawing::from_cells(2, 1, [Block::new(1, 0, "red", "*")]);
+        assert!(check_rule(&tiling, &d).satisfied);
+        // Huge exclusion rectangle: clamped, exact verdict.
+        let excl = Rule::from_pairs(
+            "exclusion",
+            &[
+                ("x0", "0"),
+                ("y0", "0"),
+                ("x1", "100000000"),
+                ("y1", "100000000"),
+            ],
+        );
+        assert!(!check_rule(&excl, &d).satisfied);
+        assert!(check_rule(&excl, &Drawing::empty(2, 2)).satisfied);
+        // Construction rows=0 degenerate: not vacuously satisfied.
+        let cons = Rule::from_pairs(
+            "construction",
+            &[
+                ("shape", "pyramid"),
+                ("apex_x", "0"),
+                ("apex_y", "0"),
+                ("rows", "0"),
+            ],
+        );
+        assert!(!check_rule(&cons, &Drawing::empty(2, 2)).satisfied);
+        // Witness for out-of-grid pin: false, not panic.
+        let pin = Rule::from_pairs(
+            "position",
+            &[("x", "-1"), ("y", "0"), ("color", "red"), ("symbol", "*")],
+        );
+        assert!(!rule_has_witness(&pin, &Drawing::empty(2, 2)));
+        // Bad integer is Err from try_check_rule, not panic.
+        let bad = Rule::from_pairs(
+            "count",
+            &[
+                ("target", "color"),
+                ("value", "red"),
+                ("n", "x"),
+                ("op", "=="),
+            ],
+        );
+        assert!(try_check_rule(&bad, &d).is_err());
+        assert!(validate_rule_params(&bad).is_err());
+        // Empty witness search / duplicate alphabets rejected.
+        assert!(find_witness(&[], 0, 0, &[], &[], 100).is_err());
+        let alphabet = vec!["*".to_string(), "*".to_string()];
+        let colors = vec!["red".to_string()];
+        let rules = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "color"),
+                ("value", "red"),
+                ("n", "1"),
+                ("op", "=="),
+            ],
+        )];
+        assert!(validate_rule_set(&rules, 2, 2, &alphabet, &colors, None, 1000).is_err());
+    }
+
+    #[test]
+    fn adversarial_invalid_rules_fail_closed() {
+        // Audit 2026-12-20: invalid rules passed vacuously on an
+        // empty drawing (target/op/sides never consulted) or
+        // panicked on missing parameters. All are Err now, on
+        // empty and filled drawings alike.
+        let empty = Drawing::empty(2, 2);
+        let lit = |kind: &str, pairs: &[(&str, &str)]| Rule {
+            kind: kind.into(),
+            params: pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        };
+        let invalid = [
+            Rule::from_pairs(
+                "count",
+                &[
+                    ("target", "bogus"),
+                    ("value", "red"),
+                    ("n", "0"),
+                    ("op", "=="),
+                ],
+            ),
+            Rule::from_pairs(
+                "percentage",
+                &[
+                    ("target", "color"),
+                    ("value", "red"),
+                    ("p", "0"),
+                    ("op", "!="),
+                ],
+            ),
+            Rule::from_pairs(
+                "adjacency_ban",
+                &[
+                    ("first", "bogus"),
+                    ("second", "color:red"),
+                    ("direction", "any"),
+                    ("radius", "1"),
+                ],
+            ),
+            Rule::from_pairs(
+                "adjacency_ban",
+                &[
+                    ("first", "color:red"),
+                    ("second", "color:blue"),
+                    ("direction", "up"),
+                    ("radius", "3"),
+                ],
+            ),
+            Rule::from_pairs(
+                "equal_division",
+                &[("target", "color"), ("values", ",red"), ("each", "0")],
+            ),
+            Rule::from_pairs(
+                "count",
+                &[
+                    ("target", "color"),
+                    ("value", "red"),
+                    ("n", "001"),
+                    ("op", "=="),
+                ],
+            ),
+            lit("count", &[("n", "0"), ("op", "=="), ("target", "color")]),
+            lit("symmetry", &[("axis", "vertical"), ("zzz", "1")]),
+            lit("symmetry", &[("axis", "vertical"), ("axis", "horizontal")]),
+            lit(
+                "count",
+                &[
+                    ("target", "color"),
+                    ("value", "red"),
+                    ("n", "0"),
+                    ("op", "=="),
+                ],
+            ),
+        ];
+        for rule in &invalid {
+            assert!(validate_rule_params(rule).is_err(), "{rule:?}");
+            assert!(try_check_rule(rule, &empty).is_err(), "{rule:?}");
+            assert!(!rule_has_witness(rule, &empty), "{rule:?}");
+            assert!(!rule_is_contentful(rule, &empty), "{rule:?}");
+        }
+        assert_eq!(contentful_rules_satisfied(&invalid, &empty), 0);
+        // Degenerate-but-defined checker semantics are frozen
+        // (independent spec agrees); issuance rejects them below.
+        let inverted = Rule::from_pairs(
+            "exclusion",
+            &[("x0", "1"), ("y0", "1"), ("x1", "0"), ("y1", "0")],
+        );
+        assert!(check_rule(&inverted, &empty).satisfied);
+        // Describe/identity never panic and never collide.
+        let clean = Rule::from_pairs("symmetry", &[("axis", "vertical")]);
+        assert_ne!(
+            describe_rule(&lit("symmetry", &[("axis", "vertical"), ("zzz", "1")])),
+            describe_rule(&clean)
+        );
+        assert_ne!(
+            describe_rule(&lit(
+                "symmetry",
+                &[("axis", "vertical"), ("axis", "horizontal")]
+            )),
+            describe_rule(&clean)
+        );
+        assert_eq!(describe_rule(&lit("bogus", &[])), "RULE bogus");
+        // Parse rejects semantically invalid rules; a canonical
+        // symbol "." round-trips, sentence punctuation still works.
+        assert!(parse_rule_text("RULE count target=color value=red n=x op===").is_err());
+        assert!(parse_rule_text("RULE count target=bogus value=red n=1 op===").is_err());
+        let dot = Rule::from_pairs(
+            "position",
+            &[("x", "0"), ("y", "0"), ("color", "red"), ("symbol", ".")],
+        );
+        assert_eq!(parse_rule_text(&describe_rule(&dot)).unwrap(), dot);
+        assert_eq!(
+            parse_rule_text("count target=color value=red n=2 op===.")
+                .unwrap()
+                .get("op"),
+            "=="
+        );
+        // Ragged / huge-dimension drawings: clean verdict or Err.
+        let ragged = Drawing {
+            width: 2,
+            height: 2,
+            cells: vec![vec![Some(Block::new(0, 0, "red", "*"))]],
+        };
+        let pin = Rule::from_pairs(
+            "position",
+            &[("x", "1"), ("y", "1"), ("color", "red"), ("symbol", "*")],
+        );
+        assert!(!try_check_rule(&pin, &ragged).unwrap().satisfied);
+        let huge = Drawing {
+            width: usize::MAX,
+            height: 1,
+            cells: vec![vec![Some(Block::new(0, 0, "red", "*"))]],
+        };
+        assert!(try_check_rule(&pin, &huge).is_err());
+        assert!(cells_in_direction(-5, 10, 0, 0, 1, "any").is_err());
+    }
+
+    #[test]
+    fn adversarial_issuance_gate() {
+        // Duplicate / degenerate rule sets and undeclared or
+        // inconsistent witnesses used to prove feasibility.
+        let alphabet = vec!["*".to_string(), "#".to_string()];
+        let colors = vec!["red".to_string(), "blue".to_string()];
+        let count_red = Rule::from_pairs(
+            "count",
+            &[
+                ("target", "color"),
+                ("value", "red"),
+                ("n", "1"),
+                ("op", "=="),
+            ],
+        );
+        assert!(validate_rule_set(
+            &[count_red.clone(), count_red.clone()],
+            2,
+            2,
+            &alphabet,
+            &colors,
+            None,
+            200000
+        )
+        .is_err());
+        for degenerate in [
+            Rule::from_pairs(
+                "count",
+                &[
+                    ("target", "color"),
+                    ("value", "red"),
+                    ("n", "-1"),
+                    ("op", ">="),
+                ],
+            ),
+            Rule::from_pairs(
+                "percentage",
+                &[
+                    ("target", "color"),
+                    ("value", "red"),
+                    ("p", "101"),
+                    ("op", "<="),
+                ],
+            ),
+            Rule::from_pairs(
+                "mixed",
+                &[
+                    ("target", "color"),
+                    ("value1", "red"),
+                    ("n1", "1"),
+                    ("value2", "red"),
+                    ("p2", "0"),
+                ],
+            ),
+            Rule::from_pairs(
+                "equal_division",
+                &[("target", "color"), ("values", "red,red"), ("each", "1")],
+            ),
+            Rule::from_pairs(
+                "exclusion",
+                &[("x0", "1"), ("y0", "1"), ("x1", "0"), ("y1", "0")],
+            ),
+        ] {
+            assert!(
+                validate_rule_set(&[degenerate], 2, 2, &alphabet, &colors, None, 200000).is_err()
+            );
+        }
+        // Witness outside the alphabets, searched or supplied.
+        let blue_only = vec!["blue".to_string()];
+        assert!(matches!(
+            find_witness(
+                std::slice::from_ref(&count_red),
+                2,
+                2,
+                &alphabet,
+                &blue_only,
+                200000
+            ),
+            Ok(None)
+        ));
+        let one_red = Drawing::from_cells(2, 2, [Block::new(0, 0, "red", "*")]);
+        assert!(validate_rule_set(
+            std::slice::from_ref(&count_red),
+            2,
+            2,
+            &alphabet,
+            &blue_only,
+            Some(&one_red),
+            200000
+        )
+        .is_err());
+        // Ragged witness / block claiming another cell.
+        let ragged = Drawing {
+            width: 2,
+            height: 1,
+            cells: vec![vec![Some(Block::new(0, 0, "red", "*"))]],
+        };
+        assert!(validate_rule_set(
+            std::slice::from_ref(&count_red),
+            2,
+            1,
+            &alphabet,
+            &colors,
+            Some(&ragged),
+            200000
+        )
+        .is_err());
+        let wrong_pos = Drawing {
+            width: 1,
+            height: 1,
+            cells: vec![vec![Some(Block::new(5, 5, "red", "*"))]],
+        };
+        assert!(validate_rule_set(
+            &[count_red],
+            1,
+            1,
+            &alphabet,
+            &colors,
+            Some(&wrong_pos),
+            200000
+        )
+        .is_err());
+        // Corrupt alphabet token and unknown kind: clean errors,
+        // correctly classified, never a panic in the search.
+        assert!(validate_rule_set(
+            &[Rule::from_pairs("symmetry", &[("axis", "vertical")])],
+            2,
+            2,
+            &["a b".to_string()],
+            &colors,
+            None,
+            200000
+        )
+        .is_err());
+        assert!(matches!(
+            validate_rule_set(
+                &[Rule {
+                    kind: "bogus".into(),
+                    params: vec![]
+                }],
+                2,
+                2,
+                &alphabet,
+                &colors,
+                None,
+                100
+            ),
+            Err(FeasibilityError::UnknownKind(_))
+        ));
+        // Huge equal-division each: infeasible, no overflow panic
+        // when find_witness is called directly.
+        let huge_each = Rule::from_pairs(
+            "equal_division",
+            &[
+                ("target", "color"),
+                ("values", "red,blue"),
+                ("each", "9223372036854775807"),
+            ],
+        );
+        assert!(matches!(
+            find_witness(&[huge_each], 2, 2, &alphabet, &colors, 200000),
+            Ok(None)
+        ));
+    }
+
+    #[test]
+    #[should_panic(expected = "not a finite i64 count")]
+    fn half_up_nan_panics() {
+        let _ = half_up(f64::NAN);
+    }
+
+    #[test]
+    #[should_panic(expected = "above the")]
+    fn pyramid_huge_rows_panics_cleanly() {
+        let _ = pyramid_cells(0, 0, i64::MAX);
     }
 }

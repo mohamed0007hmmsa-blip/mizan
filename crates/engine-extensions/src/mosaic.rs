@@ -2958,6 +2958,75 @@ impl Options {
     }
 }
 
+/// Every glyph configured for this task: payload glyphs
+/// (including classes that never occur or are fully
+/// overwritten by the weave), woven phrase letters, thread /
+/// word-weave word letters, and — for safety — every glyph
+/// actually in the ideal grid. A glyph outside this set was
+/// never stated for the task, however familiar it is from
+/// the global pools.
+fn configured_glyphs(core: &CoreTask) -> HashSet<char> {
+    let mut glyphs: HashSet<char> = core
+        .recipe
+        .phrase
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    match &core.recipe.payload {
+        Payload::Tiling {
+            glyphs: class_glyphs,
+            ..
+        }
+        | Payload::Symmetry {
+            glyphs: class_glyphs,
+            ..
+        }
+        | Payload::Arithmetic {
+            glyphs: class_glyphs,
+            ..
+        }
+        | Payload::Nested {
+            glyphs: class_glyphs,
+            ..
+        } => {
+            glyphs.extend(class_glyphs.iter().copied());
+        }
+        Payload::Path {
+            bg_glyphs, threads, ..
+        } => {
+            glyphs.extend(bg_glyphs.iter().copied());
+            for (_, _, _, word) in threads {
+                glyphs.extend(word.chars());
+            }
+        }
+        Payload::Region { seeds } => {
+            glyphs.extend(seeds.iter().map(|seed| seed.2));
+        }
+        Payload::WordWeave {
+            words, sep_glyphs, ..
+        } => {
+            for word in words {
+                glyphs.extend(word.chars());
+            }
+            glyphs.extend(sep_glyphs.iter().copied());
+        }
+        Payload::Stamp {
+            glyph_on,
+            glyph_off,
+            ..
+        } => {
+            glyphs.extend(glyph_on.iter().copied());
+            glyphs.extend(glyph_off.iter().copied());
+        }
+    }
+    for token in core.grid.iter().flatten() {
+        if let Some(glyph) = token.chars().nth(1) {
+            glyphs.insert(glyph);
+        }
+    }
+    glyphs
+}
+
 /// The mosaic extension: the core exposed to the registry.
 pub struct Mosaic;
 
@@ -3104,15 +3173,44 @@ impl TaskExtension for Mosaic {
             .zip(answer_tokens.iter())
             .filter(|(a, b)| a == b)
             .count();
+        // Extra ink past the grid is content, not free: every
+        // answer token beyond the ideal token count cancels
+        // one matching cell, so an appended unknown (or
+        // configured) token/row/grid costs exactly as many
+        // cells as it adds. Tightening only: content never
+        // rises versus the plain zip match.
+        let extra_tokens = answer_tokens.len().saturating_sub(ideal_tokens.len());
         let content = if ideal_tokens.is_empty() {
             0.0
         } else {
-            matching as f64 / ideal_tokens.len() as f64
+            matching.saturating_sub(extra_tokens) as f64 / ideal_tokens.len() as f64
         };
+        // A shape-correct grid still loses form for every
+        // token whose colour is outside the task palette or
+        // whose glyph is not configured for this task (fully
+        // unknown symbols, `.`, pool glyphs the recipe never
+        // stated): such a cell is not a well-formed cell of
+        // this task, however tidy the grid outline. A
+        // configured colour+glyph combination that merely
+        // does not occur in the ideal keeps full form and
+        // pays only its content cell.
+        let configured = configured_glyphs(&core);
+        let invalid_tokens = answer_tokens
+            .iter()
+            .filter(|token| {
+                let mut chars = token.chars();
+                match (chars.next(), chars.next(), chars.next()) {
+                    (Some(colour), Some(glyph), None) => {
+                        !core.recipe.palette.contains(&colour) || !configured.contains(&glyph)
+                    }
+                    _ => true,
+                }
+            })
+            .count();
         let form = if exact {
             1.0
         } else if well_formed {
-            0.99
+            0.99 * (1.0 - invalid_tokens as f64 / answer_tokens.len() as f64)
         } else {
             content.min(0.5)
         };
@@ -4122,5 +4220,167 @@ mod tests {
         let score = Mosaic.score(&task, &padded).unwrap();
         assert_eq!(score.verdict, 0.0);
         assert_eq!(score.content_score, 1.0);
+    }
+
+    #[test]
+    fn unknown_symbol_counts_as_content_mismatch() {
+        // Seed 31, level 8: 11x11 = 121 cells, palette RBPGO.
+        let task = Mosaic.generate(31, &params(&[("level", "8")])).unwrap();
+        let n: usize = task.meta("size").unwrap().parse().unwrap();
+        assert_eq!(n, 11);
+        let cells = (n * n) as f64;
+        let score = |answer: &str| Mosaic.score(&task, answer).unwrap();
+        let exact = score(&task.ideal);
+        assert_eq!(
+            (exact.verdict, exact.content_score, exact.form_score),
+            (1.0, 1.0, 1.0)
+        );
+        // Extra ink past the grid used to be free in content
+        // (zip ignored it): one appended token, unknown or
+        // configured, now cancels exactly one cell.
+        let first_token = task.ideal.split_whitespace().next().unwrap();
+        for extra in ["€€", first_token, "R.", ".."] {
+            let s = score(&format!("{} {extra}", task.ideal));
+            assert_eq!(s.verdict, 0.0, "extra {extra}");
+            assert_eq!(s.content_score, (cells - 1.0) / cells, "extra {extra}");
+            assert_eq!(s.form_score, 0.5, "extra {extra}");
+        }
+        // An extra row costs its cells; a duplicated grid
+        // costs everything.
+        let extra_row = score(&format!("{}\n{}", task.ideal, vec!["€€"; n].join(" ")));
+        assert_eq!(extra_row.content_score, (cells - n as f64) / cells);
+        let duplicated = score(&format!("{}\n{}", task.ideal, task.ideal));
+        assert_eq!((duplicated.verdict, duplicated.content_score), (0.0, 0.0));
+        // Replacing a cell with a fully unknown symbol, an
+        // unknown glyph on a palette colour, `.`, or an
+        // unconfigured colour costs one content cell and
+        // loses form; it is not a well-formed cell.
+        let tokens: Vec<&str> = task.ideal.split_whitespace().collect();
+        let rebuild = |tokens: &[&str]| {
+            tokens
+                .chunks(n)
+                .map(|row| row.join(" "))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        for replacement in ["€€", "R€", "R.", "..", "ZZ", "Zt"] {
+            let mut mutated = tokens.clone();
+            mutated[0] = replacement;
+            let s = score(&rebuild(&mutated));
+            assert_eq!(s.verdict, 0.0, "replace {replacement}");
+            assert_eq!(
+                s.content_score,
+                (cells - 1.0) / cells,
+                "replace {replacement}"
+            );
+            let expected_form = 0.99 * (1.0 - 1.0 / cells);
+            assert!(
+                (s.form_score - expected_form).abs() < 1e-12,
+                "replace {replacement}: form {} != {expected_form}",
+                s.form_score
+            );
+        }
+        // A configured colour+glyph combination absent from
+        // the ideal is a content error only: full form.
+        let ideal_set: HashSet<&str> = tokens.iter().copied().collect();
+        let glyphs: HashSet<char> = tokens.iter().filter_map(|t| t.chars().nth(1)).collect();
+        let absent = task
+            .meta("palette")
+            .unwrap()
+            .chars()
+            .flat_map(|colour| glyphs.iter().map(move |glyph| format!("{colour}{glyph}")))
+            .find(|candidate| !ideal_set.contains(candidate.as_str()))
+            .expect("a configured combination absent from the ideal");
+        let mut mutated = tokens.clone();
+        mutated[0] = &absent;
+        let s = score(&rebuild(&mutated));
+        assert_eq!(s.verdict, 0.0);
+        assert_eq!(s.content_score, (cells - 1.0) / cells);
+        assert_eq!(s.form_score, 0.99);
+        // A whole grid of unknown symbols: no content, no form.
+        let all_unknown = score(&vec![vec!["€€"; n].join(" "); n].join("\n"));
+        assert_eq!(
+            (
+                all_unknown.verdict,
+                all_unknown.content_score,
+                all_unknown.form_score
+            ),
+            (0.0, 0.0, 0.0)
+        );
+        // Empty / whitespace answers score zero, never panic.
+        for answer in ["", "  \n\t \n", "€"] {
+            let s = score(answer);
+            assert_eq!((s.verdict, s.content_score), (0.0, 0.0), "{answer:?}");
+        }
+        // Corrupt symbol-like parameters are rejected loudly:
+        // there is no free symbol configuration in mosaic.
+        for bad in [".", " ", "++", "", "€"] {
+            for key in ["mechanism", "level", "size"] {
+                assert!(
+                    Mosaic.generate(1, &params(&[(key, bad)])).is_err(),
+                    "{key}={bad:?}"
+                );
+            }
+        }
+        // Sweep: exact ideal always clean, one appended
+        // unknown token always costs exactly one cell.
+        for seed in 0..20u64 {
+            let task = Mosaic.generate(seed, &params(&[("level", "8")])).unwrap();
+            let size: usize = task.meta("size").unwrap().parse().unwrap();
+            let cells = (size * size) as f64;
+            let exact = Mosaic.score(&task, &task.ideal).unwrap();
+            assert_eq!(
+                (exact.verdict, exact.content_score, exact.form_score),
+                (1.0, 1.0, 1.0),
+                "seed {seed}"
+            );
+            let extra = Mosaic.score(&task, &format!("{} €€", task.ideal)).unwrap();
+            assert_eq!(extra.verdict, 0.0, "seed {seed}");
+            assert_eq!(extra.content_score, (cells - 1.0) / cells, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn prompt_ideal_fingerprints_unchanged_by_scoring_fix() {
+        // FNV-1a fingerprints recorded before the unknown-
+        // symbol scoring fix: prompts, ideals and seeds of
+        // the sample are byte-identical after it.
+        fn fnv(text: &str) -> u64 {
+            let mut hash = 0xcbf29ce484222325u64;
+            for byte in text.bytes() {
+                hash ^= byte as u64;
+                hash = hash.wrapping_mul(0x100000001b3);
+            }
+            hash
+        }
+        let sample: [(u64, u64, u64); 5] = [
+            (0, 0x586a5fb5678a4e8c, 0x4065bc230211aaa3),
+            (1, 0x44f19b1e835e6aca, 0x8fb919ae835e0f62),
+            (7, 0xee82a677dc3936e2, 0xbf8a3589e12a2329),
+            (31, 0x24c68b1b11ee20fc, 0x6cac42386769e507),
+            (42, 0x5a3dc5623bc2a791, 0xbc05158d08a9bb77),
+        ];
+        for (seed, prompt, ideal) in sample {
+            let task = Mosaic.generate(seed, &params(&[("level", "8")])).unwrap();
+            assert_eq!(fnv(&task.prompt), prompt, "seed {seed} prompt");
+            assert_eq!(fnv(&task.ideal), ideal, "seed {seed} ideal");
+        }
+        let mechanisms: [(&str, u64, u64); 8] = [
+            ("tiling-motif", 0x94345c128cb5194a, 0xbeb01e565102e23e),
+            ("symmetry-orbit", 0x3ad4102cc93a526b, 0x7225da8a08af057a),
+            ("path-thread", 0x196d57571717b4d8, 0xf0fe97a687400aaf),
+            ("region-partition", 0x748368afda83ee0b, 0x77614b823b5d8512),
+            ("word-weave", 0x4aaec699b60cdd87, 0xf1c5d9d9cade5b7f),
+            ("glyph-stamp", 0xee82a677dc3936e2, 0xbf8a3589e12a2329),
+            ("arithmetic-lattice", 0x2b3a880cf73ecdc0, 0xe646d183c0a9b84f),
+            ("nested-frame", 0xa4da47346e3c88ce, 0x58b53233d50900cc),
+        ];
+        for (mechanism, prompt, ideal) in mechanisms {
+            let task = Mosaic
+                .generate(7, &params(&[("level", "8"), ("mechanism", mechanism)]))
+                .unwrap();
+            assert_eq!(fnv(&task.prompt), prompt, "{mechanism} prompt");
+            assert_eq!(fnv(&task.ideal), ideal, "{mechanism} ideal");
+        }
     }
 }

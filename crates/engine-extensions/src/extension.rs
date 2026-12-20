@@ -28,8 +28,13 @@
 //! scored through [`Registry::score_task`] must individually
 //! pass mandatory certificate verification plus registry-side
 //! checks that do not trust the extension's own certificate
-//! code: `unique = true`, non-empty prompt/ideal, no ideal or
-//! bookkeeping leak into the prompt, identity fields matching
+//! code: `unique = true`, non-empty prompt/ideal, no long
+//! (>= 16 chars, whitespace-insensitive) ideal/metadata leak
+//! and no labelled TASK/SEED bookkeeping leak into the prompt
+//! (a short ideal may legitimately occur inside a question,
+//! and a bare seed number cannot be distinguished from stated
+//! parameters — those are not claimed checked), identity
+//! fields matching
 //! the request, regeneration from seed+params reproducing the
 //! task byte for byte, the ideal scoring verdict/content/form
 //! exactly 1, and every systematic mutation (plus empty and
@@ -71,7 +76,20 @@ pub fn reject_unknown_params(
     allowed: &[&str],
     extension: &str,
 ) -> Result<(), String> {
+    // Audit 2026-12-20: duplicate keys made reconstruction
+    // depend on lookup order (first wins in `param`), and an
+    // empty key is not a parameter name.
+    let mut seen: Vec<&str> = Vec::new();
     for (key, _) in params {
+        if key.trim().is_empty() {
+            return Err(format!("empty parameter key for extension {extension:?}"));
+        }
+        if seen.contains(&key.as_str()) {
+            return Err(format!(
+                "duplicate parameter {key:?} for extension {extension:?}"
+            ));
+        }
+        seen.push(key.as_str());
         if !allowed.contains(&key.as_str()) {
             return Err(format!(
                 "unknown parameter {key:?} for extension {extension:?} (allowed: {})",
@@ -100,8 +118,10 @@ pub struct ExtensionTask {
     /// Whether the ideal is proven to be the unique answer that
     /// can score verdict 1.0. Headline measurement requires true.
     pub unique: bool,
-    /// Engine-private diagnostics (plain question/answer, style,
-    /// axes). Never part of the prompt.
+    /// Diagnostics (plain question/answer, style, axes). Some
+    /// values duplicate prompt-stated content by design (for
+    /// example the crosslingual question); admission leak-checks
+    /// only the named private diagnostics below.
     pub metadata: Vec<(String, String)>,
 }
 
@@ -116,21 +136,31 @@ impl ExtensionTask {
 
     /// JSON form (same hand-rolled style as the rest of the CLI).
     pub fn to_json(&self) -> String {
-        let params: Vec<String> = self
-            .params
-            .iter()
-            .map(|(k, v)| format!("{}: {}", json_str(k), json_str(v)))
-            .collect();
-        let metadata: Vec<String> = self
-            .metadata
-            .iter()
-            .map(|(k, v)| format!("{}: {}", json_str(k), json_str(v)))
-            .collect();
+        // Audit 2026-12-20: duplicate keys produced ambiguous
+        // JSON (readers disagree on first vs last wins). First
+        // occurrence wins, matching `param`/`meta` lookup.
+        let dedup = |pairs: &Vec<(String, String)>| -> Vec<String> {
+            let mut seen: Vec<&str> = Vec::new();
+            let mut out = Vec::new();
+            for (k, v) in pairs {
+                if !seen.contains(&k.as_str()) {
+                    seen.push(k.as_str());
+                    out.push(format!("{}: {}", json_str(k), json_str(v)));
+                }
+            }
+            out
+        };
+        let params = dedup(&self.params);
+        let metadata = dedup(&self.metadata);
         // Provenance schema v2: every emitted task names its
         // certificate route, checker, answer domain and
         // acceptance equivalence, so result rows can be audited
         // instead of trusting a bare unique flag.
-        let (certificate_method, equivalence) = if self.extension == "noise-distort-letter" {
+        // An uncertified task claims no certificate route or
+        // checker: provenance is earned, not named into being.
+        let (certificate_method, equivalence) = if !self.unique {
+            ("none", "none")
+        } else if self.extension == "noise-distort-letter" {
             ("equivalence-class", "any-valid-distortion-position")
         } else if self.extension == "relational-rules" {
             ("relational-certificate", "exact-ideal")
@@ -142,12 +172,17 @@ impl ExtensionTask {
             ("extension-certificate", "exact-ideal")
         };
         format!(
-            "{{\"schema_version\": 2, \"extension\": {}, \"seed\": {}, \"params\": {{{}}}, \"unique\": {}, \"certificate_method\": {}, \"checker_id\": \"extension-registry-v1\", \"answer_domain\": \"text\", \"equivalence\": {}, \"prompt\": {}, \"ideal\": {}, \"metadata\": {{{}}}}}",
+            "{{\"schema_version\": 2, \"extension\": {}, \"seed\": {}, \"params\": {{{}}}, \"unique\": {}, \"certificate_method\": {}, \"checker_id\": {}, \"answer_domain\": \"text\", \"equivalence\": {}, \"prompt\": {}, \"ideal\": {}, \"metadata\": {{{}}}}}",
             json_str(&self.extension),
             self.seed,
             params.join(", "),
             self.unique,
             json_str(certificate_method),
+            json_str(if self.unique {
+                "extension-registry-v1"
+            } else {
+                "none"
+            }),
             json_str(equivalence),
             json_str(&self.prompt),
             json_str(&self.ideal),
@@ -206,7 +241,11 @@ impl ExtensionScore {
 
 /// JSON number for an f64 (integral values print without `.0`).
 pub(crate) fn fmt_f64(x: f64) -> String {
-    if x == x.trunc() && x.abs() < 1e15 {
+    // Audit 2026-12-20: NaN/inf printed as bare tokens, which
+    // is not JSON. Non-finite values serialize as null.
+    if !x.is_finite() {
+        "null".to_string()
+    } else if x == x.trunc() && x.abs() < 1e15 {
         format!("{}", x as i64)
     } else {
         format!("{x}")
@@ -264,8 +303,8 @@ pub trait TaskExtension: Send + Sync {
     /// explicit spec-encoding premises, never by itself.
     fn verify_certificate(&self, task: &ExtensionTask) -> Result<bool, String> {
         if !task.unique
-            || task.ideal.is_empty()
-            || task.prompt.is_empty()
+            || task.ideal.trim().is_empty()
+            || task.prompt.trim().is_empty()
             || task.prompt == task.ideal
             || task.extension != self.name()
             || self.uniqueness_obligation().trim().is_empty()
@@ -295,11 +334,20 @@ pub trait TaskExtension: Send + Sync {
 /// A score is sane iff every component is finite, in range, and
 /// the verdict is exactly the binary fixed-ruler verdict.
 pub fn score_is_sane(score: &ExtensionScore) -> bool {
+    // Audit 2026-12-20: verdict 1 requires content and form
+    // both exactly 1; a verdict-1 answer below 1/1 is not the
+    // unique ideal. The converse (verdict 0 reading 1/1, e.g.
+    // whitespace padding in sibling-owned nested) is NOT
+    // rejected here: tightening that direction in the registry
+    // would refuse admission to otherwise-valid nested tasks
+    // whose scorer this audit does not own. It remains a
+    // documented residue for that family's own round.
     (score.verdict == 0.0 || score.verdict == 1.0)
         && score.content_score.is_finite()
         && (0.0..=1.0).contains(&score.content_score)
         && score.form_score.is_finite()
         && (0.0..=1.0).contains(&score.form_score)
+        && (score.verdict == 0.0 || (score.content_score == 1.0 && score.form_score == 1.0))
 }
 
 /// Deterministic adversarial mutations of an ideal answer.
@@ -316,8 +364,12 @@ pub fn score_is_sane(score: &ExtensionScore) -> bool {
 /// space, and a blank line inserted in the middle.
 pub fn systematic_mutations(ideal: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
+    // HashSet membership: the linear `contains` scan made
+    // mutation generation quadratic in ideal size. Insertion
+    // order (and therefore output) is unchanged.
+    let mut seen: HashSet<String> = HashSet::new();
     let mut push = |candidate: String| {
-        if candidate != ideal && !out.contains(&candidate) {
+        if candidate != ideal && seen.insert(candidate.clone()) {
             out.push(candidate);
         }
     };
@@ -497,11 +549,22 @@ pub fn task_admission_violations(
                 .to_string(),
         );
     }
-    if task.prompt.is_empty() {
+    if task.prompt.trim().is_empty() {
         violations.push("prompt is empty".to_string());
     }
-    if task.ideal.is_empty() {
+    if task.ideal.trim().is_empty() {
         violations.push("ideal answer is empty".to_string());
+    }
+    // Audit 2026-12-20: an unbounded prompt/ideal made the
+    // mutation probes below clone it dozens of times (memory
+    // exhaustion by admission). Oversized tasks refuse before
+    // any scoring probe runs.
+    const MAX_TASK_BYTES: usize = 16 * 1024 * 1024;
+    if task.prompt.len() > MAX_TASK_BYTES || task.ideal.len() > MAX_TASK_BYTES {
+        violations.push(format!(
+            "prompt/ideal exceeds the {MAX_TASK_BYTES}-byte admission bound"
+        ));
+        return violations;
     }
     if !task.ideal.is_empty() && task.prompt == task.ideal {
         violations.push("prompt is exactly the ideal answer".to_string());
@@ -511,17 +574,150 @@ pub fn task_admission_violations(
     if task.ideal.chars().count() >= 16 && task.prompt.contains(&task.ideal) {
         violations.push("prompt contains the ideal answer".to_string());
     }
-    if task.prompt.contains("SEED") || task.prompt.contains("TASK id") {
+    // The same leak with whitespace inserted between characters
+    // (or lines reflowed) is still the ideal printed in the
+    // prompt.
+    if task.ideal.chars().filter(|c| !c.is_whitespace()).count() >= 16 {
+        let stripped_ideal: String = task.ideal.chars().filter(|c| !c.is_whitespace()).collect();
+        let stripped_prompt: String = task.prompt.chars().filter(|c| !c.is_whitespace()).collect();
+        if stripped_prompt.contains(&stripped_ideal) {
+            violations.push("prompt contains the ideal answer (whitespace-split)".to_string());
+        }
+    }
+    // Engine-private metadata must not be printed in the
+    // prompt either, under the same long-value threshold as
+    // the ideal. Only genuinely private diagnostics are
+    // checked: other metadata (encoded/distorted question,
+    // languages, form) is stated in the prompt by design, and
+    // `plain_question` is prompt content itself for
+    // crosslingual tasks, so it is private only for the
+    // encoded/distorted families whose prompt must not decode
+    // the question. A bare `pair_seed` number cannot be
+    // distinguished from stated parameters and is not claimed
+    // checked.
+    for (key, value) in &task.metadata {
+        let private = match key.as_str() {
+            "plain_answer" | "donors" | "positions" => true,
+            "plain_question" => matches!(
+                task.extension.as_str(),
+                "noise-channel" | "mixed-language" | "noise-distort-letter"
+            ),
+            _ => false,
+        };
+        if !private {
+            continue;
+        }
+        if value.chars().filter(|c| !c.is_whitespace()).count() >= 16 {
+            let stripped_value: String = value.chars().filter(|c| !c.is_whitespace()).collect();
+            let stripped_prompt: String =
+                task.prompt.chars().filter(|c| !c.is_whitespace()).collect();
+            if stripped_prompt.contains(&stripped_value) {
+                violations.push(format!("prompt contains engine-private metadata {key:?}"));
+            }
+        }
+    }
+    // Bookkeeping labels leak in any casing ("seed: 5",
+    // "task id 5"); the bare word seed stays legal (mosaic
+    // prompts state region seeds), as does a bare "TASK."
+    // header (relational/mosaic). Audit 2026-12-20: "Seed 42"
+    // / "seed 42" with the task's own seed value and
+    // "TASK: <id>" previously passed — only uppercase SEED
+    // and colon/equals seed labels were checked, and the
+    // TASK label was not checked at all.
+    let lowered = task.prompt.to_lowercase();
+    let label_value_leak = |label: &str, want: Option<&str>| -> bool {
+        let mut start = 0;
+        while let Some(pos) = lowered[start..].find(label) {
+            let pos = start + pos;
+            let before_ok = pos == 0
+                || !lowered[..pos]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| c.is_alphanumeric() || c == '_');
+            let rest = &lowered[pos + label.len()..];
+            let sep_len = rest
+                .chars()
+                .take_while(|c| c.is_whitespace() || matches!(c, ':' | '=' | '#'))
+                .map(char::len_utf8)
+                .sum::<usize>();
+            if before_ok && sep_len > 0 {
+                let value: String = rest[sep_len..]
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
+                    .collect();
+                if !value.is_empty() {
+                    match want {
+                        // Seed label leaks only with this task's
+                        // own seed value (a stated region seed
+                        // coordinate is content, not bookkeeping).
+                        Some(w) if value == w => return true,
+                        // Task label with an id-like value after
+                        // a separator is bookkeeping; "TASK."
+                        // and "TASK (mechanism...)" carry no
+                        // such value and stay legal.
+                        None if rest[..sep_len].contains([':', '=', '#'])
+                            && value.chars().any(|c| c.is_ascii_digit()) =>
+                        {
+                            return true
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            start = pos + label.len();
+        }
+        false
+    };
+    if task.prompt.contains("SEED")
+        || lowered.contains("task id")
+        || lowered.contains("seed:")
+        || lowered.contains("seed =")
+        || label_value_leak("seed", Some(&task.seed.to_string()))
+        || label_value_leak("task", None)
+    {
         violations.push("prompt leaks engine-private bookkeeping".to_string());
     }
     // Ambiguous bookkeeping: a duplicated key makes parameter /
     // metadata reconstruction depend on lookup order.
     for (label, pairs) in [("params", &task.params), ("metadata", &task.metadata)] {
         let mut keys: Vec<&str> = pairs.iter().map(|(k, _)| k.as_str()).collect();
+        if keys.iter().any(|k| k.trim().is_empty()) {
+            violations.push(format!("{label} contain an empty key"));
+        }
         keys.sort_unstable();
         if keys.windows(2).any(|w| w[0] == w[1]) {
             violations.push(format!("{label} contain a duplicated key"));
         }
+    }
+    // Audit 2026-12-20: a forged acceptance class — scorer
+    // passing everything while `verdict_one_is_legitimate`
+    // blesses everything — passed every independent check,
+    // because legitimacy was trusted without bounds. The class
+    // must contain the ideal, must never contain the empty /
+    // whitespace / prompt answers, and may cover at most a
+    // quarter of the adversarial probes (a genuine class like
+    // letter distortion covers a handful of mutations, never
+    // most of them).
+    if !extension.verdict_one_is_legitimate(task, &task.ideal) {
+        violations.push("ideal is not in the declared acceptance class".to_string());
+    }
+    for probe in ["", " ", "\n", task.prompt.as_str()] {
+        if probe != task.ideal && extension.verdict_one_is_legitimate(task, probe) {
+            violations.push(format!(
+                "acceptance class illegitimately contains {probe:?}"
+            ));
+        }
+    }
+    let probes = adversarial_answers(task);
+    let legitimate = probes
+        .iter()
+        .filter(|probe| extension.verdict_one_is_legitimate(task, probe))
+        .count();
+    if legitimate * 4 > probes.len() {
+        violations.push(format!(
+            "acceptance class covers {legitimate} of {} adversarial probes;              a proven class cannot bless most mutations",
+            probes.len()
+        ));
     }
     // Certificate verification is mandatory for every task,
     // not only for validation probes.
@@ -539,7 +735,7 @@ pub fn task_admission_violations(
                 && score.content_score == 1.0
                 && score.form_score == 1.0
                 && score_is_sane(&score)
-                && !score.classification.is_empty() => {}
+                && !score.classification.trim().is_empty() => {}
         Ok(score) => violations.push(format!(
             "ideal scored verdict {} content {} form {} (sane={}), not exactly 1/1/1",
             score.verdict,
@@ -549,12 +745,12 @@ pub fn task_admission_violations(
         )),
         Err(e) => violations.push(format!("scoring ideal failed: {e}")),
     }
-    for probe in adversarial_answers(task) {
-        match extension.score(task, &probe) {
+    for probe in &probes {
+        match extension.score(task, probe) {
             Ok(score)
-                if (score.verdict != 1.0 || extension.verdict_one_is_legitimate(task, &probe))
+                if (score.verdict != 1.0 || extension.verdict_one_is_legitimate(task, probe))
                     && score_is_sane(&score)
-                    && !score.classification.is_empty() => {}
+                    && !score.classification.trim().is_empty() => {}
             Ok(score) => violations.push(format!(
                 "adversarial answer {probe:?} scored verdict {} (sane={}); \
                  a non-ideal answer must not reach verdict 1 outside a \
@@ -660,6 +856,26 @@ impl Registry {
     /// Register an extension. Duplicate names are rejected:
     /// a name must identify exactly one measurement.
     pub fn register(&mut self, extension: Box<dyn TaskExtension>) -> Result<(), String> {
+        // Audit 2026-12-20: a whitespace/control-bearing name or
+        // empty description is not an identity a measurement
+        // can be attributed to.
+        if extension.name().trim().is_empty()
+            || extension
+                .name()
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control())
+        {
+            return Err(format!(
+                "extension name {:?} is empty or contains whitespace/control characters",
+                extension.name()
+            ));
+        }
+        if extension.description().trim().is_empty() {
+            return Err(format!(
+                "extension {:?} states no description",
+                extension.name()
+            ));
+        }
         if self.get(extension.name()).is_some() {
             return Err(format!(
                 "extension {:?} is already registered",
@@ -803,8 +1019,30 @@ impl Registry {
         let extension = self
             .get(name)
             .ok_or_else(|| format!("unknown extension {name:?}"))?;
+        // Audit 2026-12-20: an unbounded answer was handed to
+        // the scorer (quadratic similarity / memory), and a
+        // verdict-1 answer outside the proven acceptance class
+        // was reported on the scorer's word alone — admission
+        // probes mutations, not this exact string.
+        let answer_bound = (task.ideal.len() * 8 + 4096).max(256 * 1024);
+        if answer.len() > answer_bound {
+            return Err(format!(
+                "answer of {} bytes exceeds the {answer_bound}-byte scoring bound for this task",
+                answer.len()
+            ));
+        }
         let score = extension.score(task, answer)?;
-        if !score_is_sane(&score) || score.classification.is_empty() {
+        if score.verdict == 1.0 && !extension.verdict_one_is_legitimate(task, answer) {
+            return Err(format!(
+                "extension {name:?} gave verdict 1 to an answer outside the proven acceptance class; refusing to report it"
+            ));
+        }
+        if answer == task.ideal && score.verdict != 1.0 {
+            return Err(format!(
+                "extension {name:?} did not give the certified ideal verdict 1; refusing to report it"
+            ));
+        }
+        if !score_is_sane(&score) || score.classification.trim().is_empty() {
             return Err(format!(
                 "extension {name:?} produced an insane score (verdict {}, \
                  content {}, form {}); refusing to report it",
@@ -850,7 +1088,19 @@ impl Registry {
             violations
                 .push("zero probe seeds: validation with no probes proves nothing".to_string());
         }
+        if probe_seeds > 100_000 {
+            violations.push(format!(
+                "{probe_seeds} probe seeds exceeds the 100000-probe validation bound"
+            ));
+            return Ok(ValidationReport {
+                extension: name.to_string(),
+                valid: false,
+                probes: probe_seeds,
+                violations,
+            });
+        }
         let mut seen: HashSet<(String, String)> = HashSet::new();
+        let mut seen_prompts: HashSet<String> = HashSet::new();
         for i in 0..probe_seeds {
             let Some(seed) = seed_start.checked_add(i as u64) else {
                 violations.push(format!("probe seed overflow at offset {i}"));
@@ -858,6 +1108,12 @@ impl Registry {
             };
             match Self::certified_generate(extension, seed, params) {
                 Ok(task) => {
+                    if !seen_prompts.insert(task.prompt.clone()) {
+                        violations.push(format!(
+                            "seed {seed}: prompt duplicates an earlier probe seed \
+                             (same prompt must never carry two ideals)"
+                        ));
+                    }
                     if !seen.insert((task.prompt.clone(), task.ideal.clone())) {
                         violations.push(format!(
                             "seed {seed}: prompt+ideal duplicates an earlier probe seed"
@@ -900,6 +1156,16 @@ impl Registry {
         if count == 0 {
             return Err("battery count is zero: an empty battery measures nothing".to_string());
         }
+        if count > 1_000_000 {
+            return Err(format!(
+                "battery count {count} exceeds the 1000000-task bound; refusing an allocation-sized request"
+            ));
+        }
+        if max_attempts_per_slot > 1_000_000 {
+            return Err(format!(
+                "max_attempts_per_slot {max_attempts_per_slot} exceeds the 1000000-attempt bound"
+            ));
+        }
         if max_attempts_per_slot == 0 {
             return Err(
                 "max_attempts_per_slot is zero: no candidate could ever be admitted".to_string(),
@@ -916,7 +1182,21 @@ impl Registry {
             .get(name)
             .ok_or_else(|| format!("unknown extension {name:?}"))?;
         let mut tasks = Vec::with_capacity(count);
-        let mut seen: HashSet<(String, String)> = HashSet::new();
+        // Audit 2026-12-20: distinctness was checked only on
+        // the (prompt, ideal) pair, so the same prompt with a
+        // different ideal (the prompt does not determine the
+        // answer — a contradiction inside one battery), the
+        // same ideal under a different prompt, and a reused
+        // actual seed (attempt offsets overlap the next
+        // slot's requested seed) all passed, unlike the core
+        // battery's separate prompt/ideal/seed contract.
+        // Prompt and seed are now distinct separately; ideal
+        // too, except crosslingual-invariance, whose paired
+        // language variants share one ideal by design.
+        let mut seen_prompts: HashSet<String> = HashSet::new();
+        let mut seen_ideals: HashSet<String> = HashSet::new();
+        let mut seen_seeds: HashSet<u64> = HashSet::new();
+        let ideal_must_be_distinct = name != "crosslingual-invariance";
         let mut seeds_consumed = 0usize;
         let mut seeds_skipped = 0usize;
         for slot in 0..count {
@@ -933,7 +1213,13 @@ impl Registry {
                 // uncertified candidate is a loud failure, never
                 // a quietly skipped duplicate.
                 let task = Self::certified_generate(extension, seed, params)?;
-                if seen.insert((task.prompt.clone(), task.ideal.clone())) {
+                let duplicate = seen_prompts.contains(&task.prompt)
+                    || seen_seeds.contains(&task.seed)
+                    || (ideal_must_be_distinct && seen_ideals.contains(&task.ideal));
+                if !duplicate {
+                    seen_prompts.insert(task.prompt.clone());
+                    seen_ideals.insert(task.ideal.clone());
+                    seen_seeds.insert(task.seed);
                     accepted = Some(task);
                     break;
                 }
@@ -1307,5 +1593,215 @@ mod tests {
         assert!(mutations.iter().any(|m| m == "Ab  cd\nEf gh\nIj kl"));
         assert!(mutations.iter().any(|m| m == "Ab\tcd\nEf gh\nIj kl"));
         assert!(mutations.iter().all(|m| m != ideal));
+    }
+
+    #[test]
+    fn audit_core_registry_forgery_and_degenerate_inputs() {
+        // Fingerprint of valid built-in tasks (prompt+ideal+JSON)
+        // recorded before this audit's fix; valid behaviour must
+        // stay byte-identical.
+        let registry = Registry::with_builtins();
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for name in registry.names() {
+            let task = registry.generate_task(name, 7, &Vec::new()).unwrap();
+            for b in task
+                .prompt
+                .bytes()
+                .chain([0xff])
+                .chain(task.ideal.bytes())
+                .chain([0xfe])
+                .chain(task.to_json().bytes())
+                .chain([0xfd])
+            {
+                h ^= u64::from(b);
+                h = h.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        }
+        assert_eq!(format!("{h:016x}"), "51a24eca99b9e6d7");
+
+        // A forged acceptance class: scorer passes everything and
+        // `verdict_one_is_legitimate` blesses everything. The
+        // registry must not trust that pair.
+        struct ForgedClass;
+        impl TaskExtension for ForgedClass {
+            fn name(&self) -> &str {
+                "forged-class"
+            }
+            fn description(&self) -> &str {
+                "forged class test double"
+            }
+            fn uniqueness_obligation(&self) -> &str {
+                "trust me"
+            }
+            fn generate(
+                &self,
+                seed: u64,
+                params: &ExtensionParams,
+            ) -> Result<ExtensionTask, String> {
+                Ok(good_task("forged-class", seed, params, true))
+            }
+            fn score(
+                &self,
+                _task: &ExtensionTask,
+                _answer: &str,
+            ) -> Result<ExtensionScore, String> {
+                Ok(ExtensionScore {
+                    verdict: 1.0,
+                    content_score: 1.0,
+                    form_score: 1.0,
+                    classification: "exact".into(),
+                    decoded_answer: None,
+                })
+            }
+            fn verdict_one_is_legitimate(&self, _task: &ExtensionTask, _answer: &str) -> bool {
+                true
+            }
+            fn verify_certificate(&self, _task: &ExtensionTask) -> Result<bool, String> {
+                Ok(true)
+            }
+        }
+        let mut registry = Registry::new();
+        registry.register(Box::new(ForgedClass)).unwrap();
+        assert!(registry
+            .generate_task("forged-class", 1, &Vec::new())
+            .is_err());
+        assert!(registry
+            .generate_battery("forged-class", 0, 2, &Vec::new(), 8)
+            .is_err());
+
+        // Score sanity: verdict 1 requires content and form 1.
+        // (Verdict 0 reading 1/1 stays sane at registry level:
+        // sibling-owned nested padding reads that way, and
+        // refusing it here would block valid nested tasks.)
+        let base = ExtensionScore {
+            verdict: 0.0,
+            content_score: 1.0,
+            form_score: 1.0,
+            classification: "x".into(),
+            decoded_answer: None,
+        };
+        assert!(score_is_sane(&base));
+        assert!(!score_is_sane(&ExtensionScore {
+            verdict: 1.0,
+            content_score: 0.5,
+            ..base.clone()
+        }));
+        // Non-finite scores serialize as valid JSON (null), never
+        // bare NaN/inf tokens.
+        let nan_json = ExtensionScore {
+            verdict: f64::NAN,
+            content_score: f64::INFINITY,
+            form_score: 0.0,
+            classification: "x".into(),
+            decoded_answer: None,
+        }
+        .to_json();
+        assert!(
+            !nan_json.contains("NaN") && !nan_json.contains("inf"),
+            "{nan_json}"
+        );
+
+        // Duplicate params are ambiguous and rejected loudly.
+        let dup = vec![
+            ("mode".to_string(), "a".to_string()),
+            ("mode".to_string(), "b".to_string()),
+        ];
+        assert!(reject_unknown_params(&dup, &["mode"], "x").is_err());
+
+        // Whitespace-only prompt/ideal, whitespace classification,
+        // lowercase bookkeeping leak and whitespace-split ideal
+        // leak are all admission violations.
+        let good = GoodExtension;
+        let mut task = good_task("good", 5, &Vec::new(), true);
+        task.prompt = "   ".into();
+        assert!(!task_admission_violations(&good, &task).is_empty());
+        let mut task = good_task("good", 5, &Vec::new(), true);
+        task.ideal = " \n".into();
+        assert!(!task_admission_violations(&good, &task).is_empty());
+        let mut task = good_task("good", 5, &Vec::new(), true);
+        task.prompt = "task id 5 seed: 5 reply with the code word".into();
+        assert!(!task_admission_violations(&good, &task).is_empty());
+        let mut task = good_task("good", 5, &Vec::new(), true);
+        task.ideal = "abcdefghijklmnop".into();
+        task.prompt = "reply a b c d e f g h i j k l m n o p now".into();
+        assert!(!task_admission_violations(&good, &task).is_empty());
+        // Audit 2026-12-20: seed label with the task's own
+        // value in any casing, and TASK label with an id,
+        // are leaks; a bare TASK header and a stated region
+        // seed coordinate are not.
+        for prompt in [
+            "Seed 5 reply with the code word",
+            "seed 5 reply with the code word",
+            "TASK: PROP0005 reply with the code word",
+            "task #5 reply with the code word",
+        ] {
+            let mut task = good_task("good", 5, &Vec::new(), true);
+            task.prompt = prompt.into();
+            assert!(
+                task_admission_violations(&good, &task)
+                    .iter()
+                    .any(|v| v.contains("bookkeeping")),
+                "{prompt}"
+            );
+        }
+        for prompt in [
+            "TASK. Reply with the code word for question five",
+            "region 0 seed (row 1, col 2) glyph x; reply with the code word",
+            "seed 6 is a different number; reply with the code word",
+        ] {
+            let mut task = good_task("good", 5, &Vec::new(), true);
+            task.prompt = prompt.into();
+            assert!(
+                !task_admission_violations(&good, &task)
+                    .iter()
+                    .any(|v| v.contains("bookkeeping")),
+                "{prompt}"
+            );
+        }
+
+        // An uncertified task must not serialize with a claimed
+        // certificate route/checker, and duplicate keys must not
+        // produce ambiguous JSON.
+        let mut task = good_task("noise-channel", 5, &Vec::new(), false);
+        task.params = dup.clone();
+        let json = task.to_json();
+        assert!(!json.contains("injective-encoding"), "{json}");
+        assert_eq!(json.matches("\"mode\"").count(), 1, "{json}");
+
+        // Empty registry identity is refused; absurd battery /
+        // probe sizes are loud errors, never allocation panics.
+        struct Nameless;
+        impl TaskExtension for Nameless {
+            fn name(&self) -> &str {
+                "  "
+            }
+            fn description(&self) -> &str {
+                "x"
+            }
+            fn uniqueness_obligation(&self) -> &str {
+                "x"
+            }
+            fn generate(
+                &self,
+                seed: u64,
+                params: &ExtensionParams,
+            ) -> Result<ExtensionTask, String> {
+                Ok(good_task("  ", seed, params, true))
+            }
+            fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
+                Ok(exact_score(task, answer))
+            }
+        }
+        let mut registry = Registry::new();
+        assert!(registry.register(Box::new(Nameless)).is_err());
+        registry.register(Box::new(GoodExtension)).unwrap();
+        assert!(registry
+            .generate_battery("good", 0, usize::MAX, &Vec::new(), 8)
+            .is_err());
+        assert!(!registry.validate("good", 0, usize::MAX).unwrap().valid);
+        // Oversized answer refused by the registry scorer.
+        let task = registry.generate_task("good", 7, &Vec::new()).unwrap();
+        let huge = "x".repeat(1_000_000);
+        assert!(registry.score_task("good", &task, &huge).is_err());
     }
 }

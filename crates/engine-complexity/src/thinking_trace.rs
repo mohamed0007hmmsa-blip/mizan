@@ -60,6 +60,60 @@ fn num(v: &JsonValue) -> Option<f64> {
         _ => None,
     }
 }
+/// Any headline/unique_ideal_proven key with a non-false value
+/// (duplicate keys included) rejects: diagnostic outputs can
+/// never be forged into headline claims.
+fn reject_forged_flags(v: &JsonValue) -> Result<(), String> {
+    if let JsonValue::Obj(pairs) = v {
+        for (k, val) in pairs {
+            if (k == "headline" || k == "unique_ideal_proven")
+                && !matches!(val, JsonValue::Bool(false))
+            {
+                return Err(format!(
+                    "diagnostic input cannot declare {k}: not headline measurement"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Strict non-negative integer field (no silent truncation,
+/// saturation or sign flips from float casts).
+fn strict_count(v: &JsonValue, key: &str) -> Result<Option<u64>, String> {
+    match v.get(key) {
+        None => Ok(None),
+        Some(JsonValue::Int(s)) => s
+            .parse::<u64>()
+            .map(Some)
+            .map_err(|_| format!("field {key:?} must be a non-negative integer")),
+        Some(JsonValue::Float(f))
+            if f.is_finite() && *f >= 0.0 && f.fract() == 0.0 && *f <= u64::MAX as f64 =>
+        {
+            Ok(Some(*f as u64))
+        }
+        Some(_) => Err(format!("field {key:?} must be a non-negative integer")),
+    }
+}
+fn strict_num(v: &JsonValue, key: &str) -> Result<Option<f64>, String> {
+    match v.get(key) {
+        None => Ok(None),
+        Some(x) => num(x)
+            .filter(|n| n.is_finite())
+            .map(Some)
+            .ok_or_else(|| format!("field {key:?} must be a finite number")),
+    }
+}
+fn strict_str(v: &JsonValue, key: &str) -> Result<Option<String>, String> {
+    match v.get(key) {
+        None => Ok(None),
+        Some(x) => x
+            .as_str()
+            .map(|t| Some(t.to_string()))
+            .ok_or_else(|| format!("field {key:?} must be a string")),
+    }
+}
+
 fn arr(v: Option<&JsonValue>) -> Option<&Vec<JsonValue>> {
     match v {
         Some(JsonValue::Arr(a)) => Some(a),
@@ -174,6 +228,8 @@ pub enum StepStatus {
     ComputeError,
     /// Depends on a step that does not exist or comes later.
     MissingPremise,
+    /// Part of a premise cycle (including self-dependency).
+    Cycle,
     /// Depends (transitively) on an erroneous step: propagated.
     Propagated,
     /// No executable check applies; structurally sound.
@@ -196,6 +252,8 @@ pub struct TraceAnalysis {
     pub effective_tokens: u64,
     pub total_effort: f64,
     pub correct_steps: usize,
+    /// Steps with no executable check: NOT correct, merely unchecked.
+    pub unchecked_steps: usize,
     pub tokens_per_correct_step: Option<f64>,
     pub error_kinds: Vec<String>,
 }
@@ -223,15 +281,69 @@ pub fn analyze_trace(trace: &Trace) -> Result<TraceAnalysis, String> {
         if index.insert(s.id.as_str(), i).is_some() {
             return Err(format!("duplicate step id {}", s.id));
         }
+        if !s.effort.is_finite() || s.effort < 0.0 {
+            return Err(format!("step {}: effort must be finite and >= 0", s.id));
+        }
+        if let Some(c) = s.claimed {
+            if !c.is_finite() {
+                return Err(format!("step {}: claimed must be finite", s.id));
+            }
+        }
+        let mut deps = BTreeSet::new();
+        for d in &s.depends_on {
+            if d.trim().is_empty() {
+                return Err(format!("step {}: empty premise id", s.id));
+            }
+            if !deps.insert(d.as_str()) {
+                return Err(format!("step {}: duplicate premise {d}", s.id));
+            }
+        }
     }
+    if let Some(e) = trace.total_effort {
+        if !e.is_finite() || e < 0.0 {
+            return Err("total_effort must be finite and >= 0".into());
+        }
+    }
+    // Premise cycles (incl. self-dependency): a step is cyclic iff
+    // it can reach itself through declared premises.
+    let cyclic: Vec<bool> = (0..trace.steps.len())
+        .map(|start| {
+            let mut seen = vec![false; trace.steps.len()];
+            let mut stack: Vec<usize> = trace.steps[start]
+                .depends_on
+                .iter()
+                .filter_map(|d| index.get(d.as_str()).copied())
+                .collect();
+            while let Some(i) = stack.pop() {
+                if i == start {
+                    return true;
+                }
+                if seen[i] {
+                    continue;
+                }
+                seen[i] = true;
+                stack.extend(
+                    trace.steps[i]
+                        .depends_on
+                        .iter()
+                        .filter_map(|d| index.get(d.as_str()).copied()),
+                );
+            }
+            false
+        })
+        .collect();
     // Direct error per step (newly introduced), before propagation.
     let mut direct: Vec<Option<StepStatus>> = Vec::new();
     for (i, s) in trace.steps.iter().enumerate() {
         let mut st = None;
-        for dep in &s.depends_on {
-            match index.get(dep.as_str()) {
-                Some(&j) if j < i => {}
-                _ => st = Some(StepStatus::MissingPremise),
+        if cyclic[i] {
+            st = Some(StepStatus::Cycle);
+        } else {
+            for dep in &s.depends_on {
+                match index.get(dep.as_str()) {
+                    Some(&j) if j < i => {}
+                    _ => st = Some(StepStatus::MissingPremise),
+                }
             }
         }
         if st.is_none() {
@@ -261,6 +373,7 @@ pub fn analyze_trace(trace: &Trace) -> Result<TraceAnalysis, String> {
             error_kinds.push(match d {
                 StepStatus::ComputeError => "compute".to_string(),
                 StepStatus::MissingPremise => "missing_premise".to_string(),
+                StepStatus::Cycle => "cycle".to_string(),
                 _ => "error".to_string(),
             });
             poisoned[i] = true;
@@ -352,22 +465,45 @@ pub fn analyze_trace(trace: &Trace) -> Result<TraceAnalysis, String> {
         .filter(|(_, &b)| b)
         .map(|(s, _)| s.id.clone())
         .collect();
-    let total_tokens: u64 = trace
-        .total_tokens
-        .unwrap_or_else(|| trace.steps.iter().map(|s| s.tokens).sum());
-    let effective_tokens: u64 = trace
-        .steps
-        .iter()
-        .zip(&in_slice)
-        .filter(|(_, &b)| b)
-        .map(|(s, _)| s.tokens)
-        .sum();
-    let total_effort: f64 = trace
-        .total_effort
-        .unwrap_or_else(|| trace.steps.iter().map(|s| s.effort).sum());
+    let sum_tokens = |sel: &[bool]| -> Result<u64, String> {
+        trace
+            .steps
+            .iter()
+            .zip(sel)
+            .filter(|(_, &b)| b)
+            .try_fold(0u64, |acc, (s, _)| acc.checked_add(s.tokens))
+            .ok_or_else(|| "token sum overflow".to_string())
+    };
+    let all: Vec<bool> = vec![true; trace.steps.len()];
+    let effective_tokens: u64 = sum_tokens(&in_slice)?;
+    let total_tokens: u64 = match trace.total_tokens {
+        Some(t) => {
+            if t < effective_tokens {
+                return Err("total_tokens below effective-path tokens".into());
+            }
+            t
+        }
+        None => sum_tokens(&all)?,
+    };
+    let total_effort: f64 = match trace.total_effort {
+        Some(e) => e,
+        None => {
+            let e: f64 = trace.steps.iter().map(|s| s.effort).sum();
+            if !e.is_finite() {
+                return Err("effort sum overflow".into());
+            }
+            e
+        }
+    };
+    // Unchecked is not correct: empty/unverifiable steps never
+    // count as correct or earn tokens-per-correct-step credit.
     let correct_steps = statuses
         .iter()
-        .filter(|(_, st)| matches!(st, StepStatus::Ok | StepStatus::Unchecked))
+        .filter(|(_, st)| matches!(st, StepStatus::Ok))
+        .count();
+    let unchecked_steps = statuses
+        .iter()
+        .filter(|(_, st)| matches!(st, StepStatus::Unchecked))
         .count();
     Ok(TraceAnalysis {
         model: trace.model.clone(),
@@ -383,6 +519,7 @@ pub fn analyze_trace(trace: &Trace) -> Result<TraceAnalysis, String> {
         effective_tokens,
         total_effort,
         correct_steps,
+        unchecked_steps,
         tokens_per_correct_step: if correct_steps > 0 {
             Some(total_tokens as f64 / correct_steps as f64)
         } else {
@@ -418,10 +555,11 @@ pub fn diff_traces(a: &Trace, b: &Trace) -> String {
         }
     }
     aligned.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.cmp(&y.1)));
+    // No aligned steps = no data (null), never 0 or perfect.
     let mean_sim = if aligned.is_empty() {
-        0.0
+        None
     } else {
-        aligned.iter().map(|p| p.2).sum::<f64>() / aligned.len() as f64
+        Some(aligned.iter().map(|p| p.2).sum::<f64>() / aligned.len() as f64)
     };
     // Edge agreement: for aligned steps, do their premises align?
     let a_to_b: BTreeMap<usize, usize> = aligned.iter().map(|p| (p.0, p.1)).collect();
@@ -456,16 +594,20 @@ pub fn diff_traces(a: &Trace, b: &Trace) -> String {
     let first_divergence = (0..a.steps.len().min(b.steps.len()))
         .find(|&i| !aligned.iter().any(|p| p.0 == i && p.1 == i));
     format!(
-        "{{\"aligned_steps\":{},\"a_steps\":{},\"b_steps\":{},\"mean_step_similarity\":{},\"premise_edge_agreement\":{},\"first_divergence_index\":{},\"unaligned_a\":[{}],\"unaligned_b\":[{}]}}",
+        "{{\"aligned_steps\":{},\"a_steps\":{},\"b_steps\":{},\"mean_step_similarity\":{},\"premise_edge_agreement\":{},\"premise_edge_match\":{},\"premise_edge_total\":{},\"first_divergence_index\":{},\"unaligned_a\":[{}],\"unaligned_b\":[{}]}}",
         aligned.len(),
         a.steps.len(),
         b.steps.len(),
-        fnum(mean_sim),
-        fnum(if edge_total == 0 {
-            1.0
+        mean_sim.map(fnum).unwrap_or_else(|| "null".into()),
+        // Zero premise edges is no-data, not 100% agreement
+        // (empty-vs-empty included). Denominators are named.
+        if edge_total == 0 {
+            "null".to_string()
         } else {
-            edge_match as f64 / edge_total as f64
-        }),
+            fnum(edge_match as f64 / edge_total as f64)
+        },
+        edge_match,
+        edge_total,
         first_divergence
             .map(|i| i.to_string())
             .unwrap_or_else(|| "null".into()),
@@ -595,21 +737,43 @@ pub enum Constraint {
 impl Constraint {
     /// Does a complete assignment satisfy this constraint?
     pub fn holds(&self, asn: &[i64]) -> bool {
+        let get = |i: usize| asn.get(i).copied();
         match self {
-            Constraint::EqConst { var, value } => asn[*var] == *value,
-            Constraint::NeConst { var, value } => asn[*var] != *value,
-            Constraint::Parity { var, value } => asn[*var].rem_euclid(2) == *value,
-            Constraint::Eq { a, b } => asn[*a] == asn[*b],
-            Constraint::Ne { a, b } => asn[*a] != asn[*b],
-            Constraint::Lt { a, b } => asn[*a] < asn[*b],
-            Constraint::Le { a, b } => asn[*a] <= asn[*b],
-            Constraint::Diff { a, b, value } => asn[*b] - asn[*a] == *value,
+            Constraint::EqConst { var, value } => get(*var) == Some(*value),
+            Constraint::NeConst { var, value } => get(*var).map(|v| v != *value).unwrap_or(false),
+            Constraint::Parity { var, value } => get(*var)
+                .map(|v| v.rem_euclid(2) == *value)
+                .unwrap_or(false),
+            Constraint::Eq { a, b } => get(*a).is_some() && get(*a) == get(*b),
+            Constraint::Ne { a, b } => get(*a).is_some() && get(*b).is_some() && get(*a) != get(*b),
+            Constraint::Lt { a, b } => match (get(*a), get(*b)) {
+                (Some(x), Some(y)) => x < y,
+                _ => false,
+            },
+            Constraint::Le { a, b } => match (get(*a), get(*b)) {
+                (Some(x), Some(y)) => x <= y,
+                _ => false,
+            },
+            Constraint::Diff { a, b, value } => match (get(*a), get(*b)) {
+                (Some(x), Some(y)) => y as i128 - x as i128 == *value as i128,
+                _ => false,
+            },
             Constraint::SumEq { vars, value } => {
-                vars.iter().map(|v| asn[*v]).sum::<i64>() == *value
+                let mut total: i128 = 0;
+                for v in vars {
+                    match get(*v) {
+                        Some(x) => total += x as i128,
+                        None => return false,
+                    }
+                }
+                total == *value as i128
             }
             Constraint::AllDifferent { vars } => {
                 let mut seen = BTreeSet::new();
-                vars.iter().all(|v| seen.insert(asn[*v]))
+                vars.iter().all(|v| match get(*v) {
+                    Some(x) => seen.insert(x),
+                    None => false,
+                })
             }
         }
     }
@@ -689,6 +853,10 @@ impl Space {
             if dom.is_empty() {
                 return Err(format!("variable {name} has empty domain"));
             }
+            let mut vals = BTreeSet::new();
+            if dom.iter().any(|v| !vals.insert(v)) {
+                return Err(format!("variable {name} has duplicate domain values"));
+            }
         }
         let n = self.names.len();
         let check = |i: usize| -> Result<(), String> {
@@ -700,9 +868,13 @@ impl Space {
         };
         for c in &self.constraints {
             match c {
-                Constraint::EqConst { var, .. }
-                | Constraint::NeConst { var, .. }
-                | Constraint::Parity { var, .. } => check(*var)?,
+                Constraint::Parity { var, value } => {
+                    check(*var)?;
+                    if !(0..=1).contains(value) {
+                        return Err("parity value must be 0 or 1".into());
+                    }
+                }
+                Constraint::EqConst { var, .. } | Constraint::NeConst { var, .. } => check(*var)?,
                 Constraint::Eq { a, b }
                 | Constraint::Ne { a, b }
                 | Constraint::Lt { a, b }
@@ -712,8 +884,15 @@ impl Space {
                     check(*b)?;
                 }
                 Constraint::SumEq { vars, .. } | Constraint::AllDifferent { vars } => {
+                    if vars.is_empty() {
+                        return Err("constraint needs at least one variable".into());
+                    }
+                    let mut seen = BTreeSet::new();
                     for v in vars {
                         check(*v)?;
+                        if !seen.insert(v) {
+                            return Err("constraint lists a variable twice".into());
+                        }
                     }
                 }
             }
@@ -727,6 +906,26 @@ impl Space {
 /// filtering, sum bounds. Returns false on a wiped-out domain.
 /// Sound: never removes a value that participates in a solution.
 pub fn propagate(domains: &mut [Vec<i64>], constraints: &[Constraint]) -> bool {
+    // Out-of-range references are inconsistency, never a panic.
+    let in_range = |i: usize| i < domains.len();
+    for c in constraints {
+        let ok = match c {
+            Constraint::EqConst { var, .. }
+            | Constraint::NeConst { var, .. }
+            | Constraint::Parity { var, .. } => in_range(*var),
+            Constraint::Eq { a, b }
+            | Constraint::Ne { a, b }
+            | Constraint::Lt { a, b }
+            | Constraint::Le { a, b }
+            | Constraint::Diff { a, b, .. } => in_range(*a) && in_range(*b),
+            Constraint::SumEq { vars, .. } | Constraint::AllDifferent { vars } => {
+                vars.iter().all(|v| in_range(*v))
+            }
+        };
+        if !ok {
+            return false;
+        }
+    }
     loop {
         let mut changed = false;
         for c in constraints {
@@ -765,7 +964,7 @@ pub fn propagate(domains: &mut [Vec<i64>], constraints: &[Constraint]) -> bool {
                         Constraint::Ne { .. } => x != y,
                         Constraint::Lt { .. } => x < y,
                         Constraint::Le { .. } => x <= y,
-                        Constraint::Diff { value, .. } => y - x == *value,
+                        Constraint::Diff { value, .. } => y as i128 - x as i128 == *value as i128,
                         _ => unreachable!(),
                     };
                     let na: Vec<i64> = da
@@ -804,19 +1003,21 @@ pub fn propagate(domains: &mut [Vec<i64>], constraints: &[Constraint]) -> bool {
                 }
                 Constraint::SumEq { vars, value } => {
                     for v in vars {
-                        let others_min: i64 = vars
+                        let others_min: i128 = vars
                             .iter()
                             .filter(|u| *u != v)
-                            .map(|u| domains[*u].iter().min().copied().unwrap_or(0))
+                            .map(|u| domains[*u].iter().min().copied().unwrap_or(0) as i128)
                             .sum();
-                        let others_max: i64 = vars
+                        let others_max: i128 = vars
                             .iter()
                             .filter(|u| *u != v)
-                            .map(|u| domains[*u].iter().max().copied().unwrap_or(0))
+                            .map(|u| domains[*u].iter().max().copied().unwrap_or(0) as i128)
                             .sum();
                         let before = domains[*v].len();
-                        domains[*v]
-                            .retain(|x| x + others_min <= *value && x + others_max >= *value);
+                        domains[*v].retain(|x| {
+                            *x as i128 + others_min <= *value as i128
+                                && *x as i128 + others_max >= *value as i128
+                        });
                         changed |= domains[*v].len() != before;
                     }
                 }
@@ -928,7 +1129,9 @@ pub fn prove_unique_nogood(space: &Space, budget: u64) -> Result<String, String>
     let first = enumerate(space, 1, budget)?;
     if first.solutions.is_empty() {
         return Ok(format!(
-            "{{\"mode\":\"proven_ideal\",\"satisfiable\":false,\"unique\":false,\"exhausted\":{},\"nodes\":{},\"space_log10\":{}}}",
+            "{{\"mode\":\"proven_ideal\",\"headline\":false,\"satisfiable\":{},\"unique\":false,\"exhausted\":{},\"nodes\":{},\"space_log10\":{}}}",
+            // No solution + incomplete search = unknown, not unsat.
+            if first.exhausted { "false" } else { "null" },
             first.exhausted,
             first.nodes,
             fnum(space.space_log10())
@@ -959,7 +1162,7 @@ pub fn prove_unique_nogood(space: &Space, budget: u64) -> Result<String, String>
     }
     let unique = second.is_none() && all_exhausted;
     Ok(format!(
-        "{{\"mode\":\"proven_ideal\",\"satisfiable\":true,\"unique\":{},\"exhausted\":{},\"nodes\":{},\"space_log10\":{},\"ideal\":{},\"second_solution\":{},\"certificate\":\"no-good cut: witness forbidden by case split over variables; second search {} \"}}",
+        "{{\"mode\":\"proven_ideal\",\"headline\":false,\"satisfiable\":true,\"unique\":{},\"exhausted\":{},\"nodes\":{},\"space_log10\":{},\"ideal\":{},\"second_solution\":{},\"certificate\":\"no-good cut: witness forbidden by case split over variables; second search {} \"}}",
         unique,
         all_exhausted,
         nodes,
@@ -1100,7 +1303,7 @@ pub fn generate_witness(
         ",\"brute_force_cross_check\":null".to_string()
     };
     Ok(format!(
-        "{{\"mode\":\"generate\",\"modality\":{},\"seed\":{seed},\"variables\":{variables},\"domain\":{domain},\"space_log10\":{},\"constraint_count\":{},\"unique\":true,\"certificate\":\"triangular witness chain: v0 fixed, each next variable pinned by difference from predecessor; propagation pins all {variables} variables to the witness\",\"solution\":{},\"constraints\":[{}]{cross}}}",
+        "{{\"mode\":\"generate\",\"headline\":false,\"modality\":{},\"seed\":{seed},\"variables\":{variables},\"domain\":{domain},\"space_log10\":{},\"constraint_count\":{},\"unique\":true,\"certificate\":\"triangular witness chain: v0 fixed, each next variable pinned by difference from predecessor; propagation pins all {variables} variables to the witness\",\"solution\":{},\"constraints\":[{}]{cross}}}",
         js(modality),
         fnum(space.space_log10()),
         constraints.len(),
@@ -1135,17 +1338,24 @@ fn normalize(text: &str, synonyms: &BTreeMap<String, String>) -> BTreeSet<String
 /// after synonym normalization), contradicts {terms} (must NOT
 /// contain all terms with a negation).
 pub fn check_no_ideal(input: &JsonValue) -> Result<String, String> {
+    reject_forged_flags(input)?;
     let answer = input
         .get("answer")
         .and_then(|v| v.as_str())
         .ok_or("check_no_ideal needs \"answer\"")?;
     let mut synonyms: BTreeMap<String, String> = BTreeMap::new();
-    if let Some(JsonValue::Obj(pairs)) = input.get("synonyms") {
-        for (k, v) in pairs {
-            if let Some(v) = v.as_str() {
+    match input.get("synonyms") {
+        None => {}
+        Some(JsonValue::Obj(pairs)) => {
+            for (k, v) in pairs {
+                let v = v.as_str().ok_or("synonym values must be strings")?;
+                if k.trim().is_empty() || v.trim().is_empty() {
+                    return Err("synonym keys/values must be non-empty".into());
+                }
                 synonyms.insert(k.to_lowercase(), v.to_lowercase());
             }
         }
+        Some(_) => return Err("\"synonyms\" must be an object".into()),
     }
     let answer_tokens = normalize(answer, &synonyms);
     let constraints =
@@ -1159,46 +1369,67 @@ pub fn check_no_ideal(input: &JsonValue) -> Result<String, String> {
     for c in constraints {
         let kind = c.get("kind").and_then(|v| v.as_str()).unwrap_or("");
         let (ok, exact, detail): (bool, bool, String) = match kind {
-            "contains" => {
-                let term = c.get("term").and_then(|v| v.as_str()).unwrap_or("");
+            "contains" | "not_contains" => {
+                let term = c
+                    .get("term")
+                    .and_then(|v| v.as_str())
+                    .ok_or("contains/not_contains needs \"term\"")?;
+                let toks = tokens_of(term);
+                if toks.len() != 1 {
+                    return Err(format!("contains term {term:?} must be exactly one token"));
+                }
+                let key = synonyms
+                    .get(&term.to_lowercase())
+                    .cloned()
+                    .unwrap_or_else(|| term.to_lowercase());
+                let present = answer_tokens.contains(&key);
                 (
-                    answer_tokens.contains(&term.to_lowercase()),
+                    if kind == "contains" {
+                        present
+                    } else {
+                        !present
+                    },
                     true,
-                    format!("contains {term}"),
+                    format!("{kind} {term}"),
                 )
             }
-            "not_contains" => {
-                let term = c.get("term").and_then(|v| v.as_str()).unwrap_or("");
+            "min_words" | "max_words" => {
+                let n = c
+                    .get("value")
+                    .and_then(num)
+                    .filter(|n| n.is_finite() && *n >= 0.0 && n.fract() == 0.0)
+                    .ok_or("min_words/max_words needs a non-negative integer \"value\"")?;
+                let count = answer.split_whitespace().count() as f64;
                 (
-                    !answer_tokens.contains(&term.to_lowercase()),
+                    if kind == "min_words" {
+                        count >= n
+                    } else {
+                        count <= n
+                    },
                     true,
-                    format!("not_contains {term}"),
-                )
-            }
-            "min_words" => {
-                let n = c.get("value").and_then(num).unwrap_or(0.0);
-                (
-                    (answer.split_whitespace().count() as f64) >= n,
-                    true,
-                    format!("min_words {n}"),
-                )
-            }
-            "max_words" => {
-                let n = c.get("value").and_then(num).unwrap_or(0.0);
-                (
-                    (answer.split_whitespace().count() as f64) <= n,
-                    true,
-                    format!("max_words {n}"),
+                    format!("{kind} {n}"),
                 )
             }
             "numeric_between" => {
-                let min = c.get("min").and_then(num).unwrap_or(f64::MIN);
-                let max = c.get("max").and_then(num).unwrap_or(f64::MAX);
+                let min = c
+                    .get("min")
+                    .and_then(num)
+                    .filter(|n| n.is_finite())
+                    .ok_or("numeric_between needs finite \"min\"")?;
+                let max = c
+                    .get("max")
+                    .and_then(num)
+                    .filter(|n| n.is_finite())
+                    .ok_or("numeric_between needs finite \"max\"")?;
+                if min > max {
+                    return Err("numeric_between min > max".into());
+                }
                 let num = answer
                     .split(|ch: char| !(ch.is_ascii_digit() || ch == '.' || ch == '-'))
                     .find_map(|t| t.parse::<f64>().ok());
                 (
-                    num.map(|v| v >= min && v <= max).unwrap_or(false),
+                    num.map(|v| v.is_finite() && v >= min && v <= max)
+                        .unwrap_or(false),
                     true,
                     format!("numeric_between [{min},{max}] found {num:?}"),
                 )
@@ -1223,13 +1454,20 @@ pub fn check_no_ideal(input: &JsonValue) -> Result<String, String> {
                 (ok, true, "equation executed".into())
             }
             "entails" => {
-                let terms: Vec<String> = arr(c.get("terms"))
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|t| t.as_str().map(|s| s.to_lowercase()))
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let terms: Vec<String> = match arr(c.get("terms")) {
+                    Some(a) => a
+                        .iter()
+                        .map(|t| {
+                            t.as_str()
+                                .map(|s| {
+                                    let low = s.to_lowercase();
+                                    synonyms.get(&low).cloned().unwrap_or(low)
+                                })
+                                .ok_or("entails terms must be strings")
+                        })
+                        .collect::<Result<Vec<_>, _>>()?,
+                    None => return Err("entails needs \"terms\" array".into()),
+                };
                 let missing: Vec<&String> = terms
                     .iter()
                     .filter(|t| !answer_tokens.contains(*t))
@@ -1241,8 +1479,19 @@ pub fn check_no_ideal(input: &JsonValue) -> Result<String, String> {
                 )
             }
             "equivalent_to" => {
-                let reference = c.get("reference").and_then(|v| v.as_str()).unwrap_or("");
-                let min_overlap = c.get("min_overlap").and_then(num).unwrap_or(0.8);
+                let reference = c
+                    .get("reference")
+                    .and_then(|v| v.as_str())
+                    .ok_or("equivalent_to needs \"reference\"")?;
+                let min_overlap = match c.get("min_overlap") {
+                    None => 0.8,
+                    Some(v) => num(v)
+                        .filter(|n| *n > 0.0 && *n <= 1.0)
+                        .ok_or("min_overlap must be in (0,1]")?,
+                };
+                if normalize(reference, &synonyms).is_empty() {
+                    return Err("equivalent_to reference has no tokens".into());
+                }
                 let ref_tokens = normalize(reference, &synonyms);
                 let inter = answer_tokens.intersection(&ref_tokens).count() as f64;
                 let union = answer_tokens.union(&ref_tokens).count() as f64;
@@ -1283,65 +1532,68 @@ pub fn check_no_ideal(input: &JsonValue) -> Result<String, String> {
 // ---------------------------------------------------------------------
 
 fn parse_trace(model: &str, v: &JsonValue) -> Result<Trace, String> {
+    reject_forged_flags(v)?;
     let steps_v =
         arr(v.get("steps")).ok_or_else(|| format!("trace {model} needs \"steps\" array"))?;
     let mut steps = Vec::new();
     for s in steps_v {
+        reject_forged_flags(s)?;
         steps.push(TraceStep {
-            id: s
-                .get("id")
-                .and_then(|x| x.as_str())
-                .ok_or("step needs id")?
-                .to_string(),
-            text: s
-                .get("text")
-                .and_then(|x| x.as_str())
-                .unwrap_or("")
-                .to_string(),
-            depends_on: arr(s.get("depends_on"))
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|d| d.as_str().map(|t| t.to_string()))
-                        .collect()
+            id: strict_str(s, "id")?.ok_or("step needs id")?,
+            text: strict_str(s, "text")?.unwrap_or_default(),
+            depends_on: match s.get("depends_on") {
+                None => Vec::new(),
+                Some(JsonValue::Arr(a)) => a
+                    .iter()
+                    .map(|d| {
+                        d.as_str()
+                            .map(|t| t.to_string())
+                            .ok_or("depends_on must be step id strings")
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+                Some(_) => return Err("depends_on must be an array".into()),
+            },
+            tokens: strict_count(s, "tokens")?.unwrap_or(0),
+            effort: strict_num(s, "effort")?
+                .map(|e| {
+                    if e < 0.0 {
+                        Err("effort must be >= 0".to_string())
+                    } else {
+                        Ok(e)
+                    }
                 })
-                .unwrap_or_default(),
-            tokens: s.get("tokens").and_then(num).unwrap_or(0.0) as u64,
-            effort: s.get("effort").and_then(num).unwrap_or(0.0),
-            kind: s
-                .get("kind")
-                .and_then(|x| x.as_str())
-                .unwrap_or("deduce")
-                .to_string(),
-            expression: s
-                .get("expression")
-                .and_then(|x| x.as_str())
-                .map(|t| t.to_string()),
-            claimed: s.get("claimed").and_then(num),
+                .transpose()?
+                .unwrap_or(0.0),
+            kind: strict_str(s, "kind")?.unwrap_or_else(|| "deduce".into()),
+            expression: strict_str(s, "expression")?,
+            claimed: strict_num(s, "claimed")?,
         });
     }
     Ok(Trace {
         model: model.to_string(),
         steps,
-        response: v
-            .get("response")
-            .and_then(|x| x.as_str())
-            .unwrap_or("")
-            .to_string(),
-        total_tokens: v.get("total_tokens").and_then(num).map(|t| t as u64),
-        total_effort: v.get("total_effort").and_then(num),
-        conclusion: v
-            .get("conclusion")
-            .and_then(|x| x.as_str())
-            .map(|t| t.to_string()),
+        response: strict_str(v, "response")?.unwrap_or_default(),
+        total_tokens: strict_count(v, "total_tokens")?,
+        total_effort: strict_num(v, "total_effort")?
+            .map(|e| {
+                if e < 0.0 {
+                    Err("total_effort must be >= 0".to_string())
+                } else {
+                    Ok(e)
+                }
+            })
+            .transpose()?,
+        conclusion: strict_str(v, "conclusion")?,
     })
 }
 
 fn analysis_json(a: &TraceAnalysis) -> String {
     format!(
-        "{{\"model\":{},\"steps\":{},\"correct_steps\":{},\"first_error\":{},\"newly_introduced_errors\":[{}],\"propagated_errors\":[{}],\"cascade_size\":{},\"effective_path\":[{}],\"redundancy\":{},\"total_tokens\":{},\"effective_tokens\":{},\"total_effort\":{},\"tokens_per_correct_step\":{},\"statuses\":[{}]}}",
+        "{{\"model\":{},\"steps\":{},\"correct_steps\":{},\"unchecked_steps\":{},\"first_error\":{},\"newly_introduced_errors\":[{}],\"propagated_errors\":[{}],\"cascade_size\":{},\"effective_path\":[{}],\"redundancy\":{},\"total_tokens\":{},\"effective_tokens\":{},\"total_effort\":{},\"tokens_per_correct_step\":{},\"statuses\":[{}]}}",
         js(&a.model),
         a.steps,
         a.correct_steps,
+        a.unchecked_steps,
         a.first_error.as_ref().map(|s| js(s)).unwrap_or_else(|| "null".into()),
         a.newly_introduced_errors.iter().map(|s| js(s)).collect::<Vec<_>>().join(","),
         a.propagated_errors.iter().map(|s| js(s)).collect::<Vec<_>>().join(","),
@@ -1361,6 +1613,7 @@ fn analysis_json(a: &TraceAnalysis) -> String {
                     StepStatus::Ok => "ok",
                     StepStatus::ComputeError => "compute_error",
                     StepStatus::MissingPremise => "missing_premise",
+                    StepStatus::Cycle => "cycle",
                     StepStatus::Propagated => "propagated",
                     StepStatus::Unchecked => "unchecked",
                 })
@@ -1373,17 +1626,27 @@ fn analysis_json(a: &TraceAnalysis) -> String {
 /// `{"traces":{"A":{steps...},"B":{...}},"error_sequences":[[...]],
 /// "min_support":2}` or single `{"trace":{...},"model":"A"}`.
 pub fn trace_from_json(input: &JsonValue) -> Result<String, String> {
+    reject_forged_flags(input)?;
     let mut traces: Vec<Trace> = Vec::new();
     if let Some(JsonValue::Obj(pairs)) = input.get("traces") {
+        if pairs.len() > 2 {
+            return Err(format!(
+                "\"traces\" holds at most two models for comparison, got {}",
+                pairs.len()
+            ));
+        }
+        let mut names = BTreeSet::new();
         for (model, v) in pairs {
+            if model.trim().is_empty() || !names.insert(model.as_str()) {
+                return Err(format!("duplicate or empty model name {model:?}"));
+            }
             traces.push(parse_trace(model, v)?);
         }
+    } else if input.get("traces").is_some() {
+        return Err("\"traces\" must be an object".into());
     } else if let Some(v) = input.get("trace") {
-        let model = input
-            .get("model")
-            .and_then(|m| m.as_str())
-            .unwrap_or("model");
-        traces.push(parse_trace(model, v)?);
+        let model = strict_str(input, "model")?.unwrap_or_else(|| "model".into());
+        traces.push(parse_trace(&model, v)?);
     } else {
         return Err("trace input needs \"traces\" object or \"trace\"".into());
     }
@@ -1399,20 +1662,28 @@ pub fn trace_from_json(input: &JsonValue) -> Result<String, String> {
     if traces.len() >= 2 {
         let (a, b) = (&analyses[0], &analyses[1]);
         out += &format!(
-            ",\"diff\":{},\"comparison\":{{\"token_ratio\":{},\"effort_ratio\":{},\"redundancy_delta\":{},\"correct_step_delta\":{},\"more_token_efficient\":{}}}",
+            ",\"diff\":{},\"comparison\":{{\"token_ratio\":{},\"a_total_tokens\":{},\"b_total_tokens\":{},\"effort_ratio\":{},\"a_total_effort\":{},\"b_total_effort\":{},\"redundancy_delta\":{},\"correct_step_delta\":{},\"a_correct_steps\":{},\"b_correct_steps\":{},\"more_token_efficient\":{}}}",
             diff_traces(&traces[0], &traces[1]),
-            fnum(if b.total_tokens == 0 {
-                0.0
+            // Zero denominator = no-data null, never 0.0; both
+            // denominators are named beside the ratio.
+            if b.total_tokens == 0 {
+                "null".to_string()
             } else {
-                a.total_tokens as f64 / b.total_tokens as f64
-            }),
-            fnum(if b.total_effort == 0.0 {
-                0.0
+                fnum(a.total_tokens as f64 / b.total_tokens as f64)
+            },
+            a.total_tokens,
+            b.total_tokens,
+            if b.total_effort == 0.0 {
+                "null".to_string()
             } else {
-                a.total_effort / b.total_effort
-            }),
+                fnum(a.total_effort / b.total_effort)
+            },
+            fnum(a.total_effort),
+            fnum(b.total_effort),
             fnum(a.redundancy - b.redundancy),
             a.correct_steps as i64 - b.correct_steps as i64,
+            a.correct_steps,
+            b.correct_steps,
             match (a.tokens_per_correct_step, b.tokens_per_correct_step) {
                 (Some(x), Some(y)) if x < y => js(&a.model),
                 (Some(x), Some(y)) if y < x => js(&b.model),
@@ -1424,25 +1695,28 @@ pub fn trace_from_json(input: &JsonValue) -> Result<String, String> {
     }
     // Temporal mining: declared sequences, else each trace's error
     // kinds as one sequence.
-    let sequences: Vec<Vec<String>> = match arr(input.get("error_sequences")) {
-        Some(seqs) => seqs
+    let sequences: Vec<Vec<String>> = match input.get("error_sequences") {
+        Some(JsonValue::Arr(seqs)) => seqs
             .iter()
-            .map(|s| {
-                arr(Some(s))
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|x| x.as_str().map(|t| t.to_string()))
-                            .collect()
+            .map(|s| match s {
+                JsonValue::Arr(a) => a
+                    .iter()
+                    .map(|x| {
+                        x.as_str()
+                            .map(|t| t.to_string())
+                            .ok_or("error_sequences must be arrays of strings")
                     })
-                    .unwrap_or_default()
+                    .collect::<Result<Vec<_>, _>>(),
+                _ => Err("error_sequences must be arrays of strings"),
             })
-            .collect(),
+            .collect::<Result<Vec<_>, _>>()?,
+        Some(_) => return Err("\"error_sequences\" must be an array".into()),
         None => analyses.iter().map(|a| a.error_kinds.clone()).collect(),
     };
-    let min_support = input.get("min_support").and_then(num).unwrap_or(2.0) as usize;
+    let min_support = strict_count(input, "min_support")?.unwrap_or(2) as usize;
     let patterns = mine_temporal_patterns(&sequences, min_support, 3);
     out += &format!(
-        ",\"temporal_error_patterns\":[{}]}}",
+        ",\"temporal_error_patterns\":[{}],\"temporal_sequences\":{},\"temporal_min_support\":{}}}",
         patterns
             .iter()
             .map(|(p, sup, occ)| format!(
@@ -1450,12 +1724,15 @@ pub fn trace_from_json(input: &JsonValue) -> Result<String, String> {
                 p.iter().map(|s| js(s)).collect::<Vec<_>>().join(",")
             ))
             .collect::<Vec<_>>()
-            .join(",")
+            .join(","),
+        sequences.len(),
+        min_support
     );
     Ok(out)
 }
 
 fn parse_space(input: &JsonValue) -> Result<Space, String> {
+    reject_forged_flags(input)?;
     let vars = arr(input.get("variables")).ok_or("space needs \"variables\" array")?;
     let mut names = Vec::new();
     let mut domains = Vec::new();
@@ -1469,8 +1746,21 @@ fn parse_space(input: &JsonValue) -> Result<Space, String> {
         let dom: Vec<i64> = arr(v.get("domain"))
             .ok_or("variable needs domain array")?
             .iter()
-            .filter_map(|x| num(x).map(|n| n as i64))
-            .collect();
+            .map(|x| match x {
+                JsonValue::Int(t) => t
+                    .parse::<i64>()
+                    .map_err(|_| "domain values must be integers"),
+                JsonValue::Float(f)
+                    if f.is_finite()
+                        && f.fract() == 0.0
+                        && *f >= i64::MIN as f64
+                        && *f <= i64::MAX as f64 =>
+                {
+                    Ok(*f as i64)
+                }
+                _ => Err("domain values must be integers"),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         domains.push(dom);
     }
     let idx = |c: &JsonValue, key: &str| -> Result<usize, String> {
@@ -1497,10 +1787,27 @@ fn parse_space(input: &JsonValue) -> Result<Space, String> {
             .collect()
     };
     let mut constraints = Vec::new();
+    if input.get("constraints").is_some() && arr(input.get("constraints")).is_none() {
+        return Err("\"constraints\" must be an array".into());
+    }
     if let Some(cs) = arr(input.get("constraints")) {
         for c in cs {
             let kind = c.get("kind").and_then(|x| x.as_str()).unwrap_or("");
-            let value = c.get("value").and_then(num).unwrap_or(0.0) as i64;
+            let value = match c.get("value") {
+                None => 0,
+                Some(JsonValue::Int(t)) => t
+                    .parse::<i64>()
+                    .map_err(|_| "constraint value must be an integer")?,
+                Some(JsonValue::Float(f))
+                    if f.is_finite()
+                        && f.fract() == 0.0
+                        && *f >= i64::MIN as f64
+                        && *f <= i64::MAX as f64 =>
+                {
+                    *f as i64
+                }
+                Some(_) => return Err("constraint value must be an integer".into()),
+            };
             constraints.push(match kind {
                 "eq_const" => Constraint::EqConst {
                     var: idx(c, "var")?,
@@ -1548,11 +1855,7 @@ fn parse_space(input: &JsonValue) -> Result<Space, String> {
         names,
         domains,
         constraints,
-        modality: input
-            .get("modality")
-            .and_then(|v| v.as_str())
-            .unwrap_or("text")
-            .to_string(),
+        modality: strict_str(input, "modality")?.unwrap_or_else(|| "text".into()),
     };
     space.validate()?;
     Ok(space)
@@ -1560,25 +1863,26 @@ fn parse_space(input: &JsonValue) -> Result<Space, String> {
 
 /// Modes: check_no_ideal | brute_force | proven_ideal | generate.
 pub fn space_from_json(input: &JsonValue) -> Result<String, String> {
+    reject_forged_flags(input)?;
     let mode = input.get("mode").and_then(|v| v.as_str()).unwrap_or("");
     match mode {
         "check_no_ideal" => check_no_ideal(input),
         "generate" => generate_witness(
-            input.get("seed").and_then(num).unwrap_or(1.0) as u64,
-            input.get("variables").and_then(num).unwrap_or(8.0) as usize,
-            input.get("domain").and_then(num).unwrap_or(6.0) as i64,
-            input
-                .get("modality")
-                .and_then(|v| v.as_str())
-                .unwrap_or("text"),
+            strict_count(input, "seed")?.unwrap_or(1),
+            strict_count(input, "variables")?.unwrap_or(8) as usize,
+            {
+                let d = strict_count(input, "domain")?.unwrap_or(6);
+                i64::try_from(d).map_err(|_| "domain out of range".to_string())?
+            },
+            &strict_str(input, "modality")?.unwrap_or_else(|| "text".into()),
         ),
         "brute_force" => {
             let space = parse_space(input)?;
-            let limit = input.get("limit").and_then(num).unwrap_or(10.0) as usize;
-            let budget = input.get("budget").and_then(num).unwrap_or(1_000_000.0) as u64;
+            let limit = strict_count(input, "limit")?.unwrap_or(10) as usize;
+            let budget = strict_count(input, "budget")?.unwrap_or(1_000_000);
             let r = enumerate(&space, limit, budget)?;
             Ok(format!(
-                "{{\"mode\":\"brute_force\",\"modality\":{},\"space_log10\":{},\"solutions_found\":{},\"exhausted\":{},\"nodes\":{},\"unique\":{},\"solutions\":[{}]}}",
+                "{{\"mode\":\"brute_force\",\"headline\":false,\"modality\":{},\"space_log10\":{},\"solutions_found\":{},\"exhausted\":{},\"nodes\":{},\"unique\":{},\"solutions\":[{}]}}",
                 js(&space.modality),
                 fnum(space.space_log10()),
                 r.solutions.len(),
@@ -1594,7 +1898,7 @@ pub fn space_from_json(input: &JsonValue) -> Result<String, String> {
         }
         "proven_ideal" => {
             let space = parse_space(input)?;
-            let budget = input.get("budget").and_then(num).unwrap_or(1_000_000.0) as u64;
+            let budget = strict_count(input, "budget")?.unwrap_or(1_000_000);
             prove_unique_nogood(&space, budget)
         }
         other => Err(format!(
@@ -1865,6 +2169,234 @@ mod tests {
             assert_eq!(a.first_error, first_bad, "seed {seed}");
             assert!(a.cascade_size <= n);
             assert!(a.effective_path.len() <= n);
+        }
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+    fn j(s: &str) -> JsonValue {
+        JsonValue::parse(s).unwrap()
+    }
+    fn st(id: &str, deps: &[&str]) -> TraceStep {
+        TraceStep {
+            id: id.into(),
+            text: format!("step {id} words here"),
+            depends_on: deps.iter().map(|d| d.to_string()).collect(),
+            tokens: 10,
+            effort: 1.0,
+            kind: "deduce".into(),
+            expression: None,
+            claimed: None,
+        }
+    }
+
+    #[test]
+    fn unchecked_is_not_correct_and_effort_validated() {
+        let mut s = st("s1", &[]);
+        s.text = String::new();
+        let trace = Trace {
+            model: "A".into(),
+            steps: vec![s],
+            ..Default::default()
+        };
+        let a = analyze_trace(&trace).unwrap();
+        assert_eq!(a.correct_steps, 0);
+        assert_eq!(a.unchecked_steps, 1);
+        assert_eq!(a.tokens_per_correct_step, None);
+        for bad in [f64::NAN, f64::INFINITY, -1.0] {
+            let mut t = trace.clone();
+            t.steps[0].effort = bad;
+            assert!(analyze_trace(&t).is_err(), "effort {bad}");
+        }
+        let mut t = trace.clone();
+        t.total_effort = Some(f64::NAN);
+        assert!(analyze_trace(&t).is_err());
+        let mut t = trace.clone();
+        t.total_tokens = Some(0);
+        t.steps[0].tokens = 100;
+        assert!(analyze_trace(&t).is_err());
+        // Token sum overflow is an error, never a wrap/panic.
+        let mut big = st("s1", &[]);
+        big.tokens = u64::MAX;
+        let mut big2 = st("s2", &["s1"]);
+        big2.tokens = u64::MAX;
+        let t = Trace {
+            model: "A".into(),
+            steps: vec![big, big2],
+            ..Default::default()
+        };
+        assert!(analyze_trace(&t).is_err());
+    }
+
+    #[test]
+    fn cycles_and_duplicate_premises_named() {
+        let cyc = Trace {
+            model: "A".into(),
+            steps: vec![st("a", &["b"]), st("b", &["a"]), st("c", &["a"])],
+            ..Default::default()
+        };
+        let a = analyze_trace(&cyc).unwrap();
+        assert_eq!(a.statuses[0].1, StepStatus::Cycle);
+        assert_eq!(a.statuses[1].1, StepStatus::Cycle);
+        assert_eq!(a.statuses[2].1, StepStatus::Propagated);
+        assert!(a
+            .error_kinds
+            .iter()
+            .all(|k| k == "cycle" || k == "propagated"));
+        let selfdep = Trace {
+            model: "A".into(),
+            steps: vec![st("a", &["a"])],
+            ..Default::default()
+        };
+        assert_eq!(
+            analyze_trace(&selfdep).unwrap().statuses[0].1,
+            StepStatus::Cycle
+        );
+        let dup = Trace {
+            model: "A".into(),
+            steps: vec![st("s1", &[]), st("s2", &["s1", "s1"])],
+            ..Default::default()
+        };
+        assert!(analyze_trace(&dup).is_err());
+        // Forward reference to an existing later step: missing premise, not cycle.
+        let fwd = Trace {
+            model: "A".into(),
+            steps: vec![st("a", &["b"]), st("b", &[])],
+            ..Default::default()
+        };
+        assert_eq!(
+            analyze_trace(&fwd).unwrap().statuses[0].1,
+            StepStatus::MissingPremise
+        );
+    }
+
+    #[test]
+    fn empty_comparisons_are_no_data() {
+        let empty = Trace::default();
+        let d = diff_traces(&empty, &empty);
+        assert!(d.contains("\"mean_step_similarity\":null"), "{d}");
+        assert!(d.contains("\"premise_edge_agreement\":null"), "{d}");
+        assert!(d.contains("\"premise_edge_total\":0"), "{d}");
+        let x = Trace {
+            model: "A".into(),
+            steps: vec![st("s1", &[])],
+            ..Default::default()
+        };
+        let y = Trace {
+            model: "B".into(),
+            steps: vec![st("t1", &[])],
+            ..Default::default()
+        };
+        let d = diff_traces(&x, &y);
+        assert!(d.contains("\"premise_edge_agreement\":null"), "{d}");
+        let out = trace_from_json(&j(
+            r#"{"traces":{"A":{"steps":[{"id":"s1","tokens":10,"effort":1,"expression":"1+1","claimed":2}]},"B":{"steps":[{"id":"t1","tokens":0,"effort":0,"expression":"1+1","claimed":2}]}}}"#,
+        )).unwrap();
+        assert!(out.contains("\"token_ratio\":null"), "{out}");
+        assert!(out.contains("\"effort_ratio\":null"), "{out}");
+        assert!(out.contains("\"b_total_tokens\":0"), "{out}");
+        assert!(out.contains("\"temporal_sequences\":2"), "{out}");
+    }
+
+    #[test]
+    fn no_ideal_empty_evidence_never_passes() {
+        for bad in [
+            r#"{"answer":"","constraints":[{"kind":"not_contains"}]}"#,
+            r#"{"answer":"","constraints":[{"kind":"min_words"}]}"#,
+            r#"{"answer":"","constraints":[{"kind":"min_words","value":-5}]}"#,
+            r#"{"answer":"","constraints":[{"kind":"equivalent_to","reference":"","min_overlap":0}]}"#,
+            r#"{"answer":"999","constraints":[{"kind":"numeric_between"}]}"#,
+            r#"{"answer":"x","constraints":[{"kind":"numeric_between","min":5,"max":1}]}"#,
+            r#"{"answer":"x","constraints":[{"kind":"entails"}]}"#,
+            r#"{"answer":"cat sits","constraints":[{"kind":"contains","term":"cat sits"}]}"#,
+        ] {
+            assert!(check_no_ideal(&j(bad)).is_err(), "{bad}");
+        }
+        // Synonym-mapped term matches synonym-mapped answer.
+        let out = check_no_ideal(&j(
+            r#"{"answer":"the cat sits","synonyms":{"cat":"animal"},"constraints":[{"kind":"contains","term":"cat"}]}"#,
+        )).unwrap();
+        assert!(out.contains("\"all_passed\":true"), "{out}");
+    }
+
+    #[test]
+    fn space_validation_and_incomplete_search_honesty() {
+        let space = Space {
+            names: vec!["x".into()],
+            domains: vec![vec![0, 1]],
+            constraints: vec![],
+            modality: "t".into(),
+        };
+        let out = prove_unique_nogood(&space, 0).unwrap();
+        assert!(out.contains("\"satisfiable\":null"), "{out}");
+        assert!(out.contains("\"headline\":false"), "{out}");
+        for bad in [
+            Space {
+                domains: vec![vec![1, 1]],
+                ..space.clone()
+            },
+            Space {
+                constraints: vec![Constraint::Parity { var: 0, value: 2 }],
+                ..space.clone()
+            },
+            Space {
+                constraints: vec![Constraint::AllDifferent { vars: vec![0, 0] }],
+                ..space.clone()
+            },
+            Space {
+                constraints: vec![Constraint::SumEq {
+                    vars: vec![],
+                    value: 0,
+                }],
+                ..space.clone()
+            },
+        ] {
+            assert!(enumerate(&bad, 10, 1000).is_err());
+        }
+        // Out-of-range / overflow arithmetic: false, never panic.
+        assert!(!Constraint::Eq { a: 0, b: 9 }.holds(&[1]));
+        assert!(Constraint::Diff {
+            a: 0,
+            b: 1,
+            value: -1
+        }
+        .holds(&[i64::MAX, i64::MAX - 1]));
+        let mut doms = vec![vec![0, 1]];
+        assert!(!propagate(&mut doms, &[Constraint::Eq { a: 0, b: 7 }]));
+        for mode in [
+            r#"{"mode":"brute_force","variables":[{"name":"x","domain":[0,1]}]}"#,
+            r#"{"mode":"generate","variables":2,"domain":3}"#,
+        ] {
+            let out = space_from_json(&j(mode)).unwrap();
+            assert!(out.contains("\"headline\":false"), "{out}");
+        }
+    }
+
+    #[test]
+    fn strict_trace_and_space_parsing() {
+        for bad in [
+            r#"{"trace":{"steps":[{"id":"s1","tokens":-100}]}}"#,
+            r#"{"trace":{"steps":[{"id":"s1","tokens":1.9}]}}"#,
+            r#"{"trace":{"steps":[{"id":"s1","effort":1e999}]}}"#,
+            r#"{"trace":{"steps":[{"id":"s1","depends_on":[5]}]}}"#,
+            r#"{"trace":{"steps":[{"id":"s1","expression":"1+1","claimed":"2"}]}}"#,
+            r#"{"traces":{"A":{"steps":[{"id":"s1"}]},"A":{"steps":[{"id":"s1"}]}}}"#,
+            r#"{"traces":{"A":{"steps":[{"id":"s1"}]},"B":{"steps":[{"id":"s1"}]},"C":{"steps":[{"id":"s1"}]}}}"#,
+            r#"{"headline":true,"trace":{"steps":[{"id":"s1"}]}}"#,
+            r#"{"trace":{"steps":[{"id":"s1"}]},"min_support":-3}"#,
+            r#"{"trace":{"steps":[{"id":"s1"}]},"error_sequences":[["compute",5]]}"#,
+        ] {
+            assert!(trace_from_json(&j(bad)).is_err(), "{bad}");
+        }
+        for bad in [
+            r#"{"mode":"generate","variables":2.5,"domain":4}"#,
+            r#"{"mode":"brute_force","variables":[{"name":"x","domain":[0,"a"]}]}"#,
+            r#"{"mode":"brute_force","variables":[{"name":"x","domain":[0,1]}],"limit":-1}"#,
+            r#"{"mode":"proven_ideal","headline":true,"variables":[{"name":"x","domain":[0,1]}]}"#,
+        ] {
+            assert!(space_from_json(&j(bad)).is_err(), "{bad}");
         }
     }
 }

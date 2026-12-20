@@ -33,6 +33,16 @@ use std::time::Instant;
 /// Inclusive bounding box (x0, y0, x1, y1).
 pub type BBox = (i64, i64, i64, i64);
 
+/// Input-size bounds for malformed-spec handling: absurd
+/// scales, spacings, paddings, gaps or forced grid sizes are
+/// clean errors, never overflow panics or giant allocations.
+/// Generated tasks stay far below every bound (grids under
+/// roughly 100x70, at most three segments).
+const MAX_GRID_DIM: i64 = 10_000;
+const MAX_GRID_CELLS: i64 = 1_000_000;
+const MAX_SEGMENTS: usize = 10_000;
+const MAX_TEXT_CHARS: usize = 100_000;
+
 // ---------------------------------------------------------------------------
 // Glyph tables beyond semantic.rs: Latin lowercase, German
 // extensions, punctuation. '#' body ink, 'o' dot ink, '.' empty.
@@ -486,6 +496,16 @@ fn validate_glyphs(
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
     let mut by_bitmap: Vec<(Vec<String>, String)> = Vec::new();
     for (ch, rows) in glyphs {
+        // A Vec table (unlike a Python dict) can repeat a key;
+        // silently keeping the last bitmap would register a
+        // different script than the one supplied.
+        if out.iter().any(|(c, _)| c == ch) {
+            return Err(format!(
+                "script {}: glyph key {} is repeated",
+                engine_core::py_repr_str(name),
+                engine_core::py_repr_str(ch)
+            ));
+        }
         if ch.chars().count() != 1 {
             return Err(format!(
                 "script {}: glyph key {} is not one character",
@@ -551,6 +571,16 @@ fn register_into(
     if name.is_empty() || name.chars().any(|c| c.is_whitespace()) {
         return Err(format!(
             "script name {} is not a plain token",
+            engine_core::py_repr_str(name)
+        ));
+    }
+    // Builtin scripts are the canonical glyph tables every
+    // generated task relies on; unregister already refuses to
+    // remove one, and replace must not redefine one either
+    // (a prompt saying "digits" would draw arbitrary glyphs).
+    if BUILTIN_SCRIPTS.contains(&name) && scripts.iter().any(|s| s.name == name) {
+        return Err(format!(
+            "builtin script {} cannot be replaced",
             engine_core::py_repr_str(name)
         ));
     }
@@ -787,23 +817,43 @@ pub enum SpecSegments {
 
 /// Coerce segments.
 pub fn coerce_segments(segments: &SpecSegments) -> Result<Vec<Segment>, String> {
-    match segments {
-        SpecSegments::Text(text) => auto_segments(text),
+    let out = match segments {
+        SpecSegments::Text(text) => {
+            if text.chars().count() > MAX_TEXT_CHARS {
+                return Err(format!("text exceeds {MAX_TEXT_CHARS} characters"));
+            }
+            auto_segments(text)?
+        }
         SpecSegments::List(list) => {
+            if list.len() > MAX_SEGMENTS {
+                return Err(format!("more than {MAX_SEGMENTS} segments"));
+            }
             let mut out: Vec<Segment> = Vec::new();
             for seg in list {
                 match seg {
                     SegmentArg::Segment(s) => out.push(s.clone()),
-                    SegmentArg::Text(t) => out.extend(auto_segments(t)?),
+                    SegmentArg::Text(t) => {
+                        if t.chars().count() > MAX_TEXT_CHARS {
+                            return Err(format!("text exceeds {MAX_TEXT_CHARS} characters"));
+                        }
+                        out.extend(auto_segments(t)?)
+                    }
                     SegmentArg::Pair(script, text) => out.push(Segment::new(script, text)),
                 }
+                if out.len() > MAX_SEGMENTS {
+                    return Err(format!("more than {MAX_SEGMENTS} segments"));
+                }
             }
-            if out.is_empty() {
-                return Err("at least one segment required".to_string());
-            }
-            Ok(out)
+            out
         }
+    };
+    if out.is_empty() {
+        return Err("at least one segment required".to_string());
     }
+    if out.iter().map(|s| s.text.chars().count()).sum::<usize>() > MAX_TEXT_CHARS {
+        return Err(format!("text exceeds {MAX_TEXT_CHARS} characters"));
+    }
+    Ok(out)
 }
 
 /// Split mixed text into per-script runs: Arabic -> arabic,
@@ -863,12 +913,38 @@ fn compose_segment(
     for ch in &chars {
         rows_list.push(glyph_rows_axes(ch, Some(&seg.script))?);
     }
-    let height_px = rows_list.iter().map(|r| r.len() as i64).max().unwrap();
+    let height_px = rows_list.iter().map(|r| r.len() as i64).max().unwrap_or(0);
     let widths: Vec<i64> = rows_list
         .iter()
-        .map(|r| r[0].chars().count() as i64)
+        .map(|r| r.first().map_or(0, |row| row.chars().count() as i64))
         .collect();
-    let width_px: i64 = widths.iter().sum::<i64>() + char_spacing * (chars.len() as i64 - 1);
+    let width_px: i64 = widths
+        .iter()
+        .try_fold(0i64, |acc, w| acc.checked_add(*w))
+        .and_then(|sum| {
+            char_spacing
+                .checked_mul(chars.len() as i64 - 1)
+                .and_then(|spacing| sum.checked_add(spacing))
+        })
+        .ok_or_else(|| "segment width overflow".to_string())?;
+    // Bound the scaled segment before expanding any pixels, so
+    // an absurd scale is a clean error, not a giant allocation.
+    let scaled_w = width_px
+        .checked_mul(scale_x)
+        .ok_or_else(|| "segment width overflow".to_string())?;
+    let scaled_h = height_px
+        .checked_mul(scale_y)
+        .ok_or_else(|| "segment height overflow".to_string())?;
+    if scaled_w > MAX_GRID_DIM
+        || scaled_h > MAX_GRID_DIM
+        || scaled_w
+            .checked_mul(scaled_h)
+            .is_none_or(|cells| cells > MAX_GRID_CELLS)
+    {
+        return Err(format!(
+            "segment {index} scaled size {scaled_w}x{scaled_h} is too large"
+        ));
+    }
     let mut order: Vec<usize> = (0..chars.len()).collect();
     if script.rtl {
         order.reverse(); // first character at the right; no mirroring
@@ -906,7 +982,7 @@ fn compose_segment(
         }
         x_px += widths[idx] + char_spacing;
     }
-    Ok((cells, width_px * scale_x, height_px * scale_y))
+    Ok((cells, scaled_w, scaled_h))
 }
 
 /// Compose segments into ink cells at non-uniform scale.
@@ -924,8 +1000,14 @@ pub fn compose_segments(
     if scale_x < 1 || scale_y < 1 {
         return Err("scale_x and scale_y must be >= 1".to_string());
     }
+    if scale_x > MAX_GRID_DIM || scale_y > MAX_GRID_DIM {
+        return Err(format!("scale_x and scale_y must be <= {MAX_GRID_DIM}"));
+    }
     if char_spacing < 0 || segment_gap_cells < 0 {
         return Err("spacings must be >= 0".to_string());
+    }
+    if char_spacing > MAX_GRID_DIM || segment_gap_cells > MAX_GRID_DIM {
+        return Err(format!("spacings must be <= {MAX_GRID_DIM}"));
     }
     if layout != "row" && layout != "column" {
         return Err(format!(
@@ -935,13 +1017,28 @@ pub fn compose_segments(
     }
     let segs = coerce_segments(segments)?;
     let mut blocks = Vec::new();
+    let mut total_cells: usize = 0;
     for (i, seg) in segs.iter().enumerate() {
-        blocks.push(compose_segment(seg, i, scale_x, scale_y, char_spacing)?);
+        let block = compose_segment(seg, i, scale_x, scale_y, char_spacing)?;
+        total_cells += block.0.len();
+        if total_cells as i64 > MAX_GRID_CELLS {
+            return Err("composed content is too large".to_string());
+        }
+        blocks.push(block);
     }
+    let checked_total = |dims: &[i64]| -> Result<i64, String> {
+        dims.iter()
+            .try_fold(0i64, |acc, d| acc.checked_add(*d))
+            .and_then(|sum| {
+                segment_gap_cells
+                    .checked_mul(blocks.len() as i64 - 1)
+                    .and_then(|gaps| sum.checked_add(gaps))
+            })
+            .ok_or_else(|| "composed size overflow".to_string())
+    };
     let (width, height, offsets): (i64, i64, Vec<(i64, i64)>) = if layout == "row" {
-        let width: i64 = blocks.iter().map(|(_, w, _)| *w).sum::<i64>()
-            + segment_gap_cells * (blocks.len() as i64 - 1);
-        let height: i64 = blocks.iter().map(|(_, _, h)| *h).max().unwrap();
+        let width = checked_total(&blocks.iter().map(|(_, w, _)| *w).collect::<Vec<_>>())?;
+        let height: i64 = blocks.iter().map(|(_, _, h)| *h).max().unwrap_or(0);
         let mut offsets = Vec::new();
         let mut x: i64 = 0;
         for (_, w, h) in &blocks {
@@ -950,9 +1047,8 @@ pub fn compose_segments(
         }
         (width, height, offsets)
     } else {
-        let width: i64 = blocks.iter().map(|(_, w, _)| *w).max().unwrap();
-        let height: i64 = blocks.iter().map(|(_, _, h)| *h).sum::<i64>()
-            + segment_gap_cells * (blocks.len() as i64 - 1);
+        let width: i64 = blocks.iter().map(|(_, w, _)| *w).max().unwrap_or(0);
+        let height = checked_total(&blocks.iter().map(|(_, _, h)| *h).collect::<Vec<_>>())?;
         let mut offsets = Vec::new();
         let mut y: i64 = 0;
         for (_, _, h) in &blocks {
@@ -961,6 +1057,14 @@ pub fn compose_segments(
         }
         (width, height, offsets)
     };
+    if width > MAX_GRID_DIM
+        || height > MAX_GRID_DIM
+        || width
+            .checked_mul(height)
+            .is_none_or(|cells| cells > MAX_GRID_CELLS)
+    {
+        return Err(format!("composed size {width}x{height} is too large"));
+    }
     let mut cells: Vec<((i64, i64), CellInfo)> = Vec::new();
     let mut bboxes: Vec<BBox> = Vec::new();
     for ((block_cells, w, h), (ox, oy)) in blocks.iter().zip(offsets.iter()) {
@@ -1043,7 +1147,7 @@ fn validate_plain_symbol(sym: &str, what: &str) -> Result<(), String> {
             "{what} '.' is the empty-cell marker, cannot be a drawing symbol"
         ));
     }
-    if sym.chars().next().unwrap().is_whitespace() {
+    if sym.chars().next().is_some_and(|c| c.is_whitespace()) {
         return Err(format!(
             "{what} {} is whitespace",
             engine_core::py_repr_str(sym)
@@ -1145,11 +1249,16 @@ impl Alphabet {
 
     /// Plain characters used for FILLED cells.
     pub fn plain_chars(&self) -> Vec<String> {
+        // Guards keep a directly-constructed malformed alphabet
+        // (bypassing `try_new`) from panicking here; task
+        // building re-validates and rejects it cleanly.
         if self.kind == "symbol_letter" {
-            return vec![self.symbols[0].clone(), self.letter.clone()];
+            let mut out: Vec<String> = self.symbols.first().cloned().into_iter().collect();
+            out.push(self.letter.clone());
+            return out;
         }
         if self.kind == "two_symbol" && self.pattern == "fg_bg" {
-            return vec![self.symbols[0].clone()];
+            return self.symbols.first().cloned().into_iter().collect();
         }
         self.symbols.clone()
     }
@@ -1157,7 +1266,10 @@ impl Alphabet {
     /// Empty-cell character.
     pub fn empty_char(&self) -> String {
         if self.kind == "two_symbol" && self.pattern == "fg_bg" {
-            self.symbols[1].clone()
+            self.symbols
+                .get(1)
+                .cloned()
+                .unwrap_or_else(|| ".".to_string())
         } else {
             ".".to_string()
         }
@@ -1166,30 +1278,40 @@ impl Alphabet {
     /// Plain character for a filled content cell at (x, y);
     /// `seq` is its row-major index among filled content cells.
     pub fn symbol_for(&self, x: i64, y: i64, ink: char, seq: usize) -> String {
+        let first = || {
+            self.symbols
+                .first()
+                .cloned()
+                .unwrap_or_else(|| ".".to_string())
+        };
         if self.kind == "one_symbol" {
-            return self.symbols[0].clone();
+            return first();
         }
         if self.kind == "two_symbol" {
             return match self.pattern.as_str() {
                 "body_dot" => {
                     if ink == '#' {
-                        self.symbols[0].clone()
+                        first()
                     } else {
-                        self.symbols[1].clone()
+                        self.symbols.get(1).cloned().unwrap_or_else(first)
                     }
                 }
-                "checker" => self.symbols[(x + y).rem_euclid(2) as usize].clone(),
-                _ => self.symbols[0].clone(),
+                "checker" => self
+                    .symbols
+                    .get((x.wrapping_add(y)).rem_euclid(2) as usize)
+                    .cloned()
+                    .unwrap_or_else(first),
+                _ => first(),
             };
         }
         let use_symbol = match self.pattern.as_str() {
-            "parity" => (x + y).rem_euclid(2) == 0,
+            "parity" => (x.wrapping_add(y)).rem_euclid(2) == 0,
             "row" => y.rem_euclid(2) == 0,
             "column" => x.rem_euclid(2) == 0,
             _ => seq.is_multiple_of(2),
         };
         if use_symbol {
-            self.symbols[0].clone()
+            first()
         } else {
             self.letter.clone()
         }
@@ -1198,14 +1320,12 @@ impl Alphabet {
     /// Canonical description text.
     pub fn describe(&self) -> String {
         let repr = engine_core::py_repr_str;
+        let sym = |i: usize| self.symbols.get(i).map_or("?", String::as_str);
         if self.kind == "one_symbol" {
-            return format!(
-                "only the symbol {} for every filled cell",
-                repr(&self.symbols[0])
-            );
+            return format!("only the symbol {} for every filled cell", repr(sym(0)));
         }
         if self.kind == "two_symbol" {
-            let (a, b) = (&self.symbols[0], &self.symbols[1]);
+            let (a, b) = (sym(0), sym(1));
             return match self.pattern.as_str() {
                 "body_dot" => format!(
                     "the symbol {} for body cells and {} for dot cells \
@@ -1227,7 +1347,7 @@ impl Alphabet {
                 ),
             };
         }
-        let (s, letter) = (&self.symbols[0], &self.letter);
+        let (s, letter) = (sym(0), self.letter.as_str());
         let rule = match self.pattern.as_str() {
             "parity" => format!("{} where x+y is even, {} where odd", repr(s), repr(letter)),
             "row" => format!("{} on even rows, {} on odd rows", repr(s), repr(letter)),
@@ -1304,7 +1424,7 @@ pub fn check_between_columns(rows: &[String], bbox: BBox, left: &str, right: &st
     } else {
         rows[0].chars().count() as i64
     };
-    if x0 < 1 || x1 + 1 >= width {
+    if x0 < 1 || x1.saturating_add(1) >= width {
         return false;
     }
     (y0..=y1).all(|y| cell_is(rows, x0 - 1, y, left))
@@ -1314,7 +1434,7 @@ pub fn check_between_columns(rows: &[String], bbox: BBox, left: &str, right: &st
 /// Row analogue of [`check_between_columns`].
 pub fn check_between_rows(rows: &[String], bbox: BBox, top: &str, bottom: &str) -> bool {
     let (x0, y0, x1, y1) = bbox;
-    if y0 < 1 || y1 + 1 >= rows.len() as i64 {
+    if y0 < 1 || y1.saturating_add(1) >= rows.len() as i64 {
         return false;
     }
     (x0..=x1).all(|x| cell_is(rows, x, y0 - 1, top))
@@ -1369,11 +1489,25 @@ pub fn parts_touching_detail(
     let (bx0, by0, bx1, by1) = bbox_b;
     let y_overlap = ay0 <= by1 && by0 <= ay1;
     let x_overlap = ax0 <= bx1 && bx0 <= ax1;
-    let bbox_adjacent = ((ax1 + 1 == bx0 || bx1 + 1 == ax0) && y_overlap)
-        || ((ay1 + 1 == by0 || by1 + 1 == ay0) && x_overlap);
+    let bbox_adjacent = ((ax1.saturating_add(1) == bx0 || bx1.saturating_add(1) == ax0)
+        && y_overlap)
+        || ((ay1.saturating_add(1) == by0 || by1.saturating_add(1) == ay0) && x_overlap);
+    // Clamp the ink scans to the actual grid: a malformed
+    // bbox spanning absurd ranges must not loop over them.
+    let grid_w = rows
+        .iter()
+        .map(|r| r.chars().count() as i64)
+        .max()
+        .unwrap_or(0);
+    let grid_h = rows.len() as i64;
+    let clamp = |lo: i64, hi: i64, limit: i64| (lo.max(0), hi.min(limit - 1));
+    let (bx_lo, bx_hi) = clamp(bx0, bx1, grid_w);
+    let (by_lo, by_hi) = clamp(by0, by1, grid_h);
+    let (ax_lo, ax_hi) = clamp(ax0, ax1, grid_w);
+    let (ay_lo, ay_hi) = clamp(ay0, ay1, grid_h);
     let mut ink_b: HashSet<(i64, i64)> = HashSet::new();
-    for y in by0..=by1 {
-        for x in bx0..=bx1 {
+    for y in by_lo..=by_hi {
+        for x in bx_lo..=bx_hi {
             if let Some(c) = cell_at(rows, x, y) {
                 if c != empty {
                     ink_b.insert((x, y));
@@ -1382,8 +1516,8 @@ pub fn parts_touching_detail(
         }
     }
     let mut ink_adjacent = false;
-    for y in ay0..=ay1 {
-        for x in ax0..=ax1 {
+    for y in ay_lo..=ay_hi {
+        for x in ax_lo..=ax_hi {
             match cell_at(rows, x, y) {
                 None => continue,
                 Some(c) if c == empty => continue,
@@ -1443,7 +1577,12 @@ pub fn check_frame_rectangle(
 /// empty cells between bbox and frame.
 pub fn check_inside_frame(rows: &[String], bbox: BBox, frame_symbol: &str, gap: i64) -> bool {
     let (x0, y0, x1, y1) = bbox;
-    let frame = (x0 - gap - 1, y0 - gap - 1, x1 + gap + 1, y1 + gap + 1);
+    let frame = (
+        x0.saturating_sub(gap).saturating_sub(1),
+        y0.saturating_sub(gap).saturating_sub(1),
+        x1.saturating_add(gap).saturating_add(1),
+        y1.saturating_add(gap).saturating_add(1),
+    );
     check_frame_rectangle(rows, frame, frame_symbol, Some(bbox))
 }
 
@@ -1544,19 +1683,27 @@ impl Relation {
             "between_columns" => check_between_columns(rows, bbox, &self.first, &self.second),
             "between_rows" => check_between_rows(rows, bbox, &self.first, &self.second),
             "letter_beside_symbol" => check_letter_beside_symbol(rows, &self.first, &self.second),
-            "parts_touching" => check_parts_touching(
-                rows,
-                context.segment_bboxes[self.part_a as usize],
-                context.segment_bboxes[self.part_b as usize],
-                &context.empty_char,
-            ),
-            _ => {
+            "parts_touching" => {
+                let bbox_of = |part: i64| {
+                    usize::try_from(part)
+                        .ok()
+                        .and_then(|i| context.segment_bboxes.get(i).copied())
+                };
+                match (bbox_of(self.part_a), bbox_of(self.part_b)) {
+                    (Some(a), Some(b)) => check_parts_touching(rows, a, b, &context.empty_char),
+                    _ => false,
+                }
+            }
+            "inside_frame" => {
                 if let Some(frame_bbox) = context.frame_bbox {
                     check_frame_rectangle(rows, frame_bbox, &self.first, Some(bbox))
                 } else {
                     check_inside_frame(rows, bbox, &self.first, self.gap)
                 }
             }
+            // Unknown kind (directly-constructed malformed
+            // relation): unsatisfied, never silently a frame.
+            _ => false,
         }
     }
 }
@@ -1753,6 +1900,17 @@ fn private_rules(ideal: &Drawing, color: &str) -> Vec<Rule> {
     rules
 }
 
+/// Render a float for JSON: finite values keep their exact
+/// `Display` form; non-finite values (corrupt fields) become
+/// `null`, never a bare `NaN`/`inf` token (2026-12-20 audit).
+fn json_f64(x: f64) -> String {
+    if x.is_finite() {
+        format!("{x}")
+    } else {
+        "null".to_string()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 /// Axes diagnostics record (see the module documentation).
 pub struct AxesDiagnostics {
@@ -1786,7 +1944,7 @@ impl AxesDiagnostics {
     /// Serialise to JSON (same keys and order as the Python `to_dict`).
     pub fn to_json(&self) -> String {
         let bbox = |b: BBox| format!("[{}, {}, {}, {}]", b.0, b.1, b.2, b.3);
-        let seg_scores: Vec<String> = self.segment_scores.iter().map(|s| s.to_string()).collect();
+        let seg_scores: Vec<String> = self.segment_scores.iter().map(|s| json_f64(*s)).collect();
         let scripts: Vec<String> = self
             .scripts
             .iter()
@@ -1810,10 +1968,10 @@ impl AxesDiagnostics {
              \"answer_ink_bbox\": {}, \"ideal_ink_bbox\": {}, \
              \"ink_bbox_exact\": {}, \"relations\": [{}], \
              \"all_relations_satisfied\": {}}}",
-            self.content_score,
+            json_f64(self.content_score),
             seg_scores.join(", "),
             scripts.join(", "),
-            self.alphabet_symbol_accuracy,
+            json_f64(self.alphabet_symbol_accuracy),
             self.scale_x,
             self.scale_y,
             engine_core::json_str(&self.layout),
@@ -1862,7 +2020,7 @@ impl AxesResult {
         format!(
             "{{\"verdict\": {}, \"relation_results\": [{}], \
              \"diagnostics\": {}, \"form_issues\": [{}], \"write\": {}}}",
-            self.verdict(),
+            json_f64(self.verdict()),
             relations.join(", "),
             self.diagnostics.to_json(),
             issues.join(", "),
@@ -1963,6 +2121,14 @@ impl AxesTask {
     /// `width` characters from the allowed plain alphabet.
     pub fn verify_axes_answer(&self, answer: &str) -> AxesResult {
         let (width, height) = (self.task.width, self.task.height);
+        if width == 0 || height == 0 {
+            // Drawing::from_cells rejects a zero grid; score an
+            // empty drawing through the zero-grid guard in
+            // `score` instead of panicking. The 1x1 placeholder
+            // only carries the (empty) answer ink.
+            let drawing = Drawing::from_cells(1, 1, Vec::new());
+            return self.score(&drawing, &[], Vec::new());
+        }
         let empty = self.alphabet().empty_char();
         let allowed: BTreeSet<String> = self
             .internal_by_plain
@@ -1982,6 +2148,49 @@ impl AxesTask {
                 lines.len()
             ));
         }
+        // Sentinel for wholly unknown-symbol cells, mirroring
+        // the semantic verifier (semantic-verify-residual-
+        // 20261220): the prompt allows only the stated plain
+        // characters, so an unknown-symbol cell differs from
+        // the ideal whatever the ideal holds there. Dropping
+        // it (the old behaviour) hid the content error of
+        // extra unknown ink on the background -- the exact
+        // ideal plus unknown ink on every background cell
+        // matched every cell, with only form issues against
+        // it. The cell is kept under a sentinel token distinct
+        // from every configured internal token (alphabet and
+        // relation decorations alike; the actual character may
+        // not be a valid engine token at all -- space, tab,
+        // delimiters -- and is preserved in the form issue),
+        // in the task colour, so each such cell is exactly one
+        // content mismatch plus one form issue, the same
+        // accounting as an absent alphabet symbol in `score`.
+        // Substitution for ideal ink was already one mismatch
+        // and stays exactly one; only extra ink changes, from
+        // zero content error to one per cell. Tightening only:
+        // no answer's score can improve, and the exact ideal
+        // still passes clean.
+        let mut unknown_token = "unknown-symbol".to_string();
+        while self
+            .internal_by_plain
+            .iter()
+            .any(|(_, token)| *token == unknown_token)
+        {
+            unknown_token.push('x');
+        }
+        // A hand-mutated colour or internal token that is not a
+        // valid engine token must score as a form issue, never
+        // panic inside Block::new. Valid tasks are untouched:
+        // their colour and tokens are valid by construction.
+        let block_color = if is_valid_token(&self.spec.color) {
+            self.spec.color.clone()
+        } else {
+            issues.push(format!(
+                "task colour {} is not a valid token",
+                engine_core::py_repr_str(&self.spec.color)
+            ));
+            "red".to_string()
+        };
         let mut blocks: Vec<Block> = Vec::new();
         for (y, line) in lines.iter().take(height).enumerate() {
             let chars: Vec<char> = line.chars().collect();
@@ -1996,25 +2205,30 @@ impl AxesTask {
                 if ch_s == empty {
                     continue;
                 }
-                if !allowed.contains(&ch_s) {
-                    issues.push(format!(
-                        "line {y} cell {x}: symbol {} not allowed",
-                        engine_core::py_repr_str(&ch_s)
-                    ));
-                    continue;
+                let internal = if allowed.contains(&ch_s) {
+                    self.internal_by_plain
+                        .iter()
+                        .find(|(k, _)| *k == ch_s)
+                        .map(|(_, v)| v.clone())
+                } else {
+                    None
+                };
+                match internal {
+                    Some(internal) if is_valid_token(&internal) => {
+                        blocks.push(Block::new(x, y, block_color.clone(), internal));
+                    }
+                    _ => {
+                        issues.push(format!(
+                            "line {y} cell {x}: symbol {} not allowed",
+                            engine_core::py_repr_str(&ch_s)
+                        ));
+                        blocks.push(Block::new(x, y, block_color.clone(), unknown_token.clone()));
+                    }
                 }
-                let internal = self
-                    .internal_by_plain
-                    .iter()
-                    .find(|(k, _)| *k == ch_s)
-                    .unwrap()
-                    .1
-                    .clone();
-                blocks.push(Block::new(x, y, self.spec.color.clone(), internal));
             }
         }
         let drawing = Drawing::from_cells(width, height, blocks);
-        let empty_char = empty.chars().next().unwrap();
+        let empty_char = empty.chars().next().unwrap_or('.');
         let rows: Vec<String> = (0..height)
             .map(|y| {
                 let mut chars: Vec<char> = if y < lines.len() {
@@ -2033,7 +2247,88 @@ impl AxesTask {
     }
 
     fn score(&self, drawing: &Drawing, rows: &[String], issues: Vec<String>) -> AxesResult {
-        let mut write = verify_drawing(&self.task, drawing);
+        // Alphabet symbols that never occur among the ideal's
+        // filled answer cells are not promised by the prompt
+        // (the body/dot case: a configured dot symbol on a
+        // no-dot answer, or the body symbol on a dot-only
+        // answer; likewise a checker/symbol-letter symbol the
+        // prompt names as absent). Using one is a form issue
+        // per cell. The cell stays in the measured drawing, so
+        // the content mismatch is still counted cell for cell
+        // and the verdict can never pass. Mirrors the semantic
+        // verifier fix (semantic-verify-dot-fix-20261220).
+        let mut issues = issues;
+        let plain_of = |internal: &str| -> String {
+            self.plain_by_internal
+                .iter()
+                .find(|(k, _)| k == internal)
+                .map(|(_, v)| v.clone())
+                .unwrap_or_else(|| internal.to_string())
+        };
+        let cell_of = |d: &Drawing, x: i64, y: i64| -> Option<Block> {
+            if x < 0 || y < 0 {
+                return None;
+            }
+            d.cells.get(y as usize)?.get(x as usize)?.as_ref().cloned()
+        };
+        let present: BTreeSet<String> = self
+            .content_positions
+            .iter()
+            .filter_map(|&(x, y)| cell_of(self.ideal(), x, y))
+            .map(|b| plain_of(&b.symbol))
+            .collect();
+        let empty = self.alphabet().empty_char();
+        let forbidden: BTreeSet<String> = self
+            .alphabet()
+            .plain_chars()
+            .into_iter()
+            .filter(|sym| sym != &empty && !present.contains(sym))
+            .collect();
+        if !forbidden.is_empty() {
+            for block in drawing.filled_cells() {
+                let plain = plain_of(&block.symbol);
+                if forbidden.contains(&plain) {
+                    issues.push(format!(
+                        "line {} cell {}: symbol {} not allowed",
+                        block.y,
+                        block.x,
+                        engine_core::py_repr_str(&plain)
+                    ));
+                }
+            }
+        }
+        // Hand-mutated zero grid dimensions score zero with an
+        // explicit issue instead of reaching verify_drawing;
+        // a built task always has positive dimensions.
+        let mut write = if self.task.width == 0 || self.task.height == 0 {
+            issues.push(format!(
+                "task grid is {}x{}; no answer can be correct",
+                self.task.width, self.task.height
+            ));
+            WriteResult {
+                result: 0.0,
+                all_satisfied: false,
+                test_a: None,
+                test_b: None,
+                rule_results: Vec::new(),
+                form_issues: issues.clone(),
+                n_filled: drawing.n_filled(),
+                reference_size: self.ideal().n_filled(),
+                verdict: 0.0,
+                rules_satisfied: 0,
+                rules_total: self.task.rules.len(),
+                contentful_rules_satisfied: 0,
+                cells_matching: 0,
+                cells_total: 0,
+                content_score: 0.0,
+                content_cells_matching: 0,
+                content_cells_total: self.content_positions.len(),
+                form_score: 0.0,
+                form_issue_count: issues.len(),
+            }
+        } else {
+            verify_drawing(&self.task, drawing)
+        };
         if !issues.is_empty() {
             write.verdict = 0.0;
             write.result = 0.0;
@@ -2059,8 +2354,10 @@ impl AxesTask {
             if let Some(seg) = seg {
                 seg_total[seg] += 1;
             }
-            let ans = drawing.at(x as usize, y as usize);
-            let ref_cell = ideal.at(x as usize, y as usize);
+            // Bounds-safe: a wrong-size answer drawing (or a
+            // malformed task) scores zero, never panics.
+            let ans = cell_of(drawing, x, y);
+            let ref_cell = cell_of(ideal, x, y);
             if let (Some(ans), Some(ref_cell)) = (ans, ref_cell) {
                 both_filled += 1;
                 if ans.symbol == ref_cell.symbol {
@@ -2078,24 +2375,35 @@ impl AxesTask {
             None
         } else {
             Some((
-                filled_ans.iter().map(|b| b.x as i64).min().unwrap(),
-                filled_ans.iter().map(|b| b.y as i64).min().unwrap(),
-                filled_ans.iter().map(|b| b.x as i64).max().unwrap(),
-                filled_ans.iter().map(|b| b.y as i64).max().unwrap(),
+                filled_ans.iter().map(|b| b.x as i64).min().unwrap_or(0),
+                filled_ans.iter().map(|b| b.y as i64).min().unwrap_or(0),
+                filled_ans.iter().map(|b| b.x as i64).max().unwrap_or(0),
+                filled_ans.iter().map(|b| b.y as i64).max().unwrap_or(0),
             ))
         };
         let ideal_filled = ideal.filled_cells();
-        let ideal_ink_bbox: BBox = (
-            ideal_filled.iter().map(|b| b.x as i64).min().unwrap(),
-            ideal_filled.iter().map(|b| b.y as i64).min().unwrap(),
-            ideal_filled.iter().map(|b| b.x as i64).max().unwrap(),
-            ideal_filled.iter().map(|b| b.y as i64).max().unwrap(),
-        );
+        // Building rejects inkless content, so a built task's
+        // ideal is never empty; a hand-assembled task still
+        // scores instead of panicking on an empty ideal.
+        let ideal_bbox: Option<BBox> = if ideal_filled.is_empty() {
+            None
+        } else {
+            Some((
+                ideal_filled.iter().map(|b| b.x as i64).min().unwrap_or(0),
+                ideal_filled.iter().map(|b| b.y as i64).min().unwrap_or(0),
+                ideal_filled.iter().map(|b| b.x as i64).max().unwrap_or(0),
+                ideal_filled.iter().map(|b| b.y as i64).max().unwrap_or(0),
+            ))
+        };
+        let ideal_ink_bbox: BBox = ideal_bbox.unwrap_or((0, 0, -1, -1));
         let diagnostics = AxesDiagnostics {
+            // No content positions is no evidence, never a
+            // vacuous perfect score (a built task always has
+            // content ink).
             content_score: if n_content > 0 {
                 content_correct as f64 / n_content as f64
             } else {
-                1.0
+                0.0
             },
             segment_scores: (0..self.segments.len())
                 .map(|i| {
@@ -2117,7 +2425,7 @@ impl AxesTask {
             layout: self.spec.layout.clone(),
             answer_ink_bbox: ans_bbox,
             ideal_ink_bbox,
-            ink_bbox_exact: ans_bbox == Some(ideal_ink_bbox),
+            ink_bbox_exact: ans_bbox == ideal_bbox,
             relations: self
                 .relations()
                 .iter()
@@ -2141,8 +2449,44 @@ impl AxesTask {
 pub fn build_axes_task(spec: &AxesSpec, seed: i64, certify: bool) -> Result<AxesTask, String> {
     let alphabet = &spec.alphabet;
     let relations = &spec.relations;
+    if seed < 0 {
+        return Err(format!("seed must be a non-negative integer, got {seed}"));
+    }
     if spec.padding < 0 {
         return Err("padding must be >= 0".to_string());
+    }
+    if spec.padding > MAX_GRID_DIM {
+        return Err(format!("padding must be <= {MAX_GRID_DIM}"));
+    }
+    for (name, dim) in [("width", spec.width), ("height", spec.height)] {
+        if let Some(dim) = dim {
+            if !(1..=MAX_GRID_DIM).contains(&dim) {
+                return Err(format!("{name} must be 1..={MAX_GRID_DIM}, got {dim}"));
+            }
+        }
+    }
+    // Re-validate alphabet and relations: both structs have
+    // public fields, so a directly-constructed malformed value
+    // (empty symbols, unknown kind, negative part index, ...)
+    // is a clean error here, never a panic downstream.
+    Alphabet::try_new(
+        &alphabet.kind,
+        alphabet.symbols.clone(),
+        &alphabet.pattern,
+        &alphabet.letter,
+    )?;
+    for rel in relations {
+        Relation::try_new(
+            &rel.kind,
+            &rel.first,
+            &rel.second,
+            rel.gap,
+            rel.part_a,
+            rel.part_b,
+        )?;
+        if rel.gap > MAX_GRID_DIM {
+            return Err(format!("relation gap must be <= {MAX_GRID_DIM}"));
+        }
     }
     if !is_valid_token(&spec.color) {
         return Err(format!(
@@ -2213,6 +2557,13 @@ pub fn build_axes_task(spec: &AxesSpec, seed: i64, certify: bool) -> Result<Axes
         spec.char_spacing,
         gap,
     )?;
+    if composed.cells.is_empty() {
+        // Empty/whitespace-only (inkless) content: the ideal
+        // would have no answer ink. Clean error, never the
+        // empty-ideal panic from task construction, and
+        // relation decorations do not rescue it.
+        return Err("segments contain no ink (empty or whitespace-only text)".to_string());
+    }
     let (cw, ch) = (composed.width, composed.height);
     let content_set: HashSet<(i64, i64)> = composed.cells.iter().map(|(k, _)| *k).collect();
 
@@ -2299,6 +2650,14 @@ pub fn build_axes_task(spec: &AxesSpec, seed: i64, certify: bool) -> Result<Axes
     let (extent_w, extent_h) = (max_x - min_x + 1, max_y - min_y + 1);
     let width = spec.width.unwrap_or(extent_w + 2 * spec.padding);
     let height = spec.height.unwrap_or(extent_h + 2 * spec.padding);
+    if width > MAX_GRID_DIM
+        || height > MAX_GRID_DIM
+        || width
+            .checked_mul(height)
+            .is_none_or(|cells| cells > MAX_GRID_CELLS)
+    {
+        return Err(format!("grid {width}x{height} is too large"));
+    }
     if extent_w > width || extent_h > height {
         return Err(format!(
             "content+relations need {extent_w}x{extent_h}, forced \
@@ -2343,9 +2702,8 @@ pub fn build_axes_task(spec: &AxesSpec, seed: i64, certify: bool) -> Result<Axes
         internal_by_plain
             .iter()
             .find(|(k, _)| k == sym)
-            .unwrap()
-            .1
-            .clone()
+            .map(|(_, v)| v.clone())
+            .unwrap_or_else(|| sym.to_string())
     };
 
     let mut merged: Vec<((i64, i64), String)> = content_plain.clone();
@@ -2419,23 +2777,125 @@ pub fn build_axes_task(spec: &AxesSpec, seed: i64, certify: bool) -> Result<Axes
         }
     }
 
+    // Prompt-only fairness fix (prompt-wording siblings audit
+    // 2026-12-20, following the semantic fix): the answer/part
+    // rectangles are named composition blocks, not ink bounding
+    // boxes (ink need not touch their sides, and relation
+    // symbols lie outside the answer block); a body/dot symbol
+    // is promised only when that ink class really occurs, merged
+    // or patterned dot cells are stated, alphabet symbols that
+    // never appear are named as absent and dropped from the
+    // allowed list, and direction (both ways), isolated Arabic
+    // forms and glyph-cell sizes are stated. The ideal, spec,
+    // seeds and selection are untouched. (The verifier was
+    // aligned with this wording later, 2026-12-20: an alphabet
+    // symbol absent from the ideal's answer cells is now a
+    // form issue when used; see `score`.)
     let seg_text = segments
         .iter()
         .enumerate()
         .map(|(i, seg)| {
+            let rtl = get_script(&seg.script).map(|s| s.rtl).unwrap_or(false);
+            let direction = if rtl && seg.script == "arabic" {
+                " (Arabic letters in isolated forms, read right to left, \
+                 first character rightmost, glyphs not mirrored)"
+            } else if rtl {
+                " (read right to left, first character rightmost, \
+                 glyphs not mirrored)"
+            } else {
+                " (read left to right, first character leftmost)"
+            };
             format!(
                 "part {i}: the {} text {}{}",
                 seg.script,
                 engine_core::py_repr_str(&seg.text),
-                if get_script(&seg.script).map(|s| s.rtl).unwrap_or(false) {
-                    " (read right to left)"
-                } else {
-                    ""
-                }
+                direction
             )
         })
         .collect::<Vec<_>>()
         .join("; ");
+    let glyph_sizes = segments
+        .iter()
+        .enumerate()
+        .map(|(i, seg)| {
+            let mut sizes: BTreeSet<(usize, usize)> = BTreeSet::new();
+            for ch in seg.text.chars() {
+                if let Ok(rows) = glyph_rows_axes(&ch.to_string(), Some(&seg.script)) {
+                    sizes.insert((rows.first().map_or(0, |r| r.chars().count()), rows.len()));
+                }
+            }
+            let sizes = sizes
+                .iter()
+                .map(|(w, h)| format!("{w} wide by {h} tall"))
+                .collect::<Vec<_>>()
+                .join(" and ");
+            format!("part {i}: {sizes}")
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    let has_dot_ink = composed.cells.iter().any(|(_, info)| info.ink == 'o');
+    let has_body_ink = composed.cells.iter().any(|(_, info)| info.ink == '#');
+    let body_dot = alphabet.kind == "two_symbol" && alphabet.pattern == "body_dot";
+    let alphabet_text = if body_dot && has_body_ink && !has_dot_ink {
+        format!(
+            "only the symbol {} for every filled answer cell; there are no dot \
+             cells in this drawing",
+            engine_core::py_repr_str(&alphabet.symbols[0])
+        )
+    } else if body_dot && has_dot_ink && !has_body_ink {
+        format!(
+            "only the symbol {} for every filled answer cell; there are \
+             no body cells in this drawing, every filled answer cell is \
+             a dot cell",
+            engine_core::py_repr_str(&alphabet.symbols[1])
+        )
+    } else if !has_dot_ink && !has_body_ink {
+        "no filled answer cells; there are no dot cells in this drawing".to_string()
+    } else {
+        // Scope the alphabet rule to answer cells: relation
+        // decorations are filled cells with other symbols.
+        let mut text = alphabet
+            .describe()
+            .replace("for every filled cell", "for every filled answer cell")
+            .replace("filled cells alternate", "filled answer cells alternate")
+            .replace("for filled cells and", "for filled answer cells and");
+        if has_dot_ink && alphabet.kind == "one_symbol" {
+            text += &format!(
+                "; the glyphs' dot cells are drawn with the same symbol \
+                 {} as the body and are not distinguished from body cells",
+                engine_core::py_repr_str(&alphabet.symbols[0])
+            );
+        } else if has_dot_ink && !body_dot {
+            text += "; dot cells follow the same rule as body cells and \
+                     are not distinguished by ink class";
+        } else if !has_dot_ink {
+            text += "; there are no dot cells in this drawing";
+        }
+        text
+    };
+    // Alphabet symbols that never appear among filled answer
+    // cells (e.g. one checker parity, an unused letter): name
+    // them absent instead of letting the alphabet rule read as
+    // an existence promise. The body/dot cases above already
+    // state their absence, so they are not repeated here.
+    let present: BTreeSet<&String> = content_plain.iter().map(|(_, s)| s).collect();
+    let absent: Vec<String> = alphabet
+        .plain_chars()
+        .into_iter()
+        .filter(|s| !present.contains(s))
+        .collect();
+    let absent_text = if absent.is_empty() || body_dot || content_plain.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " The symbol(s) {} do not appear among the answer's filled cells.",
+            absent
+                .iter()
+                .map(|s| engine_core::py_repr_str(s))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    };
     let layout_text = if spec.layout == "row" {
         format!(
             "the parts side by side left to right, bottom-aligned, \
@@ -2450,26 +2910,38 @@ pub fn build_axes_task(spec: &AxesSpec, seed: i64, certify: bool) -> Result<Axes
     let mut sentences: Vec<String> = vec![
         format!("Draw {seg_text}, as glyphs, {layout_text}."),
         format!(
-            "Each glyph pixel becomes a block {} cell(s) wide and {} \
-             cell(s) tall; glyphs inside a part are separated by {} \
-             glyph-pixel(s) and bottom-aligned.",
+            "Each character is drawn in the conventional block-letter \
+             form of a fixed pixel font. Glyph cell sizes in base \
+             pixels: {glyph_sizes}. Each glyph pixel becomes a block \
+             {} cell(s) wide and {} cell(s) tall (the horizontal and \
+             vertical scale factors); glyphs inside a part are \
+             separated by {} glyph-pixel(s) and bottom-aligned \
+             within the part's block.",
             spec.scale_x, spec.scale_y, spec.char_spacing
         ),
         format!(
             "Draw on a {width} by {height} grid, x from 0 to {} left \
-             to right, y from 0 to {} top to bottom, using {}.",
+             to right, y from 0 to {} top to bottom, using {}.{absent_text}",
             width - 1,
             height - 1,
-            alphabet.describe()
+            alphabet_text
         ),
         format!(
-            "The answer's bounding box is exactly x {} to {}, y {} to {}.",
+            "The answer's composition block (the rectangle spanning \
+             the parts' glyph cells and the spacing between them, \
+             including any empty rows or columns at the edges of \
+             glyph cells) is exactly x {} to {}, y {} to {}; ink \
+             need not touch all four sides of this block. Relation \
+             symbols, if any, lie outside this block; every other \
+             cell outside this block is empty, and cells inside \
+             this block not filled by glyphs are empty.",
             answer_bbox.0, answer_bbox.2, answer_bbox.1, answer_bbox.3
         ),
     ];
     for (i, bb) in segment_bboxes.iter().enumerate() {
         sentences.push(format!(
-            "Part {i} occupies x {} to {}, y {} to {}.",
+            "Part {i}'s composition block is exactly x {} to {}, \
+             y {} to {}; ink need not touch all four sides of it.",
             bb.0, bb.2, bb.1, bb.3
         ));
     }
@@ -2545,10 +3017,16 @@ pub fn build_axes_task(spec: &AxesSpec, seed: i64, certify: bool) -> Result<Axes
             ideal.n_filled()
         ));
     }
+    // Allowed list names only characters that actually occur:
+    // absent alphabet symbols and an empty-cell character with
+    // no empty cells are dropped; the verifier likewise
+    // rejects absent alphabet symbols as form issues.
+    let has_empty_cells = (merged.len() as i64) < width * height;
     let allowed_set: BTreeSet<String> = internal_by_plain
         .iter()
         .map(|(k, _)| k.clone())
-        .chain(std::iter::once(empty.clone()))
+        .filter(|k| !absent.contains(k))
+        .chain(has_empty_cells.then(|| empty.clone()))
         .collect();
     let allowed_text = allowed_set
         .iter()
@@ -2560,7 +3038,7 @@ pub fn build_axes_task(spec: &AxesSpec, seed: i64, certify: bool) -> Result<Axes
          characters each, using only {allowed_text}. No other text."
     ));
     let prompt = sentences.join(" ");
-    let empty_char = empty.chars().next().unwrap();
+    let empty_char = empty.chars().next().unwrap_or('.');
     for row in &plain_rows {
         let stripped = row.trim_matches(empty_char);
         if !stripped.is_empty() && stripped.chars().count() > 2 && prompt.contains(row.as_str()) {
@@ -2568,9 +3046,6 @@ pub fn build_axes_task(spec: &AxesSpec, seed: i64, certify: bool) -> Result<Axes
         }
     }
 
-    if seed < 0 {
-        return Err(format!("seed must be a non-negative integer, got {seed}"));
-    }
     let mut task = Task::new(
         format!("axes-{seed}"),
         seed as u64,
@@ -2833,6 +3308,9 @@ pub fn parameter_space_size() -> ParameterSpace {
 // (the declared MSRV); newer clippy would auto-deref them.
 #[allow(clippy::explicit_auto_deref)]
 pub fn generate_axes_task(seed: i64, certify: bool) -> Result<AxesTask, String> {
+    if seed < 0 {
+        return Err(format!("seed must be a non-negative integer, got {seed}"));
+    }
     let mut rng = PyRandom::seed_i128(seed as i128);
     let combo = *rng.choice(&CONTENT_COMBOS);
     let segments: Vec<Segment> = combo
@@ -3044,6 +3522,16 @@ impl DistinctnessBattery {
 /// Empirical distinctness over a seed battery (uncertified
 /// builds: distinctness, not uniqueness, is being measured).
 pub fn distinctness_battery(n_seeds: i64, start_seed: i64) -> Result<DistinctnessBattery, String> {
+    if n_seeds > 100_000 {
+        return Err(format!(
+            "distinctness battery is capped at 100000 seeds, got {n_seeds}"
+        ));
+    }
+    if n_seeds < 0 || start_seed < 0 || start_seed.checked_add(n_seeds).is_none() {
+        return Err(format!(
+            "invalid seed range: start {start_seed}, count {n_seeds}"
+        ));
+    }
     let mut prompts: HashSet<String> = HashSet::new();
     let mut ideals: HashSet<String> = HashSet::new();
     let mut points: HashSet<String> = HashSet::new();
@@ -3178,6 +3666,716 @@ mod tests {
     }
 
     #[test]
+    fn prompt_dot_block_and_direction() {
+        // body_dot with no dot ink: no dot promise, no dot symbol
+        // in the allowed list, block (not ink bbox) wording.
+        let spec = AxesSpec::new(
+            SpecSegments::Text("STAR".to_string()),
+            two_symbol("#", "-", "body_dot"),
+        );
+        let task = build_axes_task(&spec, 0, false).unwrap();
+        assert!(
+            !task.prompt().contains("for dot cells"),
+            "{}",
+            task.prompt()
+        );
+        assert!(
+            task.prompt()
+                .contains("there are no dot cells in this drawing"),
+            "{}",
+            task.prompt()
+        );
+        assert!(
+            task.prompt()
+                .contains("only the symbol '#' for every filled answer cell"),
+            "{}",
+            task.prompt()
+        );
+        assert!(
+            task.prompt().contains("composition block"),
+            "{}",
+            task.prompt()
+        );
+        assert!(
+            task.prompt().contains("ink need not touch"),
+            "{}",
+            task.prompt()
+        );
+        assert!(
+            !task.prompt().contains("bounding box is exactly"),
+            "{}",
+            task.prompt()
+        );
+        assert!(
+            task.prompt()
+                .contains("read left to right, first character leftmost"),
+            "{}",
+            task.prompt()
+        );
+        assert!(
+            task.prompt()
+                .contains("Glyph cell sizes in base pixels: part 0: 5 wide by 7 tall"),
+            "{}",
+            task.prompt()
+        );
+        let allowed = task.prompt().rsplit("using only ").next().unwrap();
+        assert!(!allowed.contains("'-'"), "{}", task.prompt());
+        // Dotted Arabic: dot symbol promised, isolated + RTL stated.
+        let spec = AxesSpec::new(
+            SpecSegments::Text("كتاب".to_string()),
+            two_symbol("#", "-", "body_dot"),
+        );
+        let task = build_axes_task(&spec, 0, false).unwrap();
+        assert!(task.prompt().contains("for dot cells"), "{}", task.prompt());
+        assert!(
+            task.prompt().contains("isolated forms"),
+            "{}",
+            task.prompt()
+        );
+        assert!(
+            task.prompt().contains("read right to left"),
+            "{}",
+            task.prompt()
+        );
+        assert!(
+            task.prompt().contains("part 0: 7 wide by 9 tall"),
+            "{}",
+            task.prompt()
+        );
+        // Alphabet symbol that never appears is named absent:
+        // '-' ink sits on one odd row, the row rule puts the
+        // symbol on even rows only.
+        let spec = AxesSpec::new(
+            SpecSegments::Text("-".to_string()),
+            symbol_letter("#", "x", "row"),
+        );
+        let task = build_axes_task(&spec, 0, false).unwrap();
+        assert!(
+            task.prompt()
+                .contains("The symbol(s) '#' do not appear among the answer's filled cells."),
+            "{}",
+            task.prompt()
+        );
+    }
+
+    fn replace_first(rows: &[String], from: char, to: char) -> String {
+        let mut done = false;
+        rows.iter()
+            .map(|row| {
+                row.chars()
+                    .map(|ch| {
+                        if ch == from && !done {
+                            done = true;
+                            to
+                        } else {
+                            ch
+                        }
+                    })
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn absent_body_dot_symbol_is_form_and_content_error() {
+        // No dot ink: the configured dot symbol is not promised
+        // by the prompt, so using it is a form issue per cell
+        // AND a content mismatch per cell; verdict never passes.
+        let spec = AxesSpec::new(
+            SpecSegments::Text("STAR".to_string()),
+            two_symbol("#", "-", "body_dot"),
+        );
+        let task = build_axes_task(&spec, 0, false).unwrap();
+        let exact = task.verify_axes_answer(&task.plain_ideal_rows.join("\n"));
+        assert_eq!(exact.verdict(), 1.0);
+        assert!(exact.form_issues.is_empty());
+        let total = exact.write.cells_total;
+        assert_eq!(exact.write.cells_matching, total);
+
+        let one = task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, '#', '-'));
+        assert_eq!(one.verdict(), 0.0);
+        assert_eq!(one.form_issues.len(), 1, "{:?}", one.form_issues);
+        assert!(one.form_issues[0].contains("symbol '-' not allowed"));
+        assert_eq!(one.write.cells_matching, total - 1);
+        assert!(one.write.form_score < 1.0);
+
+        // Extra dot ink on the background is counted too (the
+        // cell is kept in the measured drawing, not dropped).
+        let extra = task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, '.', '-'));
+        assert_eq!(extra.verdict(), 0.0);
+        assert_eq!(extra.form_issues.len(), 1, "{:?}", extra.form_issues);
+        assert_eq!(extra.write.cells_matching, total - 1);
+
+        // Every body cell drawn with the dot symbol: one form
+        // issue and one content mismatch per filled cell.
+        let n_body = task.ideal().n_filled();
+        let all = task.plain_ideal_rows.join("\n").replace('#', "-");
+        let all = task.verify_axes_answer(&all);
+        assert_eq!(all.verdict(), 0.0);
+        assert_eq!(all.form_issues.len(), n_body);
+        assert_eq!(all.write.cells_matching, total - n_body);
+
+        // The drawing entry point applies the same rule.
+        let mut blocks: Vec<Block> = task.ideal().filled_cells().into_iter().cloned().collect();
+        blocks[0].symbol = "-".to_string();
+        let drawing = Drawing::from_cells(task.task.width, task.task.height, blocks);
+        let drawn = task.verify_axes_drawing(&drawing);
+        assert_eq!(drawn.verdict(), 0.0);
+        assert_eq!(drawn.form_issues.len(), 1, "{:?}", drawn.form_issues);
+        assert_eq!(drawn.write.cells_matching, total - 1);
+
+        // Symmetric case: dot ink only, so the configured body
+        // symbol is the absent one.
+        let spec = AxesSpec::new(
+            SpecSegments::Text(".".to_string()),
+            two_symbol("#", "-", "body_dot"),
+        );
+        let task = build_axes_task(&spec, 0, false).unwrap();
+        let exact = task.verify_axes_answer(&task.plain_ideal_rows.join("\n"));
+        assert_eq!(exact.verdict(), 1.0);
+        assert!(exact.form_issues.is_empty());
+        let one = task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, '-', '#'));
+        assert_eq!(one.verdict(), 0.0);
+        assert_eq!(one.form_issues.len(), 1, "{:?}", one.form_issues);
+        assert!(one.form_issues[0].contains("symbol '#' not allowed"));
+        assert_eq!(one.write.cells_matching, one.write.cells_total - 1);
+
+        // Genuine dot ink: both symbols are allowed, so mixing
+        // body and dot is a pure content error, no form issue.
+        let spec = AxesSpec::new(
+            SpecSegments::Text("كتاب".to_string()),
+            two_symbol("#", "-", "body_dot"),
+        );
+        let task = build_axes_task(&spec, 0, false).unwrap();
+        let exact = task.verify_axes_answer(&task.plain_ideal_rows.join("\n"));
+        assert_eq!(exact.verdict(), 1.0);
+        assert!(exact.form_issues.is_empty());
+        for (from, to) in [('#', '-'), ('-', '#')] {
+            let mixed = task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, from, to));
+            assert_eq!(mixed.verdict(), 0.0);
+            assert!(mixed.form_issues.is_empty(), "{:?}", mixed.form_issues);
+            assert_eq!(mixed.write.cells_matching, mixed.write.cells_total - 1);
+        }
+
+        // Same prompt/verifier rule for other alphabets: an
+        // alphabet symbol the prompt names as absent (here '#'
+        // under the row rule) is a form issue when used.
+        let spec = AxesSpec::new(
+            SpecSegments::Text("-".to_string()),
+            symbol_letter("#", "x", "row"),
+        );
+        let task = build_axes_task(&spec, 0, false).unwrap();
+        let exact = task.verify_axes_answer(&task.plain_ideal_rows.join("\n"));
+        assert_eq!(exact.verdict(), 1.0);
+        let one = task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, 'x', '#'));
+        assert_eq!(one.verdict(), 0.0);
+        assert_eq!(one.form_issues.len(), 1, "{:?}", one.form_issues);
+        assert_eq!(one.write.cells_matching, one.write.cells_total - 1);
+
+        // Generated ideals still pass exactly, with no form
+        // issue, across a seed sweep (all alphabet kinds).
+        for seed in 0..60 {
+            let task = generate_axes_task(seed, false).unwrap();
+            let result = task.verify_axes_answer(&task.plain_ideal_rows.join("\n"));
+            assert_eq!(result.verdict(), 1.0, "seed {seed}");
+            assert!(result.form_issues.is_empty(), "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn whitespace_and_malformed_inputs_are_clean_errors() {
+        let alpha = || one_symbol("#");
+        // Empty / whitespace-only / inkless content: clean Err,
+        // never a panic from an empty ideal.
+        for segments in [
+            SpecSegments::Text(String::new()),
+            SpecSegments::Text(" ".to_string()),
+            SpecSegments::Text("   ".to_string()),
+            SpecSegments::Text("\t".to_string()),
+            SpecSegments::Text(" \t ".to_string()),
+            SpecSegments::List(Vec::new()),
+            SpecSegments::List(vec![SegmentArg::Text(String::new())]),
+            SpecSegments::List(vec![SegmentArg::Text(" ".to_string())]),
+            SpecSegments::List(vec![SegmentArg::Pair(
+                "latin".to_string(),
+                "  ".to_string(),
+            )]),
+            SpecSegments::List(vec![SegmentArg::Pair("latin".to_string(), String::new())]),
+            SpecSegments::List(vec![SegmentArg::Pair(
+                "nosuchscript".to_string(),
+                "A".to_string(),
+            )]),
+            SpecSegments::Text("€".to_string()),
+        ] {
+            let spec = AxesSpec::new(segments, alpha());
+            assert!(build_axes_task(&spec, 0, false).is_err(), "{spec:?}");
+        }
+        // Inkless content stays an error even with decorations:
+        // the answer itself must contain ink.
+        let mut spec = AxesSpec::new(SpecSegments::Text(" ".to_string()), alpha());
+        spec.relations = vec![inside_frame("@", 1)];
+        assert!(build_axes_task(&spec, 0, false).is_err());
+        // A space part beside inked content is still buildable.
+        let spec = AxesSpec::new(
+            SpecSegments::List(vec![
+                SegmentArg::Pair("latin".to_string(), " ".to_string()),
+                SegmentArg::Pair("latin".to_string(), "A".to_string()),
+            ]),
+            alpha(),
+        );
+        assert!(build_axes_task(&spec, 0, false).is_ok());
+
+        // Malformed numeric axes: clean Err, no overflow panic,
+        // no giant allocation.
+        let base = || AxesSpec::new(SpecSegments::Text("CAT".to_string()), alpha());
+        let mut bad: Vec<AxesSpec> = Vec::new();
+        for mutate in [
+            (|s: &mut AxesSpec| s.scale_x = 0) as fn(&mut AxesSpec),
+            |s: &mut AxesSpec| s.scale_x = -1,
+            |s: &mut AxesSpec| s.scale_x = i64::MAX,
+            |s: &mut AxesSpec| s.scale_y = i64::MAX,
+            |s: &mut AxesSpec| s.char_spacing = -1,
+            |s: &mut AxesSpec| s.char_spacing = i64::MAX,
+            |s: &mut AxesSpec| s.segment_gap_cells = Some(-1),
+            |s: &mut AxesSpec| s.segment_gap_cells = Some(i64::MAX),
+            |s: &mut AxesSpec| s.padding = -1,
+            |s: &mut AxesSpec| s.padding = i64::MAX,
+            |s: &mut AxesSpec| s.width = Some(0),
+            |s: &mut AxesSpec| s.width = Some(-5),
+            |s: &mut AxesSpec| s.width = Some(i64::MAX),
+            |s: &mut AxesSpec| s.height = Some(i64::MAX),
+            |s: &mut AxesSpec| s.layout = "diagonal".to_string(),
+            |s: &mut AxesSpec| s.color = "not a colour".to_string(),
+            |s: &mut AxesSpec| s.relations = vec![inside_frame("@", i64::MAX)],
+        ] {
+            let mut spec = base();
+            mutate(&mut spec);
+            bad.push(spec);
+        }
+        // Directly-constructed malformed alphabet / relations
+        // (bypassing the checked constructors) are rejected.
+        let mut spec = base();
+        spec.alphabet = Alphabet {
+            kind: "two_symbol".to_string(),
+            symbols: Vec::new(),
+            pattern: "body_dot".to_string(),
+            letter: String::new(),
+        };
+        bad.push(spec);
+        let mut spec = base();
+        spec.alphabet = Alphabet {
+            kind: "nosuchkind".to_string(),
+            symbols: vec!["#".to_string()],
+            pattern: String::new(),
+            letter: String::new(),
+        };
+        bad.push(spec);
+        let mut spec = base();
+        spec.relations = vec![Relation {
+            kind: "parts_touching".to_string(),
+            first: String::new(),
+            second: String::new(),
+            gap: 1,
+            part_a: -1,
+            part_b: 0,
+        }];
+        bad.push(spec);
+        let mut spec = base();
+        spec.relations = vec![Relation {
+            kind: "nosuchrelation".to_string(),
+            first: "@".to_string(),
+            second: String::new(),
+            gap: 1,
+            part_a: 0,
+            part_b: 1,
+        }];
+        bad.push(spec);
+        for spec in &bad {
+            assert!(build_axes_task(spec, 0, false).is_err(), "{spec:?}");
+        }
+        assert!(build_axes_task(&base(), -1, false).is_err());
+        assert!(generate_axes_task(-1, false).is_err());
+        assert!(distinctness_battery(-1, 0).is_err());
+        assert!(distinctness_battery(1, i64::MAX).is_err());
+        assert!(compose_segments(
+            &SpecSegments::Text("CAT".to_string()),
+            i64::MAX,
+            1,
+            "row",
+            1,
+            2
+        )
+        .is_err());
+        assert!(auto_segments("").is_err());
+
+        // Relation checkers on malformed contexts return false
+        // instead of panicking or looping over absurd ranges.
+        let rows = vec!["...".to_string(), ".#.".to_string(), "...".to_string()];
+        let ctx = RelationContext {
+            answer_bbox: (1, 1, 1, 1),
+            segment_bboxes: vec![(1, 1, 1, 1)],
+            frame_bbox: None,
+            empty_char: ".".to_string(),
+        };
+        assert!(!parts_touching(0, 5).check(&rows, &ctx));
+        assert!(!check_inside_frame(&rows, (1, 1, 1, 1), "@", i64::MAX));
+        let detail = parts_touching_detail(
+            &rows,
+            (i64::MIN, i64::MIN, i64::MAX, i64::MAX),
+            (1, 1, 1, 1),
+            ".",
+        );
+        assert!(!detail.bbox_adjacent);
+
+        // Whitespace-only / malformed answers score zero with
+        // form issues, never panic.
+        let task = build_axes_task(&base(), 0, false).unwrap();
+        for answer in [
+            "",
+            "   ",
+            "\n\n",
+            " \n ",
+            "€€€",
+            "#",
+            "####\r\n####",
+            &"#".repeat(10_000),
+        ] {
+            let result = task.verify_axes_answer(answer);
+            assert_eq!(result.verdict(), 0.0, "{answer:?}");
+            assert!(!result.form_issues.is_empty(), "{answer:?}");
+        }
+        // Drawings of the wrong size score zero, never panic.
+        for drawing in [
+            Drawing::empty(1, 1),
+            Drawing::empty(task.task.width + 3, task.task.height + 2),
+        ] {
+            let result = task.verify_axes_drawing(&drawing);
+            assert_eq!(result.verdict(), 0.0);
+        }
+    }
+
+    #[test]
+    fn unknown_symbol_counts_as_content_mismatch() {
+        // A wholly unknown symbol is kept in the measured
+        // drawing under a sentinel: extra unknown ink on the
+        // background is one content mismatch per cell (it used
+        // to be dropped, matching every cell), substitution
+        // stays exactly one, verdict never passes. Mirrors
+        // semantic's unknown_symbol_counts_as_content_mismatch.
+        let spec = AxesSpec::new(SpecSegments::Text("STAR".to_string()), one_symbol("#"));
+        let task = build_axes_task(&spec, 0, false).unwrap();
+        let exact = task.verify_axes_answer(&task.plain_ideal_rows.join("\n"));
+        assert_eq!(exact.verdict(), 1.0);
+        assert!(exact.form_issues.is_empty());
+        let total = exact.write.cells_total;
+        assert_eq!(exact.write.cells_matching, total);
+        let n_filled = task.ideal().n_filled();
+        let n_bg = total - n_filled;
+        assert!(n_filled > 0 && n_bg > 0);
+
+        // One extra unknown cell on the background: exactly as
+        // costly in content as one extra allowed-symbol cell.
+        let extra = task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, '.', '?'));
+        assert_eq!(extra.verdict(), 0.0);
+        assert_eq!(extra.form_issues.len(), 1, "{:?}", extra.form_issues);
+        assert!(extra.form_issues[0].contains("symbol '?' not allowed"));
+        assert_eq!(extra.write.cells_matching, total - 1);
+        assert!(extra.write.content_score < 1.0);
+        let allowed_extra =
+            task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, '.', '#'));
+        assert_eq!(allowed_extra.write.cells_matching, total - 1);
+
+        // Substitution for body ink: one mismatch, as before.
+        let sub = task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, '#', '?'));
+        assert_eq!(sub.verdict(), 0.0);
+        assert_eq!(sub.form_issues.len(), 1, "{:?}", sub.form_issues);
+        assert_eq!(sub.write.cells_matching, total - 1);
+
+        // Unknown ink on every background cell: every such cell
+        // mismatches; only the filled cells still match.
+        let all_bg = task.verify_axes_answer(&task.plain_ideal_rows.join("\n").replace('.', "?"));
+        assert_eq!(all_bg.verdict(), 0.0);
+        assert_eq!(all_bg.form_issues.len(), n_bg);
+        assert_eq!(all_bg.write.cells_matching, n_filled);
+
+        // Every filled cell unknown: one form issue and one
+        // mismatch per filled cell.
+        let all_filled =
+            task.verify_axes_answer(&task.plain_ideal_rows.join("\n").replace('#', "?"));
+        assert_eq!(all_filled.verdict(), 0.0);
+        assert_eq!(all_filled.form_issues.len(), n_filled);
+        assert_eq!(all_filled.write.cells_matching, n_bg);
+
+        // Unknown characters that are not valid engine tokens
+        // at all (space, tab, canonical delimiters) and alias
+        // characters that are simply not configured here all
+        // count the same, extra and substituted.
+        for unknown in [' ', '\t', ',', ':', ';', '|', '=', '€'] {
+            for from in ['.', '#'] {
+                let result =
+                    task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, from, unknown));
+                assert_eq!(result.verdict(), 0.0, "{unknown:?} over {from:?}");
+                assert_eq!(result.form_issues.len(), 1, "{unknown:?} over {from:?}");
+                assert_eq!(
+                    result.write.cells_matching,
+                    total - 1,
+                    "{unknown:?} over {from:?}"
+                );
+            }
+        }
+
+        // The drawing entry point already counted unknown
+        // internal ink; pin it: extra and substituted.
+        let bg_cell = (0..task.task.height)
+            .flat_map(|y| (0..task.task.width).map(move |x| (x, y)))
+            .find(|&(x, y)| task.ideal().cells[y][x].is_none())
+            .unwrap();
+        let mut blocks: Vec<Block> = task.ideal().filled_cells().into_iter().cloned().collect();
+        blocks.push(Block::new(
+            bg_cell.0,
+            bg_cell.1,
+            task.spec.color.clone(),
+            "?".to_string(),
+        ));
+        let drawing = Drawing::from_cells(task.task.width, task.task.height, blocks);
+        let drawn = task.verify_axes_drawing(&drawing);
+        assert_eq!(drawn.verdict(), 0.0);
+        assert_eq!(drawn.write.cells_matching, total - 1);
+
+        // fg_bg: '.' itself is unknown ink there (the prompt
+        // says no '.' anywhere), on background and over ink.
+        let spec = AxesSpec::new(
+            SpecSegments::Text("STAR".to_string()),
+            two_symbol("#", "-", "fg_bg"),
+        );
+        let task = build_axes_task(&spec, 0, false).unwrap();
+        let exact = task.verify_axes_answer(&task.plain_ideal_rows.join("\n"));
+        assert_eq!(exact.verdict(), 1.0);
+        assert!(exact.form_issues.is_empty());
+        for from in ['-', '#'] {
+            let result = task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, from, '.'));
+            assert_eq!(result.verdict(), 0.0, "fg_bg '.' over {from:?}");
+            assert_eq!(result.form_issues.len(), 1, "{:?}", result.form_issues);
+            assert_eq!(result.write.cells_matching, result.write.cells_total - 1);
+        }
+
+        // Checker and genuine body/dot: unknown over either
+        // configured symbol, and on the background.
+        let spec = AxesSpec::new(
+            SpecSegments::Text("STAR".to_string()),
+            two_symbol("#", "-", "checker"),
+        );
+        let task = build_axes_task(&spec, 0, false).unwrap();
+        assert_eq!(
+            task.verify_axes_answer(&task.plain_ideal_rows.join("\n"))
+                .verdict(),
+            1.0
+        );
+        for from in ['#', '-', '.'] {
+            let result = task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, from, '?'));
+            assert_eq!(result.verdict(), 0.0, "checker '?' over {from:?}");
+            assert_eq!(result.form_issues.len(), 1, "{:?}", result.form_issues);
+            assert_eq!(result.write.cells_matching, result.write.cells_total - 1);
+        }
+        let spec = AxesSpec::new(
+            SpecSegments::Text("كتاب".to_string()),
+            two_symbol("#", "-", "body_dot"),
+        );
+        let task = build_axes_task(&spec, 0, false).unwrap();
+        for from in ['#', '-', '.'] {
+            let result = task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, from, '?'));
+            assert_eq!(result.verdict(), 0.0, "body_dot '?' over {from:?}");
+            assert_eq!(result.form_issues.len(), 1, "{:?}", result.form_issues);
+            assert_eq!(result.write.cells_matching, result.write.cells_total - 1);
+        }
+
+        // Relation decorations: unknown ink extra on the
+        // background and replacing a frame cell both count.
+        let mut spec = AxesSpec::new(SpecSegments::Text("CAT".to_string()), one_symbol("#"));
+        spec.relations = vec![inside_frame("@", 1)];
+        let task = build_axes_task(&spec, 0, false).unwrap();
+        assert_eq!(
+            task.verify_axes_answer(&task.plain_ideal_rows.join("\n"))
+                .verdict(),
+            1.0
+        );
+        for from in ['.', '@'] {
+            let result = task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, from, '?'));
+            assert_eq!(result.verdict(), 0.0, "frame '?' over {from:?}");
+            assert_eq!(result.form_issues.len(), 1, "{:?}", result.form_issues);
+            assert_eq!(result.write.cells_matching, result.write.cells_total - 1);
+        }
+
+        // Generated tasks: one extra cell on an empty cell --
+        // unknown or configured -- always costs exactly one
+        // matching cell and the verdict; exact ideals pass.
+        let mut checked = 0;
+        for seed in 0..60 {
+            let task = generate_axes_task(seed, false).unwrap();
+            let exact = task.verify_axes_answer(&task.plain_ideal_rows.join("\n"));
+            assert_eq!(exact.verdict(), 1.0, "seed {seed}");
+            assert!(exact.form_issues.is_empty(), "seed {seed}");
+            let empty = task.alphabet().empty_char().chars().next().unwrap();
+            if task.plain_ideal_rows.iter().any(|row| row.contains(empty)) {
+                let extra =
+                    task.verify_axes_answer(&replace_first(&task.plain_ideal_rows, empty, '?'));
+                assert_eq!(extra.verdict(), 0.0, "seed {seed}");
+                assert_eq!(
+                    extra.write.cells_matching,
+                    extra.write.cells_total - 1,
+                    "seed {seed}"
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked > 0);
+    }
+
+    #[test]
+    fn unrepresentable_symbols_rejected_at_construction() {
+        // '.' (the empty-cell marker), space and other
+        // whitespace, empty and multi-character symbols can
+        // never be drawn as one plain cell, so construction
+        // rejects them in every symbol position -- body, dot,
+        // checker, fg, bg, symbol_letter symbol and letter,
+        // and every relation symbol -- with a clean Err, never
+        // a panic or an unreadable task.
+        for bad in [
+            ".", " ", "\t", "\n", "\r", "ab", "", "eq", "\u{a0}", "\u{2003}",
+        ] {
+            assert!(try_one_symbol(bad).is_err(), "one {bad:?}");
+            assert!(
+                try_two_symbol(bad, "-", "body_dot").is_err(),
+                "body {bad:?}"
+            );
+            assert!(try_two_symbol("#", bad, "body_dot").is_err(), "dot {bad:?}");
+            assert!(
+                try_two_symbol(bad, "-", "checker").is_err(),
+                "checker {bad:?}"
+            );
+            assert!(
+                try_two_symbol("#", bad, "checker").is_err(),
+                "checker {bad:?}"
+            );
+            assert!(try_two_symbol(bad, "-", "fg_bg").is_err(), "fg {bad:?}");
+            assert!(try_two_symbol("#", bad, "fg_bg").is_err(), "bg {bad:?}");
+            assert!(
+                try_symbol_letter(bad, "x", "parity").is_err(),
+                "symbol {bad:?}"
+            );
+            assert!(
+                try_symbol_letter("#", bad, "parity").is_err(),
+                "letter {bad:?}"
+            );
+            assert!(try_between_columns(bad, "@").is_err(), "between {bad:?}");
+            assert!(try_between_columns("@", bad).is_err(), "between {bad:?}");
+            assert!(try_between_rows(bad, "@").is_err(), "between rows {bad:?}");
+            assert!(try_inside_frame(bad, 1).is_err(), "frame {bad:?}");
+            assert!(
+                try_letter_beside_symbol(bad, "@").is_err(),
+                "beside letter {bad:?}"
+            );
+            assert!(
+                try_letter_beside_symbol("x", bad).is_err(),
+                "beside symbol {bad:?}"
+            );
+        }
+        // The error names the actual problem.
+        assert!(try_one_symbol(".")
+            .unwrap_err()
+            .contains("empty-cell marker"));
+        assert!(try_two_symbol("#", ".", "body_dot")
+            .unwrap_err()
+            .contains("empty-cell marker"));
+        assert!(try_one_symbol("ab")
+            .unwrap_err()
+            .contains("not one character"));
+        assert!(try_one_symbol(" ").unwrap_err().contains("whitespace"));
+
+        // Directly-constructed alphabets/relations bypassing
+        // the checked constructors are re-validated at build:
+        // clean Err, no panic, no unreadable task.
+        let base = || AxesSpec::new(SpecSegments::Text("STAR".to_string()), one_symbol("#"));
+        for bad in [".", " ", "ab", "\t"] {
+            for alphabet in [
+                Alphabet {
+                    kind: "one_symbol".to_string(),
+                    symbols: vec![bad.to_string()],
+                    pattern: String::new(),
+                    letter: String::new(),
+                },
+                Alphabet {
+                    kind: "two_symbol".to_string(),
+                    symbols: vec!["#".to_string(), bad.to_string()],
+                    pattern: "checker".to_string(),
+                    letter: String::new(),
+                },
+                Alphabet {
+                    kind: "two_symbol".to_string(),
+                    symbols: vec!["#".to_string(), bad.to_string()],
+                    pattern: "fg_bg".to_string(),
+                    letter: String::new(),
+                },
+                Alphabet {
+                    kind: "symbol_letter".to_string(),
+                    symbols: vec!["#".to_string()],
+                    pattern: "parity".to_string(),
+                    letter: bad.to_string(),
+                },
+            ] {
+                let mut spec = base();
+                spec.alphabet = alphabet;
+                assert!(build_axes_task(&spec, 0, false).is_err(), "{spec:?}");
+            }
+            for relation in [
+                Relation {
+                    kind: "inside_frame".to_string(),
+                    first: bad.to_string(),
+                    second: String::new(),
+                    gap: 1,
+                    part_a: 0,
+                    part_b: 1,
+                },
+                Relation {
+                    kind: "between_columns".to_string(),
+                    first: bad.to_string(),
+                    second: "@".to_string(),
+                    gap: 1,
+                    part_a: 0,
+                    part_b: 1,
+                },
+            ] {
+                let mut spec = base();
+                spec.relations = vec![relation];
+                assert!(build_axes_task(&spec, 0, false).is_err(), "{spec:?}");
+            }
+        }
+
+        // Representable symbols still build and their exact
+        // ideal passes clean, including the aliased delimiter
+        // characters and a multi-byte single character.
+        for alphabet in [
+            one_symbol("="),
+            one_symbol(","),
+            one_symbol(":"),
+            one_symbol(";"),
+            one_symbol("|"),
+            one_symbol("🙂"),
+            two_symbol("=", "|", "checker"),
+            two_symbol("#", "=", "fg_bg"),
+            two_symbol("=", "-", "body_dot"),
+            symbol_letter("#", "x", "parity"),
+        ] {
+            let spec = AxesSpec::new(SpecSegments::Text("STAR".to_string()), alphabet);
+            let task = build_axes_task(&spec, 0, false).unwrap();
+            let exact = task.verify_axes_answer(&task.plain_ideal_rows.join("\n"));
+            assert_eq!(exact.verdict(), 1.0, "{spec:?}");
+            assert!(exact.form_issues.is_empty(), "{spec:?}");
+        }
+    }
+
+    #[test]
     fn forced_grid_never_clips() {
         let mut spec = AxesSpec::new(SpecSegments::Text("CAT".to_string()), one_symbol("#"));
         spec.width = Some(4);
@@ -3185,5 +4383,155 @@ mod tests {
         assert!(build_axes_task(&spec, 0, false)
             .unwrap_err()
             .contains("refusing to clip"));
+    }
+
+    #[test]
+    fn builtin_replace_duplicate_key_and_corrupt_verify_rejected() {
+        // Builtin glyph tables cannot be redefined, and a
+        // repeated glyph key cannot silently keep the last
+        // bitmap (2026-12-20 audit).
+        let fake = vec![("0".to_string(), vec!["#".to_string()])];
+        assert!(register_script("digits", &fake, false, true)
+            .unwrap_err()
+            .contains("cannot be replaced"));
+        assert!(get_script("digits").unwrap().contains("7"));
+        let dup = vec![
+            ("α".to_string(), vec!["#".to_string()]),
+            ("α".to_string(), vec!["##".to_string()]),
+        ];
+        assert!(register_script("testdupkey", &dup, false, false)
+            .unwrap_err()
+            .contains("repeated"));
+        assert!(distinctness_battery(100_001, 0).is_err());
+        // Hand-mutated colour/token/grid score zero, no panic.
+        let spec = AxesSpec::new(SpecSegments::Text("STAR".to_string()), one_symbol("#"));
+        let mut task = build_axes_task(&spec, 0, false).unwrap();
+        let answer = task.plain_ideal_rows.join("\n");
+        task.spec.color = "bad color!".to_string();
+        assert_eq!(task.verify_axes_answer(&answer).verdict(), 0.0);
+        task.spec.color = "red".to_string();
+        task.internal_by_plain[0].1 = String::new();
+        assert_eq!(task.verify_axes_answer(&answer).verdict(), 0.0);
+        task.task.width = 0;
+        assert_eq!(task.verify_axes_answer(&answer).verdict(), 0.0);
+    }
+
+    fn nested_fnv(s: &str) -> (usize, u64) {
+        let mut h: u64 = 14695981039346656037;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(1099511628211);
+        }
+        (s.len(), h)
+    }
+
+    fn nested_bare(s: &str) -> usize {
+        s.matches("NaN").count() + s.matches("inf").count()
+    }
+
+    fn nested_valid_write() -> WriteResult {
+        WriteResult {
+            result: 0.5,
+            all_satisfied: false,
+            test_a: Some(100.0),
+            test_b: None,
+            rule_results: Vec::new(),
+            form_issues: vec!["gap".to_string()],
+            n_filled: 3,
+            reference_size: 4,
+            verdict: 0.0,
+            rules_satisfied: 1,
+            rules_total: 2,
+            contentful_rules_satisfied: 1,
+            cells_matching: 5,
+            cells_total: 6,
+            content_score: 0.75,
+            content_cells_matching: 3,
+            content_cells_total: 4,
+            form_score: 0.25,
+            form_issue_count: 1,
+        }
+    }
+
+    fn nested_valid_diagnostics() -> AxesDiagnostics {
+        AxesDiagnostics {
+            content_score: 0.5,
+            segment_scores: vec![0.25, 1.0],
+            scripts: vec!["latin".to_string()],
+            alphabet_symbol_accuracy: 0.75,
+            scale_x: 2,
+            scale_y: 3,
+            layout: "row".to_string(),
+            answer_ink_bbox: Some((0, 0, 1, 1)),
+            ideal_ink_bbox: (0, 0, 2, 2),
+            ink_bbox_exact: false,
+            relations: vec![("above".to_string(), true)],
+            all_relations_satisfied: true,
+        }
+    }
+
+    #[test]
+    fn nested_json_nan_axes_corrupt_floats() {
+        for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e308, -1e308] {
+            let mut d = nested_valid_diagnostics();
+            d.content_score = v;
+            d.segment_scores = vec![v, v, v];
+            d.alphabet_symbol_accuracy = v;
+            let json = d.to_json();
+            eprintln!(
+                "axes-diag v={v} bare={} nulls={}",
+                nested_bare(&json),
+                json.matches("null").count()
+            );
+            assert_eq!(nested_bare(&json), 0, "{json}");
+            assert_eq!(
+                json.matches("null").count(),
+                if v.is_finite() { 0 } else { 5 },
+                "{json}"
+            );
+
+            let mut w = nested_valid_write();
+            w.result = v;
+            w.verdict = v;
+            w.test_a = Some(v);
+            w.test_b = Some(v);
+            w.content_score = v;
+            w.form_score = v;
+            let result = AxesResult {
+                write: w,
+                relation_results: vec![true, false],
+                diagnostics: d,
+                form_issues: Vec::new(),
+            };
+            let json = result.to_json();
+            eprintln!(
+                "axes-result v={v} bare={} nulls={}",
+                nested_bare(&json),
+                json.matches("null").count()
+            );
+            assert_eq!(nested_bare(&json), 0, "{json}");
+            // verdict duplicate + 5 diagnostics + 8 nested write.
+            assert_eq!(
+                json.matches("null").count(),
+                if v.is_finite() { 0 } else { 14 },
+                "{json}"
+            );
+        }
+    }
+
+    #[test]
+    fn nested_json_valid_fingerprint() {
+        let result = AxesResult {
+            write: nested_valid_write(),
+            relation_results: vec![true, false],
+            diagnostics: nested_valid_diagnostics(),
+            form_issues: Vec::new(),
+        };
+        let json = result.to_json();
+        assert_eq!(
+            nested_fnv(&json),
+            (966, 0x42e88a531ceb6adf),
+            "actual fingerprint for {json}"
+        );
     }
 }

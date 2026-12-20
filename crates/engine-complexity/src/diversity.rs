@@ -85,13 +85,17 @@ pub const MAX_EXACT_PAIRS: usize = 200_000;
 
 /// Shannon entropy in bits of a count distribution. Zero
 /// counts contribute nothing; an empty/all-zero distribution
-/// has entropy 0.
+/// has entropy 0 by documented mathematical convention of
+/// this pure function only -- that 0 is NOT evidence of a
+/// measured single-category distribution. Report-layer
+/// callers must use [`Distribution`] (which reports
+/// `no_data`/NaN on zero observations), never this raw 0.
 pub fn shannon_entropy_bits(counts: &[usize]) -> f64 {
-    let total: usize = counts.iter().sum();
-    if total == 0 {
+    // f64 total: hand-built huge counts cannot overflow-panic.
+    let total: f64 = counts.iter().map(|&c| c as f64).sum();
+    if total == 0.0 {
         return 0.0;
     }
-    let total = total as f64;
     let entropy: f64 = counts
         .iter()
         .filter(|&&c| c > 0)
@@ -110,13 +114,14 @@ pub fn shannon_entropy_bits(counts: &[usize]) -> f64 {
 
 /// Herfindahl concentration index: sum of squared shares, in
 /// `[1/k, 1]` for `k` non-empty categories (1 = all mass in
-/// one category). Empty distribution: 0.
+/// one category). Empty distribution: 0 by the same documented
+/// pure-function convention as [`shannon_entropy_bits`] --
+/// not evidence; [`Distribution`] reports `no_data`/NaN.
 pub fn herfindahl(counts: &[usize]) -> f64 {
-    let total: usize = counts.iter().sum();
-    if total == 0 {
+    let total: f64 = counts.iter().map(|&c| c as f64).sum();
+    if total == 0.0 {
         return 0.0;
     }
-    let total = total as f64;
     counts
         .iter()
         .map(|&c| {
@@ -127,22 +132,41 @@ pub fn herfindahl(counts: &[usize]) -> f64 {
 }
 
 /// One measured categorical distribution.
+///
+/// Empty-evidence rule (2026-12-20): with zero observations
+/// `no_data` is true and every derived statistic below is
+/// `NaN`, never a numeric default -- entropy 0 / effective
+/// categories 1 / HHI 0 read as a measured single-category
+/// distribution, which zero observations do not establish.
+/// (`coverage` stays factual: 0 categories observed of a
+/// known universe.) The fields stay `f64` because existing
+/// callers read and compare them directly; `no_data` plus
+/// the summary wording carry the explicit absence, matching
+/// the codebase's `no_data`/null reporting pattern.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Distribution {
     /// `(category, count)` pairs, sorted by category.
     pub counts: Vec<(String, usize)>,
     /// Total observations.
     pub total: usize,
-    /// Shannon entropy in bits.
+    /// True iff `total == 0`: no observations, statistics
+    /// below are `NaN` (undefined), not zero.
+    pub no_data: bool,
+    /// Shannon entropy in bits (`NaN` iff `no_data`).
     pub entropy_bits: f64,
     /// Entropy over `log2(universe)` when a universe is known,
-    /// else over `log2(observed categories)`; 0 when undefined.
+    /// else over `log2(observed categories)`; 0 for a measured
+    /// single category (entropy itself is then the minimum 0,
+    /// so 0 is the measured value, not an empty default),
+    /// `NaN` iff `no_data`.
     pub normalized_entropy: f64,
-    /// Effective number of categories, `2^H`.
+    /// Effective number of categories, `2^H` (`NaN` iff
+    /// `no_data`).
     pub effective_categories: f64,
-    /// Herfindahl concentration index.
+    /// Herfindahl concentration index (`NaN` iff `no_data`).
     pub hhi: f64,
-    /// Largest category share in `[0, 1]`.
+    /// Largest category share in `[0, 1]` (`NaN` iff
+    /// `no_data`).
     pub max_share: f64,
     /// Largest category, if any observation exists.
     pub top: Option<String>,
@@ -152,23 +176,94 @@ pub struct Distribution {
     pub universe_size: Option<usize>,
 }
 
+/// Summary number rendering at fixed precision: finite values
+/// keep their exact formatted form; non-finite (empty/corrupt
+/// evidence) renders the explicit `no_data` marker, never bare
+/// `NaN`/`inf`.
+fn summary_f64(x: f64, prec: usize) -> String {
+    if x.is_finite() {
+        format!("{x:.prec$}")
+    } else {
+        "no_data".to_string()
+    }
+}
+fn summary_f64_signed(x: f64, prec: usize) -> String {
+    if x.is_finite() {
+        format!("{x:+.prec$}")
+    } else {
+        "no_data".to_string()
+    }
+}
+
 impl Distribution {
     /// Observed distinct categories.
     pub fn observed(&self) -> usize {
         self.counts.iter().filter(|(_, c)| *c > 0).count()
     }
 
-    /// One-line summary: `H=..b eff=.. hhi=.. max=.. cov=..`.
+    /// Derived statistics as `Option`: `None` iff `no_data`,
+    /// so new callers cannot read an empty statistic as 0/1.
+    pub fn entropy_bits_opt(&self) -> Option<f64> {
+        if self.no_data || !self.entropy_bits.is_finite() {
+            None
+        } else {
+            Some(self.entropy_bits)
+        }
+    }
+    /// See [`Distribution::entropy_bits_opt`].
+    pub fn normalized_entropy_opt(&self) -> Option<f64> {
+        if self.no_data || !self.normalized_entropy.is_finite() {
+            None
+        } else {
+            Some(self.normalized_entropy)
+        }
+    }
+    /// See [`Distribution::entropy_bits_opt`].
+    pub fn effective_categories_opt(&self) -> Option<f64> {
+        if self.no_data || !self.effective_categories.is_finite() {
+            None
+        } else {
+            Some(self.effective_categories)
+        }
+    }
+    /// See [`Distribution::entropy_bits_opt`].
+    pub fn hhi_opt(&self) -> Option<f64> {
+        if self.no_data || !self.hhi.is_finite() {
+            None
+        } else {
+            Some(self.hhi)
+        }
+    }
+    /// See [`Distribution::entropy_bits_opt`].
+    pub fn max_share_opt(&self) -> Option<f64> {
+        if self.no_data || !self.max_share.is_finite() {
+            None
+        } else {
+            Some(self.max_share)
+        }
+    }
+
+    /// One-line summary: `H=..b eff=.. hhi=.. max=.. cov=..`,
+    /// or an explicit `no_data` line when nothing was observed.
     pub fn summary(&self) -> String {
+        if self.no_data {
+            return format!(
+                "no_data observed=0{}",
+                match (self.coverage, self.universe_size) {
+                    (Some(cov), Some(u)) => format!("/{u} cov={}", summary_f64(cov, 3)),
+                    _ => String::new(),
+                }
+            );
+        }
         format!(
-            "H={:.3}b eff={:.2} hhi={:.3} max_share={:.3} observed={}{}",
-            self.entropy_bits,
-            self.effective_categories,
-            self.hhi,
-            self.max_share,
+            "H={}b eff={} hhi={} max_share={} observed={}{}",
+            summary_f64(self.entropy_bits, 3),
+            summary_f64(self.effective_categories, 2),
+            summary_f64(self.hhi, 3),
+            summary_f64(self.max_share, 3),
             self.observed(),
             match (self.coverage, self.universe_size) {
-                (Some(cov), Some(u)) => format!("/{u} cov={cov:.3}"),
+                (Some(cov), Some(u)) => format!("/{u} cov={}", summary_f64(cov, 3)),
                 _ => String::new(),
             }
         )
@@ -178,33 +273,44 @@ impl Distribution {
 fn distribution(counts: BTreeMap<String, usize>, universe: Option<usize>) -> Distribution {
     let counts: Vec<(String, usize)> = counts.into_iter().filter(|(_, c)| *c > 0).collect();
     let values: Vec<usize> = counts.iter().map(|(_, c)| *c).collect();
-    let total: usize = values.iter().sum();
+    let total: usize = values.iter().fold(0usize, |a, &c| a.saturating_add(c));
     let entropy = shannon_entropy_bits(&values);
     let denom_categories = universe.unwrap_or(values.len());
+    // Bogus categories beyond the known universe must not push
+    // normalised entropy or coverage above 1.
     let normalized = if denom_categories > 1 {
-        entropy / (denom_categories as f64).log2()
+        (entropy / (denom_categories as f64).log2()).min(1.0)
     } else {
         0.0
     };
     let (top, max_share) = match counts.iter().max_by_key(|(_, c)| *c) {
         Some((name, c)) if total > 0 => (Some(name.clone()), *c as f64 / total as f64),
-        _ => (None, 0.0),
+        _ => (None, f64::NAN),
     };
+    // Zero observations: derived statistics are undefined
+    // (NaN + no_data), never the old numeric defaults that
+    // read as a measured distribution. Coverage below stays
+    // factual (0 observed of a known universe).
+    let no_data = total == 0;
+    let stat = |value: f64| if no_data { f64::NAN } else { value };
     Distribution {
-        coverage: universe.map(|u| {
+        // A zero-size universe has no coverage denominator:
+        // `None`, never a numeric 0.
+        coverage: universe.and_then(|u| {
             if u == 0 {
-                0.0
+                None
             } else {
-                values.len() as f64 / u as f64
+                Some((values.len() as f64 / u as f64).min(1.0))
             }
         }),
         universe_size: universe,
         counts,
         total,
-        entropy_bits: entropy,
-        normalized_entropy: normalized,
-        effective_categories: entropy.exp2(),
-        hhi: herfindahl(&values),
+        no_data,
+        entropy_bits: stat(entropy),
+        normalized_entropy: stat(normalized),
+        effective_categories: stat(entropy.exp2()),
+        hhi: stat(herfindahl(&values)),
         max_share,
         top,
     }
@@ -281,6 +387,11 @@ pub fn parameter_combo(task: &Task) -> String {
 
 /// Structural similarity of two tasks, each component in
 /// `[0, 1]`; `combined` is their mean. Self-similarity is 1.
+/// Two tasks both empty in a component (no filled cells, or
+/// no rules) score 1 in that component by the empty-set
+/// Jaccard convention: they are identical in what was
+/// compared, which is a measured identity of the compared
+/// sets, not evidence about uncompared content.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Similarity {
     /// Jaccard of filled-cell positions.
@@ -364,15 +475,34 @@ pub fn similarity(a: &Task, b: &Task) -> Similarity {
 }
 
 /// Full diversity measurement of one batch.
+///
+/// Empty-evidence rule (2026-12-20): an empty batch is
+/// `no_data`, and every rate/mean below is `NaN`, never a
+/// numeric default -- duplicate_rate 0 read as "no
+/// duplicates", mean similarity 0 as "maximally dissimilar",
+/// and proven_unique_rate 0 as a measured failure, none of
+/// which zero tasks establish. Likewise the pairwise
+/// similarity statistics are `NaN` whenever
+/// `pairs_compared == 0` (empty or singleton batch): no pairs
+/// is not evidence of dissimilarity. The fields stay `f64`
+/// because existing callers read, compare and do arithmetic
+/// on them directly (an `Option<f64>` change breaks those
+/// callers at compile time); `no_data`, the `NaN`s and the
+/// summary wording carry the explicit absence, and the
+/// `*_opt` accessors give new callers the `Option` surface
+/// matching the codebase's null pattern.
 #[derive(Clone, Debug)]
 pub struct DiversityReport {
     /// Tasks measured.
     pub n_tasks: usize,
+    /// True iff `n_tasks == 0`: nothing was measured and
+    /// every rate/mean below is `NaN` (undefined), not zero.
+    pub no_data: bool,
     /// Distinct exact fingerprints.
     pub n_unique_exact: usize,
     /// Tasks that duplicate an earlier exact fingerprint.
     pub duplicate_tasks: usize,
-    /// `duplicate_tasks / n_tasks`.
+    /// `duplicate_tasks / n_tasks` (`NaN` iff `no_data`).
     pub duplicate_rate: f64,
     /// Distinct structural fingerprints.
     pub n_unique_structural: usize,
@@ -399,36 +529,141 @@ pub struct DiversityReport {
     pub symbol_cells: Distribution,
     /// Parameter-combination distribution (no fixed universe).
     pub combo: Distribution,
-    /// Mean pairwise combined similarity.
+    /// Mean pairwise combined similarity (`NaN` when
+    /// `pairs_compared == 0`).
     pub mean_pairwise_similarity: f64,
-    /// Maximum pairwise combined similarity.
+    /// Maximum pairwise combined similarity (`NaN` when
+    /// `pairs_compared == 0`).
     pub max_pairwise_similarity: f64,
-    /// Fraction of compared pairs with similarity above 0.8.
+    /// Fraction of compared pairs with similarity above 0.8
+    /// (`NaN` when `pairs_compared == 0`).
     pub frac_pairs_over_0_8: f64,
-    /// Fraction of compared pairs with similarity above 0.9.
+    /// Fraction of compared pairs with similarity above 0.9
+    /// (`NaN` when `pairs_compared == 0`).
     pub frac_pairs_over_0_9: f64,
     /// Pairs actually compared (see [`MAX_EXACT_PAIRS`]).
     pub pairs_compared: usize,
-    /// Mean filled fraction of the grid.
+    /// Mean filled fraction over tasks with a non-zero grid
+    /// (`NaN` iff `no_data` or every task has zero cells: a
+    /// zero-cell grid has no filled-fraction denominator, so
+    /// it neither contributes 0 nor dilutes the mean).
     pub mean_filled_fraction: f64,
-    /// Share of tasks carrying a uniqueness proof.
+    /// Share of tasks claiming uniqueness under a recognised
+    /// certificate method (flag + method; the re-proof itself
+    /// is [`passes_privilege_gate`]'s job, not this report's).
+    /// `NaN` iff `no_data`.
     pub proven_unique_rate: f64,
-    /// Mean position-rule fraction.
+    /// Mean position-rule fraction (`NaN` iff `no_data`).
     pub mean_position_rule_fraction: f64,
 }
 
 impl DiversityReport {
-    /// Multi-line human summary, one dimension per line.
+    /// `duplicate_rate` as `Option`: `None` iff `no_data`.
+    pub fn duplicate_rate_opt(&self) -> Option<f64> {
+        if self.no_data || !self.duplicate_rate.is_finite() {
+            None
+        } else {
+            Some(self.duplicate_rate)
+        }
+    }
+
+    /// `proven_unique_rate` as `Option`: `None` iff `no_data`.
+    pub fn proven_unique_rate_opt(&self) -> Option<f64> {
+        if self.no_data || !self.proven_unique_rate.is_finite() {
+            None
+        } else {
+            Some(self.proven_unique_rate)
+        }
+    }
+
+    /// `mean_pairwise_similarity` as `Option`: `None` when no
+    /// pair was compared.
+    pub fn mean_pairwise_similarity_opt(&self) -> Option<f64> {
+        if self.pairs_compared == 0 || !self.mean_pairwise_similarity.is_finite() {
+            None
+        } else {
+            Some(self.mean_pairwise_similarity)
+        }
+    }
+
+    /// `max_pairwise_similarity` as `Option`: `None` when no
+    /// pair was compared.
+    pub fn max_pairwise_similarity_opt(&self) -> Option<f64> {
+        if self.pairs_compared == 0 || !self.max_pairwise_similarity.is_finite() {
+            None
+        } else {
+            Some(self.max_pairwise_similarity)
+        }
+    }
+    /// `frac_pairs_over_0_8` as `Option`: `None` when no pair
+    /// was compared.
+    pub fn frac_pairs_over_0_8_opt(&self) -> Option<f64> {
+        if self.pairs_compared == 0 || !self.frac_pairs_over_0_8.is_finite() {
+            None
+        } else {
+            Some(self.frac_pairs_over_0_8)
+        }
+    }
+    /// `frac_pairs_over_0_9` as `Option`: `None` when no pair
+    /// was compared.
+    pub fn frac_pairs_over_0_9_opt(&self) -> Option<f64> {
+        if self.pairs_compared == 0 || !self.frac_pairs_over_0_9.is_finite() {
+            None
+        } else {
+            Some(self.frac_pairs_over_0_9)
+        }
+    }
+    /// `mean_filled_fraction` as `Option`: `None` iff it is
+    /// `NaN` (empty batch, or no task with a non-zero grid).
+    pub fn mean_filled_fraction_opt(&self) -> Option<f64> {
+        if !self.mean_filled_fraction.is_finite() {
+            None
+        } else {
+            Some(self.mean_filled_fraction)
+        }
+    }
+    /// `mean_position_rule_fraction` as `Option`: `None` iff
+    /// `no_data`.
+    pub fn mean_position_rule_fraction_opt(&self) -> Option<f64> {
+        if self.no_data || !self.mean_position_rule_fraction.is_finite() {
+            None
+        } else {
+            Some(self.mean_position_rule_fraction)
+        }
+    }
+
+    /// Multi-line human summary, one dimension per line. An
+    /// empty batch summarises as explicit `no_data` (never
+    /// zeroed rates), and a batch with no compared pair says
+    /// so on the similarity line instead of printing zeros.
     pub fn summary(&self) -> String {
+        if self.no_data {
+            return "n=0 no_data: no tasks measured; duplicate/proven-unique rates, \
+                    similarity and means are undefined (not zero)"
+                .to_string();
+        }
+        let similarity_line = if self.pairs_compared == 0 {
+            "similarity: no_data (pairs=0; no pair compared, dissimilarity not measured)"
+                .to_string()
+        } else {
+            format!(
+                "similarity: mean={} max={} frac>0.8={} frac>0.9={} pairs={}",
+                summary_f64(self.mean_pairwise_similarity, 4),
+                summary_f64(self.max_pairwise_similarity, 4),
+                summary_f64(self.frac_pairs_over_0_8, 4),
+                summary_f64(self.frac_pairs_over_0_9, 4),
+                self.pairs_compared,
+            )
+        };
         format!(
-            "n={} unique_exact={} dup_rate={:.4} unique_structural={} unique_combos={}\n\
+            "n={} unique_exact={} dup_rate={} unique_structural={} unique_combos={}\n\
              family: {}\nshape: {}\nsize: {}\nrule_kind(occ): {}\n\
              rule_kind(presence): {}\ncolor_cells: {}\nsymbol_cells: {}\ncombo: {}\n\
-             similarity: mean={:.4} max={:.4} frac>0.8={:.4} frac>0.9={:.4} pairs={}\n\
-             mean_filled_fraction={:.4} proven_unique_rate={:.4} mean_position_frac={:.4}",
+             {}\n\
+             mean_filled_fraction={} proven_unique_rate={} mean_position_frac={}",
             self.n_tasks,
             self.n_unique_exact,
-            self.duplicate_rate,
+            summary_f64(self.duplicate_rate, 4),
             self.n_unique_structural,
             self.n_unique_combos,
             self.family.summary(),
@@ -439,20 +674,20 @@ impl DiversityReport {
             self.color_cells.summary(),
             self.symbol_cells.summary(),
             self.combo.summary(),
-            self.mean_pairwise_similarity,
-            self.max_pairwise_similarity,
-            self.frac_pairs_over_0_8,
-            self.frac_pairs_over_0_9,
-            self.pairs_compared,
-            self.mean_filled_fraction,
-            self.proven_unique_rate,
-            self.mean_position_rule_fraction,
+            similarity_line,
+            match self.mean_filled_fraction_opt() {
+                Some(v) => format!("{v:.4}"),
+                None => "no_data".to_string(),
+            },
+            summary_f64(self.proven_unique_rate, 4),
+            summary_f64(self.mean_position_rule_fraction, 4),
         )
     }
 }
 
 /// Measure the diversity of a batch. Pure and deterministic;
-/// an empty batch yields a zeroed report, never a panic.
+/// an empty batch yields a `no_data` report (rates/means
+/// `NaN`, never zeroed findings), never a panic.
 pub fn diversity_report(tasks: &[Task]) -> DiversityReport {
     let mut exact: BTreeSet<String> = BTreeSet::new();
     let mut structural: BTreeSet<String> = BTreeSet::new();
@@ -465,6 +700,7 @@ pub fn diversity_report(tasks: &[Task]) -> DiversityReport {
     let mut symbols: BTreeMap<String, usize> = BTreeMap::new();
     let mut combos: BTreeMap<String, usize> = BTreeMap::new();
     let mut filled_fraction_sum = 0.0;
+    let mut filled_fraction_tasks = 0usize;
     let mut all_propagation = true;
     let mut proven = 0usize;
     let mut position_sum = 0.0;
@@ -494,17 +730,33 @@ pub fn diversity_report(tasks: &[Task]) -> DiversityReport {
             *symbols.entry(cell.symbol.clone()).or_default() += 1;
         }
         *combos.entry(parameter_combo(task)).or_default() += 1;
-        let cells = (task.width * task.height).max(1) as f64;
-        filled_fraction_sum += task.ideal.n_filled() as f64 / cells;
-        if task.unique {
+        let cells = task.width.saturating_mul(task.height);
+        if cells > 0 {
+            filled_fraction_sum += (task.ideal.n_filled() as f64 / cells as f64).min(1.0);
+            filled_fraction_tasks += 1;
+        }
+        // A bare unique flag is a claim, not proof: only a
+        // recognised certificate method counts toward the rate.
+        if engine_uniqueness::uniqueness::is_confirmed_fields(task.unique, &task.uniqueness_method)
+        {
             proven += 1;
         }
-        position_sum += task.position_rule_fraction;
+        // Non-finite position fraction is corrupt: count it at
+        // the worst end (fully pinned), never as NaN or as 0.
+        position_sum += if task.position_rule_fraction.is_finite() {
+            task.position_rule_fraction.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
     }
     let n = tasks.len();
     // Pairwise similarity, exact up to MAX_EXACT_PAIRS pairs,
     // then a deterministic stride sample over the pair index.
-    let total_pairs = if n < 2 { 0 } else { n * (n - 1) / 2 };
+    let total_pairs = if n < 2 {
+        0
+    } else {
+        n.saturating_mul(n - 1) / 2
+    };
     let stride = if total_pairs > MAX_EXACT_PAIRS {
         total_pairs.div_ceil(MAX_EXACT_PAIRS)
     } else {
@@ -531,19 +783,22 @@ pub fn diversity_report(tasks: &[Task]) -> DiversityReport {
             pair_index += 1;
         }
     }
+    // No compared pair (empty/singleton batch): similarity
+    // statistics are undefined (NaN), never 0-as-dissimilar.
     let frac = |count: usize| {
         if compared == 0 {
-            0.0
+            f64::NAN
         } else {
             count as f64 / compared as f64
         }
     };
     DiversityReport {
         n_tasks: n,
+        no_data: n == 0,
         n_unique_exact: exact.len(),
         duplicate_tasks: n - exact.len(),
         duplicate_rate: if n == 0 {
-            0.0
+            f64::NAN
         } else {
             (n - exact.len()) as f64 / n as f64
         },
@@ -565,25 +820,29 @@ pub fn diversity_report(tasks: &[Task]) -> DiversityReport {
         symbol_cells: distribution(symbols, Some(SYMBOLS.len())),
         combo: distribution(combos, None),
         mean_pairwise_similarity: if compared == 0 {
-            0.0
+            f64::NAN
         } else {
             sim_sum / compared as f64
         },
-        max_pairwise_similarity: sim_max,
+        max_pairwise_similarity: if compared == 0 { f64::NAN } else { sim_max },
         frac_pairs_over_0_8: frac(over_0_8),
         frac_pairs_over_0_9: frac(over_0_9),
         pairs_compared: compared,
-        mean_filled_fraction: if n == 0 {
-            0.0
+        mean_filled_fraction: if filled_fraction_tasks == 0 {
+            f64::NAN
         } else {
-            filled_fraction_sum / n as f64
+            filled_fraction_sum / filled_fraction_tasks as f64
         },
         proven_unique_rate: if n == 0 {
-            0.0
+            f64::NAN
         } else {
             proven as f64 / n as f64
         },
-        mean_position_rule_fraction: if n == 0 { 0.0 } else { position_sum / n as f64 },
+        mean_position_rule_fraction: if n == 0 {
+            f64::NAN
+        } else {
+            position_sum / n as f64
+        },
     }
 }
 
@@ -644,34 +903,73 @@ pub struct GenerationStats {
 impl GenerationStats {
     /// All rejected attempts (excluding errors).
     pub fn rejected(&self) -> usize {
-        self.rejected_unproven
-            + self.rejected_duplicate
-            + self.rejected_near_duplicate
-            + self.rejected_held_out
-            + self.rejected_privilege
-            + self.rejected_shortcut
+        [
+            self.rejected_unproven,
+            self.rejected_duplicate,
+            self.rejected_near_duplicate,
+            self.rejected_held_out,
+            self.rejected_privilege,
+            self.rejected_shortcut,
+        ]
+        .iter()
+        .fold(0usize, |a, &c| a.saturating_add(c))
     }
 
     /// True iff the accounting invariant holds exactly.
     pub fn accounting_ok(&self) -> bool {
-        self.attempted == self.issued + self.rejected() + self.errors
+        // u128: hand-built corrupt counters cannot wrap into a pass.
+        self.attempted as u128
+            == self.issued as u128
+                + self.rejected_unproven as u128
+                + self.rejected_duplicate as u128
+                + self.rejected_near_duplicate as u128
+                + self.rejected_held_out as u128
+                + self.rejected_privilege as u128
+                + self.rejected_shortcut as u128
+                + self.errors as u128
     }
 
-    /// Issued over attempted (0 when nothing attempted).
+    /// Issued over attempted (`NaN` when nothing attempted:
+    /// zero attempts establish neither a 0 yield nor a 0
+    /// rejection rate; `attempted` itself stays visible).
     pub fn yield_rate(&self) -> f64 {
         if self.attempted == 0 {
-            0.0
+            f64::NAN
         } else {
-            self.issued as f64 / self.attempted as f64
+            (self.issued as f64 / self.attempted as f64).min(1.0)
         }
     }
 
-    /// Rejected over attempted (0 when nothing attempted).
+    /// True iff nothing was attempted: yield/rejection rates
+    /// are then `NaN` (undefined), not zero.
+    pub fn no_data(&self) -> bool {
+        self.attempted == 0
+    }
+
+    /// `yield_rate` as `Option`: `None` iff `no_data()`.
+    pub fn yield_rate_opt(&self) -> Option<f64> {
+        if self.no_data() {
+            None
+        } else {
+            Some(self.yield_rate())
+        }
+    }
+
+    /// `rejection_rate` as `Option`: `None` iff `no_data()`.
+    pub fn rejection_rate_opt(&self) -> Option<f64> {
+        if self.no_data() {
+            None
+        } else {
+            Some(self.rejection_rate())
+        }
+    }
+
+    /// Rejected over attempted (`NaN` when nothing attempted).
     pub fn rejection_rate(&self) -> f64 {
         if self.attempted == 0 {
-            0.0
+            f64::NAN
         } else {
-            self.rejected() as f64 / self.attempted as f64
+            (self.rejected() as f64 / self.attempted as f64).min(1.0)
         }
     }
 }
@@ -714,23 +1012,71 @@ pub fn partition_held_out(tasks: &[Task], modulus: u64, residue: u64) -> (Vec<Ta
 }
 
 /// Held-out combination leakage between two task sets.
+///
+/// Empty-evidence rule (2026-12-20): with zero held-out
+/// combinations the leakage denominator is zero, so
+/// `no_data` is true and `leakage_rate` is `NaN` -- never
+/// 0.0, which read as measured "no leakage" on no evidence
+/// (a hash partition can legitimately reserve nothing).
+/// With held-out combinations present but none issued,
+/// `leakage_rate` 0.0 is factual (0 of the held-out
+/// combinations appear in an empty issued set) and the
+/// counts/summary show `issued_combos=0` so it is not
+/// mistaken for evidence about a generator.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HeldOutComboReport {
     /// Distinct combinations in the issued set.
     pub issued_combos: usize,
     /// Distinct combinations in the held-out set.
     pub held_out_combos: usize,
+    /// True iff `held_out_combos == 0`: `leakage_rate` is
+    /// `NaN` (undefined), not zero.
+    pub no_data: bool,
     /// Combinations present on both sides, sorted.
     pub overlapping_combos: Vec<String>,
-    /// Overlapping over held-out combinations (0 when the
-    /// held-out set has no combinations).
+    /// Overlapping over held-out combinations (`NaN` iff
+    /// `no_data`).
     pub leakage_rate: f64,
 }
 
 impl HeldOutComboReport {
     /// True iff no held-out combination leaked into issued.
+    /// This is an overlap check, not an evidence claim: an
+    /// empty side (see `issued_combos`/`held_out_combos`)
+    /// trivially has no overlap, and callers needing evidence
+    /// must check those counts -- a hash partition legitimately
+    /// reserves nothing at some moduli.
     pub fn disjoint(&self) -> bool {
         self.overlapping_combos.is_empty()
+    }
+
+    /// `leakage_rate` as `Option`: `None` iff `no_data`.
+    pub fn leakage_rate_opt(&self) -> Option<f64> {
+        if self.no_data || !self.leakage_rate.is_finite() {
+            None
+        } else {
+            Some(self.leakage_rate)
+        }
+    }
+
+    /// One-line summary; an empty held-out side summarises as
+    /// explicit `no_data`, never `leakage=0`.
+    pub fn summary(&self) -> String {
+        match self.leakage_rate_opt() {
+            Some(rate) => format!(
+                "issued_combos={} held_out_combos={} overlap={} leakage={rate:.4}",
+                self.issued_combos,
+                self.held_out_combos,
+                self.overlapping_combos.len()
+            ),
+            None => format!(
+                "issued_combos={} held_out_combos={} overlap={} leakage=no_data \
+                 (no held-out combinations; leakage not measured)",
+                self.issued_combos,
+                self.held_out_combos,
+                self.overlapping_combos.len()
+            ),
+        }
     }
 }
 
@@ -741,10 +1087,11 @@ pub fn held_out_combo_report(issued: &[Task], held_out: &[Task]) -> HeldOutCombo
     let overlapping: Vec<String> = issued_set.intersection(&held_set).cloned().collect();
     HeldOutComboReport {
         leakage_rate: if held_set.is_empty() {
-            0.0
+            f64::NAN
         } else {
             overlapping.len() as f64 / held_set.len() as f64
         },
+        no_data: held_set.is_empty(),
         issued_combos: issued_set.len(),
         held_out_combos: held_set.len(),
         overlapping_combos: overlapping,
@@ -889,12 +1236,44 @@ fn splitmix64(mut x: u64) -> u64 {
 /// it was produced: proven unique by propagation, position
 /// rules below half the rule set, filled floor, complete task
 /// (ideal satisfies every rule). Diversity never overrides it.
+///
+/// The stored fields are claims, never evidence (2026-12-20
+/// adversarial audit): the position-rule fraction is recomputed
+/// from the rules (a forged negative/zero field cannot pass),
+/// and the uniqueness certificate is re-proven on the task
+/// itself via `verify_task_certificate`.
 pub fn passes_privilege_gate(task: &Task) -> bool {
+    // Duplicate rules are redundant, not stronger evidence:
+    // they are deduplicated before the fraction recomputation
+    // and the certificate re-proof, so duplicates can neither
+    // dilute the position fraction nor break the re-proof.
+    // (Measured 2026-12-20: the propagation generator itself
+    // can emit a duplicated position pin, e.g. seed 1907042637
+    // tiling 2x7 multi; that prompt-level duplication is a
+    // generator issue, recorded in the audit note.)
+    let mut deduped = task.clone();
+    deduped
+        .rules
+        .sort_by(|a, b| a.kind.cmp(&b.kind).then(a.params.cmp(&b.params)));
+    deduped.rules.dedup();
+    let recomputed_position_fraction = if deduped.rules.is_empty() {
+        1.0
+    } else {
+        deduped
+            .rules
+            .iter()
+            .filter(|r| r.kind == "position")
+            .count() as f64
+            / deduped.rules.len() as f64
+    };
     task.unique
         && task.uniqueness_method == "propagation"
-        && task.position_rule_fraction < 0.5
+        && task.position_rule_fraction.is_finite()
+        && (0.0..0.5).contains(&task.position_rule_fraction)
+        && recomputed_position_fraction < 0.5
         && task.ideal.n_filled() >= MIN_FILLED_CELLS
         && validate_task_complete(task).is_ok()
+        && engine_uniqueness::uniqueness::verify_task_certificate(&deduped).is_ok()
 }
 
 /// Generate a stratified, deduplicated, similarity-capped
@@ -927,7 +1306,13 @@ pub fn generate_diverse_batch(opts: &DiverseBatchOptions) -> Result<DiverseBatch
         return Err("sizes must be positive".into());
     }
     let size_pairs: Vec<(usize, usize)> = if opts.size_pairs.is_empty() {
-        opts.sizes.iter().map(|&s| (s, s)).collect()
+        let mut seen: BTreeSet<usize> = BTreeSet::new();
+        opts.sizes
+            .iter()
+            .copied()
+            .filter(|v| seen.insert(*v))
+            .map(|s| (s, s))
+            .collect()
     } else {
         opts.size_pairs.clone()
     };
@@ -943,13 +1328,33 @@ pub fn generate_diverse_batch(opts: &DiverseBatchOptions) -> Result<DiverseBatch
     if opts.held_out_modulus == Some(0) {
         return Err("held_out_modulus must be positive when set".into());
     }
+    // Duplicate strata entries would silently re-weight the
+    // round-robin; deduplicate, preserving order.
+    let dedup = |values: &[String]| -> Vec<String> {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        values
+            .iter()
+            .filter(|v| seen.insert(v.as_str()))
+            .cloned()
+            .collect()
+    };
+    let families = dedup(&opts.families);
+    let contents = dedup(&opts.contents);
+    let size_pairs: Vec<(usize, usize)> = {
+        let mut seen: BTreeSet<(usize, usize)> = BTreeSet::new();
+        size_pairs
+            .iter()
+            .copied()
+            .filter(|v| seen.insert(*v))
+            .collect()
+    };
 
     // Build strata, grouped by family, seed-shuffled within
     // each family, then interleaved across families.
     let mut by_family: Vec<Vec<(String, String, usize, usize)>> = Vec::new();
-    for family in &opts.families {
+    for family in &families {
         let mut strata = Vec::new();
-        for content in legal_contents(family, &opts.contents) {
+        for content in legal_contents(family, &contents) {
             for &(width, height) in &size_pairs {
                 strata.push((family.clone(), content.clone(), width, height));
             }
@@ -1203,19 +1608,19 @@ impl SpaceBounds {
     /// One-line summary with the no-overclaim scope attached.
     pub fn summary(&self) -> String {
         format!(
-            "{}x{} palette {}c/{}s: log10 candidates={:.1} occupancy={:.1} rule-kind subsets={:.2}; \
-             margin over atoms(10^80)={:+.1} orders, over generous universe ops(10^160)={:+.1} orders \
+            "{}x{} palette {}c/{}s: log10 candidates={} occupancy={} rule-kind subsets={}; \
+             margin over atoms(10^80)={} orders, over generous universe ops(10^160)={} orders \
              [enumeration/memorisation bound only; not a thinking lower bound, \
              not a proven-unique task count]",
             self.width,
             self.height,
             self.colors,
             self.symbols,
-            self.log10_candidate_drawings,
-            self.log10_occupancy_patterns,
-            self.log10_rule_kind_subsets,
-            self.margin_over_atoms,
-            self.margin_over_universe_ops
+            summary_f64(self.log10_candidate_drawings, 1),
+            summary_f64(self.log10_occupancy_patterns, 1),
+            summary_f64(self.log10_rule_kind_subsets, 2),
+            summary_f64_signed(self.margin_over_atoms, 1),
+            summary_f64_signed(self.margin_over_universe_ops, 1)
         )
     }
 }
@@ -1245,10 +1650,13 @@ pub fn space_bounds(width: usize, height: usize, colors: usize, symbols: usize) 
 /// combinations while every issued task still needs its own
 /// uniqueness proof (expansion never dilutes the privilege).
 pub fn strata_count(families: &[String], contents: &[String], sizes: &[usize]) -> usize {
-    families
-        .iter()
-        .map(|family| legal_contents(family, contents).len() * sizes.len())
-        .sum()
+    families.iter().fold(0usize, |acc, family| {
+        acc.saturating_add(
+            legal_contents(family, contents)
+                .len()
+                .saturating_mul(sizes.len()),
+        )
+    })
 }
 
 /// Thinking-cost separation for one issued task: the three
@@ -1274,12 +1682,12 @@ impl ThinkingCostSeparation {
     pub fn summary(&self) -> String {
         format!(
             "engine: {} cells, {} rules (construction+proof); enumeration/memorisation space: \
-             10^{:.1} candidates; position-pinned fraction={:.3}; model thinking cost: \
+             10^{} candidates; position-pinned fraction={}; model thinking cost: \
              measured empirically, not bounded by the enumeration space",
             self.engine_cells,
             self.engine_rules,
-            self.log10_enumeration_space,
-            self.position_rule_fraction
+            summary_f64(self.log10_enumeration_space, 1),
+            summary_f64(self.position_rule_fraction, 3)
         )
     }
 }
@@ -1287,7 +1695,7 @@ impl ThinkingCostSeparation {
 /// Cost separation for a task (see [`ThinkingCostSeparation`]).
 pub fn thinking_cost_separation(task: &Task) -> ThinkingCostSeparation {
     ThinkingCostSeparation {
-        engine_cells: task.width * task.height,
+        engine_cells: task.width.saturating_mul(task.height),
         engine_rules: task.rules.len(),
         log10_enumeration_space: space_bounds(
             task.width,
@@ -1316,12 +1724,137 @@ mod tests {
     }
 
     #[test]
-    fn empty_batch_report_is_zeroed_not_panic() {
+    fn empty_batch_report_is_no_data_never_zeroed_findings() {
+        // Regression (2026-12-20 audit): an empty batch used to
+        // report duplicate_rate 0 / proven_unique_rate 0 /
+        // mean similarity 0 -- no evidence reading as measured
+        // findings. Now: explicit no_data, every rate/mean NaN.
         let report = diversity_report(&[]);
+        assert!(report.no_data);
         assert_eq!(report.n_tasks, 0);
-        assert_eq!(report.duplicate_rate, 0.0);
-        assert_eq!(report.family.entropy_bits, 0.0);
+        assert_eq!(report.n_unique_exact, 0);
+        assert_eq!(report.duplicate_tasks, 0);
         assert_eq!(report.pairs_compared, 0);
+        for value in [
+            report.duplicate_rate,
+            report.proven_unique_rate,
+            report.mean_pairwise_similarity,
+            report.max_pairwise_similarity,
+            report.frac_pairs_over_0_8,
+            report.frac_pairs_over_0_9,
+            report.mean_filled_fraction,
+            report.mean_position_rule_fraction,
+        ] {
+            assert!(
+                value.is_nan(),
+                "empty-evidence rate must be NaN, got {value}"
+            );
+        }
+        assert_eq!(report.duplicate_rate_opt(), None);
+        assert_eq!(report.proven_unique_rate_opt(), None);
+        assert_eq!(report.mean_pairwise_similarity_opt(), None);
+        // Every distribution is no_data with NaN statistics,
+        // not entropy 0 / effective categories 1.
+        for dist in [
+            &report.family,
+            &report.shape,
+            &report.size,
+            &report.rule_kind_occurrence,
+            &report.rule_kind_presence,
+            &report.color_cells,
+            &report.symbol_cells,
+            &report.combo,
+        ] {
+            assert!(dist.no_data);
+            assert_eq!(dist.total, 0);
+            assert!(dist.entropy_bits.is_nan());
+            assert!(dist.effective_categories.is_nan());
+            assert!(dist.hhi.is_nan());
+            assert!(dist.max_share.is_nan());
+            assert_eq!(dist.top, None);
+            assert!(dist.summary().starts_with("no_data"), "{}", dist.summary());
+        }
+        // Coverage stays factual: 0 of the known universe seen.
+        assert_eq!(report.shape.coverage, Some(0.0));
+        let summary = report.summary();
+        assert!(summary.contains("no_data"), "{summary}");
+        assert!(!summary.contains("dup_rate=0"), "{summary}");
+        // Zero generation attempts: rates undefined, not 0.
+        let stats = GenerationStats::default();
+        assert!(stats.yield_rate().is_nan());
+        assert!(stats.rejection_rate().is_nan());
+    }
+
+    #[test]
+    fn singleton_similarity_is_no_data_not_dissimilar() {
+        // One task compares zero pairs: similarity statistics
+        // are undefined, while per-task rates stay real.
+        let task = generate_propagation_task(&PropagationOptions {
+            seed: Some(123),
+            ..Default::default()
+        })
+        .unwrap()
+        .unwrap();
+        let report = diversity_report(std::slice::from_ref(&task));
+        assert!(!report.no_data);
+        assert_eq!(report.n_tasks, 1);
+        assert_eq!(report.pairs_compared, 0);
+        assert_eq!(report.duplicate_rate, 0.0);
+        assert_eq!(report.proven_unique_rate, 1.0);
+        assert_eq!(report.duplicate_rate_opt(), Some(0.0));
+        for value in [
+            report.mean_pairwise_similarity,
+            report.max_pairwise_similarity,
+            report.frac_pairs_over_0_8,
+            report.frac_pairs_over_0_9,
+        ] {
+            assert!(
+                value.is_nan(),
+                "no-pair similarity must be NaN, got {value}"
+            );
+        }
+        assert_eq!(report.mean_pairwise_similarity_opt(), None);
+        assert!(report.mean_filled_fraction.is_finite());
+        let summary = report.summary();
+        assert!(
+            summary.contains("similarity: no_data (pairs=0"),
+            "{summary}"
+        );
+        assert!(!summary.contains("similarity: mean=0"), "{summary}");
+        // The one observed family is a real single-category
+        // distribution: entropy 0, HHI 1, not no_data.
+        assert!(!report.family.no_data);
+        assert_eq!(report.family.entropy_bits, 0.0);
+        assert_eq!(report.family.hhi, 1.0);
+    }
+
+    #[test]
+    fn non_empty_summary_fingerprint_unchanged() {
+        // Byte-identical summary for a valid non-empty batch
+        // with compared pairs, fingerprinted before the
+        // no_data change (2026-12-20): FNV-1a over summary().
+        let tasks: Vec<_> = [123u64, 124, 125, 126]
+            .iter()
+            .map(|&seed| {
+                generate_propagation_task(&PropagationOptions {
+                    seed: Some(seed),
+                    ..Default::default()
+                })
+                .unwrap()
+                .unwrap()
+            })
+            .collect();
+        let report = diversity_report(&tasks);
+        assert!(!report.no_data);
+        assert_eq!(report.pairs_compared, 6);
+        assert!(report.duplicate_rate.is_finite());
+        assert!(report.mean_pairwise_similarity_opt().is_some());
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for byte in report.summary().bytes() {
+            hash ^= byte as u64;
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        assert_eq!(hash, 0x5c99_861b_8285_7364, "{}", report.summary());
     }
 
     #[test]
@@ -1587,5 +2120,250 @@ mod tests {
             .tasks
             .iter()
             .all(|t| !is_held_out_combo(&parameter_combo(t), 4, 0)));
+    }
+
+    fn forged_task() -> Task {
+        use engine_core::blocks::{Block, Drawing};
+        use engine_core::program::Rule;
+        // Ideal satisfies the only rule, but the rule has many
+        // solutions: unique/propagation/position-fraction fields
+        // are forged claims, not evidence.
+        let ideal = Drawing::from_cells(
+            3,
+            3,
+            [
+                Block::new(0, 0, "red", "*"),
+                Block::new(1, 0, "red", "*"),
+                Block::new(2, 0, "red", "*"),
+            ],
+        );
+        let mut task = Task::new(
+            "FORGED",
+            0,
+            3,
+            3,
+            "irregular",
+            "constrained",
+            vec!["*".into(), "#".into()],
+            vec!["red".into(), "blue".into()],
+            vec![Rule::from_pairs(
+                "count",
+                &[
+                    ("target", "color"),
+                    ("value", "red"),
+                    ("n", "3"),
+                    ("op", "=="),
+                ],
+            )],
+            ideal,
+        );
+        task.unique = true;
+        task.uniqueness_method = "propagation".into();
+        task.position_rule_fraction = -1.0;
+        task.description = "forged".into();
+        task
+    }
+
+    #[test]
+    fn forged_privilege_claims_do_not_pass_the_gate() {
+        assert!(!passes_privilege_gate(&forged_task()));
+        // A bare unique flag with no recognised method is not a
+        // proven-unique rate either.
+        let mut bare = forged_task();
+        bare.uniqueness_method = "unproven".into();
+        bare.position_rule_fraction = 0.0;
+        assert_eq!(diversity_report(&[bare]).proven_unique_rate, 0.0);
+    }
+
+    #[test]
+    fn corrupt_distributions_and_rates_stay_in_bounds() {
+        // Huge counts: no overflow panic, entropy still exact.
+        assert!((shannon_entropy_bits(&[usize::MAX, usize::MAX]) - 1.0).abs() < 1e-9);
+        assert!((herfindahl(&[usize::MAX, usize::MAX]) - 0.5).abs() < 1e-9);
+        // Bogus categories beyond the universe cannot push
+        // coverage / normalised entropy above 1.
+        let mut task = forged_task();
+        task.rules = (0..12)
+            .map(|i| engine_core::program::Rule {
+                kind: format!("bogus{i}"),
+                params: Vec::new(),
+            })
+            .collect();
+        task.position_rule_fraction = f64::NAN;
+        let report = diversity_report(&[task]);
+        assert!(report.rule_kind_presence.coverage.unwrap() <= 1.0);
+        assert!(report.rule_kind_presence.normalized_entropy <= 1.0);
+        assert!(report.mean_position_rule_fraction.is_finite());
+        assert!(report.mean_filled_fraction <= 1.0);
+        // Hand-built corrupt stats cannot claim yield above 1.
+        let stats = GenerationStats {
+            attempted: 1,
+            issued: 5,
+            ..Default::default()
+        };
+        assert!(stats.yield_rate() <= 1.0);
+        assert!(!stats.accounting_ok());
+    }
+
+    #[test]
+    fn empty_held_out_side_counts_are_exposed_not_hidden() {
+        // disjoint() is an overlap check (a partition may
+        // legitimately reserve nothing); the empty side must be
+        // visible in the counts, never hidden behind the bool.
+        let task = forged_task();
+        let report = held_out_combo_report(std::slice::from_ref(&task), &[]);
+        assert_eq!(report.held_out_combos, 0);
+        assert_eq!(report.issued_combos, 1);
+        assert!(report.no_data);
+        assert!(report.leakage_rate.is_nan());
+        assert_eq!(report.leakage_rate_opt(), None);
+        assert!(
+            report.summary().contains("leakage=no_data"),
+            "{}",
+            report.summary()
+        );
+        let report = held_out_combo_report(&[], &[task]);
+        assert_eq!(report.issued_combos, 0);
+        assert_eq!(report.held_out_combos, 1);
+        // Held-out present, issued empty: 0 is factual.
+        assert!(!report.no_data);
+        assert_eq!(report.leakage_rate, 0.0);
+        assert_eq!(report.leakage_rate_opt(), Some(0.0));
+    }
+
+    fn fnv_20261220(s: &str) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+    fn bare_nonfinite_20261220(s: &str) -> bool {
+        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
+    }
+
+    fn dist_fixture_20261220() -> Distribution {
+        Distribution {
+            counts: vec![("a".into(), 3), ("b".into(), 1)],
+            total: 4,
+            no_data: false,
+            entropy_bits: 0.8112781244591328,
+            normalized_entropy: 0.8112781244591328,
+            effective_categories: 1.7547653506033232,
+            hhi: 0.625,
+            max_share: 0.75,
+            top: Some("a".into()),
+            coverage: Some(0.5),
+            universe_size: Some(4),
+        }
+    }
+    fn report_fixture_20261220() -> DiversityReport {
+        let d = dist_fixture_20261220();
+        DiversityReport {
+            n_tasks: 4,
+            no_data: false,
+            n_unique_exact: 3,
+            duplicate_tasks: 1,
+            duplicate_rate: 0.25,
+            n_unique_structural: 3,
+            n_unique_combos: 3,
+            family: d.clone(),
+            shape: d.clone(),
+            size: d.clone(),
+            rule_kind_occurrence: d.clone(),
+            rule_kind_presence: d.clone(),
+            color_cells: d.clone(),
+            symbol_cells: d.clone(),
+            combo: d,
+            mean_pairwise_similarity: 0.4,
+            max_pairwise_similarity: 0.9,
+            frac_pairs_over_0_8: 0.16666666666666666,
+            frac_pairs_over_0_9: 0.0,
+            pairs_compared: 6,
+            mean_filled_fraction: 0.32,
+            proven_unique_rate: 0.75,
+            mean_position_rule_fraction: 0.125,
+        }
+    }
+    #[test]
+    fn valid_output_fingerprint_20261220() {
+        let s = [
+            dist_fixture_20261220().summary(),
+            report_fixture_20261220().summary(),
+            HeldOutComboReport {
+                leakage_rate: 0.25,
+                no_data: false,
+                issued_combos: 4,
+                held_out_combos: 4,
+                overlapping_combos: vec!["x".into()],
+            }
+            .summary(),
+            space_bounds(5, 5, 4, 4).summary(),
+            ThinkingCostSeparation {
+                engine_cells: 25,
+                engine_rules: 10,
+                log10_enumeration_space: 31.5,
+                position_rule_fraction: 0.125,
+            }
+            .summary(),
+        ]
+        .join("\n");
+        assert_eq!(
+            (s.len(), fnv_20261220(&s)),
+            (1457, 5852296993188518226),
+            "{s}"
+        );
+    }
+    #[test]
+    fn nonfinite_summary_renders_no_data_20261220() {
+        let mut d = dist_fixture_20261220();
+        d.entropy_bits = f64::NAN;
+        d.max_share = f64::INFINITY;
+        d.coverage = Some(f64::NAN);
+        assert_eq!(d.entropy_bits_opt(), None);
+        assert_eq!(d.max_share_opt(), None);
+        let s = d.summary();
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("H=no_data"), "{s}");
+        let mut r = report_fixture_20261220();
+        r.duplicate_rate = f64::NAN;
+        r.mean_pairwise_similarity = f64::INFINITY;
+        r.mean_filled_fraction = f64::INFINITY;
+        r.proven_unique_rate = f64::NEG_INFINITY;
+        assert_eq!(r.duplicate_rate_opt(), None);
+        assert_eq!(r.mean_filled_fraction_opt(), None);
+        let s = r.summary();
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("dup_rate=no_data"), "{s}");
+        assert!(s.contains("mean_filled_fraction=no_data"), "{s}");
+        let held = HeldOutComboReport {
+            leakage_rate: f64::NAN,
+            no_data: false,
+            issued_combos: 4,
+            held_out_combos: 4,
+            overlapping_combos: vec![],
+        };
+        assert_eq!(held.leakage_rate_opt(), None);
+        let s = held.summary();
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("leakage=no_data"), "{s}");
+        let mut bounds = space_bounds(5, 5, 4, 4);
+        bounds.log10_candidate_drawings = f64::NAN;
+        bounds.margin_over_atoms = f64::INFINITY;
+        let s = bounds.summary();
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("candidates=no_data"), "{s}");
+        let s = ThinkingCostSeparation {
+            engine_cells: 25,
+            engine_rules: 10,
+            log10_enumeration_space: f64::INFINITY,
+            position_rule_fraction: f64::NAN,
+        }
+        .summary();
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("10^no_data"), "{s}");
+        assert!(s.contains("fraction=no_data"), "{s}");
     }
 }
