@@ -8,7 +8,7 @@ Drawing task generators: propagation path and legacy exhaustive path.
 
 **Depends on.** `engine-core`, `engine-rules`, `engine-verify`, `engine-uniqueness`, `engine-text`. `engine-core` for model/RNG/`PySet`; `engine-rules` for rule derivation/checking; `engine-verify` for task completeness; `engine-uniqueness` for the proof that gates issuing; `engine-text` because a `Task` is not finished until its description/prompt text is filled in by `textgen`.
 
-**Must not.** Must NOT score model answers or audit shortcuts; and it must never issue a headline task without a uniqueness proof from `engine-uniqueness`.
+**Must not.** Must NOT score model answers or audit shortcuts; and headline admission must re-prove uniqueness downstream; the legacy path can return `unique == false` candidates that must never enter headline measurement.
 
 Part of the symbol-engine workspace; see `../../ARCHITECTURE.md`
 for the dependency graph, module map and data flow. Runtime

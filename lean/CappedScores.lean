@@ -5,7 +5,7 @@ import Foundation
   Target: THE CAPPED-SCORES GAP (red R14i).
 
   Fresh file, written from zero in this round. Standalone Lean 4.36.0,
-  no Mathlib, no imports, no `sorry`, no `native_decide`.
+  no Mathlib, imports Foundation only, no `sorry`, no `native_decide`.
   Every theorem carries exactly one `#print axioms` line.
   Does NOT edit BundleJoint.lean (v3 frozen) or any other file.
 

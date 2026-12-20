@@ -3,8 +3,8 @@
 Mizan is a fixed-ruler, proof-first measurement engine for language
 models. It generates fresh text tasks from a seed, constructs the
 ideal answer together with each task, and admits a task to headline
-measurement only when a certificate proves that exactly one answer
-is accepted. The model receives the task text, not the ideal, the
+measurement only when a certificate proves a unique ideal
+(or one declared acceptance/equivalence class). The model receives the task text, not the ideal, the
 seed, or the task id. Its reply is scored deterministically; no
 language model judges another model.
 
@@ -16,15 +16,20 @@ Manual user tests and adaptive attack rounds are separate diagnostic
 tools; they do not enter the headline score.
 
 The measurement protocol is raw-model measurement: no internet, no
-tools, and no thinking limit for the tested model. A provider or
+tools, and no thinking limit for the tested model. Disclosure: the
+local UI route currently caps each provider call at 120 seconds and
+sends temperature 0, and one built-in provider preset (Perplexity)
+is search-grounded; results through those settings are labelled
+model-as-reached and do not by themselves satisfy the no-limit,
+no-tools protocol. A provider or
 relay may still add hidden instructions or limits, so results are
 labelled as model-as-reached through that route. Model score and
 harness gain are reported separately.
 
 ## Words used in this README
 
-- **Ideal:** the one accepted answer constructed and certified with
-  the task.
+- **Ideal:** the unique accepted answer, or the declared
+  acceptance/equivalence class, constructed and certified with the task.
 - **Verdict:** `1` only for a complete correct reply; otherwise `0`.
 - **Content and form:** what the reply says, scored separately from
   layout and format defects.
@@ -50,7 +55,9 @@ Today Mizan runs from a clone and therefore needs Git and Rust
 by some examples, internal equivalence checks, Code Atlas and
 proof-counting tooling, and research scripts. Provider calls from
 the UI use the system `curl` program for HTTPS; the engine
-runtime itself is Rust standard library only.
+runtime itself links only the Rust standard library (the UI
+shells out to system `curl` for provider calls and to the OS
+browser opener; those are external programs, not linked code).
 
 - **Linux/macOS:** `./install.sh`
 - **Windows PowerShell:** `.\install.ps1`
@@ -121,7 +128,7 @@ the engine's own generalized algorithm to the code itself:
   compression accepted only through tests + equivalence + Lean
   spec preservation. Its abstract laws and refutations are proven
   beside the tool in `tools/code-atlas/CodeAtlasProofs.lean`
-  (50 theorems; not counted in the measurement proof corpus).
+  (58 theorems; not counted in the measurement proof corpus).
   It is generalized by a simple `code-atlas.toml` config to any
   Rust + Lean 4 project and was measured inertly on external
   verification/critical-cryptography repositories (reports under
@@ -719,11 +726,16 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
 ## Proof status and honest limits
 
 - **Per-task uniqueness is proven, not sampled.** Headline tasks are
-  issued only when deterministic forced propagation
-  (`propagate::prove_unique`) certifies exactly one satisfying
-  drawing, or the exhaustive counter (`uniqueness::count_solutions`)
-  proves it within its node budget. Tasks without proven uniqueness
-  stay out of headline measurement. In unconstrained mode ("any
+  issued only when a family certificate proves a unique ideal or one
+  declared acceptance class: deterministic forced propagation or
+  exhaustive counting for core drawings, and the specialized
+  certificate checkers (injective encoding, relational skeleton,
+  semantic construction, mosaic reconstruction, READ semantic
+  acceptance, declared equivalence class) for the other families.
+  Tasks without a re-proved certificate stay out of headline
+  measurement. For custom questions the certificate pins the
+  constructed answer; that the question itself has one correct
+  answer is a caller assertion, labelled as such. In unconstrained mode ("any
   symbol may be used", and the scorer accepts any symbol) the
   proof is over the **expanded domain** — palette + mentioned
   symbols + one fresh representative symbol, which decides the
@@ -844,7 +856,7 @@ K4(iii-a), K6d literal, K7a), 5 survived that clause only
 (K1b, K2b, K2c, K3a, K3b, K5b, K5c, K6a, K7b), and 1 has a
 split verdict (K6b: untestable as literally stated, survived a
 conditional-null simulation, and killed under adaptive targeting);
-no K criterion is fully adjudicated, and thresholds were
+no K criterion is fully adjudicated as a whole (K4 is fully adjudicated at clause level), and thresholds were
 illustrative defaults, not one preregistered protocol.
 (Earlier wording said 6 killed / 4 survived / 11 untested;
 K4(ii) then survived its tested specialist clauses and K6b received
@@ -895,76 +907,75 @@ byte-identically, or the task is refused. Other families have
 family-specific prompt checks; this is executable correspondence,
 not a Lean proof of English meaning.
 
-## Measured results (one round, 2026-12-18; corrected below)
+## Measured results (current-engine retest, 2026-12-20)
 
-One identical 30-task battery for every model (symmetry /
+Only the new 2026-12-20 retest values are shown here. One identical
+30-task battery was prepared for both intended models (symmetry /
 tiling / irregular / pyramid at 25/33/41, multi-colour/symbol,
 combined couplings, semantic, compositional, custom-converted,
-symbol-permuted), generated and scored by this engine, each
-reply evaluated immediately as it arrived (streaming mode; the
-batch mode re-scored the same replies from disk with identical
-results). No internet or tools for the models.
+symbol-permuted), regenerated and scored by the current engine.
+Execution was stratified across families, raw replies were saved
+before scoring, and no internet or tools were offered to the models.
+Prep verification: 30/30 tasks issued unique, every ideal scored
+verdict 1, every ideal plus extra unknown ink scored verdict 0, and
+no prompt contained a task id or seed. Full protocol and error
+analysis: `research/current-retest-20261220.md`.
 
 | Model (route as claimed) | Valid | Strict solved | Content-perfect | Mean content error | Mean form error |
-|---|---|---|---|---|---|
-| GPT-6.1 Sol (relay, xhigh) | 30/30 | 15 corrected | 14 as recorded | 29.56% corrected | 29.9% as recorded |
-| DeepSeek V4.1 Flash 1214 (free route) | 30/30 | 9 corrected | 10 as recorded | 5.67% corrected | 10.4% as recorded |
-| GPT-6 Astra (relay, xhigh) — **partial** | 13/30 | 11 | 11 | 15.4% | 15.4% |
+|---|---:|---:|---:|---:|---:|
+| GPT-6.1 Sol (relay, xhigh) | 30/30 | 4/30 | 6/30 | 12.38% | 30.66% |
+| DeepSeek V4.1 Flash 1214 (free route) | 0/30 valid; 1 provider error | no data | no data | no data | no data |
 
-Astra is partial because the provider's daily quota ran out
-after 13 tasks, and those 13 were the classic single-colour
-slice only (execution order has since been stratified — see
-battery profiles above), so its row is **not** comparable with
-the full-battery rows. On the shared 13 tasks: Astra 11,
-Sol 11, DeepSeek 7 strict. No model solved any of the 8
-semantic/compositional/custom tasks strictly. Relay results
-measure model + relay (hidden instructions are injected by
-that route) and routed identity is as the provider claims.
-Absolute scores fluctuate between rounds; treat this as one
-round, not a final ranking.
+DeepSeek's first pilot call returned HTTP 429 (too many requests),
+so provider work stopped with no retry or route switch. Zero valid
+rows are a provider outcome, **not** a 0/30 model score, and this
+round is not a comparable head-to-head result. Sol returned no empty
+replies and no provider errors; independent re-scoring of its 30
+saved raw replies reproduced every verdict and error rate exactly.
+Its strict tasks were `sym25`, `cust_word`, `pyr41` and `til25m`;
+two further content-perfect replies (`til33`, `til41`) lost strict
+verdict on form alone. The dominant observable Sol pattern was
+spatial form execution (spatial mean form error 39.53% against
+spatial mean content error 11.83%), not empty replies.
 
-**Correction (2026-12-19):** the two symbol-permuted tasks in
-that battery had prompts byte-identical to the unpermuted text
-while replies were unpermuted before scoring. Re-scoring the
-saved replies against the prompt as printed gives Sol 15/30,
-DeepSeek 9/30 and Gemini 4/8 partial; Astra is unchanged at
-11/13 because it never attempted those tasks. The table above shows the corrected strict and content-error
-values. The originally recorded strict values were Sol 14/30 and
-DeepSeek 8/30; the historical run files are preserved unchanged. Regenerating
-the same 30 seeds after the prompt-correspondence fix keeps
-every seed, rule set and ideal identical (30/30); 23 prompts
-change wording to state the computed semantics exactly, and
-total prompt length rises from 42,774 to 48,515 characters.
-Task sizes, rule counts (475) and cells (29,784) do not change,
-so intrinsic task complexity is unchanged; clarity and
-measurement complexity increase.
+Observable error-pattern similarity is **no data** in this round:
+the common scored-task count is 0, so outcome agreement,
+magnitude-aware Bray-Curtis pattern-rate similarity and
+systematic-weakness Jaccard cannot be computed without mixing in an
+older ruler. Resume the same DeepSeek run file when the provider
+limit clears, then compute `compare` on the shared tasks and report
+the percentage with all three components. That number, when
+available, is observable reply-pattern similarity only — not
+internal thinking or mechanism similarity.
+
+Assumption: routed identity is as each provider claims. Relay
+results measure model plus relay (hidden instructions may be
+injected by that route). Absolute scores fluctuate between rounds;
+treat this as one round, not a final ranking, and premise hH remains
+unproven.
 
 ### Leaderboard by track
 
-The merged row above is never the whole report. Results split
-into capability tracks — spatial 2D, noise/multilingual
-decoding, symbolic glyph drawing, semantic/compositional,
-custom question, READ description economy, relational rules, and
-cross-lingual invariance where present — so a model's
-strength in one branch is not hidden by weakness in another.
-Generate it from runner result files:
+The merged row above is never the whole report. Results split into
+capability tracks — spatial 2D, noise/multilingual decoding,
+symbolic glyph drawing, semantic/compositional, custom question,
+READ description economy, relational rules, and cross-lingual
+invariance where present — so a model's strength in one branch is
+not hidden by weakness in another. Generate the current board from
+the new runner result files:
 
 ```sh
-symbol-engine leaderboard \
-  "Sol=./runs/final-rust-sol-20261218.jsonl" \
-  --note "Sol=Relay, xhigh; model + relay" \
-  "Astra=./runs/final-rust-astra-20261218.jsonl" \
-  --note "Astra=PARTIAL 13/30, spatial slice only" \
-  "DeepSeek=./runs/final-rust-deepseek1214-20261218.jsonl" \
-  "Muse=./runs/muse-results-20261218.jsonl" \
-  --note "Muse=In-agent; possible context contamination"
+symbol-engine leaderboard --require-provenance \
+  "Sol=./runs/current-retest-sol-20261220.jsonl" \
+  --note "Sol=OpenMinds relay, xhigh; model + relay" \
+  "DeepSeek=./runs/current-retest-deepseek1214-20261220.jsonl" \
+  --note "DeepSeek=TokenRouter HTTP 429; zero valid, provider error not zero score"
 ```
 
-Per track it reports tasks, strict, content-perfect, mean
-content error, and READ economy when present; overall appears
-only alongside the tracks. An unmeasured track is shown as
-no-data, not zero. Dated populated board from that round:
-`./research/leaderboard-20261218.md`.
+Per track it reports tasks, strict, content-perfect, mean content
+error, and READ economy when present; overall appears only alongside
+the tracks. An unmeasured track is shown as no-data, not zero. The
+current dated report is `./research/current-retest-20261220.md`.
 
 ## Dynamic difficulty: adaptive ceiling finding
 

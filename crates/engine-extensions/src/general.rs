@@ -16,7 +16,8 @@
 //! 5. admit the task to measurement only if every obligation
 //!    passes. No certificate, no measurement task, no exceptions.
 //!
-//! Text and grids are the first adapters. Images, 3D scenes,
+//! No production adapter is mounted yet (implementations are
+//! test-only; text/grid families run on their own paths). Images, 3D scenes,
 //! Blender scenes, audio, video and interactive traces mount on
 //! the same kernel through [`DomainAdapter`]: each adapter owns
 //! its canonical representation, renderer/parser, equivalence

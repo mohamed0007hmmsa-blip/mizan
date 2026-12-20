@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-extensions/src/general.rs` (1328 lines, 93 functions, 6 inline tests at snapshot)
+- **Segment:** `crates/engine-extensions/src/general.rs` (1329 lines, 93 functions, 6 inline tests at snapshot)
 - **Crate:** `engine-extensions`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `828cad9917b3e6b650ecb750e2d36c1aafe566c4da09bb5d32399dca10daafed`
+- **Source SHA-256 at classification:** `8b0c28a8a32c94f6cee2a737a3a85db793988dbb98f6f0736b5232e9e2d922a5`
 
 ## Canonical Lean file(s)
 

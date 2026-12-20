@@ -2,7 +2,7 @@
 
 The corpus is one **linked** Lean 4.36.0 structure (no Mathlib):
 `Foundation.lean` holds the shared helpers once (strict-distinct
-acceptance, rational sums, counting/pigeonhole), eight family
+acceptance, rational sums, counting/pigeonhole), thirteen family
 files import it and keep their public names as aliases, and
 `Master.lean` imports all 51 other modules and composes the strongest
 results into one master theorem (`MizanMaster.mizan_master`:
@@ -42,7 +42,7 @@ RustCorrespondence validate/saturation/degenerate update):**
 `Master.lean`), 2,637
 theorems, 55,824 lines. `ManualTests.lean` (26 theorems),
 `ThinkingTrace.lean` (25 theorems) and `SyndromeWitness.lean`
-(80 theorems, 1,473 lines, axioms printed for every theorem)
+(80 theorems, 1,478 lines, axioms printed for every theorem)
 were compiled locally with
 Lean 4.36.0, exit 0, zero `sorryAx`. A full local
 `sh lean/build.sh` for this exact corpus was run and read
@@ -55,7 +55,7 @@ this corpus is checked on the uploaded commit.
 only their main theorems (see notes), so for those the
 no-`sorryAx` check rests on the printed subset plus the
 absence of any `sorry` token in code. `MosaicExplosion.lean`
-(109 theorems, 2,114 lines) prints axioms for every theorem;
+(108 theorems, 2,114 lines) prints axioms for every theorem;
 its only warnings are two exponent-threshold notices on
 `10^30000`-scale statements (the operation is not evaluated;
 the proofs are still kernel-checked).

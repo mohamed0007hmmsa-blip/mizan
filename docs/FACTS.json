@@ -1,0 +1,39 @@
+{
+ "schema": "mizan-facts/1",
+ "definitions": {
+  "rust_files": "crates/**/*.rs",
+  "lean_files": "lean/*.lean (top level)",
+  "proof_cards": "crates/**/proof/**/*.md",
+  "theorems": "theorem declarations, comments stripped",
+  "functions": "fn declarations in crates/**/*.rs",
+  "inline_tests": "#[test] markers in crates/**/*.rs"
+ },
+ "crates": 10,
+ "crate_names": [
+  "engine-audit",
+  "engine-cli",
+  "engine-complexity",
+  "engine-core",
+  "engine-extensions",
+  "engine-generation",
+  "engine-rules",
+  "engine-text",
+  "engine-uniqueness",
+  "engine-verify"
+ ],
+ "rust_files": 77,
+ "rust_lines": 106113,
+ "rust_functions": 2846,
+ "rust_inline_tests": 664,
+ "lean_files": 52,
+ "lean_lines": 55824,
+ "lean_theorems": 2637,
+ "lean_print_axioms": 2339,
+ "proof_cards": 77,
+ "direct_external_dependencies": {
+  "proptest": "{ version = \"1\", default-features = false, features = [\"std\", \"handle-panics\"] }"
+ },
+ "lockfile_packages": 26,
+ "lockfile_external_packages": 16,
+ "licence_apache_2_only": true
+}

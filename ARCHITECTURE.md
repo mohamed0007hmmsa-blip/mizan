@@ -19,7 +19,7 @@ Cargo workspace root; there is no `rust/` subdirectory.
 
 The engine is a Cargo **workspace of ten crates** with an acyclic
 dependency graph. They are not all small: the current tree has
-77 Rust files and 106,113 lines, and several modules are large split
+77 Rust files in `crates/` and 106,113 lines, and several modules are large split
 candidates tracked by the organization gate.
 Dependencies point one way only: vocabulary at the bottom,
 measurement design at the top, CLI as the composition root. The
@@ -235,7 +235,7 @@ the newer modules — regenerate them before citing as current.
 21 clauses: 6 killed outright (K1a, K2a, K4(i), K4(iii-a),
 K6d literal, K7a), 5 survived-that-clause (K1c, K4(ii),
 K4(iii-b), K5a, K6c), 9 untested, and 1 split verdict (K6b);
-no K criterion is fully adjudicated. Architecturally: syndrome
+no K criterion is fully adjudicated as a whole (K4 is fully adjudicated at clause level). Architecturally: syndrome
 decoding is sparse-error recovery inside radius plus
 fingerprint/index, and syndrome similarity is
 fingerprint/index only (K1a/K7a); pin+syndrome checks stay
@@ -326,8 +326,10 @@ certified constructive generation kernel
   uniqueness, prompt binding, encoding faithfulness, declared
   answer domain/equivalence and step budget must all pass.
 
-Text/grid families are the first adapters. Image, 3D and
-Blender adapters mount through `DomainAdapter`, owning their
+No production family is mounted on the kernel yet: the trait and
+admission checker exist, all `DomainAdapter` implementations are
+test-only, and text/grid families still run on their own paths.
+Image, 3D and Blender adapters would mount through `DomainAdapter`, owning their
 canonical representation, renderer/parser, equivalence and
 certificate checker while the kernel owns admission and verdict
 discipline. Honest boundaries: a witness alone is not
@@ -612,7 +614,7 @@ Mizan itself is Apache-2.0 only, and GPL code is not merged.
 | cargo-modules | 0.28.0 | MPL-2.0 | module tree (`docs/module-tree.txt`); external tool only, no code merged |
 | cargo-depgraph | 1.6.0 | GPL-3.0-or-later | **rejected** — GPL; the DOT graph is generated from `cargo metadata` instead |
 | three.js / 3d-force-graph | — | MIT | evaluated for the 3D view; not vendored — a large minified blob was judged worse than the small purpose-written canvas viewer in the generated HTML, fed by the same real metadata |
-| proptest | resolved to 1.12.0 in the local lockfile (`Cargo.toml` requires `proptest = "1"`; `Cargo.lock` is git-ignored) | MIT OR Apache-2.0 | property-based tests of the scoring core; **dev-dependency of engine-verify only** (default-features off), never linked into the engine; 16 external test-only packages in the local lockfile, each to be license-checked before redistribution |
+| proptest | resolved to 1.12.0 in the published `Cargo.lock` (`Cargo.toml` requires `proptest = "1"`; CI and the publish gate use `--locked`) | MIT OR Apache-2.0 | property-based tests of the scoring core; **dev-dependency of engine-verify only** (default-features off), never linked into the engine; 16 external test-only packages in the published lockfile, each to be license-checked before redistribution |
 | cargo-arc | 0.6.2 | MIT OR Apache-2.0 (verified in that external crate's published source (`Cargo.toml` and its license files, not files in this repository)) | collapsible arc diagram of crates/modules and their `use` dependencies: `docs/arc-diagram.svg`; also offers `cargo arc check` architecture rules (`arc-rules.toml`) — evaluated, no rules file adopted yet |
 | cargo-atlas | 0.19.1 | MIT OR Apache-2.0 (verified in that external crate's published source (`Cargo.toml` and its license files, not files in this repository); bundled Pele 1.8.0 renderer MIT, per its `NOTICE`) | file-level call-dependency diagram of all ten packages including `engine-extensions`: `docs/atlas-dependencies.svg` (SVG needs Node.js ≥ 20); generated 2026-12-18 from the then-current workspace (atlas reported: drew all 10 packages); stale for modules added since |
 

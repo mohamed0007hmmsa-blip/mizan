@@ -44,7 +44,7 @@ import Foundation
   unbounded), glyph recognisability, and anything about general
   intelligence (hH remains empirical).
 
-  Standalone Lean 4.36.0, no Mathlib, no imports, no sorry,
+  Standalone Lean 4.36.0, no Mathlib, imports Foundation only, no sorry,
   no native_decide, no empirical axioms.  Every theorem:
   #print axioms.
 -/

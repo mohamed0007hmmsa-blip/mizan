@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/src/lib.rs` (55 lines, 0 functions, 0 inline tests at snapshot)
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `b54c33805bef56bcadd0d449f5e746d51dd9d3836d5563b997dcbbff9205c32e`
+- **Source SHA-256 at classification:** `fa2f68022b0b41909cf031f655bba033418b8fa175e2c830acb300522f3ed854`
 
 ## Canonical Lean file(s)
 

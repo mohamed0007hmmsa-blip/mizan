@@ -83,7 +83,7 @@ not just architecture.
 
 With `rust-analyzer scip` (rust-analyzer 1.100.1, ~57 s indexing):
 
-- 77 Rust files, 52 Lean files, 77 proof cards, 161,930 indexed lines.
+- 77 Rust files, 52 Lean files, 77 proof cards, 161,937 indexed lines.
 - 37,258 nodes, 75,314 edges: D1 7,497 · D2 423 · D3 67,210 ·
   D4 184. By precision: compiler 67,210 · exact 7,718 ·
   declared-text 386 · approximate 0. (Node count rose when SCIP

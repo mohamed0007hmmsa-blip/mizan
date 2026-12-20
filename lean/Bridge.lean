@@ -4,7 +4,7 @@ import Foundation
   Bridge.lean — Project 2, Proof Blue Team, LOOP ROUND 4
   (the engine↔Lean gain bridge; FLAG from Round 3).
 
-  Standalone Lean 4.36.0, no Mathlib, no imports, no `sorry`,
+  Standalone Lean 4.36.0, no Mathlib, imports Foundation only, no `sorry`,
   no `native_decide`. Every theorem carries exactly one
   `#print axioms` line. New file; does not touch any other
   team's file.

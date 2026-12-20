@@ -33,8 +33,7 @@ rust-version = "1.87"
 publish = false
 # Licensed under Apache-2.0 only (Mohamed, 2026-12-18); see LICENSE.
 license = "Apache-2.0"
-# Placeholder: replace OWNER with the owner's GitHub account
-# at upload time; nothing is published from here.
+# Published on GitHub; publish=false keeps every crate off crates.io.
 repository = "https://github.com/mohamed0007hmmsa-blip/mizan"
 homepage = "https://github.com/mohamed0007hmmsa-blip/mizan#readme"
 keywords = ["benchmark", "evaluation", "symbol-drawing", "formal-verification"]

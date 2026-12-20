@@ -35,9 +35,9 @@ python3 tools/check_proof_map.py --write-cards   # regenerate cards after review
 | Level | Segments | Lines | Meaning |
 |---|---:|---:|---|
 | `direct-model` | 6 | 9,950 | Lean closely mirrors named Rust functions; correspondence is by construction + tests, **not extraction** |
-| `partial-model` | 39 | 78,354 | Lean proves governing conditions/bounds; concrete generator/RNG/parsing paths partly tested |
-| `empirical-only` | 22 | 17,353 | Tests/fuzz/equivalence/audit only; no theorem claim |
-| `interface-only` | 10 | 449 | Crate `lib.rs` boundary documentation; child modules carry cards |
+| `partial-model` | 39 | 78,355 | Lean proves governing conditions/bounds; concrete generator/RNG/parsing paths partly tested |
+| `empirical-only` | 22 | 17,356 | Tests/fuzz/equivalence/audit only; no theorem claim |
+| `interface-only` | 10 | 452 | Crate `lib.rs` boundary documentation; child modules carry cards |
 
 No segment is `executable-proven`. There is no extraction or refinement
 proof that the compiled Rust binary equals a Lean model. Claiming otherwise
@@ -61,7 +61,7 @@ bounded harnesses are rerun; do not cite it as proven.
 
 ## Theory layer
 
-21 Lean files govern what scores *mean* or compose other proofs
+22 Lean files govern what scores *mean* or compose other proofs
 (`Foundation`, `Master`, `RedCounterexamples`, `Bridge`,
 `AuditConditional`, `BundleJoint`, `CappedScores`, `GeneralTheorems`,
 `Identification`, `NecessaryGate`, `Dominance`, `Fluctuation`,

@@ -37,7 +37,7 @@ import Foundation
   learn the mechanisms, and hH (Identification.lean) is
   untouched.  Necessary, not sufficient (NecessaryGate.lean).
 
-  Standalone Lean 4.36.0, no Mathlib, no imports, no sorry,
+  Standalone Lean 4.36.0, no Mathlib, imports Foundation only, no sorry,
   no native_decide, no empirical axioms.  Every theorem:
   #print axioms.
 -/

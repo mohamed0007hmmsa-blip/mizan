@@ -93,6 +93,8 @@ STALE_CLAIM_PATTERNS = [
 STALE_CLAIM_EXEMPT = {
     "tools/publish_corrections.py",
     "tools/test_publish_corrections.py",
+    "tools/audit_claims.py",
+    "tools/test_audit_claims.py",
 }
 
 SECRET_PATTERNS = [
@@ -193,13 +195,20 @@ def run_gates(stage: Path, full: bool) -> None:
     env = gate_env()
     cargo = shutil.which("cargo", path=env["PATH"]) or "cargo"
     run([cargo, "fmt", "--check"], stage, env)
-    run([cargo, "clippy", "--all-targets", "--", "-D", "warnings"], stage, env)
-    run([cargo, "test", "--workspace"], stage, env)
-    run([cargo, "doc", "--no-deps"], stage, env)
+    run([cargo, "clippy", "--all-targets", "--locked", "--", "-D", "warnings"], stage, env)
+    run([cargo, "test", "--workspace", "--locked"], stage, env)
+    run([cargo, "doc", "--no-deps", "--locked"], stage, env)
     run([sys.executable, "tools/check_proof_map.py"], stage, env)
     run([sys.executable, "tools/check_organization.py"], stage, env)
     run([sys.executable, "tools/test_code_atlas.py"], stage, env)
     run([sys.executable, "tools/test_publish_corrections.py"], stage, env)
+    # Comprehensive claim audit (Mohamed's protocol, 2026-12-20):
+    # every manifest file line by line; statistic/dependency/licence
+    # claims must match facts computed from the code, refuted wordings
+    # and unqualified absolute claims block.  A local/remote diff
+    # alone never declares a correction complete.
+    run([sys.executable, "tools/test_audit_claims.py"], stage, env)
+    run([sys.executable, "tools/audit_claims.py"], stage, env)
     run(["sh", "lean/count.sh"], stage, env)
     run(["sh", "lean/build.sh"], stage, env)
     # Equivalence is part of the proven/tested gate, not an optional extra:
@@ -207,7 +216,7 @@ def run_gates(stage: Path, full: bool) -> None:
     # command-line compatibility and no longer changes the gate).
     # The equivalence scripts invoke ./target/debug/symbol-engine, so the
     # binary and examples must exist in the stage (or its shared target).
-    run([cargo, "build", "--all-targets"], stage, env)
+    run([cargo, "build", "--all-targets", "--locked"], stage, env)
     for script in (
         "equivalence.py",
         "equivalence_new.py",
@@ -432,6 +441,19 @@ def main() -> int:
         stale_hits = stale_claim_scan(contents)
         if stale_hits:
             raise fail(f"stale-claim hits, resolve before publishing: {stale_hits}")
+        # Semantic/content verification before any write: the audit
+        # inventories every manifest file and checks claims against
+        # facts computed from the code.  Diff-match alone is not
+        # completeness (incident 2026-12-20).
+        import audit_claims
+        audit_report = audit_claims.audit(contents)
+        print(f"claim audit: {audit_report['files_scanned']} files, "
+              f"{audit_report['lines_scanned']} lines, "
+              f"{len(audit_report['historical_notes'])} historical notes, "
+              f"{len(audit_report['blocking'])} blocking")
+        if audit_report["blocking"]:
+            raise fail("claim-audit blocking contradictions: "
+                       + "; ".join(audit_report["blocking"][:20]))
         license_text = contents.get("LICENSE", b"").decode("utf-8", "ignore")
         if "Apache License" not in license_text:
             raise fail("LICENSE does not state the Apache License")

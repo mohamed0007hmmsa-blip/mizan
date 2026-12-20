@@ -62,7 +62,7 @@ Whatever ships, these do not change:
   diversity: as of the 2026-12-20
   updated K1–K7 status (syndrome-witness list; 21 clauses,
   6 killed outright, 5 survived-that-clause, 9 untested, 1 split
-  verdict, none fully adjudicated), no general diversity/non-stereotypy claim is
+  verdict, none fully adjudicated as a whole (K4 is fully adjudicated at clause level)), no general diversity/non-stereotypy claim is
   made (K4(i) and K4(iii-a) kill signals fired and stand;
   seed-dependent semantic placement made exact duplication
   ~58x rarer in expectation, not impossible, and changed the
@@ -105,8 +105,8 @@ Whatever ships, these do not change:
   certificate verified cheaply without answer-space search.
   See `docs/general-engine-architecture.md`. A modality enters
   measurement only when its certificate passes the same gate;
-  architecture is ready now, each adapter still has to earn
-  admission.
+  the trait and admission checker exist now, but no production
+  adapter is mounted yet; each adapter still has to earn admission.
 
 ## Milestones
 

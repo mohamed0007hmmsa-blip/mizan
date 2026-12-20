@@ -1,7 +1,10 @@
 Mizan (ميزان) — start here / ابدأ من هنا
 ========================================
 
-No programming, no Rust, no terminal needed.
+NOTE: this file ships inside a release archive. No such archive
+is published yet; reading it in the repository does not mean a
+download exists. Inside a published archive: no programming, no
+Rust, no terminal needed.
 لا برمجة ولا راست ولا طرفية.
 
 1. Run the program in this folder:

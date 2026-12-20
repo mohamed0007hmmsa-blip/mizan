@@ -1,5 +1,5 @@
 //! Engineered-rules uniqueness: GENERATE -> CHECK -> ADD RULE.
-//! Faithful port of `engine/uniqueness.py` (1789 lines); the
+//! Faithful port of `engine/uniqueness.py` (1985 lines); the
 //! ruler must not change, so every decision here is a function
 //! of the inputs and the NODE budgets alone, exactly as in
 //! Python (Round 6 determinism: the `time_budget_s` /

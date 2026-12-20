@@ -6,7 +6,7 @@ CLI binary `symbol-engine` plus the `engine` facade re-exporting every crate.
 
 **Modules.** facade + binary + examples.
 
-**Depends on.** `engine-core`, `engine-rules`, `engine-verify`, `engine-uniqueness`, `engine-text`, `engine-generation`, `engine-audit`, `engine-complexity`. Depends on all crates because it is the composition root: it wires generators, text, scoring and audit into commands. Nothing depends on it.
+**Depends on.** `engine-core`, `engine-rules`, `engine-verify`, `engine-uniqueness`, `engine-text`, `engine-generation`, `engine-audit`, `engine-complexity`, `engine-extensions`. Depends on all nine other crates because it is the composition root: it wires generators, text, scoring and audit into commands. Nothing depends on it.
 
 **Must not.** Must NOT contain engine logic. If a command needs new behaviour, it goes in the owning crate and the CLI only calls it.
 

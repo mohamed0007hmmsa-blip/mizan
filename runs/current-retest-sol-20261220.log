@@ -1,0 +1,32 @@
+sol sym25 verdict 1 cerr 0 ferr 0 empty False
+sol DONE stopped_rate_limit= False
+sol til25 verdict 0 cerr 0.08 ferr 1 empty False
+sol pyr25 verdict 0 cerr 0.0016 ferr 0.04 empty False
+sol symtil25 verdict 0 cerr 0.1888 ferr 0.9259 empty False
+sol sem_arith verdict 0.0 cerr 0.3041 ferr 0.0 empty False
+sol irr25 verdict 0 cerr 0.1408 ferr 0.4815 empty False
+sol cust_mult verdict 0.0 cerr 0.2821 ferr 0.0 empty False
+sol symirr25 verdict 0 cerr 0.0816 ferr 0.2 empty False
+sol perm_til25m verdict 0 cerr 0.0192 ferr 0.24 empty False
+sol til33 verdict 0 cerr 0 ferr 0.1081 empty False
+sol perm_sym25m verdict 0 cerr 0.0608 ferr 0.04 empty False
+sol comp7 verdict 0.0 cerr 0.1456 ferr 0.3548 empty False
+sol pyr33 verdict 0 cerr 0.0588 ferr 0 empty False
+sol symtil33 verdict 0 cerr 0.1276 ferr 0.8788 empty False
+sol sem_glyph_ya verdict 0.0 cerr 0.1394 ferr 0.0 empty False
+sol irr33 verdict 0 cerr 0.1129 ferr 0.6364 empty False
+sol cust_word verdict 1.0 cerr 0.0 ferr 0.0 empty False
+sol til41 verdict 0 cerr 0 ferr 0.0238 empty False
+sol sym41 verdict 0 cerr 0.0613 ferr 0.881 empty False
+sol pyr41 verdict 1 cerr 0 ferr 0 empty False
+sol sem_word verdict 0.0 cerr 0.0511 ferr 0.0556 empty False
+sol irr41 verdict 0 cerr 0.2558 ferr 0.561 empty False
+sol sym33 verdict 0 cerr 0.82 ferr 0.9394 empty False
+sol comp11 verdict 0.0 cerr 0.1426 ferr 0.0345 empty False
+sol sym25m verdict 0 cerr 0.2192 ferr 0.8 empty False
+sol til25m verdict 1 cerr 0 ferr 0 empty False
+sol pyr25m verdict 0 cerr 0.0016 ferr 0.08 empty False
+sol sym33m verdict 0 cerr 0.0753 ferr 0.6216 empty False
+sol irr25b verdict 0 cerr 0.2976 ferr 0.24 empty False
+sol cust_multi verdict 0.0 cerr 0.0467 ferr 0.0556 empty False
+sol DONE stopped_rate_limit= False

@@ -142,3 +142,37 @@ connector's write approval, and it does not watch the filesystem and push
 half-finished edits: an improvement is uploaded when it is complete, its
 evidence packet passes, and the full Lean/test/equivalence gate passes,
 which is the earliest moment uploading it is honest.
+
+## Comprehensive audit protocol (permanent, 2026-12-20)
+
+Incident: a correction was reported complete because local and remote
+trees matched file by file, while the refuted wording still lived in
+files the correction never opened.  File match proves transfer, not
+completeness.  Permanent rules, enforced in code:
+
+1. **Line-by-line claim audit, blocking.** `tools/audit_claims.py`
+   inventories every publishable file, scans every line, and blocks
+   the publish on any refuted wording, any statistic claim in a
+   current-facing file that contradicts facts computed from the code,
+   and any unqualified absolute claim.  Dated/historical records are
+   reported separately with their denominator, never silently passed
+   and never rewritten.  It runs before any write and again inside
+   the frozen gate.
+2. **No completeness by diff alone.** The evidence packet must carry
+   `content_verification` (method, files/lines scanned, zero blocking
+   contradictions, file patterns covering every changed file); the
+   gate rejects a packet without it, however exact the diff is.
+   Success additionally requires exact readback and CI on the pushed
+   commit.
+3. **Single source of truth for numbers.** `docs/FACTS.json` is
+   generated from the code by
+   `python3 tools/audit_claims.py --write-facts docs/FACTS.json`
+   (crate/Rust/Lean file, line, theorem, function and inline-test
+   counts; direct external dependencies; lockfile packages; licence).
+   The audit fails if the stored facts disagree with the code, so
+   documentation numbers are verified programmatically, not trusted
+   as hand-written.
+4. **Honest limit.** The audit is a programmatic scan of every line
+   for the checked claim classes, not a human semantic reading of
+   every sentence.  Its denominator (files and lines scanned) is
+   printed on every run.

@@ -1,1586 +1,1586 @@
 {
-  "schema": 1,
-  "snapshot": "2026-12-20",
-  "canonical_lean": "lean/",
-  "levels": {
-    "direct-model": "Lean model closely mirrors algorithm; Rust correspondence tested, not extracted",
-    "partial-model": "Lean proves governing conditions/bounds; concrete Rust behavior partly tested",
-    "bounded-formal": "Bounded harness/model evidence; rerun required",
-    "empirical-only": "Executable tests/audits only; no theorem claim",
-    "interface-only": "Boundary/documentation segment; child modules carry cards"
-  },
-  "entries": [
-    {
-      "source": "crates/engine-audit/src/audit.rs",
-      "card": "crates/engine-audit/proof/src/audit.md",
-      "crate": "engine-audit",
-      "lines": 1272,
-      "sha256": "3a5d6b2359037124b496aced35d0cbb211918f1307076a76b66fc6cf35c49d1a",
-      "level": "partial-model",
-      "lean": [
-        "AuditConditional.lean",
-        "NecessaryGate.lean"
-      ],
-      "capability": "Shortcut-gain conditional identification bounds",
-      "gap": "Nine baselines do not cover all shortcuts",
-      "verify": [
-        "cargo test -p engine-audit",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 42,
-      "tests": 5
-    },
-    {
-      "source": "crates/engine-audit/src/lib.rs",
-      "card": "crates/engine-audit/proof/src/lib.md",
-      "crate": "engine-audit",
-      "lines": 26,
-      "sha256": "1c5be7106b67f67c351c5d16e501ec439a8c424abddd440ba0184c10c73ad30e",
-      "level": "interface-only",
-      "lean": [],
-      "capability": "Crate boundary/responsibility documentation; no independent theorem",
-      "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
-      "verify": [
-        "cargo test -p engine-audit",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 0,
-      "tests": 0
-    },
-    {
-      "source": "crates/engine-audit/src/stereotypy.rs",
-      "card": "crates/engine-audit/proof/src/stereotypy.md",
-      "crate": "engine-audit",
-      "lines": 1183,
-      "sha256": "4edd5d0cca3f4e5243ef64f198a28f690b1ef967e58d4c21d4b3612bdc867ffc",
-      "level": "empirical-only",
-      "lean": [
-        "DiverseGeneration.lean",
-        "MeasurementAnalysis.lean"
-      ],
-      "capability": "Diversity metrics and counting bounds",
-      "gap": "Surface stereotypy/difficulty empirical; classifier kill stands",
-      "verify": [
-        "cargo test -p engine-audit",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 51,
-      "tests": 8
-    },
-    {
-      "source": "crates/engine-cli/examples/adversarial_dump.rs",
-      "card": "crates/engine-cli/proof/examples/adversarial_dump.md",
-      "crate": "engine-cli",
-      "lines": 163,
-      "sha256": "902238b3f5e4e2d462c47277dd97fa749117cb5974f00755a821f576031092f3",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "Internal executable dump/measure tool",
-      "gap": "Example output may contain private task data; not headline evidence",
-      "verify": [
-        "cargo test -p engine-cli",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 6,
-      "tests": 3
-    },
-    {
-      "source": "crates/engine-cli/examples/axes_dump.rs",
-      "card": "crates/engine-cli/proof/examples/axes_dump.md",
-      "crate": "engine-cli",
-      "lines": 649,
-      "sha256": "cfea7d501c9844503168d2370af3c302b3adb2a13357ad76c731067fed87f982",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "Internal executable dump/measure tool",
-      "gap": "Example output may contain private task data; not headline evidence",
-      "verify": [
-        "cargo test -p engine-cli",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 14,
-      "tests": 1
-    },
-    {
-      "source": "crates/engine-cli/examples/legacy_dump.rs",
-      "card": "crates/engine-cli/proof/examples/legacy_dump.md",
-      "crate": "engine-cli",
-      "lines": 589,
-      "sha256": "17b9ffde4b261027b68d6f88a7d62b93186a834e645377002afd8477701a9ad3",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "Internal executable dump/measure tool",
-      "gap": "Example output may contain private task data; not headline evidence",
-      "verify": [
-        "cargo test -p engine-cli",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 29,
-      "tests": 4
-    },
-    {
-      "source": "crates/engine-cli/src/analysis.rs",
-      "card": "crates/engine-cli/proof/src/analysis.md",
-      "crate": "engine-cli",
-      "lines": 1549,
-      "sha256": "d6e4a96eb173d75459b966f5954596c9c956371c39470c1c2294a36bc7034ae9",
-      "level": "partial-model",
-      "lean": [
-        "MeasurementAnalysis.lean",
-        "Fluctuation.lean"
-      ],
-      "capability": "Wilson/Pareto/bands/fluctuation models",
-      "gap": "Descriptive analysis, not construct validity",
-      "verify": [
-        "cargo test -p engine-cli",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 55,
-      "tests": 19
-    },
-    {
-      "source": "crates/engine-cli/src/battery.rs",
-      "card": "crates/engine-cli/proof/src/battery.md",
-      "crate": "engine-cli",
-      "lines": 3219,
-      "sha256": "d791a3836f1939b03aa7e95976a7d63105eb9f243f782422da08bbc590efdd7e",
-      "level": "partial-model",
-      "lean": [
-        "SeedDistinctness.lean",
-        "UniqueAdmission.lean",
-        "Leaderboard.lean"
-      ],
-      "capability": "Distinct battery/admission/track separation",
-      "gap": "CLI orchestration/provider behavior tested",
-      "verify": [
-        "cargo test -p engine-cli",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 72,
-      "tests": 33
-    },
-    {
-      "source": "crates/engine-cli/src/leaderboard.rs",
-      "card": "crates/engine-cli/proof/src/leaderboard.md",
-      "crate": "engine-cli",
-      "lines": 979,
-      "sha256": "7d6e2a0d04d49f245a86b7aed3e4fc7c8e735402e4b933b0b7311ccb03c31223",
-      "level": "partial-model",
-      "lean": [
-        "Leaderboard.lean",
-        "MeasurementAnalysis.lean"
-      ],
-      "capability": "Track partition/reporting invariants",
-      "gap": "Input provenance must be re-verified",
-      "verify": [
-        "cargo test -p engine-cli",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 27,
-      "tests": 9
-    },
-    {
-      "source": "crates/engine-cli/src/lib.rs",
-      "card": "crates/engine-cli/proof/src/lib.md",
-      "crate": "engine-cli",
-      "lines": 117,
-      "sha256": "2e33f58322d445165e0cfd1e536c5bf45972ebe32a0ec21253e4ef33c990d376",
-      "level": "interface-only",
-      "lean": [],
-      "capability": "Crate boundary/responsibility documentation; no independent theorem",
-      "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
-      "verify": [
-        "cargo test -p engine-cli",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 0,
-      "tests": 0
-    },
-    {
-      "source": "crates/engine-cli/src/main.rs",
-      "card": "crates/engine-cli/proof/src/main.md",
-      "crate": "engine-cli",
-      "lines": 1553,
-      "sha256": "e0c60f4cd8314c483108c4971de364af2e219c5ac7d2f7673faffbf914606972",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "No Lean capability claimed",
-      "gap": "CLI wiring tested; not theorem-proven",
-      "verify": [
-        "cargo test -p engine-cli",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 44,
-      "tests": 7
-    },
-    {
-      "source": "crates/engine-cli/src/ui.rs",
-      "card": "crates/engine-cli/proof/src/ui.md",
-      "crate": "engine-cli",
-      "lines": 2070,
-      "sha256": "1891c42cf89529dce17dbe839aec04f03f7f29198e183b50952ad607170f9820",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "No Lean capability claimed",
-      "gap": "UI/security/provider behavior requires executable tests/audit",
-      "verify": [
-        "cargo test -p engine-cli",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 50,
-      "tests": 20
-    },
-    {
-      "source": "crates/engine-complexity/examples/diversity_measure.rs",
-      "card": "crates/engine-complexity/proof/examples/diversity_measure.md",
-      "crate": "engine-complexity",
-      "lines": 249,
-      "sha256": "9e7bc2beff148101d23453b126563f2d759b25d3c247b709bfff07133fce42f6",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "Internal executable dump/measure tool",
-      "gap": "Example output may contain private task data; not headline evidence",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 2,
-      "tests": 0
-    },
-    {
-      "source": "crates/engine-complexity/examples/shortcut_gate_measure.rs",
-      "card": "crates/engine-complexity/proof/examples/shortcut_gate_measure.md",
-      "crate": "engine-complexity",
-      "lines": 461,
-      "sha256": "0af2afa3f431fe0a22f62bd24216b29dea897d9f730f169b5327d0be555708d6",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "Internal executable dump/measure tool",
-      "gap": "Example output may contain private task data; not headline evidence",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 14,
-      "tests": 4
-    },
-    {
-      "source": "crates/engine-complexity/src/adaptive.rs",
-      "card": "crates/engine-complexity/proof/src/adaptive.md",
-      "crate": "engine-complexity",
-      "lines": 591,
-      "sha256": "c8ff0bb3125a03f950499a21f14393f04880bed8065aae83c45708f444b552b8",
-      "level": "partial-model",
-      "lean": [
-        "AdaptiveDifficulty.lean"
-      ],
-      "capability": "Staircase bracket/uncertainty shrinkage",
-      "gap": "Model response/difficulty calibration empirical",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 24,
-      "tests": 9
-    },
-    {
-      "source": "crates/engine-complexity/src/adversarial.rs",
-      "card": "crates/engine-complexity/proof/src/adversarial.md",
-      "crate": "engine-complexity",
-      "lines": 800,
-      "sha256": "138e8f45637920c72c21605979d5d035956cf58ff85b4fa6cb02db462ffaa51d",
-      "level": "partial-model",
-      "lean": [
-        "AttackBounds.lean",
-        "ErrorPatternAttack.lean"
-      ],
-      "capability": "Attack lower bounds and separation",
-      "gap": "Search effectiveness/difficulty empirical",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 18,
-      "tests": 7
-    },
-    {
-      "source": "crates/engine-complexity/src/complexity.rs",
-      "card": "crates/engine-complexity/proof/src/complexity.md",
-      "crate": "engine-complexity",
-      "lines": 6189,
-      "sha256": "68d25e15e9648e0357dc8e99efb15103a52efc20a84a5953aa33835e60d603fd",
-      "level": "partial-model",
-      "lean": [
-        "ComplexityMechanisms.lean",
-        "MosaicExplosion.lean"
-      ],
-      "capability": "Complexity mechanism bounds/refutations",
-      "gap": "Concrete mechanisms and difficulty empirical",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 140,
-      "tests": 16
-    },
-    {
-      "source": "crates/engine-complexity/src/diagnostic.rs",
-      "card": "crates/engine-complexity/proof/src/diagnostic.md",
-      "crate": "engine-complexity",
-      "lines": 522,
-      "sha256": "fdc72a32097bea60dafdb3ed04ef1f1916ae488c073db1464b91c67f274a1f37",
-      "level": "partial-model",
-      "lean": [
-        "AdaptiveDifficulty.lean",
-        "ErrorPatternAttack.lean"
-      ],
-      "capability": "Weakness targeting/confirmation conditions",
-      "gap": "Diagnostic validity/sample size empirical",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 15,
-      "tests": 7
-    },
-    {
-      "source": "crates/engine-complexity/src/diversity.rs",
-      "card": "crates/engine-complexity/proof/src/diversity.md",
-      "crate": "engine-complexity",
-      "lines": 2369,
-      "sha256": "7e1cc49efdc86818366f2164211e8b80a1ec99fa656652ca45d33df18d290a3e",
-      "level": "partial-model",
-      "lean": [
-        "DiverseGeneration.lean",
-        "SeedDistinctness.lean",
-        "MeasurementAnalysis.lean"
-      ],
-      "capability": "Diversity/counting/reporting invariants",
-      "gap": "Actual distribution/effective space must be measured",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 78,
-      "tests": 17
-    },
-    {
-      "source": "crates/engine-complexity/src/dual_witness.rs",
-      "card": "crates/engine-complexity/proof/src/dual_witness.md",
-      "crate": "engine-complexity",
-      "lines": 1318,
-      "sha256": "33696c9d2f91d820d64811d13cb3c47586ad13eb1e7ebad3473f462cf73c3f47",
-      "level": "direct-model",
-      "lean": [
-        "DualCycleWitness.lean"
-      ],
-      "capability": "Dual regret unique optimum/margin/stability",
-      "gap": "Explicit matrix shortcut; scale calibration empirical",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 46,
-      "tests": 16
-    },
-    {
-      "source": "crates/engine-complexity/src/error_patterns.rs",
-      "card": "crates/engine-complexity/proof/src/error_patterns.md",
-      "crate": "engine-complexity",
-      "lines": 2346,
-      "sha256": "7c5a141512049f44b0843f6e2b0d7df4448c10ac178a78f1ecd525f98293e390",
-      "level": "direct-model",
-      "lean": [
-        "ErrorPatternAttack.lean",
-        "MeasurementAnalysis.lean"
-      ],
-      "capability": "Escalation, pattern partition, comparison boundaries",
-      "gap": "Similarity calibration/sample size empirical",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 68,
-      "tests": 21
-    },
-    {
-      "source": "crates/engine-complexity/src/held_out.rs",
-      "card": "crates/engine-complexity/proof/src/held_out.md",
-      "crate": "engine-complexity",
-      "lines": 1174,
-      "sha256": "965fe206a8d7ffe568d0dfeb250cd96671b776eb8529538cad488919537078f7",
-      "level": "partial-model",
-      "lean": [
-        "Identification.lean",
-        "NecessaryGate.lean",
-        "MemorizationCollapse.lean"
-      ],
-      "capability": "Held-out identification boundary hH",
-      "gap": "Construct validity remains empirical premise",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 41,
-      "tests": 9
-    },
-    {
-      "source": "crates/engine-complexity/src/inference.rs",
-      "card": "crates/engine-complexity/proof/src/inference.md",
-      "crate": "engine-complexity",
-      "lines": 795,
-      "sha256": "4c532e10396f5c8479d8ae71cd03ddca9580af5f66ac5feb427bd4abf10b222b",
-      "level": "empirical-only",
-      "lean": [
-        "Identification.lean",
-        "SymbolLanguage.lean"
-      ],
-      "capability": "Reverse-inference identification conditions",
-      "gap": "Concrete inference families/prompt leakage tested",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 25,
-      "tests": 8
-    },
-    {
-      "source": "crates/engine-complexity/src/levels.rs",
-      "card": "crates/engine-complexity/proof/src/levels.md",
-      "crate": "engine-complexity",
-      "lines": 311,
-      "sha256": "9c6d0bf80019ea73487bbbf9dccae706a5c05e0a7e7e654c4017320023daaa0e",
-      "level": "empirical-only",
-      "lean": [
-        "AdaptiveDifficulty.lean",
-        "SeedDistinctness.lean"
-      ],
-      "capability": "Ladder bracket/distinctness conditions",
-      "gap": "Difficulty calibration empirical",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 13,
-      "tests": 5
-    },
-    {
-      "source": "crates/engine-complexity/src/lib.rs",
-      "card": "crates/engine-complexity/proof/src/lib.md",
-      "crate": "engine-complexity",
-      "lines": 55,
-      "sha256": "b54c33805bef56bcadd0d449f5e746d51dd9d3836d5563b997dcbbff9205c32e",
-      "level": "interface-only",
-      "lean": [],
-      "capability": "Crate boundary/responsibility documentation; no independent theorem",
-      "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 0,
-      "tests": 0
-    },
-    {
-      "source": "crates/engine-complexity/src/manual_tests.rs",
-      "card": "crates/engine-complexity/proof/src/manual_tests.md",
-      "crate": "engine-complexity",
-      "lines": 1285,
-      "sha256": "74a31b07950f68376121166b8b5d1bab0a7810cb689d142cdab8f0cf067f771e",
-      "level": "direct-model",
-      "lean": [
-        "ManualTests.lean"
-      ],
-      "capability": "Manual credit bounds and headline separation",
-      "gap": "User ideal uniqueness explicitly unproven",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 39,
-      "tests": 11
-    },
-    {
-      "source": "crates/engine-complexity/src/pcas_lc.rs",
-      "card": "crates/engine-complexity/proof/src/pcas_lc.md",
-      "crate": "engine-complexity",
-      "lines": 1926,
-      "sha256": "de9f34b68601ffd82ca896a50f7caad4221ef315b3afe9f4bce7a24a791b8ba1",
-      "level": "partial-model",
-      "lean": [
-        "SyndromeWitness.lean",
-        "Identification.lean"
-      ],
-      "capability": "Locked confirmation/selection-bias bounds",
-      "gap": "Pre-lock grinding/external randomness not solved",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 57,
-      "tests": 13
-    },
-    {
-      "source": "crates/engine-complexity/src/planning.rs",
-      "card": "crates/engine-complexity/proof/src/planning.md",
-      "crate": "engine-complexity",
-      "lines": 1329,
-      "sha256": "c1b74d7b32b64a58e67ba7b17cc2b80dec18ce585a1352abeca99ba39562405a",
-      "level": "empirical-only",
-      "lean": [
-        "NestedAttack.lean",
-        "ErrorPatternAttack.lean"
-      ],
-      "capability": "Attack/diagnostic separation only",
-      "gap": "Planning families need dedicated Lean model",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 45,
-      "tests": 12
-    },
-    {
-      "source": "crates/engine-complexity/src/shortcut_gate.rs",
-      "card": "crates/engine-complexity/proof/src/shortcut_gate.md",
-      "crate": "engine-complexity",
-      "lines": 3174,
-      "sha256": "d248105ef95a4a1ba07b5e78f1013545ec11f26e9525e04b90a05fa6034079dd",
-      "level": "partial-model",
-      "lean": [
-        "AuditConditional.lean",
-        "NecessaryGate.lean",
-        "UniqueAdmission.lean"
-      ],
-      "capability": "Audit/admission conditional bounds",
-      "gap": "Named baselines only; unknown shortcuts empirical",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 100,
-      "tests": 18
-    },
-    {
-      "source": "crates/engine-complexity/src/syndrome_witness.rs",
-      "card": "crates/engine-complexity/proof/src/syndrome_witness.md",
-      "crate": "engine-complexity",
-      "lines": 1891,
-      "sha256": "15ad52a0751314c1e2c3a05f9260759ed18e376d4a3314eeed059cca97d61de8",
-      "level": "partial-model",
-      "lean": [
-        "SyndromeWitness.lean"
-      ],
-      "capability": "Triangular uniqueness and syndrome decoding radius",
-      "gap": "Lean Int vs Rust prime field; presentation difficulty empirical",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 72,
-      "tests": 18
-    },
-    {
-      "source": "crates/engine-complexity/src/thinking_trace.rs",
-      "card": "crates/engine-complexity/proof/src/thinking_trace.md",
-      "crate": "engine-complexity",
-      "lines": 2402,
-      "sha256": "e5a3758cc17585cae6ce7df73fce68f9ae38fceb56a979d5432cee6fa1e6b2e2",
-      "level": "partial-model",
-      "lean": [
-        "ThinkingTrace.lean"
-      ],
-      "capability": "First-error/effective-path/possibility-space models",
-      "gap": "Visible trace is not hidden mechanism; semantics approximate",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 57,
-      "tests": 17
-    },
-    {
-      "source": "crates/engine-complexity/src/unified_witness.rs",
-      "card": "crates/engine-complexity/proof/src/unified_witness.md",
-      "crate": "engine-complexity",
-      "lines": 474,
-      "sha256": "f70573b420f994fcdbf0753f1e7d187531d29b701ed0a35ab4fa52a19b83125d",
-      "level": "partial-model",
-      "lean": [
-        "UnifiedDeviationWitness.lean",
-        "SyndromeWitness.lean",
-        "DualCycleWitness.lean"
-      ],
-      "capability": "Merged decoding/mutual puncture protection",
-      "gap": "Field/presentation/calibration boundaries remain",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 18,
-      "tests": 6
-    },
-    {
-      "source": "crates/engine-complexity/tests/diversity_adversarial.rs",
-      "card": "crates/engine-complexity/proof/tests/diversity_adversarial.md",
-      "crate": "engine-complexity",
-      "lines": 788,
-      "sha256": "a75a81bc31ed24f9b3ff5acc7aa1974316bca8f6fd392e48cfeae9fd58b36157",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "Executable regression/property evidence",
-      "gap": "Tests sample behavior; they do not prove whole program",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 14,
-      "tests": 10
-    },
-    {
-      "source": "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
-      "card": "crates/engine-complexity/proof/tests/shortcut_gate_adversarial.md",
-      "crate": "engine-complexity",
-      "lines": 372,
-      "sha256": "7123d11b18e7ceda6a6e2f49a60c891eb5169576cd6c9fd0123952fcfb117b83",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "Executable regression/property evidence",
-      "gap": "Tests sample behavior; they do not prove whole program",
-      "verify": [
-        "cargo test -p engine-complexity",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 8,
-      "tests": 6
-    },
-    {
-      "source": "crates/engine-core/src/blocks.rs",
-      "card": "crates/engine-core/proof/src/blocks.md",
-      "crate": "engine-core",
-      "lines": 665,
-      "sha256": "8fc896762438a48fa9fae55b80c44cc6641008d6478a00fffb72ff24eb038aaf",
-      "level": "partial-model",
-      "lean": [
-        "Foundation.lean",
-        "SymbolLanguage.lean"
-      ],
-      "capability": "Cell/block vocabulary model",
-      "gap": "Rust struct/layout/string behavior not extracted",
-      "verify": [
-        "cargo test -p engine-core",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 30,
-      "tests": 6
-    },
-    {
-      "source": "crates/engine-core/src/helpers.rs",
-      "card": "crates/engine-core/proof/src/helpers.md",
-      "crate": "engine-core",
-      "lines": 158,
-      "sha256": "94292ae3bd0daf3fde42fd1bc72a611792b304ba7d7bfda40db9962716a850d9",
-      "level": "partial-model",
-      "lean": [
-        "RustCorrespondence.lean"
-      ],
-      "capability": "String helper boundary named in correspondence model",
-      "gap": "Exact Rust string mechanics tested, not proven",
-      "verify": [
-        "cargo test -p engine-core",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 7,
-      "tests": 2
-    },
-    {
-      "source": "crates/engine-core/src/lib.rs",
-      "card": "crates/engine-core/proof/src/lib.md",
-      "crate": "engine-core",
-      "lines": 34,
-      "sha256": "d0fb9c158225c63acc60116dc5b58c867f6e0a033ff101d0646350efc5531fb9",
-      "level": "interface-only",
-      "lean": [],
-      "capability": "Crate boundary/responsibility documentation; no independent theorem",
-      "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
-      "verify": [
-        "cargo test -p engine-core",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 0,
-      "tests": 0
-    },
-    {
-      "source": "crates/engine-core/src/program.rs",
-      "card": "crates/engine-core/proof/src/program.md",
-      "crate": "engine-core",
-      "lines": 769,
-      "sha256": "bd4418366b89fdd5d0a551794dce0ac3a74101d7065253503980ec543104c321",
-      "level": "partial-model",
-      "lean": [
-        "EngineVerification.lean",
-        "SymbolLanguage.lean"
-      ],
-      "capability": "Task/program vocabulary",
-      "gap": "Public-field forgery and Rust behavior outside model",
-      "verify": [
-        "cargo test -p engine-core",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 25,
-      "tests": 4
-    },
-    {
-      "source": "crates/engine-core/src/pyrng.rs",
-      "card": "crates/engine-core/proof/src/pyrng.md",
-      "crate": "engine-core",
-      "lines": 606,
-      "sha256": "2cbb123c5ad95a35ea9afea689fee27d7a9a010b563ffb055c35dc6e342fc21b",
-      "level": "empirical-only",
-      "lean": [
-        "SeedCoverage.lean",
-        "SeedDistinctness.lean"
-      ],
-      "capability": "Seed coverage/distinctness consequences",
-      "gap": "CPython bit-exact RNG equivalence is tested, not Lean-proven",
-      "verify": [
-        "cargo test -p engine-core",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 28,
-      "tests": 6
-    },
-    {
-      "source": "crates/engine-core/src/pyset.rs",
-      "card": "crates/engine-core/proof/src/pyset.md",
-      "crate": "engine-core",
-      "lines": 494,
-      "sha256": "915f9c3f43807f36bc20c6139b20b2397abbcad01e882853443b1dfd3a94346e",
-      "level": "empirical-only",
-      "lean": [
-        "SeedDistinctness.lean"
-      ],
-      "capability": "Distinctness consequences",
-      "gap": "CPython set-order equivalence is tested, not Lean-proven",
-      "verify": [
-        "cargo test -p engine-core",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 29,
-      "tests": 3
-    },
-    {
-      "source": "crates/engine-extensions/src/crosslingual.rs",
-      "card": "crates/engine-extensions/proof/src/crosslingual.md",
-      "crate": "engine-extensions",
-      "lines": 847,
-      "sha256": "686a0572beb4c02e0bb18ff12d37f0d16ca6ef1121f5005dd7ff8e11e815e117",
-      "level": "partial-model",
-      "lean": [
-        "SymbolLanguage.lean",
-        "MixedLanguage.lean"
-      ],
-      "capability": "Encoding invariance under injective rendering",
-      "gap": "Translation equivalence empirical",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 27,
-      "tests": 9
-    },
-    {
-      "source": "crates/engine-extensions/src/dataset.rs",
-      "card": "crates/engine-extensions/proof/src/dataset.md",
-      "crate": "engine-extensions",
-      "lines": 712,
-      "sha256": "fc7264206818126587f2fd3d51da7ccf1520093da6387447f5b7488de6c5be3b",
-      "level": "empirical-only",
-      "lean": [
-        "MixedLanguage.lean"
-      ],
-      "capability": "Dataset distinctness boundary",
-      "gap": "Dataset content correctness is data audit, not theorem",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 15,
-      "tests": 4
-    },
-    {
-      "source": "crates/engine-extensions/src/distort.rs",
-      "card": "crates/engine-extensions/proof/src/distort.md",
-      "crate": "engine-extensions",
-      "lines": 1373,
-      "sha256": "38a833fc1e65f92904c2d228bf216941a0891e07937727bc950dbcf461bf215e",
-      "level": "partial-model",
-      "lean": [
-        "LetterDistortion.lean"
-      ],
-      "capability": "Distortion invertibility given position",
-      "gap": "Context recovery difficulty empirical",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 31,
-      "tests": 10
-    },
-    {
-      "source": "crates/engine-extensions/src/extension.rs",
-      "card": "crates/engine-extensions/proof/src/extension.md",
-      "crate": "engine-extensions",
-      "lines": 1807,
-      "sha256": "e24e07b0aa6547c5836f96dda39721d2606d61a0163f2e3f5964814ad96939ff",
-      "level": "partial-model",
-      "lean": [
-        "GeneralWitnessKernel.lean",
-        "UniqueAdmission.lean",
-        "NoiseChannel.lean"
-      ],
-      "capability": "Extension admission/kernel conditions",
-      "gap": "Extension self-claims require actual-task re-verification",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 87,
-      "tests": 12
-    },
-    {
-      "source": "crates/engine-extensions/src/general.rs",
-      "card": "crates/engine-extensions/proof/src/general.md",
-      "crate": "engine-extensions",
-      "lines": 1328,
-      "sha256": "828cad9917b3e6b650ecb750e2d36c1aafe566c4da09bb5d32399dca10daafed",
-      "level": "partial-model",
-      "lean": [
-        "GeneralWitnessKernel.lean"
-      ],
-      "capability": "Witness-first kernel acceptance class",
-      "gap": "Future modality adapters not implemented/proven",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 93,
-      "tests": 6
-    },
-    {
-      "source": "crates/engine-extensions/src/glyph.rs",
-      "card": "crates/engine-extensions/proof/src/glyph.md",
-      "crate": "engine-extensions",
-      "lines": 645,
-      "sha256": "b21511b9292d76142342477d21f7cf68f3ebb765a00cf913d04af810b9b4252f",
-      "level": "partial-model",
-      "lean": [
-        "SemanticDrawing.lean"
-      ],
-      "capability": "Glyph composition uniqueness premises",
-      "gap": "Glyph tables/rendering tested",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 17,
-      "tests": 6
-    },
-    {
-      "source": "crates/engine-extensions/src/lib.rs",
-      "card": "crates/engine-extensions/proof/src/lib.md",
-      "crate": "engine-extensions",
-      "lines": 82,
-      "sha256": "c005ffb7c5ed0d34fff763e5e3df65d12d2386b7abdff6619b3f9ff6de28c425",
-      "level": "interface-only",
-      "lean": [],
-      "capability": "Crate boundary/responsibility documentation; no independent theorem",
-      "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 0,
-      "tests": 0
-    },
-    {
-      "source": "crates/engine-extensions/src/mixed.rs",
-      "card": "crates/engine-extensions/proof/src/mixed.md",
-      "crate": "engine-extensions",
-      "lines": 907,
-      "sha256": "ae8298e1382c37da172a973badf464f24554691e439b261b66d96f1ef9816b89",
-      "level": "partial-model",
-      "lean": [
-        "MixedLanguage.lean"
-      ],
-      "capability": "Separator decoding and injectivity premises",
-      "gap": "Dataset/language semantics empirical",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 28,
-      "tests": 7
-    },
-    {
-      "source": "crates/engine-extensions/src/mosaic.rs",
-      "card": "crates/engine-extensions/proof/src/mosaic.md",
-      "crate": "engine-extensions",
-      "lines": 4386,
-      "sha256": "906ddcd849cb8802a7ff7244260de0c5bc285a75cb88b80d5f3bc3bde003a976",
-      "level": "partial-model",
-      "lean": [
-        "MosaicExplosion.lean",
-        "DiverseGeneration.lean"
-      ],
-      "capability": "Explosion and interlocking-law bounds",
-      "gap": "Concrete mechanisms/surface diversity empirical",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 133,
-      "tests": 26
-    },
-    {
-      "source": "crates/engine-extensions/src/nested.rs",
-      "card": "crates/engine-extensions/proof/src/nested.md",
-      "crate": "engine-extensions",
-      "lines": 804,
-      "sha256": "c3896918ef6d7aacfabe6a9a69921ce5b37e3f40bb875cc58f26c8e98e5703d1",
-      "level": "partial-model",
-      "lean": [
-        "NestedAttack.lean",
-        "RelationalRules.lean"
-      ],
-      "capability": "Nested composition uniqueness/attack separation",
-      "gap": "Concrete nested generator/rendering tested",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 22,
-      "tests": 7
-    },
-    {
-      "source": "crates/engine-extensions/src/noise.rs",
-      "card": "crates/engine-extensions/proof/src/noise.md",
-      "crate": "engine-extensions",
-      "lines": 1018,
-      "sha256": "45d59a7d901c3621b9e6e29cc7a15e552aca89bc53248776e91f759ff0619000",
-      "level": "partial-model",
-      "lean": [
-        "NoiseChannel.lean"
-      ],
-      "capability": "Noise encoding positional decoding",
-      "gap": "Concrete alphabets/separators and empty-measurement cases tested",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 32,
-      "tests": 7
-    },
-    {
-      "source": "crates/engine-extensions/src/relational.rs",
-      "card": "crates/engine-extensions/proof/src/relational.md",
-      "crate": "engine-extensions",
-      "lines": 3769,
-      "sha256": "8c73f575aed2876faa417cf638ca03652b03f7c743e955222e0c6d067d39c20c",
-      "level": "partial-model",
-      "lean": [
-        "RelationalRules.lean",
-        "ErrorPatternAttack.lean"
-      ],
-      "capability": "Relational certificate, colour/shape interlock, attack separation",
-      "gap": "Concrete generator distribution/difficulty empirical",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 75,
-      "tests": 26
-    },
-    {
-      "source": "crates/engine-extensions/tests/correspondence.rs",
-      "card": "crates/engine-extensions/proof/tests/correspondence.md",
-      "crate": "engine-extensions",
-      "lines": 320,
-      "sha256": "c3635f429d1e34acffac62398d5a2d80f3395b9367439db6d43053c91ceb4352",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "Executable regression/property evidence",
-      "gap": "Tests sample behavior; they do not prove whole program",
-      "verify": [
-        "cargo test -p engine-extensions",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 10,
-      "tests": 6
-    },
-    {
-      "source": "crates/engine-generation/src/drawing.rs",
-      "card": "crates/engine-generation/proof/src/drawing.md",
-      "crate": "engine-generation",
-      "lines": 4339,
-      "sha256": "3398460429bbf701d1747dbe0e29fb8a32b716405c80b4f761a875d720ef5977",
-      "level": "partial-model",
-      "lean": [
-        "Propagation.lean",
-        "DiverseGeneration.lean",
-        "SeedDistinctness.lean",
-        "UnboundedEngine.lean"
-      ],
-      "capability": "Witness/propagation issuance and distinctness models",
-      "gap": "Legacy path, RNG order, distribution and difficulty empirical",
-      "verify": [
-        "cargo test -p engine-generation",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 76,
-      "tests": 13
-    },
-    {
-      "source": "crates/engine-generation/src/lib.rs",
-      "card": "crates/engine-generation/proof/src/lib.md",
-      "crate": "engine-generation",
-      "lines": 14,
-      "sha256": "80ec1b15cc0fa3efb00bfd6e2d0b32cab492cf27de1616aea97ad9a5cb95a154",
-      "level": "interface-only",
-      "lean": [],
-      "capability": "Crate boundary/responsibility documentation; no independent theorem",
-      "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
-      "verify": [
-        "cargo test -p engine-generation",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 0,
-      "tests": 0
-    },
-    {
-      "source": "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs",
-      "card": "crates/engine-generation/proof/tests/k6d_seed_grinding_adversarial.md",
-      "crate": "engine-generation",
-      "lines": 374,
-      "sha256": "a4bc6f110eded419a0aebab33d1f8a86d7a10c382adfceb3f23ea2dd8b6527d9",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "Executable regression/property evidence",
-      "gap": "Tests sample behavior; they do not prove whole program",
-      "verify": [
-        "cargo test -p engine-generation",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 9,
-      "tests": 2
-    },
-    {
-      "source": "crates/engine-rules/src/lib.rs",
-      "card": "crates/engine-rules/proof/src/lib.md",
-      "crate": "engine-rules",
-      "lines": 21,
-      "sha256": "0f2d52ad7cde79af99296d764e0e9544bf04aab1cf1811b536d23adfe803f9ca",
-      "level": "interface-only",
-      "lean": [],
-      "capability": "Crate boundary/responsibility documentation; no independent theorem",
-      "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
-      "verify": [
-        "cargo test -p engine-rules",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 0,
-      "tests": 0
-    },
-    {
-      "source": "crates/engine-rules/src/rules.rs",
-      "card": "crates/engine-rules/proof/src/rules.md",
-      "crate": "engine-rules",
-      "lines": 2903,
-      "sha256": "cb92f9b91c01504c0d04de22878e995468375e4419a2ac0b6288911001a29fbf",
-      "level": "partial-model",
-      "lean": [
-        "Propagation.lean",
-        "EngineVerification.lean",
-        "RelationalRules.lean",
-        "RustCorrespondence.lean"
-      ],
-      "capability": "Rule satisfaction and propagator soundness models",
-      "gap": "Full Rust rule implementation/string rendering not extracted",
-      "verify": [
-        "cargo test -p engine-rules",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 66,
-      "tests": 8
-    },
-    {
-      "source": "crates/engine-text/src/axes.rs",
-      "card": "crates/engine-text/proof/src/axes.md",
-      "crate": "engine-text",
-      "lines": 4537,
-      "sha256": "959124fbc858cae5ca6ddf8b0e966ec2a4948fa4e5e9914b694125b7a0cd543b",
-      "level": "partial-model",
-      "lean": [
-        "AxesCardinality.lean",
-        "SeedCoverage.lean"
-      ],
-      "capability": "Orthogonal axes multiply; coverage",
-      "gap": "Concrete axis feasibility/rendering tested",
-      "verify": [
-        "cargo test -p engine-text",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 111,
-      "tests": 14
-    },
-    {
-      "source": "crates/engine-text/src/compositional.rs",
-      "card": "crates/engine-text/proof/src/compositional.md",
-      "crate": "engine-text",
-      "lines": 3355,
-      "sha256": "5db62a40a549f914e8c70351d17d197ad5847526a5c2c0be41987a463dc44eff",
-      "level": "partial-model",
-      "lean": [
-        "Infinitude.lean",
-        "AxesCardinality.lean",
-        "DiverseGeneration.lean"
-      ],
-      "capability": "Composition/product task-space bounds",
-      "gap": "Concrete generator distribution/difficulty empirical",
-      "verify": [
-        "cargo test -p engine-text",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 58,
-      "tests": 13
-    },
-    {
-      "source": "crates/engine-text/src/custom.rs",
-      "card": "crates/engine-text/proof/src/custom.md",
-      "crate": "engine-text",
-      "lines": 4620,
-      "sha256": "7b3e35e486e760d1e30cc3d4e8a38870bfd0b0b53724537e7799e105a4d0cf5f",
-      "level": "partial-model",
-      "lean": [
-        "CustomQuestions.lean",
-        "ManualTests.lean"
-      ],
-      "capability": "Known-answer encoding preservation under injectivity",
-      "gap": "Free-text semantics/user ideal uniqueness not proven",
-      "verify": [
-        "cargo test -p engine-text",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 100,
-      "tests": 15
-    },
-    {
-      "source": "crates/engine-text/src/description.rs",
-      "card": "crates/engine-text/proof/src/description.md",
-      "crate": "engine-text",
-      "lines": 1167,
-      "sha256": "af01e69f7bcfc3b7f69697509dd5be1854b2ae33cfef7ee3faa3edc65978901f",
-      "level": "partial-model",
-      "lean": [
-        "DescriptionEconomy.lean",
-        "DescriptionDSL.lean"
-      ],
-      "capability": "Economy bounds within declared description space",
-      "gap": "No absolute shortest-description proof",
-      "verify": [
-        "cargo test -p engine-text",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 17,
-      "tests": 4
-    },
-    {
-      "source": "crates/engine-text/src/dsl.rs",
-      "card": "crates/engine-text/proof/src/dsl.md",
-      "crate": "engine-text",
-      "lines": 1157,
-      "sha256": "7132c7cf2d01e296c529d45bf2dec53d3291d109687f6bcc26b1d7b0918acd77",
-      "level": "partial-model",
-      "lean": [
-        "DescriptionDSL.lean"
-      ],
-      "capability": "Description language semantics/optimality boundary",
-      "gap": "Parser/renderer Rust behavior tested",
-      "verify": [
-        "cargo test -p engine-text",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 25,
-      "tests": 5
-    },
-    {
-      "source": "crates/engine-text/src/lib.rs",
-      "card": "crates/engine-text/proof/src/lib.md",
-      "crate": "engine-text",
-      "lines": 28,
-      "sha256": "e2249f0d30c08bb2930c7f4a45a229f444d039c5a4b4cea16080dfe7b5ce7a16",
-      "level": "interface-only",
-      "lean": [],
-      "capability": "Crate boundary/responsibility documentation; no independent theorem",
-      "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
-      "verify": [
-        "cargo test -p engine-text",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 0,
-      "tests": 0
-    },
-    {
-      "source": "crates/engine-text/src/prompt_ast.rs",
-      "card": "crates/engine-text/proof/src/prompt_ast.md",
-      "crate": "engine-text",
-      "lines": 1191,
-      "sha256": "94ea6951e424d03b5869f73e313a3db1a05b531100524870d146c4d8658eaa55",
-      "level": "partial-model",
-      "lean": [
-        "CodeCertificate.lean",
-        "UniqueAdmission.lean"
-      ],
-      "capability": "Prompt-to-certificate correspondence conditions",
-      "gap": "Parser coverage/English semantics executable-tested",
-      "verify": [
-        "cargo test -p engine-text",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 21,
-      "tests": 5
-    },
-    {
-      "source": "crates/engine-text/src/semantic.rs",
-      "card": "crates/engine-text/proof/src/semantic.md",
-      "crate": "engine-text",
-      "lines": 3269,
-      "sha256": "1bf168bd1359fea2592bd6c6f7cfd681c3892747b4bda2353a5f86e857eb2462",
-      "level": "partial-model",
-      "lean": [
-        "SemanticDrawing.lean",
-        "CustomQuestions.lean"
-      ],
-      "capability": "Glyph composition injectivity under premises",
-      "gap": "Font/glyph tables and rendering tested",
-      "verify": [
-        "cargo test -p engine-text",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 56,
-      "tests": 21
-    },
-    {
-      "source": "crates/engine-text/src/textgen.rs",
-      "card": "crates/engine-text/proof/src/textgen.md",
-      "crate": "engine-text",
-      "lines": 1264,
-      "sha256": "090febc79b017ac9113b4923a3f3773d1bb86c2ce01e2fd3e5af7a895143ed59",
-      "level": "partial-model",
-      "lean": [
-        "EngineVerification.lean",
-        "CodeCertificate.lean"
-      ],
-      "capability": "Prompt encoding/injectivity premises",
-      "gap": "English meaning and exact rendering tested, not proven",
-      "verify": [
-        "cargo test -p engine-text",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 36,
-      "tests": 6
-    },
-    {
-      "source": "crates/engine-uniqueness/src/independent.rs",
-      "card": "crates/engine-uniqueness/proof/src/independent.md",
-      "crate": "engine-uniqueness",
-      "lines": 1472,
-      "sha256": "28b7ffb72412e1f0f589ad9bb527e3daeff0f54b0278e7b9eb2dad6698d2406c",
-      "level": "empirical-only",
-      "lean": [
-        "Uniqueness.lean",
-        "CodeCertificate.lean"
-      ],
-      "capability": "Independent checker concept",
-      "gap": "Differential/fuzz evidence; not itself headline proof",
-      "verify": [
-        "cargo test -p engine-uniqueness",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 38,
-      "tests": 7
-    },
-    {
-      "source": "crates/engine-uniqueness/src/lib.rs",
-      "card": "crates/engine-uniqueness/proof/src/lib.md",
-      "crate": "engine-uniqueness",
-      "lines": 24,
-      "sha256": "6d72c5c0024ab69897280b2d1d7dcf2a92c0a23c3b75503160f6400a23a8537a",
-      "level": "interface-only",
-      "lean": [],
-      "capability": "Crate boundary/responsibility documentation; no independent theorem",
-      "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
-      "verify": [
-        "cargo test -p engine-uniqueness",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 0,
-      "tests": 0
-    },
-    {
-      "source": "crates/engine-uniqueness/src/propagate.rs",
-      "card": "crates/engine-uniqueness/proof/src/propagate.md",
-      "crate": "engine-uniqueness",
-      "lines": 1323,
-      "sha256": "583583a7b340ccea9530113c680c33d3136549452adc4994ea7f2efd45eb5dce",
-      "level": "direct-model",
-      "lean": [
-        "Propagation.lean",
-        "RustCorrespondence.lean"
-      ],
-      "capability": "Sound contracting propagation forcing uniqueness",
-      "gap": "Every Rust propagator branch not extracted",
-      "verify": [
-        "cargo test -p engine-uniqueness",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 36,
-      "tests": 4
-    },
-    {
-      "source": "crates/engine-uniqueness/src/uniqueness.rs",
-      "card": "crates/engine-uniqueness/proof/src/uniqueness.md",
-      "crate": "engine-uniqueness",
-      "lines": 3545,
-      "sha256": "74628c13aa4718cac80485688a9356cbc86ba8fc3543c363d9abab3c0b0b4aad",
-      "level": "partial-model",
-      "lean": [
-        "Uniqueness.lean",
-        "UniqueAdmission.lean",
-        "CodeCertificate.lean"
-      ],
-      "capability": "Exactly-one checker and admission gate models",
-      "gap": "Certificate/Rust data forgery requires re-verification",
-      "verify": [
-        "cargo test -p engine-uniqueness",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 55,
-      "tests": 7
-    },
-    {
-      "source": "crates/engine-verify/src/kani_proofs.rs",
-      "card": "crates/engine-verify/proof/src/kani_proofs.md",
-      "crate": "engine-verify",
-      "lines": 862,
-      "sha256": "de72ff730bc48d1d583c2bedb676ce04a639fdf40b29221dfd2e381a26a42228",
-      "level": "empirical-only",
-      "lean": [
-        "RustCorrespondence.lean"
-      ],
-      "capability": "Bounded harness statements beside Lean scoring model",
-      "gap": "Kani harnesses edited 2026-12-20 and not rerun in this audit; do not cite as proven",
-      "verify": [
-        "cargo test -p engine-verify",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 20,
-      "tests": 0
-    },
-    {
-      "source": "crates/engine-verify/src/lib.rs",
-      "card": "crates/engine-verify/proof/src/lib.md",
-      "crate": "engine-verify",
-      "lines": 51,
-      "sha256": "ee66ea098b02b45904fda104f5bdbb05b867f09f7b8e01bff163ca44854aabf0",
-      "level": "interface-only",
-      "lean": [],
-      "capability": "Crate boundary/responsibility documentation; no independent theorem",
-      "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
-      "verify": [
-        "cargo test -p engine-verify",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 0,
-      "tests": 0
-    },
-    {
-      "source": "crates/engine-verify/src/scoring.rs",
-      "card": "crates/engine-verify/proof/src/scoring.md",
-      "crate": "engine-verify",
-      "lines": 1962,
-      "sha256": "3627f1bac87abcbf00079247d7576167b26d2ea0a5dc37bfcd8bef7952e966f3",
-      "level": "direct-model",
-      "lean": [
-        "EvaluationSoundness.lean",
-        "ConfigurableScoring.lean",
-        "RustCorrespondence.lean"
-      ],
-      "capability": "Fixed verdict and configurable relative scoring",
-      "gap": "f64 arithmetic and profile parsing tested",
-      "verify": [
-        "cargo test -p engine-verify",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 54,
-      "tests": 19
-    },
-    {
-      "source": "crates/engine-verify/src/verify.rs",
-      "card": "crates/engine-verify/proof/src/verify.md",
-      "crate": "engine-verify",
-      "lines": 1716,
-      "sha256": "25c8a3578ddc312ca5bab7e8242c408f97f0a18aa864f5ba37f3dd9b6d08f061",
-      "level": "direct-model",
-      "lean": [
-        "EngineVerification.lean",
-        "EvaluationSoundness.lean",
-        "RustCorrespondence.lean"
-      ],
-      "capability": "Verdict/content/form and parser models",
-      "gap": "f64/string/Rust control flow correspondence tested",
-      "verify": [
-        "cargo test -p engine-verify",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 48,
-      "tests": 10
-    },
-    {
-      "source": "crates/engine-verify/tests/parser_correspondence.rs",
-      "card": "crates/engine-verify/proof/tests/parser_correspondence.md",
-      "crate": "engine-verify",
-      "lines": 686,
-      "sha256": "67c4c150cebc8acbaf5a71a19de240508fe4527a2ce6bb35fb9f331f36ece9b9",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "Executable regression/property evidence",
-      "gap": "Tests sample behavior; they do not prove whole program",
-      "verify": [
-        "cargo test -p engine-verify",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 21,
-      "tests": 11
-    },
-    {
-      "source": "crates/engine-verify/tests/proptest_scoring.rs",
-      "card": "crates/engine-verify/proof/tests/proptest_scoring.md",
-      "crate": "engine-verify",
-      "lines": 1319,
-      "sha256": "c304d4969d367a939d43b0e05ba540ba0bee535043c80bc088e772550c8613c3",
-      "level": "empirical-only",
-      "lean": [],
-      "capability": "Executable regression/property evidence",
-      "gap": "Tests sample behavior; they do not prove whole program",
-      "verify": [
-        "cargo test -p engine-verify",
-        "sh lean/build.sh",
-        "python3 tools/check_proof_map.py"
-      ],
-      "functions": 26,
-      "tests": 14
-    }
-  ],
-  "theory_lean_files": [
-    "Foundation.lean",
-    "Master.lean",
-    "RedCounterexamples.lean",
-    "Bridge.lean",
+ "schema": 1,
+ "snapshot": "2026-12-20",
+ "canonical_lean": "lean/",
+ "levels": {
+  "direct-model": "Lean model closely mirrors algorithm; Rust correspondence tested, not extracted",
+  "partial-model": "Lean proves governing conditions/bounds; concrete Rust behavior partly tested",
+  "bounded-formal": "Bounded harness/model evidence; rerun required",
+  "empirical-only": "Executable tests/audits only; no theorem claim",
+  "interface-only": "Boundary/documentation segment; child modules carry cards"
+ },
+ "entries": [
+  {
+   "source": "crates/engine-audit/src/audit.rs",
+   "card": "crates/engine-audit/proof/src/audit.md",
+   "crate": "engine-audit",
+   "lines": 1272,
+   "sha256": "3a5d6b2359037124b496aced35d0cbb211918f1307076a76b66fc6cf35c49d1a",
+   "level": "partial-model",
+   "lean": [
     "AuditConditional.lean",
-    "BundleJoint.lean",
-    "CappedScores.lean",
-    "GeneralTheorems.lean",
+    "NecessaryGate.lean"
+   ],
+   "capability": "Shortcut-gain conditional identification bounds",
+   "gap": "Nine baselines do not cover all shortcuts",
+   "verify": [
+    "cargo test -p engine-audit",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 42,
+   "tests": 5
+  },
+  {
+   "source": "crates/engine-audit/src/lib.rs",
+   "card": "crates/engine-audit/proof/src/lib.md",
+   "crate": "engine-audit",
+   "lines": 26,
+   "sha256": "b501619d0b8c143ba3718c167bcc8cc63fb9c9f9c73118795a84d47ce56ccc28",
+   "level": "interface-only",
+   "lean": [],
+   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
+   "verify": [
+    "cargo test -p engine-audit",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 0,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-audit/src/stereotypy.rs",
+   "card": "crates/engine-audit/proof/src/stereotypy.md",
+   "crate": "engine-audit",
+   "lines": 1183,
+   "sha256": "4edd5d0cca3f4e5243ef64f198a28f690b1ef967e58d4c21d4b3612bdc867ffc",
+   "level": "empirical-only",
+   "lean": [
+    "DiverseGeneration.lean",
+    "MeasurementAnalysis.lean"
+   ],
+   "capability": "Diversity metrics and counting bounds",
+   "gap": "Surface stereotypy/difficulty empirical; classifier kill stands",
+   "verify": [
+    "cargo test -p engine-audit",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 51,
+   "tests": 8
+  },
+  {
+   "source": "crates/engine-cli/examples/adversarial_dump.rs",
+   "card": "crates/engine-cli/proof/examples/adversarial_dump.md",
+   "crate": "engine-cli",
+   "lines": 163,
+   "sha256": "902238b3f5e4e2d462c47277dd97fa749117cb5974f00755a821f576031092f3",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Internal executable dump/measure tool",
+   "gap": "Example output may contain private task data; not headline evidence",
+   "verify": [
+    "cargo test -p engine-cli",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 6,
+   "tests": 3
+  },
+  {
+   "source": "crates/engine-cli/examples/axes_dump.rs",
+   "card": "crates/engine-cli/proof/examples/axes_dump.md",
+   "crate": "engine-cli",
+   "lines": 649,
+   "sha256": "cfea7d501c9844503168d2370af3c302b3adb2a13357ad76c731067fed87f982",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Internal executable dump/measure tool",
+   "gap": "Example output may contain private task data; not headline evidence",
+   "verify": [
+    "cargo test -p engine-cli",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 14,
+   "tests": 1
+  },
+  {
+   "source": "crates/engine-cli/examples/legacy_dump.rs",
+   "card": "crates/engine-cli/proof/examples/legacy_dump.md",
+   "crate": "engine-cli",
+   "lines": 589,
+   "sha256": "17b9ffde4b261027b68d6f88a7d62b93186a834e645377002afd8477701a9ad3",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Internal executable dump/measure tool",
+   "gap": "Example output may contain private task data; not headline evidence",
+   "verify": [
+    "cargo test -p engine-cli",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 29,
+   "tests": 4
+  },
+  {
+   "source": "crates/engine-cli/src/analysis.rs",
+   "card": "crates/engine-cli/proof/src/analysis.md",
+   "crate": "engine-cli",
+   "lines": 1549,
+   "sha256": "d6e4a96eb173d75459b966f5954596c9c956371c39470c1c2294a36bc7034ae9",
+   "level": "partial-model",
+   "lean": [
+    "MeasurementAnalysis.lean",
+    "Fluctuation.lean"
+   ],
+   "capability": "Wilson/Pareto/bands/fluctuation models",
+   "gap": "Descriptive analysis, not construct validity",
+   "verify": [
+    "cargo test -p engine-cli",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 55,
+   "tests": 19
+  },
+  {
+   "source": "crates/engine-cli/src/battery.rs",
+   "card": "crates/engine-cli/proof/src/battery.md",
+   "crate": "engine-cli",
+   "lines": 3219,
+   "sha256": "d791a3836f1939b03aa7e95976a7d63105eb9f243f782422da08bbc590efdd7e",
+   "level": "partial-model",
+   "lean": [
+    "SeedDistinctness.lean",
+    "UniqueAdmission.lean",
+    "Leaderboard.lean"
+   ],
+   "capability": "Distinct battery/admission/track separation",
+   "gap": "CLI orchestration/provider behavior tested",
+   "verify": [
+    "cargo test -p engine-cli",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 72,
+   "tests": 33
+  },
+  {
+   "source": "crates/engine-cli/src/leaderboard.rs",
+   "card": "crates/engine-cli/proof/src/leaderboard.md",
+   "crate": "engine-cli",
+   "lines": 979,
+   "sha256": "7d6e2a0d04d49f245a86b7aed3e4fc7c8e735402e4b933b0b7311ccb03c31223",
+   "level": "partial-model",
+   "lean": [
+    "Leaderboard.lean",
+    "MeasurementAnalysis.lean"
+   ],
+   "capability": "Track partition/reporting invariants",
+   "gap": "Input provenance must be re-verified",
+   "verify": [
+    "cargo test -p engine-cli",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 27,
+   "tests": 9
+  },
+  {
+   "source": "crates/engine-cli/src/lib.rs",
+   "card": "crates/engine-cli/proof/src/lib.md",
+   "crate": "engine-cli",
+   "lines": 117,
+   "sha256": "2e33f58322d445165e0cfd1e536c5bf45972ebe32a0ec21253e4ef33c990d376",
+   "level": "interface-only",
+   "lean": [],
+   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
+   "verify": [
+    "cargo test -p engine-cli",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 0,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-cli/src/main.rs",
+   "card": "crates/engine-cli/proof/src/main.md",
+   "crate": "engine-cli",
+   "lines": 1553,
+   "sha256": "e0c60f4cd8314c483108c4971de364af2e219c5ac7d2f7673faffbf914606972",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "No Lean capability claimed",
+   "gap": "CLI wiring tested; not theorem-proven",
+   "verify": [
+    "cargo test -p engine-cli",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 44,
+   "tests": 7
+  },
+  {
+   "source": "crates/engine-cli/src/ui.rs",
+   "card": "crates/engine-cli/proof/src/ui.md",
+   "crate": "engine-cli",
+   "lines": 2070,
+   "sha256": "1891c42cf89529dce17dbe839aec04f03f7f29198e183b50952ad607170f9820",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "No Lean capability claimed",
+   "gap": "UI/security/provider behavior requires executable tests/audit",
+   "verify": [
+    "cargo test -p engine-cli",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 50,
+   "tests": 20
+  },
+  {
+   "source": "crates/engine-complexity/examples/diversity_measure.rs",
+   "card": "crates/engine-complexity/proof/examples/diversity_measure.md",
+   "crate": "engine-complexity",
+   "lines": 249,
+   "sha256": "9e7bc2beff148101d23453b126563f2d759b25d3c247b709bfff07133fce42f6",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Internal executable dump/measure tool",
+   "gap": "Example output may contain private task data; not headline evidence",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 2,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-complexity/examples/shortcut_gate_measure.rs",
+   "card": "crates/engine-complexity/proof/examples/shortcut_gate_measure.md",
+   "crate": "engine-complexity",
+   "lines": 461,
+   "sha256": "0af2afa3f431fe0a22f62bd24216b29dea897d9f730f169b5327d0be555708d6",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Internal executable dump/measure tool",
+   "gap": "Example output may contain private task data; not headline evidence",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 14,
+   "tests": 4
+  },
+  {
+   "source": "crates/engine-complexity/src/adaptive.rs",
+   "card": "crates/engine-complexity/proof/src/adaptive.md",
+   "crate": "engine-complexity",
+   "lines": 591,
+   "sha256": "c8ff0bb3125a03f950499a21f14393f04880bed8065aae83c45708f444b552b8",
+   "level": "partial-model",
+   "lean": [
+    "AdaptiveDifficulty.lean"
+   ],
+   "capability": "Staircase bracket/uncertainty shrinkage",
+   "gap": "Model response/difficulty calibration empirical",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 24,
+   "tests": 9
+  },
+  {
+   "source": "crates/engine-complexity/src/adversarial.rs",
+   "card": "crates/engine-complexity/proof/src/adversarial.md",
+   "crate": "engine-complexity",
+   "lines": 800,
+   "sha256": "138e8f45637920c72c21605979d5d035956cf58ff85b4fa6cb02db462ffaa51d",
+   "level": "partial-model",
+   "lean": [
+    "AttackBounds.lean",
+    "ErrorPatternAttack.lean"
+   ],
+   "capability": "Attack lower bounds and separation",
+   "gap": "Search effectiveness/difficulty empirical",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 18,
+   "tests": 7
+  },
+  {
+   "source": "crates/engine-complexity/src/complexity.rs",
+   "card": "crates/engine-complexity/proof/src/complexity.md",
+   "crate": "engine-complexity",
+   "lines": 6189,
+   "sha256": "68d25e15e9648e0357dc8e99efb15103a52efc20a84a5953aa33835e60d603fd",
+   "level": "partial-model",
+   "lean": [
+    "ComplexityMechanisms.lean",
+    "MosaicExplosion.lean"
+   ],
+   "capability": "Complexity mechanism bounds/refutations",
+   "gap": "Concrete mechanisms and difficulty empirical",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 140,
+   "tests": 16
+  },
+  {
+   "source": "crates/engine-complexity/src/diagnostic.rs",
+   "card": "crates/engine-complexity/proof/src/diagnostic.md",
+   "crate": "engine-complexity",
+   "lines": 522,
+   "sha256": "fdc72a32097bea60dafdb3ed04ef1f1916ae488c073db1464b91c67f274a1f37",
+   "level": "partial-model",
+   "lean": [
+    "AdaptiveDifficulty.lean",
+    "ErrorPatternAttack.lean"
+   ],
+   "capability": "Weakness targeting/confirmation conditions",
+   "gap": "Diagnostic validity/sample size empirical",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 15,
+   "tests": 7
+  },
+  {
+   "source": "crates/engine-complexity/src/diversity.rs",
+   "card": "crates/engine-complexity/proof/src/diversity.md",
+   "crate": "engine-complexity",
+   "lines": 2369,
+   "sha256": "7e1cc49efdc86818366f2164211e8b80a1ec99fa656652ca45d33df18d290a3e",
+   "level": "partial-model",
+   "lean": [
+    "DiverseGeneration.lean",
+    "SeedDistinctness.lean",
+    "MeasurementAnalysis.lean"
+   ],
+   "capability": "Diversity/counting/reporting invariants",
+   "gap": "Actual distribution/effective space must be measured",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 78,
+   "tests": 17
+  },
+  {
+   "source": "crates/engine-complexity/src/dual_witness.rs",
+   "card": "crates/engine-complexity/proof/src/dual_witness.md",
+   "crate": "engine-complexity",
+   "lines": 1318,
+   "sha256": "33696c9d2f91d820d64811d13cb3c47586ad13eb1e7ebad3473f462cf73c3f47",
+   "level": "direct-model",
+   "lean": [
+    "DualCycleWitness.lean"
+   ],
+   "capability": "Dual regret unique optimum/margin/stability",
+   "gap": "Explicit matrix shortcut; scale calibration empirical",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 46,
+   "tests": 16
+  },
+  {
+   "source": "crates/engine-complexity/src/error_patterns.rs",
+   "card": "crates/engine-complexity/proof/src/error_patterns.md",
+   "crate": "engine-complexity",
+   "lines": 2346,
+   "sha256": "7c5a141512049f44b0843f6e2b0d7df4448c10ac178a78f1ecd525f98293e390",
+   "level": "direct-model",
+   "lean": [
+    "ErrorPatternAttack.lean",
+    "MeasurementAnalysis.lean"
+   ],
+   "capability": "Escalation, pattern partition, comparison boundaries",
+   "gap": "Similarity calibration/sample size empirical",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 68,
+   "tests": 21
+  },
+  {
+   "source": "crates/engine-complexity/src/held_out.rs",
+   "card": "crates/engine-complexity/proof/src/held_out.md",
+   "crate": "engine-complexity",
+   "lines": 1174,
+   "sha256": "965fe206a8d7ffe568d0dfeb250cd96671b776eb8529538cad488919537078f7",
+   "level": "partial-model",
+   "lean": [
     "Identification.lean",
     "NecessaryGate.lean",
-    "Dominance.lean",
-    "Fluctuation.lean",
-    "MemorizationCollapse.lean",
-    "FinalTraining.lean",
-    "GeneralTrainingNecessity.lean",
-    "SymbolLanguage.lean",
-    "AttackBounds.lean",
-    "UnboundedEngine.lean",
+    "MemorizationCollapse.lean"
+   ],
+   "capability": "Held-out identification boundary hH",
+   "gap": "Construct validity remains empirical premise",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 41,
+   "tests": 9
+  },
+  {
+   "source": "crates/engine-complexity/src/inference.rs",
+   "card": "crates/engine-complexity/proof/src/inference.md",
+   "crate": "engine-complexity",
+   "lines": 795,
+   "sha256": "4c532e10396f5c8479d8ae71cd03ddca9580af5f66ac5feb427bd4abf10b222b",
+   "level": "empirical-only",
+   "lean": [
+    "Identification.lean",
+    "SymbolLanguage.lean"
+   ],
+   "capability": "Reverse-inference identification conditions",
+   "gap": "Concrete inference families/prompt leakage tested",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 25,
+   "tests": 8
+  },
+  {
+   "source": "crates/engine-complexity/src/levels.rs",
+   "card": "crates/engine-complexity/proof/src/levels.md",
+   "crate": "engine-complexity",
+   "lines": 311,
+   "sha256": "9c6d0bf80019ea73487bbbf9dccae706a5c05e0a7e7e654c4017320023daaa0e",
+   "level": "empirical-only",
+   "lean": [
+    "AdaptiveDifficulty.lean",
+    "SeedDistinctness.lean"
+   ],
+   "capability": "Ladder bracket/distinctness conditions",
+   "gap": "Difficulty calibration empirical",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 13,
+   "tests": 5
+  },
+  {
+   "source": "crates/engine-complexity/src/lib.rs",
+   "card": "crates/engine-complexity/proof/src/lib.md",
+   "crate": "engine-complexity",
+   "lines": 55,
+   "sha256": "fa2f68022b0b41909cf031f655bba033418b8fa175e2c830acb300522f3ed854",
+   "level": "interface-only",
+   "lean": [],
+   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 0,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-complexity/src/manual_tests.rs",
+   "card": "crates/engine-complexity/proof/src/manual_tests.md",
+   "crate": "engine-complexity",
+   "lines": 1285,
+   "sha256": "74a31b07950f68376121166b8b5d1bab0a7810cb689d142cdab8f0cf067f771e",
+   "level": "direct-model",
+   "lean": [
+    "ManualTests.lean"
+   ],
+   "capability": "Manual credit bounds and headline separation",
+   "gap": "User ideal uniqueness explicitly unproven",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 39,
+   "tests": 11
+  },
+  {
+   "source": "crates/engine-complexity/src/pcas_lc.rs",
+   "card": "crates/engine-complexity/proof/src/pcas_lc.md",
+   "crate": "engine-complexity",
+   "lines": 1926,
+   "sha256": "de9f34b68601ffd82ca896a50f7caad4221ef315b3afe9f4bce7a24a791b8ba1",
+   "level": "partial-model",
+   "lean": [
+    "SyndromeWitness.lean",
+    "Identification.lean"
+   ],
+   "capability": "Locked confirmation/selection-bias bounds",
+   "gap": "Pre-lock grinding/external randomness not solved",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 57,
+   "tests": 13
+  },
+  {
+   "source": "crates/engine-complexity/src/planning.rs",
+   "card": "crates/engine-complexity/proof/src/planning.md",
+   "crate": "engine-complexity",
+   "lines": 1329,
+   "sha256": "c1b74d7b32b64a58e67ba7b17cc2b80dec18ce585a1352abeca99ba39562405a",
+   "level": "empirical-only",
+   "lean": [
+    "NestedAttack.lean",
+    "ErrorPatternAttack.lean"
+   ],
+   "capability": "Attack/diagnostic separation only",
+   "gap": "Planning families need dedicated Lean model",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 45,
+   "tests": 12
+  },
+  {
+   "source": "crates/engine-complexity/src/shortcut_gate.rs",
+   "card": "crates/engine-complexity/proof/src/shortcut_gate.md",
+   "crate": "engine-complexity",
+   "lines": 3174,
+   "sha256": "d248105ef95a4a1ba07b5e78f1013545ec11f26e9525e04b90a05fa6034079dd",
+   "level": "partial-model",
+   "lean": [
+    "AuditConditional.lean",
+    "NecessaryGate.lean",
+    "UniqueAdmission.lean"
+   ],
+   "capability": "Audit/admission conditional bounds",
+   "gap": "Named baselines only; unknown shortcuts empirical",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 100,
+   "tests": 18
+  },
+  {
+   "source": "crates/engine-complexity/src/syndrome_witness.rs",
+   "card": "crates/engine-complexity/proof/src/syndrome_witness.md",
+   "crate": "engine-complexity",
+   "lines": 1891,
+   "sha256": "15ad52a0751314c1e2c3a05f9260759ed18e376d4a3314eeed059cca97d61de8",
+   "level": "partial-model",
+   "lean": [
+    "SyndromeWitness.lean"
+   ],
+   "capability": "Triangular uniqueness and syndrome decoding radius",
+   "gap": "Lean Int vs Rust prime field; presentation difficulty empirical",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 72,
+   "tests": 18
+  },
+  {
+   "source": "crates/engine-complexity/src/thinking_trace.rs",
+   "card": "crates/engine-complexity/proof/src/thinking_trace.md",
+   "crate": "engine-complexity",
+   "lines": 2402,
+   "sha256": "e5a3758cc17585cae6ce7df73fce68f9ae38fceb56a979d5432cee6fa1e6b2e2",
+   "level": "partial-model",
+   "lean": [
+    "ThinkingTrace.lean"
+   ],
+   "capability": "First-error/effective-path/possibility-space models",
+   "gap": "Visible trace is not hidden mechanism; semantics approximate",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 57,
+   "tests": 17
+  },
+  {
+   "source": "crates/engine-complexity/src/unified_witness.rs",
+   "card": "crates/engine-complexity/proof/src/unified_witness.md",
+   "crate": "engine-complexity",
+   "lines": 474,
+   "sha256": "f70573b420f994fcdbf0753f1e7d187531d29b701ed0a35ab4fa52a19b83125d",
+   "level": "partial-model",
+   "lean": [
+    "UnifiedDeviationWitness.lean",
+    "SyndromeWitness.lean",
+    "DualCycleWitness.lean"
+   ],
+   "capability": "Merged decoding/mutual puncture protection",
+   "gap": "Field/presentation/calibration boundaries remain",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 18,
+   "tests": 6
+  },
+  {
+   "source": "crates/engine-complexity/tests/diversity_adversarial.rs",
+   "card": "crates/engine-complexity/proof/tests/diversity_adversarial.md",
+   "crate": "engine-complexity",
+   "lines": 788,
+   "sha256": "a75a81bc31ed24f9b3ff5acc7aa1974316bca8f6fd392e48cfeae9fd58b36157",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Executable regression/property evidence",
+   "gap": "Tests sample behavior; they do not prove whole program",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 14,
+   "tests": 10
+  },
+  {
+   "source": "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
+   "card": "crates/engine-complexity/proof/tests/shortcut_gate_adversarial.md",
+   "crate": "engine-complexity",
+   "lines": 372,
+   "sha256": "7123d11b18e7ceda6a6e2f49a60c891eb5169576cd6c9fd0123952fcfb117b83",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Executable regression/property evidence",
+   "gap": "Tests sample behavior; they do not prove whole program",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 8,
+   "tests": 6
+  },
+  {
+   "source": "crates/engine-core/src/blocks.rs",
+   "card": "crates/engine-core/proof/src/blocks.md",
+   "crate": "engine-core",
+   "lines": 665,
+   "sha256": "8fc896762438a48fa9fae55b80c44cc6641008d6478a00fffb72ff24eb038aaf",
+   "level": "partial-model",
+   "lean": [
+    "Foundation.lean",
+    "SymbolLanguage.lean"
+   ],
+   "capability": "Cell/block vocabulary model",
+   "gap": "Rust struct/layout/string behavior not extracted",
+   "verify": [
+    "cargo test -p engine-core",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 30,
+   "tests": 6
+  },
+  {
+   "source": "crates/engine-core/src/helpers.rs",
+   "card": "crates/engine-core/proof/src/helpers.md",
+   "crate": "engine-core",
+   "lines": 158,
+   "sha256": "94292ae3bd0daf3fde42fd1bc72a611792b304ba7d7bfda40db9962716a850d9",
+   "level": "partial-model",
+   "lean": [
+    "RustCorrespondence.lean"
+   ],
+   "capability": "String helper boundary named in correspondence model",
+   "gap": "Exact Rust string mechanics tested, not proven",
+   "verify": [
+    "cargo test -p engine-core",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 7,
+   "tests": 2
+  },
+  {
+   "source": "crates/engine-core/src/lib.rs",
+   "card": "crates/engine-core/proof/src/lib.md",
+   "crate": "engine-core",
+   "lines": 34,
+   "sha256": "d0fb9c158225c63acc60116dc5b58c867f6e0a033ff101d0646350efc5531fb9",
+   "level": "interface-only",
+   "lean": [],
+   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
+   "verify": [
+    "cargo test -p engine-core",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 0,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-core/src/program.rs",
+   "card": "crates/engine-core/proof/src/program.md",
+   "crate": "engine-core",
+   "lines": 769,
+   "sha256": "bd4418366b89fdd5d0a551794dce0ac3a74101d7065253503980ec543104c321",
+   "level": "partial-model",
+   "lean": [
     "EngineVerification.lean",
-    "EvaluationSoundness.lean",
+    "SymbolLanguage.lean"
+   ],
+   "capability": "Task/program vocabulary",
+   "gap": "Public-field forgery and Rust behavior outside model",
+   "verify": [
+    "cargo test -p engine-core",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 25,
+   "tests": 4
+  },
+  {
+   "source": "crates/engine-core/src/pyrng.rs",
+   "card": "crates/engine-core/proof/src/pyrng.md",
+   "crate": "engine-core",
+   "lines": 606,
+   "sha256": "2cbb123c5ad95a35ea9afea689fee27d7a9a010b563ffb055c35dc6e342fc21b",
+   "level": "empirical-only",
+   "lean": [
+    "SeedCoverage.lean",
+    "SeedDistinctness.lean"
+   ],
+   "capability": "Seed coverage/distinctness consequences",
+   "gap": "CPython bit-exact RNG equivalence is tested, not Lean-proven",
+   "verify": [
+    "cargo test -p engine-core",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 28,
+   "tests": 6
+  },
+  {
+   "source": "crates/engine-core/src/pyset.rs",
+   "card": "crates/engine-core/proof/src/pyset.md",
+   "crate": "engine-core",
+   "lines": 494,
+   "sha256": "915f9c3f43807f36bc20c6139b20b2397abbcad01e882853443b1dfd3a94346e",
+   "level": "empirical-only",
+   "lean": [
+    "SeedDistinctness.lean"
+   ],
+   "capability": "Distinctness consequences",
+   "gap": "CPython set-order equivalence is tested, not Lean-proven",
+   "verify": [
+    "cargo test -p engine-core",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 29,
+   "tests": 3
+  },
+  {
+   "source": "crates/engine-extensions/src/crosslingual.rs",
+   "card": "crates/engine-extensions/proof/src/crosslingual.md",
+   "crate": "engine-extensions",
+   "lines": 847,
+   "sha256": "686a0572beb4c02e0bb18ff12d37f0d16ca6ef1121f5005dd7ff8e11e815e117",
+   "level": "partial-model",
+   "lean": [
+    "SymbolLanguage.lean",
+    "MixedLanguage.lean"
+   ],
+   "capability": "Encoding invariance under injective rendering",
+   "gap": "Translation equivalence empirical",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 27,
+   "tests": 9
+  },
+  {
+   "source": "crates/engine-extensions/src/dataset.rs",
+   "card": "crates/engine-extensions/proof/src/dataset.md",
+   "crate": "engine-extensions",
+   "lines": 712,
+   "sha256": "fc7264206818126587f2fd3d51da7ccf1520093da6387447f5b7488de6c5be3b",
+   "level": "empirical-only",
+   "lean": [
+    "MixedLanguage.lean"
+   ],
+   "capability": "Dataset distinctness boundary",
+   "gap": "Dataset content correctness is data audit, not theorem",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 15,
+   "tests": 4
+  },
+  {
+   "source": "crates/engine-extensions/src/distort.rs",
+   "card": "crates/engine-extensions/proof/src/distort.md",
+   "crate": "engine-extensions",
+   "lines": 1373,
+   "sha256": "38a833fc1e65f92904c2d228bf216941a0891e07937727bc950dbcf461bf215e",
+   "level": "partial-model",
+   "lean": [
+    "LetterDistortion.lean"
+   ],
+   "capability": "Distortion invertibility given position",
+   "gap": "Context recovery difficulty empirical",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 31,
+   "tests": 10
+  },
+  {
+   "source": "crates/engine-extensions/src/extension.rs",
+   "card": "crates/engine-extensions/proof/src/extension.md",
+   "crate": "engine-extensions",
+   "lines": 1807,
+   "sha256": "e24e07b0aa6547c5836f96dda39721d2606d61a0163f2e3f5964814ad96939ff",
+   "level": "partial-model",
+   "lean": [
+    "GeneralWitnessKernel.lean",
+    "UniqueAdmission.lean",
+    "NoiseChannel.lean"
+   ],
+   "capability": "Extension admission/kernel conditions",
+   "gap": "Extension self-claims require actual-task re-verification",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 87,
+   "tests": 12
+  },
+  {
+   "source": "crates/engine-extensions/src/general.rs",
+   "card": "crates/engine-extensions/proof/src/general.md",
+   "crate": "engine-extensions",
+   "lines": 1329,
+   "sha256": "8b0c28a8a32c94f6cee2a737a3a85db793988dbb98f6f0736b5232e9e2d922a5",
+   "level": "partial-model",
+   "lean": [
+    "GeneralWitnessKernel.lean"
+   ],
+   "capability": "Witness-first kernel acceptance class",
+   "gap": "Future modality adapters not implemented/proven",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 93,
+   "tests": 6
+  },
+  {
+   "source": "crates/engine-extensions/src/glyph.rs",
+   "card": "crates/engine-extensions/proof/src/glyph.md",
+   "crate": "engine-extensions",
+   "lines": 645,
+   "sha256": "b21511b9292d76142342477d21f7cf68f3ebb765a00cf913d04af810b9b4252f",
+   "level": "partial-model",
+   "lean": [
+    "SemanticDrawing.lean"
+   ],
+   "capability": "Glyph composition uniqueness premises",
+   "gap": "Glyph tables/rendering tested",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 17,
+   "tests": 6
+  },
+  {
+   "source": "crates/engine-extensions/src/lib.rs",
+   "card": "crates/engine-extensions/proof/src/lib.md",
+   "crate": "engine-extensions",
+   "lines": 82,
+   "sha256": "c005ffb7c5ed0d34fff763e5e3df65d12d2386b7abdff6619b3f9ff6de28c425",
+   "level": "interface-only",
+   "lean": [],
+   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 0,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-extensions/src/mixed.rs",
+   "card": "crates/engine-extensions/proof/src/mixed.md",
+   "crate": "engine-extensions",
+   "lines": 907,
+   "sha256": "ae8298e1382c37da172a973badf464f24554691e439b261b66d96f1ef9816b89",
+   "level": "partial-model",
+   "lean": [
+    "MixedLanguage.lean"
+   ],
+   "capability": "Separator decoding and injectivity premises",
+   "gap": "Dataset/language semantics empirical",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 28,
+   "tests": 7
+  },
+  {
+   "source": "crates/engine-extensions/src/mosaic.rs",
+   "card": "crates/engine-extensions/proof/src/mosaic.md",
+   "crate": "engine-extensions",
+   "lines": 4386,
+   "sha256": "906ddcd849cb8802a7ff7244260de0c5bc285a75cb88b80d5f3bc3bde003a976",
+   "level": "partial-model",
+   "lean": [
+    "MosaicExplosion.lean",
+    "DiverseGeneration.lean"
+   ],
+   "capability": "Explosion and interlocking-law bounds",
+   "gap": "Concrete mechanisms/surface diversity empirical",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 133,
+   "tests": 26
+  },
+  {
+   "source": "crates/engine-extensions/src/nested.rs",
+   "card": "crates/engine-extensions/proof/src/nested.md",
+   "crate": "engine-extensions",
+   "lines": 804,
+   "sha256": "c3896918ef6d7aacfabe6a9a69921ce5b37e3f40bb875cc58f26c8e98e5703d1",
+   "level": "partial-model",
+   "lean": [
+    "NestedAttack.lean",
+    "RelationalRules.lean"
+   ],
+   "capability": "Nested composition uniqueness/attack separation",
+   "gap": "Concrete nested generator/rendering tested",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 22,
+   "tests": 7
+  },
+  {
+   "source": "crates/engine-extensions/src/noise.rs",
+   "card": "crates/engine-extensions/proof/src/noise.md",
+   "crate": "engine-extensions",
+   "lines": 1018,
+   "sha256": "45d59a7d901c3621b9e6e29cc7a15e552aca89bc53248776e91f759ff0619000",
+   "level": "partial-model",
+   "lean": [
+    "NoiseChannel.lean"
+   ],
+   "capability": "Noise encoding positional decoding",
+   "gap": "Concrete alphabets/separators and empty-measurement cases tested",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 32,
+   "tests": 7
+  },
+  {
+   "source": "crates/engine-extensions/src/relational.rs",
+   "card": "crates/engine-extensions/proof/src/relational.md",
+   "crate": "engine-extensions",
+   "lines": 3769,
+   "sha256": "8c73f575aed2876faa417cf638ca03652b03f7c743e955222e0c6d067d39c20c",
+   "level": "partial-model",
+   "lean": [
+    "RelationalRules.lean",
+    "ErrorPatternAttack.lean"
+   ],
+   "capability": "Relational certificate, colour/shape interlock, attack separation",
+   "gap": "Concrete generator distribution/difficulty empirical",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 75,
+   "tests": 26
+  },
+  {
+   "source": "crates/engine-extensions/tests/correspondence.rs",
+   "card": "crates/engine-extensions/proof/tests/correspondence.md",
+   "crate": "engine-extensions",
+   "lines": 320,
+   "sha256": "c3635f429d1e34acffac62398d5a2d80f3395b9367439db6d43053c91ceb4352",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Executable regression/property evidence",
+   "gap": "Tests sample behavior; they do not prove whole program",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 10,
+   "tests": 6
+  },
+  {
+   "source": "crates/engine-generation/src/drawing.rs",
+   "card": "crates/engine-generation/proof/src/drawing.md",
+   "crate": "engine-generation",
+   "lines": 4339,
+   "sha256": "3398460429bbf701d1747dbe0e29fb8a32b716405c80b4f761a875d720ef5977",
+   "level": "partial-model",
+   "lean": [
+    "Propagation.lean",
+    "DiverseGeneration.lean",
+    "SeedDistinctness.lean",
+    "UnboundedEngine.lean"
+   ],
+   "capability": "Witness/propagation issuance and distinctness models",
+   "gap": "Legacy path, RNG order, distribution and difficulty empirical",
+   "verify": [
+    "cargo test -p engine-generation",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 76,
+   "tests": 13
+  },
+  {
+   "source": "crates/engine-generation/src/lib.rs",
+   "card": "crates/engine-generation/proof/src/lib.md",
+   "crate": "engine-generation",
+   "lines": 14,
+   "sha256": "80ec1b15cc0fa3efb00bfd6e2d0b32cab492cf27de1616aea97ad9a5cb95a154",
+   "level": "interface-only",
+   "lean": [],
+   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
+   "verify": [
+    "cargo test -p engine-generation",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 0,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs",
+   "card": "crates/engine-generation/proof/tests/k6d_seed_grinding_adversarial.md",
+   "crate": "engine-generation",
+   "lines": 374,
+   "sha256": "a4bc6f110eded419a0aebab33d1f8a86d7a10c382adfceb3f23ea2dd8b6527d9",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Executable regression/property evidence",
+   "gap": "Tests sample behavior; they do not prove whole program",
+   "verify": [
+    "cargo test -p engine-generation",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 9,
+   "tests": 2
+  },
+  {
+   "source": "crates/engine-rules/src/lib.rs",
+   "card": "crates/engine-rules/proof/src/lib.md",
+   "crate": "engine-rules",
+   "lines": 21,
+   "sha256": "0f2d52ad7cde79af99296d764e0e9544bf04aab1cf1811b536d23adfe803f9ca",
+   "level": "interface-only",
+   "lean": [],
+   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
+   "verify": [
+    "cargo test -p engine-rules",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 0,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-rules/src/rules.rs",
+   "card": "crates/engine-rules/proof/src/rules.md",
+   "crate": "engine-rules",
+   "lines": 2903,
+   "sha256": "cb92f9b91c01504c0d04de22878e995468375e4419a2ac0b6288911001a29fbf",
+   "level": "partial-model",
+   "lean": [
+    "Propagation.lean",
+    "EngineVerification.lean",
+    "RelationalRules.lean",
+    "RustCorrespondence.lean"
+   ],
+   "capability": "Rule satisfaction and propagator soundness models",
+   "gap": "Full Rust rule implementation/string rendering not extracted",
+   "verify": [
+    "cargo test -p engine-rules",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 66,
+   "tests": 8
+  },
+  {
+   "source": "crates/engine-text/src/axes.rs",
+   "card": "crates/engine-text/proof/src/axes.md",
+   "crate": "engine-text",
+   "lines": 4537,
+   "sha256": "959124fbc858cae5ca6ddf8b0e966ec2a4948fa4e5e9914b694125b7a0cd543b",
+   "level": "partial-model",
+   "lean": [
+    "AxesCardinality.lean",
+    "SeedCoverage.lean"
+   ],
+   "capability": "Orthogonal axes multiply; coverage",
+   "gap": "Concrete axis feasibility/rendering tested",
+   "verify": [
+    "cargo test -p engine-text",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 111,
+   "tests": 14
+  },
+  {
+   "source": "crates/engine-text/src/compositional.rs",
+   "card": "crates/engine-text/proof/src/compositional.md",
+   "crate": "engine-text",
+   "lines": 3355,
+   "sha256": "5db62a40a549f914e8c70351d17d197ad5847526a5c2c0be41987a463dc44eff",
+   "level": "partial-model",
+   "lean": [
+    "Infinitude.lean",
+    "AxesCardinality.lean",
+    "DiverseGeneration.lean"
+   ],
+   "capability": "Composition/product task-space bounds",
+   "gap": "Concrete generator distribution/difficulty empirical",
+   "verify": [
+    "cargo test -p engine-text",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 58,
+   "tests": 13
+  },
+  {
+   "source": "crates/engine-text/src/custom.rs",
+   "card": "crates/engine-text/proof/src/custom.md",
+   "crate": "engine-text",
+   "lines": 4620,
+   "sha256": "7b3e35e486e760d1e30cc3d4e8a38870bfd0b0b53724537e7799e105a4d0cf5f",
+   "level": "partial-model",
+   "lean": [
+    "CustomQuestions.lean",
+    "ManualTests.lean"
+   ],
+   "capability": "Known-answer encoding preservation under injectivity",
+   "gap": "Free-text semantics/user ideal uniqueness not proven",
+   "verify": [
+    "cargo test -p engine-text",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 100,
+   "tests": 15
+  },
+  {
+   "source": "crates/engine-text/src/description.rs",
+   "card": "crates/engine-text/proof/src/description.md",
+   "crate": "engine-text",
+   "lines": 1167,
+   "sha256": "af01e69f7bcfc3b7f69697509dd5be1854b2ae33cfef7ee3faa3edc65978901f",
+   "level": "partial-model",
+   "lean": [
+    "DescriptionEconomy.lean",
+    "DescriptionDSL.lean"
+   ],
+   "capability": "Economy bounds within declared description space",
+   "gap": "No absolute shortest-description proof",
+   "verify": [
+    "cargo test -p engine-text",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 17,
+   "tests": 4
+  },
+  {
+   "source": "crates/engine-text/src/dsl.rs",
+   "card": "crates/engine-text/proof/src/dsl.md",
+   "crate": "engine-text",
+   "lines": 1157,
+   "sha256": "7132c7cf2d01e296c529d45bf2dec53d3291d109687f6bcc26b1d7b0918acd77",
+   "level": "partial-model",
+   "lean": [
+    "DescriptionDSL.lean"
+   ],
+   "capability": "Description language semantics/optimality boundary",
+   "gap": "Parser/renderer Rust behavior tested",
+   "verify": [
+    "cargo test -p engine-text",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 25,
+   "tests": 5
+  },
+  {
+   "source": "crates/engine-text/src/lib.rs",
+   "card": "crates/engine-text/proof/src/lib.md",
+   "crate": "engine-text",
+   "lines": 28,
+   "sha256": "e2249f0d30c08bb2930c7f4a45a229f444d039c5a4b4cea16080dfe7b5ce7a16",
+   "level": "interface-only",
+   "lean": [],
+   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
+   "verify": [
+    "cargo test -p engine-text",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 0,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-text/src/prompt_ast.rs",
+   "card": "crates/engine-text/proof/src/prompt_ast.md",
+   "crate": "engine-text",
+   "lines": 1191,
+   "sha256": "94ea6951e424d03b5869f73e313a3db1a05b531100524870d146c4d8658eaa55",
+   "level": "partial-model",
+   "lean": [
+    "CodeCertificate.lean",
+    "UniqueAdmission.lean"
+   ],
+   "capability": "Prompt-to-certificate correspondence conditions",
+   "gap": "Parser coverage/English semantics executable-tested",
+   "verify": [
+    "cargo test -p engine-text",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 21,
+   "tests": 5
+  },
+  {
+   "source": "crates/engine-text/src/semantic.rs",
+   "card": "crates/engine-text/proof/src/semantic.md",
+   "crate": "engine-text",
+   "lines": 3269,
+   "sha256": "1bf168bd1359fea2592bd6c6f7cfd681c3892747b4bda2353a5f86e857eb2462",
+   "level": "partial-model",
+   "lean": [
+    "SemanticDrawing.lean",
+    "CustomQuestions.lean"
+   ],
+   "capability": "Glyph composition injectivity under premises",
+   "gap": "Font/glyph tables and rendering tested",
+   "verify": [
+    "cargo test -p engine-text",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 56,
+   "tests": 21
+  },
+  {
+   "source": "crates/engine-text/src/textgen.rs",
+   "card": "crates/engine-text/proof/src/textgen.md",
+   "crate": "engine-text",
+   "lines": 1264,
+   "sha256": "090febc79b017ac9113b4923a3f3773d1bb86c2ce01e2fd3e5af7a895143ed59",
+   "level": "partial-model",
+   "lean": [
+    "EngineVerification.lean",
+    "CodeCertificate.lean"
+   ],
+   "capability": "Prompt encoding/injectivity premises",
+   "gap": "English meaning and exact rendering tested, not proven",
+   "verify": [
+    "cargo test -p engine-text",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 36,
+   "tests": 6
+  },
+  {
+   "source": "crates/engine-uniqueness/src/independent.rs",
+   "card": "crates/engine-uniqueness/proof/src/independent.md",
+   "crate": "engine-uniqueness",
+   "lines": 1472,
+   "sha256": "28b7ffb72412e1f0f589ad9bb527e3daeff0f54b0278e7b9eb2dad6698d2406c",
+   "level": "empirical-only",
+   "lean": [
+    "Uniqueness.lean",
+    "CodeCertificate.lean"
+   ],
+   "capability": "Independent checker concept",
+   "gap": "Differential/fuzz evidence; not itself headline proof",
+   "verify": [
+    "cargo test -p engine-uniqueness",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 38,
+   "tests": 7
+  },
+  {
+   "source": "crates/engine-uniqueness/src/lib.rs",
+   "card": "crates/engine-uniqueness/proof/src/lib.md",
+   "crate": "engine-uniqueness",
+   "lines": 24,
+   "sha256": "6d72c5c0024ab69897280b2d1d7dcf2a92c0a23c3b75503160f6400a23a8537a",
+   "level": "interface-only",
+   "lean": [],
+   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
+   "verify": [
+    "cargo test -p engine-uniqueness",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 0,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-uniqueness/src/propagate.rs",
+   "card": "crates/engine-uniqueness/proof/src/propagate.md",
+   "crate": "engine-uniqueness",
+   "lines": 1323,
+   "sha256": "583583a7b340ccea9530113c680c33d3136549452adc4994ea7f2efd45eb5dce",
+   "level": "direct-model",
+   "lean": [
+    "Propagation.lean",
+    "RustCorrespondence.lean"
+   ],
+   "capability": "Sound contracting propagation forcing uniqueness",
+   "gap": "Every Rust propagator branch not extracted",
+   "verify": [
+    "cargo test -p engine-uniqueness",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 36,
+   "tests": 4
+  },
+  {
+   "source": "crates/engine-uniqueness/src/uniqueness.rs",
+   "card": "crates/engine-uniqueness/proof/src/uniqueness.md",
+   "crate": "engine-uniqueness",
+   "lines": 3545,
+   "sha256": "eed0a05d50dcb91ecd680da3c0668dfa247e366b8dd357f07d32e032bc88bedd",
+   "level": "partial-model",
+   "lean": [
+    "Uniqueness.lean",
     "UniqueAdmission.lean",
     "CodeCertificate.lean"
-  ],
-  "theory_note": "Theory/claim layer: these Lean files govern what scores mean or compose other proofs; they are not owned by one Rust segment and must not be read as code extraction."
+   ],
+   "capability": "Exactly-one checker and admission gate models",
+   "gap": "Certificate/Rust data forgery requires re-verification",
+   "verify": [
+    "cargo test -p engine-uniqueness",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 55,
+   "tests": 7
+  },
+  {
+   "source": "crates/engine-verify/src/kani_proofs.rs",
+   "card": "crates/engine-verify/proof/src/kani_proofs.md",
+   "crate": "engine-verify",
+   "lines": 862,
+   "sha256": "de72ff730bc48d1d583c2bedb676ce04a639fdf40b29221dfd2e381a26a42228",
+   "level": "empirical-only",
+   "lean": [
+    "RustCorrespondence.lean"
+   ],
+   "capability": "Bounded harness statements beside Lean scoring model",
+   "gap": "Kani harnesses edited 2026-12-20 and not rerun in this audit; do not cite as proven",
+   "verify": [
+    "cargo test -p engine-verify",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 20,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-verify/src/lib.rs",
+   "card": "crates/engine-verify/proof/src/lib.md",
+   "crate": "engine-verify",
+   "lines": 51,
+   "sha256": "ee66ea098b02b45904fda104f5bdbb05b867f09f7b8e01bff163ca44854aabf0",
+   "level": "interface-only",
+   "lean": [],
+   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
+   "verify": [
+    "cargo test -p engine-verify",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 0,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-verify/src/scoring.rs",
+   "card": "crates/engine-verify/proof/src/scoring.md",
+   "crate": "engine-verify",
+   "lines": 1962,
+   "sha256": "3627f1bac87abcbf00079247d7576167b26d2ea0a5dc37bfcd8bef7952e966f3",
+   "level": "direct-model",
+   "lean": [
+    "EvaluationSoundness.lean",
+    "ConfigurableScoring.lean",
+    "RustCorrespondence.lean"
+   ],
+   "capability": "Fixed verdict and configurable relative scoring",
+   "gap": "f64 arithmetic and profile parsing tested",
+   "verify": [
+    "cargo test -p engine-verify",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 54,
+   "tests": 19
+  },
+  {
+   "source": "crates/engine-verify/src/verify.rs",
+   "card": "crates/engine-verify/proof/src/verify.md",
+   "crate": "engine-verify",
+   "lines": 1716,
+   "sha256": "25c8a3578ddc312ca5bab7e8242c408f97f0a18aa864f5ba37f3dd9b6d08f061",
+   "level": "direct-model",
+   "lean": [
+    "EngineVerification.lean",
+    "EvaluationSoundness.lean",
+    "RustCorrespondence.lean"
+   ],
+   "capability": "Verdict/content/form and parser models",
+   "gap": "f64/string/Rust control flow correspondence tested",
+   "verify": [
+    "cargo test -p engine-verify",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 48,
+   "tests": 10
+  },
+  {
+   "source": "crates/engine-verify/tests/parser_correspondence.rs",
+   "card": "crates/engine-verify/proof/tests/parser_correspondence.md",
+   "crate": "engine-verify",
+   "lines": 686,
+   "sha256": "67c4c150cebc8acbaf5a71a19de240508fe4527a2ce6bb35fb9f331f36ece9b9",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Executable regression/property evidence",
+   "gap": "Tests sample behavior; they do not prove whole program",
+   "verify": [
+    "cargo test -p engine-verify",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 21,
+   "tests": 11
+  },
+  {
+   "source": "crates/engine-verify/tests/proptest_scoring.rs",
+   "card": "crates/engine-verify/proof/tests/proptest_scoring.md",
+   "crate": "engine-verify",
+   "lines": 1318,
+   "sha256": "f132f1ae9047f536e9992c088600cc65322705c78f75ccd9cead1e0d4c0146b6",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Executable regression/property evidence",
+   "gap": "Tests sample behavior; they do not prove whole program",
+   "verify": [
+    "cargo test -p engine-verify",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 26,
+   "tests": 14
+  }
+ ],
+ "theory_lean_files": [
+  "Foundation.lean",
+  "Master.lean",
+  "RedCounterexamples.lean",
+  "Bridge.lean",
+  "AuditConditional.lean",
+  "BundleJoint.lean",
+  "CappedScores.lean",
+  "GeneralTheorems.lean",
+  "Identification.lean",
+  "NecessaryGate.lean",
+  "Dominance.lean",
+  "Fluctuation.lean",
+  "MemorizationCollapse.lean",
+  "FinalTraining.lean",
+  "GeneralTrainingNecessity.lean",
+  "SymbolLanguage.lean",
+  "AttackBounds.lean",
+  "UnboundedEngine.lean",
+  "EngineVerification.lean",
+  "EvaluationSoundness.lean",
+  "UniqueAdmission.lean",
+  "CodeCertificate.lean"
+ ],
+ "theory_note": "Theory/claim layer: these Lean files govern what scores mean or compose other proofs; they are not owned by one Rust segment and must not be read as code extraction."
 }

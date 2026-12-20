@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-audit/src/lib.rs` (26 lines, 0 functions, 0 inline tests at snapshot)
 - **Crate:** `engine-audit`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `1c5be7106b67f67c351c5d16e501ec439a8c424abddd440ba0184c10c73ad30e`
+- **Source SHA-256 at classification:** `b501619d0b8c143ba3718c167bcc8cc63fb9c9f9c73118795a84d47ce56ccc28`
 
 ## Canonical Lean file(s)
 

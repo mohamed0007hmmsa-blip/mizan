@@ -12,8 +12,9 @@ scoring core with proptest (its authors offer it under either
 MIT or Apache-2.0; that choice applies to proptest only, and
 Mizan itself is Apache-2.0 only; dev-dependency only,
 default-features off; `Cargo.toml` requires `proptest = "1"`,
-the local lockfile resolved 1.12.0, and `Cargo.lock` is
-git-ignored, so a fresh clone may resolve another 1.x):
+the published `Cargo.lock` resolves 1.12.0 and CI/the
+publish gate use `--locked`; without the lockfile another 1.x
+could resolve):
 `score_violations`
 invariants, monotonicity, the `exact_ideal` characterisation,
 parser robustness on arbitrary strings, and closeness-key

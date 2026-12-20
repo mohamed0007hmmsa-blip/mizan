@@ -44,7 +44,7 @@ import Foundation
   `uq_complete`, `uq_checker_iff`, `uq_interaction_unique_solution`)
   did NOT exist as constants, because their statements use `∃!`,
   which is not valid syntax in this toolchain (Lean 4.36.0, no
-  Mathlib, no imports — verified: `#check (∃! n : Nat, n = 1)`
+  Mathlib, imports Foundation only — verified: `#check (∃! n : Nat, n = 1)`
   fails with "unexpected token '!'"), and
   `uq_empty_rules_checker_false` used `by_contra`, also an unknown
   tactic here. `List.sum_replicate`, `List.Nodup.flatMap`,
@@ -65,7 +65,7 @@ import Foundation
   RULE (Mohamed, Lean-only arms race): every counterexample below is a
   compiled Lean theorem; a prose claim of falsity does not count. A
   refutation stands only if it compiles with no `sorryAx`. Standalone
-  Lean 4.36.0, no Mathlib, no imports, no `sorry`, no `∃!`, no
+  Lean 4.36.0, no Mathlib, imports Foundation only, no `sorry`, no `∃!`, no
   `by_contra`. Every theorem carries `#print axioms`.
 
   METHOD: blue's §1 model (drawings as `List Bool`, the four-rule
@@ -9169,7 +9169,7 @@ end Red1
   verbatim core — so a counterexample about the copy is a
   counterexample about blue's own definitions. Every attack
   names the LANDED blue theorem it targets (fl_*, mc_*).
-  Standalone Lean 4.36.0, no Mathlib, no imports, no `sorry`,
+  Standalone Lean 4.36.0, no Mathlib, imports Foundation only, no `sorry`,
   no `native_decide`. Every theorem carries `#print axioms`.
 -/
 

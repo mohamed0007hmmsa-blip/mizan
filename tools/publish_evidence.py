@@ -192,6 +192,32 @@ def validate_evidence(packet: object, contents: dict[str, bytes]) -> dict:
     for attempt in refutations:
         _text(attempt, "refutations_attempted entry")
 
+    # Semantic/content verification (Mohamed's protocol, 2026-12-20):
+    # a local/remote diff match alone never declares a correction
+    # complete.  The packet must record the content audit that ran on
+    # the frozen manifest and the file patterns it covered.
+    verification = packet.get("content_verification")
+    _require(isinstance(verification, dict),
+             "content_verification is required: record the semantic/"
+             "content audit; diff-match alone is not completeness")
+    _text(verification.get("method"), "content_verification.method")
+    _require(verification.get("blocking_contradictions") == 0,
+             "content_verification.blocking_contradictions must be 0")
+    _require(isinstance(verification.get("files_scanned"), int)
+             and verification["files_scanned"] > 0,
+             "content_verification.files_scanned must be a positive int")
+    _require(isinstance(verification.get("lines_scanned"), int)
+             and verification["lines_scanned"] > 0,
+             "content_verification.lines_scanned must be a positive int")
+    verified_patterns = _list(verification.get("file_patterns"),
+                              "content_verification.file_patterns")
+    _require(bool(verified_patterns),
+             "content_verification.file_patterns must not be empty")
+    for pattern in verified_patterns:
+        pattern = _text(pattern, "content_verification.file_patterns entry")
+        _require(pattern not in {"*", "**", "**/*"},
+                 "content_verification.file_patterns must name files")
+
     patterns = _list(packet.get("file_patterns"), "file_patterns")
     _require(bool(patterns), "file_patterns must cover the uploaded files")
     clean_patterns = []
@@ -207,6 +233,7 @@ def validate_evidence(packet: object, contents: dict[str, bytes]) -> dict:
         "basis_claim_ids": list(basis),
         "assumptions": len(assumptions),
         "file_patterns": clean_patterns,
+        "verified_patterns": list(verified_patterns),
     }
 
 
@@ -214,13 +241,16 @@ def validate_changed_coverage(summary: dict, changed: list[str],
                               evidence_rel: str) -> None:
     """Every file that differs from the remote must be covered by the packet."""
     patterns = summary["file_patterns"]
+    verified = summary.get("verified_patterns", [])
     uncovered = [
         rel for rel in changed
         if rel != evidence_rel
-        and not any(fnmatch.fnmatchcase(rel, pattern) for pattern in patterns)
+        and not (any(fnmatch.fnmatchcase(rel, pattern) for pattern in patterns)
+                 and any(fnmatch.fnmatchcase(rel, pattern)
+                         for pattern in verified))
     ]
     _require(not uncovered,
-             "evidence packet does not cover changed files: "
+             "evidence/content-verification does not cover changed files: "
              + ", ".join(uncovered[:20])
              + (" ..." if len(uncovered) > 20 else ""))
 

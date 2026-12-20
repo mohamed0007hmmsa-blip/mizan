@@ -143,6 +143,13 @@ class PublishEvidenceTests(unittest.TestCase):
         ],
         "refutations_attempted": ["Searched for a counterexample."],
         "file_patterns": ["README.md", "lean/*.lean", "tools/test_*.py"],
+        "content_verification": {
+            "method": "audit_claims.py line-by-line claim audit",
+            "blocking_contradictions": 0,
+            "files_scanned": 3,
+            "lines_scanned": 5,
+            "file_patterns": ["README.md", "lean/*.lean", "tools/test_*.py"],
+        },
     }
 
     def test_valid_packet_and_coverage(self):
@@ -178,6 +185,18 @@ class PublishEvidenceTests(unittest.TestCase):
         contents["lean/Example.lean"] = b"theorem example_holds : True := trivial\n"
         with self.assertRaises(pe.EvidenceError):
             pe.validate_evidence(copy.deepcopy(self.PACKET), contents)
+
+    def test_diff_match_alone_is_not_completeness(self):
+        # Mohamed's protocol: no content verification, no publish --
+        # however exact the local/remote diff is.
+        packet = copy.deepcopy(self.PACKET)
+        del packet["content_verification"]
+        with self.assertRaises(pe.EvidenceError):
+            pe.validate_evidence(packet, self.CONTENTS)
+        packet = copy.deepcopy(self.PACKET)
+        packet["content_verification"]["blocking_contradictions"] = 1
+        with self.assertRaises(pe.EvidenceError):
+            pe.validate_evidence(packet, self.CONTENTS)
 
     def test_unlabelled_assumption_and_missing_refutation_rejected(self):
         packet = copy.deepcopy(self.PACKET)

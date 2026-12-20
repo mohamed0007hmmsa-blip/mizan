@@ -35,6 +35,8 @@ cargo test
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 python3 tools/check_proof_map.py
 python3 tools/check_organization.py
+python3 tools/audit_claims.py  # blocking claim audit; facts in docs/FACTS.json
+# Python tooling needs 3.11+ (tomllib); CI pins 3.12
 python3 tools/test_code_atlas.py
 python3 tools/test_publish_corrections.py
 ```

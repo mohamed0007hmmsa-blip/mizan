@@ -2,7 +2,7 @@
 //!
 //! **Responsibility.** The shortcut audit (`audit`: nine baselines that solve without global planning -- template, local, greedy, ... -- their scores, and the gain a task gives them; shortcut gain is a lower bound over exactly that named class, never a claim about all shortcuts) and `stereotypy` (distribution/collapse metrics over a battery: entropy, duplicates, pairwise similarity).
 //!
-//! **Depends on.** `engine-core`, `engine-rules`, `engine-verify`, `engine-text`. `engine-core` for the model/`CellSet`; `engine-rules` and `engine-verify` to run baselines through the real checker/scorer; `engine-text` (`textgen`) because some baselines read the task description like a model would.
+//! **Depends on.** `engine-core`, `engine-rules`, `engine-verify`, `engine-text` (plus dev-dependency `engine-generation` for tests). `engine-core` for the model/`CellSet`; `engine-rules` and `engine-verify` to run baselines through the real checker/scorer; `engine-text` (`textgen`) because some baselines read the task description like a model would.
 //!
 //! **Must not.** Must NOT generate the tasks it audits (that would let the auditor choose its own exam) -- it takes tasks from above.
 //!

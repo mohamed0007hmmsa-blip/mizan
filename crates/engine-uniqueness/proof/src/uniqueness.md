@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-uniqueness/src/uniqueness.rs` (3545 lines, 55 functions, 7 inline tests at snapshot)
 - **Crate:** `engine-uniqueness`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `74628c13aa4718cac80485688a9356cbc86ba8fc3543c363d9abab3c0b0b4aad`
+- **Source SHA-256 at classification:** `eed0a05d50dcb91ecd680da3c0668dfa247e366b8dd357f07d32e032bc88bedd`
 
 ## Canonical Lean file(s)
 

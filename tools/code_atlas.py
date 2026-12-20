@@ -2273,7 +2273,9 @@ def impact(data, query, depth=3, dimensions=None):
 # relation fingerprint is its degree-by-dimension vector; similarity
 # is Bray-Curtis (magnitude-aware — the engine's 2026-12-20 correction
 # replaced magnitude-blind cosine after it reported 31.77% for two
-# systems whose true similarity was 6.42%). A pattern is systematic
+# systems whose corrected magnitude-aware similarity is 6.42%;
+# that value is the metric's output, not ground truth, and its
+# held-out validity is untested). A pattern is systematic
 # under the same rule as the engine: at least 3 occurrences and at
 # least 34% of its cell. Similarity is observable pattern similarity,
 # never proof of identical internal structure.

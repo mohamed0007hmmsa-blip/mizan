@@ -1,5 +1,10 @@
 # Mizan leaderboard by track
 
+> SUPERSEDED NUMBERS: this dated board predates the
+> 2026-12-19 permuted-prompt correction (corrected strict: Sol 15/30,
+> DeepSeek 9/30, Gemini 4/8 partial). Historical record only; do not
+> cite these rows as current results.
+
 Results are split into capability tracks (branches) first; the overall row is reported only alongside them, never as a single merged number. A track shown as — has no scored tasks yet (no data, not zero). Strict = verdict 1 (the proven ideal exactly); content-perfect = content error 0.
 
 ## Sol

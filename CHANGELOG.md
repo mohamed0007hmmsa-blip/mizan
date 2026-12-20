@@ -38,6 +38,17 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
 ### Added
 
+- **Current-engine retest values (2026-12-20):** README now shows
+  only the new matched 30-task retest, with no older corrected or
+  as-recorded values in the table. Sol (OpenMinds relay, xhigh)
+  scored strict 4/30, content-perfect 6/30, mean content error
+  12.38% and mean form error 30.66%. DeepSeek's TokenRouter pilot
+  returned HTTP 429, so it has 0 valid rows and no score; provider
+  error is not zero, common scored tasks are 0, and observable
+  error-pattern similarity is therefore no data until the same run
+  resumes. Raw rows, battery, runner and analysis:
+  `runs/current-retest-*-20261220.*`,
+  `research/current-retest-20261220.md`.
 - **Code Atlas (2026-12-20):** because the
   codebase is large and complex for humans and models, the project
   now ships its own map-maker (`tools/code_atlas.py`,
@@ -55,7 +66,7 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   1.000 on the measured case, versus 0.074 precision before the
   fix) and labelled approximate otherwise. Atlas laws and
   projection/encoding refutations are proven beside the tool in
-  `tools/code-atlas/CodeAtlasProofs.lean` (50 theorems, each with
+  `tools/code-atlas/CodeAtlasProofs.lean` (58 theorems, each with
   `#print axioms`; not counted in the lean/ measurement corpus).
   "Beyond 3D" is documented honestly as a multilayer relation
   graph, not a new invention; the narrow claim is the composition.
@@ -341,7 +352,8 @@ refused, and practical size is resource-bounded. Only confirmed
   warnings as errors, `cargo test`, and `cargo doc` with warnings as
   errors. The CI workflow (`.github/workflows/ci.yml`, three
   jobs: Rust, Python–Rust equivalence, Lean) is live on
-  GitHub. The separate release workflow
+  GitHub. The separate release workflow is local only (the
+  connector cannot write workflow files).
   No prebuilt release archive or checksum is published for
   v0.1.0 or current `main` yet.
 

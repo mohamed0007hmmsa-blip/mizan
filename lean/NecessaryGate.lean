@@ -19,7 +19,7 @@ import Foundation
   this file proves the COST of the fake, not its impossibility
   under unbounded resources.
 
-  Standalone Lean 4.36.0, no Mathlib, no imports, no sorry,
+  Standalone Lean 4.36.0, no Mathlib, imports Foundation only, no sorry,
   no native_decide, no empirical axioms. Every theorem: #print axioms.
 -/
 

@@ -25,3 +25,9 @@ mixed composition verified as a whole).
 
 Std only; depends on `engine-core` (RNG + JSON helpers) and
 `engine-text` (canonical glyph tables + JSON parser, reused).
+
+Runtime std only -- proptest is the workspace's sole *direct*
+external dependency, a dev-dependency of engine-verify's property
+tests, never linked into the engine. Its authors offer it under
+either MIT or Apache-2.0; that choice applies to proptest only,
+and Mizan itself is Apache-2.0 only.
