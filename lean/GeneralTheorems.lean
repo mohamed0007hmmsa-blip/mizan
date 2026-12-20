@@ -682,22 +682,22 @@ structure GTRealModel where
 
 /-- U-G1 (empirical): targeted training gains more on L than generic
     training. NOT used by any theorem. -/
-axiom gt_u1_targeted : ∀ (m : GTRealModel), m.gain_g < m.gain_t
+def gt_u1_targeted : Prop := ∀ (m : GTRealModel), m.gain_g < m.gain_t
 
 /-- U-G2 (empirical): the program's specific factors are ε-bounded
     on real models (both program tests, 0 and 1). NOT used by any theorem. -/
-axiom gt_u2_shortcut_bounded : ∀ (m : GTRealModel),
+def gt_u2_shortcut_bounded : Prop := ∀ (m : GTRealModel),
   0 ≤ m.spec 0 ∧ m.spec 0 ≤ m.eps ∧ 0 ≤ m.spec 1 ∧ m.spec 1 ≤ m.eps
 
 /-- U-G3 (empirical): real training steps are KL-bounded in their
     narrowing. NOT used by any theorem. -/
-axiom gt_u3_kl_bound : ∀ (m : GTRealModel),
+def gt_u3_kl_bound : Prop := ∀ (m : GTRealModel),
   ∀ s ∈ m.steps, ∀ i, -(m.k * s.a) ≤ s.d i
 
 /-- U-G4 (empirical): real performance decomposes additively into
     the shared factor plus domain-specific factors. NOT used by any
     theorem. -/
-axiom gt_u4_additive_model : ∀ (m : GTRealModel) (i : Nat),
+def gt_u4_additive_model : Prop := ∀ (m : GTRealModel) (i : Nat),
   m.perf i = m.L + m.spec i
 
 /-- The targeted-gain axiom has content: a model violating it exists

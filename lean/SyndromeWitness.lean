@@ -1,7 +1,7 @@
 /-
   SyndromeWitness.lean — Syndrome-Coded Witness Generation
   (SCWG) + Proof-Carrying Adversarial Synthesis with Locked
-  Confirmation (PCAS-LC), 2026-12-19. Local only, not uploaded.
+  Confirmation (PCAS-LC), 2026-12-19.
 
   SCWG design. Variables x_0..x_{n-1}. Two layers of checks,
   both derived from a witness w chosen WITH the task:
@@ -89,8 +89,13 @@
     diagnosis mechanism; PCAS-LC is a selection-discipline
     mechanism. Neither is a validity proof.
   * Standalone: no imports beyond Lean core, no Mathlib.
-    Correspondence to any Rust implementation is not
-    claimed; there is no Rust SCWG/PCAS-LC code yet.
+    Rust counterparts now exist
+    (`engine-complexity::{syndrome_witness,pcas_lc}`), but
+    correspondence is by construction + tests, not proven:
+    Rust arithmetic is over the prime field F_q with
+    n < q and explicit caps (MAX_N/MAX_R/decode-subset cap),
+    while this file is over Int with no caps, and the
+    Int-to-F_q transfer is not formalized (see above).
 -/
 
 namespace SyndromeWitness

@@ -95,9 +95,11 @@ pub struct AdversarialReport {
 
 impl AdversarialReport {
     /// All criteria passed within their budgets. Empirical
-    /// statement, not a proof.
+    /// statement, not a proof. An empty criterion list is no
+    /// evidence and never passes (2026-12-20 audit: an empty
+    /// battery passed 6 of 6 criteria vacuously).
     pub fn passed(&self) -> bool {
-        self.criteria.iter().all(|c| c.passed)
+        !self.criteria.is_empty() && self.criteria.iter().all(|c| c.passed)
     }
 
     /// JSON rendering (stable keys).
@@ -207,12 +209,22 @@ fn mutant_attack(task: &Task) -> (usize, Vec<String>) {
                 }
                 let mutant = Drawing::from_cells(task.width, task.height, blocks);
                 checked += 1;
-                if spec_satisfies_all(&task.rules, &mutant).unwrap_or(false) {
-                    counterexamples.push(format!(
-                        "task {}: one-cell mutant at ({x},{y}) -> {variant:?} \
+                match spec_satisfies_all(&task.rules, &mutant) {
+                    Ok(true) => {
+                        counterexamples.push(format!(
+                            "task {}: one-cell mutant at ({x},{y}) -> {variant:?} \
                          satisfies all rules but differs from the ideal",
+                            task.task_id
+                        ));
+                    }
+                    Ok(false) => {}
+                    // A spec error was previously swallowed as
+                    // "does not satisfy" (unwrap_or(false)), so a
+                    // corrupt rule escaped the attack entirely.
+                    Err(e) => counterexamples.push(format!(
+                        "task {}: spec error on mutant at ({x},{y}): {e}",
                         task.task_id
-                    ));
+                    )),
                 }
             }
         }
@@ -252,18 +264,63 @@ fn mutant_attack(task: &Task) -> (usize, Vec<String>) {
     (checked, counterexamples)
 }
 
+/// Structural corruption check run before any downstream
+/// auditor touches a task (2026-12-20 audit: a task whose
+/// rule kind was mutated to an unknown kind, or whose stated
+/// dimensions disagreed with its ideal drawing, panicked the
+/// whole suite inside downstream code). Corrupt tasks are
+/// counted and fail the criteria they would have fed; they
+/// are never silently dropped and never crash the run.
+fn task_corruption(task: &Task) -> Option<String> {
+    if task.width != task.ideal.width || task.height != task.ideal.height {
+        return Some(format!(
+            "task {}: stated {}x{} but ideal is {}x{}",
+            task.task_id, task.width, task.height, task.ideal.width, task.ideal.height
+        ));
+    }
+    if task.ideal.cells.len() != task.height
+        || task.ideal.cells.iter().any(|row| row.len() != task.width)
+    {
+        return Some(format!("task {}: ideal cell grid is ragged", task.task_id));
+    }
+    if task.allowed_colors.is_empty() || task.allowed_symbols.is_empty() {
+        return Some(format!(
+            "task {}: empty colour/symbol palette",
+            task.task_id
+        ));
+    }
+    if let Err(e) = spec_satisfies_all(&task.rules, &task.ideal) {
+        return Some(format!("task {}: spec error: {e}", task.task_id));
+    }
+    None
+}
+
 /// Run the suite over a battery. The battery is supplied by the
 /// caller (generated or imported); the suite never chooses its
 /// own exam beyond the seeded fuzz cases.
 pub fn run_adversarial_suite(tasks: &[Task], config: &AdversarialConfig) -> AdversarialReport {
     let mut criteria = Vec::new();
+    let corrupt: Vec<String> = tasks.iter().filter_map(task_corruption).collect();
+    let sound: Vec<&Task> = tasks
+        .iter()
+        .filter(|t| task_corruption(t).is_none())
+        .collect();
+    let corrupt_note = if corrupt.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "; {} corrupt task(s) excluded and failed: {}",
+            corrupt.len(),
+            corrupt[..corrupt.len().min(3)].join(" | ")
+        )
+    };
 
     // 1. Independent fuzz.
     let fuzz = fuzz_audit(config.seed, config.fuzz_cases);
     criteria.push(Criterion {
         name: "independent-semantics-uniqueness-fuzz".to_string(),
         proof_level: ProofLevel::PropertyFuzzEmpirical,
-        passed: fuzz.passed(),
+        passed: config.fuzz_cases > 0 && fuzz.passed(),
         detail: format!(
             "{} cases, {} drawings examined, {} exhausted, \
              {} brute-unique, {} zero-solution, {} collapse, \
@@ -283,7 +340,7 @@ pub fn run_adversarial_suite(tasks: &[Task], config: &AdversarialConfig) -> Adve
     // 2. Exhaustive independent audit of battery tasks within budget.
     let (mut audited, mut skipped) = (0usize, 0usize);
     let mut audit_mismatches: Vec<String> = Vec::new();
-    for task in tasks {
+    for task in &sound {
         if domain_states(task) > config.max_audit_states as f64 {
             skipped += 1;
             continue;
@@ -309,10 +366,10 @@ pub fn run_adversarial_suite(tasks: &[Task], config: &AdversarialConfig) -> Adve
     criteria.push(Criterion {
         name: "generated-tasks-independent-exhaustive".to_string(),
         proof_level: ProofLevel::IndependentExhaustiveSmall,
-        passed: audit_mismatches.is_empty(),
+        passed: audit_mismatches.is_empty() && audited > 0 && corrupt.is_empty(),
         detail: format!(
             "{audited} of {} tasks exhausted within {} states, \
-             {skipped} skipped by budget, {} mismatches{}",
+             {skipped} skipped by budget, {} mismatches{}{corrupt_note}",
             tasks.len(),
             config.max_audit_states,
             audit_mismatches.len(),
@@ -330,7 +387,7 @@ pub fn run_adversarial_suite(tasks: &[Task], config: &AdversarialConfig) -> Adve
     // 3. Prompt correspondence on every task.
     let mut correspondence_failures = 0usize;
     let mut gap_labels: Vec<String> = Vec::new();
-    for task in tasks {
+    for task in &sound {
         let report = check_correspondence(task);
         if !report.passed() {
             correspondence_failures += 1;
@@ -345,11 +402,11 @@ pub fn run_adversarial_suite(tasks: &[Task], config: &AdversarialConfig) -> Adve
     criteria.push(Criterion {
         name: "prompt-ast-correspondence".to_string(),
         proof_level: ProofLevel::IndependentExhaustiveSmall,
-        passed: correspondence_failures == 0,
+        passed: correspondence_failures == 0 && !sound.is_empty() && corrupt.is_empty(),
         detail: format!(
             "{} of {} prompts parse to the task AST and render back \
-             byte-for-byte; labelled semantic gaps present: [{}]",
-            tasks.len() - correspondence_failures,
+             byte-for-byte; labelled semantic gaps present: [{}]{corrupt_note}",
+            sound.len() - correspondence_failures,
             tasks.len(),
             gap_labels.join(", ")
         ),
@@ -357,8 +414,8 @@ pub fn run_adversarial_suite(tasks: &[Task], config: &AdversarialConfig) -> Adve
 
     // 4. Prompt mutation attack on the first task (mutations are
     // per-prompt; one representative prompt per run, seed varies).
-    let (mutation_passed, mutation_detail) = match tasks.first() {
-        Some(task) => {
+    let (mutation_passed, mutation_detail) = match sound.first() {
+        Some(task) if config.prompt_mutations > 0 => {
             let report = mutate_prompt_attack(task, config.seed, config.prompt_mutations);
             (
                 report.passed(),
@@ -373,7 +430,14 @@ pub fn run_adversarial_suite(tasks: &[Task], config: &AdversarialConfig) -> Adve
                 ),
             )
         }
-        None => (true, "empty battery: no prompt to mutate".to_string()),
+        _ => (
+            false,
+            format!(
+                "no prompt mutated ({} sound task(s), {} mutations configured){corrupt_note}",
+                sound.len(),
+                config.prompt_mutations
+            ),
+        ),
     };
     criteria.push(Criterion {
         name: "prompt-mutation-attack".to_string(),
@@ -385,7 +449,7 @@ pub fn run_adversarial_suite(tasks: &[Task], config: &AdversarialConfig) -> Adve
     // 5+6. Mutant / domain-extension attack on unique tasks.
     let (mut mutants_checked, mut counterexamples) = (0usize, Vec::new());
     let mut unique_tasks = 0usize;
-    for task in tasks.iter().filter(|t| t.unique) {
+    for task in sound.iter().filter(|t| t.unique) {
         unique_tasks += 1;
         let (checked, found) = mutant_attack(task);
         mutants_checked += checked;
@@ -394,11 +458,11 @@ pub fn run_adversarial_suite(tasks: &[Task], config: &AdversarialConfig) -> Adve
     criteria.push(Criterion {
         name: "one-cell-mutant-and-domain-extension".to_string(),
         proof_level: ProofLevel::IndependentExhaustiveSmall,
-        passed: counterexamples.is_empty(),
+        passed: counterexamples.is_empty() && unique_tasks > 0 && corrupt.is_empty(),
         detail: format!(
             "{mutants_checked} mutants over {unique_tasks} unique tasks \
              (incl. novel-symbol extension in unconstrained mode), \
-             {} counterexamples{}",
+             {} counterexamples{}{corrupt_note}",
             counterexamples.len(),
             if counterexamples.is_empty() {
                 String::new()
@@ -412,7 +476,19 @@ pub fn run_adversarial_suite(tasks: &[Task], config: &AdversarialConfig) -> Adve
     });
 
     // 7. Stereotypy / resource / thinking-cost diagnostics.
-    let stereotypy = measure_stereotypy(tasks);
+    let sound_owned: Vec<Task> = sound.iter().map(|t| (*t).clone()).collect();
+    let stereotypy = measure_stereotypy(&sound_owned);
+    // Empty-evidence rule for this direct-field consumer
+    // (2026-12-20): read the *_opt accessors, never the raw
+    // f64 fields. No data renders `no_data`, never bare NaN,
+    // and only a measured duplicate rate of exactly 0 over
+    // at least 2 sound tasks passes -- absence is not a
+    // measured zero (the old `rate == 0.0` already failed on
+    // NaN, but only implicitly).
+    let fmt_opt = |value: Option<f64>, prec: usize| match value {
+        Some(v) => format!("{v:.prec$}"),
+        None => "no_data".to_string(),
+    };
     criteria.push(Criterion {
         name: "stereotypy-distribution-diagnostics".to_string(),
         proof_level: ProofLevel::DiagnosticMetric,
@@ -420,19 +496,23 @@ pub fn run_adversarial_suite(tasks: &[Task], config: &AdversarialConfig) -> Adve
         // that the metrics were computed with denominators and
         // flags surfaced. Duplicate prompts are the one hard
         // stereotypy failure.
-        passed: stereotypy.duplicate_prompt_rate == 0.0 || tasks.len() < 2,
+        passed: stereotypy.duplicate_prompt_rate_opt() == Some(0.0)
+            && sound.len() >= 2
+            && corrupt.is_empty(),
         detail: format!(
-            "n={}, distinct prompts {:.2}, shape max share {:.2}, \
-             rule-kind coverage {:.2}, mean log10 state space {:.1} \
-             (max {:.1}), exhaustive-feasible {:.2}, flags: [{}]",
+            "n={}{}, distinct prompts {}, shape max share {}, \
+             rule-kind coverage {}, mean log10 state space {} \
+             (max {}), exhaustive-feasible {}, flags: [{}]{}",
             stereotypy.n_tasks,
-            stereotypy.distinct_prompt_fraction,
-            stereotypy.shape.max_share,
-            stereotypy.rule_kind_coverage,
-            stereotypy.mean_log10_state_space,
-            stereotypy.max_log10_state_space,
-            stereotypy.exhaustive_feasible_fraction,
-            stereotypy.flags.join(" | ")
+            if stereotypy.no_data { " no_data" } else { "" },
+            fmt_opt(stereotypy.distinct_prompt_fraction_opt(), 2),
+            fmt_opt(stereotypy.shape.max_share_opt(), 2),
+            fmt_opt(stereotypy.rule_kind_coverage_opt(), 2),
+            fmt_opt(stereotypy.mean_log10_state_space_opt(), 1),
+            fmt_opt(stereotypy.max_log10_state_space_opt(), 1),
+            fmt_opt(stereotypy.exhaustive_feasible_fraction_opt(), 2),
+            stereotypy.flags.join(" | "),
+            corrupt_note
         ),
     });
 
@@ -550,5 +630,171 @@ mod tests {
             .criteria
             .iter()
             .any(|c| c.name.contains("mutant") && !c.passed));
+    }
+    #[test]
+    fn empty_battery_and_empty_criteria_never_pass() {
+        // 2026-12-20 audit: empty battery passed 6 of 6
+        // criteria vacuously; empty criterion list passed too.
+        let config = AdversarialConfig {
+            seed: 1,
+            fuzz_cases: 0,
+            prompt_mutations: 10,
+            max_audit_states: 60_000,
+        };
+        let report = run_adversarial_suite(&[], &config);
+        assert!(!report.passed());
+        assert_eq!(report.criteria.len(), 6);
+        assert!(report.criteria.iter().all(|c| !c.passed));
+        let empty = AdversarialReport {
+            criteria: Vec::new(),
+            fuzz: report.fuzz.clone(),
+            stereotypy: report.stereotypy.clone(),
+            battery_tasks: 0,
+            audited_tasks: 0,
+            skipped_tasks: 0,
+        };
+        assert!(!empty.passed());
+        // Zero fuzz cases / zero mutations are no evidence even
+        // on a real battery.
+        let tasks = small_battery(7, 4).unwrap();
+        let report = run_adversarial_suite(&tasks, &config);
+        let fuzz_criterion = &report.criteria[0];
+        assert!(!fuzz_criterion.passed, "{}", fuzz_criterion.detail);
+    }
+
+    #[test]
+    fn stereotypy_criterion_empty_detail_is_no_data_not_nan_or_pass() {
+        // Direct-field consumer audit (2026-12-20): the pass
+        // logic already failed on empty (NaN == 0.0 is false),
+        // but the detail printed six bare NaN values.
+        let config = AdversarialConfig {
+            seed: 1,
+            fuzz_cases: 0,
+            prompt_mutations: 10,
+            max_audit_states: 60_000,
+        };
+        let report = run_adversarial_suite(&[], &config);
+        let criterion = report
+            .criteria
+            .iter()
+            .find(|c| c.name == "stereotypy-distribution-diagnostics")
+            .unwrap();
+        assert!(!criterion.passed, "{}", criterion.detail);
+        assert!(criterion.detail.contains("no_data"), "{}", criterion.detail);
+        assert!(!criterion.detail.contains("NaN"), "{}", criterion.detail);
+        let json = report.to_json();
+        assert!(!json.contains("NaN"), "{json}");
+        assert!(json.contains("\"no_data\": true"), "{json}");
+        // One task: duplicate rate is a measured 0, but the
+        // criterion still must not pass (denominator < 2) and
+        // the detail must show measured numbers, not no_data.
+        let one = small_battery(7, 1).unwrap();
+        let report = run_adversarial_suite(&one, &config);
+        let criterion = report
+            .criteria
+            .iter()
+            .find(|c| c.name == "stereotypy-distribution-diagnostics")
+            .unwrap();
+        assert!(!criterion.passed, "{}", criterion.detail);
+        assert_eq!(report.stereotypy.duplicate_prompt_rate_opt(), Some(0.0));
+        assert!(!criterion.detail.contains("NaN"), "{}", criterion.detail);
+        assert!(
+            !criterion.detail.contains("no_data"),
+            "{}",
+            criterion.detail
+        );
+    }
+
+    #[test]
+    fn corrupt_tasks_fail_criteria_without_panicking() {
+        // Unknown rule kind and stated/ideal dimension
+        // mismatch both panicked the suite before the fix.
+        let config = AdversarialConfig {
+            seed: 1,
+            fuzz_cases: 0,
+            prompt_mutations: 10,
+            max_audit_states: 60_000,
+        };
+        let make = |id: &str| {
+            let ideal = Drawing::from_cells(2, 1, [Block::new(0, 0, "red", "*")]);
+            let mut task = Task::new(
+                id,
+                1,
+                2,
+                1,
+                "line",
+                "constrained",
+                vec!["*".into()],
+                vec!["red".into()],
+                vec![engine_core::program::Rule::from_pairs(
+                    "count",
+                    &[
+                        ("target", "color"),
+                        ("value", "red"),
+                        ("n", "1"),
+                        ("op", "=="),
+                    ],
+                )],
+                ideal,
+            );
+            task.unique = true;
+            task.prompt = engine_text::textgen::prompt(&task);
+            task
+        };
+        let mut bogus_rule = make("bogus-rule");
+        bogus_rule.rules[0].kind = "bogus_kind".into();
+        let mut bad_dims = make("bad-dims");
+        bad_dims.width = 5;
+        bad_dims.height = 5;
+        for task in [bogus_rule, bad_dims] {
+            let report = run_adversarial_suite(&[task], &config);
+            assert!(!report.passed());
+            assert!(
+                report
+                    .criteria
+                    .iter()
+                    .any(|c| c.detail.contains("corrupt task")),
+                "{:?}",
+                report
+                    .criteria
+                    .iter()
+                    .map(|c| &c.detail)
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn battery_prompts_carry_no_task_seed_and_fingerprint_holds() {
+        // Model-facing prompts: no TASK/SEED/task_id (the suite
+        // report naming task ids/seeds is operator-facing, not
+        // a prompt). Fingerprint recorded before the fix.
+        fn fnv(s: &str, h: &mut u64) {
+            for b in s.bytes() {
+                *h ^= b as u64;
+                *h = h.wrapping_mul(0x100000001b3);
+            }
+            *h ^= 0xff;
+            *h = h.wrapping_mul(0x100000001b3);
+        }
+        let mut h: u64 = 0xcbf29ce484222325;
+        for task in small_battery(7, 4).unwrap() {
+            assert!(!task.prompt.contains("TASK "));
+            assert!(!task.prompt.contains("SEED "));
+            assert!(!task.prompt.contains(&task.task_id));
+            // Strip the answer-format sentence appended
+            // 2026-12-20 (prompt/scorer audit): wording, not
+            // task identity; the pin proves spec/id unchanged.
+            let spec = task
+                .prompt
+                .strip_suffix(&format!(
+                    " {}",
+                    engine_text::textgen::answer_format_sentence(task.width, task.height)
+                ))
+                .unwrap_or(&task.prompt);
+            fnv(spec, &mut h);
+            fnv(&task.task_id, &mut h);
+        }
+        assert_eq!(h, 0x2a303229f3357e21);
     }
 }

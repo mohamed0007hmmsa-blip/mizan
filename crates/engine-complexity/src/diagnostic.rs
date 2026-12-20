@@ -162,9 +162,16 @@ fn classify(trials: usize, passes: usize) -> Class {
 /// Build the weakness profile from observations, one entry per
 /// (track, axis) domain, sorted weakest first (pass rate, then
 /// mean content error descending) so flaws surface at the top.
+///
+/// Corrupt hand-built rows never become evidence (2026-12-20
+/// adversarial audit): observations above `MAX_LEVEL` are
+/// excluded (the parser already rejects them), non-finite or
+/// out-of-`[0, 1]` error rates do not enter the means, and a
+/// contradictory bracket (a fail at or below a passed level)
+/// classifies `Uncertain`, never strength or weakness.
 pub fn weakness_profile(observations: &[Observation]) -> Vec<DomainProfile> {
     let mut groups: BTreeMap<(String, Axis), Vec<&Observation>> = BTreeMap::new();
-    for o in observations {
+    for o in observations.iter().filter(|o| o.level <= MAX_LEVEL) {
         groups
             .entry((o.track.name().to_string(), o.axis))
             .or_default()
@@ -179,16 +186,28 @@ pub fn weakness_profile(observations: &[Observation]) -> Vec<DomainProfile> {
             let confirmed_pass = rows.iter().filter(|r| r.passed).map(|r| r.level).max();
             let confirmed_fail = rows.iter().filter(|r| !r.passed).map(|r| r.level).min();
             let mean = |f: fn(&Observation) -> Option<f64>| {
-                let vals: Vec<f64> = rows.iter().filter_map(|r| f(r)).collect();
+                let vals: Vec<f64> = rows
+                    .iter()
+                    .filter_map(|r| f(r))
+                    .filter(|v| v.is_finite() && (0.0..=1.0).contains(v))
+                    .collect();
                 (!vals.is_empty()).then(|| vals.iter().sum::<f64>() / vals.len() as f64)
             };
-            let class = classify(trials, passes);
+            let contradictory = match (confirmed_pass, confirmed_fail) {
+                (Some(pass), Some(fail)) => fail <= pass,
+                _ => false,
+            };
+            let class = if contradictory {
+                Class::Uncertain
+            } else {
+                classify(trials, passes)
+            };
             // Targeting: weakness eases below the lowest fail to
             // confirm a ceiling; strength hardens above the
             // highest pass; uncertain probes the bracket midpoint.
             let (next_level, action) = match class {
                 Class::Weakness => match (confirmed_pass, confirmed_fail) {
-                    (Some(p), Some(f)) if f == p + 1 => {
+                    (Some(p), Some(f)) if f == p.saturating_add(1) => {
                         // Ceiling already located: harden one step
                         // to re-confirm the flaw boundary.
                         (f.min(MAX_LEVEL), "harden_step")
@@ -197,7 +216,7 @@ pub fn weakness_profile(observations: &[Observation]) -> Vec<DomainProfile> {
                     _ => (0, "ease_to_confirm"),
                 },
                 Class::Strength => (
-                    confirmed_pass.map_or(MAX_LEVEL, |p| (p + 2).min(MAX_LEVEL)),
+                    confirmed_pass.map_or(MAX_LEVEL, |p| p.saturating_add(2).min(MAX_LEVEL)),
                     "harden_strength",
                 ),
                 Class::Uncertain => {
@@ -291,8 +310,11 @@ pub fn parse_observations(text: &str) -> Result<Vec<Observation>, String> {
 pub fn profile_json(observations: &[Observation]) -> String {
     let profile = weakness_profile(observations);
     let opt = |v: Option<usize>| v.map(|n| n.to_string()).unwrap_or_else(|| "null".into());
+    // Non-finite renders null, never bare NaN/inf (the means are
+    // already filtered finite; this guards the rendering itself).
     let optf = |v: Option<f64>| {
-        v.map(|n| format!("{n:.4}"))
+        v.filter(|n| n.is_finite())
+            .map(|n| format!("{n:.4}"))
             .unwrap_or_else(|| "null".into())
     };
     let entries: Vec<String> = profile
@@ -399,6 +421,93 @@ mod tests {
         assert!(parse_observations("spatial:bogus:1:1").is_err());
         assert!(parse_observations("spatial:size:99:1").is_err());
         assert!(parse_observations("").is_err());
+    }
+
+    #[test]
+    fn valid_input_fingerprint_unchanged() {
+        // Pinned before the 2026-12-20 adversarial tightening:
+        // valid-input outputs must stay byte-identical.
+        let rows = vec![
+            obs(Track::Spatial, Axis::Permutation, 12, false),
+            obs(Track::Spatial, Axis::Permutation, 14, false),
+            obs(Track::Spatial, Axis::Size, 10, true),
+            obs(Track::Spatial, Axis::Size, 12, true),
+        ];
+        assert_eq!(
+            profile_json(&rows),
+            "{\"kind\":\"weakness_diagnostic\",\"diagnostic_only\":true,\"headline_ruler_changed\":false,\"domains\":2,\"weaknesses\":1,\"strengths\":1,\"profile\":[{\"track\":\"spatial\",\"axis\":\"permutation\",\"trials\":2,\"passes\":0,\"pass_rate\":0.0000,\"confirmed_pass\":null,\"confirmed_fail\":12,\"mean_content_error\":0.4000,\"mean_form_error\":0.0500,\"class\":\"weakness\",\"next_probe\":{\"action\":\"ease_to_confirm\",\"params\":{\"level\":10,\"size\":33,\"coupling\":2,\"permutation\":false,\"multi_content\":true,\"noise_dose_pct\":30,\"noise_density\":2,\"languages\":2,\"length_scale\":6,\"deviations\":5}}},{\"track\":\"spatial\",\"axis\":\"size\",\"trials\":2,\"passes\":2,\"pass_rate\":1.0000,\"confirmed_pass\":12,\"confirmed_fail\":null,\"mean_content_error\":0.0000,\"mean_form_error\":0.0500,\"class\":\"strength\",\"next_probe\":{\"action\":\"harden_strength\",\"params\":{\"level\":14,\"size\":44,\"coupling\":2,\"permutation\":true,\"multi_content\":true,\"noise_dose_pct\":42,\"noise_density\":3,\"languages\":2,\"length_scale\":8,\"deviations\":7}}}]}"
+        );
+        assert_eq!(
+            crate::levels::level_from_bands("m", &[(0, 1.0), (2, 1.0), (3, 0.0)]).to_json(),
+            "{\"model\": \"m\", \"level\": 2, \"bands\": [{\"band\": 0, \"solved\": 1, \"attempted\": 1}, {\"band\": 2, \"solved\": 1, \"attempted\": 1}, {\"band\": 3, \"solved\": 0, \"attempted\": 1}], \"solves\": 2, \"attempted\": 3}"
+        );
+        assert_eq!(
+            crate::held_out::repeated_exam_stats(&[1.0, 2.0, 3.0], 1.0)
+                .unwrap()
+                .to_json(),
+            "{\"n\": 3, \"mean\": 2, \"variance\": 0.6666666666666666, \"std_error\": 0.4714045207910317, \"luck_bound\": 0.2222222222222222}"
+        );
+        assert_eq!(
+            crate::diversity::space_bounds(13, 13, 4, 4).summary(),
+            "13x13 palette 4c/4s: log10 candidates=207.9 occupancy=50.9 rule-kind subsets=3.31; margin over atoms(10^80)=+127.9 orders, over generous universe ops(10^160)=+47.9 orders [enumeration/memorisation bound only; not a thinking lower bound, not a proven-unique task count]"
+        );
+    }
+
+    #[test]
+    fn corrupt_errors_and_levels_never_classify_or_emit_nan() {
+        // Non-finite / out-of-range error rates are not evidence:
+        // they must not poison the mean or the JSON.
+        let mut rows = vec![
+            obs(Track::Spatial, Axis::Size, 10, true),
+            obs(Track::Spatial, Axis::Size, 12, true),
+        ];
+        for row in &mut rows {
+            row.content_error = Some(f64::NAN);
+            row.form_error = Some(f64::INFINITY);
+        }
+        rows[1].content_error = Some(2.0);
+        rows[1].form_error = Some(-1.0);
+        let p = weakness_profile(&rows);
+        assert_eq!(p[0].mean_content_error, None);
+        assert_eq!(p[0].mean_form_error, None);
+        let json = profile_json(&rows);
+        assert!(!json.contains("NaN") && !json.contains("inf"), "{json}");
+        // Levels above the ladder (hand-built corrupt rows) are
+        // excluded, never a strength and never an overflow panic.
+        let corrupt = vec![
+            obs(Track::Spatial, Axis::Size, usize::MAX, true),
+            obs(Track::Spatial, Axis::Size, usize::MAX - 1, true),
+        ];
+        assert!(weakness_profile(&corrupt).is_empty());
+        let mixed = vec![
+            obs(Track::Spatial, Axis::Size, 10, true),
+            obs(Track::Spatial, Axis::Size, usize::MAX, true),
+        ];
+        let p = weakness_profile(&mixed);
+        assert_eq!(p[0].trials, 1);
+        assert_eq!(p[0].class, Class::Uncertain);
+    }
+
+    #[test]
+    fn contradictory_bracket_is_uncertain_not_strength_or_weakness() {
+        // 4/5 passes would be strength, but a fail at/below a
+        // passed level contradicts a located ceiling.
+        let rows = vec![
+            obs(Track::Spatial, Axis::Size, 10, true),
+            obs(Track::Spatial, Axis::Size, 11, true),
+            obs(Track::Spatial, Axis::Size, 12, true),
+            obs(Track::Spatial, Axis::Size, 14, true),
+            obs(Track::Spatial, Axis::Size, 12, false),
+        ];
+        assert_eq!(weakness_profile(&rows)[0].class, Class::Uncertain);
+        // 1/3 passes would be weakness, but the pass sits above
+        // both fails: no located weakness either.
+        let rows = vec![
+            obs(Track::Spatial, Axis::Size, 12, false),
+            obs(Track::Spatial, Axis::Size, 13, false),
+            obs(Track::Spatial, Axis::Size, 14, true),
+        ];
+        assert_eq!(weakness_profile(&rows)[0].class, Class::Uncertain);
     }
 
     #[test]

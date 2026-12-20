@@ -82,7 +82,7 @@ measured separately.
   over all shortcuts.
 - **Lean proofs** (`lean/`, kept separate from the Rust engine):
   one linked structure (`Foundation.lean` shared helpers,
-  `Master.lean` composing all modules), covering the measurement
+  `Master.lean` composing 47 of the 51 other modules; 4 standalone files compiled by the same script), covering the measurement
   claims in their exact conditional scope, including explicit
   refutations of the unconditional forms. Claim-by-claim matrix:
   `research/verification-matrix.md`; quality certificate:

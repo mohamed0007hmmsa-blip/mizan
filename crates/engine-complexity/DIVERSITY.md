@@ -1,8 +1,11 @@
 # Generator diversity — measured evidence (2026-12-19)
 
 Reproduce: `cargo run --release -p engine-complexity --example diversity_measure`
-Tests: `cargo test --release -p engine-complexity --lib diversity` (10) and
-`--test diversity_adversarial` (7). Implementation: `src/diversity.rs`;
+Tests listed 2026-12-20 (`cargo test -p engine-complexity
+--lib diversity -- --list` / `--test diversity_adversarial
+-- --list`, listed in the docs refresh, not re-run there):
+17 lib tests matching `diversity`, 10 `diversity_adversarial`
+tests. (Earlier wording said 10 and 7.) Implementation: `src/diversity.rs`;
 extra rule kinds: `crates/engine-generation/src/drawing.rs`
 (`PropagationOptions::extra_rule_kinds`).
 
@@ -108,8 +111,43 @@ reserved combinations issued, rule kinds still 11/11.
 carry a uniqueness proof (20/120, re-measured after the
 expanded-domain unconstrained uniqueness fix; 18.33% before it,
 when unconstrained uniqueness was proven over the palette only). Diversity without the privilege is not
-headline measurement; the propagation path keeps the privilege and
-now has measured, enforced diversity.
+headline measurement; the propagation path keeps the privilege and,
+in the stratified batch measured above, has measured diversity with
+specific enforced limits (240/240 issued, 0 exact duplicates, 206
+structural fingerprints, 45 combinations, families 6/6, rule kinds
+11/11, and the 0.90 pairwise-similarity ceiling enforced). That is
+not a general non-stereotypy claim, and the broader diversity claim
+is killed/limited on the separate battery sample: syndrome K4(i)
+surface classification reached macro AUC 0.999907 (239/240 correct),
+so prompt surface identifies family; and syndrome K4(iii)
+before the semantic placement fix found exact-duplicate
+prompt pairs 0/28680 on the original 240-task sample but
+1/28680 on a prespecified fresh-seed 240-task sample (one
+semantic pair; seeds 900279 and 900435, both «ن» 17x17 `+`),
+with near-duplicate pairs 1186/28680 = 4.1353% and
+1206/28680 = 4.2050%, both below the 5% bound. After
+seed-dependent semantic placement (seed 0 centred; local,
+unuploaded, 2026-12-20), the same two samples measured
+exact-duplicate pairs **0/28680 on both**, near-duplicates
+1156/28680 = 4.0307% (original) and 1187/28680 = 4.1388%
+(fresh), both still below 5%; distinct semantic prompts per
+(size, symbol) at 17 rose 19901 → 1292454 and expected exact
+pairs per 240 fell ~0.377 → ~0.00651, ~58x rarer. That is
+**not impossible**: the space is finite (e.g. 1/99 for «ن»
+17x17 given the same content draw), so the K4(iii-a) kill
+stands and its >0 rule can still fire; guaranteeing zero
+needs core-battery `strict_distinct` (which that profile
+disabled) or larger content pools. Near-duplication barely
+moved and semantic skeleton narrowness is not addressed:
+skeleton distinct was 26/36 (original) and 21/36 (fresh) on
+the pre-placement samples and was not re-measured
+post-placement in the cited reports. Semantic scores
+before/after placement are not the same ruler and not
+comparable seed-for-seed. See
+[`k4iii-current-binary-rerun-20261220.md`](../../research/k4iii-current-binary-rerun-20261220.md),
+[`semantic-exact-duplication-20261220.md`](../../research/semantic-exact-duplication-20261220.md)
+and [`k1-k7-status-matrix-20261220.md`](../../research/k1-k7-status-matrix-20261220.md).
+This qualification is local and unuploaded (2026-12-20).
 
 ## Astronomical bounds, without overclaim
 
@@ -157,9 +195,13 @@ reported separately (`thinking_cost_separation`).
 Coverage is not difficulty. Reproduce:
 `cargo run --release -p engine-complexity --example shortcut_gate_measure`
 (default 120 tasks, seed 20261218 — the prefix of the 240 batch
-above). Implementation: `src/shortcut_gate.rs`; tests
-`--lib shortcut_gate` (6) and `--test shortcut_gate_adversarial`
-(4). Batch: 120/120 issued, 45 combinations, rule kinds 11/11,
+above). Implementation: `src/shortcut_gate.rs`; tests listed
+2026-12-20 (`cargo test -p engine-complexity --lib
+shortcut_gate -- --list` / `--test shortcut_gate_adversarial
+-- --list`, listed in the docs refresh, not re-run there):
+18 lib tests matching `shortcut_gate`, 6
+`shortcut_gate_adversarial` tests. (Earlier wording said 6
+and 4.) Batch: 120/120 issued, 45 combinations, rule kinds 11/11,
 proven-unique rate 1.0, mean filled fraction 0.5724, mean
 position-rule fraction 0.1752.
 

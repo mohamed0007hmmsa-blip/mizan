@@ -4,7 +4,7 @@ The corpus is one **linked** Lean 4.36.0 structure (no Mathlib):
 `Foundation.lean` holds the shared helpers once (strict-distinct
 acceptance, rational sums, counting/pigeonhole), eight family
 files import it and keep their public names as aliases, and
-`Master.lean` imports every module and composes the strongest
+`Master.lean` imports all 51 other modules and composes the strongest
 results into one master theorem (`MizanMaster.mizan_master`:
 engine correctness + certified uniqueness + verdict exactness +
 infinite task space + strict distinctness + conditional
@@ -34,21 +34,24 @@ evidence. In particular, **no file proves that engine performance
 *is* general intelligence**: that identification premise (hH) is
 named, bounded, and shown irreducible in `Identification.lean`.
 
-**Totals (recounted 2026-12-19 with `./count.sh`, after adding
-`UnifiedDeviationWitness.lean`):**
+**Totals (recounted 2026-12-20 with `./count.sh`, after the
+RustCorrespondence validate/saturation/degenerate update):**
 52 files (50 family files + `Foundation.lean` +
-`Master.lean`, which imports 47 of the 51 other modules —
-`AttackBounds.lean`, `SyndromeWitness.lean`, `DualCycleWitness.lean` and `UnifiedDeviationWitness.lean` are standalone
-and compiled by `./build.sh` but not imported by
-`Master.lean`), 2,637
-theorems, 55,701 lines. `ManualTests.lean` (26 theorems),
+`Master.lean`, which imports all 51 other modules, including
+`AttackBounds.lean`, `SyndromeWitness.lean`, `DualCycleWitness.lean` and `UnifiedDeviationWitness.lean`, all compiled by `./build.sh` and imported by
+`Master.lean`), 2,644
+theorems, 55,906 lines. `ManualTests.lean` (26 theorems),
 `ThinkingTrace.lean` (25 theorems) and `SyndromeWitness.lean`
 (80 theorems, 1,473 lines, axioms printed for every theorem)
 were compiled locally with
-Lean 4.36.0, exit 0, zero `sorryAx`; a full from-scratch
-`./build.sh` and CI for this exact corpus still have to be
-read before claiming them.
-`#print axioms` coverage is 2,368 lines; some files print
+Lean 4.36.0, exit 0, zero `sorryAx`. A full local
+`sh lean/build.sh` for this exact corpus was run and read
+2026-12-20: exit 0, all 52 files ok, 2 warnings (both
+`MosaicExplosion.lean` exponent-threshold notices), zero
+`sorryAx`, and every printed axiom dependency was only
+`propext`, `Classical.choice`, `Quot.sound`, or none. CI for
+this corpus is checked on the uploaded commit.
+`#print axioms` coverage is 2,346 lines; some files print
 only their main theorems (see notes), so for those the
 no-`sorryAx` check rests on the printed subset plus the
 absence of any `sorry` token in code. `MosaicExplosion.lean`
@@ -67,7 +70,7 @@ the proofs are still kernel-checked).
 | `EvaluationSoundness.lean` | 19 | Verdict = 1 iff content-perfect and form-clean (iff reply = ideal under uniqueness); error rate/closeness monotone in mismatches; form errors never raise the grade; raw counts across different totals and form-vs-content tradeoffs refuted as canonical orders. |
 | `ConfigurableScoring.lean` | 35 | User-adjustable relative scoring cannot move the fixed verdict: verdict invariant under any profile; ideal is the unique maximiser at 1 under any valid (non-negative-weight) profile; negative weights and zero-weight collapse refuted with witnesses. |
 | `UnboundedEngine.lean` | 41 | All-sizes layer: witness-first generation, fixpoint-loop termination, and scoring quantified over every finite grid size — no size bound in any statement. |
-| `RustCorrespondence.lean` | 163 | Executable Lean mirror of the Rust scoring/verify/propagation algorithms and (2026-12-19) the word/symbol answer parsers at token/cell level — in-vocabulary-only blocks, one issue per rejection, issue-free ⇒ shape-exact, format→parse round trips, content/form refutations; float (f64 vs exact Rat) and string-mechanics boundaries stated as theorems/sections. Model ≠ binary: correspondence is by construction + Rust tests (`parser_correspondence.rs`). |
+| `RustCorrespondence.lean` | 172 | Executable Lean mirror of the Rust scoring/verify/propagation algorithms and (2026-12-19) the word/symbol answer parsers at token/cell level — in-vocabulary-only blocks, one issue per rejection, issue-free ⇒ shape-exact, format→parse round trips, content/form refutations; float (f64 vs exact Rat) and string-mechanics boundaries stated as theorems/sections; 2026-12-20 update mirrors `Violations::validate` rejection, form-map exactness, i64 saturation and degenerate-task verdict. Model ≠ binary: correspondence is by construction + Rust tests (`parser_correspondence.rs`). |
 | `CodeCertificate.lean` | 49 | Executable certificate-checking bridge: recipe → grid deterministic reconstruction, checker accepts iff reconstruction equals the ideal AND prompt/spec encodes the recipe (injectivity an explicit premise, not built in); prompt uniqueness and semantic uniqueness under injectivity (+ coverage premise), composition (outer transforms, certificate pairs), mutation rejection (grid/prompt/recipe), concrete executable instance with proven-injective reconstruction/encoding; implementation bridge conditional on an explicit correspondence premise. Refuted: acceptance without injectivity proves prompt uniqueness or mutation rejection, acceptance alone proves semantic uniqueness, injectivity or one checker half alone proves acceptance, composition without outer injectivity keeps uniqueness, abstract checker (or agreement on any finite test list) proves a Rust binary matches it, distinct finite sample proves sampler distribution non-stereotypy. Imported by `Master.lean` (`mizan_master_code_certificate`). |
 | `UniqueAdmission.lean` | 34 | Unique-ideal admission gate, no exceptions: admission = certificate verified AND ideal satisfies the rules (the `claimedUnique` flag is explicitly not consulted); under cert soundness + injective prompt→certificate encoding + coverage at the prompt, an admitted task has exactly one rule-passing (verdict-1) answer — the ideal — verdict 1 against the ideal iff rule-pass, two admitted certificates for one prompt coincide, a task with a second satisfying answer cannot be admitted, and every task in an admitted battery has exactly one passing answer; concrete identity gate with all premises proven. Refuted, each premise load-bearing: flag alone proves uniqueness, certificate without injectivity / without coverage / without cert soundness proves uniqueness, verify without the ideal satisfying gives exactly one (it can give zero), flag+check+satisfies admits a non-unique task, and non-unique admission breaks determinism (no ideal captures rule-pass; some satisfying answer scores verdict 0 against every ideal). Imported by `Master.lean` (`mizan_master_unique_admission`). |
 | `GeneralWitnessKernel.lean` | 12 | General witness-first kernel for any modality (images, 3D, Blender, interactive, future adapters): certified task = witness satisfies + every satisfying answer in the witness equivalence class; exactly one acceptance class, two satisfying answers equivalent, no outside answer, certified components compose, composed checking cost linear and below quadratic envelope under stated hypothesis. Refuted: witness alone proves uniqueness, fingerprint/hash proves uniqueness, many-to-one renderer preserves uniqueness, similarity threshold is exact verdict, cheap generation alone proves sound judging. Imported by `Master.lean` (`mizan_master_general_kernel`). |
@@ -94,8 +97,8 @@ the proofs are still kernel-checked).
 | `SymbolLanguage.lean` | 19 | Symbol drawing is an expressive language: injective decodable encoding of any finite-alphabet test, correctness and score invariant under encoding/permutation, memorizer fails on fresh/permuted encodings; difficulty preservation and "models cannot learn it" refuted. |
 | `ComplexityMechanisms.lean` | 28 | The seven complexity mechanisms (permutation variants, bundle breadth, nested transforms, composed coupling, priming, checksum, audit selection): each priced, each overstrong form refuted with a witness in the same file. |
 | `DiverseGeneration.lean` | 64 | Diverse constructive generation beyond one anchor: a concrete generator defined in-file (`build`/`generate`) proven correct + unique + parameter-injective from its own recursion invariant with NO initial assumptions; anti-stereotypy as exact metric (`A^k` pairwise-distinct specs, `T` templates cover ≤ `T`, any fixed library eventually missed); mechanism union = sum bound, interwoven axes (symbol/letter/word/shape/colour) = product bound (≥32 for five binary axes), adding a mechanism grows, adding an axis at least doubles; witness + forced reconstruction ⇒ exactly one solution, interlocking laws preserve uniqueness iff the witness satisfies them, loose laws conjoin to unique, law choices multiply specs while each stays unique; shortcut stored-answer bound; refuted: diversity ≠ validity/uniqueness, one-mechanism schema memorisable, uniqueness + perfect score ≠ GI (hH), sum/product/shortcut bounds without disjointness/injectivity/distinct ideals, interlock without witness check destroys existence, zero-count mechanism and one-option axis add nothing. Imported by `Master.lean`. |
-| `MosaicExplosion.lean` | 109 | Dynamic interlocking mosaic explosion: history-dependent options still give `≥ A^k` distinct uniquely-solved tasks (tight); astronomical concrete bounds from `10^3 < 2^10` (100×100 binary `> 10^3000`, 1000×1000 `> 10^300000`, interwoven axes/layers multiply the exponent, every `10^D` exceeded); flexible rules exact (per-cell counts multiply to `As.prod`, per-position floors to `branchProduct`); resource impossibility only under explicit accounting premises (budget `B < A^k` misses, storage `unit·stored ≤ budget` forces `unit·A^k ≤ budget`, injective encoding forces `A^k ≤ S^b`); thinking-cost separation with units named (schema cost `k`/task vs enumeration `≥ A^k` under one-candidate-per-unit, any solver emits exactly `k+1` cells). Refuted: one/zero/forced options, duplicate options, non-injective step/encoding, zero unit cost, budget exactly `A^k` covers (tight), unconditional exponential thinking cost, explosion/separation = hardness or GI (hH untouched). Imported by `Master.lean` (`mizan_master_mosaic_resource`). |
-| `RelationalRules.lean` | 125 | Dynamic relational rules: direction/distance/allowed+forbidden sides, colour law interlocked with shape law, anchor+spanning certificate implies unique board, verdict iff all rules, plan/execution separation, memorisation counting bounds under explicit premises; refuted: size/one-constraint/colour-alone/shape-alone/anchor-alone/spanning-without-anchor uniqueness, schema-learning impossibility. |
+| `MosaicExplosion.lean` | 108 | Dynamic interlocking mosaic explosion: history-dependent options still give `≥ A^k` distinct uniquely-solved tasks (tight); astronomical concrete bounds from `10^3 < 2^10` (100×100 binary `> 10^3000`, 1000×1000 `> 10^300000`, interwoven axes/layers multiply the exponent, every `10^D` exceeded); flexible rules exact (per-cell counts multiply to `As.prod`, per-position floors to `branchProduct`); resource impossibility only under explicit accounting premises (budget `B < A^k` misses, storage `unit·stored ≤ budget` forces `unit·A^k ≤ budget`, injective encoding forces `A^k ≤ S^b`); thinking-cost separation with units named (schema cost `k`/task vs enumeration `≥ A^k` under one-candidate-per-unit, any solver emits exactly `k+1` cells). Refuted: one/zero/forced options, duplicate options, non-injective step/encoding, zero unit cost, budget exactly `A^k` covers (tight), unconditional exponential thinking cost, explosion/separation = hardness or GI (hH untouched). Imported by `Master.lean` (`mizan_master_mosaic_resource`). |
+| `RelationalRules.lean` | 124 | Dynamic relational rules: direction/distance/allowed+forbidden sides, colour law interlocked with shape law, anchor+spanning certificate implies unique board, verdict iff all rules, plan/execution separation, memorisation counting bounds under explicit premises; refuted: size/one-constraint/colour-alone/shape-alone/anchor-alone/spanning-without-anchor uniqueness, schema-learning impossibility. |
 
 ## C. Measurement — what a score does and does not identify
 

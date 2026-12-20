@@ -4,7 +4,7 @@ import DualCycleWitness
 /-
   UnifiedDeviationWitness.lean — merging the syndrome witness
   with the dual cycle-regret witness (2026-12-19, local only,
-  not uploaded). Hypothesis first (Mohamed's rule): the merge
+  Rust counterpart: `engine-complexity::unified_witness`; Int-to-F_q transfer not formalized). Hypothesis first (Mohamed's rule): the merge
   is stated and proved/refuted here before any Rust code.
 
   The merged mechanism. One witness permutation (identity after

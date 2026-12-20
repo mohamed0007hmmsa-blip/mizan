@@ -44,12 +44,14 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 try:  # normal case: imported as engine.inference
     from .program import SHAPE_KINDS
     from .rules import describe_rule, parse_rule_text, rule_identity
+    from .textgen import strip_task_seed_lines
     from .verify import format_drawing, normalise_text, task_ideal_drawing
 except ImportError:  # loaded as a top-level module
     from engine.program import SHAPE_KINDS  # type: ignore[no-redef]
     from engine.rules import (  # type: ignore[no-redef]
         describe_rule, parse_rule_text, rule_identity,
     )
+    from engine.textgen import strip_task_seed_lines  # type: ignore[no-redef]
     from engine.verify import (  # type: ignore[no-redef]
         format_drawing, normalise_text, task_ideal_drawing,
     )
@@ -97,8 +99,21 @@ _RULE_FORMAT_HINT = (
     "RULE tiling period_x=2 period_y=2; "
     "RULE exclusion x0=0 y0=0 x1=1 y1=1; "
     "RULE construction shape=pyramid apex_x=2 apex_y=0 rows=3. "
-    "Omit the parts a rule does not have."
+    "Omit the parts a rule does not have. "
+    "Value domains: op is one of ==, >=, <=; target is color "
+    "or symbol; axis is vertical, horizontal or both; "
+    "direction is any, left or right; adjacency first/second "
+    "are color:<name> or symbol:<symbol>; construction shape "
+    "is pyramid. Coordinates: x counts columns from 0 at the "
+    "left and y counts rows from 0 at the top."
 )
+
+_DRAWING_LEGEND = (
+    "The drawing is given row by row, top to bottom. Each row "
+    "lists its cells left to right, separated by commas: "
+    "'color=symbol' for a filled cell and '.' for an empty "
+    "cell. Coordinates: x counts columns from 0 at the left "
+    "and y counts rows from 0 at the top.")
 
 
 def normalise_label(text: str) -> str:
@@ -215,10 +230,13 @@ def make_inference_task(task: Any, kind: str,
             raise ValueError(
                 f"rule_index {rule_index} out of range for {len(rules)} rules")
         rule = rules[rule_index]
+        # The drawing was generated under the whole rule set;
+        # claiming ONE rule was literally false (Rust audit).
         prompt = (
-            "The drawing below was made by following ONE rule. "
-            "State the rule.\n\n"
-            f"{drawing_text}\n\n{_RULE_FORMAT_HINT}")
+            "The drawing below was made by following a set of "
+            "rules. State the one generating rule this item asks "
+            f"for.\n\n{_DRAWING_LEGEND}\n\n{drawing_text}\n\n"
+            f"{_RULE_FORMAT_HINT}")
         return InferenceTask(
             kind=kind, prompt=prompt,
             ideal_answer=describe_rule(rule),
@@ -228,22 +246,28 @@ def make_inference_task(task: Any, kind: str,
         prompt = (
             "What does this shape resemble / what is it? "
             "Answer with the shape name.\n\n"
-            f"{drawing_text}")
+            f"{_DRAWING_LEGEND}\n\n{drawing_text}")
         return InferenceTask(
             kind=kind, prompt=prompt, ideal_answer=label,
             source_rule_ids=[describe_rule(r) for r in rules],
             aliases=aliases)
     # kind == "general_rule"
+    if not rules:
+        raise ValueError(
+            "task carries no rules: a general-rule item needs "
+            "at least one generating rule")
     description = _task_field(task, "description", "text", default=None)
     if description is None or not str(description).strip():
         raise ValueError(
             "task carries no description text: a general-rule item "
             "needs the text the symbols/shapes appear in")
     ideal_lines = sorted(describe_rule(rule) for rule in rules)
+    # TASK/SEED are engine-private and must never reach model.
+    description = strip_task_seed_lines(str(description))
     prompt = (
         "What is the GENERAL RULE behind the symbols/shapes in this "
         "text? State every rule.\n\n"
-        f"{description}\n\n{_RULE_FORMAT_HINT}")
+        f"{description}\n{_RULE_FORMAT_HINT}")
     return InferenceTask(
         kind=kind, prompt=prompt,
         ideal_answer="\n".join(ideal_lines),

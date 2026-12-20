@@ -544,6 +544,17 @@ fn issue_line_number(issue: &str) -> Option<usize> {
 // Results
 // ---------------------------------------------------------------------------
 
+/// Render a float for JSON: finite values keep their exact
+/// `Display` form; non-finite values (corrupt fields) become
+/// `null`, never a bare `NaN`/`inf` token (2026-12-20 audit).
+fn json_f64(x: f64) -> String {
+    if x.is_finite() {
+        format!("{x}")
+    } else {
+        "null".to_string()
+    }
+}
+
 /// The WRITE item result for one answer. Field meanings exactly as
 /// Python `WriteResult` (see module docs).
 #[derive(Clone, Debug, PartialEq)]
@@ -643,7 +654,7 @@ impl WriteResult {
     /// Python `to_dict()` as a JSON string, same keys, same order.
     pub fn to_json(&self) -> String {
         let opt = |v: Option<f64>| match v {
-            Some(x) => format!("{x}"),
+            Some(x) => json_f64(x),
             None => "null".to_string(),
         };
         let form_issues: Vec<String> = self.form_issues.iter().map(|s| json_str(s)).collect();
@@ -675,8 +686,8 @@ impl WriteResult {
              \"rules_satisfied_fraction\": {}, \
              \"contentful_rules_fraction\": {}, \
              \"closeness_key\": [{}, {}, {}, {}], \"rules\": [{}]}}",
-            self.result,
-            self.verdict,
+            json_f64(self.result),
+            json_f64(self.verdict),
             self.all_satisfied,
             opt(self.test_a),
             opt(self.test_b),
@@ -688,16 +699,16 @@ impl WriteResult {
             self.contentful_rules_satisfied,
             self.cells_matching,
             self.cells_total,
-            self.content_score,
+            json_f64(self.content_score),
             self.content_cells_matching,
             self.content_cells_total,
-            self.form_score,
+            json_f64(self.form_score),
             self.form_issue_count,
-            self.content_error_rate(),
-            self.form_error_rate(),
-            self.rules_satisfied_fraction(),
-            self.contentful_rules_fraction(),
-            key.0,
+            json_f64(self.content_error_rate()),
+            json_f64(self.form_error_rate()),
+            json_f64(self.rules_satisfied_fraction()),
+            json_f64(self.contentful_rules_fraction()),
+            json_f64(key.0),
             key.1,
             key.2,
             key.3,
@@ -735,12 +746,12 @@ impl ReadResult {
             "{{\"result\": {}, \"correct\": {}, \"issues\": [{}], \
              \"reference_length\": {}, \"model_length\": {}, \
              \"economy\": {}, \"canonical_length\": {}}}",
-            self.result,
+            json_f64(self.result),
             self.correct,
             issues.join(", "),
             self.reference_length,
             self.model_length,
-            self.economy,
+            json_f64(self.economy),
             self.canonical_length
         )
     }
@@ -936,22 +947,56 @@ pub fn verify_drawing(task: &Task, drawing: &Drawing) -> WriteResult {
         .filter(|(rule, rr)| rr.satisfied && rule_has_witness(rule, drawing))
         .count();
     let cells_total = ideal.width * ideal.height;
-    let mut cells_matching = 0;
+    let mut cells_matching: usize = 0;
     for y in 0..ideal.height {
         for x in 0..ideal.width {
-            if x < drawing.width && y < drawing.height && drawing.cells[y][x] == ideal.cells[y][x] {
+            // `get`, not indexing: a hand-constructed drawing or
+            // ideal whose `cells` shape disagrees with its
+            // `width`/`height` (public fields) mismatches the
+            // missing cells instead of panicking. A match needs
+            // both cells present and equal.
+            let drawn = drawing.cells.get(y).and_then(|row| row.get(x));
+            let wanted = ideal.cells.get(y).and_then(|row| row.get(x));
+            if x < drawing.width && y < drawing.height && drawn.is_some() && drawn == wanted {
                 cells_matching += 1;
             }
         }
     }
+    // Ink outside the ideal rectangle (a drawing larger than
+    // the ideal) is content the ideal does not have: each such
+    // filled cell cancels one matching cell, so content never
+    // reads perfect while extra ink exists anywhere in the
+    // drawing. Answer-text paths always parse to the task
+    // dimensions, so this only tightens hand-built drawings.
+    let extra_ink = drawing
+        .cells
+        .iter()
+        .enumerate()
+        .flat_map(|(y, row)| row.iter().enumerate().map(move |(x, cell)| (x, y, cell)))
+        .filter(|(x, y, cell)| cell.is_some() && (*x >= ideal.width || *y >= ideal.height))
+        .count();
+    let cells_matching = cells_matching.saturating_sub(extra_ink);
     let is_unique = task.unique;
-    let verdict_value = if all_satisfied && !(is_unique && drawing != ideal) {
+    // Audit 2026-12-20: a degenerate task (no rules, or an
+    // empty ideal) previously scored verdict/result 1.0 —
+    // `all_satisfied` is vacuously true over zero rules, so
+    // any drawing "solved" a rule-less task and the empty
+    // drawing "solved" an empty-ideal one. Admission gates
+    // reject such tasks, but the scorer itself must never
+    // mint a pass for them: no rules or no ideal ink, no
+    // verdict, whatever the drawing.
+    let degenerate = rules.is_empty() || reference_size == 0;
+    let verdict_value = if !degenerate && all_satisfied && !(is_unique && drawing != ideal) {
         1.0
     } else {
         0.0
     };
     let mut form_issues: Vec<String> = Vec::new();
-    let mut result_value = if all_satisfied {
+    if degenerate {
+        form_issues
+            .push("degenerate task: no rules or empty ideal; no drawing can solve it".into());
+    }
+    let mut result_value = if !degenerate && all_satisfied {
         let actual_size = drawing.n_filled();
         if actual_size == 0 {
             if reference_size > 0 {
@@ -975,6 +1020,10 @@ pub fn verify_drawing(task: &Task, drawing: &Drawing) -> WriteResult {
                 .into(),
         );
     }
+    // The count must agree with the list: a uniqueness issue
+    // with count 0 read as exact-ideal in the scoring layer
+    // (full relative grade for a non-ideal drawing).
+    let form_issue_count = form_issues.len();
     WriteResult {
         result: result_value,
         verdict: verdict_value,
@@ -998,7 +1047,7 @@ pub fn verify_drawing(task: &Task, drawing: &Drawing) -> WriteResult {
         content_cells_matching: cells_matching,
         content_cells_total: cells_total,
         form_score: 1.0,
-        form_issue_count: 0,
+        form_issue_count,
     }
 }
 
@@ -1065,7 +1114,6 @@ pub fn verify_answer_lines(task: &Task, lines: &[String], format: &str) -> Write
     result.content_cells_matching = content_matching;
     result.content_cells_total = content_total;
     result.form_score = form_score(height, n_answer_lines, &row_clean, &issues);
-    result.form_issue_count = issues.len();
     if !issues.is_empty() {
         let mut all_issues = issues;
         all_issues.extend(result.form_issues.iter().cloned());
@@ -1079,6 +1127,9 @@ pub fn verify_answer_lines(task: &Task, lines: &[String], format: &str) -> Write
             result.test_b = Some(0.0);
         }
     }
+    // Count agrees with the list, including a uniqueness issue
+    // on a cleanly parsed answer (previously count 0 there).
+    result.form_issue_count = result.form_issues.len();
     result
 }
 
@@ -1160,8 +1211,17 @@ where
     } else {
         (canonical_length as f64 / model_length as f64).min(1.0)
     };
-    let correct =
-        model_norm == ideal_norm || parse(&model_raw).map(|d| d == task.ideal).unwrap_or(false);
+    // Audit 2026-12-20: an empty ideal text (empty
+    // description, or TASK/SEED bookkeeping only) made the
+    // empty answer "correct" by empty==empty, even with a
+    // non-empty ideal drawing — the semantic wrapper guarded
+    // only the empty-ideal case. Nothing described, nothing
+    // read: an empty reference can never be matched, and an
+    // empty model text can never regenerate a drawing.
+    let correct = !ideal_norm.is_empty()
+        && !model_norm.is_empty()
+        && (model_norm == ideal_norm
+            || parse(&model_raw).map(|d| d == task.ideal).unwrap_or(false));
     if correct {
         return ReadResult {
             result: 1.0,
@@ -1175,10 +1235,17 @@ where
     }
     let ideal_lines: Vec<&str> = ideal_norm.split('\n').collect();
     let model_lines: Vec<&str> = model_norm.split('\n').collect();
+    let mut issues = line_issues(&ideal_lines, &model_lines);
+    if ideal_norm.is_empty() {
+        issues.push("ideal description is empty; nothing to read".into());
+    }
+    if model_norm.is_empty() {
+        issues.push("model description is empty".into());
+    }
     ReadResult {
         result: 0.0,
         correct: false,
-        issues: line_issues(&ideal_lines, &model_lines),
+        issues,
         reference_length,
         model_length,
         economy: 0.0,
@@ -1335,6 +1402,147 @@ mod tests {
     }
 
     #[test]
+    fn unknown_ink_inside_grid_counts_as_content() {
+        // Unknown symbol/colour/malformed ink on a background
+        // cell or over ideal ink: one content mismatch each,
+        // verdict 0, in both formats. (Out-of-grid extra
+        // rows/columns stay form-only, the established
+        // convention pinned in parser_correspondence.rs.)
+        let t = task(true);
+        for answer in [
+            "red=*,red=€,red=*\n.,blue=#,.",  // unknown symbol, background
+            "red=*,pink=*,red=*\n.,blue=#,.", // unknown colour, background
+            "red=*,€,red=*\n.,blue=#,.",      // malformed, background
+            "red=€,.,red=*\n.,blue=#,.",      // unknown symbol over ink
+            "red=*,red=.,red=*\n.,blue=#,.",  // '.' as symbol, background
+        ] {
+            let r = verify_answer(&t, answer, "word");
+            assert_eq!(r.verdict, 0.0, "{answer:?}");
+            assert_eq!(r.content_cells_matching, 5, "{answer:?}");
+            assert_eq!(r.content_cells_total, 6, "{answer:?}");
+            assert!(r.form_issue_count >= 1, "{answer:?}");
+            assert_eq!(r.form_issue_count, r.form_issues.len(), "{answer:?}");
+        }
+        for answer in [
+            "R*R€R*\n..B#..", // unknown symbol, background
+            "R*€€R*\n..B#..", // unknown colour letter, background
+            "R€..R*\n..B#..", // unknown symbol over ink
+            "R*R.R*\n..B#..", // '.' as symbol, background
+        ] {
+            let r = verify_answer(&t, answer, "symbol");
+            assert_eq!(r.verdict, 0.0, "{answer:?}");
+            assert_eq!(r.content_cells_matching, 5, "{answer:?}");
+            assert_eq!(r.form_issue_count, r.form_issues.len(), "{answer:?}");
+        }
+        // Out-of-grid ink: form issue, content unchanged
+        // (pinned convention, stated not hidden).
+        for answer in [
+            "red=*,.,red=*,€\n.,blue=#,.",
+            "red=*,.,red=*\n.,blue=#,.\n€,€,€",
+        ] {
+            let r = verify_answer(&t, answer, "word");
+            assert_eq!(r.verdict, 0.0, "{answer:?}");
+            assert_eq!(r.content_cells_matching, 6, "{answer:?}");
+            assert!(r.form_issue_count >= 1, "{answer:?}");
+        }
+    }
+
+    #[test]
+    fn bigger_drawing_extra_ink_not_content_perfect() {
+        // Drawing larger than the ideal, rules satisfied,
+        // unique task, unknown ink outside the ideal
+        // rectangle: verdict 0, content discounted per extra
+        // ink cell, uniqueness issue counted. Previously
+        // content read 6/6 with form_issue_count 0, which the
+        // scoring layer read as exact-ideal (full grade).
+        let mut t = task(true);
+        t.rules = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "color"),
+                ("value", "red"),
+                ("n", "2"),
+                ("op", "=="),
+            ],
+        )];
+        let bigger = Drawing::from_cells(
+            4,
+            2,
+            [
+                Block::new(0, 0, "red", "*"),
+                Block::new(2, 0, "red", "*"),
+                Block::new(1, 1, "blue", "#"),
+                Block::new(3, 0, "blue", "€"),
+                Block::new(3, 1, "blue", "€"),
+            ],
+        );
+        let r = verify_drawing(&t, &bigger);
+        assert_eq!(r.verdict, 0.0);
+        assert_eq!(r.content_cells_matching, 4); // 6 - 2 extra ink
+        assert_eq!(r.cells_matching, 4);
+        assert_eq!(r.form_issue_count, 1);
+        assert_eq!(r.form_issue_count, r.form_issues.len());
+        // Empty extra column: no content discount, but the
+        // uniqueness issue is still counted.
+        let wider_empty = Drawing::from_cells(
+            4,
+            2,
+            [
+                Block::new(0, 0, "red", "*"),
+                Block::new(2, 0, "red", "*"),
+                Block::new(1, 1, "blue", "#"),
+            ],
+        );
+        let r = verify_drawing(&t, &wider_empty);
+        assert_eq!(r.verdict, 0.0);
+        assert_eq!(r.content_cells_matching, 6);
+        assert_eq!(r.form_issue_count, 1);
+        // Cleanly parsed non-ideal on a unique task: count
+        // includes the uniqueness issue.
+        let r = verify_answer(&t, "red=*,blue=#,red=*\n.,blue=#,.", "word");
+        assert_eq!(r.verdict, 0.0);
+        assert_eq!(r.form_issue_count, 1);
+        assert_eq!(r.form_issue_count, r.form_issues.len());
+    }
+
+    #[test]
+    fn inconsistent_hand_built_drawings_do_not_panic() {
+        // `cells` shape disagreeing with width/height on either
+        // side: mismatches, verdict 0, no index panic. A
+        // corrupt-token ideal (struct literal) likewise.
+        let t = task(true);
+        let short = Drawing {
+            width: 3,
+            height: 2,
+            cells: vec![vec![None]],
+        };
+        let r = verify_drawing(&t, &short);
+        assert_eq!(r.verdict, 0.0);
+        assert!(r.content_cells_matching < r.content_cells_total);
+        let mut corrupt = task(true);
+        corrupt.ideal = Drawing {
+            width: 3,
+            height: 2,
+            cells: vec![
+                vec![
+                    Some(Block {
+                        x: 0,
+                        y: 0,
+                        color: "red".into(),
+                        symbol: "a,b".into(),
+                    }),
+                    None,
+                    Some(Block::new(2, 0, "red", "*")),
+                ],
+                vec![None, Some(Block::new(1, 1, "blue", "#")), None],
+            ],
+        };
+        let r = verify_answer(&corrupt, "red=*,.,red=*\n.,blue=#,.", "word");
+        assert_eq!(r.verdict, 0.0);
+        assert!(r.content_cells_matching < r.content_cells_total);
+    }
+
+    #[test]
     fn read_basics() {
         let t = task(false);
         // TASK/SEED absent or wrong: still 1.0 (Mohamed's fix).
@@ -1349,5 +1557,160 @@ mod tests {
         assert_eq!(bad.issues.len(), 1);
         assert_eq!(normalise_text("  a   b \n\n c "), "a b\nc");
         assert!(validate_task_complete(&t).is_ok());
+        // Audit 2026-12-20: empty reference / empty answer
+        // never reads as correct (empty == empty false pass).
+        let mut no_desc = task(false);
+        no_desc.description = "TASK t1\nSEED 7\n".into();
+        for answer in ["", "  \n", "TASK x\nSEED 1\n"] {
+            let r = verify_read(&no_desc, answer);
+            assert!(!r.correct && r.result == 0.0, "{answer:?}");
+            assert!(!r.issues.is_empty());
+        }
+        let empty_answer = verify_read(&t, "");
+        assert!(!empty_answer.correct && empty_answer.result == 0.0);
+    }
+
+    #[test]
+    fn degenerate_task_never_scores_a_pass() {
+        // Audit 2026-12-20: zero rules (vacuous satisfaction)
+        // and empty ideal both minted verdict/result 1.0.
+        let mut no_rules = task(false);
+        no_rules.rules = Vec::new();
+        for drawing in [no_rules.ideal.clone(), Drawing::empty(3, 2)] {
+            let r = verify_drawing(&no_rules, &drawing);
+            assert_eq!(r.verdict, 0.0);
+            assert_eq!(r.result, 0.0);
+            assert!(!r.form_issues.is_empty());
+            assert_eq!(r.form_issue_count, r.form_issues.len());
+        }
+        let mut empty_ideal = task(true);
+        empty_ideal.ideal = Drawing::empty(3, 2);
+        let r = verify_drawing(&empty_ideal, &Drawing::empty(3, 2));
+        assert_eq!(r.verdict, 0.0);
+        assert_eq!(r.result, 0.0);
+        let r = verify_answer(&no_rules, "red=*,.,red=*\n.,blue=#,.", "word");
+        assert_eq!(r.verdict, 0.0);
+        assert_eq!(r.result, 0.0);
+    }
+
+    fn nested_fnv(s: &str) -> (usize, u64) {
+        let mut h: u64 = 14695981039346656037;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(1099511628211);
+        }
+        (s.len(), h)
+    }
+
+    fn nested_bare(s: &str) -> usize {
+        s.matches("NaN").count() + s.matches("inf").count()
+    }
+
+    #[test]
+    fn nested_json_nan_write_and_read_corrupt_floats() {
+        for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e308, -1e308] {
+            let mut w = WriteResult {
+                result: 0.5,
+                all_satisfied: false,
+                test_a: Some(100.0),
+                test_b: None,
+                rule_results: Vec::new(),
+                form_issues: vec!["gap".to_string()],
+                n_filled: 3,
+                reference_size: 4,
+                verdict: 0.0,
+                rules_satisfied: 1,
+                rules_total: 2,
+                contentful_rules_satisfied: 1,
+                cells_matching: 5,
+                cells_total: 6,
+                content_score: 0.75,
+                content_cells_matching: 3,
+                content_cells_total: 4,
+                form_score: 0.25,
+                form_issue_count: 1,
+            };
+            w.result = v;
+            w.verdict = v;
+            w.test_a = Some(v);
+            w.test_b = Some(v);
+            w.content_score = v;
+            w.form_score = v;
+            let json = w.to_json();
+            eprintln!(
+                "write v={v} bare={} nulls={}",
+                nested_bare(&json),
+                json.matches("null").count()
+            );
+            assert_eq!(nested_bare(&json), 0, "{json}");
+            if v.is_finite() {
+                assert_eq!(json.matches("null").count(), 0, "{json}");
+            } else {
+                // result, verdict, test_a, test_b, content, form,
+                // derived form_error_rate, closeness_key[0].
+                assert_eq!(json.matches("null").count(), 8, "{json}");
+            }
+            let r = ReadResult {
+                result: v,
+                correct: false,
+                issues: Vec::new(),
+                reference_length: 10,
+                model_length: 12,
+                economy: v,
+                canonical_length: 10,
+            };
+            let json = r.to_json();
+            eprintln!(
+                "read v={v} bare={} nulls={}",
+                nested_bare(&json),
+                json.matches("null").count()
+            );
+            assert_eq!(nested_bare(&json), 0, "{json}");
+            assert_eq!(
+                json.matches("null").count(),
+                if v.is_finite() { 0 } else { 2 },
+                "{json}"
+            );
+        }
+    }
+
+    #[test]
+    fn nested_json_valid_fingerprint() {
+        let w = WriteResult {
+            result: 0.5,
+            all_satisfied: false,
+            test_a: Some(100.0),
+            test_b: None,
+            rule_results: Vec::new(),
+            form_issues: vec!["gap".to_string()],
+            n_filled: 3,
+            reference_size: 4,
+            verdict: 0.0,
+            rules_satisfied: 1,
+            rules_total: 2,
+            contentful_rules_satisfied: 1,
+            cells_matching: 5,
+            cells_total: 6,
+            content_score: 0.75,
+            content_cells_matching: 3,
+            content_cells_total: 4,
+            form_score: 0.25,
+            form_issue_count: 1,
+        };
+        let r = ReadResult {
+            result: 1.0,
+            correct: true,
+            issues: Vec::new(),
+            reference_length: 10,
+            model_length: 12,
+            economy: 0.8333333333333334,
+            canonical_length: 10,
+        };
+        let joined = format!("{}\n{}", w.to_json(), r.to_json());
+        assert_eq!(
+            nested_fnv(&joined),
+            (686, 0xf1aef7c79eb4ceda),
+            "actual fingerprint for {joined}"
+        );
     }
 }

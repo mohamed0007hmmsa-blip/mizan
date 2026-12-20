@@ -83,16 +83,35 @@ impl HybridWitness {
     /// Wrap an explicit dual witness (e.g. a punctured one)
     /// with syndrome checks, validating the field bound.
     pub fn from_dual(dual: DualWitness, q: u64, r: usize) -> Result<Self, String> {
-        if r == 0 || r > 64 {
-            return Err(format!("r must be in 1..=64, got {r}"));
+        let hybrid = Self { dual, q, r };
+        hybrid.validate()?;
+        Ok(hybrid)
+    }
+
+    /// Structural validity, including for instances built by
+    /// struct literal (public fields): `r` in 1..=64 (r = 0
+    /// would make the syndrome reading vacuous and let a
+    /// punctured dual false-accept), prime `q` with
+    /// `2n < q <= i64::MAX` (signed error residues are computed
+    /// in i64; a larger prime silently wraps the cast and
+    /// breaks the free moment), and a structurally valid dual
+    /// (shapes, permutation, nonnegative reduced costs, tight
+    /// witness cells; punctured zero cells pass).
+    fn validate(&self) -> Result<(), String> {
+        if self.r == 0 || self.r > 64 {
+            return Err(format!("r must be in 1..=64, got {}", self.r));
         }
-        if !is_prime(q) || q <= 2 * dual.n as u64 {
+        self.dual.validate_structure()?;
+        if !is_prime(self.q)
+            || self.q as u128 <= 2 * self.dual.n as u128
+            || self.q > i64::MAX as u64
+        {
             return Err(format!(
-                "need prime q > 2n for signed error recovery, got q={q} n={}",
-                dual.n
+                "need prime q with 2n < q <= i64::MAX for signed error recovery, got q={} n={}",
+                self.q, self.dual.n
             ));
         }
-        Ok(Self { dual, q, r })
+        Ok(())
     }
 
     /// Decoding radius from the syndrome alone:
@@ -117,6 +136,7 @@ impl HybridWitness {
     /// check and is always zero for a permutation answer
     /// (Lean: `perm_error_syn_zero`).
     pub fn full_syndrome(&self, answer: &[usize]) -> Result<Vec<u64>, String> {
+        self.validate()?;
         if answer.len() != self.dual.n || !is_permutation(answer, self.dual.n) {
             return Err("answer is not a permutation of the columns".to_string());
         }
@@ -133,6 +153,7 @@ impl HybridWitness {
     /// reject, so puncturing one certificate cannot create a
     /// false accept inside the syndrome radius.
     pub fn score(&self, answer: &[usize]) -> Result<HybridScore, String> {
+        self.validate()?;
         let dual = self.dual.score(answer)?;
         let syndrome = self.shifted_syndrome(answer)?;
         let verdict = u8::from(dual.regret == 0 && syndrome.iter().all(|&s| s == 0));
@@ -161,6 +182,7 @@ impl HybridWitness {
     /// must treat a decoded answer as a hypothesis confirmed
     /// by re-scoring, never as proof.
     pub fn decode_from_syndrome(&self, shifted: &[u64]) -> Result<Vec<usize>, String> {
+        self.validate()?;
         if shifted.len() != self.r {
             return Err(format!(
                 "shifted syndrome must have {} entries, got {}",
@@ -196,6 +218,7 @@ impl HybridWitness {
     /// rejects it whenever the cycle fits the syndrome
     /// separation radius `r + 1`.
     pub fn puncture_cycle(&self, rows: &[usize]) -> Result<(Self, Vec<usize>), String> {
+        self.validate()?;
         let (dual, alt) = self.dual.puncture_cycle(rows)?;
         Ok((Self::from_dual(dual, self.q, self.r)?, alt))
     }
@@ -230,6 +253,16 @@ pub struct LadderComparison {
 /// (decoding per transmitted check) and hybrid vs dual-alone
 /// (false accept under tight-cycle puncture).
 pub fn compare_previous(instances: usize, n: usize) -> Result<LadderComparison, String> {
+    if instances == 0 || instances > 100 {
+        return Err(format!(
+            "instances must be in 1..=100, got {instances}: zero instances is empty evidence, not a ladder result"
+        ));
+    }
+    if !(3..=8).contains(&n) {
+        return Err(format!(
+            "n must be in 3..=8 for the exhaustive ladder comparison, got {n}"
+        ));
+    }
     let mut out = LadderComparison {
         instances,
         hybrid_decoded_weight2: 0,
@@ -400,5 +433,42 @@ mod tests {
         assert!(h.score(&[0, 0, 1, 2, 3, 4, 5, 6]).is_err());
         assert!(h.decode_from_syndrome(&[1, 2]).is_err());
         assert!(HybridWitness::from_dual(h.dual.clone(), 7, 3).is_err());
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    #[test]
+    fn audit_forged_hybrid_rejected() {
+        let h = HybridWitness::generate(1, 6, 9, 3).unwrap();
+        // Prime above i64::MAX wrapped the signed-residue cast.
+        assert!(HybridWitness::from_dual(h.dual.clone(), 18446744073709551557, 3).is_err());
+        // Forged dual shapes.
+        let bad_dual = crate::dual_witness::DualWitness {
+            n: 6,
+            witness: vec![0],
+            u: vec![],
+            v: vec![],
+            reduced: vec![],
+            cost: vec![],
+        };
+        assert!(HybridWitness::from_dual(bad_dual, 101, 3).is_err());
+        // Struct-literal r = 0: vacuous syndrome must not let a
+        // punctured dual false-accept.
+        let (punctured, alt) = h.puncture_cycle(&[0, 1, 2]).unwrap();
+        let forged = HybridWitness {
+            dual: punctured.dual.clone(),
+            q: punctured.q,
+            r: 0,
+        };
+        assert!(forged.score(&alt).is_err());
+        assert!(forged.decode_from_syndrome(&[]).is_err());
+        // Empty / out-of-scope ladder evidence.
+        assert!(compare_previous(0, 7).is_err());
+        assert!(compare_previous(1, 2).is_err());
+        assert!(compare_previous(1, 9).is_err());
+        assert!(compare_previous(101, 7).is_err());
     }
 }

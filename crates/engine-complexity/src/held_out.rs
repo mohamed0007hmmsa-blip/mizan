@@ -11,7 +11,7 @@
 //!   measured_spec = issued - held-out, audit_gain_total =
 //!   SUM of per-task audit gains over the issued family (the
 //!   single aggregation in `audit::family_audit_gain`), and
-//!   `x_holds` = `0 <= spec <= gain_total`. X is measured,
+//!   `x_holds` = schema-disjoint AND `0 <= spec <= gain_total`. X is measured,
 //!   never assumed. hH (held-out total = latent L) stays an
 //!   explicit named premise; nothing here proves it.
 //! * Equal family lengths are ENFORCED (the Lean
@@ -119,17 +119,32 @@ pub fn task_schema(task: &Task) -> TaskSchema {
 
 /// True iff two schemas are disjoint: different shape
 /// families, disjoint rule-kind sets, disjoint symbol
-/// alphabets, disjoint colour alphabets.
+/// alphabets, disjoint colour alphabets. Every component must
+/// be non-empty on both sides: an empty component is corrupt
+/// evidence, not "disjoint with everything" (2026-12-20
+/// adversarial audit).
 pub fn schemas_disjoint(a: &TaskSchema, b: &TaskSchema) -> bool {
-    a.shape_kind != b.shape_kind
+    let complete = |s: &TaskSchema| {
+        !s.shape_kind.is_empty()
+            && !s.rule_kinds.is_empty()
+            && !s.symbols.is_empty()
+            && !s.colors.is_empty()
+    };
+    complete(a)
+        && complete(b)
+        && a.shape_kind != b.shape_kind
         && a.rule_kinds.is_disjoint(&b.rule_kinds)
         && a.symbols.is_disjoint(&b.symbols)
         && a.colors.is_disjoint(&b.colors)
 }
 
-/// True iff EVERY issued/held-out pair is schema-disjoint.
-/// Vacuously true when either family is empty.
+/// True iff both families are non-empty and EVERY
+/// issued/held-out pair is schema-disjoint. An empty family is
+/// no evidence and never a vacuous pass.
 pub fn families_schema_disjoint(issued: &[Task], held_out: &[Task]) -> bool {
+    if issued.is_empty() || held_out.is_empty() {
+        return false;
+    }
     let issued_schemas: Vec<TaskSchema> = issued.iter().map(task_schema).collect();
     let held_schemas: Vec<TaskSchema> = held_out.iter().map(task_schema).collect();
     issued_schemas
@@ -197,6 +212,49 @@ fn validate_build_sizes(opts: &BuildOptions) -> Result<(), String> {
     Ok(())
 }
 
+/// Content identity of a task for duplicate-evidence checks:
+/// shape, alphabets, rules with parameters, ideal rows.
+/// Provenance (id/seed/text) is excluded, so the same task
+/// reached twice is a duplicate.
+fn task_content_identity(task: &Task) -> String {
+    let mut rules: Vec<String> = task
+        .rules
+        .iter()
+        .map(|r| {
+            let params: Vec<String> = r.params.iter().map(|(k, v)| format!("{k}={v}")).collect();
+            format!("{}({})", r.kind, params.join(","))
+        })
+        .collect();
+    rules.sort();
+    format!(
+        "{}|{}x{}|sym={}|col={}|rules={}|ideal={}",
+        task.shape_kind,
+        task.width,
+        task.height,
+        task.allowed_symbols.join(","),
+        task.allowed_colors.join(","),
+        rules.join(";"),
+        task.ideal.rows_as_text().join("/")
+    )
+}
+
+/// A candidate/family task is usable evidence only with a
+/// shape, non-empty alphabets, and rules that pass the checked
+/// constructor (hand-built corrupt rules are refused, never
+/// scored).
+fn task_evidence_valid(task: &Task) -> bool {
+    !task.shape_kind.is_empty()
+        && task.width > 0
+        && task.height > 0
+        && !task.allowed_symbols.is_empty()
+        && !task.allowed_colors.is_empty()
+        && !task.rules.is_empty()
+        && task
+            .rules
+            .iter()
+            .all(|r| engine_core::program::Rule::try_new(r.kind.clone(), r.params.clone()).is_ok())
+}
+
 /// Build a schema-disjoint pair with the task generator
 /// supplied. `generate(seed, unique_loop, spec)` mirrors
 /// Python `generate_task(seed=rng.randrange(2**31),
@@ -244,7 +302,11 @@ where
             opts.unique_loop,
             &issued_spec,
         )?;
-        if candidate.rules.is_empty() {
+        if !task_evidence_valid(&candidate)
+            || issued
+                .iter()
+                .any(|t| task_content_identity(t) == task_content_identity(&candidate))
+        {
             continue;
         }
         if schemas_disjoint(&task_schema(&candidate), &held_spec_schema) {
@@ -272,7 +334,11 @@ where
             opts.unique_loop,
             &held_out_spec,
         )?;
-        if candidate.rules.is_empty() {
+        if !task_evidence_valid(&candidate)
+            || held_out
+                .iter()
+                .any(|t| task_content_identity(t) == task_content_identity(&candidate))
+        {
             continue;
         }
         if issued
@@ -340,12 +406,29 @@ pub struct HeldOutMeasurement {
     pub errors: Vec<String>,
 }
 
+/// JSON number rendering: finite values keep their exact
+/// `Display` form; non-finite renders `null`, never bare
+/// `NaN`/`inf` (invalid JSON).
+fn json_f64(x: f64) -> String {
+    if x.is_finite() {
+        format!("{x}")
+    } else {
+        "null".to_string()
+    }
+}
+fn json_opt_f64(v: Option<f64>) -> String {
+    match v {
+        Some(x) => json_f64(x),
+        None => "null".to_string(),
+    }
+}
+
 impl HeldOutMeasurement {
     /// Serialise to JSON (same keys and order as the Python `to_dict`).
     pub fn to_json(&self) -> String {
         let scores = |v: &[f64]| -> String {
             v.iter()
-                .map(|s| s.to_string())
+                .map(|s| json_f64(*s))
                 .collect::<Vec<_>>()
                 .join(", ")
         };
@@ -361,10 +444,10 @@ impl HeldOutMeasurement {
              \"issued_n\": {}, \"held_out_n\": {}, \
              \"issued_scores\": [{}], \"held_out_scores\": [{}], \
              \"errors\": [{}]}}",
-            self.issued_total,
-            self.held_out_total,
-            self.measured_spec,
-            self.audit_gain_total,
+            json_f64(self.issued_total),
+            json_f64(self.held_out_total),
+            json_f64(self.measured_spec),
+            json_f64(self.audit_gain_total),
             self.x_holds,
             self.schema_disjoint,
             self.issued_n,
@@ -408,12 +491,25 @@ where
     if issued
         .iter()
         .chain(held_out.iter())
-        .any(|t| t.rules.is_empty())
+        .any(|t| !task_evidence_valid(t))
     {
-        return Err("held-out measurement rejects rule-free tasks \
+        return Err("held-out measurement rejects rule-free or corrupt tasks \
              (Round 7, §R30: a task with no rules has empty \
              schema and is 'disjoint' with everything)"
             .to_string());
+    }
+    // Duplicate task content inside one family is duplicate
+    // evidence: refused, never double-counted.
+    for family in [issued, held_out] {
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        if family
+            .iter()
+            .any(|t| !seen.insert(task_content_identity(t)))
+        {
+            return Err(
+                "held-out measurement rejects duplicate task content within a family".to_string(),
+            );
+        }
     }
 
     let mut run = |tasks: &[Task]| -> (Vec<f64>, Vec<String>) {
@@ -439,13 +535,21 @@ where
     let held_total: f64 = held_scores.iter().sum();
     let spec = issued_total - held_total;
     let gain_total = family_audit_gain(issued);
+    if !gain_total.is_finite() || !spec.is_finite() {
+        return Err(format!(
+            "held-out measurement produced non-finite totals: spec={spec}, gain={gain_total}"
+        ));
+    }
+    let schema_disjoint = families_schema_disjoint(issued, held_out);
     Ok(HeldOutMeasurement {
         issued_total,
         held_out_total: held_total,
         measured_spec: spec,
         audit_gain_total: gain_total,
-        x_holds: 0.0 <= spec && spec <= gain_total,
-        schema_disjoint: families_schema_disjoint(issued, held_out),
+        // X is a claim about a schema-disjoint pair: without
+        // disjointness it does not hold, whatever the totals say.
+        x_holds: schema_disjoint && 0.0 <= spec && spec <= gain_total,
+        schema_disjoint,
         issued_n: issued.len(),
         held_out_n: held_out.len(),
         issued_scores,
@@ -502,16 +606,13 @@ pub struct RepeatedExamStats {
 impl RepeatedExamStats {
     /// Serialise to JSON (same keys and order as the Python `to_dict`).
     pub fn to_json(&self) -> String {
-        let opt = |v: Option<f64>| match v {
-            Some(x) => x.to_string(),
-            None => "null".to_string(),
-        };
+        let opt = json_opt_f64;
         format!(
             "{{\"n\": {}, \"mean\": {}, \"variance\": {}, \
              \"std_error\": {}, \"luck_bound\": {}}}",
             self.n,
-            self.mean,
-            self.variance,
+            json_f64(self.mean),
+            json_f64(self.variance),
             opt(self.std_error),
             opt(self.luck_bound)
         )
@@ -527,14 +628,20 @@ pub fn repeated_exam_stats(totals: &[f64], delta: f64) -> Result<RepeatedExamSta
     if n == 0 {
         return Err("repeated-exam statistics need at least one exam".to_string());
     }
-    if delta.partial_cmp(&0.0) != Some(Ordering::Greater) {
+    if delta.partial_cmp(&0.0) != Some(Ordering::Greater) || !delta.is_finite() {
         return Err(format!(
-            "luck-bound deviation threshold must be positive: delta={}",
+            "luck-bound deviation threshold must be positive and finite: delta={}",
             py_float_repr(delta)
         ));
     }
+    if totals.iter().any(|v| !v.is_finite()) {
+        return Err("repeated-exam totals must all be finite".to_string());
+    }
     let mean: f64 = totals.iter().sum::<f64>() / n as f64;
     let variance: f64 = totals.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n as f64;
+    if !mean.is_finite() || !variance.is_finite() {
+        return Err("repeated-exam statistics overflowed to a non-finite value".to_string());
+    }
     let (std_error, luck_bound) = if n < 2 {
         (None, None)
     } else {
@@ -592,15 +699,12 @@ pub struct RepeatedHeldOutMeasurement {
 impl RepeatedHeldOutMeasurement {
     /// Serialise to JSON (same keys and order as the Python `to_dict`).
     pub fn to_json(&self) -> String {
-        let opt = |v: Option<f64>| match v {
-            Some(x) => x.to_string(),
-            None => "null".to_string(),
-        };
+        let opt = json_opt_f64;
         let seeds: Vec<String> = self.seeds.iter().map(|s| s.to_string()).collect();
         let exams: Vec<String> = self.exams.iter().map(|e| e.to_json()).collect();
         let totals = |v: &[f64]| -> String {
             v.iter()
-                .map(|s| s.to_string())
+                .map(|s| json_f64(*s))
                 .collect::<Vec<_>>()
                 .join(", ")
         };
@@ -615,10 +719,10 @@ impl RepeatedHeldOutMeasurement {
             exams.join(", "),
             totals(&self.held_out_totals),
             totals(&self.issued_totals),
-            self.mean_held_out,
-            self.variance_held_out,
+            json_f64(self.mean_held_out),
+            json_f64(self.variance_held_out),
             opt(self.std_error_held_out),
-            self.delta,
+            json_f64(self.delta),
             opt(self.luck_bound),
             self.fluctuation_measured
         )
@@ -665,9 +769,9 @@ fn validate_repeated(opts: &RepeatedOptions) -> Result<(), String> {
             opts.n
         ));
     }
-    if opts.delta.partial_cmp(&0.0) != Some(Ordering::Greater) {
+    if opts.delta.partial_cmp(&0.0) != Some(Ordering::Greater) || !opts.delta.is_finite() {
         return Err(format!(
-            "luck-bound deviation threshold must be positive: delta={}",
+            "luck-bound deviation threshold must be positive and finite: delta={}",
             py_float_repr(opts.delta)
         ));
     }
@@ -801,7 +905,10 @@ mod tests {
             std::slice::from_ref(&issued),
             &[held]
         ));
-        assert!(families_schema_disjoint(&[], std::slice::from_ref(&issued)));
+        assert!(!families_schema_disjoint(
+            &[],
+            std::slice::from_ref(&issued)
+        ));
         // Same shape: not disjoint.
         let same = task("s", "cross", &["green"], &["#"], vec![count_rule()]);
         assert!(!schemas_disjoint(
@@ -884,5 +991,184 @@ mod tests {
             .iter()
             .chain(held_out.iter())
             .all(|t| !t.rules.is_empty()));
+    }
+
+    #[test]
+    fn empty_or_degenerate_schemas_are_not_disjoint_evidence() {
+        let issued = task("i", "cross", &["red"], &["*"], vec![count_rule()]);
+        // Empty family: no evidence, not a vacuous pass.
+        assert!(!families_schema_disjoint(
+            &[],
+            std::slice::from_ref(&issued)
+        ));
+        assert!(!families_schema_disjoint(
+            std::slice::from_ref(&issued),
+            &[]
+        ));
+        assert!(!families_schema_disjoint(&[], &[]));
+        // Empty alphabets are corrupt, not "disjoint with everything".
+        let mut a = task_schema(&issued);
+        let mut b = task_schema(&issued);
+        a.shape_kind = "cross".into();
+        b.shape_kind = "rectangle_solid".into();
+        a.rule_kinds = ["count".to_string()].into_iter().collect();
+        b.rule_kinds = ["tiling".to_string()].into_iter().collect();
+        a.symbols.clear();
+        b.symbols.clear();
+        a.colors.clear();
+        b.colors.clear();
+        assert!(!schemas_disjoint(&a, &b));
+    }
+
+    #[test]
+    fn nonfinite_exam_stats_are_errors_not_zero_bounds() {
+        assert!(repeated_exam_stats(&[f64::NAN, 1.0], 1.0).is_err());
+        assert!(repeated_exam_stats(&[f64::INFINITY, 1.0], 1.0).is_err());
+        // delta=inf used to report luck_bound exactly 0.0.
+        assert!(repeated_exam_stats(&[1.0, 2.0], f64::INFINITY).is_err());
+        assert!(repeated_exam_stats(&[1.0, 2.0], f64::NAN).is_err());
+        // Finite inputs whose variance overflows are refused too.
+        assert!(repeated_exam_stats(&[1e308, -1e308], 1.0).is_err());
+    }
+
+    #[test]
+    fn x_holds_requires_disjointness_and_distinct_tasks() {
+        // Same schema both sides: spec 0 <= gain, but X must not
+        // hold without schema disjointness.
+        let issued = vec![task("i1", "cross", &["red"], &["*"], vec![count_rule()])];
+        let held = vec![task("h1", "cross", &["red"], &["*"], vec![count_rule()])];
+        let m = measure_held_out(|t| Ok(t.ideal.clone()), &issued, &held).unwrap();
+        assert!(!m.schema_disjoint);
+        assert!(!m.x_holds);
+        // The same task content twice in one family is duplicate
+        // evidence, refused rather than double-counted.
+        let dup = vec![
+            task("i1", "cross", &["red"], &["*"], vec![count_rule()]),
+            task("i2", "cross", &["red"], &["*"], vec![count_rule()]),
+        ];
+        let held2 = vec![
+            task(
+                "h1",
+                "rectangle_solid",
+                &["green"],
+                &["#"],
+                vec![Rule::from_pairs(
+                    "tiling",
+                    &[("period_x", "3"), ("period_y", "3")],
+                )],
+            ),
+            task(
+                "h2",
+                "rectangle_solid",
+                &["yellow"],
+                &["+"],
+                vec![Rule::from_pairs(
+                    "tiling",
+                    &[("period_x", "2"), ("period_y", "2")],
+                )],
+            ),
+        ];
+        assert!(measure_held_out(|t| Ok(t.ideal.clone()), &dup, &held2).is_err());
+    }
+
+    fn fnv_20261220(s: &str) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+    fn bare_nonfinite_20261220(s: &str) -> bool {
+        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
+    }
+
+    fn held_fixture_20261220() -> HeldOutMeasurement {
+        HeldOutMeasurement {
+            issued_total: 3.5,
+            held_out_total: 2.5,
+            measured_spec: 1.0,
+            audit_gain_total: 1.5,
+            x_holds: true,
+            schema_disjoint: true,
+            issued_n: 4,
+            held_out_n: 4,
+            issued_scores: vec![1.0, 0.5],
+            held_out_scores: vec![0.5, 0.0],
+            errors: vec![],
+        }
+    }
+    #[test]
+    fn valid_output_fingerprint_20261220() {
+        let s = format!(
+            "{}{}{}",
+            held_fixture_20261220().to_json(),
+            RepeatedExamStats {
+                n: 3,
+                mean: 2.5,
+                variance: 0.25,
+                std_error: Some(0.28867513459481287),
+                luck_bound: Some(0.08333333333333333)
+            }
+            .to_json(),
+            RepeatedHeldOutMeasurement {
+                n: 1,
+                seeds: vec![7],
+                exams: vec![held_fixture_20261220()],
+                held_out_totals: vec![2.5],
+                issued_totals: vec![3.5],
+                mean_held_out: 2.5,
+                variance_held_out: 0.0,
+                std_error_held_out: None,
+                delta: 1.0,
+                luck_bound: None,
+                fluctuation_measured: false
+            }
+            .to_json()
+        );
+        assert_eq!(
+            (s.len(), fnv_20261220(&s)),
+            (796, 7148874010806059046),
+            "{s}"
+        );
+    }
+    #[test]
+    fn nonfinite_json_renders_null_20261220() {
+        let mut m = held_fixture_20261220();
+        m.issued_total = f64::NAN;
+        m.measured_spec = f64::INFINITY;
+        m.issued_scores = vec![f64::NAN, 1.0];
+        m.held_out_scores = vec![f64::NEG_INFINITY];
+        let s = m.to_json();
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("\"issued_total\": null"), "{s}");
+        assert!(s.contains("\"issued_scores\": [null, 1]"), "{s}");
+        let s = RepeatedExamStats {
+            n: 2,
+            mean: f64::NAN,
+            variance: f64::INFINITY,
+            std_error: Some(f64::NAN),
+            luck_bound: Some(f64::INFINITY),
+        }
+        .to_json();
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("\"mean\": null"), "{s}");
+        let s = RepeatedHeldOutMeasurement {
+            n: 1,
+            seeds: vec![7],
+            exams: vec![m],
+            held_out_totals: vec![f64::NAN],
+            issued_totals: vec![f64::INFINITY],
+            mean_held_out: f64::NAN,
+            variance_held_out: f64::INFINITY,
+            std_error_held_out: Some(f64::NAN),
+            delta: f64::INFINITY,
+            luck_bound: Some(f64::NEG_INFINITY),
+            fluctuation_measured: false,
+        }
+        .to_json();
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("\"delta\": null"), "{s}");
     }
 }

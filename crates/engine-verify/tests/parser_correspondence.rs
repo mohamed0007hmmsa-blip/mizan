@@ -102,6 +102,46 @@ fn soup_text(rng: &mut Rng, max_len: usize) -> String {
     (0..len).map(|_| *rng.pick(SOUP)).collect()
 }
 
+/// A mostly-valid answer of exactly `width`x`height`, with
+/// 0-2 random character mutations. Pure soup essentially
+/// never reaches the issue-free branch (measured 2026-12-20:
+/// 0/4000 clean and 0 blocks at all in word format, 0/4000
+/// clean in symbol format), so half the adversarial cases
+/// are structured; the counters asserted below keep that
+/// branch from silently going dead again.
+fn structured_word(rng: &mut Rng, width: usize, height: usize) -> String {
+    let cells = ["red=*", "blue=#", ".", "red=*", "blue=#"];
+    let lines: Vec<String> = (0..height)
+        .map(|_| {
+            (0..width)
+                .map(|_| *rng.pick(&cells))
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .collect();
+    mutate_chars(rng, lines.join("\n"))
+}
+
+fn structured_symbol(rng: &mut Rng, width: usize, height: usize) -> String {
+    let pairs = ["R*", "B#", "..", "R*", "B#"];
+    let lines: Vec<String> = (0..height)
+        .map(|_| (0..width).map(|_| *rng.pick(&pairs)).collect::<String>())
+        .collect();
+    mutate_chars(rng, lines.join("\n"))
+}
+
+fn mutate_chars(rng: &mut Rng, text: String) -> String {
+    let mut chars: Vec<char> = text.chars().collect();
+    for _ in 0..rng.below(3) {
+        if chars.is_empty() {
+            break;
+        }
+        let at = rng.below(chars.len());
+        chars[at] = *rng.pick(SOUP);
+    }
+    chars.into_iter().collect()
+}
+
 /// Mirrors: shape totality, block-in-vocabulary (a), issue-free
 /// ⇒ exact line/cell counts (d), wrong counts ⇒ issues,
 /// format→parse round trip from an issue-free parse (e).
@@ -111,13 +151,20 @@ fn word_adversarial_shape_vocab_counts_roundtrip() {
     let colours = strings(&["red", "blue"]);
     let alphabet = strings(&["*", "#"]);
     let mut rng = Rng(0x2026_1219_0001);
+    let (mut clean_cases, mut total_blocks) = (0usize, 0usize);
     for case in 0..4000 {
         let width = 1 + rng.below(8);
         let height = 1 + rng.below(8);
-        let text = soup_text(&mut rng, 120);
+        let text = if case % 2 == 0 {
+            soup_text(&mut rng, 120)
+        } else {
+            structured_word(&mut rng, width, height)
+        };
         let constrained = case % 2 == 0;
         let alpha: Option<&[String]> = if constrained { Some(&alphabet) } else { None };
         let (drawing, issues) = parse_answer_text(&text, width, height, alpha, &colours);
+        clean_cases += issues.is_empty() as usize;
+        total_blocks += drawing.cells.iter().flatten().flatten().count();
         assert_shape(&drawing, width, height);
         for row in &drawing.cells {
             for cell in row.iter().flatten() {
@@ -151,6 +198,15 @@ fn word_adversarial_shape_vocab_counts_roundtrip() {
             assert_eq!(again, drawing, "case {case}");
         }
     }
+    // Coverage floor: the issue-free round-trip branch above
+    // and block production must actually happen (soup alone
+    // measured 0 clean / 0 blocks in 4000 cases).
+    println!("word adversarial: clean={clean_cases}/4000 blocks={total_blocks}");
+    assert!(clean_cases >= 300, "clean branch starved: {clean_cases}");
+    assert!(
+        total_blocks >= 3000,
+        "block production starved: {total_blocks}"
+    );
 }
 
 /// Same mirror set, symbol format.
@@ -159,13 +215,20 @@ fn symbol_adversarial_shape_vocab_counts_roundtrip() {
     let colours = strings(&["red", "blue"]);
     let symbols = strings(&["*", "#"]);
     let mut rng = Rng(0x2026_1219_0002);
+    let (mut clean_cases, mut total_blocks) = (0usize, 0usize);
     for case in 0..4000 {
         let width = 1 + rng.below(8);
         let height = 1 + rng.below(8);
-        let text = soup_text(&mut rng, 120);
+        let text = if case % 2 == 0 {
+            soup_text(&mut rng, 120)
+        } else {
+            structured_symbol(&mut rng, width, height)
+        };
         let constrained = case % 2 == 0;
         let syms: Option<&[String]> = if constrained { Some(&symbols) } else { None };
         let (drawing, issues) = parse_symbol_answer(&text, width, height, &colours, syms);
+        clean_cases += issues.is_empty() as usize;
+        total_blocks += drawing.cells.iter().flatten().flatten().count();
         assert_shape(&drawing, width, height);
         for row in &drawing.cells {
             for cell in row.iter().flatten() {
@@ -200,6 +263,12 @@ fn symbol_adversarial_shape_vocab_counts_roundtrip() {
             assert_eq!(again, drawing, "case {case}");
         }
     }
+    println!("symbol adversarial: clean={clean_cases}/4000 blocks={total_blocks}");
+    assert!(clean_cases >= 300, "clean branch starved: {clean_cases}");
+    assert!(
+        total_blocks >= 3000,
+        "block production starved: {total_blocks}"
+    );
 }
 
 /// Mirrors (b)/(c) word cells: malformed and out-of-vocabulary
@@ -399,9 +468,15 @@ fn wrong_counts_always_issue_shape_exact() {
         strings(&["red=*,.", ""]),                  // empty line = 0 cells
         vec![],                                     // no lines
     ];
-    for lines in &word_variants {
+    // Exact issue counts per defect, pinned: a missing line
+    // cascades (line-count issue + one cell-count issue per
+    // absent line), every other single defect reports once.
+    // Form scoring counts issues, so a change here is a
+    // form-score change, not a detail.
+    let word_issue_counts = [2, 1, 1, 1, 1, 3];
+    for (lines, expected) in word_variants.iter().zip(word_issue_counts) {
         let (drawing, issues) = parse_answer_lines(lines, 2, 2, Some(&alphabet), &colours);
-        assert!(!issues.is_empty(), "{lines:?} must issue");
+        assert_eq!(issues.len(), expected, "{lines:?} issues {issues:?}");
         assert_shape(&drawing, 2, 2);
     }
     // Extra line / extra cell do not poison the best-effort grid.
@@ -423,9 +498,10 @@ fn wrong_counts_always_issue_shape_exact() {
         strings(&["R*..", ""]),             // empty line
         vec![],                             // no lines
     ];
-    for lines in &symbol_variants {
+    let symbol_issue_counts = [2, 1, 1, 1, 1, 1, 1, 3];
+    for (lines, expected) in symbol_variants.iter().zip(symbol_issue_counts) {
         let (drawing, issues) = parse_symbol_lines(lines, 2, 2, &colours, Some(&alphabet));
-        assert!(!issues.is_empty(), "{lines:?} must issue");
+        assert_eq!(issues.len(), expected, "{lines:?} issues {issues:?}");
         assert_shape(&drawing, 2, 2);
     }
     for lines in [&symbol_variants[1], &symbol_variants[5]] {
@@ -462,7 +538,7 @@ fn one_bad_cell_anywhere_issues_and_empties_only_it() {
             lines[bad_y] = cells.join(",");
             let (drawing, issues) =
                 parse_answer_lines(&lines, width, height, Some(&alphabet), &colours);
-            assert!(!issues.is_empty(), "case {case} bad {bad}");
+            assert_eq!(issues.len(), 1, "case {case} bad {bad}: {issues:?}");
             assert_eq!(drawing.cells[bad_y][bad_x], None, "case {case} bad {bad}");
             for y in 0..height {
                 for x in 0..width {
@@ -486,7 +562,7 @@ fn one_bad_cell_anywhere_issues_and_empties_only_it() {
             lines[bad_y] = chars.into_iter().collect();
             let (drawing, issues) =
                 parse_symbol_lines(&lines, width, height, &colours, Some(&alphabet));
-            assert!(!issues.is_empty(), "case {case} bad {bad}");
+            assert_eq!(issues.len(), 1, "case {case} bad {bad}: {issues:?}");
             assert_eq!(drawing.cells[bad_y][bad_x], None, "case {case} bad {bad}");
             for y in 0..height {
                 for x in 0..width {
@@ -553,4 +629,58 @@ fn string_mechanics_boundary_pinned() {
     let (drawing, issues) = parse_answer_text("red=🙂", 1, 1, None, &colours);
     assert!(issues.is_empty(), "{issues:?}");
     assert_eq!(drawing.cells[0][0].as_ref().unwrap().symbol, "🙂");
+}
+
+/// The round-trip tests above format through the same
+/// `COLOR_CODES_FALLBACK` table the parser reads, so a swapped
+/// pair in the table (R<->B) would round-trip cleanly and no
+/// test would notice. Pin the table literally, pin each code
+/// letter parsing to its named colour, and pin the exact
+/// word-format rendering of a known drawing (a co-mutation of
+/// formatter+parser cannot pass these).
+#[test]
+fn colour_code_table_and_word_format_pinned_exactly() {
+    assert_eq!(
+        COLOR_CODES_FALLBACK,
+        [
+            ("red", "R"),
+            ("blue", "B"),
+            ("green", "G"),
+            ("yellow", "Y"),
+            ("orange", "O"),
+            ("purple", "P"),
+            ("black", "X"),
+            ("white", "W"),
+        ]
+    );
+    let all_colours: Vec<String> = COLOR_CODES_FALLBACK
+        .iter()
+        .map(|(colour, _)| colour.to_string())
+        .collect();
+    for (colour, code) in COLOR_CODES_FALLBACK {
+        let (drawing, issues) = parse_symbol_answer(&format!("{code}*"), 1, 1, &all_colours, None);
+        assert!(issues.is_empty(), "{code}: {issues:?}");
+        let block = drawing.cells[0][0].as_ref().unwrap();
+        assert_eq!(block.color, colour, "code {code}");
+        assert_eq!(block.symbol, "*");
+    }
+    // A code letter whose colour is not in the task palette is
+    // rejected, even though the letter is in the table.
+    let (drawing, issues) = parse_symbol_answer("G*", 1, 1, &strings(&["red", "blue"]), None);
+    assert!(!issues.is_empty());
+    assert_eq!(drawing.cells[0][0], None);
+
+    let drawing = Drawing::from_cells(
+        3,
+        2,
+        [
+            Block::new(0, 0, "red", "*"),
+            Block::new(2, 0, "blue", "#"),
+            Block::new(1, 1, "green", "+"),
+        ],
+    );
+    assert_eq!(
+        format_drawing(&drawing),
+        strings(&["red=*,.,blue=#", ".,green=+,."])
+    );
 }

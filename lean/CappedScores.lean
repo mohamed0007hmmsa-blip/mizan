@@ -1034,25 +1034,25 @@ structure CSRealModel where
   perf : Nat → Rat
   eps : Rat
 
-/-- Empirical (NOT proved): real performance decomposes additively
+/-- Empirical premise (NOT proved, NOT an axiom): real performance decomposes additively
     with loadings into the shared factor plus specific factors.
     NOT used by any theorem. -/
-axiom cs_emp1_additive : ∀ (m : CSRealModel) (i : Nat),
+def cs_emp1_additive : Prop := ∀ (m : CSRealModel) (i : Nat),
   m.perf i = m.load i * m.L + m.spec i
 
-/-- Empirical (NOT proved): real specific factors on the bundle are
+/-- Empirical premise (NOT proved, NOT an axiom): real specific factors on the bundle are
     ε-bounded. NOT used by any theorem. -/
-axiom cs_emp2_spec_bounded : ∀ (m : CSRealModel),
+def cs_emp2_spec_bounded : Prop := ∀ (m : CSRealModel),
   ∀ i ∈ csBundle, 0 ≤ m.spec i ∧ m.spec i ≤ m.eps
 
-/-- Empirical (NOT proved): real loadings on the bundle are 1.
+/-- Empirical premise (NOT proved, NOT an axiom): real loadings on the bundle are 1.
     NOT used by any theorem. -/
-axiom cs_emp3_unit_loads : ∀ (m : CSRealModel),
+def cs_emp3_unit_loads : Prop := ∀ (m : CSRealModel),
   ∀ i ∈ csBundle, m.load i = 1
 
-/-- Empirical (NOT proved): real bundle performances sit below the
+/-- Empirical premise (NOT proved, NOT an axiom): real bundle performances sit below the
     cap (≤ 1). NOT used by any theorem. -/
-axiom cs_emp4_below_cap : ∀ (m : CSRealModel),
+def cs_emp4_below_cap : Prop := ∀ (m : CSRealModel),
   ∀ i ∈ csBundle, m.perf i ≤ 1
 
 /-- The ε-bound axiom has content: a model violating it exists

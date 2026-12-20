@@ -481,7 +481,20 @@ impl TaskExtension for Crosslingual {
         // single line with the ideal's word count, as the
         // instruction demands. Content = textual similarity
         // to the shared ideal. Neither moves the verdict.
+        // Audit 2026-12-20: unknown ink (a symbol that is not
+        // alphanumeric, ASCII punctuation, whitespace, or a
+        // character of the ideal itself, e.g. `€`/`★`) used to
+        // keep form at 1.0 attached to or instead of the ideal;
+        // it is not exact-answer format. Whitespace padding
+        // around the ideal caps form at 0.99, never 1.0.
+        let known_ink = submitted.chars().all(|c| {
+            c.is_alphanumeric()
+                || c.is_whitespace()
+                || c.is_ascii_punctuation()
+                || task.ideal.contains(c)
+        });
         let form_ok = !submitted.is_empty()
+            && known_ink
             && !submitted.contains('\n')
             && submitted.split_whitespace().count() == task.ideal.split_whitespace().count();
         let classification = if submitted.is_empty() {
@@ -494,7 +507,13 @@ impl TaskExtension for Crosslingual {
         Ok(ExtensionScore {
             verdict: 0.0,
             content_score: similarity(submitted, &task.ideal),
-            form_score: if form_ok { 1.0 } else { 0.0 },
+            form_score: if form_ok && answer == submitted {
+                1.0
+            } else if form_ok {
+                0.99
+            } else {
+                0.0
+            },
             classification: classification.into(),
             decoded_answer: Some(submitted.to_string()),
         })
@@ -753,5 +772,76 @@ mod tests {
             .tasks
             .iter()
             .all(|t| t.meta("language") == Some("ar")));
+    }
+
+    fn fingerprint(prompt: &str, ideal: &str) -> String {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in prompt.bytes().chain([0xff]).chain(ideal.bytes()) {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        format!("{h:016x}")
+    }
+
+    #[test]
+    fn unknown_ink_never_keeps_perfect_form() {
+        // Audit 2026-12-20: `Paris€`, `€€€€€` and a 100k-char
+        // unknown answer all read form 1.0; padding read 1/1.
+        let custom = params(&[
+            ("question_ar", "q ar?"),
+            ("question_en", "q en?"),
+            ("question_de", "q de?"),
+            ("answer", "Paris"),
+        ]);
+        let task = Crosslingual.generate_variants(5, &custom).unwrap()[0].clone();
+        assert_eq!(fingerprint(&task.prompt, &task.ideal), "4093b1f64b17ef0f");
+        let seeded = Crosslingual.generate(42, &Vec::new()).unwrap();
+        assert_eq!(
+            fingerprint(&seeded.prompt, &seeded.ideal),
+            "4ca85c8615eb57df"
+        );
+        let exact = Crosslingual.score(&task, "Paris").unwrap();
+        assert_eq!(
+            (exact.verdict, exact.content_score, exact.form_score),
+            (1.0, 1.0, 1.0)
+        );
+        let pad = Crosslingual.score(&task, " Paris \n").unwrap();
+        assert_eq!(
+            (pad.verdict, pad.content_score, pad.form_score),
+            (0.0, 1.0, 0.99)
+        );
+        for (answer, content) in [
+            ("Paris\u{20ac}", 5.0 / 6.0),
+            ("\u{20ac}\u{20ac}\u{20ac}\u{20ac}\u{20ac}", 0.0),
+            ("well Paris", 0.5),
+            ("Paris Paris", 5.0 / 11.0),
+            ("Paris\n\u{20ac}", 5.0 / 7.0),
+            ("", 0.0),
+            ("   ", 0.0),
+        ] {
+            let s = Crosslingual.score(&task, answer).unwrap();
+            assert_eq!(s.verdict, 0.0, "{answer:?}");
+            assert!(
+                (s.content_score - content).abs() < 1e-12,
+                "{answer:?} {} vs {content}",
+                s.content_score
+            );
+            assert_eq!(s.form_score, 0.0, "{answer:?}");
+        }
+        let huge = Crosslingual
+            .score(&task, &"\u{20ac}".repeat(100_000))
+            .unwrap();
+        assert_eq!(
+            (huge.verdict, huge.content_score, huge.form_score),
+            (0.0, 0.0, 0.0)
+        );
+        // A wrong word in exact-answer format keeps form 1.0.
+        let wrong = Crosslingual.score(&task, "London").unwrap();
+        assert_eq!(wrong.form_score, 1.0);
+        assert!(wrong.content_score < 1.0);
+        // Corrupt construction is loud, never a panic.
+        assert!(Crosslingual
+            .generate(1, &params(&[("language", "\u{20ac}")]))
+            .is_err());
     }
 }

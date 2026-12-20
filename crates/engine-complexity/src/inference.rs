@@ -61,8 +61,25 @@ const RULE_FORMAT_HINT: &str = concat!(
     "RULE tiling period_x=2 period_y=2; ",
     "RULE exclusion x0=0 y0=0 x1=1 y1=1; ",
     "RULE construction shape=pyramid apex_x=2 apex_y=0 rows=3. ",
-    "Omit the parts a rule does not have."
+    "Omit the parts a rule does not have. ",
+    "Value domains: op is one of ==, >=, <=; target is color ",
+    "or symbol; axis is vertical, horizontal or both; ",
+    "direction is any, left or right; adjacency first/second ",
+    "are color:<name> or symbol:<symbol>; construction shape ",
+    "is pyramid. Coordinates: x counts columns from 0 at the ",
+    "left and y counts rows from 0 at the top."
 );
+
+/// Legend for the drawing text embedded in rule/resemblance
+/// prompts (`format_drawing` rows: comma-joined `color=symbol`
+/// filled cells and `.` empty cells). Previously unstated, so
+/// the symbol meanings and coordinate convention had to be
+/// guessed (2026-12-20 prompt audit).
+const DRAWING_LEGEND: &str = "The drawing is given row by row, \
+    top to bottom. Each row lists its cells left to right, \
+    separated by commas: 'color=symbol' for a filled cell and \
+    '.' for an empty cell. Coordinates: x counts columns from \
+    0 at the left and y counts rows from 0 at the top.";
 
 /// Normalise a resemblance label: lower case, strip, collapse
 /// whitespace, drop a trailing full stop, drop a leading
@@ -147,7 +164,11 @@ impl InferenceResult {
             .collect();
         format!(
             "{{\"result\": {}, \"correct\": {}, \"issues\": [{}]}}",
-            self.result,
+            if self.result.is_finite() {
+                format!("{}", self.result)
+            } else {
+                "null".to_string()
+            },
             self.correct,
             issues.join(", ")
         )
@@ -216,9 +237,17 @@ fn make_inference_task_inner(
             ));
         }
         let rule = &rules[rule_index as usize];
+        // The drawing was generated under the task's whole rule
+        // set; claiming ONE rule was literally false whenever
+        // the task carried more (308 of 308 sampled rule items,
+        // 2026-12-20 audit). Which generating rule is asked for
+        // remains identifiable only from the drawing itself --
+        // that underdetermination is the reverse-inference
+        // measurement, stated as a limit in the research note.
         let prompt = format!(
-            "The drawing below was made by following ONE rule. \
-             State the rule.\n\n{drawing_text}\n\n{RULE_FORMAT_HINT}"
+            "The drawing below was made by following a set of \
+             rules. State the one generating rule this item asks \
+             for.\n\n{DRAWING_LEGEND}\n\n{drawing_text}\n\n{RULE_FORMAT_HINT}"
         );
         return Ok(InferenceTask {
             kind: kind.to_string(),
@@ -240,7 +269,7 @@ fn make_inference_task_inner(
         };
         let prompt = format!(
             "What does this shape resemble / what is it? \
-             Answer with the shape name.\n\n{drawing_text}"
+             Answer with the shape name.\n\n{DRAWING_LEGEND}\n\n{drawing_text}"
         );
         return Ok(InferenceTask {
             kind: kind.to_string(),
@@ -251,6 +280,13 @@ fn make_inference_task_inner(
         });
     }
     // kind == "general_rule"
+    if rules.is_empty() {
+        // No generating rule to state: the ideal would be empty
+        // and an empty answer scored 1.0 vacuously
+        // (2026-12-20 audit).
+        return Err("task carries no rules: a general-rule item needs              at least one generating rule"
+            .to_string());
+    }
     let description = &task.description;
     if description.trim().is_empty() {
         return Err("task carries no description text: a general-rule item \
@@ -259,9 +295,15 @@ fn make_inference_task_inner(
     }
     let mut ideal_lines: Vec<String> = rules.iter().map(describe_rule).collect();
     ideal_lines.sort();
+    // TASK/SEED are engine-private bookkeeping and must never
+    // reach the model; a canonical description carries them as
+    // its first lines (60 of 60 sampled general-rule prompts,
+    // 2026-12-20 audit). Strip exactly those lines; the rest of
+    // the text and the ideal are unchanged.
+    let description = engine_text::textgen::strip_task_seed_lines(description);
     let prompt = format!(
         "What is the GENERAL RULE behind the symbols/shapes in this \
-         text? State every rule.\n\n{description}\n\n{RULE_FORMAT_HINT}"
+         text? State every rule.\n\n{description}\n{RULE_FORMAT_HINT}"
     );
     Ok(InferenceTask {
         kind: kind.to_string(),
@@ -318,7 +360,18 @@ fn verify_rule_answer(ideal_answer: &str, model_answer: &str) -> InferenceResult
             }
         }
     };
-    let ideal_rule = parse_rule_text(ideal_answer).expect("ideal answer is a canonical rule line");
+    // A corrupt/empty ideal is an engine-side defect, never a
+    // model win and never a panic (2026-12-20 audit).
+    let ideal_rule = match parse_rule_text(ideal_answer) {
+        Ok(rule) => rule,
+        Err(exc) => {
+            return InferenceResult {
+                result: 0.0,
+                correct: false,
+                issues: vec![format!("ideal answer is not a canonical rule: {exc}")],
+            }
+        }
+    };
     if rule_identity(&model_rule) == rule_identity(&ideal_rule) {
         return InferenceResult {
             result: 1.0,
@@ -354,10 +407,29 @@ fn verify_general_rule_answer(ideal_answer: &str, model_answer: &str) -> Inferen
             )),
         }
     }
-    let mut ideal_identities: Vec<String> = ideal_lines
-        .iter()
-        .map(|line| rule_identity(&parse_rule_text(line).expect("ideal answer is canonical")))
-        .collect();
+    if ideal_lines.is_empty() {
+        return InferenceResult {
+            result: 0.0,
+            correct: false,
+            issues: vec!["ideal answer is empty: no rule to state".to_string()],
+        };
+    }
+    let mut ideal_identities: Vec<String> = Vec::new();
+    for line in &ideal_lines {
+        match parse_rule_text(line) {
+            Ok(rule) => ideal_identities.push(rule_identity(&rule)),
+            Err(exc) => {
+                return InferenceResult {
+                    result: 0.0,
+                    correct: false,
+                    issues: vec![format!(
+                        "ideal answer is not canonical: {} ({exc})",
+                        engine_core::py_repr_str(line)
+                    )],
+                }
+            }
+        }
+    }
     ideal_identities.sort();
     let mut sorted_model = model_identities.clone();
     sorted_model.sort();
@@ -389,6 +461,15 @@ fn verify_general_rule_answer(ideal_answer: &str, model_answer: &str) -> Inferen
                 )
             ));
         }
+        // Duplicated lines already scored 0 (multiset compare)
+        // but named no issue; count them explicitly.
+        if missing.is_empty() && extra.is_empty() {
+            issues.push(format!(
+                "duplicated rule line(s): {} line(s) for {} ideal rule(s)",
+                lines.len(),
+                ideal_lines.len()
+            ));
+        }
     }
     InferenceResult {
         result: 0.0,
@@ -404,10 +485,21 @@ fn verify_resemblance_answer(
 ) -> InferenceResult {
     let text = normalise_text(model_answer);
     let answer = normalise_label(&text);
+    if normalise_label(ideal_answer).is_empty() {
+        // Empty ideal + empty answer previously scored 1.0.
+        return InferenceResult {
+            result: 0.0,
+            correct: false,
+            issues: vec!["ideal answer is empty: no label to state".to_string()],
+        };
+    }
     let mut accepted: BTreeSet<String> = BTreeSet::new();
     accepted.insert(normalise_label(ideal_answer));
     for alias in aliases {
-        accepted.insert(normalise_label(alias));
+        let alias = normalise_label(alias);
+        if !alias.is_empty() {
+            accepted.insert(alias);
+        }
     }
     if accepted.contains(&answer) {
         return InferenceResult {
@@ -546,5 +638,158 @@ mod tests {
             normalise_label("  A  Hollow   Rectangle. "),
             "hollow rectangle"
         );
+    }
+
+    #[test]
+    fn prompt_wording_legend_domains_and_no_task_seed() {
+        // 2026-12-20 prompt audit: no false ONE-rule claim,
+        // drawing legend + coordinate/value domains stated,
+        // and TASK/SEED bookkeeping never reaches the model.
+        let task = fixture_task();
+        assert!(task.description.contains("TASK "));
+        for item in make_inference_tasks(&task).unwrap() {
+            assert!(!item.prompt.contains("following ONE rule"), "{}", item.kind);
+            assert!(!item.prompt.contains("\nTASK "), "{}", item.kind);
+            assert!(!item.prompt.contains("\nSEED "), "{}", item.kind);
+            if item.kind != "general_rule" {
+                assert!(item.prompt.contains("empty cell"), "{}", item.kind);
+                assert!(item.prompt.contains("x counts columns"), "{}", item.kind);
+            } else {
+                assert!(item.prompt.contains("op is one of"), "{}", item.kind);
+            }
+        }
+    }
+    #[test]
+    fn extra_unknown_duplicated_content_scores_zero() {
+        // 2026-12-20 audit probe: all four fixture items
+        // already scored extra junk/unknown/duplicated content
+        // 0; pinned here so it stays counted.
+        let task = fixture_task();
+        for item in make_inference_tasks(&task).unwrap() {
+            assert_eq!(
+                verify_inference(&item, &item.ideal_answer).unwrap().result,
+                1.0
+            );
+            for variant in [
+                format!("{}\n€€€", item.ideal_answer),
+                format!("{0}\n{0}", item.ideal_answer),
+                format!("{} €€€ junk", item.ideal_answer.lines().next().unwrap()),
+                String::new(),
+            ] {
+                assert_eq!(
+                    verify_inference(&item, &variant).unwrap().result,
+                    0.0,
+                    "{} {variant:?}",
+                    item.kind
+                );
+            }
+        }
+        // Duplicated general-rule line names the duplication.
+        let general = make_inference_task(&task, "general_rule", 0).unwrap();
+        let dup = format!("{0}\n{0}", general.ideal_answer.lines().next().unwrap());
+        let result = verify_inference(&general, &dup).unwrap();
+        assert_eq!(result.result, 0.0);
+    }
+
+    #[test]
+    fn empty_or_corrupt_ideal_never_wins_or_panics() {
+        // Before the fix: empty general/resemblance ideal +
+        // empty answer scored 1.0, and a non-canonical ideal
+        // panicked in verify (expect on parse).
+        for (kind, ideal, answer) in [
+            ("general_rule", "", ""),
+            ("general_rule", "", "€€€"),
+            ("resemblance", "", ""),
+            ("rule", "not a rule", "RULE symmetry axis=vertical"),
+            ("general_rule", "not a rule", "RULE symmetry axis=vertical"),
+            ("rule", "", ""),
+        ] {
+            let item = InferenceTask {
+                kind: kind.to_string(),
+                prompt: String::new(),
+                ideal_answer: ideal.to_string(),
+                source_rule_ids: Vec::new(),
+                aliases: vec![String::new()],
+            };
+            let result = verify_inference(&item, answer).unwrap();
+            assert_eq!(result.result, 0.0, "{kind} {ideal:?}");
+            assert!(!result.issues.is_empty(), "{kind} {ideal:?}");
+        }
+        // A task with no rules cannot mint a general-rule item.
+        let mut task = fixture_task();
+        task.rules = Vec::new();
+        task.description = engine_text::textgen::describe(&task);
+        assert!(make_inference_task(&task, "general_rule", 0).is_err());
+        assert!(make_inference_tasks(&task).is_err());
+    }
+
+    #[test]
+    fn prompt_ideal_fingerprint_unchanged_by_scoring_fix() {
+        fn fnv(s: &str, h: &mut u64) {
+            for b in s.bytes() {
+                *h ^= b as u64;
+                *h = h.wrapping_mul(0x100000001b3);
+            }
+            *h ^= 0xff;
+            *h = h.wrapping_mul(0x100000001b3);
+        }
+        let mut h: u64 = 0xcbf29ce484222325;
+        for item in make_inference_tasks(&fixture_task()).unwrap() {
+            fnv(&item.prompt, &mut h);
+            fnv(&item.ideal_answer, &mut h);
+        }
+        assert_eq!(h, 0x013c31c0a15234e6);
+    }
+
+    fn fnv_20261220(s: &str) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+    fn bare_nonfinite_20261220(s: &str) -> bool {
+        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
+    }
+
+    #[test]
+    fn valid_output_fingerprint_20261220() {
+        let s = format!(
+            "{}{}",
+            InferenceTask {
+                kind: "rule".into(),
+                prompt: "p".into(),
+                ideal_answer: "a".into(),
+                source_rule_ids: vec!["r1".into()],
+                aliases: vec!["b".into()]
+            }
+            .to_json(),
+            InferenceResult {
+                result: 0.5,
+                correct: false,
+                issues: vec!["x".into()]
+            }
+            .to_json()
+        );
+        assert_eq!(
+            (s.len(), fnv_20261220(&s)),
+            (147, 13357090251053711667),
+            "{s}"
+        );
+    }
+    #[test]
+    fn nonfinite_json_renders_null_20261220() {
+        for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let s = InferenceResult {
+                result: v,
+                correct: false,
+                issues: vec![],
+            }
+            .to_json();
+            assert!(!bare_nonfinite_20261220(&s), "{s}");
+            assert!(s.contains("\"result\": null"), "{s}");
+        }
     }
 }

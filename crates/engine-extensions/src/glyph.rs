@@ -324,9 +324,24 @@ impl TaskExtension for GlyphDrawing {
             submitted_rows.get(y).and_then(|row| row.get(x)).copied()
         };
         // Content: glyph-box ink/dot cells correct.
+        // Audit 2026-12-20: ink outside the ideal grid (extra
+        // row/column, duplicated grid) used to escape counting
+        // entirely — content and form both stayed 1.0. Every
+        // non-whitespace cell beyond the grid now cancels one
+        // correct cell in form and one ink cell in content
+        // (the mosaic convention), and wrong ink inside the
+        // glyph box's empty cells cancels content too; a wrong
+        // frame cell still costs form only.
+        let extra_cells = submitted_rows
+            .iter()
+            .enumerate()
+            .flat_map(|(y, row)| row.iter().enumerate().map(move |(x, c)| (x, y, *c)))
+            .filter(|(x, y, c)| (*x >= width || *y >= height) && !c.is_whitespace())
+            .count();
         let (mut ink_total, mut ink_correct) = (0usize, 0usize);
         let (mut frame_total, mut frame_correct) = (0usize, 0usize);
         let mut all_correct = 0usize;
+        let mut box_extra_ink = 0usize;
         for (y, ideal_row) in ideal_rows.iter().enumerate() {
             for (x, ideal_cell) in ideal_row.chars().enumerate() {
                 let correct = cell(x, y) == Some(ideal_cell);
@@ -339,7 +354,11 @@ impl TaskExtension for GlyphDrawing {
                     if correct {
                         ink_correct += 1;
                     }
-                } else if !in_glyph {
+                } else if in_glyph {
+                    if !correct {
+                        box_extra_ink += 1;
+                    }
+                } else {
                     frame_total += 1;
                     if correct {
                         frame_correct += 1;
@@ -350,10 +369,17 @@ impl TaskExtension for GlyphDrawing {
         let content_score = if ink_total == 0 {
             0.0
         } else {
-            ink_correct as f64 / ink_total as f64
+            ink_correct.saturating_sub(extra_cells + box_extra_ink) as f64 / ink_total as f64
         };
-        let form_score = all_correct as f64 / (width * height) as f64;
-        let glyph_right = shape_ok && ink_correct == ink_total && ink_total > 0;
+        let mut form_score =
+            all_correct.saturating_sub(extra_cells) as f64 / (width * height) as f64;
+        if content_score == 1.0 && form_score == 1.0 {
+            // Only whitespace padding can reach here (verdict 0
+            // above); it caps form at 0.99, never 1.0.
+            form_score = 0.99;
+        }
+        let glyph_right =
+            shape_ok && ink_correct == ink_total && ink_total > 0 && box_extra_ink == 0;
         let frame_right = shape_ok && frame_correct == frame_total;
         let classification = if submitted.trim().is_empty() {
             "undecodable"
@@ -479,5 +505,141 @@ mod tests {
         for task in &battery.tasks {
             assert!(seen.insert((task.prompt.clone(), task.ideal.clone())));
         }
+    }
+
+    fn fingerprint(prompt: &str, ideal: &str) -> String {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in prompt.bytes().chain([0xff]).chain(ideal.bytes()) {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        format!("{h:016x}")
+    }
+
+    #[test]
+    fn extra_ink_outside_grid_counts_against_content_and_form() {
+        // Audit 2026-12-20 (seed 42: 9x11 grid, 14 ink cells):
+        // an extra unknown row/column or a duplicated grid
+        // read content+form 1/1; padding read 1/1.
+        let task = GlyphDrawing.generate(42, &Vec::new()).unwrap();
+        assert_eq!(fingerprint(&task.prompt, &task.ideal), "f8bb674b8b313570");
+        let exact = GlyphDrawing.score(&task, &task.ideal).unwrap();
+        assert_eq!(
+            (exact.verdict, exact.content_score, exact.form_score),
+            (1.0, 1.0, 1.0)
+        );
+        let width = task.ideal.lines().next().unwrap().chars().count();
+        let extra_row = GlyphDrawing
+            .score(
+                &task,
+                &format!("{}\n{}", task.ideal, "\u{20ac}".repeat(width)),
+            )
+            .unwrap();
+        assert_eq!(extra_row.verdict, 0.0);
+        assert!(
+            (extra_row.content_score - (5.0 / 14.0)).abs() < 1e-12,
+            "{} vs {}",
+            extra_row.content_score,
+            5.0 / 14.0
+        );
+        assert!(
+            (extra_row.form_score - (90.0 / 99.0)).abs() < 1e-12,
+            "{} vs {}",
+            extra_row.form_score,
+            90.0 / 99.0
+        );
+        let extra_col = GlyphDrawing
+            .score(
+                &task,
+                &task
+                    .ideal
+                    .lines()
+                    .map(|row| format!("{row}\u{20ac}"))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+            .unwrap();
+        assert!(
+            (extra_col.content_score - (3.0 / 14.0)).abs() < 1e-12,
+            "{} vs {}",
+            extra_col.content_score,
+            3.0 / 14.0
+        );
+        assert!(
+            (extra_col.form_score - (88.0 / 99.0)).abs() < 1e-12,
+            "{} vs {}",
+            extra_col.form_score,
+            88.0 / 99.0
+        );
+        let dup = GlyphDrawing
+            .score(&task, &format!("{}\n{}", task.ideal, task.ideal))
+            .unwrap();
+        assert_eq!(
+            (dup.verdict, dup.content_score, dup.form_score),
+            (0.0, 0.0, 0.0)
+        );
+        let pad = GlyphDrawing
+            .score(&task, &format!("\n{}\n\n", task.ideal))
+            .unwrap();
+        assert_eq!(
+            (pad.verdict, pad.content_score, pad.form_score),
+            (0.0, 1.0, 0.99)
+        );
+        let huge = GlyphDrawing
+            .score(
+                &task,
+                &format!("{}\n{}", task.ideal, "\u{20ac}".repeat(100_000)),
+            )
+            .unwrap();
+        assert_eq!((huge.content_score, huge.form_score), (0.0, 0.0));
+        let empty = GlyphDrawing.score(&task, "").unwrap();
+        assert_eq!(
+            (empty.verdict, empty.content_score, empty.form_score),
+            (0.0, 0.0, 0.0)
+        );
+        // Wrong ink inside the glyph box's empty cells costs
+        // content; a wrong frame cell costs form only.
+        let options = GlyphOptions::parse(&task.params).unwrap();
+        let letter = task.meta("letter").unwrap();
+        let (ideal_rows, (x0, y0, gw, gh)) = build_grid(task.seed, &options, letter).unwrap();
+        let mut rows: Vec<Vec<char>> = ideal_rows.iter().map(|row| row.chars().collect()).collect();
+        let (bx, by) = (0..gh)
+            .flat_map(|dy| (0..gw).map(move |dx| (x0 + dx, y0 + dy)))
+            .find(|(x, y)| rows[*y][*x] == options.empty)
+            .unwrap();
+        rows[by][bx] = '\u{20ac}';
+        let boxed = GlyphDrawing
+            .score(
+                &task,
+                &rows
+                    .iter()
+                    .map(|row| row.iter().collect::<String>())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+            .unwrap();
+        assert!(
+            (boxed.content_score - (13.0 / 14.0)).abs() < 1e-12,
+            "{} vs {}",
+            boxed.content_score,
+            13.0 / 14.0
+        );
+        assert!(
+            (boxed.form_score - (98.0 / 99.0)).abs() < 1e-12,
+            "{} vs {}",
+            boxed.form_score,
+            98.0 / 99.0
+        );
+        assert_eq!(boxed.classification, "wrong_glyph_right_frame");
+        // Corrupt metadata/params are loud errors, no panic.
+        let mut tampered = task.clone();
+        tampered.metadata.retain(|(k, _)| k != "letter");
+        assert!(GlyphDrawing.score(&tampered, &task.ideal).is_err());
+        assert!(GlyphDrawing
+            .generate(1, &params(&[("ink", "\u{20ac}\u{20ac}")]))
+            .is_err());
+        assert!(GlyphDrawing
+            .generate(1, &params(&[("margin", "999999999999999999999")]))
+            .is_err());
     }
 }

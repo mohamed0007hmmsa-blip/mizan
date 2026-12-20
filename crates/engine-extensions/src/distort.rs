@@ -817,11 +817,26 @@ impl TaskExtension for LetterDistortion {
             .collect();
         let plain_first = plain.split_whitespace().next().unwrap_or("");
         let first_insert = effective_insert(plain_first, rule.donor, rule.mode.is_insert());
+        // Audit 2026-12-20: the pattern check used to look at
+        // the first part only, so an extra/duplicated section
+        // or unknown ink glued to the answer kept form at 1.0.
+        // Perfect pattern form now also requires the plain
+        // answer's part count and no unknown ink (a character
+        // that is not alphanumeric, whitespace, a donor, or a
+        // character of the plain answer, e.g. `€`).
+        let plain_part_count = plain.split_whitespace().count();
+        let part_count = parts.len();
+        let known_ink = submitted.chars().all(|c| {
+            c.is_alphanumeric()
+                || c.is_whitespace()
+                || rule.donor_set.contains(&c)
+                || plain.contains(c)
+        });
         let mut pattern_ok = false;
         if let Some(first) = parts.first_mut() {
             let chars: Vec<char> = first.chars().collect();
             if rule.pos < chars.len() && rule.donor_set.contains(&chars[rule.pos]) {
-                pattern_ok = exact_form;
+                pattern_ok = exact_form && part_count == plain_part_count && known_ink;
                 let mut c = chars.clone();
                 if first_insert {
                     c.remove(rule.pos);
@@ -838,11 +853,17 @@ impl TaskExtension for LetterDistortion {
         let content_correct = decoded == plain_canonical || submitted == plain_canonical;
         let content_score =
             similarity(&decoded, &plain_canonical).max(similarity(submitted, &plain_canonical));
-        let form_score = if pattern_ok {
+        // Whitespace padding around the ideal (similarity 1.0
+        // on the trimmed text) caps form at 0.99, never 1.0;
+        // a verdict-0 answer never reads content+form both 1.
+        let mut form_score = if pattern_ok {
             1.0
         } else {
             similarity(submitted, &task.ideal)
         };
+        if answer != submitted || (content_score == 1.0 && form_score == 1.0) {
+            form_score = form_score.min(0.99);
+        }
         let classification = if submitted.is_empty() {
             "undecodable"
         } else if content_correct {
@@ -1275,5 +1296,78 @@ mod tests {
         for task in &battery.tasks {
             assert!(seen.insert((task.prompt.clone(), task.ideal.clone())));
         }
+    }
+
+    fn fingerprint(prompt: &str, ideal: &str) -> String {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in prompt.bytes().chain([0xff]).chain(ideal.bytes()) {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        format!("{h:016x}")
+    }
+
+    #[test]
+    fn extra_sections_and_unknown_ink_never_keep_perfect_form() {
+        // Audit 2026-12-20 (seed 3, ideal `-\u{645}8`, plain
+        // `-8`): extra/duplicated sections and glued unknown
+        // ink read form 1.0; padding read content+form 1/1.
+        let task = LetterDistortion.generate(3, &Vec::new()).unwrap();
+        assert_eq!(fingerprint(&task.prompt, &task.ideal), "b13f4cacbe7f8457");
+        let exact = LetterDistortion.score(&task, &task.ideal).unwrap();
+        assert_eq!(
+            (exact.verdict, exact.content_score, exact.form_score),
+            (1.0, 1.0, 1.0)
+        );
+        let pad = LetterDistortion
+            .score(&task, &format!(" {} ", task.ideal))
+            .unwrap();
+        assert_eq!(
+            (pad.verdict, pad.content_score, pad.form_score),
+            (0.0, 1.0, 0.99)
+        );
+        for (answer, content, form) in [
+            (
+                format!("{} \u{20ac}\u{20ac}\u{20ac}", task.ideal),
+                1.0 / 3.0,
+                3.0 / 7.0,
+            ),
+            (
+                format!("{} {}", task.ideal, task.ideal),
+                1.0 / 3.0,
+                3.0 / 7.0,
+            ),
+            (format!("{} extra", task.ideal), 0.25, 1.0 / 3.0),
+            (format!("{}\u{20ac}", task.ideal), 2.0 / 3.0, 0.75),
+            (String::new(), 0.0, 0.0),
+            ("\u{20ac}".repeat(100_000), 0.0, 0.0),
+        ] {
+            let s = LetterDistortion.score(&task, &answer).unwrap();
+            assert_eq!(s.verdict, 0.0, "{answer:?}");
+            assert!(
+                (s.content_score - content).abs() < 1e-12,
+                "{answer:?} {} vs {content}",
+                s.content_score
+            );
+            assert!(
+                (s.form_score - form).abs() < 1e-12,
+                "{answer:?} {} vs {form}",
+                s.form_score
+            );
+        }
+        // Corrupt metadata is a loud error, never a panic.
+        let mut tampered = task.clone();
+        tampered.metadata.retain(|(k, _)| k != "plain_answer");
+        assert!(LetterDistortion.score(&tampered, &task.ideal).is_err());
+        let mut tampered = task.clone();
+        for (k, v) in &mut tampered.metadata {
+            if k == "answer_pos" {
+                *v = "999999999999999999999".into();
+            }
+            if k == "answer_donor" {
+                *v = "\u{20ac}\u{20ac}".into();
+            }
+        }
+        assert!(LetterDistortion.score(&tampered, &task.ideal).is_err());
     }
 }

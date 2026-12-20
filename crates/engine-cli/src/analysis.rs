@@ -21,16 +21,26 @@
 //!
 //! Row accounting is explicit and lossless:
 //!
-//! * a *scored* row carries a numeric `verdict` in `[0, 1]`;
+//! * a *scored* row carries a numeric `verdict` of exactly
+//!   0 or 1 (the binary headline verdict; a fractional verdict
+//!   is corrupt evidence, as in the leaderboard);
 //! * identical scored rows (every recognised field above
 //!   equal, including `attempt`) collapse into one and are
 //!   counted in `duplicates_collapsed` — distinct attempts of
 //!   the same `id` are *not* duplicates and are retained for
-//!   the repeatability summary;
+//!   the repeatability summary, but two *differing* rows for
+//!   the same (`id`, `attempt`) are a loud error, never
+//!   double-counted in the denominator;
 //! * *error* rows (`error` present, no numeric verdict) and
 //!   *partial* rows (flagged partial/incomplete, raw unscored
 //!   replies, or scored rows missing `content_error_rate`) are
-//!   counted, never silently dropped and never scored.
+//!   counted, never silently dropped; a row carrying both a
+//!   non-empty `error` and a verdict is loud, never scored as
+//!   a model result. Flagged-partial and missing-content rows
+//!   that do carry a verdict stay in the strict denominator
+//!   (historical accounting) and are named in `partial`;
+//! * labels whose scored task-id sets differ carry an explicit
+//!   comparability warning with per-label denominators.
 //!
 //! Sections per label: strict rate with a Wilson 95% interval,
 //! repeatability across attempts of the same `id`, descriptive
@@ -51,7 +61,9 @@ pub const WILSON_Z_95: f64 = 1.959_963_984_540_054;
 /// Wilson 95% score interval for `passes / n`; `None` when
 /// `n == 0` (no data is reported as no data, never as zero).
 pub fn wilson_interval(passes: usize, n: usize) -> Option<(f64, f64)> {
-    if n == 0 {
+    if n == 0 || passes > n {
+        // passes > n would take sqrt of a negative and yield
+        // a NaN interval; impossible counts are no data.
         return None;
     }
     let n = n as f64;
@@ -77,10 +89,15 @@ pub fn wilson_interval(passes: usize, n: usize) -> Option<(f64, f64)> {
 
 /// Descriptive difficulty band for an observed pass rate:
 /// `easy >= 0.8`, `medium >= 0.5`, `hard >= 0.2`, else
-/// `extreme`. Descriptive only: a band describes these rows,
-/// it is not a calibrated difficulty claim.
+/// `extreme`. A non-finite rate is `no_data`, never
+/// `extreme` (every NaN comparison is false, so an unguarded
+/// chain would rank no-data as hardest). Descriptive only:
+/// a band describes these rows, it is not a calibrated
+/// difficulty claim.
 pub fn difficulty_band(rate: f64) -> &'static str {
-    if rate >= 0.8 {
+    if !rate.is_finite() {
+        "no_data"
+    } else if rate >= 0.8 {
         "easy"
     } else if rate >= 0.5 {
         "medium"
@@ -301,6 +318,12 @@ pub fn analyze_jsonl(label: &str, text: &str) -> Result<LabelAnalysis, String> {
             || status.contains("partial")
             || status.contains("incomplete")
             || status.contains("truncated");
+        if has_error && verdict.is_some() {
+            return Err(format!(
+                "{at}: row carries both an error and a verdict; refusing to \
+                 count a provider error as a model result or to guess which it is"
+            ));
+        }
         let Some(verdict) = verdict else {
             out.unscored_rows += 1;
             if has_error {
@@ -312,8 +335,10 @@ pub fn analyze_jsonl(label: &str, text: &str) -> Result<LabelAnalysis, String> {
             out.partial_or_error_rows += 1;
             continue;
         };
-        if !(0.0..=1.0).contains(&verdict) {
-            return Err(format!("{at}: verdict {verdict} outside [0, 1]"));
+        if !(verdict == 0.0 || verdict == 1.0) {
+            return Err(format!(
+                "{at}: verdict {verdict} is not exactly 0 or 1 (binary headline verdict)"
+            ));
         }
         let content_error_rate = field_num(&row, "content_error_rate");
         let form_error_rate = field_num(&row, "form_error_rate");
@@ -322,8 +347,8 @@ pub fn analyze_jsonl(label: &str, text: &str) -> Result<LabelAnalysis, String> {
             ("form_error_rate", form_error_rate),
         ] {
             if let Some(v) = value {
-                if v < 0.0 {
-                    return Err(format!("{at}: {name} {v} is negative"));
+                if !(0.0..=1.0).contains(&v) {
+                    return Err(format!("{at}: {name} {v} outside [0, 1]"));
                 }
             }
         }
@@ -345,8 +370,14 @@ pub fn analyze_jsonl(label: &str, text: &str) -> Result<LabelAnalysis, String> {
             ("canonical_length", canonical_length),
         ] {
             if let Some(v) = value {
-                if v < 0.0 {
-                    return Err(format!("{at}: {name} {v} is negative"));
+                // `v < 0.0` alone lets NaN through (every NaN
+                // comparison is false), and the params-string
+                // numeric path can carry NaN/inf lengths: a NaN
+                // model_length reached the READ Pareto scan and
+                // hung it. Non-finite lengths are loud, like
+                // non-finite economy already was.
+                if !v.is_finite() || v < 0.0 {
+                    return Err(format!("{at}: {name} {v} is negative or non-finite"));
                 }
             }
         }
@@ -356,6 +387,11 @@ pub fn analyze_jsonl(label: &str, text: &str) -> Result<LabelAnalysis, String> {
                 (Some(c), Some(m)) if m > 0.0 => Some((c / m).min(1.0)),
                 _ => None,
             });
+        if let Some(e) = economy {
+            if !e.is_finite() || e < 0.0 {
+                return Err(format!("{at}: economy {e} is negative or non-finite"));
+            }
+        }
         let explicit_track = field_text(&row, "track");
         let read_shaped = explicit_track
             .as_deref()
@@ -394,6 +430,25 @@ pub fn analyze_jsonl(label: &str, text: &str) -> Result<LabelAnalysis, String> {
         out.scored_rows_raw += 1;
         if out.rows.contains(&parsed) {
             out.duplicates_collapsed += 1;
+        } else if let Some(prev) = out
+            .rows
+            .iter()
+            .find(|r| r.id == parsed.id && r.attempt == parsed.attempt)
+        {
+            // Same task, same attempt, differing evidence:
+            // double-counting it would corrupt the denominator
+            // (one pass + one fail for a single attempt).
+            return Err(format!(
+                "{at}: duplicate scored rows for id {:?} attempt {:?} disagree \
+                 (verdict {}/{}, content_error_rate {:?}/{:?}); refusing to \
+                 double-count or average",
+                parsed.id,
+                parsed.attempt,
+                prev.verdict,
+                parsed.verdict,
+                prev.content_error_rate,
+                parsed.content_error_rate
+            ));
         } else {
             out.rows.push(parsed);
         }
@@ -426,7 +481,12 @@ pub fn analyze_inputs(inputs: &[(String, String)]) -> Result<Vec<LabelAnalysis>,
 // ---------------------------------------------------------------------------
 
 fn fmt_num(x: f64) -> String {
-    if x == 0.0 {
+    if !x.is_finite() {
+        // No data: a bare NaN/inf token is invalid JSON and
+        // would poison every downstream parser, not just this
+        // field.
+        "null".to_string()
+    } else if x == 0.0 {
         "0".to_string() // also normalises -0
     } else if x == x.trunc() && x.abs() < 1e15 {
         format!("{}", x as i64)
@@ -475,16 +535,24 @@ fn rate_json(passes: usize, n: usize) -> String {
 }
 
 fn mean_json(values: &[f64]) -> String {
-    let mean = (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64);
-    format!("{{\"n\":{},\"mean\":{}}}", values.len(), opt_num(mean))
+    // Non-finite inputs are no-data: excluded from the sum
+    // AND the count, so `n` always names how many values the
+    // mean actually averages. An overflowed mean of finite
+    // huge values renders null via `fmt_num`, never inf.
+    let finite: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    let mean = (!finite.is_empty()).then(|| finite.iter().sum::<f64>() / finite.len() as f64);
+    format!("{{\"n\":{},\"mean\":{}}}", finite.len(), opt_num(mean))
 }
 
 fn population_variance(values: &[f64]) -> Option<f64> {
-    if values.is_empty() {
+    let finite: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    if finite.is_empty() {
         return None;
     }
-    let mean = values.iter().sum::<f64>() / values.len() as f64;
-    Some(values.iter().map(|v| (v - mean) * (v - mean)).sum::<f64>() / values.len() as f64)
+    let mean = finite.iter().sum::<f64>() / finite.len() as f64;
+    let variance =
+        finite.iter().map(|v| (v - mean) * (v - mean)).sum::<f64>() / finite.len() as f64;
+    variance.is_finite().then_some(variance)
 }
 
 /// Sort key ordering numeric strings numerically, other
@@ -492,7 +560,10 @@ fn population_variance(values: &[f64]) -> Option<f64> {
 fn key_order(key: &str) -> (u8, f64, String) {
     if key == "unknown" {
         (2, 0.0, key.to_string())
-    } else if let Ok(n) = key.parse::<f64>() {
+    } else if let Some(n) = key.parse::<f64>().ok().filter(|n| n.is_finite()) {
+        // "NaN"/"inf" parse as f64 but are not numeric keys:
+        // a NaN sort key makes the comparator inconsistent
+        // (NaN == 1 and NaN == 2 while 1 < 2).
         (0, n, String::new())
     } else {
         (1, 0.0, key.to_string())
@@ -596,12 +667,17 @@ fn bands_json(rows: &[Row], key: impl Fn(&Row) -> String) -> String {
         let p = passes(group);
         let rate = p as f64 / n as f64;
         let band = difficulty_band(rate);
-        counts[match band {
-            "easy" => 0,
-            "medium" => 1,
-            "hard" => 2,
-            _ => 3,
-        }] += 1;
+        // "no_data" (non-finite rate) is counted in no band:
+        // it must not inflate "extreme".
+        if let Some(slot) = match band {
+            "easy" => Some(0),
+            "medium" => Some(1),
+            "hard" => Some(2),
+            "extreme" => Some(3),
+            _ => None,
+        } {
+            counts[slot] += 1;
+        }
         entries.push(format!(
             "{{\"key\":{},\"n\":{},\"passes\":{},\"rate\":{},\"band\":{},\"wilson95\":{}}}",
             engine_core::json_str(name),
@@ -959,15 +1035,73 @@ fn label_json(a: &LabelAnalysis) -> String {
 }
 
 /// Render the full offline replay report as one JSON object,
-/// labels in input order.
+/// labels in input order. Labels whose scored task-id sets
+/// differ carry an explicit comparability warning with
+/// per-label denominators; unequal denominators are never
+/// merged into one headline silently.
 pub fn render_json(analyses: &[LabelAnalysis]) -> String {
     let labels: Vec<String> = analyses
         .iter()
         .map(|a| format!("{}:{}", engine_core::json_str(&a.label), label_json(a)))
         .collect();
+    let sets: Vec<std::collections::BTreeSet<&str>> = analyses
+        .iter()
+        .map(|a| a.rows.iter().map(|r| r.id.as_str()).collect())
+        .collect();
+    let same_set = sets.windows(2).all(|w| w[0] == w[1]);
+    let common = match sets.first() {
+        None => 0,
+        Some(first) => first
+            .iter()
+            .filter(|id| sets[1..].iter().all(|s| s.contains(*id)))
+            .count(),
+    };
+    let per_label: Vec<String> = analyses
+        .iter()
+        .zip(&sets)
+        .enumerate()
+        .map(|(i, (a, set))| {
+            let only = set
+                .iter()
+                .filter(|id| {
+                    sets.iter()
+                        .enumerate()
+                        .all(|(j, s)| j == i || !s.contains(*id))
+                })
+                .count();
+            format!(
+                "{{\"label\":{},\"scored_rows\":{},\"scored_tasks\":{},\"only_in_this_label\":{},\"provider_error_rows\":{},\"partial_rows\":{}}}",
+                engine_core::json_str(&a.label),
+                a.scored_rows,
+                set.len(),
+                only,
+                a.error_rows,
+                a.partial_rows
+            )
+        })
+        .collect();
+    let comparability = if analyses.is_empty() {
+        "{\"status\":\"no_data\",\"same_scored_task_set\":null,\"common_scored_tasks\":0,\"per_label\":[]}".to_string()
+    } else {
+        format!(
+            "{{\"status\":\"{}\",\"same_scored_task_set\":{},\"common_scored_tasks\":{},\"per_label\":[{}],\"warning\":{}}}",
+            if same_set { "comparable" } else { "unequal_denominators" },
+            same_set,
+            common,
+            per_label.join(","),
+            if same_set {
+                "null".to_string()
+            } else {
+                engine_core::json_str(
+                    "scored task sets differ across labels; strict rates have unequal denominators and are not directly comparable as one headline",
+                )
+            }
+        )
+    };
     format!(
-        "{{\"analysis\":{{\"kind\":\"offline_replay_report\",\"provider_neutral\":true,\"descriptive_only\":true,\"headline_ruler_changed\":false,\"strict_definition\":\"verdict == 1\",\"wilson_z\":{},\"difficulty_bands\":{{\"easy\":\">=0.8\",\"medium\":\">=0.5\",\"hard\":\">=0.2\",\"extreme\":\"<0.2\"}}}},\"labels\":{{{}}}}}",
+        "{{\"analysis\":{{\"kind\":\"offline_replay_report\",\"provider_neutral\":true,\"descriptive_only\":true,\"headline_ruler_changed\":false,\"strict_definition\":\"verdict == 1\",\"wilson_z\":{},\"difficulty_bands\":{{\"easy\":\">=0.8\",\"medium\":\">=0.5\",\"hard\":\">=0.2\",\"extreme\":\"<0.2\"}}}},\"comparability\":{},\"labels\":{{{}}}}}",
         fmt_num(WILSON_Z_95),
+        comparability,
         labels.join(",")
     )
 }
@@ -1241,6 +1375,58 @@ mod tests {
     }
 
     #[test]
+    fn adversarial_rows_are_loud_never_double_counted() {
+        // Same id+attempt (both absent), differing verdict:
+        // previously scored twice (1 pass + 1 fail, n=2).
+        let dup = "\
+{\"id\":\"a\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0}
+{\"id\":\"a\",\"family\":\"symmetry\",\"verdict\":0,\"content_error_rate\":1}
+";
+        assert!(analyze_jsonl("m", dup).is_err());
+        // Distinct attempts of one id remain legitimate.
+        let attempts = "\
+{\"id\":\"a\",\"attempt\":1,\"verdict\":1,\"content_error_rate\":0}
+{\"id\":\"a\",\"attempt\":2,\"verdict\":0,\"content_error_rate\":1}
+";
+        assert_eq!(analyse(attempts).scored_rows, 2);
+        for row in [
+            // Provider error carrying a verdict: not a model result.
+            "{\"id\":\"b\",\"verdict\":0,\"content_error_rate\":1,\"error\":\"quota\"}\n",
+            // Fractional verdict is not the binary headline verdict.
+            "{\"id\":\"c\",\"verdict\":0.5,\"content_error_rate\":0}\n",
+            // Error rates above 1 corrupt every mean they enter.
+            "{\"id\":\"d\",\"verdict\":0,\"content_error_rate\":2.5}\n",
+            "{\"id\":\"e\",\"verdict\":0,\"content_error_rate\":0,\"form_error_rate\":1.5}\n",
+            "{\"id\":\"f\",\"verdict\":1,\"content_error_rate\":0,\"economy\":-2}\n",
+        ] {
+            assert!(analyze_jsonl("m", row).is_err(), "row: {row}");
+        }
+    }
+
+    #[test]
+    fn unequal_label_denominators_carry_comparability_warning() {
+        let analyses = analyze_inputs(&[
+            (
+                "A".into(),
+                "{\"id\":\"x\",\"verdict\":1,\"content_error_rate\":0}\n{\"id\":\"y\",\"verdict\":0,\"content_error_rate\":1}\n".into(),
+            ),
+            (
+                "B".into(),
+                "{\"id\":\"x\",\"verdict\":1,\"content_error_rate\":0}\n".into(),
+            ),
+        ])
+        .unwrap();
+        let json = render_json(&analyses);
+        assert!(
+            json.contains("\"status\":\"unequal_denominators\""),
+            "{json}"
+        );
+        assert!(json.contains("\"common_scored_tasks\":1"), "{json}");
+        assert!(json.contains("\"only_in_this_label\":1"), "{json}");
+        assert!(render_json(&[]).contains("\"status\":\"no_data\""));
+    }
+
+    #[test]
     fn multiple_labels_render_in_input_order() {
         let analyses = analyze_inputs(&[
             (
@@ -1258,5 +1444,106 @@ mod tests {
         let first = json.find("\"first\"").unwrap();
         assert!(second < first, "{json}");
         assert!(json.contains("\"provider_neutral\":true"), "{json}");
+    }
+
+    fn fnv1a(text: &str) -> u64 {
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        for byte in text.bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        hash
+    }
+
+    const VALID_SET: &str = "\
+{\"id\":\"a\",\"family\":\"symmetry\",\"level\":1,\"density\":0.1,\"language\":\"ar\",\"pair_id\":\"p1\",\"attempt\":1,\"verdict\":1,\"content_error_rate\":0,\"form_error_rate\":0}
+{\"id\":\"a\",\"family\":\"symmetry\",\"level\":1,\"density\":0.1,\"language\":\"ar\",\"pair_id\":\"p1\",\"attempt\":2,\"verdict\":0,\"content_error_rate\":0.5,\"form_error_rate\":0.25}
+{\"id\":\"b\",\"family\":\"symmetry\",\"level\":2,\"density\":0.2,\"language\":\"en\",\"pair_id\":\"p1\",\"attempt\":1,\"verdict\":1,\"content_error_rate\":0.25,\"form_error_rate\":0}
+{\"id\":\"r1\",\"family\":\"read\",\"verdict\":1,\"content_error_rate\":0,\"model_length\":10,\"canonical_length\":8}
+{\"id\":\"r2\",\"family\":\"read\",\"verdict\":1,\"content_error_rate\":0,\"model_length\":12,\"canonical_length\":9}
+{\"id\":\"c\",\"family\":\"tiling\",\"error\":\"quota\",\"verdict\":null}
+";
+
+    #[test]
+    fn valid_data_render_fingerprint() {
+        // Fixed synthetic valid set: JSON bytes must not move
+        // when no-data handling changes.
+        let rendered = render_json(&[analyse(VALID_SET)]);
+        assert_eq!(rendered.len(), 4123, "fingerprint len {}", rendered.len());
+        assert_eq!(
+            fnv1a(&rendered),
+            0xcee7_6395_fd8a_0b28,
+            "fingerprint {:016x}",
+            fnv1a(&rendered)
+        );
+    }
+
+    #[test]
+    fn nonfinite_values_never_render_as_bare_json_tokens() {
+        assert_eq!(fmt_num(f64::NAN), "null");
+        assert_eq!(fmt_num(f64::INFINITY), "null");
+        assert_eq!(fmt_num(f64::NEG_INFINITY), "null");
+        assert_eq!(fmt_num(0.0), "0");
+        assert_eq!(fmt_num(0.25), "0.25");
+        assert_eq!(opt_num(Some(f64::NAN)), "null");
+        // A NaN/inf in a mean input is excluded from both the
+        // sum and the count, never averaged in as a score.
+        assert_eq!(mean_json(&[f64::NAN, 0.5]), "{\"n\":1,\"mean\":0.5}");
+        assert_eq!(mean_json(&[f64::INFINITY]), "{\"n\":0,\"mean\":null}");
+        assert_eq!(mean_json(&[]), "{\"n\":0,\"mean\":null}");
+        // Overflowed mean of finite huge values: null, not inf.
+        assert_eq!(mean_json(&[1e308, 1e308]), "{\"n\":2,\"mean\":null}");
+        assert_eq!(population_variance(&[f64::NAN]), None);
+        assert_eq!(population_variance(&[0.0, 1.0]), Some(0.25));
+    }
+
+    #[test]
+    fn nonfinite_group_keys_sort_as_strings_not_nan() {
+        // "NaN"/"inf" level/density strings must not become
+        // NaN sort keys (inconsistent comparator: NaN == 1 and
+        // NaN == 2 while 1 < 2).
+        assert_eq!(key_order("NaN").0, 1);
+        assert_eq!(key_order("inf").0, 1);
+        assert_eq!(key_order("-inf").0, 1);
+        assert_eq!(key_order("2").0, 0);
+        let text = "\
+{\"id\":\"a\",\"family\":\"symmetry\",\"level\":\"NaN\",\"verdict\":1,\"content_error_rate\":0}
+{\"id\":\"b\",\"family\":\"symmetry\",\"level\":\"1\",\"verdict\":1,\"content_error_rate\":0}
+{\"id\":\"c\",\"family\":\"symmetry\",\"level\":\"2\",\"verdict\":0,\"content_error_rate\":1}
+{\"id\":\"d\",\"family\":\"symmetry\",\"level\":\"inf\",\"verdict\":0,\"content_error_rate\":1}
+";
+        let json = render_json(&[analyse(text)]);
+        let by_level = &json[json.find("\"by_level\"").unwrap()..];
+        let pos = |key: &str| by_level.find(&format!("\"key\":\"{key}\"")).unwrap();
+        assert!(pos("1") < pos("2"), "{json}");
+        assert!(pos("2") < pos("NaN"), "{json}");
+        assert!(pos("2") < pos("inf"), "{json}");
+    }
+
+    #[test]
+    fn nonfinite_lengths_via_params_string_are_loud() {
+        // The params-string numeric path must not smuggle NaN/inf
+        // lengths past the negative check (NaN < 0 is false):
+        // previously a NaN model_length reached the READ Pareto
+        // scan, whose group loop never advanced (hang), and
+        // rendered as a bare NaN token.
+        for params in [
+            "model_length=NaN,economy=0.5",
+            "model_length=inf,economy=0.5",
+            "canonical_length=NaN,model_length=10",
+        ] {
+            let text = format!(
+                "{{\"id\":\"r\",\"family\":\"read\",\"verdict\":1,\"content_error_rate\":0,\"params\":\"{params}\"}}\n"
+            );
+            assert!(analyze_jsonl("m", &text).is_err(), "params {params}");
+        }
+    }
+
+    #[test]
+    fn nonfinite_rate_is_no_data_band_not_extreme() {
+        assert_eq!(difficulty_band(f64::NAN), "no_data");
+        assert_eq!(difficulty_band(f64::INFINITY), "no_data");
+        assert_eq!(difficulty_band(0.0), "extreme");
+        assert_eq!(wilson_interval(3, 2), None);
     }
 }

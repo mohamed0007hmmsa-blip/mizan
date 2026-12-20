@@ -179,6 +179,10 @@ pub enum StopReason {
     BelowLadder,
     /// Trial budget exhausted with residual uncertainty.
     BudgetExhausted,
+    /// Outcomes contradict the monotone bracket (a pass at or
+    /// above a confirmed fail, or a corrupt out-of-range
+    /// bound): no ceiling is located and none is claimed.
+    InconsistentOutcomes,
 }
 
 impl StopReason {
@@ -190,6 +194,7 @@ impl StopReason {
             StopReason::AboveLadder => "above_ladder",
             StopReason::BelowLadder => "below_ladder",
             StopReason::BudgetExhausted => "budget_exhausted",
+            StopReason::InconsistentOutcomes => "inconsistent_outcomes",
         }
     }
 }
@@ -227,20 +232,54 @@ impl AdaptiveState {
         })
     }
 
+    /// Whether the confirmed bounds form a consistent bracket:
+    /// both inside the ladder and pass strictly below fail.
+    /// Non-monotone outcomes (pass at/above a fail) invert the
+    /// bracket; bounds only move inward, so it can never
+    /// recover by probing more (2026-12-20 audit: pass 15 +
+    /// fail 10 previously reported uncertainty 0 and a ceiling
+    /// estimate of 15, above the confirmed fail).
+    pub fn consistent(&self) -> bool {
+        let in_range = |v: Option<usize>| v.is_none_or(|n| n <= MAX_LEVEL);
+        in_range(self.confirmed_pass)
+            && in_range(self.confirmed_fail)
+            && match (self.confirmed_pass, self.confirmed_fail) {
+                (Some(p), Some(f)) => p < f,
+                _ => true,
+            }
+    }
+
     /// Residual uncertainty width: number of levels strictly
     /// between the confirmed bounds (the whole ladder before any
-    /// outcome). Never grows as outcomes arrive.
+    /// outcome). For an inverted (inconsistent) bracket it is
+    /// the contradicted span `pass - fail + 1`, never a false 0.
     pub fn uncertainty_width(&self) -> usize {
-        let lo = self.confirmed_pass.map(|p| p as i64).unwrap_or(-1);
+        if let (Some(p), Some(f)) = (self.confirmed_pass, self.confirmed_fail) {
+            if p >= f {
+                return p - f + 1;
+            }
+        }
+        if !self.consistent() {
+            // Corrupt out-of-range bound: the whole ladder is
+            // back in doubt.
+            return MAX_LEVEL + 1;
+        }
+        let lo = self
+            .confirmed_pass
+            .map(|p| (p as i64).min(MAX_LEVEL as i64 + 1))
+            .unwrap_or(-1);
         let hi = self
             .confirmed_fail
-            .map(|f| f as i64)
+            .map(|f| (f as i64).min(MAX_LEVEL as i64 + 1))
             .unwrap_or(MAX_LEVEL as i64 + 1);
         (hi - lo - 1).max(0) as usize
     }
 
     /// Stop reason for the current state.
     pub fn stop_reason(&self) -> StopReason {
+        if !self.consistent() {
+            return StopReason::InconsistentOutcomes;
+        }
         if self.confirmed_pass == Some(MAX_LEVEL) {
             return StopReason::AboveLadder;
         }
@@ -288,12 +327,12 @@ impl AdaptiveState {
                 self.stop_reason().name()
             ));
         }
-        self.trials += 1;
+        self.trials = self.trials.saturating_add(1);
         if passed {
-            self.counts[level].0 += 1;
+            self.counts[level].0 = self.counts[level].0.saturating_add(1);
             self.confirmed_pass = Some(self.confirmed_pass.map_or(level, |p| p.max(level)));
         } else {
-            self.counts[level].1 += 1;
+            self.counts[level].1 = self.counts[level].1.saturating_add(1);
             self.confirmed_fail = Some(self.confirmed_fail.map_or(level, |f| f.min(level)));
         }
         Ok(())
@@ -306,14 +345,23 @@ impl AdaptiveState {
     /// runner would have followed.
     pub fn replay(&mut self, outcomes: &str) -> Result<Vec<usize>, String> {
         let mut probed = Vec::new();
-        for ch in outcomes.chars() {
+        let mut chars = outcomes.chars().peekable();
+        while let Some(ch) = chars.next() {
             let passed = match ch {
                 '1' => true,
                 '0' => false,
                 other => return Err(format!("outcome {other:?} must be '1' or '0'")),
             };
             let Some(level) = self.next_level() else {
-                break;
+                // Recorded outcomes past the stop were previously
+                // dropped silently (valid ones) while an invalid
+                // character errored; both are now loud, so no
+                // recorded outcome escapes counting.
+                let remaining = 1 + chars.count();
+                return Err(format!(
+                    "{remaining} recorded outcome(s) past the stop ({})",
+                    self.stop_reason().name()
+                ));
             };
             probed.push(level);
             self.record(level, passed)?;
@@ -330,17 +378,23 @@ impl AdaptiveState {
             .map(|l| level_params(l).to_json())
             .unwrap_or_else(|| "null".into());
         format!(
-            "{{\"track\":{},\"max_level\":{},\"trials\":{},\"budget\":{},\"confirmed_pass\":{},\"confirmed_fail\":{},\"ceiling_estimate\":{},\"uncertainty_width\":{},\"stop_reason\":{},\"next_probe\":{},\"headline_ruler_changed\":false}}",
+            "{{\"track\":{},\"max_level\":{},\"trials\":{},\"budget\":{},\"confirmed_pass\":{},\"confirmed_fail\":{},\"ceiling_estimate\":{},\"uncertainty_width\":{},\"stop_reason\":{},\"next_probe\":{},\"consistent\":{},\"headline_ruler_changed\":false}}",
             json_str(self.track.name()),
             MAX_LEVEL,
             self.trials,
             self.budget,
             opt(self.confirmed_pass),
             opt(self.confirmed_fail),
-            opt(self.confirmed_pass),
+            // No ceiling estimate from an inverted bracket.
+            if self.consistent() {
+                opt(self.confirmed_pass)
+            } else {
+                "null".into()
+            },
             self.uncertainty_width(),
             json_str(self.stop_reason().name()),
-            next
+            next,
+            self.consistent()
         )
     }
 }
@@ -436,7 +490,7 @@ mod tests {
     fn replay_is_deterministic_and_bounds_inward_only() {
         let run = || {
             let mut s = AdaptiveState::new(Track::CrossLingual, 32).unwrap();
-            let probed = s.replay("111000111000").unwrap();
+            let probed = s.replay("1110").unwrap();
             (probed, s.to_json())
         };
         assert_eq!(run(), run());
@@ -458,5 +512,80 @@ mod tests {
         }
         assert!(Track::parse("bogus").is_err());
         assert!(AdaptiveState::new(Track::Custom, 0).is_err());
+    }
+    #[test]
+    fn contradictory_outcomes_stop_honestly() {
+        // 2026-12-20 audit: pass 15 + fail 10 reported
+        // uncertainty 0, ceiling estimate 15 (above the fail),
+        // and kept probing the inverted bracket; pass 10 +
+        // fail 10 re-probed level 10 until budget.
+        let mut s = AdaptiveState::new(Track::Spatial, 32).unwrap();
+        s.record(15, true).unwrap();
+        s.record(10, false).unwrap();
+        assert!(!s.consistent());
+        assert_eq!(s.stop_reason(), StopReason::InconsistentOutcomes);
+        assert_eq!(s.uncertainty_width(), 6);
+        assert_eq!(s.next_level(), None);
+        assert!(s.to_json().contains("\"ceiling_estimate\":null"));
+        assert!(s.to_json().contains("\"consistent\":false"));
+        assert!(s.record(12, true).is_err());
+
+        let mut s = AdaptiveState::new(Track::Spatial, 32).unwrap();
+        s.record(10, true).unwrap();
+        s.record(10, false).unwrap();
+        assert_eq!(s.stop_reason(), StopReason::InconsistentOutcomes);
+        assert_eq!(s.uncertainty_width(), 1);
+        assert_eq!(s.next_level(), None);
+
+        // Corrupt out-of-range bound (public fields): stopped,
+        // no probe, recording rejected, no panic.
+        let mut s = AdaptiveState {
+            track: Track::Spatial,
+            confirmed_pass: Some(100),
+            confirmed_fail: None,
+            trials: 0,
+            budget: 10,
+            counts: [(0, 0); MAX_LEVEL + 1],
+        };
+        assert_eq!(s.stop_reason(), StopReason::InconsistentOutcomes);
+        assert_eq!(s.next_level(), None);
+        assert!(s.record(5, true).is_err());
+        let _ = s.to_json();
+    }
+
+    #[test]
+    fn replay_extra_outcomes_are_loud() {
+        // 10 recorded all-pass outcomes, ladder tops out after
+        // 5 probes: the extra 5 were silently dropped before.
+        let mut s = AdaptiveState::new(Track::Spatial, 32).unwrap();
+        let err = s.replay("1111111111").unwrap_err();
+        assert!(err.contains("5 recorded outcome"), "{err}");
+        assert_eq!(s.stop_reason(), StopReason::AboveLadder);
+        // Exact-length replay still works.
+        let mut s = AdaptiveState::new(Track::Spatial, 32).unwrap();
+        assert_eq!(s.replay("11111").unwrap(), vec![10, 15, 18, 19, 20]);
+        // Invalid character still errors, before or after stop.
+        let mut s = AdaptiveState::new(Track::Spatial, 32).unwrap();
+        assert!(s.replay("11111x").is_err());
+        let mut s = AdaptiveState::new(Track::Spatial, 32).unwrap();
+        assert!(s.replay("x").is_err());
+        assert!(s.replay("").unwrap().is_empty());
+    }
+
+    #[test]
+    fn ladder_fingerprint_unchanged() {
+        fn fnv(s: &str, h: &mut u64) {
+            for b in s.bytes() {
+                *h ^= b as u64;
+                *h = h.wrapping_mul(0x100000001b3);
+            }
+            *h ^= 0xff;
+            *h = h.wrapping_mul(0x100000001b3);
+        }
+        let mut h: u64 = 0xcbf29ce484222325;
+        for t in Track::ALL {
+            fnv(&ladder_json(t), &mut h);
+        }
+        assert_eq!(h, 0x6df44aecd78a2422);
     }
 }

@@ -136,14 +136,15 @@ def _simulate_maze(grid, start, goal, moves: List[str]):
     h, w = len(grid), len(grid[0])
     y, x = start
     for i, m in enumerate(moves):
+        if m not in MOVES:
+            return False, i, True
         dy, dx = MOVES[m]
         ny, nx = y + dy, x + dx
         if not (0 <= ny < h and 0 <= nx < w) or grid[ny][nx] == "#":
             return False, i, True
         y, x = ny, nx
-        if (y, x) == goal:
-            return True, i + 1, False
-    return False, len(moves), False
+    # Whole sequence counts: goal must hold at END.
+    return (y, x) == goal, len(moves), False
 
 
 def _maze_prompt(grid, n: int) -> str:
@@ -278,9 +279,15 @@ def _bw_prompt(start, goal, blocks: List[str]) -> str:
     return (
         f"Solve this Blocksworld problem. Blocks: {', '.join(blocks)}. "
         f"A move takes the TOP block of a stack and puts it onto the "
-        f"TOP block of another stack, or onto the empty table. "
+        f"TOP block of another stack, or onto the empty table, "
+        f"where it starts a new stack after the existing stacks. "
         f"You may only move a block that is on top of its stack, "
-        f"and only onto a block that is on top of its stack.\n"
+        f"and only onto a block that is on top of its stack. "
+        f"Stacks are ordered as listed: the goal is reached only "
+        f"when the stacks match the goal stacks in the order "
+        f"listed (empty stacks do not count), so the left-to-right "
+        f"order of the stacks matters, not only which blocks are "
+        f"on which.\n"
         f"Start: {_fmt_stacks(start)}.\n"
         f"Goal: {_fmt_stacks(goal)}.\n"
         f"Rules:\n"
@@ -397,6 +404,20 @@ class PlanningTaskGenerator:
 # Scoring
 # ---------------------------------------------------------------------------
 
+def _maze_answer_form_ok(answer: str) -> bool:
+    return all(c in "UDLRudlr" or c.isspace() or c in ",;"
+               for c in answer)
+
+
+def _bw_answer_form_ok(answer: str) -> bool:
+    covered = [False] * len(answer)
+    for m in _MOVE_RE.finditer(answer):
+        for i in range(m.start(), m.end()):
+            covered[i] = True
+    return all(cov or c.isspace() or c in ",;."
+               for c, cov in zip(answer, covered))
+
+
 def score_planning(answer: str, task: PlanningTask) -> Dict:
     """Deterministic 0-100 score. Optimal = 100. Legal but longer
     plan reaching the goal = 100 * optimal / actual. Illegal move
@@ -404,18 +425,30 @@ def score_planning(answer: str, task: PlanningTask) -> Dict:
     near-miss: the plan either solves the task or it does not
     (this is pre-registered and documented in the experiment file).
     """
+    # Whole answer accounted: prose/extra moves form-invalid;
+    # goal must hold at END (mirrors Rust 2026-12-20 audit).
     if task.kind == "maze":
         grid = [list(r) for r in task.expected["grid"]]
         start = tuple(task.expected["start"])
         goal = tuple(task.expected["goal"])
         moves = _parse_maze_moves(answer)
+        if not _maze_answer_form_ok(answer):
+            return {"score": 0.0,
+                    "optimal_length": task.optimal_length,
+                    "actual_length": None, "reached_goal": False,
+                    "illegal": True, "n_moves_parsed": len(moves)}
         reached, steps, illegal = _simulate_maze(grid, start, goal, moves)
-    else:
+    elif task.kind == "blocksworld":
         start = [list(s) for s in task.expected["start"]]
         goal_key = _state_key([list(s) for s in task.expected["goal"]])
         moves = _parse_bw_moves(answer)
+        if not _bw_answer_form_ok(answer):
+            return {"score": 0.0,
+                    "optimal_length": task.optimal_length,
+                    "actual_length": None, "reached_goal": False,
+                    "illegal": True, "n_moves_parsed": len(moves)}
         stacks = [list(s) for s in start]
-        reached, steps, illegal = False, 0, False
+        steps, illegal = 0, False
         for i, mv in enumerate(moves):
             nxt = _bw_apply(stacks, mv)
             if nxt is None:
@@ -424,16 +457,19 @@ def score_planning(answer: str, task: PlanningTask) -> Dict:
                 break
             stacks = nxt
             steps = i + 1
-            if _state_key(stacks) == goal_key:
-                reached = True
-                break
+        reached = not illegal and _state_key(stacks) == goal_key
+    else:
+        return {"score": 0.0, "optimal_length": task.optimal_length,
+                "actual_length": None, "reached_goal": False,
+                "illegal": True, "n_moves_parsed": 0}
     if illegal or not reached:
         return {"score": 0.0, "optimal_length": task.optimal_length,
-                "actual_length": steps if reached else None,
-                "reached_goal": reached, "illegal": illegal,
+                "actual_length": None,
+                "reached_goal": False, "illegal": illegal,
                 "n_moves_parsed": len(moves)}
     actual = steps
-    score = 100.0 * task.optimal_length / max(actual, 1)
+    score = (100.0 if actual == 0 else
+             100.0 * task.optimal_length / actual)
     return {"score": round(min(score, 100.0), 2),
             "optimal_length": task.optimal_length,
             "actual_length": actual, "reached_goal": True,

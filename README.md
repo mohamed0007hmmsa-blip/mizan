@@ -23,29 +23,28 @@ requirement.
 
 Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>
 
-## Download (no programming needed)
+## Download (no programming needed) — not yet published
 
-**[⬇ Download Mizan for your system](https://github.com/mohamed0007hmmsa-blip/mizan/releases/latest)**
-— pick one file on the release page:
-
-- **Windows:** `mizan-windows-x86_64.zip` — unzip, double-click
-  `symbol-engine.exe`. If SmartScreen warns (the file is
-  unsigned): *More info → Run anyway*.
-- **macOS, Apple silicon (M1/M2/M3/M4):** `mizan-macos-arm64.tar.gz`
-- **macOS, Intel:** `mizan-macos-x86_64.tar.gz`
-  — unpack, then right-click `symbol-engine` → *Open* → *Open*
-  (once, because the file is unsigned).
-- **Linux x86_64:** `mizan-linux-x86_64.tar.gz`
-- **Linux arm64:** `mizan-linux-arm64.tar.gz`
-  — unpack and run `./symbol-engine`.
+No prebuilt release archives are claimed as published yet
+(checked locally 2026-12-20): the release workflow
+(`.github/workflows/release.yml`, five portable archives —
+Windows x86_64, macOS arm64/x86_64, Linux x86_64/arm64, each
+with a `.sha256` checksum, `START-HERE.txt` and the license)
+exists in this repository, but it is not on GitHub yet, so
+there is no verified archive to download from the
+[Releases page](https://github.com/mohamed0007hmmsa-blip/mizan/releases)
+at the time of this check. Until a tagged release with
+checksums actually appears there, build from a clone instead:
+`./install.sh` (Linux/macOS) or `.\install.ps1` (Windows)
+builds once and opens the easy UI, or use the Quickstart
+below. Do not trust any archive that does not come with a
+matching `.sha256` file.
 
 Running the program opens the easy UI in your browser by itself
 at `http://127.0.0.1:7878`. Connect your model there (your key,
 a local model, or the no-key demo), pick difficulty and task
 count, and watch the live score and final strength/weakness
-report. Every archive ships with a matching `.sha256` file so
-you can verify the download, plus `START-HERE.txt` and the
-license. No Rust, no terminal, no clone needed.
+report.
 
 ## Documentation
 
@@ -82,10 +81,8 @@ Start here, in this order:
 
 ## Easy UI for non-programmers
 
-Download a prebuilt archive from the GitHub Releases page
-(Windows, macOS, Linux — see *Download* above) and run the
-program inside it; the UI opens in your browser by itself at
-`http://127.0.0.1:7878`. Or from a clone: `./install.sh`
+Prebuilt archives are not yet published (see *Download*
+above), so today this runs from a clone: `./install.sh`
 (Linux/macOS) or `.\install.ps1` (Windows) builds once and opens
 the same UI. In the page you connect your own model — a remote
 OpenAI-compatible provider with your API key, or a local model
@@ -128,7 +125,7 @@ Exact output of the command above:
 <summary>Exact <code>gen</code> output (seed 42, pyramid, 7x7)</summary>
 
 ```json
-{"seed": 42, "family": "pyramid", "width": 7, "height": 7, "unique": true, "ideal_rows": [".,.,.,.,.,.,.", ".,.,red=#,.,.,.,.", ".,red=#,red=#,red=#,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,."], "rules": [{"kind": "construction", "params": {"apex_x": "2", "apex_y": "1", "rows": "2", "shape": "pyramid"}}, {"kind": "count", "params": {"n": "4", "op": "==", "target": "color", "value": "red"}}, {"kind": "count", "params": {"n": "4", "op": "==", "target": "symbol", "value": "#"}}, {"kind": "equal_division", "params": {"each": "4", "target": "color", "values": "red"}}, {"kind": "equal_division", "params": {"each": "4", "target": "symbol", "values": "#"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "1", "y": "2"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "2", "y": "1"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "3", "y": "2"}}], "prompt": "Draw on a 7 by 7 grid of blocks, x from 0 to 6 left to right, y from 0 to 6 top to bottom. The shape is a pyramid. Use only these symbols: -, *, #, +. Use only these colours: red, blue, green, yellow. General rules: Build a pyramid with apex at x=2, y=1 and 2 rows. Exactly 4 blocks hold color red. Exactly 4 blocks hold symbol #. The filled blocks are divided equally among color red, 4 each. The filled blocks are divided equally among symbol #, 4 each. The block at x=1, y=2 must be red #. The block at x=2, y=1 must be red #. The block at x=3, y=2 must be red #. There is exactly one drawing that satisfies all the rules.", "prompt_symbol": "You are solving a drawing task. No internet, no tools, no search. Think as long as you need, then answer with ONLY the drawing: 7 lines, each line exactly 14 characters. Each cell is two characters: a colour letter followed by a symbol, for example R- or B+. Colour letters: R=red, B=blue, G=green, Y=yellow. An empty cell is .. (two dots). No commas, no spaces, no explanation, just the drawing.\n\nDraw on a 7 by 7 grid of blocks, x from 0 to 6 left to right, y from 0 to 6 top to bottom. The shape is a pyramid. Use only these symbols: -, *, #, +. Use only these colours: R, B, G, Y. General rules: Build a pyramid with apex at x=2, y=1 and 2 rows. Exactly 4 blocks hold color R. Exactly 4 blocks hold symbol #. The filled blocks are divided equally among color R, 4 each. The filled blocks are divided equally among symbol #, 4 each. The block at x=1, y=2 must be R #. The block at x=2, y=1 must be R #. The block at x=3, y=2 must be R #. There is exactly one drawing that satisfies all the rules.", "description": "TASK PROP0000002a-pyramid-7x7\nSEED 42\nSIZE 7 7\nSHAPE pyramid\nMODE constrained\nSYMBOLS -,*,#,+\nCOLORS red,blue,green,yellow\nROW 1: 2 red #\nROW 2: 1-3 red #\nRULE construction shape=pyramid apex_x=2 apex_y=1 rows=2\nRULE count target=color value=red n=4 op===\nRULE count target=symbol value=# n=4 op===\nRULE equal_division target=color values=red each=4\nRULE equal_division target=symbol values=# each=4\nRULE position x=1 y=2 color=red symbol=#\nRULE position x=2 y=1 color=red symbol=#\nRULE position x=3 y=2 color=red symbol=#\nUNIQUE yes\nEND\n"}
+{"seed": 42, "family": "pyramid", "width": 7, "height": 7, "unique": true, "ideal_rows": [".,.,.,.,.,.,.", ".,.,red=#,.,.,.,.", ".,red=#,red=#,red=#,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,."], "rules": [{"kind": "construction", "params": {"apex_x": "2", "apex_y": "1", "rows": "2", "shape": "pyramid"}}, {"kind": "count", "params": {"n": "4", "op": "==", "target": "color", "value": "red"}}, {"kind": "count", "params": {"n": "4", "op": "==", "target": "symbol", "value": "#"}}, {"kind": "equal_division", "params": {"each": "4", "target": "color", "values": "red"}}, {"kind": "equal_division", "params": {"each": "4", "target": "symbol", "values": "#"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "1", "y": "2"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "2", "y": "1"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "3", "y": "2"}}], "prompt": "Draw on a 7 by 7 grid of blocks, x from 0 to 6 left to right, y from 0 to 6 top to bottom. The base shape family is pyramid; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require. Use only these symbols: -, *, #, +. Use only these colours: red, blue, green, yellow. General rules: Every cell of the pyramid with apex at x=2, y=1 and 2 rows (row widths 1, 3, 5 and so on downward) is filled; this rule alone does not forbid filled cells elsewhere. Exactly 4 blocks hold color red. Exactly 4 blocks hold symbol #. The filled blocks are divided equally among color red, 4 each. The filled blocks are divided equally among symbol #, 4 each. The block at x=1, y=2 must be red #. The block at x=2, y=1 must be red #. The block at x=3, y=2 must be red #. There is exactly one drawing that satisfies all the rules. Answer with ONLY the drawing: 7 lines, each line 7 cells separated by commas; each cell is colour=symbol, or . for an empty cell. No explanation, no other text.", "prompt_symbol": "You are solving a drawing task. No internet, no tools, no search. Think as long as you need, then answer with ONLY the drawing: 7 lines, each line exactly 14 characters. Each cell is two characters: a colour letter followed by a symbol, for example R- or B+. Colour letters: R=red, B=blue, G=green, Y=yellow. An empty cell is .. (two dots). No commas, no spaces, no explanation, just the drawing.\n\nDraw on a 7 by 7 grid of blocks, x from 0 to 6 left to right, y from 0 to 6 top to bottom. The base shape family is pyramid; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require. Use only these symbols: -, *, #, +. Use only these colours: R, B, G, Y. General rules: Every cell of the pyramid with apex at x=2, y=1 and 2 rows (row widths 1, 3, 5 and so on downward) is filled; this rule alone does not forbid filled cells elsewhere. Exactly 4 blocks hold color R. Exactly 4 blocks hold symbol #. The filled blocks are divided equally among color R, 4 each. The filled blocks are divided equally among symbol #, 4 each. The block at x=1, y=2 must be R #. The block at x=2, y=1 must be R #. The block at x=3, y=2 must be R #. There is exactly one drawing that satisfies all the rules.", "description": "TASK PROP0000002a-pyramid-7x7\nSEED 42\nSIZE 7 7\nSHAPE pyramid\nMODE constrained\nSYMBOLS -,*,#,+\nCOLORS red,blue,green,yellow\nROW 1: 2 red #\nROW 2: 1-3 red #\nRULE construction shape=pyramid apex_x=2 apex_y=1 rows=2\nRULE count target=color value=red n=4 op===\nRULE count target=symbol value=# n=4 op===\nRULE equal_division target=color values=red each=4\nRULE equal_division target=symbol values=# each=4\nRULE position x=1 y=2 color=red symbol=#\nRULE position x=2 y=1 color=red symbol=#\nRULE position x=3 y=2 color=red symbol=#\nUNIQUE yes\nEND\n"}
 ```
 
 </details>
@@ -160,9 +157,10 @@ doc), Python–Rust equivalence, and Lean (pinned toolchain) —
 running on pushes to `main`, on pull requests, and on manual
 dispatch. There is no dependency-audit job in CI and no release
 workflow on GitHub yet: `cargo audit` is a local check (see
-`docs/SECURITY-SCAN.md`), and the downloadable
-Windows/macOS/Linux archives are published on the GitHub
-Releases page (see *Download* above). Local gates above remain
+`docs/SECURITY-SCAN.md`), and the Windows/macOS/Linux release archives are **not yet
+published** — the release workflow exists in this repository
+but is not on GitHub yet, so no downloadable archive or
+checksum is claimed (see *Download* above). Local gates above remain
 the same checks CI runs.
 
 Proof check, one command from the repository root:
@@ -188,14 +186,14 @@ the engine itself has no Python runtime dependency.
 
 | Area | Status | Evidence and limits |
 |---|---|---|
-| Rust engine: ten crates, CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`, `analyze`, `adaptive`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
+| Rust engine: ten crates, CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`, `analyze`, `adaptive`, `diagnose`, `escalate`, `attack`, `compare`, `manual`, `trace`, `space`, `attack-rounds`, `ui`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
 | Per-task uniqueness for headline tasks | Implemented | `prove_unique` (forced propagation) or the exhaustive counter certifies exactly one solution; unproven tasks stay out of headline measurement. |
 | Python–Rust equivalence | Evidence present in repo | `equivalence*.py` harnesses against `./engine/`; last full match is recorded in `./research/quality-certificate.md`. Run by CI; `equivalence.py` re-verified runnable from the repository root on 2026-12-18 (ALL MATCH). |
-| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` composing all modules into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
-| CI + release downloads | Live | `.github/workflows/ci.yml` runs three jobs on GitHub (Rust, equivalence, Lean; no audit job — `cargo audit` is local, see `docs/SECURITY-SCAN.md`); Windows/macOS/Linux portable archives with SHA-256 checksums are published on the GitHub Releases page (no release workflow on GitHub yet). |
+| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` composing all 51 other modules into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
+| CI + release downloads | CI live; downloads not yet | `.github/workflows/ci.yml` runs three jobs on GitHub (Rust, equivalence, Lean; no audit job — `cargo audit` is local, see `docs/SECURITY-SCAN.md`). The release workflow exists in this repository but is not on GitHub yet, so no Windows/macOS/Linux archive or checksum is claimed as published. |
 | Model results | One measured round (2026-12-18) | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
 | External replication / adoption | None claimed yet | No external users or independent replication are reported; `ROADMAP.md` milestones are goals, not results. |
-| Generated code maps (`docs/`) | Current | Regenerated 2026-12-18 from the ten-crate workspace including `engine-extensions` (`python3 tools/gen_code_map.py`, `cargo arc`, `cargo atlas`). |
+| Generated code maps (`docs/`) | Dated 2026-12-18, stale | Generated 2026-12-18 from the ten-crate workspace (`python3 tools/gen_code_map.py`, `cargo arc`, `cargo atlas`); modules added since (relational/mosaic/nested/crosslingual, syndrome/manual/thinking-trace, UI/analysis) are not in the maps yet — regenerate before citing them as current. |
 
 ## Architecture
 
@@ -235,6 +233,15 @@ run over them).
 | `crates/engine-complexity/src/inference.rs` | `engine/inference.py` | reverse-inference tasks (infer the rule / resemblance) |
 | `crates/engine-complexity/src/levels.rs` | `engine/levels.py` | difficulty ladder + per-model level |
 | `crates/engine-complexity/src/planning.rs` | `engine/planning.py` | non-spatial planning: text maze, blocksworld-lite |
+| `crates/engine-uniqueness/src/independent.rs` | — | independent semantics + brute force + adversarial fuzz |
+| `crates/engine-text/src/prompt_ast.rs` | — | prompt-to-rules correspondence parser |
+| `crates/engine-text/src/description.rs`, `dsl.rs` | — | READ description language v2 |
+| `crates/engine-audit/src/stereotypy.rs` | — | distribution/stereotypy metrics |
+| `crates/engine-complexity/src/{adaptive,diagnostic,error_patterns}.rs` | — | ceiling finding, weakness diagnostic, error-pattern attack/compare |
+| `crates/engine-complexity/src/{syndrome_witness,dual_witness,unified_witness,pcas_lc}.rs` | — | deviation witness + locked confirmation (**unvalidated as weakness confirmation**: K6a/K6b untested, K6d killed in its literal form (pre-lock grinding not prevented; context-bound lock is a partial fix, no in-repo caller migrated), only K6c certificate fuzzing survived; syndrome `Puzzle` is scorer-private, only `PresentedPuzzle` (`n`/`q`/`r`) is presentable; see K1–K7 status below) |
+| `crates/engine-complexity/src/{manual_tests,thinking_trace,diversity,adversarial,shortcut_gate}.rs` | — | manual tests, thinking traces, diversity, adversarial suite, shortcut gate |
+| `crates/engine-extensions/src/*.rs` | — | eight registered extensions + general witness-first kernel (`general.rs`) |
+| `crates/engine-cli/src/{battery,leaderboard,analysis,ui}.rs` | — | batteries, leaderboard, offline analysis, easy UI |
 | `crates/engine-cli/src/main.rs` | — | CLI (below) |
 | `crates/engine-cli/examples/legacy_dump.rs` | — | equivalence dump for the legacy generator |
 | `crates/engine-cli/examples/axes_dump.rs` | — | equivalence dump for axes/complexity/held-out/inference/levels/planning |
@@ -324,17 +331,43 @@ the rest is proven for the abstract rotation in
 `./lean/SeedCoverage.lean` (Rust implementation tested).
 Distinctness is guaranteed by construction, not merely
 measured: **strict-distinct mode is the default** — a candidate
-whose prompt+ideal key (or ideal alone, or actual seed)
-duplicates an accepted entry is rejected and the seed advances
-deterministically (`seed+1, seed+2, ...`), counted in
-`seeds_consumed`/`seeds_skipped`, so an emitted battery is
-pairwise distinct at any size (proven for the acceptance
-invariant in `./lean/SeedDistinctness.lean`). The honest boundary
-is exhaustion: a finite task space cannot supply more distinct
+is rejected and the seed advances deterministically
+(`seed+1, seed+2, ...`), counted in
+`seeds_consumed`/`seeds_skipped`, if **any one of these
+separately** duplicates an accepted entry: the prompt alone,
+the non-empty symbol prompt alone, the ideal alone, or the
+actual seed (the combined prompt+ideal key and, under
+`grid_index`, the combination index are checked too). So the
+same prompt with a different ideal, and the same ideal with a
+different prompt, are both refused — not only exact
+prompt+ideal duplicates. The final strict emission gate is a
+real error, not a debug assertion. Output states the contract
+in words (`distinctness_guarantee`) with separate
+`distinct_prompts`/`prompt_collisions`,
+`distinct_prompt_symbols`/`prompt_symbol_collisions` and
+`distinct_ideals`/`collisions` counts. Exact byte equality
+only, and **within one emitted battery only**: near-duplicates
+are not rejected, and two separately generated batteries can
+still share tasks. This contract is the core battery's;
+extension batteries (`engine-extensions`) still enforce only
+pairwise-distinct prompt+ideal pairs. The honest boundary is
+exhaustion: a finite task space cannot supply more distinct
 tasks than it contains (pigeonhole, also proven), so after
 `max_attempts_per_slot` rejected candidates generation fails
 loudly instead of emitting a collision. `--allow-collisions`
-opts out explicitly. With `--seed-encoding grid_index` the
+(or profile `"strict_distinct": false`) opts out explicitly,
+and the output then says `distinctness_guarantee: "none: ..."`
+with duplicates counted, not hidden. Distinctness is not a
+diversity or non-stereotypy claim: K4(i) surface-format
+classification and K4(iii-a) exact duplication both fired
+their kill signals, and K4(ii) specialist/transfer
+stereotypy is untested (see K1–K7 status below). Semantic
+placement is now seed-dependent (seed 0 stays centred), which
+made exact semantic duplication ~58x rarer in expectation
+(0/28680 exact pairs on both re-measured 240-task samples,
+expected ~0.00651 pairs per 240 vs ~0.377 before) — rarer,
+not impossible, and the K4(iii-a) kill stands; semantic
+scores before/after that change are not the same ruler. With `--seed-encoding grid_index` the
 parameter combination is derived from the seed itself
 (`grid[seed % grid_size]`); when `count <= grid_size` distinct
 seeds then give distinct parameter combinations by construction.
@@ -343,11 +376,14 @@ seeds then give distinct parameter combinations by construction.
 symbol-engine battery --preset hard --count 40 --seed-start 7000
 symbol-engine battery --profile my-profile.json
 symbol-engine battery --preset easy --count 8 --seed-encoding grid_index
-# {"preset":"hard","count":40,"grid_size":...,
+# {"schema_version":2,"preset":"hard","count":40,"grid_size":...,
 #  "excluded_combinations":[...],"strict_distinct":true,
+#  "distinctness_guarantee":"strict: prompts, non-empty prompt_symbols, ideals and actual seeds are pairwise distinct",
 #  "seed_encoding":"slot","seeds_consumed":...,"seeds_skipped":...,
-#  "distinct_tasks":40,"distinct_ideals":40,
-#  "collisions":0,"entries":[{"order":0,"seed":...,"family":...,
+#  "distinct_tasks":40,"distinct_prompts":40,"prompt_collisions":0,
+#  "distinct_prompt_symbols":...,"prompt_symbol_collisions":0,
+#  "distinct_ideals":40,"collisions":0,
+#  "entries":[{"order":0,"seed":...,"family":...,
 #  "size":...,"content":...,"symbol":...,"generated":true,
 #  "unique":true,"prompt":...,"ideal_rows":[...]}, ...]}
 ```
@@ -497,7 +533,15 @@ generated per seed — dynamic relations between symbols
 row/column and neighbour counts, betweenness, closeness)
 interlocked with a colour law that forces each cell's colour
 from its position and symbol index. Board size, symbol count
-and rule count scale with `level` (0..=20). Question and solution are produced simultaneously
+and rule count scale with `level`; the generator has no
+level-20 cap (levels 40 and 120 were generated and certified
+unique in the 2026-12-20 local check; only the breaking-level
+score mapping clamps at the 0..=20 ladder). Scoring separates
+content from form: a malformed board (wrong row count or
+width, glued or reordered rows) keeps its partial content
+score instead of being zeroed, with the form defect charged
+to `form_score` only; the verdict still requires the exact
+ideal. Question and solution are produced simultaneously
 (witness-first); an anchor + exact-relative spanning skeleton
 certifies uniqueness by deterministic propagation — no
 brute-force search in generation (exact counting is audit-only
@@ -514,6 +558,20 @@ symbol-engine extension gen --name relational-rules --seed 42 \
 symbol-engine extension battery --name relational-rules \
     --count 20 --seed-start 7000 --param level=13
 ```
+
+Three further registered extensions (eight in total, as
+`extension list` reports): `crosslingual-invariance` (the same
+question and proven ideal in Arabic/English/German variants
+sharing an engine-private `pair_id`), `nested-attack`
+(request inside request inside plan: nested relational layers
+chained to a chosen depth, one proven unique composition;
+attack criteria are diagnostics, never headline), and
+`mosaic` (eight constructive mechanism families — tiling,
+symmetry-orbit, path/thread, region-partition, word-weave,
+glyph-stamp, arithmetic lattice, nested-frame — interweaving
+symbols, Latin/Arabic letters, words, shapes and colours in
+one grid under dynamic interlocking rules). Each passes the
+same registry validation before battery admission.
 
 ## Equivalence harness
 
@@ -561,7 +619,7 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
   whole infinite symbol domain — never over the finite palette
   alone (`uniqueness::enforce_uniqueness_expanded`).
 - **The theory is proven or refuted in Lean** (`./lean/`: 52 files,
-  2,637 theorems, 55,701 lines, one linked structure composed by
+  2,644 theorems, 55,906 lines, one linked structure composed by
   `lean/Master.lean` plus standalone attack/witness files,
   index in `lean/INDEX.md`, recountable with `lean/count.sh`), including
   mandatory refutations: e.g. success without general capability
@@ -589,7 +647,7 @@ Mizan's evidence layers, full detail in
 `./research/verification-matrix.md`:
 
 - **Unbounded Lean proof (model, all finite sizes)** —
-  `RustCorrespondence.lean` (163 theorems, including the
+  `RustCorrespondence.lean` (172 theorems, including the
   word/symbol answer parsers at token/cell level) and
   `UnboundedEngine.lean` (41 theorems): verdict iff exact ideal,
   full grade only ideal under any profile, monotonicity,
@@ -598,8 +656,12 @@ Mizan's evidence layers, full detail in
   premises (Derived, propagator soundness; see matrix). This
   proves the structural model, not the Rust binary.
 - **Bounded code proof + property/fuzz (experimental proof)** —
-  Kani harnesses on the scoring core (bounded, supplementary),
-  proptest suites (32,768 configured cases/run, dev-dependency only),
+  Kani harnesses on the scoring core (bounded, supplementary;
+  edited 2026-12-20 and not re-run since — Kani is not installed
+  in the current environment — so the earlier verified counts
+  in the certificate/matrix are historical, not current-code
+  proof),
+  proptest suites (36,864 configured cases/run, dev-dependency only),
   differential fuzz vs the Python oracle (4,160 cases, 0
   divergence/false-pass), boundary attacks (0 false pass).
 - **Gates** — `cargo fmt --check`, `clippy -D warnings`,
@@ -619,9 +681,26 @@ the zeroth syndrome moment is free: `r` shifted checks decode
 weight-`t` errors whenever `2t <= r+1`, one check fewer than the
 general syndrome bound (3 shifted checks decode weight 2 where
 3 general checks provably cannot), and each certificate covers
-the other's puncture. The same deviation profile drives relative
-scoring, two-model pattern comparison, single-model consistency,
-and targeted generation/escalation. Proofs:
+the other's puncture. The same deviation profile is used for
+relative scoring, two-model pattern comparison, single-model
+consistency, and targeted generation/escalation — diagnostic
+uses only, demoted as stated below: syndrome decoding is not
+dense-error diagnosis (K1a killed) and syndrome similarity is
+fingerprint/index only, not a similarity measure (K7a killed;
+held-out similarity validity K7b untested). Presentation is
+split from scoring (2026-12-20): the
+syndrome `Puzzle` is scorer-private — its `a`/`b`/`checks`
+determine the witness, are private fields with no public
+accessors, and are redacted in `Debug` — and the only
+presentable surface is `PresentedPuzzle` (`n`/`q`/`r` plus
+`decoding_radius()`; JSON `present` mode, and
+`include_witness=false` now emits `presented`, not `puzzle`).
+That is an interface split inside one process, **not a
+cryptographic boundary**: whoever holds a `Puzzle`, a seed or
+scorer-side JSON holds the witness, other JSON modes still
+emit scorer-private data by design, and `PresentedPuzzle`
+alone is not a task — a presentation layer still needs real
+task content and its own shortcut audit. Proofs:
 `lean/SyndromeWitness.lean` (80 theorems),
 `lean/DualCycleWitness.lean` (51) and
 `lean/UnifiedDeviationWitness.lean` (18), with refutations and
@@ -629,6 +708,66 @@ honest limits in `lean/INDEX.md`: the mathematics is classical
 (assignment duality + Vandermonde moments); novelty is at most
 the measurement-protocol composition, and deviation does not by
 itself prove general capability (premise hH remains).
+
+**Empirical demotion (K1/K7, 2026-12-20).** On the existing
+dynamic-attack replies (19 pooled content-wrong replies;
+biased escalating sample, small n, Muse replies in-agent),
+most content errors lay beyond the syndrome decoding radius
+at every check count tested (18/19 at r=3 down to 13/19 at
+r=9), so the prespecified K1 kill signal fired: syndrome
+decoding does **not** diagnose the dense systematic errors
+these tasks produce — it mostly refuses safely (0
+miscorrections in 20 strict-wrong replies). The surviving
+claim is exact recovery of sparse errors inside the proven
+radius plus a compact fingerprint/index; syndrome similarity
+is demoted to fingerprint/index only, not error diagnosis or
+a similarity measure (K7). The observable error-pattern
+similarity above uses magnitude-aware Bray-Curtis for the
+same reason. Detail:
+`research/k1-k7-dynamic-attack-20261220.md`.
+
+**K1–K7 status (syndrome-witness list, 2026-12-20 post-fixes,
+uploaded 2026-12-20).** Of 21 clauses, 6 were killed (K1a,
+K2a, K4(i), K4(iii-a), K6d literal, K7a), 4 survived that
+clause only (K1c, K4(iii-b), K5a, K6c), and 11 are untested
+(K1b, K2b, K2c, K3a, K3b, K4(ii), K5b, K5c, K6a, K6b, K7b);
+no K criterion is fully adjudicated, and thresholds were
+illustrative defaults, not one preregistered protocol.
+(Pre-post-fix wording said 5 killed / 4 survived / 12
+untested; the only verdict change is K6d untested → killed
+literal. No killed claim was resurrected.) Consequences:
+pin+syndrome checks must stay scorer-private or rank-limited
+(K2a: exact algorithmic recovery 135/135; the
+`PresentedPuzzle` split above removes `a`/`b`/`checks` from
+the presentable surface but does not resurrect the claim;
+model ablations K2b/K2c untested); no
+distance-equals-difficulty claim (K3 0/2 tested; difficulty
+labels are empirical calibration only); no general
+diversity/non-stereotypy claim (K4(i) family AUC 0.999907;
+K4(iii-a) kill stands — historically 60 exact-duplicate
+pairs, all semantic, on an older binary; after seed-dependent
+semantic placement, exact pairs were 0/28680 on both
+re-measured 240-task samples, expected ~0.00651 per 240 vs
+~0.377 before, ~58x rarer not impossible, near-duplicates
+1187/28680 = 4.1388% fresh and 1156/28680 = 4.0307%
+original; K4(ii) untested); the puncture count equals q only
+with checks removed/neutralised (K5a 99/99 excluded, 80/81
+count 1 retained; K5b/K5c untested); locked confirmation is
+a discovery heuristic plus certificate hygiene, not
+validated weakness confirmation (K6c 0/470 mirror + 0/84 CLI
+invalid certificates accepted; K6a/K6b untested; K6d killed
+literal — the versioned `LockContext` bound lock rejects
+post-lock context substitution, 12/12 substitutions rejected
+as `ContextMismatch`, but **pre-lock grinding is not
+prevented**, declared context strings are not proven
+truthful, the fingerprint is not a cryptographic commitment,
+and no in-repo caller has migrated to the bound path, the
+legacy path remaining legacy/unbound). These are
+diagnostic/protocol limits; the headline ruler for general
+capabilities (قدرات عامة) is unchanged, and premise hH
+remains unproven. Detail:
+`research/k1-k7-status-matrix-20261220.md` and
+`research/k-status-matrix-post-fixes-20261220.md`.
 
 Manual user tests (`manual_tests`) carry separate user criteria —
 ideal/possible answers, rubric points and threshold bands — and
@@ -710,8 +849,6 @@ only alongside the tracks. An unmeasured track is shown as
 no-data, not zero. Current populated board:
 `./research/leaderboard-20261218.md`.
 
-### Offline replay and measurement analysis
-
 ## Dynamic difficulty: adaptive ceiling finding
 
 `symbol-engine adaptive --track spatial --outcomes 1110010` replays
@@ -770,15 +907,33 @@ error unless `--allow-intersection` names the shared subset.
 Attack/diagnostic results never enter headline numbers; targeted
 discovery is biased selection and is labelled as such in every
 report (`lean/ErrorPatternAttack.lean`, 29 theorems). The compare report
-is not just a score: thinking-pattern similarity % (0.4 outcome
-agreement + 0.3 pattern-rate cosine + 0.3 systematic-weakness
-Jaccard, components always shown), biggest pattern differences,
-per-pattern strength (rate weighted by evidence), precise score
-bundle per model, and modality-general laws — the same axis x
-error-kind signature systematic in >= 2 modalities (text,
-programming, image, 3D, Blender, audio, video, interactive;
-optional 9th observation field) is one general patterned-thinking
-law candidate.
+is not just a score: observable error-pattern similarity %
+(`observable_error_pattern_similarity_pct` =
+100 x (0.4 outcome agreement + 0.3 magnitude-aware pattern-rate
+similarity + 0.3 systematic-weakness Jaccard), components always
+shown). The pattern-rate component is Bray-Curtis similarity,
+`2 * sum(min(x_i, y_i)) / sum(x_i + y_i)` over the union of
+pattern keys, so same error kinds at very different rates do not
+score as near-identical; the direction-only pattern-rate cosine
+is reported only as a labelled diagnostic with zero weight. The
+weights are a declared reporting choice, not a measured quantity.
+It is a descriptive reporting number only: held-out
+similarity validity (K7b, needing at least 3 models and
+held-out families) is untested, so it must not be cited as
+validated similarity; syndrome similarity remains
+fingerprint/index only (K7a killed).
+This compares observable replies only — strict outcomes and
+classified error patterns — and is not a measure of internal
+thinking, reasoning process, or mechanism; the legacy JSON field
+`thinking_similarity_pct` is retained only as a deprecated alias
+of the same observable value for stored runs. The report also
+shows biggest pattern differences, per-pattern strength (rate
+weighted by evidence), precise score bundle per model, and
+modality-general laws — the same axis x error-kind signature
+systematic in >= 2 modalities (text, programming, image, 3D,
+Blender, audio, video, interactive; optional 9th observation
+field) is one general observable error-pattern law candidate,
+not evidence of a shared internal mechanism.
 `symbol-engine attack-rounds --rounds 10:10:10,11:10:10,13:10:4,14:10:0`
 escalates rounds until a confirmed 0% round (>= 5 valid tasks, no
 passes; a 0/2 round is noise and re-probes the same level with a

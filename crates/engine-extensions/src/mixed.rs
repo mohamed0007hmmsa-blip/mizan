@@ -392,6 +392,11 @@ fn select_entry(seed: u64, options: &MixedOptions) -> Result<(DatasetEntry, usiz
             ));
         }
     }
+    if pool.is_empty() {
+        // An empty user dataset is a loud error, not a
+        // modulo-by-zero panic (audit 2026-12-20).
+        return Err(format!("no dataset entries in source {:?}", options.source));
+    }
     let index = (seed % pool.len() as u64) as usize;
     let pool_size = pool.len();
     Ok((pool.into_iter().nth(index).unwrap(), index, pool_size))
@@ -575,22 +580,47 @@ impl TaskExtension for MixedLanguage {
         }
         let (decoded_positional, well_formed) = pattern.decode(submitted);
         let decoded_stripped = pattern.decode_stripped(submitted);
-        let candidates = [
-            &decoded_positional,
-            &decoded_stripped,
-            &submitted.to_string(),
-        ];
+        // Audit 2026-12-20: stripped decoding removes every
+        // separator glyph, so extra separator ink glued to
+        // either end of a token (never emitted by any encoding)
+        // used to keep content at 1.0. The stripped candidate
+        // only counts when no separator glyph sits at a token
+        // boundary; internal wrong-pattern separators still do.
+        let sep_chars = pattern.separator_chars();
+        let boundary_ink = submitted.split_whitespace().any(|token| {
+            token.chars().next().is_some_and(|c| sep_chars.contains(&c))
+                || token.chars().last().is_some_and(|c| sep_chars.contains(&c))
+        });
+        let submitted_owned = submitted.to_string();
+        // Boundary ink also invalidates the positional decode:
+        // its malformed-recovery path erases separator glyphs
+        // in the remainder, which would hide the extra ink.
+        let candidates = if boundary_ink {
+            vec![&submitted_owned]
+        } else {
+            vec![&decoded_positional, &decoded_stripped, &submitted_owned]
+        };
         let content_score = candidates
             .iter()
             .map(|c| similarity(c, &plain_answer))
             .fold(0.0f64, f64::max);
         let content_correct = candidates.contains(&&plain_answer);
+        // Empty answers, decoded content carrying separator
+        // glyphs, and whitespace padding around an otherwise
+        // exact encoding never read as perfect form.
         let re_encoded = pattern.encode(&decoded_positional);
-        let form_score = if well_formed && submitted == re_encoded {
+        let decoded_clean = !decoded_positional.is_empty()
+            && !decoded_positional.chars().any(|c| sep_chars.contains(&c));
+        let mut form_score = if submitted.is_empty() {
+            0.0
+        } else if well_formed && decoded_clean && submitted == re_encoded {
             1.0
         } else {
             similarity(submitted, &re_encoded).min(similarity(submitted, &task.ideal))
         };
+        if answer != submitted || (content_score == 1.0 && form_score == 1.0) {
+            form_score = form_score.min(0.99);
+        }
         let classification = if submitted.is_empty() || decoded_positional.is_empty() {
             "undecodable"
         } else if content_correct {
@@ -760,5 +790,118 @@ mod tests {
             assert!(seen.insert((task.prompt.clone(), task.ideal.clone())));
             assert!(task.unique);
         }
+    }
+
+    fn fingerprint(prompt: &str, ideal: &str) -> String {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in prompt.bytes().chain([0xff]).chain(ideal.bytes()) {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        format!("{h:016x}")
+    }
+
+    #[test]
+    fn boundary_separator_ink_and_empty_never_read_perfect() {
+        // Audit 2026-12-20: separator ink glued to either end
+        // read content 1.0 (stripped and positional recovery
+        // both erased it), padding read 1/1, empty form 1.0.
+        let task = MixedLanguage
+            .generate(
+                42,
+                &params(&[
+                    ("question", "Capital of France?"),
+                    ("answer", "Paris"),
+                    ("style", "fixed"),
+                    ("separator", "_+_"),
+                ]),
+            )
+            .unwrap();
+        assert_eq!(task.ideal, "P_+_a_+_r_+_i_+_s");
+        assert_eq!(fingerprint(&task.prompt, &task.ideal), "277f660ef2060399");
+        let seeded = MixedLanguage.generate(42, &Vec::new()).unwrap();
+        assert_eq!(
+            fingerprint(&seeded.prompt, &seeded.ideal),
+            "1c6259bb9beed257"
+        );
+        let exact = MixedLanguage.score(&task, &task.ideal).unwrap();
+        assert_eq!(
+            (exact.verdict, exact.content_score, exact.form_score),
+            (1.0, 1.0, 1.0)
+        );
+        let pad = MixedLanguage
+            .score(&task, &format!("\n{} \n", task.ideal))
+            .unwrap();
+        assert_eq!(
+            (pad.verdict, pad.content_score, pad.form_score),
+            (0.0, 1.0, 0.99)
+        );
+        let empty = MixedLanguage.score(&task, "").unwrap();
+        assert_eq!(
+            (empty.verdict, empty.content_score, empty.form_score),
+            (0.0, 0.0, 0.0)
+        );
+        let trailing = MixedLanguage
+            .score(&task, &format!("{}_+_+++___", task.ideal))
+            .unwrap();
+        assert_eq!(trailing.verdict, 0.0);
+        assert!(
+            (trailing.content_score - (5.0 / 26.0)).abs() < 1e-12,
+            "{} vs {}",
+            trailing.content_score,
+            5.0 / 26.0
+        );
+        assert!(trailing.form_score < 1.0);
+        for answer in [
+            format!("_+_{}", task.ideal),
+            format!("{} _+_", task.ideal),
+            format!("{}\u{20ac}\u{20ac}\u{20ac}", task.ideal),
+        ] {
+            let s = MixedLanguage.score(&task, &answer).unwrap();
+            assert_eq!(s.verdict, 0.0, "{answer:?}");
+            assert!(
+                s.content_score < 1.0,
+                "{answer:?} content {}",
+                s.content_score
+            );
+            assert!(s.form_score < 1.0, "{answer:?} form {}", s.form_score);
+        }
+        // Residual by design, as in noise: correctly encoded
+        // longer text keeps form 1.0, content below 1.
+        let dup = MixedLanguage
+            .score(&task, &format!("{} {}", task.ideal, task.ideal))
+            .unwrap();
+        assert_eq!((dup.verdict, dup.form_score), (0.0, 1.0));
+        assert!(
+            (dup.content_score - (5.0 / 11.0)).abs() < 1e-12,
+            "{} vs {}",
+            dup.content_score,
+            5.0 / 11.0
+        );
+        let huge = MixedLanguage
+            .score(&task, &"\u{20ac}".repeat(20_000))
+            .unwrap();
+        assert_eq!(
+            (huge.verdict, huge.content_score, huge.form_score),
+            (0.0, 0.0, 0.0)
+        );
+        let mut tampered = task.clone();
+        tampered.metadata.retain(|(k, _)| k != "plain_answer");
+        assert!(MixedLanguage.score(&tampered, &task.ideal).is_err());
+        assert!(MixedLanguage
+            .generate(1, &params(&[("separator", " ")]))
+            .is_err());
+        // Empty user dataset: loud error, not modulo-by-zero.
+        let dir = std::env::temp_dir().join("mizan-mixed-empty-audit");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("empty.json");
+        std::fs::write(&path, "[]").unwrap();
+        let path = path.to_string_lossy().to_string();
+        assert!(MixedLanguage
+            .generate(
+                1,
+                &params(&[("source", "user"), ("data_file", path.as_str())])
+            )
+            .is_err());
     }
 }

@@ -601,20 +601,20 @@ structure BJRealModel where
   perf : Nat → Rat
   eps : Rat
 
-/-- Empirical (NOT proved): real performance decomposes additively
+/-- Empirical premise (NOT proved, NOT an axiom): real performance decomposes additively
     with loadings into the shared factor plus specific factors.
     NOT used by any theorem. -/
-axiom bj_emp1_additive : ∀ (m : BJRealModel) (i : Nat),
+def bj_emp1_additive : Prop := ∀ (m : BJRealModel) (i : Nat),
   m.perf i = m.load i * m.L + m.spec i
 
-/-- Empirical (NOT proved): real specific factors on the bundle are
+/-- Empirical premise (NOT proved, NOT an axiom): real specific factors on the bundle are
     ε-bounded. NOT used by any theorem. -/
-axiom bj_emp2_spec_bounded : ∀ (m : BJRealModel),
+def bj_emp2_spec_bounded : Prop := ∀ (m : BJRealModel),
   ∀ i ∈ bjBundle, 0 ≤ m.spec i ∧ m.spec i ≤ m.eps
 
-/-- Empirical (NOT proved): real loadings on the bundle are 1.
+/-- Empirical premise (NOT proved, NOT an axiom): real loadings on the bundle are 1.
     NOT used by any theorem. -/
-axiom bj_emp3_unit_loads : ∀ (m : BJRealModel),
+def bj_emp3_unit_loads : Prop := ∀ (m : BJRealModel),
   ∀ i ∈ bjBundle, m.load i = 1
 
 /-- The additive-model axiom has content: a model violating it exists

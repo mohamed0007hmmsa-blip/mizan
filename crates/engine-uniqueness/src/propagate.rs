@@ -28,7 +28,9 @@
 
 use engine_core::blocks::{Block, Drawing};
 use engine_core::program::Rule;
-use engine_rules::rules::{cells_in_direction, check_rules, pyramid_cells};
+use engine_rules::rules::{
+    cells_in_direction, pyramid_cells, try_check_rule, validate_rule_params,
+};
 
 /// Probing runs only on grids up to this many cells.
 pub const PROBE_MAX_CELLS: usize = 25;
@@ -261,10 +263,24 @@ impl Propagator {
         colors: &[String],
         symbols: &[String],
     ) -> Propagator {
+        // Alphabets are sets: duplicate entries must not create
+        // duplicate tokens (distinct bits, same drawing value).
+        let mut uniq_colors: Vec<&String> = Vec::new();
+        for c in colors {
+            if !uniq_colors.contains(&c) {
+                uniq_colors.push(c);
+            }
+        }
+        let mut uniq_symbols: Vec<&String> = Vec::new();
+        for s in symbols {
+            if !uniq_symbols.contains(&s) {
+                uniq_symbols.push(s);
+            }
+        }
         let mut tokens: Vec<Option<(String, String)>> = vec![None];
-        for color in colors {
-            for symbol in symbols {
-                tokens.push(Some((color.clone(), symbol.clone())));
+        for color in uniq_colors {
+            for symbol in uniq_symbols.iter() {
+                tokens.push(Some((color.clone(), (*symbol).clone())));
             }
         }
         let words = tokens.len().div_ceil(64);
@@ -306,12 +322,10 @@ impl Propagator {
     }
 
     fn token_bit(&self, token: &Option<(String, String)>) -> Mask {
-        let pos = self
-            .tokens
-            .iter()
-            .position(|t| t == token)
-            .unwrap_or_else(|| panic!("token {token:?} not in the passed alphabets"));
-        Mask::bit(pos, self.words)
+        match self.tokens.iter().position(|t| t == token) {
+            Some(pos) => Mask::bit(pos, self.words),
+            None => Mask::zero(self.words),
+        }
     }
 
     /// Intersect a domain with `new_mask`. Contradiction on an
@@ -381,14 +395,15 @@ impl Propagator {
     }
 
     fn compile(&self, rule: &Rule) -> Compiled {
-        let int = |key: &str| -> i64 {
-            rule.get(key).parse::<i64>().unwrap_or_else(|_| {
-                panic!(
-                    "invalid literal for int() with base 10: {}",
-                    engine_core::py_repr_str(rule.get(key))
-                )
-            })
-        };
+        // Corrupt/hand-built rules (unknown kind/target/op/axis/
+        // direction/radius/shape, bad or missing integers) are
+        // unsatisfiable, never reinterpreted and never a panic:
+        // previously e.g. axis="diagonal" compiled as horizontal
+        // and propagate() could return "proven".
+        if let Err(e) = validate_rule_params(rule) {
+            return Compiled::Unsatisfiable { label: e };
+        }
+        let int = |key: &str| -> i64 { rule.get(key).parse::<i64>().unwrap_or(0) };
         match rule.kind.as_str() {
             "position" => {
                 let (x, y) = (int("x"), int("y"));
@@ -427,12 +442,12 @@ impl Propagator {
                 }
             }
             "exclusion" => {
+                // Clamp to the grid: a corrupt huge rectangle must
+                // not iterate out-of-grid cells.
                 let mut cells = Vec::new();
-                for y in int("y0")..=int("y1") {
-                    for x in int("x0")..=int("x1") {
-                        if x >= 0 && x < self.width as i64 && y >= 0 && y < self.height as i64 {
-                            cells.push(self.idx(x, y));
-                        }
+                for y in int("y0").max(0)..=int("y1").min(self.height as i64 - 1) {
+                    for x in int("x0").max(0)..=int("x1").min(self.width as i64 - 1) {
+                        cells.push(self.idx(x, y));
                     }
                 }
                 Compiled::Exclusion {
@@ -447,12 +462,18 @@ impl Propagator {
                 }
             }
             "construction" => {
-                let pyramid = pyramid_cells(int("apex_x"), int("apex_y"), int("rows"));
-                if rule.get("shape") != "pyramid"
-                    || pyramid.iter().any(|(x, y)| {
-                        *x < 0 || *x >= self.width as i64 || *y < 0 || *y >= self.height as i64
-                    })
-                {
+                let (apex_x, apex_y, rows) = (int("apex_x"), int("apex_y"), int("rows"));
+                let fits = rows > 0
+                    && apex_y >= 0
+                    && apex_y.saturating_add(rows - 1) < self.height as i64
+                    && apex_x.saturating_sub(rows - 1) >= 0
+                    && apex_x.saturating_add(rows - 1) < self.width as i64;
+                let pyramid = if fits {
+                    pyramid_cells(apex_x, apex_y, rows)
+                } else {
+                    Vec::new()
+                };
+                if rule.get("shape") != "pyramid" || !fits {
                     return Compiled::Unsatisfiable {
                         label: format!(
                             "construction {} apex=({},{}) rows={} cannot be filled in the grid",
@@ -516,7 +537,9 @@ impl Propagator {
                 for y in 0..self.height as i64 {
                     for x in 0..self.width as i64 {
                         for (ox, oy) in [(px, 0), (0, py), (px, py)] {
-                            let (nx, ny) = (x + ox, y + oy);
+                            let Some((nx, ny)) = x.checked_add(ox).zip(y.checked_add(oy)) else {
+                                continue;
+                            };
                             if nx >= 0
                                 && nx < self.width as i64
                                 && ny >= 0
@@ -559,7 +582,9 @@ impl Propagator {
                 Compiled::EqualDivision {
                     masks,
                     each,
-                    total: values.len() as i64 * each,
+                    total: (values.len() as i128 * each as i128)
+                        .clamp(i64::MIN as i128, i64::MAX as i128)
+                        as i64,
                     remove_unlisted: distinct.len() == values.len(),
                     label: format!(
                         "equal_division {target} {} each={each}",
@@ -585,7 +610,7 @@ impl Propagator {
                             radius,
                             direction,
                         )
-                        .unwrap_or_else(|e| panic!("{e}"));
+                        .unwrap_or_default();
                         neighbours
                             .push(cells.into_iter().map(|(nx, ny)| self.idx(nx, ny)).collect());
                     }
@@ -604,10 +629,12 @@ impl Propagator {
                 }
             }
             "percentage" | "mixed" => Compiled::Nop,
-            other => panic!(
-                "no propagator for rule kind {}",
-                engine_core::py_repr_str(other)
-            ),
+            other => Compiled::Unsatisfiable {
+                label: format!(
+                    "no propagator for rule kind {}",
+                    engine_core::py_repr_str(other)
+                ),
+            },
         }
     }
 }
@@ -682,7 +709,12 @@ impl Propagator {
                     }
                 }
             }
-            other => panic!("unknown comparison op {}", engine_core::py_repr_str(other)),
+            other => {
+                return Err(Contradiction(format!(
+                    "unknown comparison op {}",
+                    engine_core::py_repr_str(other)
+                )))
+            }
         }
         Ok(changed)
     }
@@ -934,8 +966,8 @@ fn result_from(prop: &Propagator, status: &str) -> PropagationResult {
 /// Deterministic fixpoint propagation over per-cell domains.
 /// Status "proven" / "stalled" / "contradiction" (see module
 /// docs). `probe=false` skips singleton-consistency probing.
-/// Panics on non-positive size or empty alphabets (Python raises
-/// `ValueError`).
+/// Degenerate inputs (zero size, empty alphabets/rules) return
+/// "contradiction"; corrupt rules compile to unsatisfiable.
 pub fn propagate(
     rules: &[Rule],
     width: usize,
@@ -944,11 +976,22 @@ pub fn propagate(
     symbols: &[String],
     probe: bool,
 ) -> PropagationResult {
-    if width == 0 || height == 0 {
-        panic!("grid size must be positive, got {width}x{height}");
+    // Degenerate inputs are a contradiction, never "proven" and
+    // never a panic (was: panic on zero size / empty alphabets).
+    let degenerate = |status: &str| PropagationResult {
+        status: status.to_string(),
+        assignment: None,
+        steps: Vec::new(),
+        n_steps: 0,
+        cells_forced: 0,
+        cells_total: width.saturating_mul(height),
+    };
+    if width == 0 || height == 0 || colors.is_empty() || symbols.is_empty() || rules.is_empty() {
+        return degenerate("contradiction");
     }
-    if colors.is_empty() || symbols.is_empty() {
-        panic!("colours and symbols must be non-empty");
+    match width.checked_mul(height) {
+        Some(n) if n <= 16_777_216 => {}
+        _ => return degenerate("stalled"),
     }
     let mut prop = Propagator::new(rules, width, height, colors, symbols);
     let status = match prop.fixpoint() {
@@ -1059,6 +1102,16 @@ pub fn prove_unique(
     symbols: &[String],
     probe: bool,
 ) -> PropagationResult {
+    if ideal.width != width || ideal.height != height || ideal.n_filled() == 0 {
+        return PropagationResult {
+            status: "stalled".to_string(),
+            assignment: None,
+            steps: Vec::new(),
+            n_steps: 0,
+            cells_forced: 0,
+            cells_total: width.saturating_mul(height),
+        };
+    }
     let result = propagate(rules, width, height, colors, symbols, probe);
     if result.status != "proven" {
         return result;
@@ -1067,7 +1120,11 @@ pub fn prove_unique(
         .assignment
         .clone()
         .expect("proven result carries an assignment");
-    let bad = check_rules(rules, &assignment).iter().any(|r| !r.satisfied);
+    let bad = rules.iter().any(|r| {
+        try_check_rule(r, &assignment)
+            .map(|v| !v.satisfied)
+            .unwrap_or(true)
+    });
     if bad || assignment != *ideal {
         return PropagationResult {
             status: "stalled".to_string(),
@@ -1201,5 +1258,66 @@ mod tests {
         let result = prove_unique(&rules, &wrong, 3, 1, &colors, &symbols, true);
         assert_eq!(result.status, "stalled");
         assert!(result.assignment.is_none());
+    }
+
+    #[test]
+    fn adversarial_corrupt_rules_never_prove() {
+        let (colors, symbols) = alphabets();
+        // Unknown axis compiled as horizontal before: proven.
+        let rules = vec![
+            Rule::from_pairs("symmetry", &[("axis", "diagonal")]),
+            Rule::from_pairs(
+                "position",
+                &[("x", "0"), ("y", "0"), ("color", "red"), ("symbol", "*")],
+            ),
+            Rule::from_pairs(
+                "exclusion",
+                &[("x0", "1"), ("y0", "0"), ("x1", "1"), ("y1", "0")],
+            ),
+        ];
+        assert_eq!(
+            propagate(&rules, 2, 1, &colors, &symbols, false).status,
+            "contradiction"
+        );
+        let ideal = Drawing::from_cells(2, 1, [Block::new(0, 0, "red", "*")]);
+        assert_ne!(
+            prove_unique(&rules, &ideal, 2, 1, &colors, &symbols, false).status,
+            "proven"
+        );
+        // Unknown kind / bad integer / degenerate inputs.
+        let bogus = vec![Rule {
+            kind: "bogus".into(),
+            params: vec![],
+        }];
+        assert_eq!(
+            propagate(&bogus, 1, 1, &colors, &symbols, false).status,
+            "contradiction"
+        );
+        assert_eq!(
+            propagate(&[], 1, 1, &colors, &symbols, false).status,
+            "contradiction"
+        );
+        assert_eq!(
+            propagate(&rules, 0, 1, &colors, &symbols, false).status,
+            "contradiction"
+        );
+        assert_eq!(
+            propagate(&rules, 2, 1, &[], &symbols, false).status,
+            "contradiction"
+        );
+        // Empty ideal never proven.
+        assert_ne!(
+            prove_unique(
+                &rules[1..],
+                &Drawing::empty(2, 1),
+                2,
+                1,
+                &colors,
+                &symbols,
+                false
+            )
+            .status,
+            "proven"
+        );
     }
 }

@@ -12,13 +12,23 @@
 //! Input is result JSONL as written by the measurement runners:
 //! one JSON object per line with at least `id`, `family`,
 //! `verdict` (0/1) and `content_error_rate`; `form_error_rate`
-//! and `economy_score` (READ) are used when present. Rows
-//! without a numeric verdict/content error (raw replies,
-//! provider errors) are not scored; provider-error rows are
-//! counted separately. Duplicate scored rows for one task id
-//! (streaming + batch re-score) collapse only when verdict and
-//! content error agree exactly; a disagreement is a loud error,
-//! never silently averaged.
+//! and `economy_score` (READ) are used when present. Raw-reply
+//! rows (no verdict, no content error, no error) are counted as
+//! unscored, never silently dropped; provider-error rows are
+//! counted separately, including error rows without an id. A
+//! row carrying both a non-empty `error` and a verdict, or only
+//! one of verdict/content error, is corrupt evidence and a loud
+//! error — it is never reinterpreted as a model result or
+//! quietly removed from the denominator. Duplicate scored rows
+//! for one task id (streaming + batch re-score) collapse only
+//! when every scored field (family/track, verdict, content,
+//! form, economy) agrees exactly; any disagreement is a loud
+//! error, never silently averaged or order-dependent.
+//!
+//! Comparability: entries whose scored task-id sets differ are
+//! flagged with an explicit warning (per-model denominators,
+//! common tasks, tasks unique to each model) in both Markdown
+//! and JSON; their overall rows are not directly comparable.
 //!
 //! Track assignment is a partition: every scored task belongs
 //! to exactly one track, so track counts and strict counts sum
@@ -191,20 +201,31 @@ impl TrackStats {
         }
     }
 
-    /// Mean content error rate, if any task was scored.
+    /// Mean content error rate, if any task was scored. A
+    /// non-finite sum (forged stats, overflowed economy-style
+    /// accumulation, an upstream NaN no-data value summed in)
+    /// is no data (`None`), never a NaN/inf score.
     pub fn mean_content_error(&self) -> Option<f64> {
-        (self.n > 0).then(|| self.content_error_sum / self.n as f64)
+        finite_mean(self.content_error_sum, self.n)
     }
 
     /// Mean form error rate over rows carrying one.
     pub fn mean_form_error(&self) -> Option<f64> {
-        (self.form_n > 0).then(|| self.form_error_sum / self.form_n as f64)
+        finite_mean(self.form_error_sum, self.form_n)
     }
 
     /// Mean READ economy score over rows carrying one.
     pub fn mean_economy(&self) -> Option<f64> {
-        (self.economy_n > 0).then(|| self.economy_sum / self.economy_n as f64)
+        finite_mean(self.economy_sum, self.economy_n)
     }
+}
+
+fn finite_mean(sum: f64, n: usize) -> Option<f64> {
+    if n == 0 {
+        return None;
+    }
+    let mean = sum / n as f64;
+    mean.is_finite().then_some(mean)
 }
 
 /// One model's leaderboard entry: per-track stats plus overall.
@@ -218,10 +239,18 @@ pub struct ModelEntry {
     pub tracks: BTreeMap<Track, TrackStats>,
     /// Overall stats over all scored tasks.
     pub overall: TrackStats,
-    /// Provider-error rows (distinct task ids never scored).
+    /// Provider-error rows never scored: distinct error task
+    /// ids plus error rows carrying no id at all.
     pub provider_errors: usize,
+    /// Provider-error rows that carried no task id (included
+    /// in `provider_errors`, named separately for audit).
+    pub provider_errors_without_id: usize,
+    /// Raw/unscored rows (no verdict, content error, or error).
+    pub unscored_rows: usize,
     /// Duplicate scored rows collapsed (streaming + batch).
     pub duplicates_collapsed: usize,
+    /// Scored task ids, sorted; the comparability basis.
+    pub scored_ids: Vec<String>,
 }
 
 fn num(v: Option<&JsonValue>) -> Option<f64> {
@@ -251,10 +280,12 @@ pub fn entry_from_jsonl_with_provenance(
     text: &str,
     require_provenance: bool,
 ) -> Result<ModelEntry, String> {
-    // id -> (verdict, content_error, form_error, economy, track)
-    type ScoredRow = (f64, f64, Option<f64>, Option<f64>, Track);
+    // id -> (verdict, content_error, form_error, economy, track, family)
+    type ScoredRow = (f64, f64, Option<f64>, Option<f64>, Track, String);
     let mut scored: BTreeMap<String, ScoredRow> = BTreeMap::new();
     let mut error_ids: Vec<String> = Vec::new();
+    let mut provider_errors_without_id = 0usize;
+    let mut unscored_rows = 0usize;
     let mut duplicates_collapsed = 0usize;
     for (lineno, line) in text.lines().enumerate() {
         let line = line.trim();
@@ -263,21 +294,69 @@ pub fn entry_from_jsonl_with_provenance(
         }
         let row = JsonValue::parse(line)
             .map_err(|e| format!("{label} line {}: bad JSON: {e}", lineno + 1))?;
+        if !matches!(row, JsonValue::Obj(_)) {
+            return Err(format!(
+                "{label} line {}: row is not a JSON object; refusing to drop it silently",
+                lineno + 1
+            ));
+        }
         let id = row
             .get("id")
             .and_then(|v| v.as_str())
             .unwrap_or("")
+            .trim()
             .to_string();
         let verdict = num(row.get("verdict"));
         let content_error = num(row.get("content_error_rate"));
-        if row.get("error").is_some() && verdict.is_none() {
-            if !id.is_empty() && !error_ids.contains(&id) {
+        let has_error = match row.get("error") {
+            Some(JsonValue::Null) | None => false,
+            Some(JsonValue::Str(s)) => !s.trim().is_empty(),
+            Some(_) => true,
+        };
+        if has_error {
+            if verdict.is_some() || content_error.is_some() {
+                return Err(format!(
+                    "{label} line {}: row carries both an error and a scored \
+                     verdict/content_error; refusing to count a provider error \
+                     as a model result or to guess which it is",
+                    lineno + 1
+                ));
+            }
+            if id.is_empty() {
+                provider_errors_without_id += 1;
+            } else if !error_ids.contains(&id) {
                 error_ids.push(id);
             }
             continue;
         }
+        // A present-but-non-numeric verdict/content_error, or
+        // exactly one of the pair, is a corrupt scored row:
+        // loud, never silently dropped from the denominator.
+        let verdict_present = !matches!(row.get("verdict"), None | Some(JsonValue::Null));
+        let content_present =
+            !matches!(row.get("content_error_rate"), None | Some(JsonValue::Null));
+        if verdict_present && verdict.is_none() {
+            return Err(format!(
+                "{label} line {}: verdict is present but not numeric",
+                lineno + 1
+            ));
+        }
+        if content_present && content_error.is_none() {
+            return Err(format!(
+                "{label} line {}: content_error_rate is present but not numeric",
+                lineno + 1
+            ));
+        }
         let (Some(verdict), Some(content_error)) = (verdict, content_error) else {
-            continue; // raw reply row, not a scored row
+            if verdict.is_some() || content_error.is_some() {
+                return Err(format!(
+                    "{label} line {}: scored row has only one of \
+                     verdict/content_error_rate; refusing to drop it silently",
+                    lineno + 1
+                ));
+            }
+            unscored_rows += 1; // raw reply row, counted
+            continue;
         };
         // Provenance gate: a row that explicitly says its task
         // was not proven unique, or names an unrecognised
@@ -349,21 +428,72 @@ pub fn entry_from_jsonl_with_provenance(
         let extension = row.get("extension").and_then(|v| v.as_str());
         let track = track_of(family, &id, extension)
             .map_err(|e| format!("{label} line {}: {e}", lineno + 1))?;
-        let form_error = num(row.get("form_error_rate"));
-        let economy = num(row.get("economy_score"));
+        // Optional scored fields, when present, must be valid
+        // numbers in range; a corrupt form/economy value must
+        // not silently vanish from (or skew) its mean.
+        let optional_num = |key: &str| -> Result<Option<f64>, String> {
+            match row.get(key) {
+                None | Some(JsonValue::Null) => Ok(None),
+                Some(_) => num(row.get(key)).map(Some).ok_or_else(|| {
+                    format!(
+                        "{label} line {}: {key} is present but not numeric",
+                        lineno + 1
+                    )
+                }),
+            }
+        };
+        let form_error = optional_num("form_error_rate")?;
+        if let Some(f) = form_error {
+            if !f.is_finite() || !(0.0..=1.0).contains(&f) {
+                return Err(format!(
+                    "{label} line {}: form_error_rate {f} outside [0, 1]",
+                    lineno + 1
+                ));
+            }
+        }
+        let economy = optional_num("economy_score")?;
+        if let Some(e) = economy {
+            if !e.is_finite() || e < 0.0 {
+                return Err(format!(
+                    "{label} line {}: economy_score {e} is negative or non-finite",
+                    lineno + 1
+                ));
+            }
+        }
+        let parsed: ScoredRow = (
+            verdict,
+            content_error,
+            form_error,
+            economy,
+            track,
+            family.to_string(),
+        );
         match scored.get(&id) {
             Some(prev) => {
-                if prev.0 != verdict || prev.1 != content_error {
+                if *prev != parsed {
                     return Err(format!(
                         "{label}: duplicate scored rows for {id:?} disagree \
-                         (verdict {}/{}, content_error {}/{}); refusing to average",
-                        prev.0, verdict, prev.1, content_error
+                         (verdict {}/{}, content_error {}/{}, form {:?}/{:?}, \
+                         economy {:?}/{:?}, track {:?}/{:?}, family {:?}/{:?}); \
+                         refusing to average or keep the first silently",
+                        prev.0,
+                        verdict,
+                        prev.1,
+                        content_error,
+                        prev.2,
+                        form_error,
+                        prev.3,
+                        economy,
+                        prev.4,
+                        track,
+                        prev.5,
+                        family
                     ));
                 }
                 duplicates_collapsed += 1;
             }
             None => {
-                scored.insert(id, (verdict, content_error, form_error, economy, track));
+                scored.insert(id, parsed);
             }
         }
     }
@@ -372,7 +502,7 @@ pub fn entry_from_jsonl_with_provenance(
         .map(|t| (*t, TrackStats::default()))
         .collect();
     let mut overall = TrackStats::default();
-    for (verdict, content_error, form_error, economy, track) in scored.values() {
+    for (verdict, content_error, form_error, economy, track, _family) in scored.values() {
         tracks.get_mut(track).expect("all tracks pre-inserted").add(
             *verdict,
             *content_error,
@@ -381,25 +511,66 @@ pub fn entry_from_jsonl_with_provenance(
         );
         overall.add(*verdict, *content_error, *form_error, *economy);
     }
-    // Provider errors only count ids that were never scored.
+    // Provider errors only count ids that were never scored,
+    // plus error rows that carried no id at all.
     let provider_errors = error_ids
         .iter()
         .filter(|id| !scored.contains_key(*id))
-        .count();
+        .count()
+        + provider_errors_without_id;
     Ok(ModelEntry {
         label: label.to_string(),
         note: note.to_string(),
         tracks,
         overall,
         provider_errors,
+        provider_errors_without_id,
+        unscored_rows,
         duplicates_collapsed,
+        scored_ids: scored.keys().cloned().collect(),
     })
+}
+
+/// Comparability of the scored task-id sets across entries:
+/// (same set for all, tasks scored by every entry, per-entry
+/// (label, scored n, tasks only this entry scored)).
+fn comparability(entries: &[ModelEntry]) -> (bool, usize, Vec<(String, usize, usize)>) {
+    let sets: Vec<std::collections::BTreeSet<&str>> = entries
+        .iter()
+        .map(|e| e.scored_ids.iter().map(String::as_str).collect())
+        .collect();
+    let same = sets.windows(2).all(|w| w[0] == w[1]);
+    let common = match sets.first() {
+        None => 0,
+        Some(first) => first
+            .iter()
+            .filter(|id| sets[1..].iter().all(|s| s.contains(*id)))
+            .count(),
+    };
+    let per_model = entries
+        .iter()
+        .zip(&sets)
+        .enumerate()
+        .map(|(i, (e, set))| {
+            let only = set
+                .iter()
+                .filter(|id| {
+                    sets.iter()
+                        .enumerate()
+                        .all(|(j, s)| j == i || !s.contains(*id))
+                })
+                .count();
+            (e.label.clone(), e.scored_ids.len(), only)
+        })
+        .collect();
+    (same, common, per_model)
 }
 
 fn pct(x: Option<f64>) -> String {
     match x {
-        Some(v) => format!("{:.1}%", v * 100.0),
-        None => "—".to_string(),
+        // Non-finite is no data, never "NaN%" / "inf%".
+        Some(v) if v.is_finite() => format!("{:.1}%", v * 100.0),
+        _ => "—".to_string(),
     }
 }
 
@@ -408,8 +579,8 @@ fn stats_cells(s: &TrackStats) -> String {
         return "— | — | — | — | —".to_string();
     }
     let economy = match s.mean_economy() {
-        Some(e) => format!("{e:.3}"),
-        None => "—".to_string(),
+        Some(e) if e.is_finite() => format!("{e:.3}"),
+        _ => "—".to_string(),
     };
     format!(
         "{} | {}/{} | {} | {} | {}",
@@ -435,6 +606,30 @@ pub fn render_markdown(entries: &[ModelEntry]) -> String {
          tasks yet (no data, not zero). Strict = verdict 1 (the \
          proven ideal exactly); content-perfect = content error 0.\n\n",
     );
+    if entries.is_empty() {
+        out.push_str("No models supplied: no data (not a zero score for anyone).\n");
+        return out;
+    }
+    let (same_set, common, per_model) = comparability(entries);
+    if entries.len() > 1 && !same_set {
+        let detail: Vec<String> = per_model
+            .iter()
+            .map(|(label, n, only)| format!("{label} scored n={n} ({only} only in {label})"))
+            .collect();
+        out.push_str(&format!(
+            "**Comparability warning:** the scored task sets differ \
+             ({}; {common} task(s) scored by every model). Denominators \
+             are unequal, so the overall rows below are NOT directly \
+             comparable as one headline; compare per track and on the \
+             common tasks only.\n\n",
+            detail.join("; ")
+        ));
+    } else if entries.len() > 1 {
+        out.push_str(&format!(
+            "Comparability: every model scored the same {common} task(s); \
+             denominators are equal.\n\n"
+        ));
+    }
     for e in entries {
         out.push_str(&format!("## {}\n\n", e.label));
         if !e.note.is_empty() {
@@ -452,20 +647,27 @@ pub fn render_markdown(entries: &[ModelEntry]) -> String {
             "| **Overall** | {} |\n\n",
             stats_cells(&e.overall)
         ));
-        if e.provider_errors > 0 || e.duplicates_collapsed > 0 {
-            out.push_str(&format!(
-                "Provider-error tasks never scored: {}. Duplicate scored rows collapsed (streaming + batch, identical): {}.\n\n",
-                e.provider_errors, e.duplicates_collapsed
-            ));
-        }
+        // Always stated, including zeros: a missing line must
+        // never be read as "no provider errors happened".
+        out.push_str(&format!(
+            "Provider-error tasks never scored: {} ({} without a task id). \
+             Unscored/raw rows: {}. Duplicate scored rows collapsed \
+             (streaming + batch, identical): {}.\n\n",
+            e.provider_errors,
+            e.provider_errors_without_id,
+            e.unscored_rows,
+            e.duplicates_collapsed
+        ));
     }
     out
 }
 
 fn stats_json(s: &TrackStats) -> String {
     let mean = |x: Option<f64>| match x {
-        Some(v) => format!("{v}"),
-        None => "null".to_string(),
+        // Non-finite is null (no data): a bare NaN/inf token
+        // would make the whole JSON object unparseable.
+        Some(v) if v.is_finite() => format!("{v}"),
+        _ => "null".to_string(),
     };
     format!(
         "{{\"n\":{},\"strict\":{},\"content_perfect\":{},\"mean_content_error\":{},\"mean_form_error\":{},\"mean_economy\":{}}}",
@@ -487,16 +689,57 @@ pub fn render_json(entries: &[ModelEntry]) -> String {
             .map(|t| format!("\"{}\":{}", t.name(), stats_json(&e.tracks[t])))
             .collect();
         models.push(format!(
-            "{{\"label\":{},\"note\":{},\"tracks\":{{{}}},\"overall\":{},\"provider_errors\":{},\"duplicates_collapsed\":{}}}",
+            "{{\"label\":{},\"note\":{},\"tracks\":{{{}}},\"overall\":{},\"provider_errors\":{},\"provider_errors_without_id\":{},\"unscored_rows\":{},\"duplicates_collapsed\":{},\"scored_task_ids\":[{}]}}",
             engine_core::json_str(&e.label),
             engine_core::json_str(&e.note),
             tracks.join(","),
             stats_json(&e.overall),
             e.provider_errors,
-            e.duplicates_collapsed
+            e.provider_errors_without_id,
+            e.unscored_rows,
+            e.duplicates_collapsed,
+            e.scored_ids
+                .iter()
+                .map(|id| engine_core::json_str(id))
+                .collect::<Vec<_>>()
+                .join(",")
         ));
     }
-    format!("{{\"leaderboard\":[{}]}}", models.join(","))
+    let (same_set, common, per_model) = comparability(entries);
+    let per_model_json: Vec<String> = per_model
+        .iter()
+        .map(|(label, n, only)| {
+            format!(
+                "{{\"label\":{},\"scored_n\":{},\"only_in_this_model\":{}}}",
+                engine_core::json_str(label),
+                n,
+                only
+            )
+        })
+        .collect();
+    let comparability_json = if entries.is_empty() {
+        "{\"status\":\"no_data\",\"same_scored_task_set\":null,\"common_scored_tasks\":0,\"per_model\":[]}".to_string()
+    } else {
+        format!(
+            "{{\"status\":\"{}\",\"same_scored_task_set\":{},\"common_scored_tasks\":{},\"per_model\":[{}],\"warning\":{}}}",
+            if same_set { "comparable" } else { "unequal_denominators" },
+            same_set,
+            common,
+            per_model_json.join(","),
+            if same_set {
+                "null".to_string()
+            } else {
+                engine_core::json_str(
+                    "scored task sets differ; overall rows are not directly comparable",
+                )
+            }
+        )
+    };
+    format!(
+        "{{\"leaderboard\":[{}],\"comparability\":{}}}",
+        models.join(","),
+        comparability_json
+    )
 }
 
 #[cfg(test)]
@@ -557,6 +800,96 @@ mod tests {
     }
 
     #[test]
+    fn corrupt_and_provider_rows_are_never_silently_reinterpreted() {
+        // Error + verdict: not a model failure, not dropped — loud.
+        let both = "{\"id\":\"b\",\"family\":\"symmetry\",\"verdict\":0,\"content_error_rate\":1,\"error\":\"quota\"}\n";
+        assert!(entry_from_jsonl("m", "", both).is_err());
+        // Only one of verdict/content_error: loud, not dropped.
+        for row in [
+            "{\"id\":\"d\",\"family\":\"symmetry\",\"verdict\":1}\n",
+            "{\"id\":\"e\",\"family\":\"symmetry\",\"content_error_rate\":0}\n",
+            "{\"id\":\"f\",\"family\":\"symmetry\",\"verdict\":true,\"content_error_rate\":0}\n",
+            "{\"id\":\"g\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0,\"form_error_rate\":9}\n",
+            "{\"id\":\"h\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0,\"economy_score\":-1}\n",
+            "[1,2,3]\n",
+        ] {
+            assert!(entry_from_jsonl("m", "", row).is_err(), "row: {row}");
+        }
+        // Error without id and raw rows are counted, not dropped.
+        let text = "\
+{\"family\":\"symmetry\",\"error\":\"quota\"}
+{\"id\":\"c\",\"family\":\"symmetry\",\"error\":\"quota\"}
+{\"id\":\"raw\",\"family\":\"tiling\",\"reply_verbatim\":\"...\"}
+{\"id\":\"a\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0}
+";
+        let e = entry_from_jsonl("m", "", text).unwrap();
+        assert_eq!(e.provider_errors, 2);
+        assert_eq!(e.provider_errors_without_id, 1);
+        assert_eq!(e.unscored_rows, 1);
+        assert_eq!(e.overall.n, 1);
+        // Empty input: no data, never a zero score.
+        let empty = entry_from_jsonl("m", "", "").unwrap();
+        assert_eq!(empty.overall.n, 0);
+        assert_eq!(empty.overall.mean_content_error(), None);
+        assert!(render_markdown(&[empty]).contains("—"));
+        assert!(render_markdown(&[]).contains("no data"));
+        assert!(render_json(&[]).contains("\"status\":\"no_data\""));
+    }
+
+    #[test]
+    fn duplicate_differing_in_any_scored_field_is_loud() {
+        // Same verdict/content but different track/form/economy:
+        // previously collapsed keeping the first row silently.
+        let text = "\
+{\"id\":\"a\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0,\"form_error_rate\":0}
+{\"id\":\"a\",\"family\":\"noise-channel\",\"verdict\":1,\"content_error_rate\":0,\"form_error_rate\":0.5,\"economy_score\":0.5}
+";
+        assert!(entry_from_jsonl("m", "", text).is_err());
+    }
+
+    #[test]
+    fn unequal_denominators_carry_comparability_warning() {
+        let a = entry_from_jsonl(
+            "A",
+            "",
+            "{\"id\":\"x\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0}\n{\"id\":\"y\",\"family\":\"symmetry\",\"verdict\":0,\"content_error_rate\":1}\n",
+        )
+        .unwrap();
+        let b = entry_from_jsonl(
+            "B",
+            "",
+            "{\"id\":\"x\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0}\n",
+        )
+        .unwrap();
+        let md = render_markdown(&[a.clone(), b.clone()]);
+        assert!(md.contains("Comparability warning"), "{md}");
+        assert!(md.contains("A scored n=2 (1 only in A)"), "{md}");
+        assert!(md.contains("B scored n=1 (0 only in B)"), "{md}");
+        let json = render_json(&[a, b]);
+        assert!(
+            json.contains("\"status\":\"unequal_denominators\""),
+            "{json}"
+        );
+        assert!(json.contains("\"common_scored_tasks\":1"), "{json}");
+        // Same task set: explicitly comparable, no warning.
+        let c = entry_from_jsonl(
+            "C",
+            "",
+            "{\"id\":\"x\",\"family\":\"symmetry\",\"verdict\":0,\"content_error_rate\":1}\n",
+        )
+        .unwrap();
+        let b2 = entry_from_jsonl(
+            "B",
+            "",
+            "{\"id\":\"x\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0}\n",
+        )
+        .unwrap();
+        let md = render_markdown(&[b2, c]);
+        assert!(md.contains("denominators are equal"), "{md}");
+        assert!(!md.contains("Comparability warning"), "{md}");
+    }
+
+    #[test]
     fn unknown_family_is_loud_and_empty_track_is_no_data() {
         let text = "{\"id\":\"x\",\"family\":\"mystery\",\"verdict\":1,\"content_error_rate\":0}\n";
         assert!(entry_from_jsonl("m", "", text).is_err());
@@ -568,5 +901,79 @@ mod tests {
         .unwrap();
         assert_eq!(e.tracks[&Track::NoiseMultilingual].n, 0);
         assert!(render_markdown(&[e]).contains("—"));
+    }
+
+    fn fnv1a(text: &str) -> u64 {
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        for byte in text.bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        hash
+    }
+
+    #[test]
+    fn valid_data_render_fingerprint() {
+        // Fixed synthetic valid set: markdown + JSON bytes must
+        // not move when no-data handling changes.
+        let a = entry_from_jsonl("A", "note", SAMPLE).unwrap();
+        let b = entry_from_jsonl(
+            "B",
+            "",
+            "{\"id\":\"sym25\",\"family\":\"symmetry\",\"verdict\":0,\"content_error_rate\":0.125,\"form_error_rate\":0.25}\n{\"id\":\"read1\",\"family\":\"read\",\"verdict\":1,\"content_error_rate\":0,\"economy_score\":0.75}\n",
+        )
+        .unwrap();
+        let rendered = format!(
+            "{}{}",
+            render_markdown(&[a.clone(), b.clone()]),
+            render_json(&[a, b])
+        );
+        assert_eq!(rendered.len(), 4725, "fingerprint len {}", rendered.len());
+        assert_eq!(
+            fnv1a(&rendered),
+            0x92bb_7fa4_8d12_ffca,
+            "fingerprint {:016x}",
+            fnv1a(&rendered)
+        );
+    }
+
+    #[test]
+    fn nonfinite_sums_render_no_data_never_nan_or_inf() {
+        // TrackStats fields are pub (forgeable plain data): a
+        // NaN/inf sum must render as no-data, never "NaN%" in
+        // markdown or a bare NaN/inf token (invalid JSON).
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let stats = TrackStats {
+                n: 2,
+                strict: 1,
+                content_perfect: 1,
+                content_error_sum: bad,
+                form_error_sum: bad,
+                form_n: 2,
+                economy_sum: bad,
+                economy_n: 2,
+            };
+            assert_eq!(stats.mean_content_error(), None, "bad {bad}");
+            assert_eq!(stats.mean_form_error(), None, "bad {bad}");
+            assert_eq!(stats.mean_economy(), None, "bad {bad}");
+            let mut e = entry_from_jsonl("m", "", "").unwrap();
+            e.overall = stats;
+            let md = render_markdown(&[e.clone()]);
+            assert!(!md.contains("NaN") && !md.contains("inf%"), "{md}");
+            let json = render_json(&[e]);
+            assert!(json.contains("\"mean_content_error\":null"), "{json}");
+            assert!(!json.contains("NaN") && !json.contains(":inf"), "{json}");
+        }
+        // Overflowed economy sum (finite rows, inf total) is
+        // no-data too, not an infinite mean.
+        let stats = TrackStats {
+            economy_sum: f64::INFINITY,
+            economy_n: 2,
+            ..Default::default()
+        };
+        assert_eq!(stats.mean_economy(), None);
+        assert_eq!(pct(Some(f64::NAN)), "—");
+        assert_eq!(pct(Some(0.0)), "0.0%");
+        assert_eq!(pct(Some(0.1234)), "12.3%");
     }
 }

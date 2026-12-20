@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 
 /// Worked example of the canonical description format, shown in
 /// every READ prompt. Fixed tiny task, no TASK/SEED lines.
-pub const READ_FORMAT_EXAMPLE: &str = "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *,#\nCOLORS red,blue\nROW 0: 0-1 red *\nRULE count target=color value=red n=2 op==\nUNIQUE no\nEND";
+pub const READ_FORMAT_EXAMPLE: &str = "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *,#\nCOLORS red,blue\nROW 0: 0-1 red *\nRULE count target=color value=red n=2 op===\nUNIQUE no\nEND";
 
 /// Colour name -> single-letter code for the symbol format.
 pub const COLOR_CODES: [(&str, &str); 8] = [
@@ -58,10 +58,19 @@ fn range_text(a: usize, b: usize) -> String {
 }
 
 fn row_runs(drawing: &Drawing, y: usize) -> Vec<(usize, usize, Block)> {
+    // Safe cell access: a hand-built ragged ideal (cells shape
+    // disagreeing with width/height) must not panic describe().
+    let cell = |x: usize| {
+        drawing
+            .cells
+            .get(y)
+            .and_then(|row| row.get(x))
+            .and_then(|c| c.as_ref())
+    };
     let mut runs = Vec::new();
     let mut x = 0;
     while x < drawing.width {
-        let block = match drawing.at(x, y) {
+        let block = match cell(x) {
             Some(b) => b.clone(),
             None => {
                 x += 1;
@@ -70,7 +79,7 @@ fn row_runs(drawing: &Drawing, y: usize) -> Vec<(usize, usize, Block)> {
         };
         let x0 = x;
         while x + 1 < drawing.width {
-            match drawing.at(x + 1, y) {
+            match cell(x + 1) {
                 Some(next) if next.color == block.color && next.symbol == block.symbol => {
                     x += 1;
                 }
@@ -83,17 +92,170 @@ fn row_runs(drawing: &Drawing, y: usize) -> Vec<(usize, usize, Block)> {
     runs
 }
 
-fn rule_line(rule: &Rule) -> String {
+/// Canonical integer spelling for a rule parameter: optional
+/// minus, digits, no leading zeros, no `-0`, fits `i64` --
+/// exactly what generation emits. `+2`, `02` and `abc` are not
+/// canonical counts, and accepting them let a prompt state a
+/// rule the checker cannot evaluate while correspondence still
+/// passed (2026-12-20 audit).
+pub(crate) fn canonical_int(text: &str) -> Option<i64> {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    if digits.is_empty()
+        || !digits.chars().all(|c| c.is_ascii_digit())
+        || (digits.len() > 1 && digits.starts_with('0'))
+        || text == "-0"
+    {
+        return None;
+    }
+    text.parse::<i64>().ok()
+}
+
+/// Semantic parameter domains for a rule, mirroring
+/// `engine_rules::validate_rule_params` (engine-text cannot
+/// depend on engine-rules): known kind, exactly the required
+/// parameters with no duplicates or extras, integer parameters
+/// in canonical spelling, enum parameters holding a documented
+/// value. A rule failing this must never be rendered as a
+/// different, valid-looking specification (an unknown count op
+/// previously rendered as "At most", an unknown symmetry axis
+/// as a stated axis, and `n=abc` passed correspondence).
+pub(crate) fn rule_params_valid(rule: &Rule) -> bool {
+    if !RULE_KINDS.contains(&rule.kind.as_str()) {
+        return false;
+    }
     let order = rule_param_order(&rule.kind);
+    let mut keys: Vec<&str> = rule.params.iter().map(|(k, _)| k.as_str()).collect();
+    keys.sort_unstable();
+    let mut want: Vec<&str> = order.to_vec();
+    want.sort_unstable();
+    if keys != want {
+        return false;
+    }
+    if rule
+        .params
+        .iter()
+        .any(|(_, v)| v.is_empty() || v.chars().any(|c| c.is_whitespace()))
+    {
+        return false;
+    }
+    let int = |key: &str| rule.get_opt(key).and_then(canonical_int).is_some();
+    let target = matches!(rule.get_opt("target"), Some("color" | "symbol"));
+    let op = matches!(rule.get_opt("op"), Some("==" | ">=" | "<="));
+    match rule.kind.as_str() {
+        "count" => target && op && int("n"),
+        "percentage" => target && op && int("p"),
+        "mixed" => target && int("n1") && int("p2"),
+        "equal_division" => target && int("each"),
+        "adjacency_ban" | "adjacency_require" => {
+            let side = |key: &str| match rule.get_opt(key).unwrap_or("").split_once(':') {
+                Some(("color" | "symbol", v)) => !v.is_empty(),
+                _ => false,
+            };
+            side("first")
+                && side("second")
+                && matches!(rule.get_opt("direction"), Some("any" | "left" | "right"))
+                && matches!(rule.get_opt("radius"), Some("1" | "2"))
+        }
+        "position" => int("x") && int("y"),
+        "symmetry" => matches!(
+            rule.get_opt("axis"),
+            Some("vertical" | "horizontal" | "both")
+        ),
+        "tiling" => int("period_x") && int("period_y"),
+        "exclusion" => int("x0") && int("y0") && int("x1") && int("y1"),
+        "construction" => {
+            rule.get_opt("shape") == Some("pyramid")
+                && int("apex_x")
+                && int("apex_y")
+                && int("rows")
+        }
+        _ => false,
+    }
+}
+
+/// Whether a `count` rule holds on `drawing`; `None` for other
+/// kinds or a corrupt count rule. Used to stop a stated RULE
+/// line that contradicts the drawing it accompanies from being
+/// silently ignored while the answer scores correct.
+pub(crate) fn count_rule_holds(rule: &Rule, drawing: &Drawing) -> Option<bool> {
+    if rule.kind != "count" || !rule_params_valid(rule) {
+        return None;
+    }
+    let (target, value) = (rule.get_opt("target")?, rule.get_opt("value")?);
+    let n = canonical_int(rule.get_opt("n")?)?;
+    let held = drawing
+        .cells
+        .iter()
+        .flatten()
+        .filter_map(|c| c.as_ref())
+        .filter(|b| {
+            if target == "color" {
+                b.color == value
+            } else {
+                b.symbol == value
+            }
+        })
+        .count() as i64;
+    Some(match rule.get_opt("op")? {
+        "==" => held == n,
+        ">=" => held >= n,
+        "<=" => held <= n,
+        _ => return None,
+    })
+}
+
+fn rule_line(rule: &Rule) -> String {
+    // Hand-built corrupt rules (unknown kind, missing parameter)
+    // render as visibly non-canonical text instead of panicking;
+    // parse_rule_line then rejects them, failing closed.
+    if !RULE_KINDS.contains(&rule.kind.as_str()) {
+        let params: Vec<String> = rule
+            .params
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect();
+        return format!("RULE {} {}", rule.kind, params.join(" "))
+            .trim_end()
+            .to_string();
+    }
+    let order = rule_param_order(&rule.kind);
+    // Duplicated or extra parameters were silently dropped /
+    // overwritten by the by-key map below, so describe() stated
+    // a different rule than the task carried. Render them raw:
+    // visibly non-canonical, and parse_rule_line rejects it.
+    let has_dup_or_extra = rule.params.iter().enumerate().any(|(i, (k, _))| {
+        !order.contains(&k.as_str()) || rule.params[..i].iter().any(|(prev, _)| prev == k)
+    });
+    if has_dup_or_extra {
+        let params: Vec<String> = rule
+            .params
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect();
+        return format!("RULE {} {}", rule.kind, params.join(" "))
+            .trim_end()
+            .to_string();
+    }
     let by_key: BTreeMap<&str, &str> = rule
         .params
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .collect();
-    let params: Vec<String> = order.iter().map(|k| format!("{k}={}", by_key[k])).collect();
+    let params: Vec<String> = order
+        .iter()
+        .map(|k| format!("{k}={}", by_key.get(k).copied().unwrap_or("?")))
+        .collect();
     format!("RULE {} {}", rule.kind, params.join(" "))
         .trim_end()
         .to_string()
+}
+
+/// Rule parameter or "?" for a hand-built corrupt rule: prompt
+/// rendering must not panic, and the "?" makes the prompt fail
+/// prompt_ast correspondence instead of silently specifying a
+/// different task.
+fn param<'a>(rule: &'a Rule, key: &str) -> &'a str {
+    rule.get_opt(key).unwrap_or("?")
 }
 
 /// Canonical one-line text stating `rule` exactly.
@@ -168,6 +330,12 @@ pub fn parse_rule_line(line: &str) -> Result<Rule, String> {
         .collect();
     let params = engine_core::program::try_rule_params(kind, &pairs)?;
     let rule = Rule::try_new(kind, params)?;
+    if !rule_params_valid(&rule) {
+        return Err(format!(
+            "RULE line parameters are outside their documented domains: {}",
+            py_repr_str(line)
+        ));
+    }
     if rule_line(&rule) != stripped {
         return Err(format!("RULE line is not canonical: {}", py_repr_str(line)));
     }
@@ -226,65 +394,74 @@ pub fn strip_task_seed_lines(text: &str) -> String {
 }
 
 fn rule_sentence(rule: &Rule) -> String {
+    // A corrupt rule (unknown op/axis/target, non-integer count,
+    // duplicated/extra/missing parameter) must not be rendered
+    // as a different valid specification: an unknown count op
+    // previously became "At most" and an unknown percentage op
+    // "exactly". Render it visibly unknown; correspondence
+    // then fails closed.
+    if !rule_params_valid(rule) {
+        return format!("Unknown rule {}", py_repr_str(&rule.kind));
+    }
     match rule.kind.as_str() {
         "count" => {
-            if rule.get("op") == "==" {
+            if param(rule, "op") == "==" {
                 format!(
                     "Exactly {} blocks hold {} {}",
-                    rule.get("n"),
-                    rule.get("target"),
-                    rule.get("value")
+                    param(rule, "n"),
+                    param(rule, "target"),
+                    param(rule, "value")
                 )
             } else {
                 format!(
                     "{} {} blocks hold {} {}",
-                    if rule.get("op") == ">=" {
+                    if param(rule, "op") == ">=" {
                         "At least"
                     } else {
                         "At most"
                     },
-                    rule.get("n"),
-                    rule.get("target"),
-                    rule.get("value")
+                    param(rule, "n"),
+                    param(rule, "target"),
+                    param(rule, "value")
                 )
             }
         }
         "percentage" => format!(
             "The number of blocks holding {} {} is {} {} percent of all filled blocks, rounded half up to a whole number of blocks",
-            rule.get("target"),
-            rule.get("value"),
-            match rule.get("op") {
+            param(rule, "target"),
+            param(rule, "value"),
+            match param(rule, "op") {
                 ">=" => "at least",
                 "<=" => "at most",
                 _ => "exactly",
             },
-            rule.get("p")
+            param(rule, "p")
         ),
         "mixed" => format!(
             "Exactly {} blocks hold {} {}, and among the remaining blocks the number holding {} {} is exactly {} percent of the remaining blocks, rounded half up to a whole number of blocks",
-            rule.get("n1"),
-            rule.get("target"),
-            rule.get("value1"),
-            rule.get("target"),
-            rule.get("value2"),
-            rule.get("p2")
+            param(rule, "n1"),
+            param(rule, "target"),
+            param(rule, "value1"),
+            param(rule, "target"),
+            param(rule, "value2"),
+            param(rule, "p2")
         ),
         "equal_division" => format!(
             "The filled blocks are divided equally among {} {}, {} each",
-            rule.get("target"),
-            rule.get("values"),
-            rule.get("each")
+            param(rule, "target"),
+            param(rule, "values"),
+            param(rule, "each")
         ),
         "adjacency_ban" | "adjacency_require" => format!(
             "A block of {} {} a block of {} {}",
-            rule.get("first"),
+            param(rule, "first"),
             if rule.kind == "adjacency_ban" {
                 "must not have"
             } else {
                 "must have"
             },
-            rule.get("second"),
-            match (rule.get("radius"), rule.get("direction")) {
+            param(rule, "second"),
+            match (param(rule, "radius"), param(rule, "direction")) {
                 ("2", "left") => "in the same row, one or two cells to the left",
                 ("2", "right") => "in the same row, one or two cells to the right",
                 ("2", _) => "in the same row, one or two cells away on either side",
@@ -295,12 +472,12 @@ fn rule_sentence(rule: &Rule) -> String {
         ),
         "position" => format!(
             "The block at x={}, y={} must be {} {}",
-            rule.get("x"),
-            rule.get("y"),
-            rule.get("color"),
-            rule.get("symbol")
+            param(rule, "x"),
+            param(rule, "y"),
+            param(rule, "color"),
+            param(rule, "symbol")
         ),
-        "symmetry" => match rule.get("axis") {
+        "symmetry" => match param(rule, "axis") {
             "both" => {
                 "The drawing is symmetric across both the vertical and horizontal axes".to_string()
             }
@@ -308,37 +485,63 @@ fn rule_sentence(rule: &Rule) -> String {
         },
         "tiling" => format!(
             "For every filled cell, any filled cell shifted right by {} block(s), shifted down by {} block(s), or shifted by both amounts together holds the same colour and symbol; empty cells are not constrained by this rule",
-            rule.get("period_x"),
-            rule.get("period_y")
+            param(rule, "period_x"),
+            param(rule, "period_y")
         ),
         "exclusion" => format!(
             "The rectangle from x={}, y={} to x={}, y={} is empty",
-            rule.get("x0"),
-            rule.get("y0"),
-            rule.get("x1"),
-            rule.get("y1")
+            param(rule, "x0"),
+            param(rule, "y0"),
+            param(rule, "x1"),
+            param(rule, "y1")
         ),
         "construction" => format!(
             "Every cell of the {} with apex at x={}, y={} and {} rows (row widths 1, 3, 5 and so on downward) is filled; this rule alone does not forbid filled cells elsewhere",
-            rule.get("shape"),
-            rule.get("apex_x"),
-            rule.get("apex_y"),
-            rule.get("rows")
+            param(rule, "shape"),
+            param(rule, "apex_x"),
+            param(rule, "apex_y"),
+            param(rule, "rows")
         ),
-        other => panic!("unknown rule kind {}", py_repr_str(other)),
+        other => format!("Unknown rule {}", py_repr_str(other)),
     }
 }
 
-/// Full-precision WRITE prompt. Never states the ideal's cells,
-/// TASK, or SEED.
-pub fn prompt(task: &Task) -> String {
+/// The answer-format sentence closing every word-format WRITE
+/// prompt: exactly the form [`engine_verify`] parses and scores
+/// (`height` lines of `width` comma-separated `colour=symbol`
+/// cells, `.` empty). Audit 2026-12-20: the prompt previously
+/// stated the rules but never the answer format, so a model
+/// shown the prompt as-is (the UI measurement path, any battery
+/// consumer) could not know the scored form — external runners
+/// appended their own header, the engine's own prompt did not.
+/// Prompt-only change: seeds, rules and ideals are unchanged;
+/// word-prompt text differs from the uploaded version, so
+/// prompt-level comparisons across that boundary are not the
+/// same ruler wording. Shared with `prompt_ast` so the
+/// correspondence parser requires this exact sentence.
+pub fn answer_format_sentence(width: usize, height: usize) -> String {
+    format!(
+        "Answer with ONLY the drawing: {height} lines, each line \
+         {width} cells separated by commas; each cell is \
+         colour=symbol, or . for an empty cell. No explanation, \
+         no other text."
+    )
+}
+
+/// The task specification sentences (grid, shape label,
+/// alphabets, rules, uniqueness claim) without the
+/// answer-format sentence. The symbol-format prompt states its
+/// own two-character form in its head, so its body is this
+/// specification only — appending the word-format sentence
+/// there would contradict the head.
+fn prompt_spec(task: &Task) -> String {
     let mut sentences = vec![
         format!(
             "Draw on a {} by {} grid of blocks, x from 0 to {} left to right, y from 0 to {} top to bottom.",
             task.width,
             task.height,
-            task.width - 1,
-            task.height - 1
+            task.width.saturating_sub(1),
+            task.height.saturating_sub(1)
         ),
         format!(
             "The base shape family is {}; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require.",
@@ -365,6 +568,17 @@ pub fn prompt(task: &Task) -> String {
     sentences.join(" ")
 }
 
+/// Full-precision WRITE prompt: the specification plus the
+/// exact answer format the scorer accepts. Never states the
+/// ideal's cells, TASK, or SEED.
+pub fn prompt(task: &Task) -> String {
+    format!(
+        "{} {}",
+        prompt_spec(task),
+        answer_format_sentence(task.width, task.height)
+    )
+}
+
 /// Render `drawing` in the symbol format (colour letter + symbol
 /// per cell, `..` empty). Err if a colour has no code or a symbol
 /// is not a single character.
@@ -373,7 +587,12 @@ pub fn try_format_drawing_symbol(drawing: &Drawing) -> Result<Vec<String>, Strin
     for y in 0..drawing.height {
         let mut parts = String::new();
         for x in 0..drawing.width {
-            match drawing.at(x, y) {
+            match drawing
+                .cells
+                .get(y)
+                .and_then(|row| row.get(x))
+                .and_then(|c| c.as_ref())
+            {
                 None => parts.push_str(".."),
                 Some(block) => {
                     let code = color_code(&block.color).ok_or_else(|| {
@@ -476,10 +695,10 @@ pub fn prompt_symbol(task: &Task) -> String {
          R- or B+. Colour letters: {}. An empty cell is .. (two dots). \
          No commas, no spaces, no explanation, just the drawing.",
         task.height,
-        2 * task.width,
+        task.width.saturating_mul(2),
         legend.join(", ")
     );
-    let body = replace_color_words(&prompt(task));
+    let body = replace_color_words(&prompt_spec(task));
     head + "\n\n" + &body
 }
 
@@ -508,16 +727,23 @@ pub fn read_prompt(task: &Task) -> String {
 // Parsing: parse_description (strict, exact inverse of describe)
 // ---------------------------------------------------------------------------
 
-/// Python `int(s)` for the decimal strings the format carries
-/// (optional sign, digits; underscores between digits allowed by
-/// Python -- accepted here too).
+/// Canonical decimal integer for the format (optional minus,
+/// digits, no leading zeros/underscores/plus: exactly what
+/// `describe` emits).
 fn py_int(s: &str) -> Option<i64> {
+    // Canonical spelling only: Python int() also accepts
+    // underscores ("1_0"), a leading "+", and leading zeros,
+    // none of which describe() ever emits; accepting them made
+    // parse_description a non-inverse of describe.
     let t = s.trim();
-    if t.is_empty() {
+    let digits = t.strip_prefix('-').unwrap_or(t);
+    if digits.is_empty()
+        || !digits.chars().all(|c| c.is_ascii_digit())
+        || (digits.len() > 1 && digits.starts_with('0'))
+    {
         return None;
     }
-    let cleaned: String = t.chars().filter(|c| *c != '_').collect();
-    cleaned.parse::<i64>().ok()
+    t.parse::<i64>().ok()
 }
 
 /// Parse the description.
@@ -551,7 +777,10 @@ pub fn parse_description(text: &str) -> Result<Task, String> {
             let (y_text, runs_text) = rest
                 .split_once(": ")
                 .ok_or_else(|| format!("bad ROW line: {}", py_repr_str(ln)))?;
-            if y_text.is_empty() || !y_text.chars().all(|c| c.is_ascii_digit()) {
+            if y_text.is_empty()
+                || !y_text.chars().all(|c| c.is_ascii_digit())
+                || (y_text.len() > 1 && y_text.starts_with('0'))
+            {
                 return Err(format!("bad ROW line: {}", py_repr_str(ln)));
             }
             let y: i64 = y_text
@@ -574,6 +803,8 @@ pub fn parse_description(text: &str) -> Result<Task, String> {
                             || b.is_empty()
                             || !a.chars().all(|c| c.is_ascii_digit())
                             || !b.chars().all(|c| c.is_ascii_digit())
+                            || (a.len() > 1 && a.starts_with('0'))
+                            || (b.len() > 1 && b.starts_with('0'))
                         {
                             return Err(format!("bad run in ROW line: {}", py_repr_str(part)));
                         }
@@ -582,6 +813,7 @@ pub fn parse_description(text: &str) -> Result<Task, String> {
                     None => {
                         if fields_p[0].is_empty()
                             || !fields_p[0].chars().all(|c| c.is_ascii_digit())
+                            || (fields_p[0].len() > 1 && fields_p[0].starts_with('0'))
                         {
                             return Err(format!("bad run in ROW line: {}", py_repr_str(part)));
                         }
@@ -604,6 +836,9 @@ pub fn parse_description(text: &str) -> Result<Task, String> {
             row_order.push(y);
             rows.insert(y, runs);
         } else if ln.starts_with("RULE ") {
+            if rule_lines.contains(ln) {
+                return Err(format!("duplicate RULE line: {}", py_repr_str(ln)));
+            }
             rule_lines.push(ln.clone());
         } else if let Some(rest) = ln.strip_prefix("UNIQUE ") {
             if seen_unique {
@@ -641,6 +876,11 @@ pub fn parse_description(text: &str) -> Result<Task, String> {
             return Err(format!("description is missing the {key} line"));
         }
     }
+    if !seen_unique {
+        // describe() always emits UNIQUE; its absence silently
+        // defaulted to "no", a claim the text never made.
+        return Err("description is missing the UNIQUE line".into());
+    }
     let task_id = fields
         .get("TASK")
         .cloned()
@@ -672,6 +912,9 @@ pub fn parse_description(text: &str) -> Result<Task, String> {
         ));
     }
     let (width, height) = (width_i as usize, height_i as usize);
+    // Before any grid allocation: SIZE 100000 100000 previously
+    // OOM-killed inside Drawing construction.
+    crate::description::check_grid_size(width, height)?;
     let shape_kind = fields["SHAPE"].clone();
     if !SHAPE_KINDS.contains(&shape_kind.as_str()) {
         return Err(format!("unknown shape kind {}", py_repr_str(&shape_kind)));
@@ -693,6 +936,19 @@ pub fn parse_description(text: &str) -> Result<Task, String> {
     } else {
         fields["COLORS"].split(',').map(|s| s.to_string()).collect()
     };
+    // Declared alphabets must be non-empty valid tokens without
+    // duplicates; empty SYMBOLS/COLORS previously parsed fine
+    // alongside ROW ink using undeclared colours/symbols.
+    for (name, alphabet) in [("SYMBOLS", &symbols), ("COLORS", &colors)] {
+        if alphabet.is_empty()
+            || alphabet
+                .iter()
+                .any(|t| !engine_core::blocks::is_valid_token(t))
+            || (1..alphabet.len()).any(|i| alphabet[..i].contains(&alphabet[i]))
+        {
+            return Err(format!("bad {name} line: {}", py_repr_str(&fields[name])));
+        }
+    }
 
     let mut blocks: Vec<Block> = Vec::new();
     for y in &row_order {
@@ -703,6 +959,18 @@ pub fn parse_description(text: &str) -> Result<Task, String> {
         for (x0, x1, color, symbol) in runs {
             if !(0 <= *x0 && *x0 < width_i && 0 <= *x1 && *x1 < width_i) {
                 return Err(format!("run x={x0}-{x1} is outside the grid"));
+            }
+            if !colors.contains(color) {
+                return Err(format!(
+                    "ROW colour {} is not in COLORS",
+                    py_repr_str(color)
+                ));
+            }
+            if mode == "constrained" && !symbols.contains(symbol) {
+                return Err(format!(
+                    "ROW symbol {} is not in SYMBOLS",
+                    py_repr_str(symbol)
+                ));
             }
             for x in *x0..=*x1 {
                 blocks.push(Block::try_new(
@@ -721,7 +989,17 @@ pub fn parse_description(text: &str) -> Result<Task, String> {
 
     let mut rules: Vec<Rule> = Vec::new();
     for ln in &rule_lines {
-        rules.push(parse_rule_line(ln)?);
+        let rule = parse_rule_line(ln)?;
+        // A stated count rule that contradicts the drawing it
+        // accompanies was silently carried along; the text then
+        // described a task whose ideal violates its own rule.
+        if count_rule_holds(&rule, &drawing) == Some(false) {
+            return Err(format!(
+                "RULE line contradicts the drawing: {}",
+                py_repr_str(ln)
+            ));
+        }
+        rules.push(rule);
     }
     rules.sort_by_key(rule_sort_key);
 
@@ -863,5 +1141,124 @@ mod tests {
         assert_eq!(drawing, task.ideal);
         assert!(prompt_symbol(&task).contains("Colour letters: R=red, B=blue."));
         assert!(!prompt(&task).contains("TASK"));
+        // Audit 2026-12-20: the word prompt states the exact
+        // scored answer format; the symbol prompt states its
+        // own form in the head and must not also carry the
+        // word-format sentence (contradictory instructions).
+        assert!(prompt(&task).ends_with(&answer_format_sentence(2, 2)));
+        assert!(prompt(&task).contains("colour=symbol"));
+        assert!(!prompt_symbol(&task).contains("colour=symbol"));
+        assert!(!prompt_symbol(&task).contains("separated by commas"));
+    }
+
+    #[test]
+    fn corrupt_hand_built_task_never_panics_or_leaks() {
+        let mut task = tiny_task();
+        task.task_id = "SECRETID".into();
+        task.seed = 424242;
+        for text in [prompt(&task), prompt_symbol(&task), read_prompt(&task)] {
+            assert!(!text.contains("SECRETID"), "{text}");
+            assert!(!text.contains("424242"), "{text}");
+            assert!(!text.contains("TASK "), "{text}");
+            assert!(!text.contains("SEED "), "{text}");
+        }
+        task.width = 0;
+        task.height = 0;
+        let _ = prompt(&task);
+        let _ = prompt_symbol(&task);
+        let _ = read_prompt(&task);
+        let _ = describe(&task);
+        task.rules = vec![Rule {
+            kind: "bogus".into(),
+            params: vec![],
+        }];
+        let _ = prompt(&task);
+        let _ = describe(&task);
+        let _ = describe_rule(&task.rules[0]);
+        task.rules = vec![Rule {
+            kind: "count".into(),
+            params: vec![("target".into(), "color".into())],
+        }];
+        assert!(prompt(&task).contains("Unknown rule"));
+        assert!(describe(&task).contains("op=?"));
+    }
+
+    #[test]
+    fn parse_description_adversarial_rejected() {
+        for text in [
+            // huge grid: clean Err before allocation
+            "SIZE 100000 100000\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 0: 0 red *\nUNIQUE no\nEND",
+            // non-canonical integers describe() never emits
+            "SEED 1_0\nSIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 0: 0 red *\nUNIQUE no\nEND",
+            "SIZE +2 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 0: 0 red *\nUNIQUE no\nEND",
+            "SIZE 02 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 0: 0 red *\nUNIQUE no\nEND",
+            // empty alphabets with ink
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS \nCOLORS \nROW 0: 0 red *\nUNIQUE no\nEND",
+            // undeclared colour / symbol
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS blue\nROW 0: 0 red *\nUNIQUE no\nEND",
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS #\nCOLORS red\nROW 0: 0 red *\nUNIQUE no\nEND",
+            // duplicated alphabet entries
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *,*\nCOLORS red\nROW 0: 0 red *\nUNIQUE no\nEND",
+        ] {
+            assert!(parse_description(text).is_err(), "{text:?}");
+        }
+        // Unconstrained symbol outside the palette still parses
+        // (the palette is not a restriction in that mode).
+        assert!(parse_description(
+            "SIZE 2 2\nSHAPE line\nMODE unconstrained\nSYMBOLS #\nCOLORS red\nROW 0: 0 red *\nUNIQUE no\nEND"
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn corrupt_rule_domains_and_contradictions_rejected() {
+        // 2026-12-20 second audit: each of these previously
+        // parsed/rendered as a different valid specification.
+        for text in [
+            // duplicated RULE directive
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 0: 0-1 red *\nRULE count target=color value=red n=2 op===\nRULE count target=color value=red n=2 op===\nUNIQUE no\nEND",
+            // count rule contradicting its own drawing
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 0: 0-1 red *\nRULE count target=color value=red n=99 op===\nUNIQUE no\nEND",
+            // missing UNIQUE silently defaulted to "no"
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 0: 0-1 red *\nEND",
+            // leading zeros in ROW coordinates
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 00: 00-01 red *\nUNIQUE no\nEND",
+            // rule parameters outside their documented domains
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 0: 0-1 red *\nRULE count target=color value=red n=abc op==\nUNIQUE no\nEND",
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 0: 0-1 red *\nRULE count target=color value=red n=2 op=banana\nUNIQUE no\nEND",
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 0: 0-1 red *\nRULE symmetry axis=diagonal\nUNIQUE no\nEND",
+        ] {
+            assert!(parse_description(text).is_err(), "{text:?}");
+        }
+        // Duplicated/extra rule parameters are not silently
+        // dropped or overwritten by describe().
+        let mut task = tiny_task();
+        task.rules = vec![Rule {
+            kind: "count".into(),
+            params: vec![
+                ("target".into(), "color".into()),
+                ("value".into(), "red".into()),
+                ("n".into(), "2".into()),
+                ("n".into(), "99".into()),
+                ("op".into(), "==".into()),
+                ("bogus".into(), "1".into()),
+            ],
+        }];
+        let described = describe(&task);
+        assert!(described.contains("n=2 n=99"), "{described}");
+        assert!(described.contains("bogus=1"), "{described}");
+        assert!(parse_description(&described).is_err());
+        // An unknown op is not rendered as "At most".
+        task.rules = vec![Rule {
+            kind: "count".into(),
+            params: vec![
+                ("n".into(), "2".into()),
+                ("op".into(), "banana".into()),
+                ("target".into(), "color".into()),
+                ("value".into(), "red".into()),
+            ],
+        }];
+        assert!(prompt(&task).contains("Unknown rule"));
+        assert!(!prompt(&task).contains("At most"));
     }
 }

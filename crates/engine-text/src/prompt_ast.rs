@@ -29,7 +29,8 @@
 //! gates must refuse a task whose prompt does not fully specify
 //! the scored semantics.
 
-use crate::textgen::prompt;
+use crate::textgen::{answer_format_sentence, prompt};
+use engine_core::blocks::is_valid_token;
 use engine_core::program::{Rule, Task, SHAPE_KINDS};
 use engine_uniqueness::independent::AttackRng;
 
@@ -145,57 +146,70 @@ pub fn semantic_gaps(_task: &Task) -> Vec<SemanticGap> {
 // Independent rendering (second template implementation)
 // ---------------------------------------------------------------------------
 
+fn param<'a>(rule: &'a Rule, key: &str) -> &'a str {
+    // Hand-built corrupt rule: render "?" instead of panicking;
+    // correspondence then fails closed on the mismatch.
+    rule.get_opt(key).unwrap_or("?")
+}
+
 fn rule_sentence(rule: &Rule) -> String {
+    // Mirror of textgen's guard: a corrupt rule renders visibly
+    // unknown, never as a different valid specification (an
+    // unknown count op previously became "At most" in both
+    // templates, so the two agreed on the wrong text).
+    if !crate::textgen::rule_params_valid(rule) {
+        return format!("Unknown rule {:?}", rule.kind);
+    }
     match rule.kind.as_str() {
         "count" => {
-            let head = match rule.get("op") {
+            let head = match param(rule, "op") {
                 "==" => "Exactly",
                 ">=" => "At least",
                 _ => "At most",
             };
             format!(
                 "{head} {} blocks hold {} {}",
-                rule.get("n"),
-                rule.get("target"),
-                rule.get("value")
+                param(rule, "n"),
+                param(rule, "target"),
+                param(rule, "value")
             )
         }
         "percentage" => format!(
             "The number of blocks holding {} {} is {} {} percent of all filled blocks, rounded half up to a whole number of blocks",
-            rule.get("target"),
-            rule.get("value"),
-            match rule.get("op") {
+            param(rule, "target"),
+            param(rule, "value"),
+            match param(rule, "op") {
                 ">=" => "at least",
                 "<=" => "at most",
                 _ => "exactly",
             },
-            rule.get("p")
+            param(rule, "p")
         ),
         "mixed" => format!(
             "Exactly {} blocks hold {} {}, and among the remaining blocks the number holding {} {} is exactly {} percent of the remaining blocks, rounded half up to a whole number of blocks",
-            rule.get("n1"),
-            rule.get("target"),
-            rule.get("value1"),
-            rule.get("target"),
-            rule.get("value2"),
-            rule.get("p2")
+            param(rule, "n1"),
+            param(rule, "target"),
+            param(rule, "value1"),
+            param(rule, "target"),
+            param(rule, "value2"),
+            param(rule, "p2")
         ),
         "equal_division" => format!(
             "The filled blocks are divided equally among {} {}, {} each",
-            rule.get("target"),
-            rule.get("values"),
-            rule.get("each")
+            param(rule, "target"),
+            param(rule, "values"),
+            param(rule, "each")
         ),
         "adjacency_ban" | "adjacency_require" => format!(
             "A block of {} {} a block of {} {}",
-            rule.get("first"),
+            param(rule, "first"),
             if rule.kind == "adjacency_ban" {
                 "must not have"
             } else {
                 "must have"
             },
-            rule.get("second"),
-            match (rule.get("radius"), rule.get("direction")) {
+            param(rule, "second"),
+            match (param(rule, "radius"), param(rule, "direction")) {
                 ("2", "left") => "in the same row, one or two cells to the left",
                 ("2", "right") => "in the same row, one or two cells to the right",
                 ("2", _) => "in the same row, one or two cells away on either side",
@@ -206,12 +220,12 @@ fn rule_sentence(rule: &Rule) -> String {
         ),
         "position" => format!(
             "The block at x={}, y={} must be {} {}",
-            rule.get("x"),
-            rule.get("y"),
-            rule.get("color"),
-            rule.get("symbol")
+            param(rule, "x"),
+            param(rule, "y"),
+            param(rule, "color"),
+            param(rule, "symbol")
         ),
-        "symmetry" => match rule.get("axis") {
+        "symmetry" => match param(rule, "axis") {
             "both" => {
                 "The drawing is symmetric across both the vertical and horizontal axes".to_string()
             }
@@ -219,24 +233,24 @@ fn rule_sentence(rule: &Rule) -> String {
         },
         "tiling" => format!(
             "For every filled cell, any filled cell shifted right by {} block(s), shifted down by {} block(s), or shifted by both amounts together holds the same colour and symbol; empty cells are not constrained by this rule",
-            rule.get("period_x"),
-            rule.get("period_y")
+            param(rule, "period_x"),
+            param(rule, "period_y")
         ),
         "exclusion" => format!(
             "The rectangle from x={}, y={} to x={}, y={} is empty",
-            rule.get("x0"),
-            rule.get("y0"),
-            rule.get("x1"),
-            rule.get("y1")
+            param(rule, "x0"),
+            param(rule, "y0"),
+            param(rule, "x1"),
+            param(rule, "y1")
         ),
         "construction" => format!(
             "Every cell of the {} with apex at x={}, y={} and {} rows (row widths 1, 3, 5 and so on downward) is filled; this rule alone does not forbid filled cells elsewhere",
-            rule.get("shape"),
-            rule.get("apex_x"),
-            rule.get("apex_y"),
-            rule.get("rows")
+            param(rule, "shape"),
+            param(rule, "apex_x"),
+            param(rule, "apex_y"),
+            param(rule, "rows")
         ),
-        other => panic!("unknown rule kind {other:?}"),
+        other => format!("Unknown rule {other:?}"),
     }
 }
 
@@ -250,8 +264,8 @@ pub fn render_ast(ast: &PromptAst) -> String {
              to right, y from 0 to {} top to bottom.",
             ast.width,
             ast.height,
-            ast.width - 1,
-            ast.height - 1
+            ast.width.saturating_sub(1),
+            ast.height.saturating_sub(1)
         ),
         format!(
             "The base shape family is {}; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require.",
@@ -274,6 +288,11 @@ pub fn render_ast(ast: &PromptAst) -> String {
     if ast.unique_claim {
         sentences.push("There is exactly one drawing that satisfies all the rules.".to_string());
     }
+    // The scored answer format is part of the prompt contract:
+    // a prompt that states the rules but not the form the
+    // scorer accepts does not fully specify the task
+    // (audit 2026-12-20).
+    sentences.push(answer_format_sentence(ast.width, ast.height));
     sentences.join(" ")
 }
 
@@ -291,8 +310,12 @@ fn take_until<'a>(text: &'a str, delimiter: &str) -> Result<(&'a str, &'a str), 
 fn parse_usize(text: &str, what: &str) -> Result<usize, String> {
     // Canonical spelling only: a leading zero ("02") parses to the
     // same AST but renders differently -- a silent acceptance the
-    // mutation attack found.
-    if text.len() > 1 && text.starts_with('0') {
+    // mutation attack found. A leading "+" ("+2") did the same
+    // and the mutation alphabet never generated one.
+    if text.is_empty()
+        || !text.chars().all(|c| c.is_ascii_digit())
+        || (text.len() > 1 && text.starts_with('0'))
+    {
         return Err(format!("prompt {what} is not canonical: {text:?}"));
     }
     text.parse::<usize>()
@@ -304,7 +327,16 @@ fn parse_rule_sentence(sentence: &str) -> Result<Rule, String> {
     let bad = || format!("unparseable rule sentence: {sentence:?}");
     let rule = |kind: &str, pairs: &[(&str, &str)]| -> Result<Rule, String> {
         let params = engine_core::program::try_rule_params(kind, pairs)?;
-        Rule::try_new(kind, params)
+        let rule = Rule::try_new(kind, params)?;
+        // Documented parameter domains: "Exactly abc blocks",
+        // "symmetric across the diagonal axis" and a banana
+        // target previously parsed, rendered back byte-for-byte
+        // and passed correspondence, stating a rule the checker
+        // cannot evaluate.
+        if !crate::textgen::rule_params_valid(&rule) {
+            return Err(bad());
+        }
+        Ok(rule)
     };
     // count
     if words.len() == 6 && words[0] == "Exactly" && words[2..4] == ["blocks", "hold"] {
@@ -650,7 +682,7 @@ pub fn parse_prompt(text: &str) -> Result<PromptAst, String> {
         .ok_or_else(|| format!("unknown prompt shape {shape_text:?}"))?
         .to_string();
 
-    let (symbol_mode, allowed_symbols, rest) =
+    let (symbol_mode, allowed_symbols, rest): (String, Option<Vec<String>>, &str) =
         if let Some(after) = rest.strip_prefix("Use only these symbols: ") {
             let (symbols, after) = take_until(after, ". Use only these colours: ")?;
             (
@@ -667,10 +699,30 @@ pub fn parse_prompt(text: &str) -> Result<PromptAst, String> {
         };
     let (colors, rest) = take_until(rest, ". General rules: ")?;
     let allowed_colors: Vec<String> = colors.split(", ").map(|s| s.to_string()).collect();
-    if allowed_colors.iter().any(|c| c.is_empty()) {
-        return Err("prompt colour list is empty".to_string());
+    // Alphabets must be non-empty valid tokens without
+    // duplicates: an empty symbol list ("symbols: . Use...")
+    // previously parsed as one empty symbol.
+    let bad_alphabet = |a: &[String]| {
+        a.is_empty()
+            || a.iter().any(|t| !is_valid_token(t))
+            || (1..a.len()).any(|i| a[..i].contains(&a[i]))
+    };
+    if bad_alphabet(&allowed_colors) {
+        return Err("prompt colour list is empty or invalid".to_string());
+    }
+    if let Some(symbols) = &allowed_symbols {
+        if bad_alphabet(symbols) {
+            return Err("prompt symbol list is empty or invalid".to_string());
+        }
     }
 
+    // The exact scored answer format must close the prompt;
+    // a prompt without it (the pre-2026-12-20 wording) or with
+    // a different form stated is not canonical.
+    let format_suffix = format!(" {}", answer_format_sentence(width, height));
+    let rest = rest
+        .strip_suffix(&format_suffix)
+        .ok_or("prompt does not close with the exact scored answer-format sentence")?;
     let unique_suffix = " There is exactly one drawing that satisfies all the rules.";
     let (rules_text, unique_claim) = match rest.strip_suffix(unique_suffix) {
         Some(stripped) => (stripped, true),
@@ -739,6 +791,38 @@ pub fn check_correspondence(task: &Task) -> CorrespondenceReport {
     let stored_prompt_equal = task.prompt.is_empty() || task.prompt == text;
     if !stored_prompt_equal {
         mismatches.push("stored task.prompt differs from prompt(task)".to_string());
+    }
+    // The prompt states the task's grid and alphabets; a
+    // hand-built task whose ideal disagrees with them (a
+    // 1,000,000,000-wide task carrying a 2-wide ideal, ink in an
+    // undeclared colour, a constrained symbol outside the
+    // stated list) previously passed correspondence outright,
+    // because only the text was compared with itself.
+    if task.ideal.width != task.width
+        || task.ideal.height != task.height
+        || task.ideal.cells.len() != task.height
+        || task.ideal.cells.iter().any(|row| row.len() != task.width)
+    {
+        mismatches.push(format!(
+            "ideal drawing is {}x{} but the task grid is {}x{}",
+            task.ideal.width, task.ideal.height, task.width, task.height
+        ));
+    }
+    for block in task.ideal.cells.iter().flatten().filter_map(|c| c.as_ref()) {
+        if !task.allowed_colors.contains(&block.color) {
+            mismatches.push(format!(
+                "ideal uses colour {:?} outside the stated colours",
+                block.color
+            ));
+            break;
+        }
+        if task.symbol_mode == "constrained" && !task.allowed_symbols.contains(&block.symbol) {
+            mismatches.push(format!(
+                "ideal uses symbol {:?} outside the stated symbols",
+                block.symbol
+            ));
+            break;
+        }
     }
     let (ast_equal, render_equal) = match parse_prompt(&text) {
         Ok(ast) => {
@@ -979,6 +1063,20 @@ mod tests {
             assert!(task
                 .prompt
                 .contains("does not forbid filled cells elsewhere"));
+            // The scored answer format is stated and required:
+            // stripping it (the pre-2026-12-20 wording) or
+            // restating a different form must not parse.
+            assert!(task.prompt.contains("colour=symbol"));
+            let stripped = task
+                .prompt
+                .strip_suffix(&format!(
+                    " {}",
+                    answer_format_sentence(task.width, task.height)
+                ))
+                .unwrap();
+            assert!(parse_prompt(stripped).is_err());
+            let wrong_form = format!("{stripped} Answer in any form you like.");
+            assert!(parse_prompt(&wrong_form).is_err());
         }
     }
 
@@ -1008,5 +1106,86 @@ mod tests {
         assert!(report.passed(), "{:?}", report.silent_acceptances);
         assert_eq!(report.rejected + report.canonical_other, 400);
         assert!(report.rejected > 200, "parser too lax: {report:?}");
+    }
+
+    #[test]
+    fn corrupt_inputs_fail_closed_not_panic() {
+        // Zero-size AST renders without underflow and does not
+        // parse back as a valid prompt.
+        let ast = PromptAst {
+            width: 0,
+            height: 0,
+            shape_kind: "line".into(),
+            symbol_mode: "constrained".into(),
+            allowed_symbols: Some(vec!["*".into()]),
+            allowed_colors: vec!["red".into()],
+            rules: vec![],
+            unique_claim: false,
+        };
+        assert!(parse_prompt(&render_ast(&ast)).is_err());
+        // Empty/duplicate alphabet entries are rejected.
+        let task = task_with(all_kind_rules(), "constrained", true);
+        let text = prompt(&task);
+        let empty_symbols = text.replace("symbols: *, #.", "symbols: .");
+        assert!(parse_prompt(&empty_symbols).is_err(), "{empty_symbols}");
+        let dup_colors = text.replace("colours: red, blue.", "colours: red, red.");
+        assert!(parse_prompt(&dup_colors).is_err(), "{dup_colors}");
+        // Hand-built zero-width / bogus-rule tasks: correspondence
+        // fails, never panics.
+        let mut bad = task.clone();
+        bad.width = 0;
+        assert!(!check_correspondence(&bad).passed());
+        bad.width = 3;
+        bad.rules = vec![Rule {
+            kind: "bogus".into(),
+            params: vec![],
+        }];
+        assert!(!check_correspondence(&bad).passed());
+    }
+
+    #[test]
+    fn corrupt_domains_and_ideal_mismatch_fail_closed() {
+        // 2026-12-20 second audit: each of these previously
+        // parsed and rendered back byte-for-byte (silent
+        // acceptance) or passed correspondence outright.
+        let task = task_with(all_kind_rules(), "constrained", true);
+        let text = prompt(&task);
+        for mutated in [
+            text.replace("Draw on a 3 by 2", "Draw on a +3 by 2"),
+            text.replace(
+                "Exactly 1 blocks hold symbol *",
+                "Exactly abc blocks hold symbol *",
+            ),
+            text.replace(
+                "Exactly 1 blocks hold symbol *",
+                "Exactly +1 blocks hold symbol *",
+            ),
+            text.replace(
+                "Exactly 1 blocks hold symbol *",
+                "Exactly 01 blocks hold symbol *",
+            ),
+            text.replace(
+                "symmetric across both the vertical and horizontal axes",
+                "symmetric across the diagonal axis",
+            ),
+            text.replace(
+                "blocks holding color red is exactly",
+                "blocks holding banana red is exactly",
+            ),
+        ] {
+            assert!(parse_prompt(&mutated).is_err(), "{mutated}");
+        }
+        // A task whose ideal disagrees with its stated grid or
+        // alphabets does not pass correspondence.
+        let mut huge = task.clone();
+        huge.width = 1_000_000_000;
+        huge.prompt = String::new();
+        assert!(!check_correspondence(&huge).passed());
+        let mut undeclared = task.clone();
+        undeclared.allowed_colors = vec!["blue".into()];
+        undeclared.prompt = String::new();
+        assert!(!check_correspondence(&undeclared).passed());
+        // The unmutated task still passes exactly.
+        assert!(check_correspondence(&task).passed());
     }
 }

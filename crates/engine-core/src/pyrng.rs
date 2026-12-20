@@ -54,7 +54,15 @@ impl PyRandom {
     /// Seed from an arbitrary-precision non-negative int given as
     /// little-endian 32-bit words (CPython's internal key array).
     /// An empty slice means seed 0, i.e. the key `[0]`.
+    /// Non-minimal spellings are normalised first (trailing zero
+    /// words stripped): the words denote an integer, and CPython
+    /// seeds from the integer, so `[0, 0]` is seed 0, not a
+    /// different generator. Minimal spellings are unchanged.
     pub fn seed_words(key: &[u32]) -> Self {
+        let mut key = key;
+        while key.len() > 1 && key[key.len() - 1] == 0 {
+            key = &key[..key.len() - 1];
+        }
         let key: &[u32] = if key.is_empty() { &[0] } else { key };
         let mut rng = PyRandom {
             mt: [0; N],
@@ -173,12 +181,20 @@ impl PyRandom {
     /// is 0 and draws nothing; `_randbelow(1)` is 0 but still
     /// consumes `getrandbits(1)` draws until one is 0.
     pub fn randbelow(&mut self, n: u64) -> u64 {
+        self.randbelow_u128(n as u128) as u64
+    }
+
+    /// `_randbelow(n)` for `n` up to 2^64 (the full-`i64`-range
+    /// `randint` case): CPython draws `getrandbits(k)` with
+    /// `k = n.bit_length()` (65 for n = 2^64) until `< n`, and
+    /// so does this, keeping the draw sequence bit-exact.
+    fn randbelow_u128(&mut self, n: u128) -> u128 {
         if n == 0 {
             return 0;
         }
-        let k = 64 - n.leading_zeros();
+        let k = 128 - n.leading_zeros();
         loop {
-            let r = self.getrandbits(k) as u64;
+            let r = self.getrandbits(k);
             if r < n {
                 return r;
             }
@@ -190,17 +206,23 @@ impl PyRandom {
         self.randrange_range(0, stop, 1)
     }
 
-    /// Python `randrange(start, stop, step)`.
+    /// Python `randrange(start, stop, step)`. All arithmetic is
+    /// `i128`: the full `i64` span (`randrange(i64::MIN,
+    /// i64::MAX)`, step `i64::MAX`, negative full span) overflowed
+    /// `stop - start` / `width + step` before, panicking in debug
+    /// and wrapping in release. Draw sequences for previously
+    /// working ranges are unchanged.
     pub fn randrange_range(&mut self, start: i64, stop: i64, step: i64) -> i64 {
+        self.randrange_i128(start as i128, stop as i128, step as i128) as i64
+    }
+
+    fn randrange_i128(&mut self, start: i128, stop: i128, step: i128) -> i128 {
         assert!(step != 0, "zero step for randrange()");
         let width = stop - start;
-        if step == 1 {
-            assert!(
-                width > 0,
-                "empty range for randrange() ({start}, {stop}, {step})"
-            );
-            return start + self.randbelow(width as u64) as i64;
-        }
+        // CPython's n formula. Rust division truncates toward
+        // zero where Python floors; the two agree whenever
+        // n > 0 (the only case that draws), and both give
+        // n <= 0 for empty ranges.
         let n = if step > 0 {
             (width + step - 1) / step
         } else {
@@ -210,12 +232,15 @@ impl PyRandom {
             n > 0,
             "empty range for randrange() ({start}, {stop}, {step})"
         );
-        start + step * self.randbelow(n as u64) as i64
+        start + step * self.randbelow_u128(n as u128) as i128
     }
 
     /// Python `randint(a, b)`: uniform in [a, b], both inclusive.
+    /// `randint(0, i64::MAX)` and the full range
+    /// `randint(i64::MIN, i64::MAX)` work (via `i128`, matching
+    /// CPython's draws); `b + 1` overflowed before.
     pub fn randint(&mut self, a: i64, b: i64) -> i64 {
-        self.randrange_range(a, b + 1, 1)
+        self.randrange_i128(a as i128, b as i128 + 1, 1) as i64
     }
 
     /// Python `uniform(a, b)`: `a + (b - a) * random()`.
@@ -249,16 +274,29 @@ impl PyRandom {
         assert!(k <= n, "Sample larger than population or is negative");
         let mut setsize = 21usize;
         if k > 5 {
-            // setsize += 4 ** ceil(log(k * 3, 4))
+            // setsize += 4 ** ceil(log(k * 3, 4)); saturating so
+            // an absurd k cannot overflow before the allocation
+            // guard below refuses it cleanly.
             let mut pow = 1usize;
-            while pow < k * 3 {
-                pow *= 4;
+            while pow < k.saturating_mul(3) {
+                match pow.checked_mul(4) {
+                    Some(next) => pow = next,
+                    None => break,
+                }
             }
-            setsize += pow;
+            setsize = setsize.saturating_add(pow);
         }
         if n <= setsize {
-            let mut pool: Vec<usize> = (0..n).collect();
-            let mut result = Vec::with_capacity(k);
+            // try_reserve: an unallocatable population is a clean
+            // panic with a message, not an allocator abort.
+            let mut pool: Vec<usize> = Vec::new();
+            pool.try_reserve_exact(n)
+                .unwrap_or_else(|_| panic!("sample population {n} too large to materialise"));
+            pool.extend(0..n);
+            let mut result = Vec::new();
+            result
+                .try_reserve_exact(k)
+                .unwrap_or_else(|_| panic!("sample size {k} too large to materialise"));
             for _ in 0..k {
                 let j = self.randbelow(pool.len() as u64) as usize;
                 result.push(pool[j]);
@@ -267,10 +305,22 @@ impl PyRandom {
             }
             result
         } else {
-            let mut selected: Vec<usize> = Vec::with_capacity(k);
+            let mut selected: Vec<usize> = Vec::new();
+            selected
+                .try_reserve_exact(k)
+                .unwrap_or_else(|_| panic!("sample size {k} too large to materialise"));
+            // Membership only (never iterated), so hash order
+            // cannot leak into the result: the draw sequence and
+            // result order are exactly CPython's, as with the
+            // linear scan this replaces. The scan was O(k^2)
+            // (k=30000 from n=1e9 took ~6.5s in a debug build);
+            // CPython's selected set is O(k), and so is this.
+            let mut seen: std::collections::HashSet<usize> = std::collections::HashSet::new();
+            seen.try_reserve(k)
+                .unwrap_or_else(|_| panic!("sample size {k} too large to materialise"));
             for _ in 0..k {
                 let mut j = self.randbelow(n as u64) as usize;
-                while selected.contains(&j) {
+                while !seen.insert(j) {
                     j = self.randbelow(n as u64) as usize;
                 }
                 selected.push(j);
@@ -459,6 +509,64 @@ mod tests {
     }
 
     #[test]
+    fn extreme_ranges_match_cpython() {
+        // Vectors printed from CPython random.Random(1) on
+        // 2026-12-20. Every one of these overflowed (panic in
+        // debug, wrap in release) before the i128 rewrite.
+        let mut r = PyRandom::new(1);
+        let got: Vec<i64> = (0..3).map(|_| r.randint(0, i64::MAX)).collect();
+        assert_eq!(
+            got,
+            [
+                1164115433906158532,
+                2175216119781798972,
+                8711387064946514083
+            ]
+        );
+        let mut r = PyRandom::new(1);
+        let got: Vec<i64> = (0..3).map(|_| r.randint(i64::MIN, i64::MAX)).collect();
+        assert_eq!(
+            got,
+            [
+                4865782901354085936,
+                -7048155917072976836,
+                -931725450029404348
+            ]
+        );
+        let mut r = PyRandom::new(1);
+        let got: Vec<i64> = (0..3)
+            .map(|_| r.randrange_range(i64::MIN, i64::MAX, 1))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                1276586094810739189,
+                5575806193180437215,
+                -8059256602948617276
+            ]
+        );
+        let mut r = PyRandom::new(1);
+        let got: Vec<i64> = (0..3)
+            .map(|_| r.randrange_range(i64::MAX, i64::MIN, -1))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                -1276586094810739190,
+                -5575806193180437216,
+                8059256602948617275
+            ]
+        );
+        let mut r = PyRandom::new(1);
+        assert_eq!(r.randrange_range(0, i64::MAX, i64::MAX), 0);
+        // Absurd sample: clean panic, no overflow/abort.
+        let r =
+            std::panic::catch_unwind(|| PyRandom::new(1).sample_indices(usize::MAX, usize::MAX));
+        assert!(r.is_err());
+        assert_eq!(PyRandom::new(1).sample_indices(usize::MAX, 1).len(), 1);
+    }
+
+    #[test]
     fn seed_semantics() {
         // abs(seed): Random(-1) == Random(1) in CPython.
         assert_eq!(PyRandom::seed_i128(-1).random(), 0.13436424411240122);
@@ -469,5 +577,30 @@ mod tests {
         let mut a = PyRandom::new(42);
         assert_eq!(a.randbelow(0), 0);
         assert_eq!(a.random(), PyRandom::new(42).random());
+    }
+
+    #[test]
+    fn seed_words_normalised_and_large_sample() {
+        // Non-minimal word spellings denote the same integer seed.
+        assert_eq!(
+            PyRandom::seed_words(&[0, 0]).random(),
+            PyRandom::new(0).random()
+        );
+        assert_eq!(
+            PyRandom::seed_words(&[5, 0, 64, 0, 0]).random(),
+            PyRandom::seed_words(&[5, 0, 64]).random()
+        );
+        // Selected-set sample branch: exact draws unchanged by
+        // the membership-set implementation (values captured
+        // before it, seed 1, n=1e9).
+        assert_eq!(
+            PyRandom::new(1).sample_indices(1_000_000_000, 5),
+            [144272509, 611178002, 909925047, 861425548, 820096753]
+        );
+        let sample = PyRandom::new(1).sample_indices(1_000_000_000, 30_000);
+        let mut sorted = sample.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), 30_000);
     }
 }

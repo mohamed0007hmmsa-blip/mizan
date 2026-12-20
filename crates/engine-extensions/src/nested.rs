@@ -442,19 +442,67 @@ impl TaskExtension for NestedAttack {
         let options = Options::parse(&task.params)?;
         let (_, ideal, ideals) = build(task.seed, &options)?;
         let exact = answer == ideal;
-        // Per-layer content: section text equals that layer ideal.
-        let mut correct_layers = 0usize;
-        for (layer, layer_ideal) in ideals.iter().enumerate() {
-            let header = format!("LAYER {}", layer + 1);
-            if let Some(start) = answer.find(&header) {
-                let rest = &answer[start + header.len()..];
-                let end = rest.find("LAYER ").unwrap_or(rest.len());
-                if rest[..end].trim() == layer_ideal.trim() {
-                    correct_layers += 1;
-                }
+        // Per-layer content, parsed by exact header lines.
+        // A header is a whole line `LAYER k` (trimmed), never
+        // a substring: the old substring search let extra ink
+        // before the first header, extra/duplicate sections
+        // after the last layer, and a duplicated whole answer
+        // all read as content- and form-perfect, and it
+        // matched `LAYER 1` inside `LAYER 12`, so an exact
+        // inner-first answer at depth >= 10 lost a layer.
+        // Now every extra section (duplicate or out-of-range
+        // layer) and every stray non-empty line before the
+        // first header cancels one correct layer unit, the
+        // same unit a wrong layer costs; ink inside a
+        // section makes that section unequal to its ideal,
+        // so an unknown or configured-but-absent symbol
+        // there costs the whole layer. Tightening only,
+        // apart from the header-collision correction above:
+        // a layer that is present and correct is no longer
+        // hidden behind a longer layer number.
+        let mut sections: Vec<(usize, String)> = Vec::new();
+        let mut stray_lines = 0usize;
+        for line in answer.lines() {
+            let trimmed = line.trim();
+            let header = trimmed
+                .strip_prefix("LAYER ")
+                .and_then(|rest| rest.parse::<usize>().ok())
+                .filter(|layer| trimmed == format!("LAYER {layer}"));
+            match header {
+                Some(layer) => sections.push((layer, String::new())),
+                None => match sections.last_mut() {
+                    Some((_, body)) => {
+                        body.push_str(line);
+                        body.push('\n');
+                    }
+                    None => {
+                        if !trimmed.is_empty() {
+                            stray_lines += 1;
+                        }
+                    }
+                },
             }
         }
-        let content = correct_layers as f64 / options.depth as f64;
+        let mut correct_layers = 0usize;
+        let mut present_layers = 0usize;
+        for (layer, layer_ideal) in ideals.iter().enumerate() {
+            let layer = layer + 1;
+            if sections.iter().any(|(k, _)| *k == layer) {
+                present_layers += 1;
+            }
+            if sections
+                .iter()
+                .any(|(k, body)| *k == layer && body.trim() == layer_ideal.trim())
+            {
+                correct_layers += 1;
+            }
+        }
+        let extra_units = sections.len() - present_layers + stray_lines;
+        let content = if exact {
+            1.0
+        } else {
+            correct_layers.saturating_sub(extra_units) as f64 / options.depth as f64
+        };
         Ok(ExtensionScore {
             verdict: if exact { 1.0 } else { 0.0 },
             content_score: content,
@@ -464,6 +512,11 @@ impl TaskExtension for NestedAttack {
                 "nested_exact".into()
             } else if correct_layers == 0 {
                 "nested_all_layers_wrong".into()
+            } else if extra_units > 0 {
+                format!(
+                    "nested_partial_{correct_layers}_of_{}_extra_{extra_units}",
+                    options.depth
+                )
             } else {
                 format!("nested_partial_{correct_layers}_of_{}", options.depth)
             },
@@ -546,5 +599,206 @@ mod tests {
             .unwrap();
         assert_eq!(ext.score(&task, &task.ideal).unwrap().verdict, 1.0);
         assert!(task.ideal.starts_with("LAYER 3"));
+    }
+
+    #[test]
+    fn unknown_symbol_counts_as_content_mismatch() {
+        let ext = NestedAttack;
+        let task = ext.generate(42, &params(&[("depth", "3")])).unwrap();
+        let score = |answer: &str| ext.score(&task, answer).unwrap();
+        let exact = score(&task.ideal);
+        assert_eq!(
+            (exact.verdict, exact.content_score, exact.form_score),
+            (1.0, 1.0, 1.0)
+        );
+        // Extra ink outside the sections used to be dropped:
+        // content and form both read perfect. Each stray
+        // line / extra section now cancels one layer unit.
+        for (label, answer, expected) in [
+            ("prefix unknown", format!("€€\n{}", task.ideal), 2.0 / 3.0),
+            (
+                "prefix prose",
+                format!("hello world\n{}", task.ideal),
+                2.0 / 3.0,
+            ),
+            (
+                "two stray lines",
+                format!("€€\n€€\n{}", task.ideal),
+                1.0 / 3.0,
+            ),
+            (
+                "trailing extra section",
+                format!("{}\nLAYER 9\n€€", task.ideal),
+                2.0 / 3.0,
+            ),
+            (
+                "trailing duplicate section",
+                format!("{}\nLAYER 1\n€€", task.ideal),
+                2.0 / 3.0,
+            ),
+            (
+                "trailing configured section",
+                format!("{}\nLAYER 9\nR+", task.ideal),
+                2.0 / 3.0,
+            ),
+            (
+                "duplicated whole answer",
+                format!("{}\n{}", task.ideal, task.ideal),
+                0.0,
+            ),
+            // Ink after the last section with no header
+            // contaminates that layer: one layer lost.
+            (
+                "trailing unknown no header",
+                format!("{}\n€€", task.ideal),
+                2.0 / 3.0,
+            ),
+        ] {
+            let s = score(&answer);
+            assert_eq!(s.verdict, 0.0, "{label}");
+            assert_eq!(s.content_score, expected, "{label}");
+            assert_eq!(s.form_score, expected, "{label}");
+        }
+        assert_eq!(
+            score(&format!("€€\n{}", task.ideal)).classification,
+            "nested_partial_3_of_3_extra_1"
+        );
+        // Unknown or configured-but-absent ink inside a
+        // section costs that whole layer.
+        for ink in ["€€", "R+", "."] {
+            let mut lines: Vec<String> = task.ideal.lines().map(str::to_string).collect();
+            lines[1].push_str(&format!(" {ink}"));
+            let s = score(&lines.join("\n"));
+            assert_eq!(s.verdict, 0.0, "ink {ink}");
+            assert_eq!(s.content_score, 2.0 / 3.0, "ink {ink}");
+            assert_eq!(s.form_score, 2.0 / 3.0, "ink {ink}");
+        }
+        // Empty / whitespace answers score zero, never panic.
+        for answer in [
+            "",
+            " \n\t",
+            "€€",
+            "LAYER €\n€€",
+            "LAYER 999999999999999999999\n€€",
+        ] {
+            let s = score(answer);
+            assert_eq!(
+                (s.verdict, s.content_score, s.form_score),
+                (0.0, 0.0, 0.0),
+                "{answer:?}"
+            );
+        }
+        // Corrupt symbol-like parameters are rejected loudly:
+        // there is no free symbol configuration in nested.
+        for bad in [".", " ", "++", "", "€"] {
+            for key in ["symbols", "depth", "level", "size", "rules", "criterion"] {
+                assert!(
+                    ext.generate(1, &params(&[(key, bad)])).is_err(),
+                    "{key}={bad:?}"
+                );
+            }
+        }
+        // Depth >= 10 inner-first: the exact ideal is clean
+        // (LAYER 1 no longer hides inside LAYER 12), and one
+        // stray line costs exactly one of twelve units.
+        for order in ["inner-first", "outer-first"] {
+            let task = ext
+                .generate(9, &params(&[("depth", "12"), ("order", order)]))
+                .unwrap();
+            let exact = ext.score(&task, &task.ideal).unwrap();
+            assert_eq!(
+                (exact.verdict, exact.content_score, exact.form_score),
+                (1.0, 1.0, 1.0),
+                "{order}"
+            );
+            let stray = ext.score(&task, &format!("€€\n{}", task.ideal)).unwrap();
+            assert_eq!(stray.verdict, 0.0, "{order}");
+            assert_eq!(stray.content_score, 11.0 / 12.0, "{order}");
+            assert_eq!(stray.form_score, 11.0 / 12.0, "{order}");
+        }
+        // Sweep: exact ideal always clean; one stray unknown
+        // line always costs exactly one layer unit.
+        for depth in 1..=6usize {
+            let task = ext
+                .generate(7, &params(&[("depth", &depth.to_string())]))
+                .unwrap();
+            let exact = ext.score(&task, &task.ideal).unwrap();
+            assert_eq!(
+                (exact.verdict, exact.content_score, exact.form_score),
+                (1.0, 1.0, 1.0),
+                "depth {depth}"
+            );
+            let stray = ext.score(&task, &format!("€€\n{}", task.ideal)).unwrap();
+            assert_eq!(stray.verdict, 0.0, "depth {depth}");
+            assert_eq!(
+                stray.content_score,
+                (depth - 1) as f64 / depth as f64,
+                "depth {depth}"
+            );
+        }
+    }
+
+    #[test]
+    fn prompt_ideal_fingerprints_unchanged_by_scoring_fix() {
+        // FNV-1a fingerprints recorded before the unknown-
+        // symbol scoring fix: prompts, ideals and seeds of
+        // the sample are byte-identical after it.
+        fn fnv(text: &str) -> u64 {
+            let mut hash = 0xcbf29ce484222325u64;
+            for byte in text.bytes() {
+                hash ^= byte as u64;
+                hash = hash.wrapping_mul(0x100000001b3);
+            }
+            hash
+        }
+        let ext = NestedAttack;
+        let sample: [(u64, &str, &str, u64, u64); 5] = [
+            (
+                42,
+                "3",
+                "outer-first",
+                0x4afd442d0ffd89d5,
+                0xb480d44fb6236e6a,
+            ),
+            (
+                7,
+                "2",
+                "outer-first",
+                0x5c06543e90966e55,
+                0x19a1eb7ace7c5a9a,
+            ),
+            (
+                11,
+                "3",
+                "inner-first",
+                0xfd3e24857810d9e4,
+                0x26bc616bd8e5028e,
+            ),
+            (
+                9,
+                "12",
+                "inner-first",
+                0xdc2389163cdd836d,
+                0x1d26e28fdfa05049,
+            ),
+            (
+                9,
+                "12",
+                "outer-first",
+                0x81dc819f583dd9df,
+                0xe00d4019dbc08f27,
+            ),
+        ];
+        for (seed, depth, order, prompt, ideal) in sample {
+            let task = ext
+                .generate(seed, &params(&[("depth", depth), ("order", order)]))
+                .unwrap();
+            assert_eq!(
+                fnv(&task.prompt),
+                prompt,
+                "seed {seed} depth {depth} prompt"
+            );
+            assert_eq!(fnv(&task.ideal), ideal, "seed {seed} depth {depth} ideal");
+        }
     }
 }

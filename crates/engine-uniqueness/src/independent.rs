@@ -208,6 +208,9 @@ fn cell(drawing: &Drawing, x: i64, y: i64) -> Option<&Block> {
 /// pyramid cells filled and constrains nothing else; exclusion
 /// with a reversed rectangle is vacuous.
 pub fn spec_satisfies(rule: &Rule, drawing: &Drawing) -> Result<bool, String> {
+    if drawing.width == 0 || drawing.height == 0 {
+        return Ok(false);
+    }
     match rule.kind.as_str() {
         "count" => {
             let observed = count_value(drawing, rule.get("target"), rule.get("value"))?;
@@ -245,7 +248,7 @@ pub fn spec_satisfies(rule: &Rule, drawing: &Drawing) -> Result<bool, String> {
             let target = rule.get("target");
             let values: Vec<&str> = rule.get("values").split(',').collect();
             let each = int_of(rule, "each")?;
-            if drawing.n_filled() as i64 != values.len() as i64 * each {
+            if drawing.n_filled() as i128 != values.len() as i128 * each as i128 {
                 return Ok(false);
             }
             // Duplicate listed values collapse for counting but not
@@ -321,7 +324,13 @@ pub fn spec_satisfies(rule: &Rule, drawing: &Drawing) -> Result<bool, String> {
             let (px, py) = (int_of(rule, "period_x")?, int_of(rule, "period_y")?);
             for b in drawing.filled_cells() {
                 for (dx, dy) in [(px, 0), (0, py), (px, py)] {
-                    if let Some(other) = cell(drawing, b.x as i64 + dx, b.y as i64 + dy) {
+                    let Some((nx, ny)) = (b.x as i64)
+                        .checked_add(dx)
+                        .zip((b.y as i64).checked_add(dy))
+                    else {
+                        continue;
+                    };
+                    if let Some(other) = cell(drawing, nx, ny) {
                         if (other.color.as_str(), other.symbol.as_str())
                             != (b.color.as_str(), b.symbol.as_str())
                         {
@@ -339,8 +348,9 @@ pub fn spec_satisfies(rule: &Rule, drawing: &Drawing) -> Result<bool, String> {
                 int_of(rule, "x1")?,
                 int_of(rule, "y1")?,
             );
-            for y in y0..=y1 {
-                for x in x0..=x1 {
+            // Clamp to the grid (corrupt huge rectangle).
+            for y in y0.max(0)..=y1.min(drawing.height as i64 - 1) {
+                for x in x0.max(0)..=x1.min(drawing.width as i64 - 1) {
                     if cell(drawing, x, y).is_some() {
                         return Ok(false);
                     }
@@ -360,6 +370,18 @@ pub fn spec_satisfies(rule: &Rule, drawing: &Drawing) -> Result<bool, String> {
                 int_of(rule, "apex_y")?,
                 int_of(rule, "rows")?,
             );
+            if rows <= 0 {
+                return Ok(false);
+            }
+            // A pyramid that cannot fit fails without iterating a
+            // corrupt huge row count.
+            if apex_y < 0
+                || apex_y.saturating_add(rows - 1) >= drawing.height as i64
+                || apex_x.saturating_sub(rows - 1) < 0
+                || apex_x.saturating_add(rows - 1) >= drawing.width as i64
+            {
+                return Ok(false);
+            }
             for i in 0..rows {
                 for x in (apex_x - i)..=(apex_x + i) {
                     // Out-of-grid pyramid cells cannot be filled.
@@ -452,15 +474,28 @@ pub fn brute_count(
     cap: usize,
     max_states: u64,
 ) -> Result<BruteOutcome, String> {
+    if width == 0 || height == 0 {
+        return Err("brute_count needs a positive grid".to_string());
+    }
+    if colors.is_empty() || symbols.is_empty() {
+        return Err("brute_count needs non-empty alphabets".to_string());
+    }
+    if cap == 0 {
+        return Err("brute_count cap must be at least 1".to_string());
+    }
+    let n = width
+        .checked_mul(height)
+        .ok_or_else(|| "brute_count grid too large".to_string())?;
     let values = domain_values(colors, symbols);
-    let n = width * height;
     let mut indices = vec![0usize; n];
     let mut outcome = BruteOutcome {
         count_capped: 0,
         solutions: Vec::new(),
         states_examined: 0,
         exhausted: false,
-        proof_level: ProofLevel::IndependentExhaustiveSmall,
+        // Upgraded only when the whole domain was examined; a
+        // budget/cap stop is Unproven, never exhaustive-labelled.
+        proof_level: ProofLevel::Unproven,
     };
     loop {
         if outcome.states_examined >= max_states {
@@ -485,6 +520,7 @@ pub fn brute_count(
         loop {
             if pos == 0 {
                 outcome.exhausted = true;
+                outcome.proof_level = ProofLevel::IndependentExhaustiveSmall;
                 return Ok(outcome);
             }
             pos -= 1;
@@ -554,6 +590,21 @@ pub fn audit_small(
     max_states: u64,
 ) -> AuditReport {
     let (width, height) = (ideal.width, ideal.height);
+    if width == 0 || height == 0 || colors.is_empty() || symbols.is_empty() {
+        return AuditReport {
+            states_examined: 0,
+            exhausted: false,
+            brute_count_capped: 0,
+            engine_count_capped: 0,
+            reduced_domain_collapse: false,
+            engine_unique: None,
+            engine_method: None,
+            propagation_status: "contradiction".to_string(),
+            mismatches: vec!["degenerate audit input: zero grid or empty alphabets".to_string()],
+            notes: Vec::new(),
+            proof_level: ProofLevel::Unproven,
+        };
+    }
     let mut mismatches: Vec<String> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     let values = domain_values(colors, symbols);
@@ -781,7 +832,11 @@ pub fn audit_small(
         propagation_status,
         mismatches,
         notes,
-        proof_level: ProofLevel::IndependentExhaustiveSmall,
+        proof_level: if exhausted {
+            ProofLevel::IndependentExhaustiveSmall
+        } else {
+            ProofLevel::Unproven
+        },
     }
 }
 
@@ -812,11 +867,17 @@ impl AttackRng {
 
     /// Uniform value in `0..n` (n > 0).
     pub fn below(&mut self, n: usize) -> usize {
+        if n == 0 {
+            return 0;
+        }
         (self.next_u64() % n as u64) as usize
     }
 
     /// Uniform value in `lo..=hi`.
     pub fn range(&mut self, lo: i64, hi: i64) -> i64 {
+        if hi < lo {
+            return lo;
+        }
         lo + self.below((hi - lo + 1) as usize) as i64
     }
 
@@ -1086,7 +1147,8 @@ impl FuzzReport {
     /// True iff no mismatch was found in this run. This is a
     /// bounded empirical statement, not a correctness proof.
     pub fn passed(&self) -> bool {
-        self.mismatches.is_empty()
+        // Zero cases is no evidence, never a pass.
+        self.cases > 0 && self.exhausted_cases > 0 && self.mismatches.is_empty()
     }
 
     /// JSON rendering (stable keys).
@@ -1311,5 +1373,100 @@ mod tests {
         let again = fuzz_audit(0x5EED, 44);
         assert_eq!(report.states_examined, again.states_examined);
         assert_eq!(report.to_json(), again.to_json());
+    }
+
+    #[test]
+    fn adversarial_empty_evidence_never_passes() {
+        let colors = strings(&["red"]);
+        let symbols = strings(&["*"]);
+        // Zero fuzz cases: no evidence, not a pass.
+        assert!(!fuzz_audit(1, 0).passed());
+        // Degenerate brute force is Err; cap 0 is Err.
+        assert!(brute_count(&[], 0, 0, &colors, &symbols, 2, 100).is_err());
+        assert!(brute_count(&[], 1, 1, &colors, &symbols, 0, 100).is_err());
+        assert!(brute_count(&[], 1, 1, &[], &symbols, 2, 100).is_err());
+        // Budget-stopped count is labelled unproven, not exhaustive.
+        let outcome = brute_count(&[], 2, 2, &colors, &symbols, 100, 1).unwrap();
+        assert!(!outcome.exhausted);
+        assert_eq!(outcome.proof_level, ProofLevel::Unproven);
+        // Zero-budget audit: unproven label, zero states.
+        let ideal = Drawing::from_cells(1, 1, [Block::new(0, 0, "red", "*")]);
+        let report = audit_small(&[], &ideal, &colors, &symbols, 0);
+        assert_eq!(report.states_examined, 0);
+        assert_eq!(report.proof_level, ProofLevel::Unproven);
+        // Construction rows=0 agrees with the engine checker: false.
+        let cons = Rule::from_pairs(
+            "construction",
+            &[
+                ("shape", "pyramid"),
+                ("apex_x", "0"),
+                ("apex_y", "0"),
+                ("rows", "0"),
+            ],
+        );
+        assert!(!spec_satisfies(&cons, &ideal).unwrap());
+    }
+
+    fn nested_fnv(s: &str) -> (usize, u64) {
+        let mut h: u64 = 14695981039346656037;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(1099511628211);
+        }
+        (s.len(), h)
+    }
+
+    #[test]
+    fn nested_json_fuzz_has_no_float_fields() {
+        // FuzzReport carries only integers, strings and a fixed
+        // label: corrupt-looking words stay quoted, never bare.
+        let mut coverage = BTreeMap::new();
+        coverage.insert("NaN".to_string(), 1usize);
+        coverage.insert("inf".to_string(), 2usize);
+        let report = FuzzReport {
+            seed: 7,
+            cases: 3,
+            states_examined: 100,
+            exhausted_cases: 2,
+            unique_cases: 1,
+            zero_solution_cases: 1,
+            collapse_cases: 0,
+            propagation_proven_cases: 1,
+            kind_coverage: coverage,
+            mismatches: vec!["NaN inf -inf".to_string()],
+            proof_level: ProofLevel::PropertyFuzzEmpirical,
+        };
+        let json = report.to_json();
+        eprintln!("fuzz quoted-words json={json}");
+        assert!(json.contains("\"NaN inf -inf\""), "{json}");
+        for bare in [": NaN", ": inf", ": -inf", "[NaN", "[inf", "[-inf"] {
+            assert!(!json.contains(bare), "{bare} in {json}");
+        }
+    }
+
+    #[test]
+    fn nested_json_valid_fingerprint() {
+        let mut coverage = BTreeMap::new();
+        coverage.insert("count".to_string(), 4usize);
+        coverage.insert("position".to_string(), 2usize);
+        let report = FuzzReport {
+            seed: 7,
+            cases: 3,
+            states_examined: 100,
+            exhausted_cases: 2,
+            unique_cases: 1,
+            zero_solution_cases: 1,
+            collapse_cases: 0,
+            propagation_proven_cases: 1,
+            kind_coverage: coverage,
+            mismatches: vec!["seed=7 index=1: gap".to_string()],
+            proof_level: ProofLevel::PropertyFuzzEmpirical,
+        };
+        let json = report.to_json();
+        assert_eq!(
+            nested_fnv(&json),
+            (293, 0x9690ebab8cffef8e),
+            "actual fingerprint for {json}"
+        );
     }
 }

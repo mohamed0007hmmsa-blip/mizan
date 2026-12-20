@@ -664,17 +664,17 @@ structure FTRealModel where
   replay_c : Rat
 
 /-- U-F1 (empirical): targeted training gains more on L than generic. -/
-axiom ft_u1_targeted : ∀ (m : FTRealModel), m.gain_g < m.gain_t
+def ft_u1_targeted : Prop := ∀ (m : FTRealModel), m.gain_g < m.gain_t
 
 /-- U-F2 (empirical): real steps are KL-bounded in their C harm. -/
-axiom ft_u2_kl_bound : ∀ (m : FTRealModel),
+def ft_u2_kl_bound : Prop := ∀ (m : FTRealModel),
   ∀ s ∈ m.steps, -(m.k * s.a) ≤ s.b
 
 /-- U-F3 (empirical): replay steps restore C (positive replay gain). -/
-axiom ft_u3_replay : ∀ (m : FTRealModel), 0 < m.replay_c
+def ft_u3_replay : Prop := ∀ (m : FTRealModel), 0 < m.replay_c
 
 /-- U-F4 (empirical): linguistic performance decomposes additively. -/
-axiom ft_u4_shared_factor : ∀ (m : FTRealModel),
+def ft_u4_shared_factor : Prop := ∀ (m : FTRealModel),
   m.perf_ling = m.L + m.spec_ling
 
 theorem ft_u1_has_content :

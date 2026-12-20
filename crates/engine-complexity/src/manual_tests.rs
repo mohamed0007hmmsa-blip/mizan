@@ -6,7 +6,7 @@
 //! answers, their rubric criteria, their points and their score
 //! thresholds/bands -- and run it through the engine's machinery
 //! (deterministic scoring, error-pattern collection, two-model
-//! patterned-thinking comparison) WITHOUT it ever becoming a
+//! observable error-pattern comparison) WITHOUT it ever becoming a
 //! headline measurement. This is the deliberate counterpart of
 //! the certified headline ruler:
 //!
@@ -32,7 +32,7 @@
 //! missing answers score zero and are named, never silently
 //! dropped; unknown answer ids are a loud error. Error patterns
 //! reuse `error_patterns` unchanged, so a user can find the
-//! error-pattern similarity between two models on their own test
+//! observable error-pattern similarity between two models on their own test
 //! exactly as on engine tasks -- labelled user-criteria, not
 //! headline.
 //!
@@ -223,16 +223,25 @@ impl ManualSuite {
                     item.id
                 ));
             }
-            if !(0.0..=1.0).contains(&item.pass_fraction) {
+            if !(item.pass_fraction > 0.0 && item.pass_fraction <= 1.0) {
                 return Err(format!(
-                    "manual item {:?}: pass_fraction must be in 0..=1",
+                    "manual item {:?}: pass_fraction must be in (0,1] (0 would pass empty/wrong answers)",
+                    item.id
+                ));
+            }
+            // A target that normalizes to empty (e.g. punctuation-only
+            // under strip_punctuation) would match empty evidence.
+            let norm = |t: &str| normalize(t, self.case_insensitive, self.strip_punctuation);
+            if norm(&item.ideal_answer).is_empty() {
+                return Err(format!(
+                    "manual item {:?}: ideal_answer normalizes to empty",
                     item.id
                 ));
             }
             for p in &item.possible {
-                if p.answer.trim().is_empty() {
+                if p.answer.trim().is_empty() || norm(&p.answer).is_empty() {
                     return Err(format!(
-                        "manual item {:?}: possible answer is empty",
+                        "manual item {:?}: possible answer is empty (or normalizes to empty)",
                         item.id
                     ));
                 }
@@ -245,7 +254,11 @@ impl ManualSuite {
             }
             let rubric_total: f64 = item.rubric.iter().map(|c| c.points).sum();
             for c in &item.rubric {
-                if c.terms.is_empty() || c.terms.iter().any(|t| t.trim().is_empty()) {
+                if c.terms.is_empty()
+                    || c.terms
+                        .iter()
+                        .any(|t| t.trim().is_empty() || norm(t).is_empty())
+                {
                     return Err(format!(
                         "manual item {:?}: rubric criterion {:?} needs non-empty terms",
                         item.id, c.name
@@ -274,8 +287,22 @@ impl ManualSuite {
                 ));
             }
         }
+        if !self.max_points().is_finite() {
+            return Err("manual suite max_points sum must be finite".into());
+        }
         let mut prev: Option<f64> = None;
         for band in &self.bands {
+            if band.label.trim().is_empty() {
+                return Err("score band label must be non-empty".into());
+            }
+            if let Some(m) = band.mapped_score {
+                if !m.is_finite() {
+                    return Err(format!(
+                        "score band {:?}: mapped_score must be finite",
+                        band.label
+                    ));
+                }
+            }
             if !(0.0..=1.0).contains(&band.min_fraction) {
                 return Err(format!(
                     "score band {:?}: min_fraction outside 0..=1",
@@ -297,6 +324,9 @@ impl ManualSuite {
 
     /// Highest satisfied band for a fraction, if any.
     pub fn band_for(&self, fraction: f64) -> Option<&ScoreBand> {
+        if !fraction.is_finite() {
+            return None;
+        }
         self.bands
             .iter()
             .rfind(|b| fraction + 1e-12 >= b.min_fraction)
@@ -334,7 +364,7 @@ fn match_quality(suite: &ManualSuite, item: &ManualItem, answer: &str, target: &
     let t = normalize(target, suite.case_insensitive, suite.strip_punctuation);
     match item.match_mode {
         MatchMode::NormalizedExact => {
-            if a == t {
+            if !t.is_empty() && a == t {
                 1.0
             } else {
                 0.0
@@ -532,11 +562,8 @@ pub fn score_manual_suite(
                 let mut rubric_points = 0.0f64;
                 for c in &item.rubric {
                     let hits = c.terms.iter().filter(|t| {
-                        norm.contains(&normalize(
-                            t,
-                            suite.case_insensitive,
-                            suite.strip_punctuation,
-                        ))
+                        let term = normalize(t, suite.case_insensitive, suite.strip_punctuation);
+                        !term.is_empty() && norm.contains(&term)
                     });
                     let satisfied = if c.any {
                         hits.count() >= 1
@@ -561,7 +588,9 @@ pub fn score_manual_suite(
         } else {
             0.0
         };
-        let passed = fraction + 1e-12 >= item.pass_fraction && answer.is_some();
+        let passed = fraction + 1e-12 >= item.pass_fraction
+            && points > 0.0
+            && answer.map(|a| !a.trim().is_empty()).unwrap_or(false);
         let kind = classify(item, answer.map(|s| s.as_str()), fraction, passed, source);
         total += points;
         observations.push(PatternObservation {
@@ -595,7 +624,19 @@ pub fn score_manual_suite(
     } else {
         0.0
     };
-    let band = suite.band_for(fraction);
+    // No evidence at all (every answer missing/empty) earns no
+    // band and no mapped score, however the user set thresholds.
+    let any_evidence = suite.items.iter().any(|i| {
+        answers
+            .get(&i.id)
+            .map(|a| !a.trim().is_empty())
+            .unwrap_or(false)
+    });
+    let band = if any_evidence {
+        suite.band_for(fraction)
+    } else {
+        None
+    };
     Ok(ManualReport {
         model: model.to_string(),
         items,
@@ -621,6 +662,59 @@ fn str_field(v: &JsonValue, key: &str) -> Option<String> {
     v.get(key).and_then(|x| x.as_str()).map(|s| s.to_string())
 }
 
+/// Present-but-wrong-type fields are loud errors, never silent
+/// defaults (a string max_points must not become 1.0).
+fn opt_num(v: &JsonValue, key: &str) -> Result<Option<f64>, String> {
+    match v.get(key) {
+        None => Ok(None),
+        Some(x) => num(x)
+            .filter(|n| n.is_finite())
+            .map(Some)
+            .ok_or_else(|| format!("manual field {key:?} must be a finite number")),
+    }
+}
+fn opt_str(v: &JsonValue, key: &str) -> Result<Option<String>, String> {
+    match v.get(key) {
+        None => Ok(None),
+        Some(x) => x
+            .as_str()
+            .map(|t| Some(t.to_string()))
+            .ok_or_else(|| format!("manual field {key:?} must be a string")),
+    }
+}
+fn opt_bool(v: &JsonValue, key: &str) -> Result<Option<bool>, String> {
+    match v.get(key) {
+        None => Ok(None),
+        Some(JsonValue::Bool(b)) => Ok(Some(*b)),
+        Some(_) => Err(format!("manual field {key:?} must be a boolean")),
+    }
+}
+fn opt_arr<'a>(v: &'a JsonValue, key: &str) -> Result<Option<&'a Vec<JsonValue>>, String> {
+    match v.get(key) {
+        None => Ok(None),
+        Some(JsonValue::Arr(a)) => Ok(Some(a)),
+        Some(_) => Err(format!("manual field {key:?} must be an array")),
+    }
+}
+
+/// Forged-flag scan: any `headline` / `unique_ideal_proven` key in
+/// this object (duplicate keys included, any non-false value)
+/// rejects. Manual criteria can never declare themselves proven.
+fn reject_forged_flags(v: &JsonValue) -> Result<(), String> {
+    if let JsonValue::Obj(pairs) = v {
+        for (k, val) in pairs {
+            if (k == "headline" || k == "unique_ideal_proven")
+                && !matches!(val, JsonValue::Bool(false))
+            {
+                return Err(format!(
+                    "manual suite cannot declare {k} -- user criteria are separate from the certified headline ruler"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Parse a manual suite from JSON:
 ///
 /// ```json
@@ -638,31 +732,30 @@ fn str_field(v: &JsonValue, key: &str) -> Option<String> {
 /// `headline:true` in the input is rejected loudly: manual
 /// criteria can never declare themselves headline.
 pub fn parse_manual_suite(v: &JsonValue) -> Result<ManualSuite, String> {
-    if matches!(v.get("headline"), Some(JsonValue::Bool(true))) {
-        return Err(
-            "manual suite cannot declare headline:true -- user criteria are separate from the certified headline ruler"
-                .into(),
-        );
-    }
+    reject_forged_flags(v)?;
     let items_v = match v.get("items") {
         Some(JsonValue::Arr(a)) => a.clone(),
         _ => return Err("manual suite needs an \"items\" array".into()),
     };
     let mut items = Vec::new();
     for iv in &items_v {
-        let id = str_field(iv, "id").ok_or("manual item needs \"id\"")?;
-        let max_points = iv.get("max_points").and_then(num).unwrap_or(1.0);
+        reject_forged_flags(iv)?;
+        let id = opt_str(iv, "id")?.ok_or("manual item needs \"id\"")?;
+        let max_points = opt_num(iv, "max_points")?.unwrap_or(1.0);
         let mut possible = Vec::new();
-        if let Some(JsonValue::Arr(arr)) = iv.get("possible") {
+        if let Some(arr) = opt_arr(iv, "possible")? {
             for pv in arr {
+                reject_forged_flags(pv)?;
                 let answer = match pv {
                     JsonValue::Str(s) => s.clone(),
                     _ => str_field(pv, "answer").ok_or("possible answer needs \"answer\"")?,
                 };
-                let fraction = match (
-                    pv.get("fraction").and_then(num),
-                    pv.get("points").and_then(num),
-                ) {
+                let fraction = match (opt_num(pv, "fraction")?, opt_num(pv, "points")?) {
+                    (Some(_), Some(_)) => {
+                        return Err(
+                            "possible answer must declare fraction OR points, not both".into()
+                        )
+                    }
                     (Some(f), _) => f,
                     (None, Some(p)) => {
                         if max_points > 0.0 {
@@ -676,69 +769,76 @@ pub fn parse_manual_suite(v: &JsonValue) -> Result<ManualSuite, String> {
                 possible.push(PossibleAnswer {
                     answer,
                     fraction,
-                    label: str_field(pv, "label"),
+                    label: opt_str(pv, "label")?,
                 });
             }
         }
         let mut rubric = Vec::new();
-        if let Some(JsonValue::Arr(arr)) = iv.get("rubric") {
+        if let Some(arr) = opt_arr(iv, "rubric")? {
             for cv in arr {
-                let terms = match cv.get("terms") {
-                    Some(JsonValue::Arr(ts)) => ts
+                reject_forged_flags(cv)?;
+                let terms = match opt_arr(cv, "terms")? {
+                    Some(ts) => ts
                         .iter()
-                        .filter_map(|t| t.as_str().map(|s| s.to_string()))
-                        .collect(),
-                    _ => Vec::new(),
+                        .map(|t| {
+                            t.as_str()
+                                .map(|s| s.to_string())
+                                .ok_or("rubric terms must be strings")
+                        })
+                        .collect::<Result<Vec<_>, _>>()?,
+                    None => Vec::new(),
                 };
                 rubric.push(RubricCriterion {
-                    name: str_field(cv, "name").unwrap_or_else(|| "criterion".into()),
+                    name: opt_str(cv, "name")?.unwrap_or_else(|| "criterion".into()),
                     terms,
-                    any: matches!(cv.get("any"), Some(JsonValue::Bool(true))),
-                    points: cv.get("points").and_then(num).unwrap_or(0.0),
+                    any: opt_bool(cv, "any")?.unwrap_or(false),
+                    points: opt_num(cv, "points")?.unwrap_or(0.0),
                 });
             }
         }
         items.push(ManualItem {
             id,
-            question: str_field(iv, "question").ok_or("manual item needs \"question\"")?,
-            ideal_answer: str_field(iv, "ideal_answer")
+            question: opt_str(iv, "question")?.ok_or("manual item needs \"question\"")?,
+            ideal_answer: opt_str(iv, "ideal_answer")?
                 .ok_or("manual item needs \"ideal_answer\"")?,
             possible,
             rubric,
             max_points,
-            pass_fraction: iv.get("pass_fraction").and_then(num).unwrap_or(1.0),
-            match_mode: match str_field(iv, "match") {
+            pass_fraction: opt_num(iv, "pass_fraction")?.unwrap_or(1.0),
+            match_mode: match opt_str(iv, "match")? {
                 Some(m) => MatchMode::parse(&m)?,
                 None => MatchMode::NormalizedExact,
             },
-            tolerance: iv.get("tolerance").and_then(num).unwrap_or(0.0),
-            overlap_floor: iv.get("overlap_floor").and_then(num).unwrap_or(0.0),
-            family: str_field(iv, "family").unwrap_or_else(|| "manual".into()),
-            axis: match str_field(iv, "axis") {
+            tolerance: opt_num(iv, "tolerance")?.unwrap_or(0.0),
+            overlap_floor: opt_num(iv, "overlap_floor")?.unwrap_or(0.0),
+            family: opt_str(iv, "family")?.unwrap_or_else(|| "manual".into()),
+            axis: match opt_str(iv, "axis")? {
                 Some(a) => Axis::parse(&a)?,
                 None => Axis::Content,
             },
-            modality: match str_field(iv, "modality") {
+            modality: match opt_str(iv, "modality")? {
                 Some(m) => Modality::parse(&m)?,
                 None => Modality::Text,
             },
-            level: iv
-                .get("level")
-                .and_then(|x| x.as_i64())
-                .map(|n| n.max(0) as u64)
-                .unwrap_or(0),
+            level: match iv.get("level") {
+                None => 0,
+                Some(x) => x
+                    .as_i64()
+                    .filter(|n| *n >= 0)
+                    .map(|n| n as u64)
+                    .ok_or("manual item level must be a non-negative integer")?,
+            },
         });
     }
     let mut bands = Vec::new();
-    if let Some(JsonValue::Arr(arr)) = v.get("bands") {
+    if let Some(arr) = opt_arr(v, "bands")? {
         for bv in arr {
+            reject_forged_flags(bv)?;
             bands.push(ScoreBand {
-                min_fraction: bv
-                    .get("min_fraction")
-                    .and_then(num)
+                min_fraction: opt_num(bv, "min_fraction")?
                     .ok_or("score band needs \"min_fraction\"")?,
-                label: str_field(bv, "label").ok_or("score band needs \"label\"")?,
-                mapped_score: bv.get("mapped_score").and_then(num),
+                label: opt_str(bv, "label")?.ok_or("score band needs \"label\"")?,
+                mapped_score: opt_num(bv, "mapped_score")?,
             });
         }
     }
@@ -748,11 +848,11 @@ pub fn parse_manual_suite(v: &JsonValue) -> Result<ManualSuite, String> {
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     let suite = ManualSuite {
-        name: str_field(v, "name").unwrap_or_else(|| "manual".into()),
+        name: opt_str(v, "name")?.unwrap_or_else(|| "manual".into()),
         items,
         bands,
-        case_insensitive: !matches!(v.get("case_insensitive"), Some(JsonValue::Bool(false))),
-        strip_punctuation: matches!(v.get("strip_punctuation"), Some(JsonValue::Bool(true))),
+        case_insensitive: opt_bool(v, "case_insensitive")?.unwrap_or(true),
+        strip_punctuation: opt_bool(v, "strip_punctuation")?.unwrap_or(false),
     };
     suite.validate()?;
     Ok(suite)
@@ -765,7 +865,9 @@ fn answers_from(v: &JsonValue) -> Result<BTreeMap<String, String>, String> {
             for (k, val) in pairs {
                 match val.as_str() {
                     Some(s) => {
-                        out.insert(k.clone(), s.to_string());
+                        if out.insert(k.clone(), s.to_string()).is_some() {
+                            return Err(format!("duplicate answer for item {k:?}"));
+                        }
                     }
                     None => return Err(format!("answer for {k:?} must be a string")),
                 }
@@ -773,6 +875,23 @@ fn answers_from(v: &JsonValue) -> Result<BTreeMap<String, String>, String> {
             Ok(out)
         }
         _ => Err("answers must be an object {item_id: answer}".into()),
+    }
+}
+
+/// Finite, in-range numbers print; anything else (a hand-forged
+/// report) prints null -- never NaN/inf into JSON.
+fn f4(x: f64) -> String {
+    if x.is_finite() && x >= 0.0 {
+        format!("{x:.4}")
+    } else {
+        "null".into()
+    }
+}
+fn frac4(x: f64) -> String {
+    if x.is_finite() && (0.0..=1.0).contains(&x) {
+        format!("{x:.4}")
+    } else {
+        "null".into()
     }
 }
 
@@ -784,11 +903,11 @@ pub fn manual_report_json(suite: &ManualSuite, report: &ManualReport) -> String 
         .iter()
         .map(|r| {
             format!(
-                "{{\"id\":{},\"points\":{:.4},\"max_points\":{:.4},\"fraction\":{:.4},\"passed\":{},\"source\":{},\"matched_label\":{},\"criteria_met\":[{}],\"error_kind\":{}}}",
+                "{{\"id\":{},\"points\":{},\"max_points\":{},\"fraction\":{},\"passed\":{},\"source\":{},\"matched_label\":{},\"criteria_met\":[{}],\"error_kind\":{}}}",
                 json_str(&r.id),
-                r.points,
-                r.max_points,
-                r.fraction,
+                f4(r.points),
+                f4(r.max_points),
+                frac4(r.fraction),
                 r.passed,
                 json_str(r.source.name()),
                 r.matched_label
@@ -808,22 +927,22 @@ pub fn manual_report_json(suite: &ManualSuite, report: &ManualReport) -> String 
         .iter()
         .map(|p| {
             format!(
-                "{{\"pattern\":{},\"occurrences\":{},\"cell_trials\":{},\"rate\":{:.4},\"systematic\":{}}}",
+                "{{\"pattern\":{},\"occurrences\":{},\"cell_trials\":{},\"rate\":{},\"systematic\":{}}}",
                 json_str(&p.key.label()),
                 p.occurrences,
                 p.cell_trials,
-                p.rate,
+                frac4(p.rate),
                 p.systematic
             )
         })
         .collect();
     format!(
-        "{{\"kind\":\"manual_user_test\",\"headline\":false,\"criteria\":\"user_defined_separate\",\"unique_ideal_proven\":false,\"suite\":{},\"model\":{},\"total_points\":{:.4},\"max_points\":{:.4},\"fraction\":{:.4},\"band\":{},\"mapped_score\":{},\"missing\":[{}],\"items\":[{}],\"error_patterns\":[{}]}}",
+        "{{\"kind\":\"manual_user_test\",\"headline\":false,\"criteria\":\"user_defined_separate\",\"unique_ideal_proven\":false,\"suite\":{},\"model\":{},\"total_points\":{},\"max_points\":{},\"fraction\":{},\"band\":{},\"mapped_score\":{},\"missing\":[{}],\"items\":[{}],\"error_patterns\":[{}]}}",
         json_str(&suite.name),
         json_str(&report.model),
-        report.total_points,
-        report.max_points,
-        report.fraction,
+        f4(report.total_points),
+        f4(report.max_points),
+        frac4(report.fraction),
         report
             .band
             .as_deref()
@@ -831,6 +950,7 @@ pub fn manual_report_json(suite: &ManualSuite, report: &ManualReport) -> String 
             .unwrap_or_else(|| "null".into()),
         report
             .mapped_score
+            .filter(|s| s.is_finite())
             .map(|s| format!("{s:.4}"))
             .unwrap_or_else(|| "null".into()),
         report
@@ -847,9 +967,11 @@ pub fn manual_report_json(suite: &ManualSuite, report: &ManualReport) -> String 
 /// Entry point for CLI/UI: input JSON is either
 /// `{"suite":{...},"answers":{id:answer},"model":"A"}` (one
 /// model) or `{"suite":{...},"models":{"A":{...},"B":{...}}}`
-/// (two models: both reports plus error-pattern / patterned-
-/// thinking comparison on the user's own test).
+/// (two models: both reports plus observable error-pattern
+/// comparison on the user's own test; observable errors only,
+/// not internal thinking).
 pub fn manual_from_json(input: &JsonValue) -> Result<String, String> {
+    reject_forged_flags(input)?;
     let suite_v = input.get("suite").ok_or("input needs \"suite\"")?;
     let suite = parse_manual_suite(suite_v)?;
     if let Some(JsonValue::Obj(models)) = input.get("models") {
@@ -859,13 +981,24 @@ pub fn manual_from_json(input: &JsonValue) -> Result<String, String> {
                 models.len()
             ));
         }
+        if models[0].0 == models[1].0 || models.iter().any(|(n, _)| n.trim().is_empty()) {
+            return Err("\"models\" must name two distinct non-empty models".into());
+        }
         let mut reports = Vec::new();
         for (name, answers_v) in models {
             let answers = answers_from(answers_v)?;
             reports.push(score_manual_suite(&suite, name, &answers)?);
         }
-        let comparison =
-            full_comparison_json(&reports[0].observations, &reports[1].observations, false)?;
+        // Both models answered nothing: empty-vs-empty is no-data,
+        // never 100% similar. Denominator (suite items) is named.
+        let comparison = if reports.iter().all(|r| r.missing.len() == suite.items.len()) {
+            format!(
+                "{{\"kind\":\"observable_error_pattern_comparison\",\"no_data\":true,\"reason\":\"both models answered no items\",\"suite_items\":{},\"compared_tasks\":0,\"observable_error_pattern_similarity_pct\":null}}",
+                suite.items.len()
+            )
+        } else {
+            full_comparison_json(&reports[0].observations, &reports[1].observations, false)?
+        };
         return Ok(format!(
             "{{\"kind\":\"manual_user_test_comparison\",\"headline\":false,\"criteria\":\"user_defined_separate\",\"unique_ideal_proven\":false,\"suite\":{},\"reports\":[{},{}],\"error_pattern_comparison\":{}}}",
             json_str(&suite.name),
@@ -878,7 +1011,7 @@ pub fn manual_from_json(input: &JsonValue) -> Result<String, String> {
         .get("answers")
         .ok_or("input needs \"answers\" or \"models\"")?;
     let answers = answers_from(answers_v)?;
-    let model = str_field(input, "model").unwrap_or_else(|| "model".into());
+    let model = opt_str(input, "model")?.unwrap_or_else(|| "model".into());
     let report = score_manual_suite(&suite, &model, &answers)?;
     Ok(manual_report_json(&suite, &report))
 }
@@ -999,6 +1132,12 @@ mod tests {
         let out = manual_from_json(&input).unwrap();
         assert!(out.contains("\"headline\":false"), "{out}");
         assert!(out.contains("\"unique_ideal_proven\":false"), "{out}");
+        assert!(
+            out.contains("observable_error_pattern_similarity_pct"),
+            "{out}"
+        );
+        // Legacy serialized alias, retained for stored runs; it is
+        // legacy naming for observable error patterns, not thinking.
         assert!(out.contains("thinking_similarity_pct"), "{out}");
         assert!(out.contains("exclusive_a"), "{out}");
     }
@@ -1015,5 +1154,132 @@ mod tests {
         // Jaccard 2/3 of 9 = 6.
         assert!((r.total_points - 6.0).abs() < 1e-9, "{}", r.total_points);
         assert_eq!(r.items[0].source, CreditSource::Overlap);
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+    fn j(s: &str) -> JsonValue {
+        JsonValue::parse(s).unwrap()
+    }
+    fn ans(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn empty_evidence_never_passes_or_bands() {
+        // pass_fraction 0 rejected; empty/wrong never pass.
+        assert!(parse_manual_suite(&j(
+            r#"{"items":[{"id":"q","question":"?","ideal_answer":"a","pass_fraction":0}]}"#
+        ))
+        .is_err());
+        let suite = parse_manual_suite(&j(
+            r#"{"bands":[{"min_fraction":0,"label":"top","mapped_score":100}],
+                "items":[{"id":"q","question":"?","ideal_answer":"a","pass_fraction":0.5}]}"#,
+        ))
+        .unwrap();
+        let missing = score_manual_suite(&suite, "A", &BTreeMap::new()).unwrap();
+        assert_eq!(missing.band, None);
+        assert_eq!(missing.mapped_score, None);
+        assert!(!missing.items[0].passed);
+        let empty = score_manual_suite(&suite, "A", &ans(&[("q", "  ")])).unwrap();
+        assert_eq!(empty.band, None);
+        assert!(!empty.items[0].passed);
+        // Attempted-but-zero still gets the user's baseline band.
+        let tried = score_manual_suite(&suite, "A", &ans(&[("q", "wrong")])).unwrap();
+        assert_eq!(tried.band.as_deref(), Some("top"));
+    }
+
+    #[test]
+    fn normalized_empty_targets_rejected() {
+        for bad in [
+            r#"{"strip_punctuation":true,"items":[{"id":"q","question":"?","ideal_answer":"!!!"}]}"#,
+            r#"{"strip_punctuation":true,"items":[{"id":"q","question":"?","ideal_answer":"a","possible":[{"answer":"!!!","fraction":1}]}]}"#,
+            r#"{"strip_punctuation":true,"items":[{"id":"q","question":"?","ideal_answer":"a","max_points":5,"rubric":[{"name":"c","terms":["!!!"],"points":5}]}]}"#,
+        ] {
+            assert!(parse_manual_suite(&j(bad)).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn nonfinite_and_overflow_rejected_or_nulled() {
+        assert!(parse_manual_suite(&j(
+            r#"{"bands":[{"min_fraction":0.5,"label":"x","mapped_score":1e999}],"items":[{"id":"q","question":"?","ideal_answer":"a"}]}"#
+        )).is_err());
+        assert!(parse_manual_suite(&j(
+            r#"{"items":[{"id":"a","question":"?","ideal_answer":"x","max_points":1e308},{"id":"b","question":"?","ideal_answer":"y","max_points":1e308}]}"#
+        )).is_err());
+        let suite = parse_manual_suite(&j(
+            r#"{"items":[{"id":"q","question":"?","ideal_answer":"a"}]}"#,
+        ))
+        .unwrap();
+        assert!(suite.band_for(f64::INFINITY).is_none());
+        assert!(suite.band_for(f64::NAN).is_none());
+        let mut forged = score_manual_suite(&suite, "A", &ans(&[("q", "a")])).unwrap();
+        forged.total_points = f64::NAN;
+        forged.fraction = f64::INFINITY;
+        forged.mapped_score = Some(f64::NAN);
+        let out = manual_report_json(&suite, &forged);
+        assert!(!out.contains("NaN") && !out.contains("inf"), "{out}");
+        assert!(out.contains("\"headline\":false"), "{out}");
+    }
+
+    #[test]
+    fn forged_flags_and_duplicates_rejected() {
+        for bad in [
+            r#"{"headline":true,"headline":false,"items":[{"id":"q","question":"?","ideal_answer":"a"}]}"#,
+            r#"{"headline":"true","items":[{"id":"q","question":"?","ideal_answer":"a"}]}"#,
+            r#"{"unique_ideal_proven":true,"items":[{"id":"q","question":"?","ideal_answer":"a"}]}"#,
+            r#"{"items":[{"id":"q","question":"?","ideal_answer":"a","headline":true}]}"#,
+        ] {
+            assert!(parse_manual_suite(&j(bad)).is_err(), "{bad}");
+        }
+        assert!(manual_from_json(&j(
+            r#"{"headline":true,"suite":{"items":[{"id":"q","question":"?","ideal_answer":"a"}]},"answers":{"q":"a"}}"#
+        )).is_err());
+        assert!(manual_from_json(&j(
+            r#"{"suite":{"items":[{"id":"q","question":"?","ideal_answer":"a"}]},"models":{"A":{"q":"a"},"A":{"q":"a"}}}"#
+        )).is_err());
+        assert!(manual_from_json(&j(
+            r#"{"suite":{"items":[{"id":"q","question":"?","ideal_answer":"a"}]},"answers":{"q":"wrong","q":"a"}}"#
+        )).is_err());
+        // Explicit headline:false remains accepted, output stays false.
+        let ok = manual_from_json(&j(
+            r#"{"headline":false,"suite":{"headline":false,"items":[{"id":"q","question":"?","ideal_answer":"a"}]},"answers":{"q":"a"}}"#,
+        )).unwrap();
+        assert!(ok.contains("\"headline\":false"), "{ok}");
+    }
+
+    #[test]
+    fn strict_field_types_no_silent_defaults() {
+        for bad in [
+            r#"{"items":[{"id":"q","question":"?","ideal_answer":"a","max_points":"10"}]}"#,
+            r#"{"items":[{"id":"q","question":"?","ideal_answer":"a","possible":[{"answer":"b","points":"x"}]}]}"#,
+            r#"{"items":[{"id":"q","question":"?","ideal_answer":"a","possible":[{"answer":"b","fraction":0.1,"points":9}]}]}"#,
+            r#"{"items":[{"id":"q","question":"?","ideal_answer":"a","level":-5}]}"#,
+            r#"{"items":[{"id":"q","question":"?","ideal_answer":"a","level":2.5}]}"#,
+            r#"{"items":[{"id":"q","question":"?","ideal_answer":"a","rubric":[{"name":"c","terms":["a",5],"points":1}]}]}"#,
+            r#"{"items":[{"id":"q","question":"?","ideal_answer":"a","pass_fraction":"0.5"}]}"#,
+        ] {
+            assert!(parse_manual_suite(&j(bad)).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn both_models_all_missing_is_no_data_not_100() {
+        let out = manual_from_json(&j(
+            r#"{"suite":{"items":[{"id":"q","question":"?","ideal_answer":"a"}]},"models":{"A":{},"B":{}}}"#,
+        )).unwrap();
+        assert!(out.contains("\"no_data\":true"), "{out}");
+        assert!(
+            out.contains("\"observable_error_pattern_similarity_pct\":null"),
+            "{out}"
+        );
+        assert!(out.contains("\"suite_items\":1"), "{out}");
+        assert!(out.contains("\"headline\":false"), "{out}");
     }
 }

@@ -67,7 +67,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from .blocks import Block, Drawing, is_valid_token
 from .program import Rule, Task, rule_params
 from .propagate import prove_unique
-from .semantic import ARABIC_GLYPHS, GLYPHS, compose_text, glyph_rows
+from .semantic import (ARABIC_GLYPHS, GLYPHS, _spell_number,
+                       compose_text, glyph_rows)
 from .verify import WriteResult, verify_drawing
 
 __all__ = [
@@ -844,13 +845,14 @@ _RELATION_TEXT = {
     "interleaved": "with rows interleaved with part {a} "
                    "(row ranges partially overlap, columns disjoint)",
     "shared_border": "sharing a border with part {a} "
-                     "(bounding boxes touch, rows overlap)",
+                     "(composition blocks touch, rows overlap)",
     "connected": "connected to part {a} by a shared border "
-                 "(bounding boxes touch, rows overlap)",
-    "overlap_bbox": "with bounding box overlapping part {a}'s "
-                    "bounding box (ink cells never collide)",
+                 "(composition blocks touch, rows overlap)",
+    "overlap_bbox": "with composition block overlapping part "
+                    "{a}'s composition block (ink cells never "
+                    "collide)",
     "beside": "beside part {a} (columns disjoint, rows overlap)",
-    "touching": "touching part {a} (bounding boxes touch, "
+    "touching": "touching part {a} (composition blocks touch, "
                 "rows overlap)",
     "between": "between part {a} and part {b}",
 }
@@ -915,17 +917,35 @@ def _assemble(specs: List[PartSpec], *, seed: int, task_id: str,
         else:
             detail += (f"; prove_unique status={result.status} "
                        f"(not certified at this size)")
+    # Prompt-only fairness fix mirrored from Rust (2026-12-20):
+    # composition block (not ink bounding box), literal dot
+    # statement per part, glyph conventions, motif geometry.
     sentences = [
         f"Draw ONE composition of {len(parts)} part(s) on a "
         f"{grid_w} by {grid_h} grid, x from 0 to {grid_w - 1} left "
         f"to right, y from 0 to {grid_h - 1} top to bottom. "
-        f"The parts form a single drawing and are verified "
-        f"together as one composition, not separately."]
-    for p in parts:
+        "The parts form a single drawing and are verified "
+        "together as one composition, not separately. Each "
+        "part's composition block is the rectangle occupied by "
+        "the part, including any empty rows or columns at its "
+        "edges; ink need not touch all four sides of a part's "
+        "block. Every cell not filled by a part or a frame "
+        "border is empty."]
+    for p, placed_part in zip(parts, placed):
         x0, y0, x1, y1 = p.bbox
-        sym = f"using only the symbol {p.symbol!r}"
-        if p.dot_symbol:
-            sym += f" for the body and {p.dot_symbol!r} for dots"
+        has_dot_ink = any(cls == "o"
+                          for cls in placed_part.ink.values())
+        if p.dot_symbol and has_dot_ink:
+            sym = (f"using only the symbol {p.symbol!r} for the "
+                   f"body and {p.dot_symbol!r} for dots")
+        elif has_dot_ink:
+            sym = (f"using only the symbol {p.symbol!r}; the "
+                   "glyphs' dot cells are drawn with the same "
+                   f"symbol {p.symbol!r} as the body and are not "
+                   "distinguished from body cells")
+        else:
+            sym = (f"using only the symbol {p.symbol!r}; there "
+                   "are no dot cells in this part")
         rel = ""
         if p.relation is not None:
             rel = ", " + _RELATION_TEXT[p.relation].format(
@@ -936,12 +956,61 @@ def _assemble(specs: List[PartSpec], *, seed: int, task_id: str,
         if p.inner_bbox is not None:
             ix0, iy0, ix1, iy1 = p.inner_bbox
             inner = (f" The frame border is the rectangle x {x0} to "
-                     f"{x1}, y {y0} to {y1}; the part itself occupies "
-                     f"x {ix0} to {ix1}, y {iy0} to {iy1}.")
+                     f"{x1}, y {y0} to {y1}, drawn with the symbol "
+                     f"{p.symbol!r}; the part itself occupies the "
+                     f"block x {ix0} to {ix1}, y {iy0} to {iy1}, "
+                     "including any empty rows or columns at its "
+                     "edges.")
+        if p.kind == "motif":
+            motif = placed_part.spec.motif or "frame"
+            geometry = {
+                "frame": "the border cells of its block are filled and its interior cells are empty in this part",
+                "diamond": "a cell at offset (dx, dy) from the block's top-left corner is filled exactly when the absolute difference between one and (the absolute value of dx minus cx, divided by cx, plus the absolute value of dy minus cy, divided by cy) is less than thirty-four hundredths, where cx is half of (the block width minus one) and cy is half of (the block height minus one), each at least one",
+                "cross": "the middle column and the middle row of its block are filled (the column and row whose offsets from the block's top-left corner are the block width and height divided by two, rounded down) and its other cells are empty in this part",
+                "checker": "cells whose offsets from the block's top-left corner sum to an even number are filled and its other cells are empty in this part",
+                "triangle": "the whole bottom row of its block is filled, and in each row at offset dy from the block's top, cells are also filled at horizontal offset floor((the block width minus one) times dy divided by (the block height minus one)) and at that offset's mirror image in the block; its other cells are empty in this part",
+            }.get(motif, "every other row of its block is filled starting with the top row, and its other rows are empty in this part")
+            conventions = f" Motif geometry: {geometry}."
+        else:
+            answer = p.answer_text or ""
+            arabic_set = set(ARABIC_GLYPHS)
+            has_arabic = any(ch in arabic_set for ch in answer)
+            has_non_arabic = any(ch != " " and ch not in arabic_set
+                                 for ch in answer)
+            if has_arabic and has_non_arabic:
+                cell_sizes = ("Arabic glyph cells are seven base "
+                              "pixels wide by nine tall and other "
+                              "glyph cells are five base pixels "
+                              "wide by seven tall")
+            elif has_arabic:
+                cell_sizes = ("each glyph cell is seven base "
+                              "pixels wide by nine tall")
+            else:
+                cell_sizes = ("each glyph cell is five base "
+                              "pixels wide by seven tall")
+            direction = (
+                "Arabic letters are drawn in their isolated forms "
+                "and the characters are laid out right to left "
+                "(the first character is rightmost) with glyphs "
+                "not mirrored" if has_arabic else
+                "the characters are laid out left to right (the "
+                "first character is leftmost)")
+            scale_word = _spell_number(max(placed_part.spec.scale, 0))
+            conventions = (
+                " Glyph conventions for this part: each character "
+                "is drawn in the conventional block-letter form "
+                f"of a fixed pixel font; {cell_sizes}; the scale "
+                f"factor is {scale_word}, so each base pixel "
+                f"becomes a {scale_word} by {scale_word} block of "
+                "cells; adjacent glyph cells are separated by "
+                "exactly one blank base-pixel column (scaled "
+                "with the glyphs) and glyph cells are "
+                "bottom-aligned within the part's block; "
+                f"{direction}.")
         sentences.append(
-            f"Part {p.index}: {p.request}, {sym}{rel}; its bounding "
-            f"box is exactly x {x0} to {x1}, y {y0} to {y1}."
-            f"{inner}")
+            f"Part {p.index}: {p.request}, {sym}{rel}; its "
+            f"composition block is exactly x {x0} to {x1}, y {y0} "
+            f"to {y1}.{inner}{conventions}")
     if public_count:
         sentences.append(f"Exactly {ideal.n_filled} cells are filled "
                          f"in total; every other cell is empty.")

@@ -35,24 +35,69 @@ pub const MAX_PAIRS: usize = 2000;
 pub const EXHAUSTIVE_LOG10_LIMIT: f64 = 7.0;
 
 /// One categorical distribution's stereotypy summary.
+///
+/// Empty-evidence rule (2026-12-20): with zero observations
+/// `no_data` is true and every derived statistic below is
+/// `NaN`, never a finite zero -- entropy 0 / max share 0 read
+/// as a measured single-category distribution, which zero
+/// observations do not establish. A measured single category
+/// keeps entropy 0 / effective distinct 1 / max share 1.
+/// Fields stay `f64` for existing readers; `no_data`, the
+/// `*_opt` accessors and JSON `null` carry the absence.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Distribution {
     /// Distinct categories observed.
     pub distinct: usize,
-    /// Total observations.
+    /// Total observations (the named denominator).
     pub total: usize,
-    /// Shannon entropy in bits.
+    /// True iff `total == 0`: statistics below are `NaN`.
+    pub no_data: bool,
+    /// Shannon entropy in bits (`NaN` iff `no_data`).
     pub entropy_bits: f64,
     /// Entropy / log2(distinct) (1 = perfectly uniform over the
-    /// observed categories; 0 when distinct <= 1).
+    /// observed categories; measured 0 when distinct == 1;
+    /// `NaN` iff `no_data`).
     pub normalized_entropy: f64,
-    /// Effective distinct count, 2^entropy.
+    /// Effective distinct count, 2^entropy (`NaN` iff
+    /// `no_data`).
     pub effective_distinct: f64,
-    /// Share of the most common category (1 = total stereotype).
+    /// Share of the most common category (1 = total stereotype;
+    /// `NaN` iff `no_data`).
     pub max_share: f64,
     /// Chi-square statistic against uniform over observed
-    /// categories (descriptive; no p-value is claimed).
+    /// categories (descriptive; no p-value is claimed; `NaN`
+    /// iff `no_data`).
     pub chi2_uniform: f64,
+}
+
+impl Distribution {
+    fn opt(&self, value: f64) -> Option<f64> {
+        if self.no_data || self.total == 0 || !value.is_finite() {
+            None
+        } else {
+            Some(value)
+        }
+    }
+    /// `entropy_bits` as `Option`: `None` iff no data.
+    pub fn entropy_bits_opt(&self) -> Option<f64> {
+        self.opt(self.entropy_bits)
+    }
+    /// `normalized_entropy` as `Option`: `None` iff no data.
+    pub fn normalized_entropy_opt(&self) -> Option<f64> {
+        self.opt(self.normalized_entropy)
+    }
+    /// `effective_distinct` as `Option`: `None` iff no data.
+    pub fn effective_distinct_opt(&self) -> Option<f64> {
+        self.opt(self.effective_distinct)
+    }
+    /// `max_share` as `Option`: `None` iff no data.
+    pub fn max_share_opt(&self) -> Option<f64> {
+        self.opt(self.max_share)
+    }
+    /// `chi2_uniform` as `Option`: `None` iff no data.
+    pub fn chi2_uniform_opt(&self) -> Option<f64> {
+        self.opt(self.chi2_uniform)
+    }
 }
 
 fn distribution(counts: &BTreeMap<String, usize>) -> Distribution {
@@ -62,11 +107,12 @@ fn distribution(counts: &BTreeMap<String, usize>) -> Distribution {
         return Distribution {
             distinct: 0,
             total: 0,
-            entropy_bits: 0.0,
-            normalized_entropy: 0.0,
-            effective_distinct: 0.0,
-            max_share: 0.0,
-            chi2_uniform: 0.0,
+            no_data: true,
+            entropy_bits: f64::NAN,
+            normalized_entropy: f64::NAN,
+            effective_distinct: f64::NAN,
+            max_share: f64::NAN,
+            chi2_uniform: f64::NAN,
         };
     }
     let mut entropy = 0.0f64;
@@ -82,6 +128,7 @@ fn distribution(counts: &BTreeMap<String, usize>) -> Distribution {
     Distribution {
         distinct,
         total,
+        no_data: false,
         entropy_bits: entropy,
         normalized_entropy: if distinct > 1 {
             entropy / (distinct as f64).log2()
@@ -120,7 +167,15 @@ pub fn prompt_skeleton(prompt: &str) -> String {
 fn rule_set_signature(rules: &[Rule]) -> String {
     let mut parts: Vec<String> = rules
         .iter()
-        .map(engine_rules::rules::describe_rule)
+        .map(|r| {
+            // Unknown kind: describe_rule would panic on the
+            // parameter table; sign it by kind+params instead.
+            if RULE_KINDS.contains(&r.kind.as_str()) {
+                engine_rules::rules::describe_rule(r)
+            } else {
+                format!("RULE {} {:?}", r.kind, r.params)
+            }
+        })
         .collect();
     parts.sort();
     parts.join(";")
@@ -141,15 +196,31 @@ fn template_signature(task: &Task) -> String {
 /// `cells * log10(1 + colours * symbols)`. Finite and cheap for
 /// arbitrarily huge grids -- that is the point.
 pub fn log10_state_space(task: &Task) -> f64 {
-    let domain = 1.0 + (task.allowed_colors.len() * task.allowed_symbols.len()) as f64;
-    (task.width * task.height) as f64 * domain.log10()
+    // f64 arithmetic throughout: huge hand-built dimensions must
+    // not overflow usize (panic/wrap) before the log.
+    let domain = 1.0 + task.allowed_colors.len() as f64 * task.allowed_symbols.len() as f64;
+    task.width as f64 * task.height as f64 * domain.log10()
 }
 
 /// Full stereotypy report over a battery.
+///
+/// Empty-evidence rule (2026-12-20): an empty battery sets
+/// `no_data` and every derived float is `NaN` (JSON `null`,
+/// summary `no_data`), never a measured zero. The same holds
+/// per denominator inside a non-empty battery: pairwise means
+/// with zero pairs compared, position fractions with zero
+/// rule-bearing tasks, chars-per-filled with zero filled
+/// ideals, and fill ratio with zero cell-bearing tasks are
+/// `NaN`, with the denominator named in its own field. Counts
+/// (`n_tasks`, distinct/total, pairs) stay factual. Fields
+/// stay `f64` for existing readers; `*_opt` accessors are the
+/// safe surface for new callers.
 #[derive(Clone, Debug)]
 pub struct StereotypyReport {
-    /// Tasks measured.
+    /// Tasks measured (the named denominator for most means).
     pub n_tasks: usize,
+    /// True iff `n_tasks == 0`: derived floats are `NaN`.
+    pub no_data: bool,
     /// Distinct prompts / n.
     pub distinct_prompt_fraction: f64,
     /// Distinct ideal drawings / n.
@@ -182,9 +253,11 @@ pub struct StereotypyReport {
     pub rule_kind_coverage: f64,
     /// Distinct shapes used, of 10 (flexibility).
     pub shape_coverage: f64,
-    /// (min, max) width observed.
+    /// (min, max) width observed; `(0, 0)` sentinel iff
+    /// `no_data` (see `width_range_opt`, JSON renders nulls).
     pub width_range: (usize, usize),
-    /// (min, max) height observed.
+    /// (min, max) height observed; `(0, 0)` sentinel iff
+    /// `no_data` (see `height_range_opt`).
     pub height_range: (usize, usize),
     /// Mean filled-cell ratio.
     pub mean_fill_ratio: f64,
@@ -213,8 +286,21 @@ pub struct StereotypyReport {
     /// Mean pairwise Jaccard similarity of filled-cell sets with
     /// attributes, same-size tasks only (capped pairs).
     pub mean_ideal_jaccard: f64,
-    /// Pairs actually compared.
+    /// Pairs actually compared (denominator of
+    /// `mean_rule_kind_jaccard`).
     pub pairs_compared: usize,
+    /// Same-size pairs actually compared (denominator of
+    /// `mean_ideal_jaccard`).
+    pub ideal_pairs_compared: usize,
+    /// Tasks with at least one rule (denominator of the
+    /// position-fraction mean/max).
+    pub n_tasks_with_rules: usize,
+    /// Tasks with at least one filled ideal cell (denominator
+    /// of `mean_prompt_chars_per_filled`).
+    pub n_tasks_with_filled_ideal: usize,
+    /// Tasks with at least one grid cell (denominator of
+    /// `mean_fill_ratio`).
+    pub n_tasks_with_cells: usize,
     /// Diagnostic flags (thresholds documented in code; a flag
     /// is a prompt to investigate, not a verdict).
     pub flags: Vec<String>,
@@ -232,7 +318,8 @@ fn jaccard(a: &std::collections::BTreeSet<String>, b: &std::collections::BTreeSe
 }
 
 /// Measure stereotypy/distribution over `tasks`. Empty input
-/// yields a zeroed report with a flag, never a panic.
+/// yields a `no_data` report (derived floats `NaN`) with a
+/// flag, never a panic and never measured zeros.
 pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
     let n = tasks.len();
     let mut shape = BTreeMap::new();
@@ -250,9 +337,13 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
     let mut rule_sets = std::collections::BTreeSet::new();
     let (mut width_min, mut width_max) = (usize::MAX, 0usize);
     let (mut height_min, mut height_max) = (usize::MAX, 0usize);
-    let (mut fill_sum, mut rules_sum, mut pos_sum, mut pos_max) = (0.0, 0.0, 0.0, 0.0f64);
-    let (mut prompt_chars_sum, mut log10_sum, mut log10_max) = (0.0, 0.0, 0.0f64);
+    let (mut fill_sum, mut rules_sum, mut pos_sum, mut pos_max) =
+        (0.0, 0.0, 0.0, f64::NEG_INFINITY);
+    let (mut prompt_chars_sum, mut log10_sum, mut log10_max) = (0.0, 0.0, f64::NEG_INFINITY);
     let (mut feasible, mut chars_per_filled_sum) = (0usize, 0.0f64);
+    // Named sub-denominators: a task contributes to a mean
+    // only when that mean's denominator exists for it.
+    let (mut n_with_rules, mut n_with_filled, mut n_with_cells) = (0usize, 0usize, 0usize);
 
     for task in tasks {
         bump(&mut shape, task.shape_kind.clone());
@@ -298,20 +389,25 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
         width_max = width_max.max(task.width);
         height_min = height_min.min(task.height);
         height_max = height_max.max(task.height);
-        let cells = (task.width * task.height).max(1) as f64;
-        fill_sum += task.ideal.n_filled() as f64 / cells;
+        let cells = task.width as f64 * task.height as f64;
+        if cells > 0.0 {
+            n_with_cells += 1;
+            fill_sum += task.ideal.n_filled() as f64 / cells;
+        }
         rules_sum += task.rules.len() as f64;
-        let pos = if task.rules.is_empty() {
-            0.0
-        } else {
-            task.rules.iter().filter(|r| r.kind == "position").count() as f64
-                / task.rules.len() as f64
-        };
-        pos_sum += pos;
-        pos_max = pos_max.max(pos);
+        if !task.rules.is_empty() {
+            n_with_rules += 1;
+            let pos = task.rules.iter().filter(|r| r.kind == "position").count() as f64
+                / task.rules.len() as f64;
+            pos_sum += pos;
+            pos_max = pos_max.max(pos);
+        }
         prompt_chars_sum += prompt_text.chars().count() as f64;
-        chars_per_filled_sum +=
-            prompt_text.chars().count() as f64 / task.ideal.n_filled().max(1) as f64;
+        if task.ideal.n_filled() > 0 {
+            n_with_filled += 1;
+            chars_per_filled_sum +=
+                prompt_text.chars().count() as f64 / task.ideal.n_filled() as f64;
+        }
         let log10 = log10_state_space(task);
         log10_sum += log10;
         log10_max = log10_max.max(log10);
@@ -353,22 +449,37 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
 
     let frac = |distinct: usize| {
         if n == 0 {
-            0.0
+            f64::NAN
         } else {
             distinct as f64 / n as f64
         }
     };
+    let mean_or_nan = |sum: f64, denominator: usize| {
+        if denominator == 0 {
+            f64::NAN
+        } else {
+            sum / denominator as f64
+        }
+    };
     let shape_dist = distribution(&shape);
     let rule_set_dist = distribution(&rule_set);
-    let mean_position_fraction = if n == 0 { 0.0 } else { pos_sum / n as f64 };
-    let mean_rule_kind_jaccard = if pairs == 0 {
-        0.0
-    } else {
-        kind_jac_sum / pairs as f64
-    };
+    let mean_position_fraction = mean_or_nan(pos_sum, n_with_rules);
+    let mean_rule_kind_jaccard = mean_or_nan(kind_jac_sum, pairs);
     let mut flags = Vec::new();
     if n == 0 {
         flags.push("empty battery: no distribution to measure".to_string());
+    }
+    let n_ruleless = tasks.iter().filter(|t| t.rules.is_empty()).count();
+    if n_ruleless > 0 {
+        flags.push(format!(
+            "degenerate tasks: {n_ruleless} of {n} tasks have no rules"
+        ));
+    }
+    let n_empty_ideal = tasks.iter().filter(|t| t.ideal.n_filled() == 0).count();
+    if n_empty_ideal > 0 {
+        flags.push(format!(
+            "degenerate tasks: {n_empty_ideal} of {n} tasks have an empty ideal"
+        ));
     }
     if n >= 2 && prompts.len() < n {
         flags.push(format!(
@@ -412,18 +523,40 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
 
     StereotypyReport {
         n_tasks: n,
+        no_data: n == 0,
         distinct_prompt_fraction: frac(prompts.len()),
         distinct_ideal_fraction: frac(ideals.len()),
         distinct_rule_set_fraction: frac(rule_sets.len()),
         duplicate_prompt_rate: if n == 0 {
-            0.0
+            f64::NAN
         } else {
             1.0 - frac(prompts.len())
         },
         shape: shape_dist,
         size: distribution(&size),
-        rule_kind_coverage: kind_occ.len() as f64 / RULE_KINDS.len() as f64,
-        shape_coverage: shape.len() as f64 / SHAPE_KINDS.len() as f64,
+        // Only known kinds/shapes count toward coverage, capped
+        // at 1: unknown hand-built labels must not inflate it
+        // past 100%.
+        rule_kind_coverage: if n == 0 {
+            f64::NAN
+        } else {
+            (kind_occ
+                .keys()
+                .filter(|k| RULE_KINDS.contains(&k.as_str()))
+                .count() as f64
+                / RULE_KINDS.len() as f64)
+                .min(1.0)
+        },
+        shape_coverage: if n == 0 {
+            f64::NAN
+        } else {
+            (shape
+                .keys()
+                .filter(|k| SHAPE_KINDS.contains(&k.as_str()))
+                .count() as f64
+                / SHAPE_KINDS.len() as f64)
+                .min(1.0)
+        },
         rule_kind_occurrence: distribution(&kind_occ),
         rule_kind_presence: distribution(&kind_pres),
         rule_set: rule_set_dist,
@@ -442,83 +575,284 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
         } else {
             (height_min, height_max)
         },
-        mean_fill_ratio: if n == 0 { 0.0 } else { fill_sum / n as f64 },
-        mean_rules: if n == 0 { 0.0 } else { rules_sum / n as f64 },
+        mean_fill_ratio: mean_or_nan(fill_sum, n_with_cells),
+        mean_rules: mean_or_nan(rules_sum, n),
         mean_position_fraction,
-        max_position_fraction: pos_max,
-        mean_prompt_chars: if n == 0 {
-            0.0
-        } else {
-            prompt_chars_sum / n as f64
-        },
-        mean_log10_state_space: if n == 0 { 0.0 } else { log10_sum / n as f64 },
-        max_log10_state_space: log10_max,
+        max_position_fraction: if n_with_rules == 0 { f64::NAN } else { pos_max },
+        mean_prompt_chars: mean_or_nan(prompt_chars_sum, n),
+        mean_log10_state_space: mean_or_nan(log10_sum, n),
+        max_log10_state_space: if n == 0 { f64::NAN } else { log10_max },
         exhaustive_feasible_fraction: frac(feasible),
-        mean_prompt_chars_per_filled: if n == 0 {
-            0.0
-        } else {
-            chars_per_filled_sum / n as f64
-        },
+        mean_prompt_chars_per_filled: mean_or_nan(chars_per_filled_sum, n_with_filled),
         mean_rule_kind_jaccard,
-        mean_ideal_jaccard: if ideal_pairs == 0 {
-            0.0
-        } else {
-            ideal_jac_sum / ideal_pairs as f64
-        },
+        mean_ideal_jaccard: mean_or_nan(ideal_jac_sum, ideal_pairs),
         pairs_compared: pairs,
+        ideal_pairs_compared: ideal_pairs,
+        n_tasks_with_rules: n_with_rules,
+        n_tasks_with_filled_ideal: n_with_filled,
+        n_tasks_with_cells: n_with_cells,
         flags,
         proof_level: "diagnostic-metric",
     }
 }
 
+/// JSON number rendering at fixed precision: finite values keep
+/// their exact formatted form; non-finite renders `null`, never
+/// bare `NaN`/`inf` (invalid JSON).
+fn json_f64_prec(x: f64, prec: usize) -> String {
+    if x.is_finite() {
+        format!("{x:.prec$}")
+    } else {
+        "null".to_string()
+    }
+}
+
+/// JSON rendering gated on a named denominator: no data (or a
+/// non-finite value) renders `null`, never a measured zero.
+fn json_f64_data(x: f64, prec: usize, has_data: bool) -> String {
+    if has_data {
+        json_f64_prec(x, prec)
+    } else {
+        "null".to_string()
+    }
+}
+
+/// Summary rendering gated on a named denominator: no data
+/// renders the explicit `no_data` marker.
+fn summary_f64_data(x: f64, prec: usize, has_data: bool) -> String {
+    if has_data && x.is_finite() {
+        format!("{x:.prec$}")
+    } else {
+        "no_data".to_string()
+    }
+}
+
 fn dist_json(d: &Distribution) -> String {
+    // `no_data` is inserted only when true, so a measured
+    // distribution's JSON stays byte-identical to before.
+    let no_data = if d.no_data || d.total == 0 {
+        ", \"no_data\": true"
+    } else {
+        ""
+    };
+    let has = !(d.no_data || d.total == 0);
     format!(
-        "{{\"distinct\": {}, \"total\": {}, \"entropy_bits\": {:.4}, \
-         \"normalized_entropy\": {:.4}, \"effective_distinct\": {:.2}, \
-         \"max_share\": {:.4}, \"chi2_uniform\": {:.2}}}",
+        "{{\"distinct\": {}, \"total\": {}{}, \"entropy_bits\": {}, \
+         \"normalized_entropy\": {}, \"effective_distinct\": {}, \
+         \"max_share\": {}, \"chi2_uniform\": {}}}",
         d.distinct,
         d.total,
-        d.entropy_bits,
-        d.normalized_entropy,
-        d.effective_distinct,
-        d.max_share,
-        d.chi2_uniform
+        no_data,
+        json_f64_data(d.entropy_bits, 4, has),
+        json_f64_data(d.normalized_entropy, 4, has),
+        json_f64_data(d.effective_distinct, 2, has),
+        json_f64_data(d.max_share, 4, has),
+        json_f64_data(d.chi2_uniform, 2, has)
     )
 }
 
 impl StereotypyReport {
-    /// JSON rendering (stable keys).
+    fn opt(&self, value: f64, denominator: usize) -> Option<f64> {
+        if self.no_data || denominator == 0 || !value.is_finite() {
+            None
+        } else {
+            Some(value)
+        }
+    }
+    /// `distinct_prompt_fraction` as `Option` (`None` iff no
+    /// tasks measured).
+    pub fn distinct_prompt_fraction_opt(&self) -> Option<f64> {
+        self.opt(self.distinct_prompt_fraction, self.n_tasks)
+    }
+    /// `distinct_ideal_fraction` as `Option`.
+    pub fn distinct_ideal_fraction_opt(&self) -> Option<f64> {
+        self.opt(self.distinct_ideal_fraction, self.n_tasks)
+    }
+    /// `distinct_rule_set_fraction` as `Option`.
+    pub fn distinct_rule_set_fraction_opt(&self) -> Option<f64> {
+        self.opt(self.distinct_rule_set_fraction, self.n_tasks)
+    }
+    /// `duplicate_prompt_rate` as `Option`: an empty battery
+    /// has no duplicate rate, not a measured 0.
+    pub fn duplicate_prompt_rate_opt(&self) -> Option<f64> {
+        self.opt(self.duplicate_prompt_rate, self.n_tasks)
+    }
+    /// `rule_kind_coverage` as `Option`.
+    pub fn rule_kind_coverage_opt(&self) -> Option<f64> {
+        self.opt(self.rule_kind_coverage, self.n_tasks)
+    }
+    /// `shape_coverage` as `Option`.
+    pub fn shape_coverage_opt(&self) -> Option<f64> {
+        self.opt(self.shape_coverage, self.n_tasks)
+    }
+    /// `width_range` as `Option`: `None` iff no tasks.
+    pub fn width_range_opt(&self) -> Option<(usize, usize)> {
+        if self.no_data || self.n_tasks == 0 {
+            None
+        } else {
+            Some(self.width_range)
+        }
+    }
+    /// `height_range` as `Option`: `None` iff no tasks.
+    pub fn height_range_opt(&self) -> Option<(usize, usize)> {
+        if self.no_data || self.n_tasks == 0 {
+            None
+        } else {
+            Some(self.height_range)
+        }
+    }
+    /// `mean_fill_ratio` as `Option` (denominator
+    /// `n_tasks_with_cells`).
+    pub fn mean_fill_ratio_opt(&self) -> Option<f64> {
+        self.opt(self.mean_fill_ratio, self.n_tasks_with_cells)
+    }
+    /// `mean_rules` as `Option`.
+    pub fn mean_rules_opt(&self) -> Option<f64> {
+        self.opt(self.mean_rules, self.n_tasks)
+    }
+    /// `mean_position_fraction` as `Option` (denominator
+    /// `n_tasks_with_rules`).
+    pub fn mean_position_fraction_opt(&self) -> Option<f64> {
+        self.opt(self.mean_position_fraction, self.n_tasks_with_rules)
+    }
+    /// `max_position_fraction` as `Option` (denominator
+    /// `n_tasks_with_rules`).
+    pub fn max_position_fraction_opt(&self) -> Option<f64> {
+        self.opt(self.max_position_fraction, self.n_tasks_with_rules)
+    }
+    /// `mean_prompt_chars` as `Option`.
+    pub fn mean_prompt_chars_opt(&self) -> Option<f64> {
+        self.opt(self.mean_prompt_chars, self.n_tasks)
+    }
+    /// `mean_log10_state_space` as `Option`.
+    pub fn mean_log10_state_space_opt(&self) -> Option<f64> {
+        self.opt(self.mean_log10_state_space, self.n_tasks)
+    }
+    /// `max_log10_state_space` as `Option`.
+    pub fn max_log10_state_space_opt(&self) -> Option<f64> {
+        self.opt(self.max_log10_state_space, self.n_tasks)
+    }
+    /// `exhaustive_feasible_fraction` as `Option`.
+    pub fn exhaustive_feasible_fraction_opt(&self) -> Option<f64> {
+        self.opt(self.exhaustive_feasible_fraction, self.n_tasks)
+    }
+    /// `mean_prompt_chars_per_filled` as `Option`
+    /// (denominator `n_tasks_with_filled_ideal`).
+    pub fn mean_prompt_chars_per_filled_opt(&self) -> Option<f64> {
+        self.opt(
+            self.mean_prompt_chars_per_filled,
+            self.n_tasks_with_filled_ideal,
+        )
+    }
+    /// `mean_rule_kind_jaccard` as `Option` (denominator
+    /// `pairs_compared`).
+    pub fn mean_rule_kind_jaccard_opt(&self) -> Option<f64> {
+        self.opt(self.mean_rule_kind_jaccard, self.pairs_compared)
+    }
+    /// `mean_ideal_jaccard` as `Option` (denominator
+    /// `ideal_pairs_compared`).
+    pub fn mean_ideal_jaccard_opt(&self) -> Option<f64> {
+        self.opt(self.mean_ideal_jaccard, self.ideal_pairs_compared)
+    }
+
+    /// One-line summary with named denominators; every
+    /// statistic whose denominator is zero reads `no_data`,
+    /// never a measured zero.
+    pub fn summary(&self) -> String {
+        let n = self.n_tasks;
+        format!(
+            "stereotypy: n_tasks={}{} duplicate_prompt_rate={} \
+             distinct_prompt_fraction={} shape_max_share={} \
+             rule_kind_coverage={} shape_coverage={} \
+             mean_fill_ratio={} (tasks_with_cells={}) \
+             mean_position_fraction={} (tasks_with_rules={}) \
+             mean_log10_state_space={} max_log10_state_space={} \
+             exhaustive_feasible_fraction={} \
+             mean_prompt_chars_per_filled={} \
+             (tasks_with_filled_ideal={}) \
+             mean_rule_kind_jaccard={} (pairs_compared={}) \
+             mean_ideal_jaccard={} (ideal_pairs_compared={})",
+            n,
+            if self.no_data || n == 0 {
+                " no_data"
+            } else {
+                ""
+            },
+            summary_f64_data(self.duplicate_prompt_rate, 4, n > 0),
+            summary_f64_data(self.distinct_prompt_fraction, 4, n > 0),
+            summary_f64_data(
+                self.shape.max_share,
+                4,
+                !(self.shape.no_data || self.shape.total == 0)
+            ),
+            summary_f64_data(self.rule_kind_coverage, 4, n > 0),
+            summary_f64_data(self.shape_coverage, 4, n > 0),
+            summary_f64_data(self.mean_fill_ratio, 4, self.n_tasks_with_cells > 0),
+            self.n_tasks_with_cells,
+            summary_f64_data(self.mean_position_fraction, 4, self.n_tasks_with_rules > 0),
+            self.n_tasks_with_rules,
+            summary_f64_data(self.mean_log10_state_space, 2, n > 0),
+            summary_f64_data(self.max_log10_state_space, 2, n > 0),
+            summary_f64_data(self.exhaustive_feasible_fraction, 4, n > 0),
+            summary_f64_data(
+                self.mean_prompt_chars_per_filled,
+                1,
+                self.n_tasks_with_filled_ideal > 0
+            ),
+            self.n_tasks_with_filled_ideal,
+            summary_f64_data(self.mean_rule_kind_jaccard, 4, self.pairs_compared > 0),
+            self.pairs_compared,
+            summary_f64_data(self.mean_ideal_jaccard, 4, self.ideal_pairs_compared > 0),
+            self.ideal_pairs_compared,
+        )
+    }
+
+    /// JSON rendering (stable keys). A measured battery's JSON
+    /// is byte-identical to before the empty-evidence rule;
+    /// empty evidence inserts `"no_data": true` and renders
+    /// every derived statistic `null` (ranges as
+    /// `[null, null]`), never finite zeros.
     pub fn to_json(&self) -> String {
         let flags: Vec<String> = self
             .flags
             .iter()
             .map(|f| engine_core::json_str(f))
             .collect();
+        let has = !(self.no_data || self.n_tasks == 0);
+        let no_data = if has { "" } else { ", \"no_data\": true" };
+        let range = |r: (usize, usize)| {
+            if has {
+                format!("[{}, {}]", r.0, r.1)
+            } else {
+                "[null, null]".to_string()
+            }
+        };
         format!(
-            "{{\"n_tasks\": {}, \"distinct_prompt_fraction\": {:.4}, \
-             \"distinct_ideal_fraction\": {:.4}, \
-             \"distinct_rule_set_fraction\": {:.4}, \
-             \"duplicate_prompt_rate\": {:.4}, \"shape\": {}, \"size\": {}, \
+            "{{\"n_tasks\": {}{}, \"distinct_prompt_fraction\": {}, \
+             \"distinct_ideal_fraction\": {}, \
+             \"distinct_rule_set_fraction\": {}, \
+             \"duplicate_prompt_rate\": {}, \"shape\": {}, \"size\": {}, \
              \"rule_kind_occurrence\": {}, \"rule_kind_presence\": {}, \
              \"rule_set\": {}, \"prompt_skeleton\": {}, \"template\": {}, \
              \"color_usage\": {}, \"symbol_usage\": {}, \
-             \"uniqueness_method\": {}, \"rule_kind_coverage\": {:.4}, \
-             \"shape_coverage\": {:.4}, \"width_range\": [{}, {}], \
-             \"height_range\": [{}, {}], \"mean_fill_ratio\": {:.4}, \
-             \"mean_rules\": {:.2}, \"mean_position_fraction\": {:.4}, \
-             \"max_position_fraction\": {:.4}, \"mean_prompt_chars\": {:.1}, \
-             \"mean_log10_state_space\": {:.2}, \
-             \"max_log10_state_space\": {:.2}, \
-             \"exhaustive_feasible_fraction\": {:.4}, \
-             \"mean_prompt_chars_per_filled\": {:.1}, \
-             \"mean_rule_kind_jaccard\": {:.4}, \
-             \"mean_ideal_jaccard\": {:.4}, \"pairs_compared\": {}, \
+             \"uniqueness_method\": {}, \"rule_kind_coverage\": {}, \
+             \"shape_coverage\": {}, \"width_range\": {}, \
+             \"height_range\": {}, \"mean_fill_ratio\": {}, \
+             \"mean_rules\": {}, \"mean_position_fraction\": {}, \
+             \"max_position_fraction\": {}, \"mean_prompt_chars\": {}, \
+             \"mean_log10_state_space\": {}, \
+             \"max_log10_state_space\": {}, \
+             \"exhaustive_feasible_fraction\": {}, \
+             \"mean_prompt_chars_per_filled\": {}, \
+             \"mean_rule_kind_jaccard\": {}, \
+             \"mean_ideal_jaccard\": {}, \"pairs_compared\": {}, \
              \"flags\": [{}], \"proof_level\": {}}}",
             self.n_tasks,
-            self.distinct_prompt_fraction,
-            self.distinct_ideal_fraction,
-            self.distinct_rule_set_fraction,
-            self.duplicate_prompt_rate,
+            no_data,
+            json_f64_data(self.distinct_prompt_fraction, 4, has),
+            json_f64_data(self.distinct_ideal_fraction, 4, has),
+            json_f64_data(self.distinct_rule_set_fraction, 4, has),
+            json_f64_data(self.duplicate_prompt_rate, 4, has),
             dist_json(&self.shape),
             dist_json(&self.size),
             dist_json(&self.rule_kind_occurrence),
@@ -529,23 +863,25 @@ impl StereotypyReport {
             dist_json(&self.color_usage),
             dist_json(&self.symbol_usage),
             dist_json(&self.uniqueness_method),
-            self.rule_kind_coverage,
-            self.shape_coverage,
-            self.width_range.0,
-            self.width_range.1,
-            self.height_range.0,
-            self.height_range.1,
-            self.mean_fill_ratio,
-            self.mean_rules,
-            self.mean_position_fraction,
-            self.max_position_fraction,
-            self.mean_prompt_chars,
-            self.mean_log10_state_space,
-            self.max_log10_state_space,
-            self.exhaustive_feasible_fraction,
-            self.mean_prompt_chars_per_filled,
-            self.mean_rule_kind_jaccard,
-            self.mean_ideal_jaccard,
+            json_f64_data(self.rule_kind_coverage, 4, has),
+            json_f64_data(self.shape_coverage, 4, has),
+            range(self.width_range),
+            range(self.height_range),
+            json_f64_data(self.mean_fill_ratio, 4, self.n_tasks_with_cells > 0),
+            json_f64_data(self.mean_rules, 2, has),
+            json_f64_data(self.mean_position_fraction, 4, self.n_tasks_with_rules > 0),
+            json_f64_data(self.max_position_fraction, 4, self.n_tasks_with_rules > 0),
+            json_f64_data(self.mean_prompt_chars, 1, has),
+            json_f64_data(self.mean_log10_state_space, 2, has),
+            json_f64_data(self.max_log10_state_space, 2, has),
+            json_f64_data(self.exhaustive_feasible_fraction, 4, has),
+            json_f64_data(
+                self.mean_prompt_chars_per_filled,
+                1,
+                self.n_tasks_with_filled_ideal > 0
+            ),
+            json_f64_data(self.mean_rule_kind_jaccard, 4, self.pairs_compared > 0),
+            json_f64_data(self.mean_ideal_jaccard, 4, self.ideal_pairs_compared > 0),
             self.pairs_compared,
             flags.join(", "),
             engine_core::json_str(self.proof_level)
@@ -653,9 +989,195 @@ mod tests {
     }
 
     #[test]
-    fn empty_battery_is_zeroed_not_panic() {
+    fn empty_battery_is_no_data_not_panic() {
         let report = measure_stereotypy(&[]);
         assert_eq!(report.n_tasks, 0);
+        assert!(report.no_data);
         assert!(!report.flags.is_empty());
+    }
+
+    #[test]
+    fn adversarial_stereotypy_bounds() {
+        // Unknown kinds/shapes (hand-mutated) must not panic or
+        // inflate coverage past 1.
+        let mut tasks = Vec::new();
+        for i in 0..12 {
+            let mut task = task(&format!("t{i}"), "line", "red", true);
+            task.shape_kind = format!("shape{i}");
+            task.rules = vec![Rule {
+                kind: format!("bogus{i}"),
+                params: vec![],
+            }];
+            tasks.push(task);
+        }
+        let report = measure_stereotypy(&tasks);
+        assert!(report.rule_kind_coverage <= 1.0);
+        assert!(report.shape_coverage <= 1.0);
+        assert_eq!(report.rule_kind_coverage, 0.0);
+        // Huge hand-built dimensions: finite log, no overflow.
+        let mut huge = task("huge", "line", "red", true);
+        huge.width = usize::MAX / 2;
+        huge.height = 4;
+        assert!(log10_state_space(&huge).is_finite());
+        // Rule-less tasks are flagged degenerate.
+        let mut bare = task("bare", "line", "red", true);
+        bare.rules.clear();
+        let report = measure_stereotypy(&[bare]);
+        assert!(report.flags.iter().any(|f| f.contains("no rules")));
+    }
+
+    #[test]
+    fn empty_evidence_is_no_data_not_measured_zero_20261220() {
+        // Empty battery: every derived float is undefined, not 0.
+        let r = measure_stereotypy(&[]);
+        let floats = [
+            r.distinct_prompt_fraction,
+            r.distinct_ideal_fraction,
+            r.distinct_rule_set_fraction,
+            r.duplicate_prompt_rate,
+            r.rule_kind_coverage,
+            r.shape_coverage,
+            r.mean_fill_ratio,
+            r.mean_rules,
+            r.mean_position_fraction,
+            r.max_position_fraction,
+            r.mean_prompt_chars,
+            r.mean_log10_state_space,
+            r.max_log10_state_space,
+            r.exhaustive_feasible_fraction,
+            r.mean_prompt_chars_per_filled,
+            r.mean_rule_kind_jaccard,
+            r.mean_ideal_jaccard,
+        ];
+        assert!(floats.iter().all(|x| x.is_nan()), "{floats:?}");
+        for d in [
+            &r.shape,
+            &r.size,
+            &r.rule_kind_occurrence,
+            &r.rule_kind_presence,
+            &r.rule_set,
+            &r.prompt_skeleton,
+            &r.template,
+            &r.color_usage,
+            &r.symbol_usage,
+            &r.uniqueness_method,
+        ] {
+            assert_eq!((d.distinct, d.total), (0, 0));
+            assert!(
+                d.entropy_bits.is_nan()
+                    && d.normalized_entropy.is_nan()
+                    && d.effective_distinct.is_nan()
+                    && d.max_share.is_nan()
+                    && d.chi2_uniform.is_nan(),
+                "{d:?}"
+            );
+        }
+        let json = r.to_json();
+        assert!(json.contains("\"no_data\": true"), "{json}");
+        assert!(json.contains("\"duplicate_prompt_rate\": null"), "{json}");
+        assert!(json.contains("\"width_range\": [null, null]"), "{json}");
+        assert!(!json.contains("0.0000"), "{json}");
+        // One task: no pair compared, so pairwise means are
+        // no-data, never measured dissimilarity (0).
+        let one = measure_stereotypy(&[task("one", "line", "red", true)]);
+        assert_eq!(one.pairs_compared, 0);
+        assert!(one.mean_rule_kind_jaccard.is_nan());
+        assert!(one.mean_ideal_jaccard.is_nan());
+        // Rule-less tasks: position fraction has denominator 0.
+        let mut bare = task("bare", "line", "red", true);
+        bare.rules.clear();
+        let bare = measure_stereotypy(&[bare]);
+        assert!(bare.mean_position_fraction.is_nan());
+        assert!(bare.max_position_fraction.is_nan());
+        assert!(bare.rule_kind_occurrence.entropy_bits.is_nan());
+        // Empty ideals: no filled cells, so colour/symbol usage
+        // and chars-per-filled are no-data, not measured zeros.
+        let mut empty_ideal = task("empty", "line", "red", true);
+        empty_ideal.ideal = Drawing::empty(2, 2);
+        let empty_ideal = measure_stereotypy(&[empty_ideal]);
+        assert!(empty_ideal.color_usage.max_share.is_nan());
+        assert!(empty_ideal.symbol_usage.max_share.is_nan());
+        assert!(empty_ideal.mean_prompt_chars_per_filled.is_nan());
+        assert_eq!(empty_ideal.mean_fill_ratio, 0.0);
+        // Accessors and summary carry the same absence.
+        assert!(r.no_data);
+        assert_eq!(r.duplicate_prompt_rate_opt(), None);
+        assert_eq!(r.mean_rule_kind_jaccard_opt(), None);
+        assert_eq!(r.width_range_opt(), None);
+        assert_eq!(r.shape.entropy_bits_opt(), None);
+        assert!(r.shape.no_data);
+        let summary = r.summary();
+        assert!(summary.contains("n_tasks=0 no_data"), "{summary}");
+        assert!(
+            summary.contains("duplicate_prompt_rate=no_data"),
+            "{summary}"
+        );
+        assert!(
+            summary.contains("mean_ideal_jaccard=no_data (ideal_pairs_compared=0)"),
+            "{summary}"
+        );
+        // Measured zeros stay measured: one category, no
+        // duplicates, and the opt accessors return them.
+        let measured = measure_stereotypy(&[task("m", "line", "red", true)]);
+        assert!(!measured.no_data);
+        assert_eq!(measured.duplicate_prompt_rate_opt(), Some(0.0));
+        assert_eq!(measured.shape.entropy_bits_opt(), Some(0.0));
+        assert_eq!(measured.shape.max_share_opt(), Some(1.0));
+        assert_eq!(measured.mean_rule_kind_jaccard_opt(), None);
+        assert!(!measured.to_json().contains("no_data"));
+    }
+
+    fn fnv_20261220(s: &str) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+    fn bare_nonfinite_20261220(s: &str) -> bool {
+        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
+    }
+
+    #[test]
+    fn valid_output_fingerprint_20261220() {
+        let tasks: Vec<Task> = (0..4)
+            .map(|i| {
+                task(
+                    &format!("t{i}"),
+                    ["line", "cross", "ring", "pyramid"][i],
+                    if i % 2 == 0 { "red" } else { "blue" },
+                    i % 3 == 0,
+                )
+            })
+            .collect();
+        let s = measure_stereotypy(&tasks).to_json();
+        // Fingerprint updated 2026-12-20 (prompt/scorer audit):
+        // mean_prompt_chars rose because the word prompt now
+        // states the scored answer format; tasks/ideals same.
+        assert_eq!(
+            (s.len(), fnv_20261220(&s)),
+            (2375, 9887877238381347385),
+            "{s}"
+        );
+    }
+    #[test]
+    fn nonfinite_json_renders_null_20261220() {
+        let tasks: Vec<Task> = (0..4)
+            .map(|i| task(&format!("t{i}"), "line", "red", true))
+            .collect();
+        let mut r = measure_stereotypy(&tasks);
+        r.distinct_prompt_fraction = f64::NAN;
+        r.mean_log10_state_space = f64::INFINITY;
+        r.mean_ideal_jaccard = f64::NEG_INFINITY;
+        r.shape.entropy_bits = f64::NAN;
+        r.shape.chi2_uniform = f64::INFINITY;
+        let s = r.to_json();
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("\"distinct_prompt_fraction\": null"), "{s}");
+        assert!(s.contains("\"entropy_bits\": null"), "{s}");
+        let empty = measure_stereotypy(&[]).to_json();
+        assert!(!bare_nonfinite_20261220(&empty), "{empty}");
     }
 }

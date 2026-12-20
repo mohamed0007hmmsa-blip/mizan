@@ -125,8 +125,31 @@ impl P<'_> {
     }
 }
 
+/// Coordinate magnitude cap for region primitives: valid
+/// coordinates sit in/near the grid; `rect(-10^8,0,10^8,1)`,
+/// `line(0,0,10^8,0)` and `steps(...,10^8)` previously looped
+/// (or OOM-killed) instead of erroring cleanly.
+const MAX_COORD: i64 = 1_000_000;
+/// Region nesting cap: 100k nested `not(` overflowed the stack.
+const MAX_REGION_DEPTH: usize = 64;
+
+fn check_coord(v: i64) -> Result<(), String> {
+    if v.abs() > MAX_COORD {
+        return Err(format!("region coordinate {v} out of range"));
+    }
+    Ok(())
+}
+
 #[allow(clippy::needless_range_loop)]
 fn eval_region(p: &mut P, w: usize, h: usize) -> Result<Mask, String> {
+    eval_region_depth(p, w, h, 0)
+}
+
+#[allow(clippy::needless_range_loop)]
+fn eval_region_depth(p: &mut P, w: usize, h: usize, depth: usize) -> Result<Mask, String> {
+    if depth > MAX_REGION_DEPTH {
+        return Err("region nesting too deep".into());
+    }
     let name = p.ident()?;
     let mut m = mask(w, h);
     let set = |m: &mut Mask, x: i64, y: i64| {
@@ -139,9 +162,24 @@ fn eval_region(p: &mut P, w: usize, h: usize) -> Result<Mask, String> {
         "none" => return Ok(m),
         "rect" | "frame" => {
             let v = p.nums(if name == "rect" { 4 } else { 5 })?;
-            let t = if name == "frame" { v[4] } else { i64::MAX };
-            for y in v[1]..=v[3] {
-                for x in v[0]..=v[2] {
+            for &c in &v[..4] {
+                check_coord(c)?;
+            }
+            if v[2] < v[0] || v[3] < v[1] {
+                return Err(format!("{name} corners out of order"));
+            }
+            let t = if name == "frame" {
+                if v[4] < 1 {
+                    return Err("frame thickness must be positive".into());
+                }
+                v[4]
+            } else {
+                i64::MAX
+            };
+            // Iterate only the grid intersection, never the raw
+            // (possibly huge) coordinate range.
+            for y in v[1].max(0)..=v[3].min(h as i64 - 1) {
+                for x in v[0].max(0)..=v[2].min(w as i64 - 1) {
                     if x - v[0] < t || v[2] - x < t || y - v[1] < t || v[3] - y < t {
                         set(&mut m, x, y);
                     }
@@ -150,10 +188,19 @@ fn eval_region(p: &mut P, w: usize, h: usize) -> Result<Mask, String> {
         }
         "circle" | "ring" => {
             let v = p.nums(3)?;
+            for &c in &v {
+                check_coord(c)?;
+            }
+            if v[2] < 0 || (name == "ring" && v[2] == 0) {
+                return Err("circle radius must be non-negative, ring radius positive".into());
+            }
             for y in 0..h as i64 {
                 for x in 0..w as i64 {
-                    let d2 = (x - v[0]).pow(2) + (y - v[1]).pow(2);
-                    if d2 <= v[2].pow(2) && (name == "circle" || d2 > (v[2] - 1).max(0).pow(2)) {
+                    // i128: a huge radius overflowed i64 squaring.
+                    let d2 = (x as i128 - v[0] as i128).pow(2) + (y as i128 - v[1] as i128).pow(2);
+                    let r2 = (v[2] as i128).pow(2);
+                    let inner = ((v[2] - 1).max(0) as i128).pow(2);
+                    if d2 <= r2 && (name == "circle" || d2 > inner) {
                         set(&mut m, x, y);
                     }
                 }
@@ -164,11 +211,14 @@ fn eval_region(p: &mut P, w: usize, h: usize) -> Result<Mask, String> {
             if v[2] <= 0 || v[3] <= 0 {
                 return Err("ellipse radii positive".into());
             }
+            for &c in &v {
+                check_coord(c)?;
+            }
             for y in 0..h as i64 {
                 for x in 0..w as i64 {
                     let (dx, dy) = (
-                        (x - v[0]) as f64 / v[2] as f64,
-                        (y - v[1]) as f64 / v[3] as f64,
+                        (x as i128 - v[0] as i128) as f64 / v[2] as f64,
+                        (y as i128 - v[1] as i128) as f64 / v[3] as f64,
                     );
                     if dx * dx + dy * dy <= 1.0 {
                         set(&mut m, x, y);
@@ -178,12 +228,24 @@ fn eval_region(p: &mut P, w: usize, h: usize) -> Result<Mask, String> {
         }
         "line" => {
             let v = p.nums(4)?;
+            for &c in &v {
+                check_coord(c)?;
+            }
             for (x, y) in line_cells(v[0], v[1], v[2], v[3]) {
                 set(&mut m, x, y);
             }
         }
         "steps" => {
             let v = p.nums(5)?;
+            for &c in &v {
+                check_coord(c)?;
+            }
+            if v[4] < 1
+                || (v[4] as i128) * (v[2].unsigned_abs() as i128 + v[3].unsigned_abs() as i128 + 1)
+                    > 4_000_000
+            {
+                return Err("steps count/work out of range".into());
+            }
             for k in 0..v[4] {
                 let (x, y) = (v[0] + k * v[2], v[1] + k * v[3]);
                 for (lx, ly) in line_cells(x, y, x + v[2], y) {
@@ -210,24 +272,63 @@ fn eval_region(p: &mut P, w: usize, h: usize) -> Result<Mask, String> {
             if pts.len() < 3 {
                 return Err("poly needs >=3 points".into());
             }
+            for &(px, py) in &pts {
+                check_coord(px)?;
+                check_coord(py)?;
+            }
+            // Work cap like steps: many far-apart points each
+            // rasterised a ~2,000,000-cell edge, unbounded in
+            // total.
+            let edge_work: i128 = (0..pts.len())
+                .map(|i| {
+                    let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+                    (b.0 as i128 - a.0 as i128).abs() + (b.1 as i128 - a.1 as i128).abs() + 1
+                })
+                .sum();
+            if edge_work > 4_000_000 {
+                return Err("poly edge work out of range".into());
+            }
             for i in 0..pts.len() {
                 let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
                 for (x, y) in line_cells(a.0, a.1, b.0, b.1) {
                     set(&mut m, x, y);
                 }
             }
-            // even-odd fill per row between boundary crossings
-            for y in 0..h {
-                let xs: Vec<usize> = (0..w).filter(|&x| m[y][x]).collect();
-                if xs.len() >= 2 {
-                    for x in xs[0]..=*xs.last().unwrap() {
-                        m[y][x] = true;
+            // Even-odd interior fill. Filling min..max boundary
+            // per row (the previous code) filled the notch of a
+            // concave polygon too: poly(0,0;4,0;4,4;2,2;0,4)
+            // painted the whole 5x5 square.
+            for y in 0..h as i64 {
+                for x in 0..w as i64 {
+                    if m[y as usize][x as usize] {
+                        continue;
+                    }
+                    let mut inside = false;
+                    for i in 0..pts.len() {
+                        let (x0, y0) = pts[i];
+                        let (x1, y1) = pts[(i + 1) % pts.len()];
+                        if (y0 > y) != (y1 > y) {
+                            // Crossing x-coordinate as a fraction;
+                            // compare without floating point.
+                            let num = (x1 as i128 - x0 as i128) * (y as i128 - y0 as i128);
+                            let den = y1 as i128 - y0 as i128;
+                            let lhs = (x as i128 - x0 as i128) * den;
+                            if (den > 0 && lhs < num) || (den < 0 && lhs > num) {
+                                inside = !inside;
+                            }
+                        }
+                    }
+                    if inside {
+                        set(&mut m, x, y);
                     }
                 }
             }
         }
         "parity" => {
             let v = p.nums(1)?;
+            if v[0] != 0 && v[0] != 1 {
+                return Err("parity takes 0 or 1".into());
+            }
             for y in 0..h {
                 for x in 0..w {
                     m[y][x] = ((x + y) % 2) as i64 == v[0].rem_euclid(2);
@@ -245,18 +346,25 @@ fn eval_region(p: &mut P, w: usize, h: usize) -> Result<Mask, String> {
             if k <= 0 {
                 return Err("bands width positive".into());
             }
+            if axis != "x" && axis != "y" {
+                return Err("bands axis must be x or y".into());
+            }
             for y in 0..h {
                 for x in 0..w {
-                    let c = if axis == "x" { x } else { y } as i64;
-                    m[y][x] = ((c + phase) / k) % 2 == 0;
+                    let c = if axis == "x" { x } else { y } as i128;
+                    // Euclidean division: truncating division
+                    // made a negative phase produce a distorted
+                    // pattern (bands(x,2,-1) painted ***..*
+                    // instead of stripes).
+                    m[y][x] = (c + phase as i128).div_euclid(k as i128).rem_euclid(2) == 0;
                 }
             }
         }
         "union" | "inter" | "sub" | "xor" => {
             p.eat(b'(')?;
-            let a = eval_region(p, w, h)?;
+            let a = eval_region_depth(p, w, h, depth + 1)?;
             p.eat(b',')?;
-            let b = eval_region(p, w, h)?;
+            let b = eval_region_depth(p, w, h, depth + 1)?;
             p.eat(b')')?;
             for y in 0..h {
                 for x in 0..w {
@@ -271,7 +379,7 @@ fn eval_region(p: &mut P, w: usize, h: usize) -> Result<Mask, String> {
         }
         "not" => {
             p.eat(b'(')?;
-            let a = eval_region(p, w, h)?;
+            let a = eval_region_depth(p, w, h, depth + 1)?;
             p.eat(b')')?;
             for y in 0..h {
                 for x in 0..w {
@@ -281,7 +389,7 @@ fn eval_region(p: &mut P, w: usize, h: usize) -> Result<Mask, String> {
         }
         "shift" | "scale" => {
             p.eat(b'(')?;
-            let a = eval_region(p, w, h)?;
+            let a = eval_region_depth(p, w, h, depth + 1)?;
             p.eat(b',')?;
             let d1 = p.num()?;
             let d2 = if name == "shift" {
@@ -291,17 +399,20 @@ fn eval_region(p: &mut P, w: usize, h: usize) -> Result<Mask, String> {
                 0
             };
             p.eat(b')')?;
+            if name == "scale" && d1 < 1 {
+                return Err("scale factor must be positive".into());
+            }
             for y in 0..h as i64 {
                 for x in 0..w as i64 {
                     let hit = if name == "shift" {
-                        let (sx, sy) = (x - d1, y - d2);
+                        let (sx, sy) = (x as i128 - d1 as i128, y as i128 - d2 as i128);
                         sx >= 0
                             && sy >= 0
-                            && (sx as usize) < w
-                            && (sy as usize) < h
+                            && sx < w as i128
+                            && sy < h as i128
                             && a[sy as usize][sx as usize]
                     } else {
-                        d1 > 0 && a[(y / d1.max(1)) as usize][(x / d1.max(1)) as usize]
+                        a[(y / d1) as usize][(x / d1) as usize]
                     };
                     if hit {
                         set(&mut m, x, y);
@@ -311,7 +422,7 @@ fn eval_region(p: &mut P, w: usize, h: usize) -> Result<Mask, String> {
         }
         "mx" | "my" | "rot" => {
             p.eat(b'(')?;
-            let a = eval_region(p, w, h)?;
+            let a = eval_region_depth(p, w, h, depth + 1)?;
             p.eat(b')')?;
             for y in 0..h {
                 for x in 0..w {
@@ -330,29 +441,63 @@ fn eval_region(p: &mut P, w: usize, h: usize) -> Result<Mask, String> {
 
 /// Parse and evaluate a DSL v2 (or v1) description exactly.
 pub fn regenerate_dsl(text: &str) -> Result<Drawing, String> {
-    let v2 = [
-        "PAINT", "MIRRORX", "MIRRORY", "FRAME ", "CIRCLE ", "ELLIPSE ", "LINE ", "POLY ", "STEPS ",
-        "FLIPX", "ROT90",
-    ]
-    .iter()
-    .any(|k| text.contains(k));
+    // Line-based detection. Substring detection missed taught
+    // DSL whose only v2 lines were SHIFT/FLIPY/MIRRORBOTH/RING/
+    // RECT sugar (rejected as unknown v1 lines), and a v1
+    // answer whose symbol was literally PAINT/FLIPX was routed
+    // to the v2 parser and rejected there.
+    let v2 = text.lines().map(str::trim).any(|ln| {
+        let head = ln.split_whitespace().next().unwrap_or("");
+        matches!(
+            head,
+            "PAINT"
+                | "MIRRORX"
+                | "MIRRORY"
+                | "MIRRORBOTH"
+                | "FLIPX"
+                | "FLIPY"
+                | "ROT90"
+                | "SHIFT"
+                | "FRAME"
+                | "CIRCLE"
+                | "RING"
+                | "ELLIPSE"
+                | "LINE"
+                | "POLY"
+                | "STEPS"
+        ) || (head == "RECT" && ln.split_whitespace().count() >= 6)
+    });
     if !v2 {
         return crate::description::regenerate_drawing(text);
     }
     let (mut w, mut h) = (0usize, 0usize);
     let mut grid: Grid = Vec::new();
-    for ln in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        if ln == "END" {
-            break;
-        }
+    // END must be the last line: junk after END was silently
+    // ignored and the answer still scored correct; a missing
+    // END was accepted too. Both are outside the taught grammar.
+    let mut lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if lines.last() == Some(&"END") {
+        lines.pop();
+    } else {
+        return Err("description must end with an END line".into());
+    }
+    for ln in lines {
         if let Some(rest) = ln.strip_prefix("SIZE ") {
             let v: Vec<usize> = rest
                 .split_whitespace()
                 .map(|s| s.parse().map_err(|_| "bad SIZE".to_string()))
                 .collect::<Result<_, _>>()?;
-            if v.len() != 2 || v[0] == 0 || v[1] == 0 {
+            if v.len() != 2 {
                 return Err("bad SIZE".into());
             }
+            if w != 0 {
+                return Err("duplicate SIZE line".into());
+            }
+            crate::description::check_grid_size(v[0], v[1])?;
             (w, h) = (v[0], v[1]);
             grid = vec![vec![None; w]; h];
             continue;
@@ -381,6 +526,9 @@ pub fn regenerate_dsl(text: &str) -> Result<Drawing, String> {
                     (r, Some((col.to_string(), sym.to_string())))
                 }
             };
+            if let Some((color, symbol)) = &val {
+                crate::description::check_cell_tokens(color, symbol)?;
+            }
             let mut p = P {
                 s: region.as_bytes(),
                 i: 0,
@@ -397,6 +545,7 @@ pub fn regenerate_dsl(text: &str) -> Result<Drawing, String> {
             let val: Cell = if t == ["."] {
                 None
             } else if t.len() == 2 {
+                crate::description::check_cell_tokens(t[0], t[1])?;
                 Some((t[0].into(), t[1].into()))
             } else {
                 return Err("bad FILL".into());
@@ -422,12 +571,28 @@ pub fn regenerate_dsl(text: &str) -> Result<Drawing, String> {
                     Some((t[t.len() - 2].into(), t[t.len() - 1].into())),
                 )
             };
-            let region = format!("{}({})", name.to_lowercase(), args.join(","));
+            if let Some((color, symbol)) = &val {
+                crate::description::check_cell_tokens(color, symbol)?;
+            }
+            // POLY points may be space-separated ("POLY 0,0 2,0
+            // 0,2 red *") as well as the region form's
+            // semicolons; joining with commas made the sugar
+            // form unusable.
+            let region = if *name == "POLY" {
+                format!("poly({})", args.join(";"))
+            } else {
+                format!("{}({})", name.to_lowercase(), args.join(","))
+            };
             let mut p = P {
                 s: region.as_bytes(),
                 i: 0,
             };
             let m = eval_region(&mut p, w, h)?;
+            if p.i != region.len() {
+                // "RECT 0 0 1 0) red *" previously painted and
+                // scored, the stray ")" never checked.
+                return Err(format!("trailing sugar text in {ln}"));
+            }
             paint(&mut grid, &m, &val);
             continue;
         }
@@ -474,7 +639,7 @@ pub fn regenerate_dsl(text: &str) -> Result<Drawing, String> {
                 .split_whitespace()
                 .map(|s| s.parse().map_err(|_| "bad TILE".to_string()))
                 .collect::<Result<_, _>>()?;
-            if v.len() != 2 || v[0] == 0 || v[1] == 0 {
+            if v.len() != 2 || v[0] == 0 || v[1] == 0 || v[0] > w || v[1] > h {
                 return Err("bad TILE".into());
             }
             let src = grid.clone();
@@ -497,8 +662,8 @@ pub fn regenerate_dsl(text: &str) -> Result<Drawing, String> {
             grid = vec![vec![None; w]; h];
             for y in 0..h as i64 {
                 for x in 0..w as i64 {
-                    let (nx, ny) = (x + v[0], y + v[1]);
-                    if nx >= 0 && ny >= 0 && (nx as usize) < w && (ny as usize) < h {
+                    let (nx, ny) = (x as i128 + v[0] as i128, y as i128 + v[1] as i128);
+                    if nx >= 0 && ny >= 0 && nx < w as i128 && ny < h as i128 {
                         grid[ny as usize][nx as usize] = src[y as usize][x as usize].clone();
                     }
                 }
@@ -514,7 +679,7 @@ pub fn regenerate_dsl(text: &str) -> Result<Drawing, String> {
     for (y, row) in grid.iter().enumerate() {
         for (x, c) in row.iter().enumerate() {
             if let Some((color, symbol)) = c {
-                blocks.push(Block::new(x, y, color, symbol));
+                blocks.push(Block::try_new(x, y, color.clone(), symbol.clone())?);
             }
         }
     }
@@ -797,6 +962,7 @@ fn sub_drawing(d: &Drawing, w: usize, h: usize) -> Result<Drawing, String> {
 /// Encode with the shortest description in the declared strategy
 /// space; certificate included. Never longer than v1 canonical.
 pub fn encode_optimal(d: &Drawing) -> Result<Encoded, String> {
+    crate::description::check_encodable(d)?;
     let old = crate::description::canonical_description(d)?;
     let mut cands = candidates(d, 1);
     cands.push(old.clone());
@@ -893,5 +1059,99 @@ mod tests {
             assert_eq!(regenerate_dsl(&e.text).unwrap(), d);
             assert!(e.length < 120, "{} -> {}", text, e.text);
         }
+    }
+
+    #[test]
+    fn adversarial_dsl_rejected_not_scored_or_panicking() {
+        for text in [
+            "SIZE 2 2\nPAINT rect(0,0,1,0) red *",               // no END
+            "SIZE 2 2\nPAINT rect(0,0,1,0) red *\nEND\nGARBAGE", // junk after END
+            "SIZE 9 9\nPAINT all blue #\nSIZE 2 2\nPAINT rect(0,0,1,0) red *\nEND",
+            "SIZE 2 2\nPAINT all red,blue *\nEND", // corrupt colour
+            "SIZE 2 2\nPAINT all red =\nEND",      // corrupt symbol
+            "SIZE 2 2\nFILL red,blue *\nPAINT all red *\nEND", // overwritten corrupt
+            "SIZE 2 2\nFRAME 0 0 1 1 1 red,blue *\nEND",
+            "SIZE 100000 100000\nPAINT rect(0,0,1,0) red *\nEND", // huge grid
+            "SIZE 2 2\nPAINT rect(-100000000,0,100000000,1) red *\nEND",
+            "SIZE 2 2\nPAINT circle(0,0,4000000000) red *\nEND",
+            "SIZE 2 2\nPAINT line(0,0,100000000,0) red *\nEND",
+            "SIZE 2 2\nPAINT steps(0,0,1,0,100000000) red *\nEND",
+            "SIZE 2 2\nPAINT rect(1,0,0,1) red *\nEND", // inverted rect
+            "SIZE 2 2\nPAINT frame(0,0,1,1,0) red *\nEND", // zero thickness
+            "SIZE 2 2\nPAINT parity(2) red *\nEND",
+            "SIZE 2 2\nPAINT bands(z,1,0) red *\nEND",
+            "SIZE 2 2\nPAINT scale(rect(0,0,1,1),0) red *\nEND",
+            "SIZE 2 2\nPAINT rect(0,0,0,0) red *\nTILE 100 100\nEND",
+        ] {
+            assert!(regenerate_dsl(text).is_err(), "{text:?}");
+        }
+        // Deep nesting: clean Err, no stack overflow.
+        let deep = format!(
+            "SIZE 2 2\nPAINT {}rect(0,0,1,0){} red *\nEND",
+            "not(".repeat(10_000),
+            ")".repeat(10_000)
+        );
+        assert!(regenerate_dsl(&deep).is_err());
+        // Overflow-prone but in-grammar values stay clean.
+        assert!(
+            regenerate_dsl("SIZE 2 2\nPAINT bands(x,1,9223372036854775807) red *\nEND").is_ok()
+        );
+        assert!(regenerate_dsl(
+            "SIZE 2 2\nPAINT shift(rect(0,0,1,1),-9223372036854775808,0) red *\nEND"
+        )
+        .is_err()); // shifted entirely out: empty drawing
+                    // Exact ideal stays exact; ragged encode errors cleanly.
+        assert_eq!(
+            regenerate_dsl("SIZE 2 2\nPAINT rect(0,0,1,0) red *\nEND")
+                .unwrap()
+                .n_filled(),
+            2
+        );
+        let ragged = Drawing {
+            width: 3,
+            height: 2,
+            cells: vec![vec![None], vec![None, None, None]],
+        };
+        assert!(encode_optimal(&ragged).is_err());
+    }
+
+    #[test]
+    fn taught_dsl_lines_and_region_semantics() {
+        // 2026-12-20 second audit: taught DSL whose only v2
+        // line was one of these was rejected as unknown v1.
+        for text in [
+            "SIZE 3 1\nFILL red *\nSHIFT 1 0\nEND",
+            "SIZE 2 2\nFILL red *\nFLIPY\nEND",
+            "SIZE 2 2\nFILL red *\nMIRRORBOTH\nEND",
+            "SIZE 3 3\nRING 1 1 1 red *\nEND",
+            "SIZE 2 2\nRECT 0 0 1 0 red *\nEND",
+            "SIZE 3 3\nPOLY 0,0 2,0 0,2 red *\nEND",
+        ] {
+            assert!(regenerate_dsl(text).is_ok(), "{text:?}");
+        }
+        // A v1 symbol literally named PAINT is not a DSL line.
+        let d = regenerate_dsl("SIZE 2 2\nROW 0: 0-1 red PAINT\nEND").unwrap();
+        assert_eq!(d.n_filled(), 2);
+        for text in [
+            // stray ")" after sugar arguments
+            "SIZE 2 2\nPAINT all blue #\nRECT 0 0 1 0) red *\nEND",
+            // degenerate steps / ring
+            "SIZE 2 2\nPAINT steps(0,0,1,1,0) red *\nPAINT rect(0,0,1,0) blue #\nEND",
+            "SIZE 2 2\nPAINT ring(0,0,0) red *\nPAINT rect(0,0,1,0) blue #\nEND",
+        ] {
+            assert!(regenerate_dsl(text).is_err(), "{text:?}");
+        }
+        // Negative bands phase is stripes, not a distorted
+        // pattern: width 2, phase -1 paints x = 1,2,5.
+        let d = regenerate_dsl("SIZE 6 1\nPAINT bands(x,2,-1) red *\nEND").unwrap();
+        assert_eq!(
+            d.rows_as_text(),
+            vec![".,red=*,red=*,.,.,red=*".to_string()]
+        );
+        // Concave polygon: the notch stays empty (21 of 25,
+        // previously the whole square).
+        let d = regenerate_dsl("SIZE 5 5\nPAINT poly(0,0;4,0;4,4;2,2;0,4) red *\nEND").unwrap();
+        assert_eq!(d.n_filled(), 21);
+        assert!(d.at(2, 3).is_none() && d.at(1, 4).is_none() && d.at(3, 4).is_none());
     }
 }

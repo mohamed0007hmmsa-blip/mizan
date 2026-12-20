@@ -29,10 +29,23 @@ Whatever ships, these do not change:
   only with a proven unique ideal acceptance class and a verified
   certificate. There is no non-unique branch; uncertified tasks
   are refused or their seed is replaced.
-- **Fresh, distinct tasks.** Seeds generate new tasks; emitted
-  batteries are pairwise distinct by construction
-  (strict-distinct rejection), with loud failure on exhaustion
-  instead of silent collisions.
+- **Fresh, distinct tasks.** Seeds generate new tasks; in the
+  core battery, strict-distinct rejection (the default) makes
+  prompt, non-empty symbol prompt, ideal and actual seed each
+  pairwise distinct **within one emitted battery** (exact
+  equality only; near-duplicates and cross-battery repeats
+  are not covered; extension batteries enforce prompt+ideal
+  pairs only), with loud failure on exhaustion instead of
+  silent collisions, and the output states its
+  `distinctness_guarantee` in words. Distinctness is not
+  diversity: as of the 2026-12-20
+  post-fixes K1–K7 status (syndrome-witness list; 21 clauses,
+  6 killed, 4 survived-that-clause, 11 untested, none fully
+  adjudicated), no general diversity/non-stereotypy claim is
+  made (K4(i) and K4(iii-a) kill signals fired and stand;
+  seed-dependent semantic placement made exact duplication
+  ~58x rarer in expectation, not impossible, and changed the
+  semantic ruler; K4(ii) untested).
 - **Fair measurement.** No internet, no tools, no harness for the
   tested model; no thinking limits; model score and harness gain
   reported separately; routed/relay identity and hidden
@@ -45,7 +58,20 @@ Whatever ships, these do not change:
   capability itself, not narrow skill or memorisation) stays
   explicit until evidence, not assertion, discharges it. Every
   claim is proven, refuted, or labelled partial with exact
-  conditions.
+  conditions. Diagnostic/protocol claims stay demoted per the
+  2026-12-20 K1–K7 matrix
+  (`research/k1-k7-status-matrix-20261220.md`): syndrome decoding/similarity is
+  fingerprint/index only beyond sparse in-radius recovery
+  (K1a/K7a killed, K7b untested), checks stay scorer-private
+  or rank-limited (K2a killed; only `PresentedPuzzle`
+  `n`/`q`/`r` is presentable, an interface split not a
+  cryptographic boundary), no distance=difficulty claim
+  (K3 untested — calibration only), puncture counts need
+  checks neutralised (K5a; K5b/K5c untested), and locked
+  confirmation is unvalidated (K6a/K6b untested, K6d killed
+  literal — context-bound lock rejects post-lock context
+  substitution but pre-lock grinding is not prevented and no
+  in-repo caller has migrated; K6c only).
 - **Extension contract.** New complexity plugs in through the
   registry (generate from seed + ideal, score, uniqueness
   obligation) and is validated before it may enter a battery, so
@@ -65,7 +91,11 @@ Whatever ships, these do not change:
 
 ### Now — first public release (no threshold)
 
-The starting point, independent of any audience:
+The starting point, independent of any audience. The
+repository is public and CI is live; prebuilt release
+archives are **not yet published** (the release workflow
+exists in the repository but is not on GitHub yet), so
+installing today means building from a clone:
 
 - Rust workspace, CLI, difficulty presets and custom profiles,
   strict-distinct stratified batteries.

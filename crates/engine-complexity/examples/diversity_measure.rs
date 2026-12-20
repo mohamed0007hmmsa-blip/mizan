@@ -2,6 +2,12 @@
 //! vs the stratified diverse batch, same task count, plus
 //! per-family yield/rejection. Run:
 //! `cargo run --release -p engine-complexity --example diversity_measure`
+//!
+//! INTERNAL OPERATOR MEASUREMENT ONLY (aggregate statistics
+//! over seeded batches; never send to a model being measured).
+//! Takes no arguments (audit 2026-12-20: arguments used to be
+//! silently ignored, so a requested seed/count still produced
+//! this fixed measurement).
 
 use engine_complexity::diversity::{
     diversity_report, generate_diverse_batch, held_out_combo_report, partition_held_out,
@@ -14,7 +20,20 @@ use engine_generation::drawing::{
 };
 use engine_uniqueness::propagate::prove_unique;
 
+/// Format an optional rate: `no_data` when undefined, never
+/// a numeric 0/NaN dressed as a measurement.
+fn fmt_rate(value: Option<f64>) -> String {
+    match value {
+        Some(v) => format!("{v:.4}"),
+        None => "no_data".to_string(),
+    }
+}
+
 fn main() {
+    if std::env::args().len() > 1 {
+        eprintln!("usage: diversity_measure  (no arguments; fixed seeded measurement)");
+        std::process::exit(2);
+    }
     let count = 240usize;
     // Naive baseline: default options, consecutive seeds.
     let mut stats = GenerationStats::default();
@@ -35,12 +54,12 @@ fn main() {
     }
     println!("== naive default sampling, seeds 0..{count} ==");
     println!(
-        "attempted={} issued={} rejected_unproven={} errors={} yield={:.4}",
+        "attempted={} issued={} rejected_unproven={} errors={} yield={}",
         stats.attempted,
         stats.issued,
         stats.rejected_unproven,
         stats.errors,
-        stats.yield_rate()
+        fmt_rate(stats.yield_rate_opt())
     );
     println!("{}", diversity_report(&tasks).summary());
     println!(
@@ -54,10 +73,13 @@ fn main() {
         count,
         ..Default::default()
     })
-    .expect("diverse batch options are valid");
+    .unwrap_or_else(|e| {
+        eprintln!("diversity_measure: diverse batch failed: {e}");
+        std::process::exit(1)
+    });
     println!("\n== stratified diverse batch, count={count} ==");
     println!(
-        "attempted={} issued={} shortfall={} rejected_unproven={} dup={} near_dup={} held_out={} privilege={} errors={} yield={:.4} rejection={:.4} accounting_ok={}",
+        "attempted={} issued={} shortfall={} rejected_unproven={} dup={} near_dup={} held_out={} privilege={} errors={} yield={} rejection={} accounting_ok={}",
         batch.stats.attempted,
         batch.stats.issued,
         batch.shortfall(),
@@ -67,8 +89,8 @@ fn main() {
         batch.stats.rejected_held_out,
         batch.stats.rejected_privilege,
         batch.stats.errors,
-        batch.stats.yield_rate(),
-        batch.stats.rejection_rate(),
+        fmt_rate(batch.stats.yield_rate_opt()),
+        fmt_rate(batch.stats.rejection_rate_opt()),
         batch.stats.accounting_ok()
     );
     println!("failed_strata={:?}", batch.failed_strata);
@@ -125,13 +147,10 @@ fn main() {
     let (issued, held) = partition_held_out(&batch.tasks, 4, 0);
     let leak = held_out_combo_report(&issued, &held);
     println!(
-        "\nheld-out partition mod4: issued_tasks={} held_tasks={} issued_combos={} held_combos={} overlap={} leakage={:.4}",
+        "\nheld-out partition mod4: issued_tasks={} held_tasks={} {}",
         issued.len(),
         held.len(),
-        leak.issued_combos,
-        leak.held_out_combos,
-        leak.overlapping_combos.len(),
-        leak.leakage_rate
+        leak.summary()
     );
 
     println!("\n== astronomical space bounds (enumeration/memorisation only) ==");
@@ -171,11 +190,15 @@ fn main() {
             },
         ),
     ] {
-        let b = generate_diverse_batch(&opts).expect("valid options");
+        let b = generate_diverse_batch(&opts).unwrap_or_else(|e| {
+            eprintln!("diversity_measure: batch failed: {e}");
+            std::process::exit(1)
+        });
         println!(
-            "\n== {label} ==\nattempted={} issued={} shortfall={} dup={} near_dup={} held_out_rejected={} yield={:.4}",
+            "\n== {label} ==\nattempted={} issued={} shortfall={} dup={} near_dup={} held_out_rejected={} yield={}",
             b.stats.attempted, b.stats.issued, b.shortfall(), b.stats.rejected_duplicate,
-            b.stats.rejected_near_duplicate, b.stats.rejected_held_out, b.stats.yield_rate()
+            b.stats.rejected_near_duplicate, b.stats.rejected_held_out,
+            fmt_rate(b.stats.yield_rate_opt())
         );
         println!("{}", b.report.summary());
         println!("uncovered_rule_kinds={:?}", uncovered_rule_kinds(&b.tasks));

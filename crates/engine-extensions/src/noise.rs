@@ -513,11 +513,36 @@ fn validate_content(pattern: &NoisePattern, question: &str, answer: &str) -> Res
 
 /// Character-level similarity in [0, 1]: 1 - edit distance over
 /// the longer length. Exact strings score 1.
+///
+/// Oversized inputs (audit 2026-12-20): the exact DP is
+/// quadratic when both sides are huge — a 20k-char malformed
+/// answer against its own re-encoding took ~16s in debug.
+/// Above a work bound this returns a linear-time lower bound
+/// instead: a greedily matched common subsequence of length L
+/// proves edit distance <= max_len - L, so L / max_len never
+/// exceeds the exact similarity (tightening only), is 1 iff
+/// the strings are equal, and is exact whenever one side is a
+/// subsequence of the other. Normal-sized inputs are unchanged.
 pub(crate) fn similarity(a: &str, b: &str) -> f64 {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
     if a.is_empty() && b.is_empty() {
         return 1.0;
+    }
+    if a.len().saturating_mul(b.len()) > 4_000_000 {
+        let mut matched = 0usize;
+        let mut j = 0usize;
+        for c in &a {
+            while j < b.len() && b[j] != *c {
+                j += 1;
+            }
+            if j == b.len() {
+                break;
+            }
+            matched += 1;
+            j += 1;
+        }
+        return matched as f64 / a.len().max(b.len()) as f64;
     }
     let mut prev: Vec<usize> = (0..=b.len()).collect();
     let mut curr = vec![0usize; b.len() + 1];
@@ -641,25 +666,50 @@ impl TaskExtension for NoiseChannel {
         }
         let (decoded_positional, well_formed) = pattern.decode(submitted);
         let decoded_stripped = pattern.decode_stripped(submitted);
+        // Audit 2026-12-20: stripped decoding removes every
+        // noise symbol, so extra separator ink glued to either
+        // end of a token (never emitted by any encoding) used
+        // to keep content at 1.0. The stripped candidate only
+        // counts when no noise symbol sits at a token boundary;
+        // internal wrong-density separators still count.
+        let symbols = pattern.symbols_in_use();
+        let boundary_ink = submitted.split_whitespace().any(|token| {
+            token.chars().next().is_some_and(|c| symbols.contains(&c))
+                || token.chars().last().is_some_and(|c| symbols.contains(&c))
+        });
         // Content: best decode candidate against the known answer.
-        let candidates = [
-            &decoded_positional,
-            &decoded_stripped,
-            &submitted.to_string(),
-        ];
+        let submitted_owned = submitted.to_string();
+        // Boundary ink also invalidates the positional decode:
+        // its malformed-recovery path erases separator glyphs
+        // in the remainder, which would hide the extra ink.
+        let candidates = if boundary_ink {
+            vec![&submitted_owned]
+        } else {
+            vec![&decoded_positional, &decoded_stripped, &submitted_owned]
+        };
         let content_score = candidates
             .iter()
             .map(|c| similarity(c, &plain_answer))
             .fold(0.0f64, f64::max);
         let content_correct = candidates.contains(&&plain_answer);
         // Form: submitted against the correct encoding of what
-        // was positionally decoded.
+        // was positionally decoded. Empty answers, decoded
+        // content carrying noise symbols (extra separator ink
+        // re-read as content), and whitespace padding around an
+        // otherwise exact encoding never read as perfect form.
         let re_encoded = pattern.encode(&decoded_positional).unwrap_or_default();
-        let form_score = if well_formed && submitted == re_encoded {
+        let decoded_clean = !decoded_positional.is_empty()
+            && !decoded_positional.chars().any(|c| symbols.contains(&c));
+        let mut form_score = if submitted.is_empty() {
+            0.0
+        } else if well_formed && decoded_clean && submitted == re_encoded {
             1.0
         } else {
             similarity(submitted, &re_encoded).min(similarity(submitted, &task.ideal))
         };
+        if answer != submitted || (content_score == 1.0 && form_score == 1.0) {
+            form_score = form_score.min(0.99);
+        }
         let classification = if submitted.is_empty() || decoded_positional.is_empty() {
             "undecodable"
         } else if content_correct {
@@ -847,5 +897,122 @@ mod tests {
         assert_eq!(a.ideal, b.ideal);
         let c = NoiseChannel.generate(124, &Vec::new()).unwrap();
         assert_ne!((a.prompt, a.ideal), (c.prompt, c.ideal));
+    }
+
+    fn fingerprint(prompt: &str, ideal: &str) -> String {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in prompt.bytes().chain([0xff]).chain(ideal.bytes()) {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        format!("{h:016x}")
+    }
+
+    #[test]
+    fn boundary_separator_ink_and_empty_never_read_perfect() {
+        // Audit 2026-12-20: trailing separator ink read
+        // content+form 1/1, leading separator ink content 1.0,
+        // padding 1/1, and the empty answer form 1.0.
+        let task = NoiseChannel
+            .generate(
+                7,
+                &params(&[
+                    ("question", "Capital of France?"),
+                    ("answer", "Paris"),
+                    ("style", "fixed"),
+                    ("density", "2"),
+                ]),
+            )
+            .unwrap();
+        assert_eq!(task.ideal, "P==a==r==i==s");
+        assert_eq!(fingerprint(&task.prompt, &task.ideal), "d4baf6682f73477e");
+        let seeded = NoiseChannel.generate(7, &Vec::new()).unwrap();
+        assert_eq!(
+            fingerprint(&seeded.prompt, &seeded.ideal),
+            "5fa3e2077b2972fd"
+        );
+        let exact = NoiseChannel.score(&task, &task.ideal).unwrap();
+        assert_eq!(
+            (exact.verdict, exact.content_score, exact.form_score),
+            (1.0, 1.0, 1.0)
+        );
+        let pad = NoiseChannel
+            .score(&task, &format!("\n{} \n", task.ideal))
+            .unwrap();
+        assert_eq!(
+            (pad.verdict, pad.content_score, pad.form_score),
+            (0.0, 1.0, 0.99)
+        );
+        let empty = NoiseChannel.score(&task, "").unwrap();
+        assert_eq!(
+            (empty.verdict, empty.content_score, empty.form_score),
+            (0.0, 0.0, 0.0)
+        );
+        let trailing = NoiseChannel
+            .score(&task, &format!("{}===", task.ideal))
+            .unwrap();
+        assert_eq!(trailing.verdict, 0.0);
+        assert!(
+            (trailing.content_score - (5.0 / 16.0)).abs() < 1e-12,
+            "{} vs {}",
+            trailing.content_score,
+            5.0 / 16.0
+        );
+        assert!(
+            (trailing.form_score - (13.0 / 16.0)).abs() < 1e-12,
+            "{} vs {}",
+            trailing.form_score,
+            13.0 / 16.0
+        );
+        for answer in [
+            format!("=={}", task.ideal),
+            "Paris==".to_string(),
+            format!("{} ===", task.ideal),
+            format!("{}\u{20ac}\u{20ac}\u{20ac}", task.ideal),
+        ] {
+            let s = NoiseChannel.score(&task, &answer).unwrap();
+            assert_eq!(s.verdict, 0.0, "{answer:?}");
+            assert!(
+                s.content_score < 1.0,
+                "{answer:?} content {}",
+                s.content_score
+            );
+            assert!(s.form_score < 1.0, "{answer:?} form {}", s.form_score);
+        }
+        // Residual by design: a correctly encoded longer text
+        // keeps encoding form 1.0 with content below 1, and an
+        // internal wrong-density separator keeps content 1.0
+        // with form below 1. Neither reads 1/1.
+        let dup = NoiseChannel
+            .score(&task, &format!("{} {}", task.ideal, task.ideal))
+            .unwrap();
+        assert_eq!((dup.verdict, dup.form_score), (0.0, 1.0));
+        assert!(
+            (dup.content_score - (5.0 / 11.0)).abs() < 1e-12,
+            "{} vs {}",
+            dup.content_score,
+            5.0 / 11.0
+        );
+        let internal = NoiseChannel.score(&task, "P===a==r==i==s").unwrap();
+        assert_eq!(internal.content_score, 1.0);
+        assert!(internal.form_score < 1.0);
+        // Oversized malformed answer: bounded similarity, no
+        // quadratic blowup (20k chars took ~16s before).
+        let huge = NoiseChannel
+            .score(&task, &"\u{20ac}".repeat(20_000))
+            .unwrap();
+        assert_eq!(
+            (huge.verdict, huge.content_score, huge.form_score),
+            (0.0, 0.0, 0.0)
+        );
+        assert_eq!(similarity(&"a".repeat(20_000), &"a".repeat(20_000)), 1.0);
+        assert!(similarity(&"ab".repeat(10_000), &"ba".repeat(10_000)) < 1.0);
+        // Corrupt metadata/params are loud errors.
+        let mut tampered = task.clone();
+        tampered.metadata.retain(|(k, _)| k != "plain_answer");
+        assert!(NoiseChannel.score(&tampered, &task.ideal).is_err());
+        assert!(NoiseChannel
+            .generate(1, &params(&[("density", "\u{20ac}")]))
+            .is_err());
     }
 }

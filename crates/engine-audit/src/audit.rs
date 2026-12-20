@@ -12,10 +12,21 @@ use engine_core::blocks::{Block, Drawing};
 use engine_core::program::{Rule, Task};
 use engine_core::pyrng::PyRandom;
 use engine_core::pyset::CellSet;
-use engine_rules::rules::{cells_in_direction, check_rules};
+use engine_rules::rules::{cells_in_direction, try_check_rule, validate_rule_params};
 use engine_text::textgen;
 use engine_verify::verify::{verify_drawing, WriteResult};
 use std::collections::BTreeMap;
+
+/// JSON number rendering: finite values keep their exact
+/// `Display` form; non-finite (empty/corrupt evidence) renders
+/// `null`, never bare `NaN`/`inf` (invalid JSON).
+fn json_f64(x: f64) -> String {
+    if x.is_finite() {
+        format!("{x}")
+    } else {
+        "null".to_string()
+    }
+}
 
 /// Baseline names.
 pub const BASELINE_NAMES: [&str; 9] = [
@@ -77,7 +88,10 @@ fn matches_side(side: &str, block: &Block) -> bool {
     match kind {
         "color" => block.color == value,
         "symbol" => block.symbol == value,
-        _ => panic!("unknown adjacency side {}", engine_core::py_repr_str(side)),
+        // Unknown side matches nothing: the greedy baseline then
+        // places at least as much, so the audit never
+        // underestimates shortcut capture (was a panic).
+        _ => false,
     }
 }
 
@@ -91,10 +105,14 @@ fn ban_violated(
     let first = rule.get("first");
     let second = rule.get("second");
     let direction = rule.get("direction");
-    let radius: i64 = rule.get("radius").parse().unwrap();
+    let radius: i64 = match rule.get_opt("radius").and_then(|v| v.parse().ok()) {
+        Some(r) => r,
+        None => return true,
+    };
     for (&(px, py), pblock) in placed.iter() {
         if matches_side(first, pblock) && matches_side(second, candidate) {
-            let cells = cells_in_direction(width, height, px, py, radius, direction).unwrap();
+            let cells =
+                cells_in_direction(width, height, px, py, radius, direction).unwrap_or_default();
             if cells.contains(&(candidate.x as i64, candidate.y as i64)) {
                 return true;
             }
@@ -108,7 +126,7 @@ fn ban_violated(
                 radius,
                 direction,
             )
-            .unwrap();
+            .unwrap_or_default();
             if cells.contains(&(px, py)) {
                 return true;
             }
@@ -139,19 +157,21 @@ pub fn greedy_local_drawing(task: &Task) -> Drawing {
     let mut placed: BTreeMap<(i64, i64), Block> = BTreeMap::new();
     for y in 0..height {
         for x in 0..width {
+            let int = |r: &Rule, k: &str| r.get_opt(k).and_then(|v| v.parse::<i64>().ok());
             let mut pinned: Option<(String, String)> = None;
             for r in &position_rules {
-                if r.get("x").parse::<i64>().unwrap() == x
-                    && r.get("y").parse::<i64>().unwrap() == y
-                {
-                    pinned = Some((r.get("color").to_string(), r.get("symbol").to_string()));
+                if int(r, "x") == Some(x) && int(r, "y") == Some(y) {
+                    if let (Some(c), Some(s)) = (r.get_opt("color"), r.get_opt("symbol")) {
+                        pinned = Some((c.to_string(), s.to_string()));
+                    }
                 }
             }
             let excluded = exclusion_rules.iter().any(|r| {
-                r.get("x0").parse::<i64>().unwrap() <= x
-                    && x <= r.get("x1").parse::<i64>().unwrap()
-                    && r.get("y0").parse::<i64>().unwrap() <= y
-                    && y <= r.get("y1").parse::<i64>().unwrap()
+                matches!(
+                    (int(r, "x0"), int(r, "x1"), int(r, "y0"), int(r, "y1")),
+                    (Some(x0), Some(x1), Some(y0), Some(y1))
+                        if x0 <= x && x <= x1 && y0 <= y && y <= y1
+                )
             });
             if let Some((color, symbol)) = pinned {
                 placed.insert((x, y), Block::new(x as usize, y as usize, color, symbol));
@@ -210,9 +230,13 @@ fn grid_drawing(task: &Task, grid: &Grid) -> Drawing {
 fn local_search_sat(task: &Task, drawing: &Drawing) -> i64 {
     // Python returns -1 on checker error; Rust check_rules is total
     // for well-formed rules, so this is the satisfied count.
-    check_rules(&task.rules, drawing)
+    task.rules
         .iter()
-        .filter(|r| r.satisfied)
+        .filter(|r| {
+            try_check_rule(r, drawing)
+                .map(|v| v.satisfied)
+                .unwrap_or(false)
+        })
         .count() as i64
 }
 
@@ -276,6 +300,7 @@ fn repair(task: &Task, base: &Drawing, passes: usize) -> Drawing {
 }
 
 fn beam_search(task: &Task, width: usize) -> Drawing {
+    let width = width.max(1);
     let cands = local_search_candidates(task);
     let cells: Vec<(usize, usize)> = (0..task.height)
         .flat_map(|y| (0..task.width).map(move |x| (x, y)))
@@ -455,6 +480,9 @@ pub fn exhaustive_search_drawing(task: &Task, node_budget: usize) -> Drawing {
 
 /// Template cells.
 pub fn template_cells(shape_kind: &str, width: i64, height: i64) -> CellSet {
+    if width <= 0 || height <= 0 {
+        return CellSet::new();
+    }
     let (cx, cy) = (width / 2, height / 2);
     match shape_kind {
         "rectangle_solid" => (0..height)
@@ -489,14 +517,20 @@ pub fn template_cells(shape_kind: &str, width: i64, height: i64) -> CellSet {
             .filter(|&(x, y)| (x + y) % 2 == 0)
             .collect(),
         "diagonal" => (0..width.min(height)).map(|i| (i, i)).collect(),
-        other => panic!("unknown shape kind {}", engine_core::py_repr_str(other)),
+        // Unknown shape: empty template (baseline gets nothing),
+        // never a panic.
+        _ => CellSet::new(),
     }
 }
 
 /// Memorized-template baseline drawing (first colour/symbol).
 pub fn template_drawing(task: &Task) -> Drawing {
-    let color = task.allowed_colors[0].clone();
-    let symbol = task.allowed_symbols[0].clone();
+    let (Some(color), Some(symbol)) = (task.allowed_colors.first(), task.allowed_symbols.first())
+    else {
+        return Drawing::from_cells(task.width, task.height, Vec::new());
+    };
+    let color = color.clone();
+    let symbol = symbol.clone();
     let cells = template_cells(&task.shape_kind, task.width as i64, task.height as i64);
     let mut sorted = cells.to_vec();
     sorted.sort();
@@ -608,35 +642,35 @@ impl ShortcutAudit {
             engine_core::json_str(&self.task_id),
             self.has_global_rule,
             kinds.join(", "),
-            self.greedy_verdict,
+            json_f64(self.greedy_verdict),
             self.greedy_rules_satisfied,
             self.greedy_cells_matching,
-            self.template_verdict,
+            json_f64(self.template_verdict),
             self.template_rules_satisfied,
             self.template_cells_matching,
-            self.local_search_verdict,
+            json_f64(self.local_search_verdict),
             self.local_search_rules_satisfied,
             self.local_search_cells_matching,
-            self.lookahead_verdict,
+            json_f64(self.lookahead_verdict),
             self.lookahead_rules_satisfied,
             self.lookahead_cells_matching,
-            self.beam8_verdict,
+            json_f64(self.beam8_verdict),
             self.beam8_rules_satisfied,
             self.beam8_cells_matching,
-            self.beam16_verdict,
+            json_f64(self.beam16_verdict),
             self.beam16_rules_satisfied,
             self.beam16_cells_matching,
-            self.beam20_verdict,
+            json_f64(self.beam20_verdict),
             self.beam20_rules_satisfied,
             self.beam20_cells_matching,
-            self.beam_repair_verdict,
+            json_f64(self.beam_repair_verdict),
             self.beam_repair_rules_satisfied,
             self.beam_repair_cells_matching,
-            self.exhaustive_verdict,
+            json_f64(self.exhaustive_verdict),
             self.exhaustive_rules_satisfied,
             self.exhaustive_cells_matching,
             self.rules_total,
-            self.shortcut_gain,
+            json_f64(self.shortcut_gain),
             self.shortcut_solves
         )
     }
@@ -680,10 +714,11 @@ fn baseline_verdicts(task: &Task) -> Vec<(&'static str, WriteResult)> {
 /// Per-baseline rules share, in [`BASELINE_NAMES`] order.
 pub fn baseline_rule_shares(task: &Task) -> Vec<(&'static str, f64)> {
     let rules_total = task.rules.len();
-    let verdicts = baseline_verdicts(task);
     if rules_total == 0 {
+        // No rules = no evidence; do not run baselines at all.
         return BASELINE_NAMES.iter().map(|n| (*n, 0.0)).collect();
     }
+    let verdicts = baseline_verdicts(task);
     verdicts
         .into_iter()
         .map(|(name, v)| (name, v.rules_satisfied as f64 / rules_total as f64))
@@ -701,11 +736,55 @@ pub fn family_audit_gain(tasks: &[Task]) -> f64 {
                 .map(|(_, share)| share)
                 .fold(f64::NEG_INFINITY, f64::max)
         })
-        .sum()
+        .sum::<f64>()
+        + 0.0
 }
 
 /// Run all nine baselines and report what they obtain.
 pub fn audit_task(task: &Task) -> ShortcutAudit {
+    if task.rules.is_empty()
+        || task.width == 0
+        || task.height == 0
+        || task.allowed_colors.is_empty()
+        || task.allowed_symbols.is_empty()
+    {
+        // Degenerate task: zeroed audit, never a shortcut pass.
+        return ShortcutAudit {
+            task_id: task.task_id.clone(),
+            has_global_rule: has_global_planning_rule(task),
+            global_kinds: global_planning_kinds(task),
+            greedy_verdict: 0.0,
+            greedy_rules_satisfied: 0,
+            greedy_cells_matching: 0,
+            template_verdict: 0.0,
+            template_rules_satisfied: 0,
+            template_cells_matching: 0,
+            local_search_verdict: 0.0,
+            local_search_rules_satisfied: 0,
+            local_search_cells_matching: 0,
+            lookahead_verdict: 0.0,
+            lookahead_rules_satisfied: 0,
+            lookahead_cells_matching: 0,
+            beam8_verdict: 0.0,
+            beam8_rules_satisfied: 0,
+            beam8_cells_matching: 0,
+            beam16_verdict: 0.0,
+            beam16_rules_satisfied: 0,
+            beam16_cells_matching: 0,
+            beam20_verdict: 0.0,
+            beam20_rules_satisfied: 0,
+            beam20_cells_matching: 0,
+            beam_repair_verdict: 0.0,
+            beam_repair_rules_satisfied: 0,
+            beam_repair_cells_matching: 0,
+            exhaustive_verdict: 0.0,
+            exhaustive_rules_satisfied: 0,
+            exhaustive_cells_matching: 0,
+            rules_total: task.rules.len(),
+            shortcut_gain: 0.0,
+            shortcut_solves: false,
+        };
+    }
     let verdicts = baseline_verdicts(task);
     let get =
         |name: &str| -> &WriteResult { &verdicts.iter().find(|(n, _)| *n == name).unwrap().1 };
@@ -788,6 +867,23 @@ pub fn audit_task(task: &Task) -> ShortcutAudit {
 
 /// True iff a model's result is at the shortcut level.
 pub fn flag_model(result: &WriteResult, audit: &ShortcutAudit) -> bool {
+    // Non-finite verdicts are flagged, never waved through by
+    // NaN comparisons evaluating to false.
+    let verdicts = [
+        result.verdict,
+        audit.greedy_verdict,
+        audit.template_verdict,
+        audit.local_search_verdict,
+        audit.lookahead_verdict,
+        audit.beam8_verdict,
+        audit.beam16_verdict,
+        audit.beam20_verdict,
+        audit.beam_repair_verdict,
+        audit.exhaustive_verdict,
+    ];
+    if verdicts.iter().any(|v| !v.is_finite()) {
+        return true;
+    }
     let best_verdict = [
         audit.greedy_verdict,
         audit.template_verdict,
@@ -839,19 +935,26 @@ fn map_rule(
     color_map: &BTreeMap<String, String>,
     symbol_map: &BTreeMap<String, String>,
 ) -> Rule {
+    // Corrupt rule: leave it untouched rather than panicking in
+    // Rule::from_pairs while rebuilding it.
+    if validate_rule_params(rule).is_err() {
+        return rule.clone();
+    }
     let mut params: BTreeMap<String, String> = rule.params.iter().cloned().collect();
-    let map_get = |map: &BTreeMap<String, String>, key: &str, params: &BTreeMap<String, String>| {
-        map.get(&params[key])
-            .cloned()
-            .unwrap_or_else(|| params[key].clone())
-    };
+    let map_get =
+        |map: &BTreeMap<String, String>, key: &str, params: &BTreeMap<String, String>| match params
+            .get(key)
+        {
+            Some(v) => map.get(v).cloned().unwrap_or_else(|| v.clone()),
+            None => String::new(),
+        };
     match rule.kind.as_str() {
         "count" | "percentage" => match params.get("target").map(|s| s.as_str()) {
-            Some("color") => {
+            Some("color") if params.contains_key("value") => {
                 let v = map_get(color_map, "value", &params);
                 params.insert("value".into(), v);
             }
-            Some("symbol") => {
+            Some("symbol") if params.contains_key("value") => {
                 let v = map_get(symbol_map, "value", &params);
                 params.insert("value".into(), v);
             }
@@ -865,8 +968,10 @@ fn map_rule(
             };
             if let Some(mapping) = mapping {
                 for key in ["value1", "value2"] {
-                    let v = map_get(mapping, key, &params);
-                    params.insert(key.into(), v);
+                    if params.contains_key(key) {
+                        let v = map_get(mapping, key, &params);
+                        params.insert(key.into(), v);
+                    }
                 }
             }
         }
@@ -877,7 +982,10 @@ fn map_rule(
                 _ => None,
             };
             if let Some(mapping) = mapping {
-                let values: Vec<String> = params["values"]
+                let values: Vec<String> = params
+                    .get("values")
+                    .map(|s| s.as_str())
+                    .unwrap_or("")
                     .split(',')
                     .map(|v| mapping.get(v).cloned().unwrap_or_else(|| v.to_string()))
                     .collect();
@@ -886,7 +994,9 @@ fn map_rule(
         }
         "adjacency_ban" | "adjacency_require" => {
             for key in ["first", "second"] {
-                let side = params[key].clone();
+                let Some(side) = params.get(key).cloned() else {
+                    continue;
+                };
                 let (side_kind, side_val) = side.split_once(':').unwrap_or((&side, ""));
                 if side_kind == "color" {
                     let v = color_map
@@ -904,10 +1014,14 @@ fn map_rule(
             }
         }
         "position" => {
-            let c = map_get(color_map, "color", &params);
-            params.insert("color".into(), c);
-            let s = map_get(symbol_map, "symbol", &params);
-            params.insert("symbol".into(), s);
+            if params.contains_key("color") {
+                let c = map_get(color_map, "color", &params);
+                params.insert("color".into(), c);
+            }
+            if params.contains_key("symbol") {
+                let s = map_get(symbol_map, "symbol", &params);
+                params.insert("symbol".into(), s);
+            }
         }
         _ => {}
     }
@@ -1050,5 +1164,109 @@ mod tests {
             variant.allowed_colors,
             vec!["red", "blue", "yellow", "green"]
         );
+    }
+
+    #[test]
+    fn adversarial_degenerate_audit() {
+        let opts = PropagationOptions {
+            seed: Some(3),
+            width: Some(5),
+            height: Some(5),
+            family: Some("tiling".to_string()),
+            ..Default::default()
+        };
+        let mut task = generate_propagation_task(&opts).unwrap().unwrap();
+        // Beam width 0 panicked on beam[0].
+        let _ = beam_search_drawing(&task, 0);
+        let _ = beam_repair_drawing(&task, 0);
+        // Unknown template shape / negative size: empty, no panic.
+        assert_eq!(template_cells("bogus", 3, 3).len(), 0);
+        assert_eq!(template_cells("cross", -3, 3).len(), 0);
+        // Empty rules: zeroed audit, never shortcut_solves.
+        task.rules.clear();
+        let audit = audit_task(&task);
+        assert_eq!(audit.shortcut_gain, 0.0);
+        assert!(!audit.shortcut_solves);
+        assert!(baseline_rule_shares(&task).iter().all(|(_, s)| *s == 0.0));
+        // Empty family gain is +0.0.
+        assert_eq!(family_audit_gain(&[]).to_bits(), 0.0f64.to_bits());
+        // Corrupt rule relabel: untouched, no panic.
+        task.rules = vec![Rule {
+            kind: "count".into(),
+            params: vec![],
+        }];
+        let variant = relabel_task(&task, 0);
+        assert_eq!(variant.rules.len(), 1);
+    }
+
+    fn fnv_20261220(s: &str) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+    fn bare_nonfinite_20261220(s: &str) -> bool {
+        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
+    }
+
+    fn audit_fixture_20261220() -> ShortcutAudit {
+        ShortcutAudit {
+            task_id: "t1".into(),
+            has_global_rule: true,
+            global_kinds: vec!["symmetry".into()],
+            greedy_verdict: 0.0,
+            greedy_rules_satisfied: 5,
+            greedy_cells_matching: 20,
+            template_verdict: 0.0,
+            template_rules_satisfied: 1,
+            template_cells_matching: 9,
+            local_search_verdict: 1.0,
+            local_search_rules_satisfied: 10,
+            local_search_cells_matching: 25,
+            lookahead_verdict: 0.0,
+            lookahead_rules_satisfied: 6,
+            lookahead_cells_matching: 21,
+            beam8_verdict: 0.0,
+            beam8_rules_satisfied: 6,
+            beam8_cells_matching: 22,
+            beam16_verdict: 0.0,
+            beam16_rules_satisfied: 7,
+            beam16_cells_matching: 23,
+            beam20_verdict: 0.0,
+            beam20_rules_satisfied: 6,
+            beam20_cells_matching: 22,
+            beam_repair_verdict: 1.0,
+            beam_repair_rules_satisfied: 10,
+            beam_repair_cells_matching: 25,
+            exhaustive_verdict: 1.0,
+            exhaustive_rules_satisfied: 10,
+            exhaustive_cells_matching: 25,
+            rules_total: 10,
+            shortcut_gain: 0.6,
+            shortcut_solves: false,
+        }
+    }
+    #[test]
+    fn valid_output_fingerprint_20261220() {
+        let s = audit_fixture_20261220().to_json();
+        assert_eq!(
+            (s.len(), fnv_20261220(&s)),
+            (909, 8783959311019356257),
+            "{s}"
+        );
+    }
+    #[test]
+    fn nonfinite_json_renders_null_20261220() {
+        let mut a = audit_fixture_20261220();
+        a.greedy_verdict = f64::NAN;
+        a.shortcut_gain = f64::INFINITY;
+        a.exhaustive_verdict = f64::NEG_INFINITY;
+        let s = a.to_json();
+        assert!(!bare_nonfinite_20261220(&s), "{s}");
+        assert!(s.contains("\"greedy_verdict\": null"), "{s}");
+        assert!(s.contains("\"shortcut_gain\": null"), "{s}");
     }
 }

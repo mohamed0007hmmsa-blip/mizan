@@ -45,11 +45,16 @@ import SymbolLanguage
 import UnboundedEngine
 import UniqueAdmission
 import Uniqueness
+import AttackBounds
+import SyndromeWitness
+import DualCycleWitness
+import UnifiedDeviationWitness
 
 /-
   Master.lean — the unified Mizan proof (2026-12-18).
 
-  This module imports every proof file in the corpus and composes
+  This module imports all 51 other proof files, including AttackBounds,
+  SyndromeWitness, DualCycleWitness and UnifiedDeviationWitness and composes
   their strongest results into ONE master theorem, so the whole
   theory is checked as a single linked structure instead of
   as isolated files. Shared helpers live once in Foundation.lean;

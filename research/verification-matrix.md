@@ -1,5 +1,20 @@
 # Mizan (ميزان) — Verification Matrix
 
+
+> **Supersession note (2026-12-20 audit, uploaded 2026-12-20):**
+> counts below are the historical 2026-12-18 issuance record.
+> Current Lean corpus: 52 files, 2,644 theorems, 55,906
+> lines, 2,346 `#print axioms` lines (`lean/INDEX.md` is the
+> audited index; `Master.lean` imports all 51 other modules).
+> `RustCorrespondence.lean` is now 172 theorems and models
+> `Violations::validate`, form-map exactness, checked scoring,
+> i64 saturation and degenerate-task verdicts. Proptest is
+> 36,864 configured cases/run, not 32,768. Kani harnesses were
+> edited 2026-12-20 and have not been re-run (Kani not installed
+> in the audit environment); the 4 verified / 17,133-check
+> counts below are historical for pre-edit code, not current
+> proof. See `research/rust-lean-correspondence-audit-20261220.md`.
+
 Date: 2026-12-18. Scope: Rust engine workspace at the repository
 root (the Cargo workspace root — there is no `rust/` subdirectory
 in the published layout; crates live under `crates/`) + Lean proof

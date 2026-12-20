@@ -33,22 +33,23 @@ pub trait PyHashKey: Clone + PartialEq {
 }
 
 /// CPython `hash(int)` for the ranges the engine uses.
+/// `i128` internally: `-n` overflowed for `n == i64::MIN`
+/// (CPython `hash(-2**63) == -4`).
 pub fn py_int_hash(n: i64) -> i64 {
-    const MOD: i64 = (1i64 << 61) - 1;
+    const MOD: u128 = (1u128 << 61) - 1;
     if n == -1 {
         return -2;
     }
-    let r = n.rem_euclid(MOD);
-    if n < 0 && r != 0 {
-        // hash(-n) == -hash(n) for n > 0 (except the -1 fixup).
-        let pos = (-n).rem_euclid(MOD);
+    // hash(-n) == -hash(n) for n > 0 (except the -1 fixup).
+    let pos = ((n as i128).unsigned_abs() % MOD) as i64;
+    if n < 0 {
         if pos == 1 {
             -2
         } else {
             -pos
         }
     } else {
-        r
+        pos
     }
 }
 
@@ -117,12 +118,24 @@ impl<T: PyHashKey> PySet<T> {
         self.used == 0
     }
 
+    /// Probe bound: a corrupt `PyHashKey` (hash/equality that do
+    /// not agree) or a broken table invariant must fail with a
+    /// message, never loop forever. Valid tables keep fill below
+    /// 3/5 of the mask and terminate in a handful of jumps; this
+    /// bound is orders of magnitude above any valid probe.
+    fn probe_bound(&self) -> usize {
+        self.table.len().saturating_mul(16).saturating_add(16)
+    }
+
     fn lookkey(&self, key: &T) -> Option<usize> {
         let h = key.py_hash();
         let mask = self.mask;
         let mut i = (h as u64 as usize) & mask;
         let mut perturb = h as u64;
+        let mut probes = 0usize;
         loop {
+            probes += 1;
+            assert!(probes <= self.probe_bound(), "set probe did not terminate");
             match &self.table[i] {
                 None => return None,
                 Some(Some(k)) if k == key => return Some(i),
@@ -156,7 +169,10 @@ impl<T: PyHashKey> PySet<T> {
         let mask = self.mask;
         let mut i = (h as u64 as usize) & mask;
         let mut perturb = h as u64;
+        let mut probes = 0usize;
         loop {
+            probes += 1;
+            assert!(probes <= self.probe_bound(), "set probe did not terminate");
             if self.table[i].is_none() {
                 self.table[i] = Some(Some(key));
                 self.fill += 1;
@@ -194,14 +210,11 @@ impl<T: PyHashKey> PySet<T> {
     /// Post-insert growth: smallest power of two > minsize.
     fn resize_for_used(&mut self) {
         let minsize = if self.used > 50000 {
-            self.used * 2
+            self.used.saturating_mul(2)
         } else {
-            self.used * 4
+            self.used.saturating_mul(4)
         };
-        let mut size = 8usize;
-        while size <= minsize {
-            size *= 2;
-        }
+        let size = Self::presize_size(minsize);
         self.resize_to(size);
     }
 
@@ -212,7 +225,10 @@ impl<T: PyHashKey> PySet<T> {
         let mut i = (h as u64 as usize) & mask;
         let mut perturb = h as u64;
         let mut freeslot: Option<usize> = None;
+        let mut probes = 0usize;
         loop {
+            probes += 1;
+            assert!(probes <= self.probe_bound(), "set probe did not terminate");
             match &self.table[i] {
                 None => {
                     self.insert_at(i, freeslot, key);
@@ -262,7 +278,7 @@ impl<T: PyHashKey> PySet<T> {
                 self.fill += 1;
                 self.table[empty_slot] = Some(Some(key));
                 self.used += 1;
-                if self.fill * 5 >= self.mask * 3 {
+                if self.fill.saturating_mul(5) >= self.mask.saturating_mul(3) {
                     self.resize_for_used();
                 }
             }
@@ -291,16 +307,23 @@ impl<T: PyHashKey> PySet<T> {
     }
 
     fn presize_size(minsize: usize) -> usize {
+        // Checked doubling: `size *= 2` wrapped (release) /
+        // panicked (debug) for a minsize near usize::MAX. Such
+        // sizes are unreachable without an already-huge table,
+        // but the failure must be a clean message, not a wrap
+        // into a small table that corrupts the set invariants.
         let mut size = 8usize;
         while size <= minsize {
-            size *= 2;
+            size = size
+                .checked_mul(2)
+                .unwrap_or_else(|| panic!("set table size overflow for {minsize} elements"));
         }
         size
     }
 
     /// Python `set.copy()`.
     pub fn copy(&self) -> PySet<T> {
-        let size = Self::presize_size(self.used * 2);
+        let size = Self::presize_size(self.used.saturating_mul(2));
         let mut r = PySet {
             mask: size - 1,
             table: vec![None; size],
@@ -326,8 +349,8 @@ impl<T: PyHashKey> PySet<T> {
             *self = other.copy();
             return;
         }
-        if (self.fill + other.used) * 5 >= self.mask * 3 {
-            let size = Self::presize_size((self.used + other.used) * 2);
+        if (self.fill.saturating_add(other.used)).saturating_mul(5) >= self.mask.saturating_mul(3) {
+            let size = Self::presize_size(self.used.saturating_add(other.used).saturating_mul(2));
             if size > self.mask + 1 {
                 self.resize_to(size);
             }
@@ -346,7 +369,7 @@ impl<T: PyHashKey> PySet<T> {
 
     /// Python `self - other`.
     pub fn difference(&self, other: &PySet<T>) -> PySet<T> {
-        if (other.used + 1) * 4 <= self.used {
+        if other.used.saturating_add(1).saturating_mul(4) <= self.used {
             let mut r = self.copy();
             for k in other.iter() {
                 r.discard(k);
@@ -397,3 +420,75 @@ impl<T: PyHashKey> FromIterator<T> for PySet<T> {
 pub type Cell = (i64, i64);
 /// Cell set type.
 pub type CellSet = PySet<Cell>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pyrng::PyRandom;
+
+    #[test]
+    fn int_hash_extremes_match_cpython() {
+        // CPython vectors (2026-12-20); i64::MIN overflowed
+        // `-n` before the i128 rewrite.
+        assert_eq!(py_int_hash(i64::MIN), -4);
+        assert_eq!(py_int_hash(-1), -2);
+        assert_eq!(py_int_hash(0), 0);
+        assert_eq!(py_int_hash((1i64 << 61) - 1), 0);
+        assert_eq!(py_int_hash(1i64 << 61), 1);
+        assert_eq!(py_int_hash(-(1i64 << 61)), -2);
+        assert_eq!((i64::MIN, i64::MIN).py_hash(), 9047816064206238837);
+        // A set keyed at the extremes works end to end.
+        let mut s: CellSet = CellSet::new();
+        s.add((i64::MIN, i64::MAX));
+        s.add((i64::MAX, i64::MIN));
+        assert!(s.contains(&(i64::MIN, i64::MAX)));
+        assert_eq!(s.len(), 2);
+        s.discard(&(i64::MIN, i64::MAX));
+        assert!(!s.contains(&(i64::MIN, i64::MAX)));
+    }
+
+    #[test]
+    fn churn_and_set_ops() {
+        // Add/discard churn against a std reference: no lost
+        // keys, no infinite probe, exact lengths.
+        let mut s: PySet<i64> = PySet::new();
+        let mut reference = std::collections::HashSet::new();
+        let mut rng = PyRandom::new(99);
+        for _ in 0..20_000 {
+            let k = rng.randrange(500) - 250;
+            if rng.randrange(2) == 0 {
+                s.add(k);
+                reference.insert(k);
+            } else {
+                s.discard(&k);
+                reference.remove(&k);
+            }
+        }
+        assert_eq!(s.len(), reference.len());
+        assert!(s.iter().all(|k| reference.contains(k)));
+        // Empty-set operations are empty, not panics.
+        let empty: PySet<i64> = PySet::new();
+        assert!(empty.copy().is_empty());
+        assert!(empty.union(&empty).is_empty());
+        assert!(empty.difference(&s).is_empty());
+        assert!(s.difference(&empty).len() == s.len());
+        assert!(s.intersection(&empty).is_empty());
+        let mut merged = PySet::new();
+        merged.merge(&s);
+        assert_eq!(merged.len(), s.len());
+    }
+
+    #[test]
+    #[should_panic(expected = "set probe did not terminate")]
+    fn corrupt_full_table_probe_panics() {
+        // A hand-broken invariant (full table, no empty slot)
+        // must fail with a message, never loop forever.
+        let s: PySet<i64> = PySet {
+            mask: 7,
+            table: (0..8).map(|i| Some(Some(i))).collect(),
+            used: 8,
+            fill: 8,
+        };
+        let _ = s.contains(&99);
+    }
+}

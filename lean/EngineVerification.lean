@@ -910,14 +910,14 @@ structure EvRealRun where
   pyScore : Rat
 
 /-- U-E1 (empirical): the Python engine's score equals the Lean score. -/
-axiom ev_unc1_python_matches : ∀ (r : EvRealRun), r.pyScore = evScore r.rs r.d
+def ev_unc1_python_matches : Prop := ∀ (r : EvRealRun), r.pyScore = evScore r.rs r.d
 
 /-- U-E2 (empirical): the prompt actually sent is the uniform prompt
     of the specification. -/
-axiom ev_unc2_prompt_uniform : ∀ (r : EvRealRun), r.prompt = evPromptOf r.spec
+def ev_unc2_prompt_uniform : Prop := ∀ (r : EvRealRun), r.prompt = evPromptOf r.spec
 
 /-- U-E3 (empirical): no prompt leaks a drawing token. -/
-axiom ev_unc3_no_leak : ∀ (r : EvRealRun) (x y sym : Nat),
+def ev_unc3_no_leak : Prop := ∀ (r : EvRealRun) (x y sym : Nat),
   EvTok.cell x y sym ∉ r.prompt
 
 theorem ev_unc1_has_content :

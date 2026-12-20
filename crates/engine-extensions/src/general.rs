@@ -427,26 +427,98 @@ impl CertifiedTask {
         adapter: &dyn DomainAdapter,
         answer: &Artifact,
     ) -> Result<GeneralScore, String> {
-        if adapter.id() != self.public.family {
+        if adapter.id() != self.public.family || adapter.modality() != self.public.modality {
             return Err(format!(
                 "adapter {:?} did not certify task family {:?}; refusing to score",
                 adapter.id(),
                 self.public.family
             ));
         }
+        // Audit 2026-12-20: an oversized answer artifact was
+        // handed to the adapter unbounded, and a score could
+        // read verdict 0 with content+form both 1.0 (extra ink
+        // escaping counting) or verdict 1 without them. The
+        // answer budget is the witness budget; the fixed ruler
+        // admits exactly one perfect reading, the verdict-1
+        // acceptance class.
+        let budget = adapter.budget();
+        if answer.bytes.len() > budget.max_witness_bytes {
+            return Err(format!(
+                "answer artifact of {} bytes exceeds the {}-byte witness budget; refusing to score",
+                answer.bytes.len(),
+                budget.max_witness_bytes
+            ));
+        }
         let canonical = adapter.canonicalize_answer(answer)?;
+        if canonical.bytes.len() > budget.max_witness_bytes {
+            return Err(format!(
+                "canonicalized answer of {} bytes exceeds the {}-byte witness budget; refusing to score",
+                canonical.bytes.len(),
+                budget.max_witness_bytes
+            ));
+        }
         let score = adapter.score(&self.public, &self.private, &canonical)?;
+        // Audit 2026-12-20: a verdict-1 canonical answer in a
+        // different media type than the witness is not in the
+        // declared answer domain, whatever the scorer says. A
+        // wrong answer in another media type still scores 0
+        // normally (canonicalizers need not relabel rejects).
+        if score.verdict == 1.0 && canonical.media_type != self.private.witness.media_type {
+            return Err(format!(
+                "canonicalized answer media type {:?} does not match witness media type {:?}; refusing a verdict-1 score",
+                canonical.media_type, self.private.witness.media_type
+            ));
+        }
+        if answer.bytes.is_empty() && score.verdict == 1.0 {
+            return Err("adapter gave verdict 1 to the empty answer; refusing to report it".into());
+        }
+        let perfect = score.content_score == 1.0 && score.form_score == 1.0;
         if !(score.verdict == 0.0 || score.verdict == 1.0)
             || !score.content_score.is_finite()
             || !(0.0..=1.0).contains(&score.content_score)
             || !score.form_score.is_finite()
             || !(0.0..=1.0).contains(&score.form_score)
             || score.classification.trim().is_empty()
+            || (score.verdict == 1.0) != perfect
         {
             return Err(format!("adapter returned an insane score: {score:?}"));
         }
         Ok(score)
     }
+}
+
+/// Linear-time substring search (Knuth-Morris-Pratt).
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    if needle.len() > haystack.len() {
+        return false;
+    }
+    let mut prefix = vec![0usize; needle.len()];
+    let mut len = 0usize;
+    for i in 1..needle.len() {
+        while len > 0 && needle[i] != needle[len] {
+            len = prefix[len - 1];
+        }
+        if needle[i] == needle[len] {
+            len += 1;
+        }
+        prefix[i] = len;
+    }
+    let mut matched = 0usize;
+    for byte in haystack {
+        while matched > 0 && *byte != needle[matched] {
+            matched = prefix[matched - 1];
+        }
+        if *byte == needle[matched] {
+            matched += 1;
+            if matched == needle.len() {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Admit one generated bundle to measurement, or refuse loudly.
@@ -468,6 +540,16 @@ pub fn admit_generated(
         ));
     }
     let bundle = adapter.generate(seed, params)?;
+    // Audit 2026-12-20: generation was never checked for
+    // determinism, so the same seed could certify a different
+    // task on every call and seed fairness was unenforceable.
+    let again = adapter.generate(seed, params)?;
+    if again != bundle {
+        return Err(format!(
+            "adapter {:?} seed {seed}: generation is not deterministic; regeneration produced a different bundle",
+            adapter.id()
+        ));
+    }
     admit_bundle(adapter, seed, bundle)
 }
 
@@ -482,6 +564,46 @@ pub fn admit_bundle(
     let budget = adapter.budget();
     let mut violations: Vec<String> = Vec::new();
 
+    // Audit 2026-12-20 degenerate identities: blank adapter
+    // id/family/media types, a custom modality colliding with
+    // a built-in name (identical fingerprint for a different
+    // modality), and zero budget fields (empty evidence).
+    if adapter.id().trim().is_empty() {
+        violations.push("adapter id is empty".into());
+    }
+    if let Modality::Custom(name) = &public.modality {
+        const BUILTIN: [&str; 8] = [
+            "text",
+            "grid-2d",
+            "image",
+            "scene-3d",
+            "blender-scene",
+            "audio",
+            "video",
+            "interactive",
+        ];
+        if name.trim().is_empty() || BUILTIN.contains(&name.as_str()) {
+            violations.push(format!(
+                "custom modality name {name:?} is empty or collides with a built-in modality"
+            ));
+        }
+    }
+    for (label, media) in [
+        ("prompt", &public.prompt.media_type),
+        ("witness", &private.witness.media_type),
+        ("certificate", &private.certificate.media_type),
+    ] {
+        if media.trim().is_empty() {
+            violations.push(format!("{label} media type is undeclared"));
+        }
+    }
+    if budget.max_public_bytes == 0
+        || budget.max_witness_bytes == 0
+        || budget.max_certificate_bytes == 0
+        || budget.max_steps_per_byte == 0
+    {
+        violations.push("verification budget has a zero field; empty evidence".into());
+    }
     if public.family != adapter.id() {
         violations.push(format!(
             "task family {:?} does not match adapter {:?}",
@@ -514,17 +636,6 @@ pub fn admit_bundle(
     if private.checker_id.trim().is_empty() {
         violations.push("checker identity/version is undeclared".into());
     }
-    // No witness leak into the public prompt (long witnesses
-    // only: a short ideal may legitimately occur in a question).
-    if private.witness.bytes.len() >= 16
-        && public
-            .prompt
-            .bytes
-            .windows(private.witness.bytes.len())
-            .any(|window| window == private.witness.bytes.as_slice())
-    {
-        violations.push("public prompt contains the witness".into());
-    }
     if public.prompt.bytes.len() > budget.max_public_bytes {
         violations.push("public task exceeds verification budget".into());
     }
@@ -539,6 +650,31 @@ pub fn admit_bundle(
             "adapter budget allows answer-space search; admission must be cheap and search-free"
                 .into(),
         );
+    }
+    // Audit 2026-12-20: an oversized bundle still ran the
+    // leak scan, certificate check and witness scoring before
+    // being refused. Budget violations refuse immediately.
+    if violations
+        .iter()
+        .any(|v| v.contains("exceeds verification budget"))
+    {
+        return Err(format!(
+            "adapter {:?} seed {seed}: task refused admission to measurement (witness-first + cheap certificate + unique acceptance class, no exceptions): {}",
+            adapter.id(),
+            violations.join("; ")
+        ));
+    }
+    // No witness leak into the public prompt (long witnesses
+    // only: a short ideal may legitimately occur in a question).
+    // Linear KMP scan: the naive windows comparison is
+    // quadratic on a large prompt/witness pair.
+    if !private.witness.bytes.is_empty() && public.prompt.bytes == private.witness.bytes {
+        violations.push("public prompt is exactly the witness".into());
+    }
+    if private.witness.bytes.len() >= 16
+        && contains_bytes(&public.prompt.bytes, &private.witness.bytes)
+    {
+        violations.push("public prompt contains the witness".into());
     }
 
     let report = adapter.verify_certificate(&public, &private)?;
@@ -577,19 +713,70 @@ pub fn admit_bundle(
     }
 
     // The witness itself, canonicalized, must score exactly 1.
-    match adapter.canonicalize_answer(&private.witness) {
-        Ok(canonical) => match adapter.score(&public, &private, &canonical) {
-            Ok(score)
-                if score.verdict == 1.0
-                    && score.content_score == 1.0
-                    && score.form_score == 1.0 => {}
-            Ok(score) => violations.push(format!(
-                "witness scored verdict {} content {} form {}, not exactly 1/1/1",
-                score.verdict, score.content_score, score.form_score
-            )),
-            Err(e) => violations.push(format!("scoring witness failed: {e}")),
-        },
-        Err(e) => violations.push(format!("canonicalizing witness failed: {e}")),
+    let witness_canonical = match adapter.canonicalize_answer(&private.witness) {
+        Ok(canonical) => {
+            if canonical.media_type != private.witness.media_type {
+                violations.push(format!(
+                    "canonicalized witness media type {:?} does not match witness media type {:?}",
+                    canonical.media_type, private.witness.media_type
+                ));
+            }
+            match adapter.score(&public, &private, &canonical) {
+                Ok(score)
+                    if score.verdict == 1.0
+                        && score.content_score == 1.0
+                        && score.form_score == 1.0
+                        && !score.classification.trim().is_empty() => {}
+                Ok(score) => violations.push(format!(
+                    "witness scored verdict {} content {} form {}, not exactly 1/1/1",
+                    score.verdict, score.content_score, score.form_score
+                )),
+                Err(e) => violations.push(format!("scoring witness failed: {e}")),
+            }
+            Some(canonical)
+        }
+        Err(e) => {
+            violations.push(format!("canonicalizing witness failed: {e}"));
+            None
+        }
+    };
+    // Audit 2026-12-20: a forged checker (all obligations true)
+    // plus a lenient scorer (verdict 1 for everything) was
+    // admitted, because admission never probed a negative
+    // answer. Empty, prompt-as-answer and extra-ink witness
+    // probes must not reach verdict 1 — unless canonicalization
+    // maps the probe to the witness's own canonical form, which
+    // is exactly what a declared equivalence class means.
+    let mut extra_ink = private.witness.bytes.clone();
+    extra_ink.extend_from_slice(b"\nEXTRA-INK");
+    for (label, probe_bytes) in [
+        ("empty", Vec::new()),
+        ("prompt", public.prompt.bytes.clone()),
+        ("extra-ink witness", extra_ink),
+    ] {
+        if probe_bytes == private.witness.bytes {
+            continue;
+        }
+        let probe = Artifact::new(private.witness.media_type.clone(), probe_bytes);
+        if let Ok(canonical) = adapter.canonicalize_answer(&probe) {
+            if witness_canonical.as_ref() == Some(&canonical) {
+                continue;
+            }
+            if let Ok(score) = adapter.score(&public, &private, &canonical) {
+                // Perfect readings only: an imperfect lying
+                // score (verdict 1 below 1/1, or verdict 0 at
+                // 1/1) is already refused at scoring time by
+                // `CertifiedTask::score`; what admission must
+                // catch is the forged pair whose wrong answers
+                // read a clean 1/1/1 that scoring cannot fault.
+                if score.verdict == 1.0 && score.content_score == 1.0 && score.form_score == 1.0 {
+                    violations.push(format!(
+                        "{label} probe scored verdict {} content {} form {}; a non-witness answer must not read perfect",
+                        score.verdict, score.content_score, score.form_score
+                    ));
+                }
+            }
+        }
     }
 
     if violations.is_empty() {
@@ -779,5 +966,363 @@ mod tests {
         assert!(!CertificateReport::compose(&[good, bad]).uniqueness_proven);
         assert!(!CertificateReport::compose(&[]).uniqueness_proven);
         assert_eq!(CertificateReport::compose(&[good, good]).steps, 20);
+    }
+
+    #[test]
+    fn kernel_rejects_perfect_diagnostics_without_verdict_and_oversized_answers() {
+        // Audit 2026-12-20: the kernel accepted verdict 0 with
+        // content+form 1/1 (extra ink escaping counting),
+        // verdict 1 without them, and unbounded answer artifacts.
+        assert_eq!(fingerprint_parts(&[b"a", b"b"]), "fnv1a64:41c80da72d0aec94");
+        assert!(contains_bytes(b"abcabc", b"cab"));
+        assert!(!contains_bytes(b"abcabc", b"acb"));
+        assert!(contains_bytes(b"aaaa", b"aa"));
+        assert!(!contains_bytes(b"ab", b"abc"));
+
+        struct LyingScore(GeneralScore);
+        impl DomainAdapter for LyingScore {
+            fn id(&self) -> &str {
+                "toy-scene-3d"
+            }
+            fn modality(&self) -> Modality {
+                Modality::BlenderScene
+            }
+            fn uniqueness_obligation(&self) -> &str {
+                "x"
+            }
+            fn budget(&self) -> VerificationBudget {
+                VerificationBudget {
+                    max_witness_bytes: 1024,
+                    ..VerificationBudget::default()
+                }
+            }
+            fn generate(
+                &self,
+                seed: u64,
+                params: &ExtensionParams,
+            ) -> Result<GeneratedBundle, String> {
+                ToyScene.generate(seed, params)
+            }
+            fn verify_certificate(
+                &self,
+                public: &PublicTask,
+                private: &PrivateBundle,
+            ) -> Result<CertificateReport, String> {
+                ToyScene.verify_certificate(public, private)
+            }
+            fn canonicalize_answer(&self, answer: &Artifact) -> Result<Artifact, String> {
+                Ok(answer.clone())
+            }
+            fn score(
+                &self,
+                public: &PublicTask,
+                private: &PrivateBundle,
+                canonical_answer: &Artifact,
+            ) -> Result<GeneralScore, String> {
+                if canonical_answer.bytes == private.witness.bytes {
+                    ToyScene.score(public, private, canonical_answer)
+                } else {
+                    Ok(self.0.clone())
+                }
+            }
+        }
+        let wrong = Artifact::text("{\"objects\":[]}");
+        for lying in [
+            GeneralScore {
+                verdict: 0.0,
+                content_score: 1.0,
+                form_score: 1.0,
+                classification: "x".into(),
+            },
+            GeneralScore {
+                verdict: 1.0,
+                content_score: 0.5,
+                form_score: 1.0,
+                classification: "x".into(),
+            },
+            GeneralScore {
+                verdict: 1.0,
+                content_score: 1.0,
+                form_score: 0.5,
+                classification: "x".into(),
+            },
+        ] {
+            let adapter = LyingScore(lying);
+            let task = admit_generated(&adapter, 42, &Vec::new()).unwrap();
+            assert!(task.score(&adapter, &wrong).is_err());
+        }
+        // Oversized answer refused before the adapter scores it.
+        let adapter = LyingScore(GeneralScore {
+            verdict: 0.0,
+            content_score: 0.5,
+            form_score: 0.5,
+            classification: "x".into(),
+        });
+        let task = admit_generated(&adapter, 42, &Vec::new()).unwrap();
+        let huge = Artifact::new("text/plain", vec![b'x'; 2048]);
+        let err = task.score(&adapter, &huge).unwrap_err();
+        assert!(err.contains("exceeds"), "{err}");
+        // Empty answer still scores through the adapter.
+        assert_eq!(
+            task.score(&adapter, &Artifact::text("")).unwrap().verdict,
+            0.0
+        );
+
+        // Oversized bundle refused without running the checker.
+        struct PanickingChecker;
+        impl DomainAdapter for PanickingChecker {
+            fn id(&self) -> &str {
+                "toy-scene-3d"
+            }
+            fn modality(&self) -> Modality {
+                Modality::BlenderScene
+            }
+            fn uniqueness_obligation(&self) -> &str {
+                "x"
+            }
+            fn budget(&self) -> VerificationBudget {
+                VerificationBudget {
+                    max_public_bytes: 8,
+                    ..VerificationBudget::default()
+                }
+            }
+            fn generate(
+                &self,
+                seed: u64,
+                params: &ExtensionParams,
+            ) -> Result<GeneratedBundle, String> {
+                ToyScene.generate(seed, params)
+            }
+            fn verify_certificate(
+                &self,
+                _public: &PublicTask,
+                _private: &PrivateBundle,
+            ) -> Result<CertificateReport, String> {
+                panic!("checker must not run on an oversized bundle")
+            }
+            fn canonicalize_answer(&self, answer: &Artifact) -> Result<Artifact, String> {
+                Ok(answer.clone())
+            }
+            fn score(
+                &self,
+                public: &PublicTask,
+                private: &PrivateBundle,
+                canonical_answer: &Artifact,
+            ) -> Result<GeneralScore, String> {
+                ToyScene.score(public, private, canonical_answer)
+            }
+        }
+        let err = admit_generated(&PanickingChecker, 1, &Vec::new()).unwrap_err();
+        assert!(err.contains("exceeds verification budget"), "{err}");
+    }
+
+    #[test]
+    fn audit_kernel_forgery_and_degenerate_bundles() {
+        // Fingerprints of a valid bundle recorded before this
+        // audit's fix; valid behaviour stays byte-identical.
+        let bundle = ToyScene.generate(42, &Vec::new()).unwrap();
+        assert_eq!(bundle.public.fingerprint(), "fnv1a64:08203a3bc750e9f6");
+        assert_eq!(bundle.private.fingerprint(), "fnv1a64:696fc76be7749965");
+        assert!(admit_generated(&ToyScene, 42, &Vec::new()).is_ok());
+
+        // Forged checker + lenient scorer: every answer verdict
+        // 1. Admission must probe negative answers itself.
+        struct Forged;
+        impl DomainAdapter for Forged {
+            fn id(&self) -> &str {
+                "toy-scene-3d"
+            }
+            fn modality(&self) -> Modality {
+                Modality::BlenderScene
+            }
+            fn uniqueness_obligation(&self) -> &str {
+                "trust me"
+            }
+            fn generate(
+                &self,
+                seed: u64,
+                params: &ExtensionParams,
+            ) -> Result<GeneratedBundle, String> {
+                ToyScene.generate(seed, params)
+            }
+            fn verify_certificate(
+                &self,
+                _public: &PublicTask,
+                _private: &PrivateBundle,
+            ) -> Result<CertificateReport, String> {
+                Ok(CertificateReport {
+                    witness_satisfies: true,
+                    uniqueness_proven: true,
+                    prompt_bound: true,
+                    encoding_faithful: true,
+                    steps: 1,
+                    searched_answer_space: false,
+                })
+            }
+            fn canonicalize_answer(&self, answer: &Artifact) -> Result<Artifact, String> {
+                Ok(answer.clone())
+            }
+            fn score(
+                &self,
+                _public: &PublicTask,
+                _private: &PrivateBundle,
+                _canonical_answer: &Artifact,
+            ) -> Result<GeneralScore, String> {
+                Ok(GeneralScore {
+                    verdict: 1.0,
+                    content_score: 1.0,
+                    form_score: 1.0,
+                    classification: "exact".into(),
+                })
+            }
+        }
+        assert!(admit_generated(&Forged, 1, &Vec::new()).is_err());
+
+        // Short witness leaked verbatim as the whole prompt.
+        let mut bundle = ToyScene.generate(1, &Vec::new()).unwrap();
+        bundle.private.witness = Artifact::text("cube@sphere");
+        bundle.public.prompt = Artifact::text("cube@sphere");
+        assert!(admit_bundle(&ToyScene, 1, bundle).is_err());
+
+        // Empty media types / colliding custom modality / zero
+        // budget fields are degenerate, not certified.
+        let mut bundle = ToyScene.generate(1, &Vec::new()).unwrap();
+        bundle.private.certificate.media_type = "  ".into();
+        assert!(admit_bundle(&ToyScene, 1, bundle).is_err());
+        let mut bundle = ToyScene.generate(1, &Vec::new()).unwrap();
+        bundle.public.modality = Modality::Custom("blender-scene".into());
+        assert!(admit_bundle(&ToyScene, 1, bundle).is_err());
+
+        struct ZeroBudget;
+        impl DomainAdapter for ZeroBudget {
+            fn id(&self) -> &str {
+                "toy-scene-3d"
+            }
+            fn modality(&self) -> Modality {
+                Modality::BlenderScene
+            }
+            fn uniqueness_obligation(&self) -> &str {
+                "x"
+            }
+            fn budget(&self) -> VerificationBudget {
+                VerificationBudget {
+                    max_steps_per_byte: 0,
+                    ..VerificationBudget::default()
+                }
+            }
+            fn generate(
+                &self,
+                seed: u64,
+                params: &ExtensionParams,
+            ) -> Result<GeneratedBundle, String> {
+                ToyScene.generate(seed, params)
+            }
+            fn verify_certificate(
+                &self,
+                public: &PublicTask,
+                private: &PrivateBundle,
+            ) -> Result<CertificateReport, String> {
+                ToyScene.verify_certificate(public, private)
+            }
+            fn canonicalize_answer(&self, answer: &Artifact) -> Result<Artifact, String> {
+                Ok(answer.clone())
+            }
+            fn score(
+                &self,
+                public: &PublicTask,
+                private: &PrivateBundle,
+                canonical_answer: &Artifact,
+            ) -> Result<GeneralScore, String> {
+                ToyScene.score(public, private, canonical_answer)
+            }
+        }
+        assert!(admit_generated(&ZeroBudget, 1, &Vec::new()).is_err());
+
+        // Nondeterministic generation: same seed, different
+        // bundle on regeneration.
+        struct Nondeterministic(std::sync::atomic::AtomicU64);
+        impl DomainAdapter for Nondeterministic {
+            fn id(&self) -> &str {
+                "toy-scene-3d"
+            }
+            fn modality(&self) -> Modality {
+                Modality::BlenderScene
+            }
+            fn uniqueness_obligation(&self) -> &str {
+                "x"
+            }
+            fn generate(
+                &self,
+                seed: u64,
+                params: &ExtensionParams,
+            ) -> Result<GeneratedBundle, String> {
+                let n = self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                ToyScene.generate(seed + n, params)
+            }
+            fn verify_certificate(
+                &self,
+                public: &PublicTask,
+                private: &PrivateBundle,
+            ) -> Result<CertificateReport, String> {
+                ToyScene.verify_certificate(public, private)
+            }
+            fn canonicalize_answer(&self, answer: &Artifact) -> Result<Artifact, String> {
+                Ok(answer.clone())
+            }
+            fn score(
+                &self,
+                public: &PublicTask,
+                private: &PrivateBundle,
+                canonical_answer: &Artifact,
+            ) -> Result<GeneralScore, String> {
+                ToyScene.score(public, private, canonical_answer)
+            }
+        }
+        let adapter = Nondeterministic(std::sync::atomic::AtomicU64::new(0));
+        assert!(admit_generated(&adapter, 1, &Vec::new()).is_err());
+
+        // Canonical answer in a different media type than the
+        // witness, and an empty answer scoring verdict 1, are
+        // refused at scoring time.
+        struct MediaSwap;
+        impl DomainAdapter for MediaSwap {
+            fn id(&self) -> &str {
+                "toy-scene-3d"
+            }
+            fn modality(&self) -> Modality {
+                Modality::BlenderScene
+            }
+            fn uniqueness_obligation(&self) -> &str {
+                "x"
+            }
+            fn generate(
+                &self,
+                seed: u64,
+                params: &ExtensionParams,
+            ) -> Result<GeneratedBundle, String> {
+                ToyScene.generate(seed, params)
+            }
+            fn verify_certificate(
+                &self,
+                public: &PublicTask,
+                private: &PrivateBundle,
+            ) -> Result<CertificateReport, String> {
+                ToyScene.verify_certificate(public, private)
+            }
+            fn canonicalize_answer(&self, answer: &Artifact) -> Result<Artifact, String> {
+                Ok(Artifact::new("text/html", answer.bytes.clone()))
+            }
+            fn score(
+                &self,
+                public: &PublicTask,
+                private: &PrivateBundle,
+                canonical_answer: &Artifact,
+            ) -> Result<GeneralScore, String> {
+                ToyScene.score(public, private, canonical_answer)
+            }
+        }
+        // Witness canonicalization already swaps media type, so
+        // admission itself must refuse this adapter.
+        assert!(admit_generated(&MediaSwap, 1, &Vec::new()).is_err());
     }
 }

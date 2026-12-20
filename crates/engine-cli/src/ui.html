@@ -81,6 +81,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <div class="progress" role="progressbar" aria-label="تقدم القياس" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar-wrap"><div id="bar"></div></div>
 <p class="score" aria-live="polite" id="live">النتيجة: —</p>
 <p id="progress" aria-live="polite" class="small"></p>
+<p id="run-error" aria-live="polite" class="bad"></p>
 </section>
 
 <section aria-labelledby="report-h">
@@ -109,7 +110,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <label for="manual-json">تعريف الاختبار وإجابات النموذجين (صيغة منظمة)</label>
 <textarea id="manual-json" rows="8" dir="ltr">{"suite": {"name": "اختباري الخاص", "bands": [{"min_fraction": 0.5, "label": "ناجح"}, {"min_fraction": 0.9, "label": "ممتاز", "mapped_score": 100}], "items": [{"id": "q1", "question": "٢+٢؟", "ideal_answer": "4", "possible": [{"answer": "four", "fraction": 0.5, "label": "بالحروف"}], "max_points": 10, "pass_fraction": 0.5, "family": "arith", "axis": "content"}, {"id": "q2", "question": "اشرح", "ideal_answer": "alpha beta", "rubric": [{"name": "يذكر alpha", "terms": ["alpha"], "points": 3}, {"name": "يذكر beta", "terms": ["beta"], "points": 3}], "max_points": 6, "pass_fraction": 0.5, "family": "explain", "axis": "language"}]}, "models": {"A": {"q1": "four", "q2": "alpha only"}, "B": {"q1": "4", "q2": "alpha beta"}}}</textarea>
 <button id="manual" type="button">قيّم وقارن أنماط الخطأ</button>
-<div id="manual-out" aria-live="polite"><p class="small">تظهر هنا النقاط والعتبة وأنماط الخطأ وتشابه التفكير النمطي بين النموذجين.</p></div>
+<div id="manual-out" aria-live="polite"><p class="small">تظهر هنا النقاط والعتبة وأنماط الخطأ وتشابه أنماط الأخطاء الظاهرة بين النموذجين.</p></div>
 </section>
 <section aria-labelledby="trace-h"><h2 id="trace-h">تتبع نمط التفكير والجهد والتوكنز</h2>
 <p class="small">خطوات تفكير كل نموذج بمقدماتها وجهدها وتوكنزها: المحرك يتحقق حسابيًا من كل خطوة، يحدد أول خطأ وسلسلة تلوثه، يحسب أقصر مسار فعال والزائد، يقارن النموذجين دلاليًا وبكفاءة التوكنز، وينقّب أنماط الخطأ عبر الزمن. تشخيصي، ليس الدرجة الرئيسية.</p>
@@ -128,6 +129,10 @@ button:disabled{opacity:.55;cursor:not-allowed}
 </main>
 <script>
 const $=id=>document.getElementById(id);
+// null/undefined/NaN/Infinity mean NO DATA, never 0%: a perfect-looking
+// zero for an empty or all-provider-error run is a fabricated score.
+const pct=(x,d=1,s='%')=>Number.isFinite(x)?(100*x).toFixed(d)+s:'لا بيانات';
+const num=(x,d=1)=>Number.isFinite(x)?x.toFixed(d):'لا بيانات';
 $('provider').onchange=e=>{if(e.target.value!=='demo')$('base').value=e.target.value;};
 async function post(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json();}
 $('detect').onclick=async()=>{
@@ -159,7 +164,7 @@ function renderModels(){
     b.textContent=shown[i].id+' — '+kindLabel(shown[i].kind);
     b.onclick=()=>{$('model').value=shown[i].id;$('model-search').value=shown[i].id;renderModels();$('model').focus();};
   });
-  if(modelCounts)$('model-count').textContent='المتاح لمفتاحك: '+modelCounts.total+' نموذج — مجاني '+modelCounts.free+'، مدفوع '+modelCounts.paid+'، سعر غير معلن '+modelCounts.unknown+' — نتائج البحث والفلتر الآن '+shown.length+(shown.length>50?'، يعرض أول ٥٠':'')+'. اضغط نتيجة لاختيارها مباشرة.';
+  if(modelCounts)$('model-count').textContent='المتاح لمفتاحك: '+modelCounts.total+' نموذج — مجاني '+modelCounts.free+'، مدفوع '+modelCounts.paid+'، سعر غير معلن '+modelCounts.unknown+' — نتائج البحث والفلتر الآن '+shown.length+(shown.length>50?'، يعرض أول ٥٠':'')+(modelCounts.skipped?'، وتُخطّي '+modelCounts.skipped+' صف بلا معرف نموذج (غير محسوب في المجموع)':'')+'. اضغط نتيجة لاختيارها مباشرة.';
   return shown;
 }
 $('model-search').oninput=renderModels;
@@ -194,17 +199,68 @@ $('run').onclick=async()=>{
 };
 async function poll(){
   const s=await (await fetch('/api/run/status')).json();
-  $('live').textContent='النتيجة أثناء التشغيل: '+s.strict+' صحيحة تمامًا من '+s.scored+' مقاسة';
-  const pct=s.total?Math.round(100*s.completed/s.total):0;$('bar').style.width=pct+'%';$('bar-wrap').setAttribute('aria-valuenow',pct);
-  $('progress').textContent='اكتمل '+s.completed+' من '+s.total+' مهمة، أخطاء مزود: '+s.provider_errors+'، متوسط خطأ المحتوى: '+(100*s.mean_content_error).toFixed(1)+'%';
-  $('transcript').innerHTML=s.transcript.map((t,i)=>'<h3>مهمة '+(i+1)+' — '+t.family+' '+t.size+'×'+t.size+' — '+(t.provider_error?'<span class="bad">خطأ مزود</span>':t.verdict===1?'<span class="ok">صحيحة تمامًا</span>':'<span class="bad">غير صحيحة، خطأ محتوى '+(100*t.content_error).toFixed(1)+'%</span>')+'</h3><pre></pre><pre></pre>').join('')||'<p class="small">لا مهام بعد</p>';
+  // A run-level error (no session, generation failure, relational
+  // engine error) must be visible, not an empty 0/0 report.
+  $('run-error').textContent=s.error?('خطأ تشغيل: '+s.error):'';
+  const noData=s.scored===0;
+  $('live').textContent=(s.done?'النتيجة النهائية: ':'النتيجة أثناء التشغيل: ')
+    +(noData?'لا بيانات مقاسة بعد — ':'')+s.strict+' صحيحة تمامًا من '+s.scored+' مقاسة';
+  const pctDone=s.total?Math.round(100*s.completed/s.total):0;$('bar').style.width=pctDone+'%';$('bar-wrap').setAttribute('aria-valuenow',pctDone);
+  // provider_errors is the not-measured bucket: it also holds engine
+  // scoring/generation errors, so label it that way when nonzero.
+  // engine_errors (invalid verdict/content pair) is its own
+  // not-measured count, shown only when nonzero so clean runs
+  // read as before:
+  // completed = scored + provider_errors + engine_errors.
+  $('progress').textContent='اكتمل '+s.completed+' من '+s.total+' مهمة، '
+    +(s.provider_errors?'مهام لم تُقَس (خطأ مزود/محرك): '+s.provider_errors:'أخطاء مزود: 0')
+    +(s.engine_errors?'، مهام لم تُقَس (خطأ محرك — حكم أو خطأ محتوى غير صالح): '+s.engine_errors:'')
+    +'، متوسط خطأ المحتوى: '+pct(s.mean_content_error);
+  $('transcript').innerHTML=s.transcript.map((t,i)=>{
+    const size=t.size?' '+t.size+'×'+t.size:'';
+    const engineErr=t.provider_error&&(/^(engine scoring error|task not generated)/.test(t.provider_error));
+    const verdict=t.provider_error?'<span class="bad">'+(engineErr?'خطأ محرك':'خطأ مزود')+' — لم تُقَس</span>'
+      :t.verdict===1?'<span class="ok">صحيحة تمامًا</span>'
+      :t.verdict===0?'<span class="bad">غير صحيحة، خطأ محتوى '+pct(t.content_error)+'</span>'
+      :t.verdict==null?'<span class="bad">خطأ محرك — حكم أو خطأ محتوى غير صالح، لم تُقَس</span>'
+      :'<span class="bad">لا حكم — بيانات ناقصة، لم تُقَس</span>';
+    return '<h3>مهمة '+(i+1)+' — '+t.family+size+' — '+verdict+'</h3><pre></pre><pre></pre>';
+  }).join('')||'<p class="small">لا مهام بعد</p>';
   [...$('transcript').querySelectorAll('pre')].forEach((p,i)=>{const t=s.transcript[Math.floor(i/2)];p.textContent=i%2===0?('أُرسل:\n'+t.prompt):('رد النموذج:\n'+(t.provider_error||t.reply));});
   if(s.done){
     clearInterval(timer);$('run').disabled=false;$('run').textContent='ابدأ قياسًا جديدًا';
-    $('live').textContent='النتيجة النهائية: '+s.strict+' صحيحة تمامًا من '+s.scored+' مقاسة';
-    $('report').innerHTML='<p><strong>نطاق القوة:</strong> '+(s.strength_range.join('، ')||'لا شيء بعد')+'</p>'
-      +'<p><strong>نطاق الضعف:</strong> '+(s.weakness_range.join('، ')||'لا شيء')+'</p>'
-      +'<h3>درجة كل اختبار</h3>'+s.per_family.map(f=>'<p>'+f.family+': '+f.strict+' من '+f.total+' صحيحة، متوسط خطأ محتوى '+(100*f.mean_content_error).toFixed(1)+'%</p>').join('')
+    // Each family in a range carries its own strict x/y count and
+    // percentage beside the >=50% / <50% threshold, so a 1/1 and a
+    // 20/20 strength do not read as the same evidence.
+    const famByName=Object.fromEntries(s.per_family.map(f=>[f.family,f]));
+    const range=r=>r.length?r.map(name=>{const f=famByName[name];
+        return f&&f.total>0?name+' ('+f.strict+'/'+f.total+'، '+pct(f.strict/f.total)+')':name+' (لا بيانات)';}).join('، ')
+      :(noData?'لا بيانات — لا مهام مقاسة':'لا شيء');
+    // Run identity: preset + requested count + seed_start are what
+    // chose this task set. A run differing in any of them is a
+    // different task set, not the same ruler. Missing = no data.
+    const presetLabel={easy:'سهلة',medium:'متوسطة',hard:'صعبة',extreme:'قصوى'}[s.preset];
+    const known=v=>v==null?'لا بيانات':v;
+    const identity='<p><strong>هوية التشغيل:</strong> الصعوبة '
+      +(s.preset==null?'لا بيانات':(presetLabel?presetLabel+' ('+s.preset+')':s.preset))
+      +'، مهام مطلوبة '+known(s.requested_count)+'، مجموع مهام التشغيل '+s.total
+      +'، اكتملت '+s.completed+'، مقاسة '+s.scored
+      +(s.engine_errors?'، خطأ محرك (حكم أو خطأ محتوى غير صالح) '+s.engine_errors:'')
+      +'، بذرة البداية '+known(s.seed_start)
+      +'. تشغيل ببذرة أو صعوبة أو عدد مختلف مجموعة مهام مختلفة، فلا يُقارن بهذا كأنه نفس المسطرة.</p>';
+    const famLine=f=>f.total===0
+      ?'<p>'+f.family+': لا مهام مقاسة، متوسط خطأ محتوى لا بيانات، لم تُقَس (خطأ مزود/محرك): '+f.provider_errors
+        +(f.engine_errors?'، ولم تُقَس (خطأ محرك — حكم أو خطأ محتوى غير صالح): '+f.engine_errors:'')+'</p>'
+      :'<p>'+f.family+': '+f.strict+' من '+f.total+' صحيحة، متوسط خطأ محتوى '+pct(f.mean_content_error)
+        +(f.provider_errors?'، ولم تُقَس (خطأ مزود/محرك): '+f.provider_errors:'')
+        +(f.engine_errors?'، ولم تُقَس (خطأ محرك — حكم أو خطأ محتوى غير صالح): '+f.engine_errors:'')+'</p>';
+    // Unequal denominators are not directly comparable: name them.
+    const unequal=s.provider_errors>0||s.engine_errors>0||s.completed<s.total;
+    $('report').innerHTML=identity
+      +'<p><strong>نطاق القوة (50% فأكثر صحيحة تمامًا):</strong> '+range(s.strength_range)+'</p>'
+      +'<p><strong>نطاق الضعف (أقل من 50% صحيحة تمامًا):</strong> '+range(s.weakness_range)+'</p>'
+      +'<h3>درجة كل اختبار</h3>'+(s.per_family.length?s.per_family.map(famLine).join(''):'<p>لا بيانات — لا مهام مقاسة</p>')
+      +(unequal?'<p class="bad"><strong>تنبيه مقارنة:</strong> المقاس '+s.scored+' من '+s.total+' مهمة، و'+s.provider_errors+' لم تُقَس (خطأ مزود/محرك)'+(s.engine_errors?'، و'+s.engine_errors+' لم تُقَس (خطأ محرك — حكم أو خطأ محتوى غير صالح)':'')+' ولم تدخل المقام؛ المقامات غير متساوية فلا تقارن هذه النتيجة مباشرة بتشغيل بمقام أو مهام مختلفة.</p>':'')
       +'<p class="small">ملف الضعف التشخيصي منفصل عن الدرجة الرئيسية ويظهر في بيانات التشغيل.</p>';
   }
 }
@@ -226,18 +282,19 @@ $('manual').onclick=async()=>{
   if(r.error){$('manual-out').innerHTML='<p class="bad">خطأ: '+r.error+'</p>';return;}
   let h='<p class="small">معايير مستخدم منفصلة — ليست الدرجة الرئيسية، والإجابة المثالية غير مبرهنة التفرد.</p>';
   const reps=r.reports||[r];
-  h+=reps.map(m=>'<p><strong>'+m.model+':</strong> '+m.total_points+' من '+m.max_points+' نقطة ('+(100*m.fraction).toFixed(1)+'٪)'+(m.band?' — العتبة: '+m.band:'')+(m.mapped_score!=null?' — الدرجة المحولة: '+m.mapped_score:'')+(m.missing.length?' — بلا إجابة: '+m.missing.join('، '):'')+'</p>'
+  h+=reps.map(m=>'<p><strong>'+m.model+':</strong> '+m.total_points+' من '+m.max_points+' نقطة ('+pct(m.fraction,1,'')+'٪)'+(m.band?' — العتبة: '+m.band:'')+(m.mapped_score!=null?' — الدرجة المحولة: '+m.mapped_score:'')+(m.missing.length?' — بلا إجابة: '+m.missing.join('، '):'')+'</p>'
     +m.items.map(i=>'<p>'+i.id+': '+i.points+'/'+i.max_points+' — مصدر النقاط: '+i.source+(i.criteria_met.length?' — معايير متحققة: '+i.criteria_met.join('، '):'')+'</p>').join('')
     +(m.error_patterns.length?'<p>أنماط الخطأ: '+m.error_patterns.map(p=>p.pattern+' ('+p.occurrences+'/'+p.cell_trials+(p.systematic?'، نظامي':'')+')').join('؛ ')+'</p>':'')).join('');
-  if(r.error_pattern_comparison)h+='<p><strong>تشابه التفكير النمطي بين النموذجين:</strong> '+r.error_pattern_comparison.thinking_similarity_pct.toFixed(1)+'٪</p>';
+  // thinking_similarity_pct is a legacy serialized alias for observable error patterns (stored runs), not internal thinking.
+  if(r.error_pattern_comparison)h+='<p><strong>تشابه أنماط الأخطاء الظاهرة بين النموذجين:</strong> '+num(r.error_pattern_comparison.observable_error_pattern_similarity_pct ?? r.error_pattern_comparison.thinking_similarity_pct)+'٪</p>';
   $('manual-out').innerHTML=h;
 };
 $('trace').onclick=async()=>{
   let body;try{body=JSON.parse($('trace-json').value);}catch(e){$('trace-out').innerHTML='<p class="bad">خطأ في الصيغة: '+e.message+'</p>';return;}
   const r=await post('/api/trace',body);
   if(r.error){$('trace-out').innerHTML='<p class="bad">خطأ: '+r.error+'</p>';return;}
-  let h=r.analyses.map(a=>'<p><strong>'+a.model+':</strong> خطوات صحيحة '+a.correct_steps+'/'+a.steps+(a.first_error?' — أول خطأ: '+a.first_error+' وسلسلته '+a.cascade_size:' — بلا خطأ منفذ')+' — زائد '+(100*a.redundancy).toFixed(0)+'٪ — توكنز '+a.total_tokens+' (فعالة '+a.effective_tokens+')'+(a.tokens_per_correct_step?' — توكنز لكل خطوة صحيحة '+a.tokens_per_correct_step.toFixed(1):'')+'</p>').join('');
-  if(r.diff)h+='<p>محاذاة دلالية: '+r.diff.aligned_steps+' خطوة، تشابه متوسط '+(100*r.diff.mean_step_similarity).toFixed(0)+'٪، اتفاق روابط المقدمات '+(100*r.diff.premise_edge_agreement).toFixed(0)+'٪</p>';
+  let h=r.analyses.map(a=>'<p><strong>'+a.model+':</strong> خطوات صحيحة '+a.correct_steps+'/'+a.steps+(a.first_error?' — أول خطأ: '+a.first_error+' وسلسلته '+a.cascade_size:' — بلا خطأ منفذ')+' — زائد '+pct(a.redundancy,0,'')+'٪ — توكنز '+a.total_tokens+' (فعالة '+a.effective_tokens+')'+' — توكنز لكل خطوة صحيحة '+num(a.tokens_per_correct_step)+'</p>').join('');
+  if(r.diff)h+='<p>محاذاة دلالية: '+r.diff.aligned_steps+' خطوة، تشابه متوسط '+pct(r.diff.mean_step_similarity,0,'')+'٪، اتفاق روابط المقدمات '+pct(r.diff.premise_edge_agreement,0,'')+'٪</p>';
   if(r.comparison&&r.comparison.more_token_efficient)h+='<p>الأكفأ توكنز: <strong>'+r.comparison.more_token_efficient+'</strong></p>';
   if(r.temporal_error_patterns.length)h+='<p>أنماط خطأ زمنية: '+r.temporal_error_patterns.map(p=>p.pattern.join(' ثم ')+' (دعم '+p.support+')').join('؛ ')+'</p>';
   $('trace-out').innerHTML=h;
@@ -247,10 +304,10 @@ $('space').onclick=async()=>{
   const r=await post('/api/space',body);
   if(r.error){$('space-out').innerHTML='<p class="bad">خطأ: '+r.error+'</p>';return;}
   let h='<p><strong>الوضع:</strong> '+r.mode+'</p>';
-  if(r.space_log10!=null)h+='<p>حجم فضاء الإمكانيات: عشرة أس '+r.space_log10.toFixed(1)+'</p>';
+  if(r.space_log10!=null)h+='<p>حجم فضاء الإمكانيات: عشرة أس '+num(r.space_log10)+'</p>';
   if(r.unique!=null)h+='<p>وحيد الحل: '+(r.unique?'نعم مبرهن':'لا أو غير مبرهن')+'</p>';
   if(r.certificate)h+='<p class="small">'+r.certificate+'</p>';
-  if(r.all_passed!=null)h+='<p>قيود ناجحة بلا مثالي: '+r.passed+'/'+r.total+(r.heuristic_semantics_used?' (فيها جزء دلالي تقريبي معلن)':'')+'</p>';
+  if(r.all_passed!=null)h+='<p>قيود ناجحة بلا مثالي: '+(r.total?r.passed+'/'+r.total:'لا بيانات — لا قيود')+(r.heuristic_semantics_used?' (فيها جزء دلالي تقريبي معلن)':'')+'</p>';
   if(r.solutions_found!=null)h+='<p>حلول وجدت: '+r.solutions_found+(r.exhausted?' — البحث استنفد الفضاء':' — البحث لم يستنفد الفضاء')+'</p>';
   $('space-out').innerHTML=h;
 };

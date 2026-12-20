@@ -3,6 +3,12 @@
 //! {"case": <id>, "data": <...>}. Compared against Python by
 //! rust/equivalence_axes.py. Deterministic cases only;
 //! timing fields are never emitted.
+//!
+//! INTERNAL OPERATOR DUMP ONLY: task objects carry `task_id`,
+//! `seed`, `ideal_rows`/`plain_ideal_rows` and prompts. Never
+//! send this output to a model being measured. Takes no
+//! arguments (audit 2026-12-20: arguments used to be silently
+//! ignored, producing the identical dump).
 
 use engine::axes::*;
 use engine::blocks::Drawing;
@@ -106,14 +112,24 @@ fn glyph() -> SemanticTask {
 }
 
 fn mutant(rows: &[String]) -> String {
+    // Char-safe: the old byte slice panicked on a multi-byte
+    // first symbol and on empty rows.
     let mut rows = rows.to_vec();
-    let first = rows[0].clone();
-    let flipped = if first.starts_with('.') { '#' } else { '.' };
-    rows[0] = format!("{flipped}{}", &first[1..]);
+    if let Some(first) = rows.first().cloned() {
+        let mut chars = first.chars();
+        if let Some(c0) = chars.next() {
+            let flipped = if c0 == '.' { '#' } else { '.' };
+            rows[0] = format!("{flipped}{}", chars.as_str());
+        }
+    }
     rows.join("\n")
 }
 
 fn main() {
+    if std::env::args().len() > 1 {
+        eprintln!("usage: axes_dump  (no arguments; deterministic cases on stdout)");
+        std::process::exit(2);
+    }
     // ---- axes: 30 seeds + registry/parameter space ----
     for seed in 0..30i64 {
         let task = generate_axes_task(seed, false).unwrap();
@@ -616,4 +632,18 @@ fn nested_plain_rows(nested: &NestedTask) -> Vec<String> {
                 .join("")
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mutant_flips_first_cell_char_safely() {
+        assert_eq!(mutant(&[".#".into(), "..".into()]), "##\n..");
+        assert_eq!(mutant(&["#.".into()]), "..");
+        assert_eq!(mutant(&["\u{1f600}#".into()]), ".#");
+        assert_eq!(mutant(&[]), "");
+        assert_eq!(mutant(&["".into()]), "");
+    }
 }

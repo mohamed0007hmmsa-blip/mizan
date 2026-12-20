@@ -30,8 +30,18 @@ pub const NO_INTERNET_RULE: &str =
 pub const MOVES: [(char, (i64, i64)); 4] =
     [('U', (-1, 0)), ('D', (1, 0)), ('L', (0, -1)), ('R', (0, 1))];
 
-fn move_delta(m: char) -> (i64, i64) {
-    MOVES.iter().find(|(c, _)| *c == m).unwrap().1
+fn move_delta(m: char) -> Option<(i64, i64)> {
+    MOVES.iter().find(|(c, _)| *c == m).map(|(_, d)| *d)
+}
+
+/// Rectangular, non-empty grid check shared by the maze
+/// helpers: corrupt (empty/ragged) grids are rejected by the
+/// callers below instead of panicking on an index.
+fn grid_ok(grid: &[Vec<char>]) -> bool {
+    !grid.is_empty()
+        && grid
+            .iter()
+            .all(|row| row.len() == grid[0].len() && !row.is_empty())
 }
 
 // ---------------------------------------------------------------------------
@@ -41,6 +51,7 @@ fn move_delta(m: char) -> (i64, i64) {
 /// Recursive-backtracker maze on n x n cells, rendered as a
 /// (2n+1) x (2n+1) char grid.
 pub fn carve_maze(n: usize, rng: &mut PyRandom) -> Vec<Vec<char>> {
+    assert!(n >= 1, "maze size n must be at least 1, got {n}");
     let h = 2 * n + 1;
     let w = 2 * n + 1;
     let mut grid = vec![vec!['#'; w]; h];
@@ -86,8 +97,14 @@ pub fn bfs_shortest(
     start: (usize, usize),
     goal: (usize, usize),
 ) -> Option<Vec<char>> {
+    if !grid_ok(grid) {
+        return None;
+    }
     let h = grid.len();
     let w = grid[0].len();
+    if start.0 >= h || start.1 >= w || goal.0 >= h || goal.1 >= w {
+        return None;
+    }
     let mut prev: PrevMap = HashMap::new();
     let mut q: VecDeque<(usize, usize)> = VecDeque::new();
     q.push_back(start);
@@ -149,18 +166,32 @@ pub fn parse_maze_moves(answer: &str) -> Vec<char> {
         .collect()
 }
 
-/// Returns (reached, steps_used, illegal).
+/// Returns (reached, steps_used, illegal). The whole move
+/// sequence is simulated: moves after first reaching the goal
+/// still count (2026-12-20 audit -- previously simulation
+/// stopped at the goal, so a duplicated plan or extra moves
+/// after the goal kept a perfect score). `reached` means the
+/// FINAL position is the goal; an illegal move anywhere
+/// (wall, off-grid, unknown letter, corrupt grid) is illegal.
 pub fn simulate_maze(
     grid: &[Vec<char>],
     start: (usize, usize),
     goal: (usize, usize),
     moves: &[char],
 ) -> (bool, usize, bool) {
+    if !grid_ok(grid) {
+        return (false, 0, true);
+    }
     let h = grid.len();
     let w = grid[0].len();
+    if start.0 >= h || start.1 >= w || goal.0 >= h || goal.1 >= w {
+        return (false, 0, true);
+    }
     let (mut y, mut x) = (start.0 as i64, start.1 as i64);
     for (i, &m) in moves.iter().enumerate() {
-        let (dy, dx) = move_delta(m);
+        let Some((dy, dx)) = move_delta(m) else {
+            return (false, i, true);
+        };
         let ny = y + dy;
         let nx = x + dx;
         if !(ny >= 0 && ny < h as i64 && nx >= 0 && nx < w as i64)
@@ -170,18 +201,19 @@ pub fn simulate_maze(
         }
         y = ny;
         x = nx;
-        if (y as usize, x as usize) == goal {
-            return (true, i + 1, false);
-        }
     }
-    (false, moves.len(), false)
+    ((y as usize, x as usize) == goal, moves.len(), false)
 }
 
-/// Prompt text for the maze task.
+/// Prompt text for the maze task. Dimensions are read from
+/// the grid actually shown, not derived from `n`, so the
+/// stated size cannot disagree with the printed maze.
 pub fn maze_prompt(grid: &[Vec<char>], n: usize) -> String {
+    let _ = n;
     let rows: Vec<String> = grid.iter().map(|r| r.iter().collect()).collect();
+    let (d_rows, d_cols) = (grid.len(), grid.first().map(|r| r.len()).unwrap_or(0));
     format!(
-        "Solve this maze. The grid is {d} rows x {d} columns. \
+        "Solve this maze. The grid is {d_rows} rows x {d_cols} columns. \
          '#' is a wall you cannot cross. ' ' is a free passage. \
          'S' is the start, 'G' is the goal. Moves: U = up one row, \
          D = down one row, L = left one column, R = right one column.\n\
@@ -191,7 +223,6 @@ pub fn maze_prompt(grid: &[Vec<char>], n: usize) -> String {
          one move per line, using only the letters U, D, L, R.\n\
          - Output ONLY the moves, no explanation, no extra text.\n\
          - {NO_INTERNET_RULE}\n",
-        d = 2 * n + 1,
         rows = rows.join("\n")
     )
 }
@@ -329,6 +360,16 @@ pub fn bw_bfs(start: &[Vec<String>], goal: &[Vec<String>]) -> Option<Vec<(String
 /// the regex engine scans left to right, and at each position
 /// tries the alternatives in order (`onto` before `on`).
 pub fn parse_bw_moves(answer: &str) -> Vec<(String, String)> {
+    parse_bw_move_spans(answer)
+        .into_iter()
+        .map(|(block, dest, _, _)| (block, dest))
+        .collect()
+}
+
+/// As [`parse_bw_moves`], with each match's char span, so the
+/// scorer can check that nothing outside the moves (prose,
+/// unknown symbols, suffixes like `tablex`) escapes counting.
+fn parse_bw_move_spans(answer: &str) -> Vec<(String, String, usize, usize)> {
     let chars: Vec<char> = answer.chars().collect();
     let lower: Vec<char> = answer.to_lowercase().chars().collect();
     // Note: to_lowercase can change char count for exotic
@@ -346,13 +387,41 @@ pub fn parse_bw_moves(answer: &str) -> Vec<(String, String)> {
     while i < chars.len() {
         match match_bw_move(&chars, hay, i, is_ws) {
             Some((block, dest, end)) => {
-                moves.push((block, dest));
+                moves.push((block, dest, i, end));
                 i = end;
             }
             None => i += 1,
         }
     }
     moves
+}
+
+/// Answer-form check for scoring (2026-12-20 audit): the prompt
+/// says output ONLY the moves. Case and `,`/`;`/whitespace
+/// separators stay accepted form variants, but any other
+/// content -- prose, unknown symbols, a duplicated section's
+/// heading -- makes the answer form-invalid instead of being
+/// silently dropped by move extraction.
+fn maze_answer_form_ok(answer: &str) -> bool {
+    answer
+        .chars()
+        .all(|c| "UDLRudlr".contains(c) || c.is_whitespace() || c == ',' || c == ';')
+}
+
+/// Blocksworld counterpart: everything outside the matched
+/// move spans must be separators only.
+fn bw_answer_form_ok(answer: &str) -> bool {
+    let chars: Vec<char> = answer.chars().collect();
+    let mut covered = vec![false; chars.len()];
+    for (_, _, start, end) in parse_bw_move_spans(answer) {
+        for slot in covered.iter_mut().take(end).skip(start) {
+            *slot = true;
+        }
+    }
+    chars
+        .iter()
+        .zip(&covered)
+        .all(|(c, cov)| *cov || c.is_whitespace() || *c == ',' || *c == ';' || *c == '.')
 }
 
 fn match_bw_move(
@@ -428,9 +497,15 @@ pub fn bw_prompt(start: &[Vec<String>], goal: &[Vec<String>], blocks: &[String])
     format!(
         "Solve this Blocksworld problem. Blocks: {}. \
          A move takes the TOP block of a stack and puts it onto the \
-         TOP block of another stack, or onto the empty table. \
+         TOP block of another stack, or onto the empty table, \
+         where it starts a new stack after the existing stacks. \
          You may only move a block that is on top of its stack, \
-         and only onto a block that is on top of its stack.\n\
+         and only onto a block that is on top of its stack. \
+         Stacks are ordered as listed: the goal is reached only \
+         when the stacks match the goal stacks in the order \
+         listed (empty stacks do not count), so the left-to-right \
+         order of the stacks matters, not only which blocks are \
+         on which.\n\
          Start: {}.\n\
          Goal: {}.\n\
          Rules:\n\
@@ -579,6 +654,10 @@ pub fn make_maze_task(
     rng: &mut PyRandom,
     seed: i64,
 ) -> PlanningTask {
+    // n == 1 puts start and goal on the same cell: the
+    // reference solution would be empty and score 0 against
+    // itself (2026-12-20 audit). The generator bands use 5/9.
+    assert!(n >= 2, "maze task size n must be at least 2, got {n}");
     let grid = carve_maze(n, rng);
     let start = (1, 1);
     let goal = (2 * n - 1, 2 * n - 1);
@@ -611,6 +690,13 @@ pub fn make_bw_task(
     rng: &mut PyRandom,
     seed: i64,
 ) -> Result<PlanningTask, String> {
+    // Block names are single letters A-Z; beyond 26 the naming
+    // arithmetic produced punctuation/duplicate names.
+    if n_blocks > 26 {
+        return Err(format!(
+            "blocksworld supports at most 26 blocks (A-Z), got {n_blocks}"
+        ));
+    }
     let blocks: Vec<String> = (0..n_blocks)
         .map(|i| ((b'A' + i as u8) as char).to_string())
         .collect();
@@ -739,7 +825,11 @@ impl PlanningScore {
             "{{\"score\": {}, \"optimal_length\": {}, \
              \"actual_length\": {}, \"reached_goal\": {}, \
              \"illegal\": {}, \"n_moves_parsed\": {}}}",
-            self.score,
+            if self.score.is_finite() {
+                format!("{}", self.score)
+            } else {
+                "null".to_string()
+            },
             self.optimal_length,
             match self.actual_length {
                 Some(n) => n.to_string(),
@@ -761,60 +851,81 @@ pub(crate) fn py_round(x: f64, digits: usize) -> f64 {
 
 /// Deterministic 0-100 score. Optimal = 100. Legal but longer
 /// = `100 * optimal / actual`. Illegal / never reaches = 0.
+///
+/// The WHOLE answer is accounted (2026-12-20 audit): content
+/// outside the moves (prose, unknown symbols) is form-invalid
+/// and scores 0, and moves after first reaching the goal still
+/// count -- the goal must hold at the END of the sequence, so
+/// a duplicated plan or extra trailing moves cannot keep 100.
+/// A corrupt task record (kind/expected mismatch, unknown
+/// kind) scores 0 instead of panicking.
 pub fn score_planning(answer: &str, task: &PlanningTask) -> PlanningScore {
-    let (reached, steps, illegal, n_moves) = if task.kind == "maze" {
-        match &task.expected {
+    let zero = |illegal: bool, n_moves: usize| PlanningScore {
+        score: 0.0,
+        optimal_length: task.optimal_length,
+        actual_length: None,
+        reached_goal: false,
+        illegal,
+        n_moves_parsed: n_moves,
+    };
+    let (reached, steps, illegal, n_moves) = match (task.kind.as_str(), &task.expected) {
+        (
+            "maze",
             Expected::Maze {
                 grid, start, goal, ..
-            } => {
-                let grid_chars: Vec<Vec<char>> = grid.iter().map(|r| r.chars().collect()).collect();
-                let moves = parse_maze_moves(answer);
-                let (reached, steps, illegal) = simulate_maze(&grid_chars, *start, *goal, &moves);
-                (reached, steps, illegal, moves.len())
+            },
+        ) => {
+            let moves = parse_maze_moves(answer);
+            if !maze_answer_form_ok(answer) {
+                return zero(true, moves.len());
             }
-            _ => unreachable!("maze task without maze expected"),
+            let grid_chars: Vec<Vec<char>> = grid.iter().map(|r| r.chars().collect()).collect();
+            let (reached, steps, illegal) = simulate_maze(&grid_chars, *start, *goal, &moves);
+            (reached, steps, illegal, moves.len())
         }
-    } else {
-        match &task.expected {
-            Expected::Blocksworld { start, goal, .. } => {
-                let goal_key = state_key(goal);
-                let moves = parse_bw_moves(answer);
-                let mut stacks: Stacks = start.clone();
-                let (mut reached, mut steps, mut illegal) = (false, 0usize, false);
-                for (i, mv) in moves.iter().enumerate() {
-                    match bw_apply(&stacks, mv) {
-                        None => {
-                            illegal = true;
-                            steps = i;
-                            break;
-                        }
-                        Some(nxt) => {
-                            stacks = nxt;
-                            steps = i + 1;
-                            if state_key(&stacks) == goal_key {
-                                reached = true;
-                                break;
-                            }
-                        }
+        ("blocksworld", Expected::Blocksworld { start, goal, .. }) => {
+            let moves = parse_bw_moves(answer);
+            if !bw_answer_form_ok(answer) {
+                return zero(true, moves.len());
+            }
+            let goal_key = state_key(goal);
+            let mut stacks: Stacks = start.clone();
+            let (mut steps, mut illegal) = (0usize, false);
+            for (i, mv) in moves.iter().enumerate() {
+                match bw_apply(&stacks, mv) {
+                    None => {
+                        illegal = true;
+                        steps = i;
+                        break;
+                    }
+                    Some(nxt) => {
+                        stacks = nxt;
+                        steps = i + 1;
                     }
                 }
-                (reached, steps, illegal, moves.len())
             }
-            _ => unreachable!("blocksworld task without bw expected"),
+            let reached = !illegal && state_key(&stacks) == goal_key;
+            (reached, steps, illegal, moves.len())
         }
+        _ => return zero(true, 0),
     };
     if illegal || !reached {
         return PlanningScore {
             score: 0.0,
             optimal_length: task.optimal_length,
-            actual_length: if reached { Some(steps) } else { None },
-            reached_goal: reached,
+            actual_length: None,
+            reached_goal: false,
             illegal,
             n_moves_parsed: n_moves,
         };
     }
     let actual = steps;
-    let score = 100.0 * task.optimal_length as f64 / actual.max(1) as f64;
+    // Degenerate already-at-goal record: empty plan is optimal.
+    let score = if actual == 0 {
+        100.0
+    } else {
+        100.0 * task.optimal_length as f64 / actual as f64
+    };
     PlanningScore {
         score: py_round(score.min(100.0), 2),
         optimal_length: task.optimal_length,
@@ -835,6 +946,19 @@ pub fn spearman(rank_a: &[(String, f64)], rank_b: &[(String, f64)]) -> Option<f6
     let get = |dict: &[(String, f64)], m: &str| -> Option<f64> {
         dict.iter().find(|(k, _)| k == m).map(|(_, v)| *v)
     };
+    // Corrupt inputs (non-finite scores, a model listed twice)
+    // have no defined correlation; previously NaN produced a
+    // nonsense number and duplicates were double-counted.
+    let corrupt = |dict: &[(String, f64)]| {
+        dict.iter().any(|(_, v)| !v.is_finite())
+            || dict
+                .iter()
+                .enumerate()
+                .any(|(i, (m, _))| dict[..i].iter().any(|(o, _)| o == m))
+    };
+    if corrupt(rank_a) || corrupt(rank_b) {
+        return None;
+    }
     let models: Vec<String> = rank_a
         .iter()
         .map(|(m, _)| m.clone())
@@ -950,5 +1074,256 @@ mod tests {
         assert_eq!(parse_maze_moves("R, R\nD D"), vec!['R', 'R', 'D', 'D']);
         // Fallback: letters inside prose.
         assert_eq!(parse_maze_moves("go Right then Down"), vec!['R', 'D']);
+    }
+
+    #[test]
+    fn prompt_wording_stack_order_and_maze_dims() {
+        // Stack order is part of the goal state; the prompt
+        // must say so (2026-12-20 prompt audit).
+        let start = vec![vec!["A".to_string()], vec!["B".to_string()]];
+        let goal = vec![vec!["B".to_string()], vec!["A".to_string()]];
+        let prompt = bw_prompt(&start, &goal, &["A".to_string(), "B".to_string()]);
+        assert!(prompt.contains("in the order listed"), "{prompt}");
+        // Maze dimensions come from the grid shown, not from n.
+        let grid = vec![
+            vec!['#', '#', '#', '#'],
+            vec!['#', 'S', 'G', '#'],
+            vec!['#', '#', '#', '#'],
+        ];
+        let prompt = maze_prompt(&grid, 99);
+        assert!(prompt.contains("3 rows x 4 columns"), "{prompt}");
+    }
+    #[test]
+    fn extra_unknown_duplicated_content_never_keeps_100() {
+        // 2026-12-20 audit: before the fix, all four variants
+        // below scored 100 on 60 of 60 sampled tasks (40 maze +
+        // 20 blocksworld, seeds 0..20): move extraction dropped
+        // non-move content and simulation stopped at the goal.
+        let mut checked = 0;
+        for seed in 0..20i64 {
+            let mut gen = PlanningTaskGenerator::new(seed);
+            for band in ["small", "medium", "large"] {
+                let task = gen.next_task(band).unwrap();
+                checked += 1;
+                assert_eq!(score_planning(&task.reference_solution, &task).score, 100.0);
+                // TASK/SEED bookkeeping never reaches the model.
+                assert!(!task.prompt.contains(&task.task_id));
+                assert!(!task.prompt.contains("TASK "));
+                assert!(!task.prompt.contains("SEED "));
+                let extra = if task.kind == "maze" {
+                    "U"
+                } else {
+                    "move A to table"
+                };
+                for variant in [
+                    format!("{}\n€€€", task.reference_solution),
+                    format!("here is my plan\n{}\nthanks", task.reference_solution),
+                    format!("{0}\n{0}", task.reference_solution),
+                    format!("{}\n{extra}", task.reference_solution),
+                ] {
+                    let score = score_planning(&variant, &task);
+                    assert!(
+                        score.score < 100.0,
+                        "{band} seed {seed}: {variant:?} -> {}",
+                        score.score
+                    );
+                }
+                // Unknown/prose content is form-invalid: exactly 0.
+                assert_eq!(
+                    score_planning(&format!("{}\n€€€", task.reference_solution), &task).score,
+                    0.0
+                );
+            }
+        }
+        assert_eq!(checked, 60);
+        // Accepted form variants stay accepted (case, separators).
+        let mut gen = PlanningTaskGenerator::new(7);
+        let maze = gen.next_task("small").unwrap();
+        assert_eq!(
+            score_planning(&maze.reference_solution.to_lowercase(), &maze).score,
+            100.0
+        );
+        assert_eq!(
+            score_planning(&maze.reference_solution.replace('\n', ", "), &maze).score,
+            100.0
+        );
+        let mut gen = PlanningTaskGenerator::new(11);
+        let bw = gen.next_task("large").unwrap();
+        assert_eq!(
+            score_planning(&bw.reference_solution.to_lowercase(), &bw).score,
+            100.0
+        );
+        // Suffix/prefix junk glued to a move is not dropped.
+        assert_eq!(
+            score_planning(&bw.reference_solution.replacen('\n', "xyz\n", 1), &bw).score,
+            0.0
+        );
+        assert_eq!(
+            score_planning(&format!("x{}", bw.reference_solution), &bw).score,
+            0.0
+        );
+    }
+
+    #[test]
+    fn corrupt_inputs_do_not_panic() {
+        // Empty/ragged grids, out-of-bounds cells, unknown move
+        // letters: graceful None/illegal, no index panic.
+        assert_eq!(bfs_shortest(&[], (0, 0), (0, 0)), None);
+        assert_eq!(
+            bfs_shortest(&[vec!['S', ' '], vec![' ']], (0, 0), (0, 1)),
+            None
+        );
+        assert_eq!(bfs_shortest(&[vec!['S', 'G']], (5, 5), (0, 1)), None);
+        assert_eq!(simulate_maze(&[], (0, 0), (0, 0), &['R']), (false, 0, true));
+        assert_eq!(
+            simulate_maze(&[vec!['S', 'G']], (0, 0), (0, 1), &['X']),
+            (false, 0, true)
+        );
+        assert_eq!(
+            simulate_maze(&[vec!['S', ' '], vec![' ']], (0, 0), (0, 1), &['D', 'R']),
+            (false, 0, true)
+        );
+        // Moves after the goal count; goal must hold at the end.
+        assert_eq!(
+            simulate_maze(
+                &[vec!['S', ' ', 'G']],
+                (0, 0),
+                (0, 2),
+                &['R', 'R', 'L', 'R']
+            ),
+            (true, 4, false)
+        );
+        // Kind/expected mismatch and unknown kind score 0.
+        let mut gen = PlanningTaskGenerator::new(11);
+        let mut task = gen.next_task("large").unwrap();
+        task.kind = "maze".to_string();
+        assert_eq!(score_planning(&task.reference_solution, &task).score, 0.0);
+        task.kind = "bogus".to_string();
+        assert_eq!(score_planning(&task.reference_solution, &task).score, 0.0);
+        // Block names are A-Z only.
+        assert!(make_bw_task(
+            "x",
+            27,
+            "large",
+            &mut engine_core::pyrng::PyRandom::seed_i128(5),
+            5
+        )
+        .is_err());
+        // Spearman: NaN / duplicate models are undefined.
+        let nan: Vec<(String, f64)> =
+            vec![("a".into(), f64::NAN), ("b".into(), 1.0), ("c".into(), 2.0)];
+        let ok: Vec<(String, f64)> = vec![("a".into(), 1.0), ("b".into(), 2.0), ("c".into(), 3.0)];
+        assert_eq!(spearman(&nan, &ok), None);
+        let dup: Vec<(String, f64)> = vec![("a".into(), 1.0), ("a".into(), 1.0), ("b".into(), 2.0)];
+        assert_eq!(spearman(&dup, &ok), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "at least 2")]
+    fn maze_task_size_one_rejected_loudly() {
+        // n == 1: start == goal, empty reference scored 0
+        // against itself before the audit.
+        let _ = make_maze_task(
+            "t1",
+            1,
+            "small",
+            &mut engine_core::pyrng::PyRandom::seed_i128(3),
+            3,
+        );
+    }
+
+    #[test]
+    fn prompt_ideal_fingerprint_unchanged_by_scoring_fix() {
+        // FNV-1a over prompt + reference + task_id for seeds
+        // 0..20 x 3 bands, recorded before the 2026-12-20
+        // scoring fix: prompts, ideals and seeds are unchanged;
+        // only scoring tightened.
+        fn fnv(s: &str, h: &mut u64) {
+            for b in s.bytes() {
+                *h ^= b as u64;
+                *h = h.wrapping_mul(0x100000001b3);
+            }
+            *h ^= 0xff;
+            *h = h.wrapping_mul(0x100000001b3);
+        }
+        let mut h: u64 = 0xcbf29ce484222325;
+        for seed in 0..20i64 {
+            let mut gen = PlanningTaskGenerator::new(seed);
+            for band in ["small", "medium", "large"] {
+                let task = gen.next_task(band).unwrap();
+                fnv(&task.prompt, &mut h);
+                fnv(&task.reference_solution, &mut h);
+                fnv(&task.task_id, &mut h);
+            }
+        }
+        assert_eq!(h, 0xedb7272518c20ab5);
+    }
+
+    fn fnv_20261220(s: &str) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in s.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+    fn bare_nonfinite_20261220(s: &str) -> bool {
+        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
+    }
+
+    #[test]
+    fn valid_output_fingerprint_20261220() {
+        let task = PlanningTask {
+            task_id: "p1".into(),
+            kind: "maze".into(),
+            band: "small".into(),
+            size: 5,
+            prompt: "go".into(),
+            reference_solution: "RR".into(),
+            reference_moves: vec!["R".into()],
+            optimal_length: 2,
+            expected: Expected::Maze {
+                grid: vec!["..".into()],
+                start: (0, 0),
+                goal: (1, 0),
+                optimal_length: 2,
+            },
+            seed: 7,
+        };
+        let s = format!(
+            "{}{}",
+            task.to_json(),
+            PlanningScore {
+                score: 50.0,
+                optimal_length: 2,
+                actual_length: Some(4),
+                reached_goal: true,
+                illegal: false,
+                n_moves_parsed: 4
+            }
+            .to_json()
+        );
+        assert_eq!(
+            (s.len(), fnv_20261220(&s)),
+            (320, 9400899640665534044),
+            "{s}"
+        );
+    }
+    #[test]
+    fn nonfinite_json_renders_null_20261220() {
+        for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let s = PlanningScore {
+                score: v,
+                optimal_length: 2,
+                actual_length: None,
+                reached_goal: false,
+                illegal: true,
+                n_moves_parsed: 0,
+            }
+            .to_json();
+            assert!(!bare_nonfinite_20261220(&s), "{s}");
+            assert!(s.contains("\"score\": null"), "{s}");
+        }
     }
 }

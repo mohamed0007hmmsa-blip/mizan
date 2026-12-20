@@ -17,12 +17,89 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
 ### Added
 
+- **Rust↔Lean correspondence audit (2026-12-20):** `RustCorrespondence.lean` updated to current
+  Rust scoring (172 theorems; `Violations::validate` rejection,
+  form-map exactness, checked scoring, i64 saturation,
+  degenerate-task verdict; corpus 52 files / 2,644 theorems /
+  55,906 lines, `Master.lean` imports all 51 other modules).
+  Python reference mirrors prompt/scorer fairness fixes so all
+  four equivalence batteries pass exactly, including legacy
+  58 specs / 52 tasks / 17 fields at 52/52 and axes 102/102.
+  UI word-format verdict now requires comma form and exact
+  line count; extension admission leak-checks named private
+  metadata with `plain_question` scoped to encoded/distorted
+  families. Proptest corrected to 36,864 configured cases/run;
+  Kani counts marked historical (harnesses edited, not re-run).
+  Full evidence and limits:
+  `research/rust-lean-correspondence-audit-20261220.md`.
+- **Local iteration notes (2026-12-20, unreleased, not
+  uploaded):** relational scoring separates content from form
+  (a malformed board keeps partial content; form defects are
+  charged to form only, verdict unchanged); observable
+  error-pattern similarity uses magnitude-aware Bray-Curtis
+  (direction-only cosine demoted to a zero-weight labelled
+  diagnostic); the K1/K7 empirical kill check on existing
+  dynamic-attack replies fired the K1 signal (13–18 of 19
+  pooled content-wrong replies beyond the syndrome decoding
+  radius at r=9..3; 0 miscorrections), so syndrome decoding
+  is demoted to sparse-error recovery plus fingerprint/index,
+  not diagnosis of dense systematic errors, and syndrome
+  similarity to fingerprint/index only
+  (`research/k1-k7-dynamic-attack-20261220.md`). Full
+  syndrome-witness K1–K7 status consolidated the same day
+  and updated post-fixes
+  (`research/k1-k7-status-matrix-20261220.md`,
+  `research/k-status-matrix-post-fixes-20261220.md`): 21
+  clauses, 6 killed (K1a, K2a, K4(i), K4(iii-a), K6d
+  literal, K7a), 4 survived-that-clause (K1c, K4(iii-b),
+  K5a, K6c), 11 untested, no K fully adjudicated — so locked
+  confirmation stays unvalidated (K6a/K6b untested; K6d
+  killed literal, pre-lock grinding not prevented), checks
+  stay scorer-private/rank-limited (K2a), no
+  distance=difficulty claim (K3 untested), no general
+  diversity claim (K4), and the puncture q-count holds only
+  with checks neutralised (K5a). (Pre-post-fix wording said
+  5 killed / 4 survived / 12 untested.) Post-fix local
+  changes the same day, each partial with its kill/limit
+  standing: seed-dependent semantic placement (exact
+  duplicates 0/28680 on both re-measured 240-task samples,
+  ~58x rarer in expectation, not impossible; semantic ruler
+  changed, before/after scores not comparable seed-for-seed);
+  core-battery `strict_distinct` now checks prompt,
+  non-empty symbol prompt, ideal and actual seed separately
+  within one battery (exact equality only; extension
+  batteries still pair-only), with `distinctness_guarantee`
+  stated in the output; syndrome `PresentedPuzzle`
+  presentation split (`Puzzle` scorer-private, `a`/`b`/
+  `checks` private and redacted; interface split, not a
+  cryptographic boundary); versioned `LockContext` bound
+  lock (12/12 post-lock context substitutions rejected;
+  pre-lock grinding not prevented, no in-repo caller
+  migrated, legacy path legacy/unbound). These
+  qualifications were uploaded 2026-12-20. Documentation claims re-audited
+  against local code 2026-12-20
+  (`research/docs-claims-audit-20261220.md`,
+  `research/docs-post-fixes-refresh-20261220.md`); a full
+  `cargo test --workspace` run passed 555 tests, 0 failed
+  **before** these post-fix changes — that count is
+  historical, not a current workspace total, and was not
+  re-run in the docs refresh.
 - **Unified deviation witness** (2026-12-19): syndrome-coded
   witness generation with locked confirmation, dual-certificate
   cycle-regret, and their merge — free zeroth syndrome moment,
   one-check-fewer exact decoding (`2t <= r+1`), mutual puncture
   protection, deviation profiles for relative scoring, model
-  comparison, consistency and targeted generation. Lean:
+  comparison, consistency and targeted generation.
+  (Qualification, 2026-12-20 post-fixes:
+  locked confirmation is not validated weakness
+  confirmation — K6a/K6b untested, K6d killed literal
+  (context-bound lock is a partial fix; pre-lock grinding
+  not prevented, no in-repo caller migrated), only K6c
+  certificate fuzzing survived; syndrome `Puzzle` is
+  scorer-private with only `PresentedPuzzle` presentable
+  (interface split, not a cryptographic boundary); syndrome
+  similarity is fingerprint/index only, K7a killed, K7b
+  untested.) Lean:
   `SyndromeWitness` 80 + `DualCycleWitness` 51 +
   `UnifiedDeviationWitness` 18 theorems; corpus 52 files,
   2,637 theorems, 55,701 lines by `lean/count.sh`. Classical
@@ -106,7 +183,15 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   accounting, structural similarity, held-out combinations,
   stratified diverse batches — privileges (proven uniqueness,
   position fraction, filled floor) are never traded for
-  diversity.
+  diversity. (Qualification, 2026-12-20 post-fixes,
+  uploaded 2026-12-20: this is not a general
+  diversity/non-stereotypy claim — K4(i) and K4(iii-a) kill
+  signals fired and stand; after seed-dependent semantic
+  placement exact duplication was 0/28680 on both
+  re-measured samples, ~58x rarer in expectation, not
+  impossible; K4(ii) untested; see
+  `research/k1-k7-status-matrix-20261220.md` and
+  `research/semantic-exact-duplication-20261220.md`.)
 - **Randomised adversarial suite beside formal proof**
   (`engine-complexity::adversarial`, with
   `engine-uniqueness::independent`,
@@ -191,10 +276,13 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
   that expose memorization.
 - **Local quality gates:** `cargo fmt --check`, `cargo clippy` with
   warnings as errors, `cargo test`, and `cargo doc` with warnings as
-  errors. A CI workflow running the same gates is prepared
-  (`.github/workflows/ci.yml`), but its upload to GitHub is currently
-  blocked by the GitHub App's lack of workflow permission, so no
-  GitHub Actions run is claimed for this release yet.
+  errors. The CI workflow (`.github/workflows/ci.yml`, three
+  jobs: Rust, Python–Rust equivalence, Lean) is live on
+  GitHub. The separate release workflow
+  (`.github/workflows/release.yml`) exists in this repository
+  but is not on GitHub yet (workflow-file permission), so no
+  prebuilt release archive or checksum is claimed as
+  published for this release yet.
 
 ### Notes
 

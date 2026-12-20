@@ -290,8 +290,25 @@ def _rule_sentence(rule: Rule) -> str:
     raise ValueError(f"unknown rule kind {kind!r}")
 
 
-def prompt(task: Task) -> str:
-    """The full-precision text sent to a model for the WRITE task.
+def answer_format_sentence(width: int, height: int) -> str:
+    """Exact word-format answer sentence (mirrors Rust).
+
+    Prompt-only wording: seeds, rules and ideals are unchanged;
+    prompt-level comparisons across this boundary are not the
+    same ruler wording.
+    """
+    return (
+        f"Answer with ONLY the drawing: {height} lines, each line "
+        f"{width} cells separated by commas; each cell is "
+        "colour=symbol, or . for an empty cell. No explanation, "
+        "no other text.")
+
+
+def _prompt_spec(task: Task) -> str:
+    """Specification sentences without the answer-format sentence.
+
+    The symbol-format prompt states its own two-character form
+    in its head, so its body is this specification only.
 
     States the task and the general rules ONLY: grid size, shape
     family, the alphabets that may be used, and every general
@@ -323,6 +340,14 @@ def prompt(task: Task) -> str:
         sentences.append(
             "There is exactly one drawing that satisfies all the rules.")
     return " ".join(sentences)
+
+
+def prompt(task: Task) -> str:
+    """Full-precision WRITE prompt: specification plus the exact
+    answer format the scorer accepts. Never states the ideal's
+    cells, TASK, or SEED."""
+    return (_prompt_spec(task) + " "
+            + answer_format_sentence(task.width, task.height))
 
 
 # ---------------------------------------------------------------------------
@@ -534,7 +559,7 @@ def prompt_symbol(task: Task) -> str:
     lines, each exactly ``2 * width`` characters, each cell a
     colour letter plus a symbol, ``..`` for empty, no commas, no
     spaces, no explanation, and the colour-letter legend for the
-    task's colours) followed by the task body: ``prompt(task)``
+    task's colours) followed by the task body: the prompt specification
     with every colour word replaced by its code, word-boundary
     matched, so the alphabet list, the rule sentences, position
     sentences, and adjacency tokens ("color:red") all speak in
@@ -563,7 +588,7 @@ def prompt_symbol(task: Task) -> str:
         "explanation, just the drawing."
     )
     body = _COLOR_WORD_RE.sub(
-        lambda match: COLOR_CODES[match.group(1)], prompt(task))
+        lambda match: COLOR_CODES[match.group(1)], _prompt_spec(task))
     return head + "\n\n" + body
 
 

@@ -396,7 +396,40 @@ pub fn distinct_count(entries: &[DatasetEntry]) -> usize {
 /// duplicates are rejected loudly so a user file cannot
 /// silently shrink the distinct task space.
 pub fn parse_user_dataset(text: &str) -> Result<Vec<DatasetEntry>, String> {
+    // Audit 2026-12-20 bounds: an unbounded file/entry made
+    // pool construction and encoding allocate without limit.
+    const MAX_DATASET_BYTES: usize = 64 * 1024 * 1024;
+    const MAX_ENTRIES: usize = 1_000_000;
+    const MAX_FIELD_BYTES: usize = 64 * 1024;
+    if text.len() > MAX_DATASET_BYTES {
+        return Err(format!(
+            "user dataset of {} bytes exceeds the {MAX_DATASET_BYTES}-byte bound",
+            text.len()
+        ));
+    }
     let value = JsonValue::parse(text).map_err(|e| format!("invalid user dataset JSON: {e}"))?;
+    // Duplicate/unknown keys are silent-acceptance hazards:
+    // the JSON reader resolves duplicates last-wins, so a
+    // repeated "question" quietly replaced the first.
+    let check_keys = |pairs: &[(String, JsonValue)], allowed: &[&str], what: &str| {
+        let mut seen: Vec<&str> = Vec::new();
+        for (key, _) in pairs {
+            if seen.contains(&key.as_str()) {
+                return Err(format!("{what}: duplicate key {key:?}"));
+            }
+            seen.push(key.as_str());
+            if !allowed.contains(&key.as_str()) {
+                return Err(format!(
+                    "{what}: unknown key {key:?} (allowed: {})",
+                    allowed.join(", ")
+                ));
+            }
+        }
+        Ok(())
+    };
+    if let JsonValue::Obj(pairs) = &value {
+        check_keys(pairs, &["items"], "user dataset")?;
+    }
     let items: &[JsonValue] =
         match &value {
             JsonValue::Arr(items) => items,
@@ -417,9 +450,25 @@ pub fn parse_user_dataset(text: &str) -> Result<Vec<DatasetEntry>, String> {
     if items.is_empty() {
         return Err("user dataset is empty".into());
     }
+    if items.len() > MAX_ENTRIES {
+        return Err(format!(
+            "user dataset has {} entries, above the {MAX_ENTRIES}-entry bound",
+            items.len()
+        ));
+    }
     let mut entries = Vec::with_capacity(items.len());
     let mut seen = HashSet::new();
+    // Normalized question -> answer, for ambiguity detection.
+    let mut by_question: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
     for (i, item) in items.iter().enumerate() {
+        if let JsonValue::Obj(pairs) = item {
+            check_keys(
+                pairs,
+                &["question", "answer", "form"],
+                &format!("user dataset entry {i}"),
+            )?;
+        }
         let question = item
             .get("question")
             .and_then(|v| v.as_str())
@@ -433,16 +482,58 @@ pub fn parse_user_dataset(text: &str) -> Result<Vec<DatasetEntry>, String> {
                 "user dataset entry {i}: question and answer must be non-empty"
             ));
         }
+        if question.len() > MAX_FIELD_BYTES || answer.len() > MAX_FIELD_BYTES {
+            return Err(format!(
+                "user dataset entry {i}: question/answer exceeds the {MAX_FIELD_BYTES}-byte bound"
+            ));
+        }
+        // Audit 2026-12-20: whitespace the token rendering
+        // would silently drop or collapse (leading/trailing,
+        // tabs, newlines, runs of spaces) made the printed
+        // question differ from the user's text without a word.
+        // The answer is encoded verbatim, so its edge
+        // whitespace would become part of the ideal.
+        let rendered = question.split_whitespace().collect::<Vec<_>>().join(" ");
+        if rendered != question {
+            return Err(format!(
+                "user dataset entry {i}: question whitespace would be silently collapsed by rendering; use single spaces"
+            ));
+        }
+        if answer.trim() != answer {
+            return Err(format!(
+                "user dataset entry {i}: answer has leading/trailing whitespace"
+            ));
+        }
         if !seen.insert((question.to_string(), answer.to_string())) {
             return Err(format!(
                 "user dataset entry {i}: duplicate question+answer {question:?}"
             ));
         }
-        let form = item
-            .get("form")
-            .and_then(|v| v.as_str())
-            .unwrap_or("custom")
-            .to_string();
+        // One question, two answers: no unique ideal exists,
+        // however distinct the pairs look.
+        match by_question.get(question) {
+            Some(previous) if previous != answer => {
+                return Err(format!(
+                    "user dataset entry {i}: question {question:?} already has a different answer; no unique ideal"
+                ));
+            }
+            _ => {
+                by_question.insert(question.to_string(), answer.to_string());
+            }
+        }
+        // A non-string or blank form used to fall back silently
+        // to "custom", mislabelling the measurement branch.
+        let form = match item.get("form") {
+            None => "custom".to_string(),
+            Some(v) => match v.as_str() {
+                Some(form) if !form.trim().is_empty() && form.len() <= 128 => form.to_string(),
+                _ => {
+                    return Err(format!(
+                        "user dataset entry {i}: \"form\" must be a non-empty string of at most 128 bytes"
+                    ))
+                }
+            },
+        };
         entries.push(DatasetEntry {
             form,
             // User text is already in the user's language mix;
@@ -460,6 +551,13 @@ pub fn parse_user_dataset(text: &str) -> Result<Vec<DatasetEntry>, String> {
 
 /// Load and parse a user question file from disk.
 pub fn load_user_dataset(path: &str) -> Result<Vec<DatasetEntry>, String> {
+    if let Ok(meta) = std::fs::metadata(path) {
+        if meta.len() > 64 * 1024 * 1024 {
+            return Err(format!(
+                "user dataset {path:?} exceeds the 67108864-byte bound"
+            ));
+        }
+    }
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read user dataset {path:?}: {e}"))?;
     parse_user_dataset(&text)
@@ -540,5 +638,75 @@ mod tests {
         )
         .is_err());
         assert!(parse_user_dataset("not json").is_err());
+    }
+
+    #[test]
+    fn audit_user_dataset_ambiguity_and_silent_acceptance() {
+        // Fingerprint of the valid built-in set recorded before
+        // this audit's fix; enumeration must stay byte-identical.
+        let entries = builtin_dataset();
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for entry in &entries {
+            for b in entry
+                .form
+                .bytes()
+                .chain([0xff])
+                .chain(entry.canonical_question().bytes())
+                .chain([0xfe])
+                .chain(entry.answer.bytes())
+                .chain([0xfd])
+            {
+                h ^= u64::from(b);
+                h = h.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        }
+        assert_eq!(entries.len(), 1638);
+        assert_eq!(format!("{h:016x}"), "7ff7546539fdc345");
+
+        // Same question, two different answers: no unique ideal.
+        assert!(parse_user_dataset(
+            r#"[{"question":"capital?","answer":"Paris"},{"question":"capital?","answer":"London"}]"#
+        )
+        .is_err());
+        // Whitespace-normalized duplicates render identically.
+        assert!(parse_user_dataset(
+            r#"[{"question":"a  b","answer":"x"},{"question":"a b","answer":"x"}]"#
+        )
+        .is_err());
+        // Silent acceptance: non-string/empty form, unknown
+        // fields, duplicate JSON keys, wrapper extras.
+        for bad in [
+            r#"[{"question":"q","answer":"a","form":123}]"#,
+            r#"[{"question":"q","answer":"a","form":"  "}]"#,
+            r#"[{"question":"q","answer":"a","unique":false}]"#,
+            r#"[{"question":"q","question":"q2","answer":"a"}]"#,
+            r#"{"items":[{"question":"q","answer":"a"}],"extra":1}"#,
+            r#"{"items":[{"question":"q","answer":"a"}],"items":[]}"#,
+        ] {
+            assert!(parse_user_dataset(bad).is_err(), "{bad}");
+        }
+        // Whitespace the rendering would silently drop/collapse.
+        for bad in [
+            r#"[{"question":" q","answer":"a"}]"#,
+            r#"[{"question":"q ","answer":"a"}]"#,
+            "[{\"question\":\"a\\tb\",\"answer\":\"x\"}]",
+            "[{\"question\":\"a\\nb\",\"answer\":\"x\"}]",
+            r#"[{"question":"q","answer":" a"}]"#,
+            r#"[{"question":"q","answer":"a "}]"#,
+        ] {
+            assert!(parse_user_dataset(bad).is_err(), "{bad}");
+        }
+        // Oversized entry refused loudly.
+        let huge = format!(
+            "[{{\"question\":\"q\",\"answer\":\"{}\"}}]",
+            "x".repeat(100_000)
+        );
+        assert!(parse_user_dataset(&huge).is_err());
+        // Valid entries still parse exactly as before.
+        let ok =
+            parse_user_dataset(r#"[{"question":"ما عاصمة فرنسا؟","answer":"باريس"}]"#).unwrap();
+        assert_eq!(ok[0].canonical_question(), "ما عاصمة فرنسا؟");
+        assert_eq!(ok[0].answer, "باريس");
+        assert_eq!(ok[0].form, "custom");
     }
 }

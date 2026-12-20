@@ -38,7 +38,9 @@ pub const BAND_SPECS: [(usize, usize, usize); 6] = [
 /// 5x5, 3 up to 6x6, 4 up to 7x7, 5 for anything larger.
 /// (Python `difficulty_band` is duck-typed on width/height.)
 pub fn difficulty_band(width: usize, height: usize) -> usize {
-    let cells = width * height;
+    // Saturating: hand-built overflow-sized dims land in the top
+    // band instead of panicking (2026-12-20 adversarial audit).
+    let cells = width.saturating_mul(height);
     for (band, cap) in BAND_MAX_CELLS.iter().enumerate() {
         if cells <= *cap {
             return band;
@@ -111,10 +113,17 @@ impl LevelReport {
 /// Aggregate a level report from (band, verdict) pairs
 /// (verdict 1.0 = solved). The aggregation behind
 /// [`level_report`], kept separate so the counting is testable
-/// without tasks.
+/// without tasks. Pairs whose band is outside the ladder
+/// `0..=5` are corrupt evidence and are skipped entirely --
+/// they never claim a level (2026-12-20 adversarial audit);
+/// only a verdict of exactly 1.0 counts as solved, so NaN and
+/// infinite verdicts never solve.
 pub fn level_from_bands(model: &str, pairs: &[(i64, f64)]) -> LevelReport {
     let mut per_band: BTreeMap<i64, [usize; 2]> = BTreeMap::new();
-    for &(band, verdict) in pairs {
+    for &(band, verdict) in pairs
+        .iter()
+        .filter(|&&(band, _)| (0..=BAND_MAX_CELLS.len() as i64).contains(&band))
+    {
         let entry = per_band.entry(band).or_insert([0, 0]);
         entry[0] += if verdict == 1.0 { 1 } else { 0 };
         entry[1] += 1;
@@ -141,6 +150,8 @@ pub fn level_from_bands(model: &str, pairs: &[(i64, f64)]) -> LevelReport {
 pub fn level_report(model: &str, entries: &[(&Task, &WriteResult)]) -> LevelReport {
     let pairs: Vec<(i64, f64)> = entries
         .iter()
+        // A zero-sized grid is corrupt, not a band-0 solve.
+        .filter(|(task, _)| task.width > 0 && task.height > 0)
         .map(|(task, result)| (difficulty_band_task(task) as i64, result.verdict))
         .collect();
     level_from_bands(model, &pairs)
@@ -280,5 +291,21 @@ mod tests {
         });
         assert!(tasks.is_err());
         assert_eq!(seeds, vec![(478163327, 3, 3, 2)]);
+    }
+
+    #[test]
+    fn corrupt_bands_and_dims_never_claim_a_level() {
+        // Bands outside the ladder 0..=5 are corrupt evidence:
+        // skipped, never a level 999 / -5 claim.
+        let report = level_from_bands(
+            "m",
+            &[(999, 1.0), (-5, 1.0), (2, f64::NAN), (3, f64::INFINITY)],
+        );
+        assert_eq!(report.level, None);
+        assert_eq!(report.solves, 0);
+        assert_eq!(report.attempted, 2);
+        // Overflow-sized grids saturate to the top band, no panic.
+        assert_eq!(difficulty_band(usize::MAX, usize::MAX), 5);
+        assert_eq!(difficulty_band(usize::MAX, 2), 5);
     }
 }

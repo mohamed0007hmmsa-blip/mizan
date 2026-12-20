@@ -348,18 +348,44 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--format" => i += 2,
+            "--format" => {
+                // A trailing --format with no value must not be
+                // silently ignored (falling back to md).
+                args.get(i + 1).ok_or("--format needs md|json")?;
+                i += 2;
+            }
             "--require-provenance" => i += 1,
             "--note" => {
                 let spec = args.get(i + 1).ok_or("--note needs LABEL=text")?;
                 let (label, text) = spec.split_once('=').ok_or("--note needs LABEL=text")?;
+                if label.trim().is_empty() {
+                    return Err("--note label must not be empty".into());
+                }
+                if notes.iter().any(|(l, _)| l == label) {
+                    return Err(format!("duplicate --note for label {label:?}"));
+                }
                 notes.push((label.to_string(), text.to_string()));
                 i += 2;
+            }
+            spec if spec.starts_with('-') => {
+                return Err(format!(
+                    "unknown leaderboard argument {spec:?} (expected --format, --require-provenance, --note, or LABEL=results.jsonl)"
+                ));
             }
             spec => {
                 let (label, path) = spec
                     .split_once('=')
                     .ok_or("leaderboard inputs are LABEL=results.jsonl")?;
+                if label.trim().is_empty() || path.is_empty() {
+                    return Err(format!(
+                        "bad leaderboard input {spec:?} (expected LABEL=results.jsonl)"
+                    ));
+                }
+                // Duplicate labels would merge two result files
+                // under one model name (analyze already refuses).
+                if inputs.iter().any(|(l, _)| l == label) {
+                    return Err(format!("duplicate leaderboard label {label:?}"));
+                }
                 inputs.push((label.to_string(), path.to_string()));
                 i += 1;
             }
@@ -367,6 +393,13 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
     }
     if inputs.is_empty() {
         return Err("leaderboard needs at least one LABEL=results.jsonl".into());
+    }
+    for (label, _) in &notes {
+        if !inputs.iter().any(|(l, _)| l == label) {
+            return Err(format!(
+                "--note label {label:?} has no matching leaderboard input"
+            ));
+        }
     }
     let mut entries = Vec::new();
     for (label, path) in &inputs {
@@ -794,9 +827,12 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                         .last_pass_level
                         .map(|v| v.to_string())
                         .unwrap_or_else(|| "null".into()),
-                    report.threshold_score,
-                    report.score_interval.0,
-                    report.score_interval.1,
+                    // Via fmt_f64: an empty-evidence report's
+                    // NaN threshold/interval renders null with
+                    // status "no_data", never a bare NaN token.
+                    fmt_f64(report.threshold_score),
+                    fmt_f64(report.score_interval.0),
+                    fmt_f64(report.score_interval.1),
                     json_str(&report.status)
                 ))
             }
@@ -1099,8 +1135,14 @@ fn cmd_compositional(args: &[String]) -> Result<String, String> {
 
 /// JSON number for an f64 (Rust Display is shortest-round-trip;
 /// integral values print without `.0`, which JSON reads identically).
+/// Non-finite values render `null` (no data): a bare NaN/inf
+/// token is invalid JSON. Empty-evidence reports upstream now
+/// carry NaN, so every score field routed through here stays
+/// parseable and reads as no-data, never as a real score.
 fn fmt_f64(x: f64) -> String {
-    if x == x.trunc() && x.abs() < 1e15 {
+    if !x.is_finite() {
+        "null".to_string()
+    } else if x == x.trunc() && x.abs() < 1e15 {
         format!("{}", x as i64)
     } else {
         format!("{x}")
@@ -1345,6 +1387,31 @@ mod tests {
     }
 
     #[test]
+    fn leaderboard_argument_fairness_guards_are_loud() {
+        // Duplicate labels, orphan/duplicate notes, unknown
+        // flags, and valueless --format are refused before any
+        // file is read (paths need not exist for these).
+        for bad in [
+            vec!["leaderboard", "A=x.jsonl", "A=y.jsonl"],
+            vec!["leaderboard", "A=x.jsonl", "--note", "GHOST=hi"],
+            vec![
+                "leaderboard",
+                "A=x.jsonl",
+                "--note",
+                "A=one",
+                "--note",
+                "A=two",
+            ],
+            vec!["leaderboard", "A=x.jsonl", "--bogus"],
+            vec!["leaderboard", "A=x.jsonl", "--format"],
+            vec!["leaderboard", "=x.jsonl"],
+            vec!["leaderboard", "A="],
+        ] {
+            assert!(run(&args(&bad)).is_err(), "args: {bad:?}");
+        }
+    }
+
+    #[test]
     fn extension_gen_emits_only_certified_unique_task() {
         let out = run(&args(&[
             "extension",
@@ -1440,5 +1507,47 @@ mod tests {
         ]))
         .expect("certified break battery succeeds");
         assert_eq!(brk.matches("\"unique\": true").count(), 2, "{brk}");
+    }
+
+    #[test]
+    fn fmt_f64_never_emits_bare_nonfinite_json_tokens() {
+        // Empty-evidence reports carry NaN upstream; any score
+        // field reaching JSON must render null (no data), never
+        // a bare NaN/inf token that breaks JSON parsing.
+        assert_eq!(fmt_f64(f64::NAN), "null");
+        assert_eq!(fmt_f64(f64::INFINITY), "null");
+        assert_eq!(fmt_f64(f64::NEG_INFINITY), "null");
+        assert_eq!(fmt_f64(0.0), "0");
+        assert_eq!(fmt_f64(1.0), "1");
+        assert_eq!(fmt_f64(0.25), "0.25");
+        // Re-serialising a stdin number that overflowed f64
+        // (1e999) stays valid JSON.
+        let parsed = Json::parse("{\"profile\":{\"w\":1e999}}").unwrap();
+        let reserialised = parsed.get("profile").unwrap().to_json();
+        assert_eq!(reserialised, "{\"w\": null}");
+    }
+
+    #[test]
+    fn break_report_outcomes_render_finite_or_null() {
+        // Non-monotone evidence (fail at 0, pass above) still
+        // renders a finite threshold with its qualified status;
+        // the empty-report NaN path renders null, not NaN.
+        let out = run(&args(&[
+            "extension",
+            "break",
+            "--name",
+            "relational-rules",
+            "--count",
+            "2",
+            "--level-lo",
+            "0",
+            "--level-hi",
+            "1",
+            "--outcomes",
+            "01",
+        ]))
+        .expect("break report succeeds");
+        assert!(!out.contains("NaN") && !out.contains("inf"), "{out}");
+        assert!(out.contains("\"threshold_score\":"), "{out}");
     }
 }

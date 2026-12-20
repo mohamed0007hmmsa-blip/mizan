@@ -1,6 +1,6 @@
 /-
   DualCycleWitness.lean — Dual-Certificate Cycle-Regret Witness
-  (DCCRW), 2026-12-19. Local only, not uploaded.
+  (DCCRW), 2026-12-19. Rust counterpart: `engine-complexity::dual_witness` (correspondence by construction + tests, not proven).
 
   Hypothesis first (Mohamed's rule): before any Rust code, state
   the mechanism and prove or refute it here.
@@ -1018,8 +1018,8 @@ theorem relative_score_monotone {scale d₁ d₂ : Int}
 (componentwise absolute difference summed over components,
 here abstracted to three components) is a metric on the
 signature components: zero iff equal, symmetric, triangle.
-This is the comparison of two models' thinking patterns, or
-of one model against itself across test types. -/
+This compares observable deviation patterns of two models, or
+of one model across test types; not internal thinking. -/
 theorem pattern_distance_zero_of_equal
     (a b : Int → Int) (n : Nat)
     (h : ∀ i, i < n → a i = b i) :

@@ -3,17 +3,213 @@
 //! `cargo run --release -p engine-complexity --example shortcut_gate_measure`
 //! Optional args: `[count] [seed]` (default 120, 20261218 --
 //! the diversity batch seed, so count=120 is its prefix).
+//!
+//! INTERNAL OPERATOR MEASUREMENT ONLY: violations and
+//! near-misses are named by `task_id`. Never send this output
+//! to a model being measured. Arguments are strict (audit
+//! 2026-12-20): unparseable/extra arguments are a usage error
+//! (exit 2), never a silent fall-back to count=120/seed=
+//! 20261218; count must be positive (0 used to panic).
 
 use engine_complexity::diversity::{
     generate_diverse_batch, uncovered_rule_kinds, DiverseBatchOptions,
 };
-use engine_complexity::shortcut_gate::{audit_variants, gate_batch, VariantOptions};
+use engine_complexity::shortcut_gate::{
+    audit_variants, gate_batch, BaselineAggregate, BatchGateReport, VariantOptions, VariantReport,
+};
 use std::time::Instant;
+
+const USAGE: &str = "usage: shortcut_gate_measure [count] [seed]";
+
+fn parse_args(args: &[String]) -> Result<(usize, u64), String> {
+    if args.len() > 2 {
+        return Err(USAGE.into());
+    }
+    let count = match args.first() {
+        None => 120,
+        Some(a) => a
+            .parse::<usize>()
+            .map_err(|_| format!("count must be a positive integer, got {a:?}\n{USAGE}"))?,
+    };
+    if count == 0 {
+        return Err(format!("count must be positive\n{USAGE}"));
+    }
+    let seed = match args.get(1) {
+        None => 20261218,
+        Some(a) => a
+            .parse::<u64>()
+            .map_err(|_| format!("seed must be a non-negative integer, got {a:?}\n{USAGE}"))?,
+    };
+    Ok((count, seed))
+}
+
+/// Render an optional statistic: measured values keep their
+/// exact fixed-precision form; no data renders the explicit
+/// `no_data` marker, never bare `NaN` (2026-12-20
+/// direct-field consumer audit). All report fields below are
+/// read through their `*_opt` accessors, not the raw `f64`s.
+fn fmt_opt(value: Option<f64>, prec: usize, width: usize) -> String {
+    match value {
+        Some(v) => format!("{v:>width$.prec$}"),
+        None => format!("{:>width$}", "no_data"),
+    }
+}
+
+fn baseline_row(b: &BaselineAggregate) -> String {
+    format!(
+        "{:<26} {:>6} {} {} {} {} {}",
+        b.name,
+        b.solves,
+        fmt_opt(b.mean_content_score_opt(), 4, 12),
+        fmt_opt(b.max_content_score_opt(), 4, 12),
+        fmt_opt(b.mean_rules_share_opt(), 4, 12),
+        fmt_opt(b.max_rules_share_opt(), 4, 12),
+        fmt_opt(b.mean_contentful_share_opt(), 4, 14)
+    )
+}
+
+/// "No violations" is a claim about scored tasks only: with
+/// zero scored tasks it is `no_data`, never a measured none;
+/// with a partial denominator the denominator is named.
+fn violations_none_line(gate: &BatchGateReport) -> String {
+    if gate.no_data || gate.n_scored_tasks == 0 {
+        format!(
+            "violations: no_data (scored_tasks=0/{}; no task was scored, so no violation claim)",
+            gate.n_tasks
+        )
+    } else if gate.n_scored_tasks < gate.n_tasks {
+        format!(
+            "violations: none among scored (scored_tasks={}/{}; \
+             no cheap baseline solves any scored task exactly)",
+            gate.n_scored_tasks, gate.n_tasks
+        )
+    } else {
+        "violations: none (no cheap baseline solves any task exactly)".to_string()
+    }
+}
+
+fn uniqueness_none_line(gate: &BatchGateReport) -> String {
+    if gate.no_data || gate.n_scored_tasks == 0 {
+        format!(
+            "uniqueness_broken: no_data (scored_tasks=0/{}; no task was scored)",
+            gate.n_tasks
+        )
+    } else if gate.n_scored_tasks < gate.n_tasks {
+        format!(
+            "uniqueness_broken: none among scored (scored_tasks={}/{})",
+            gate.n_scored_tasks, gate.n_tasks
+        )
+    } else {
+        "uniqueness_broken: none".to_string()
+    }
+}
+
+/// Near-misses over scored tasks only: a no-data task has no
+/// best score to rank (its raw NaN sorted first under
+/// `total_cmp` and printed as the closest approach).
+fn near_miss_lines(gate: &BatchGateReport) -> Vec<String> {
+    let mut near: Vec<_> = gate
+        .task_gates
+        .iter()
+        .filter(|g| g.best_content_score_opt().is_some())
+        .collect();
+    near.sort_by(|a, b| {
+        b.best_content_score_opt()
+            .partial_cmp(&a.best_content_score_opt())
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let partial = gate.n_scored_tasks < gate.n_tasks;
+    let mut lines = vec![if partial {
+        format!(
+            "closest cheap approaches (top 5 by best content, scored_tasks={}/{}):",
+            gate.n_scored_tasks, gate.n_tasks
+        )
+    } else {
+        "closest cheap approaches (top 5 by best content):".to_string()
+    }];
+    if near.is_empty() {
+        lines.push(format!("  no_data (scored_tasks=0/{})", gate.n_tasks));
+    }
+    for g in near.iter().take(5) {
+        lines.push(format!(
+            "  {} {}x{} best={} content={} rules_share={} contentful_share={} admitted={}",
+            g.task_id,
+            g.width,
+            g.height,
+            g.best_content_baseline,
+            fmt_opt(g.best_content_score_opt(), 4, 0),
+            fmt_opt(g.best_rules_share_opt(), 4, 0),
+            fmt_opt(g.best_contentful_share_opt(), 4, 0),
+            g.admitted
+        ));
+    }
+    lines
+}
+
+/// Zero variant failures over zero applicable variants is no
+/// evidence, not a pass. (Partial applicability is the
+/// normal valid case here -- each aggregate summary above
+/// already names its applicable denominator -- so that
+/// line is unchanged.)
+fn variant_issues_line(failures: usize, variants: &VariantReport) -> String {
+    let applicable: usize = variants.aggregates.iter().map(|a| a.applicable).sum();
+    let attempted: usize = variants.aggregates.iter().map(|a| a.attempted).sum();
+    if applicable == 0 {
+        format!(
+            "variant issues named above: no_data (applicable=0/{attempted}; \
+             0 failures over no applicable variant is not a pass)"
+        )
+    } else {
+        format!("variant issues named above: {failures}")
+    }
+}
+
+/// Largest jump per variant over outcomes with measured
+/// deltas; a variant with none says `no_data` instead of
+/// silently printing nothing.
+fn largest_jump_lines(variants: &VariantReport) -> Vec<String> {
+    let mut lines = Vec::new();
+    for aggregate in &variants.aggregates {
+        let worst = variants
+            .outcomes
+            .iter()
+            .filter(|o| {
+                o.variant == aggregate.variant
+                    && o.applicable
+                    && o.rules_share_delta_opt().is_some()
+                    && o.content_delta_opt().is_some()
+            })
+            .max_by(|a, b| {
+                a.rules_share_delta_opt()
+                    .partial_cmp(&b.rules_share_delta_opt())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+        match worst {
+            Some(worst) => lines.push(format!(
+                "largest rules-share jump {}: task={} content_delta={} rules_delta={}",
+                aggregate.variant,
+                worst.task_id,
+                fmt_opt(worst.content_delta_opt(), 6, 0),
+                fmt_opt(worst.rules_share_delta_opt(), 6, 0)
+            )),
+            None => lines.push(format!(
+                "largest rules-share jump {}: no_data (applicable={}/{})",
+                aggregate.variant, aggregate.applicable, aggregate.attempted
+            )),
+        }
+    }
+    lines
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let count: usize = args.first().and_then(|a| a.parse().ok()).unwrap_or(120);
-    let seed: u64 = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(20261218);
+    let (count, seed) = match parse_args(&args) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("shortcut_gate_measure: {e}");
+            std::process::exit(2);
+        }
+    };
 
     let t0 = Instant::now();
     let batch = generate_diverse_batch(&DiverseBatchOptions {
@@ -21,7 +217,10 @@ fn main() {
         count,
         ..Default::default()
     })
-    .expect("diverse batch options are valid");
+    .unwrap_or_else(|e| {
+        eprintln!("shortcut_gate_measure: diverse batch failed: {e}");
+        std::process::exit(1)
+    });
     println!(
         "batch: requested={count} issued={} shortfall={} seed={seed} gen_elapsed={:.2}s",
         batch.tasks.len(),
@@ -45,26 +244,17 @@ fn main() {
         "mean_contentful"
     );
     for b in &gate.per_baseline {
-        println!(
-            "{:<26} {:>6} {:>12.4} {:>12.4} {:>12.4} {:>12.4} {:>14.4}",
-            b.name,
-            b.solves,
-            b.mean_content_score,
-            b.max_content_score,
-            b.mean_rules_share,
-            b.max_rules_share,
-            b.mean_contentful_share
-        );
+        println!("{}", baseline_row(b));
     }
     if gate.violations.is_empty() {
-        println!("violations: none (no cheap baseline solves any task exactly)");
+        println!("{}", violations_none_line(&gate));
     } else {
         for (task_id, baseline) in &gate.violations {
             println!("VIOLATION task={task_id} baseline={baseline}");
         }
     }
     if gate.uniqueness_broken.is_empty() {
-        println!("uniqueness_broken: none");
+        println!("{}", uniqueness_none_line(&gate));
     } else {
         for (task_id, baseline) in &gate.uniqueness_broken {
             println!("UNIQUENESS BROKEN task={task_id} baseline={baseline}");
@@ -72,21 +262,8 @@ fn main() {
     }
     // Near-misses: the five tasks a cheap baseline gets closest
     // to, named so they can be inspected, not averaged away.
-    let mut near: Vec<_> = gate.task_gates.iter().collect();
-    near.sort_by(|a, b| b.best_content_score.total_cmp(&a.best_content_score));
-    println!("closest cheap approaches (top 5 by best content):");
-    for g in near.iter().take(5) {
-        println!(
-            "  {} {}x{} best={} content={:.4} rules_share={:.4} contentful_share={:.4} admitted={}",
-            g.task_id,
-            g.width,
-            g.height,
-            g.best_content_baseline,
-            g.best_content_score,
-            g.best_rules_share,
-            g.best_contentful_share,
-            g.admitted
-        );
+    for line in near_miss_lines(&gate) {
+        println!("{line}");
     }
     println!("gate_elapsed={:.2}s", t1.elapsed().as_secs_f64());
 
@@ -122,22 +299,13 @@ fn main() {
         }
     }
     println!(
-        "variant issues named above: {failures}; variant_elapsed={:.2}s",
+        "{}; variant_elapsed={:.2}s",
+        variant_issues_line(failures, &variants),
         t2.elapsed().as_secs_f64()
     );
     // Largest shortcut jump per variant, named.
-    for aggregate in &variants.aggregates {
-        if let Some(worst) = variants
-            .outcomes
-            .iter()
-            .filter(|o| o.variant == aggregate.variant && o.applicable)
-            .max_by(|a, b| a.rules_share_delta.total_cmp(&b.rules_share_delta))
-        {
-            println!(
-                "largest rules-share jump {}: task={} content_delta={:.6} rules_delta={:.6}",
-                aggregate.variant, worst.task_id, worst.content_delta, worst.rules_share_delta
-            );
-        }
+    for line in largest_jump_lines(&variants) {
+        println!("{line}");
     }
 
     // Why transpose/rotate90 inapplicability is only the pyramid
@@ -168,7 +336,10 @@ fn main() {
         reject_cheap_solved: true,
         ..Default::default()
     })
-    .expect("diverse batch options are valid");
+    .unwrap_or_else(|e| {
+        eprintln!("shortcut_gate_measure: diverse batch failed: {e}");
+        std::process::exit(1)
+    });
     let enforced_gate = gate_batch(&enforced.tasks);
     println!("\n== admission enforced at generation (reject_cheap_solved) ==");
     println!(
@@ -190,4 +361,101 @@ fn main() {
     );
     println!("{}", enforced.report.summary());
     println!("total_elapsed={:.2}s", t0.elapsed().as_secs_f64());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn defaults_and_valid_args_unchanged() {
+        assert_eq!(parse_args(&args(&[])), Ok((120, 20261218)));
+        assert_eq!(parse_args(&args(&["2", "5"])), Ok((2, 5)));
+    }
+
+    #[test]
+    fn empty_gate_and_variants_render_no_data_not_nan_or_none() {
+        // Direct-field consumer audit (2026-12-20): an empty
+        // or all-corrupt batch used to print bare NaN cells,
+        // "violations: none" as if measured, a near-miss
+        // header with nothing under it, "issues: 0", and no
+        // largest-jump line at all.
+        let gate = gate_batch(&[]);
+        assert!(gate.no_data);
+        for b in &gate.per_baseline {
+            let row = baseline_row(b);
+            assert!(row.contains("no_data"), "{row}");
+            assert!(!row.contains("NaN"), "{row}");
+        }
+        let line = violations_none_line(&gate);
+        assert!(line.contains("no_data"), "{line}");
+        assert!(!line.contains("none (no cheap"), "{line}");
+        let line = uniqueness_none_line(&gate);
+        assert!(line.contains("no_data"), "{line}");
+        let near = near_miss_lines(&gate).join("\n");
+        assert!(near.contains("no_data"), "{near}");
+        assert!(!near.contains("NaN"), "{near}");
+        let variants = audit_variants(&[], &VariantOptions::default());
+        let line = variant_issues_line(0, &variants);
+        assert!(line.contains("no_data"), "{line}");
+        let jumps = largest_jump_lines(&variants);
+        assert_eq!(jumps.len(), variants.aggregates.len());
+        for line in &jumps {
+            assert!(line.contains("no_data"), "{line}");
+            assert!(!line.contains("NaN"), "{line}");
+        }
+    }
+
+    #[test]
+    fn mixed_batch_near_misses_exclude_no_data_tasks() {
+        // One scored task + one corrupt (no-data) task: the
+        // corrupt task's NaN best score sorted FIRST under
+        // total_cmp and printed as the closest approach.
+        let batch = generate_diverse_batch(&DiverseBatchOptions {
+            seed: 20261218,
+            count: 1,
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(batch.tasks.len(), 1);
+        let mut corrupt = batch.tasks[0].clone();
+        corrupt.task_id = "corrupt-no-data".to_string();
+        corrupt.width = 0;
+        let gate = gate_batch(&[batch.tasks[0].clone(), corrupt]);
+        assert_eq!(gate.n_scored_tasks, 1);
+        let near = near_miss_lines(&gate).join("\n");
+        assert!(!near.contains("corrupt-no-data"), "{near}");
+        assert!(!near.contains("NaN"), "{near}");
+        assert!(near.contains("scored_tasks=1/2"), "{near}");
+        for b in &gate.per_baseline {
+            let row = baseline_row(b);
+            assert!(!row.contains("NaN"), "{row}");
+            assert!(!row.contains("no_data"), "{row}");
+        }
+        if gate.violations.is_empty() {
+            let line = violations_none_line(&gate);
+            assert!(line.contains("scored_tasks=1/2"), "{line}");
+        }
+        if gate.uniqueness_broken.is_empty() {
+            let line = uniqueness_none_line(&gate);
+            assert!(line.contains("scored_tasks=1/2"), "{line}");
+        }
+    }
+
+    #[test]
+    fn bad_args_rejected_not_defaulted() {
+        for v in [
+            vec!["abc"],
+            vec!["0"],
+            vec!["2", "xyz"],
+            vec!["2", "5", "extra"],
+            vec!["-1"],
+        ] {
+            assert!(parse_args(&args(&v)).is_err(), "accepted {v:?}");
+        }
+    }
 }

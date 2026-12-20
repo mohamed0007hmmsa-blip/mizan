@@ -101,7 +101,18 @@ pub fn try_rule_params(
         ));
     }
     for (key, value) in values {
-        if value.is_empty() || value.chars().any(|ch| ch.is_whitespace()) {
+        // Plain token: no whitespace, no canonical-text
+        // delimiters that no legitimate value carries (`|` and
+        // `;` separate description fields / sentences), and no
+        // control characters. Context delimiters that ARE part
+        // of values stay legal here (`,` in equal-division
+        // lists, `:` in adjacency sides, `=` in comparison ops);
+        // the rules crate validates those per kind.
+        if value.is_empty()
+            || value
+                .chars()
+                .any(|ch| ch.is_whitespace() || ch.is_control() || ch == '|' || ch == ';')
+        {
             return Err(format!(
                 "rule parameter {key}={} is not a plain token",
                 py_repr_str(value)
@@ -205,7 +216,9 @@ impl Rule {
         })
     }
 
-    /// Optional value by key.
+    /// Optional value by key. A hand-built rule with a duplicated
+    /// key (corrupt; [`Rule::try_new`] refuses it) reads its first
+    /// occurrence, matching [`Rule::to_json`].
     pub fn get_opt(&self, key: &str) -> Option<&str> {
         self.params
             .iter()
@@ -216,11 +229,20 @@ impl Rule {
     /// Python `to_dict()` as a JSON string. Note Python's dict keeps
     /// params in sorted storage order; so does this.
     pub fn to_json(&self) -> String {
-        let params: Vec<String> = self
-            .params
-            .iter()
-            .map(|(k, v)| format!("{}: {}", json_str(k), json_str(v)))
-            .collect();
+        // A hand-built rule with a duplicated key must not emit
+        // a JSON object with duplicate keys (parsers would keep
+        // the last, `get` reads the first -- silent divergence).
+        // Keep the first occurrence, as `get_opt` does. Valid
+        // rules have unique keys and are byte-identical.
+        let mut seen: Vec<&str> = Vec::new();
+        let mut params: Vec<String> = Vec::new();
+        for (k, v) in &self.params {
+            if seen.contains(&k.as_str()) {
+                continue;
+            }
+            seen.push(k.as_str());
+            params.push(format!("{}: {}", json_str(k), json_str(v)));
+        }
         format!(
             "{{\"kind\": {}, \"params\": {{{}}}}}",
             json_str(&self.kind),
@@ -309,6 +331,24 @@ impl Task {
     /// rules sorted into canonical order, known shape/mode, positive
     /// size matching the ideal, non-empty ideal, valid alphabet
     /// tokens. Optional fields take Python's defaults.
+    ///
+    /// Tightened beyond the Python original (adversarial audit
+    /// 2026-12-20): empty `task_id`, empty or duplicated
+    /// alphabets, an ideal whose `cells` shape disagrees with
+    /// its dimensions, and corrupt ideal tokens are all `Err`.
+    /// Empty `rules` stays legal (compositional tasks carry
+    /// none; the difficulty floor is a separate gate).
+    ///
+    /// Deliberately still permissive, by downstream design:
+    /// malformed/unknown/duplicated rules and ideal blocks
+    /// outside the alphabets are accepted here, because the
+    /// audit layer relabels and measures corrupt hand-built
+    /// tasks without panicking, and the certificate gate
+    /// (`verify_task_certificate`) is the validator that
+    /// rejects them cleanly. Tightening this constructor
+    /// against them was tried and broke those designed paths
+    /// (engine-audit tests), so the container stays a container
+    /// for exactly those two classes.
     // Signature mirrors the Python original parameter-for-parameter;
     // grouping into a struct would diverge from the ported API.
     #[allow(clippy::too_many_arguments)]
@@ -324,10 +364,14 @@ impl Task {
         rules: Vec<Rule>,
         ideal: Drawing,
     ) -> Result<Task, String> {
+        let task_id = task_id.into();
         let shape_kind = shape_kind.into();
         let symbol_mode = symbol_mode.into();
         let mut rules = rules;
         rules.sort_by_key(rule_sort_key);
+        if task_id.is_empty() {
+            return Err("task_id must not be empty".into());
+        }
         if !SHAPE_KINDS.contains(&shape_kind.as_str()) {
             return Err(format!("unknown shape kind {}", py_repr_str(&shape_kind)));
         }
@@ -348,8 +392,40 @@ impl Task {
                 return Err(format!("invalid alphabet token {}", py_repr_str(token)));
             }
         }
+        if allowed_symbols.is_empty() || allowed_colors.is_empty() {
+            return Err("task alphabets must not be empty".into());
+        }
+        for (name, alphabet) in [
+            ("allowed_symbols", &allowed_symbols),
+            ("allowed_colors", &allowed_colors),
+        ] {
+            let mut sorted = alphabet.clone();
+            sorted.sort();
+            sorted.dedup();
+            if sorted.len() != alphabet.len() {
+                return Err(format!("{name} must not contain duplicates"));
+            }
+        }
+        // The ideal must be a real drawing of the declared size:
+        // `cells` shape and block positions are re-validated
+        // (a hand-built literal can disagree with width/height)
+        // and its tokens must be valid. Candidate drawings stay
+        // permissive for scoring; the reference ideal does not
+        // get that pass. Ideal blocks outside the alphabets are
+        // NOT rejected here (see the doc comment: audit
+        // stereotypy measures search space from the alphabets
+        // alone, and the certificate gate rejects such tasks).
+        Drawing::try_new(width, height, ideal.cells.clone())?;
+        for block in ideal.filled_cells() {
+            if !is_valid_token(&block.color) || !is_valid_token(&block.symbol) {
+                return Err(format!(
+                    "ideal block at ({}, {}) carries a corrupt token",
+                    block.x, block.y
+                ));
+            }
+        }
         Ok(Task {
-            task_id: task_id.into(),
+            task_id,
             seed,
             width,
             height,
@@ -457,7 +533,14 @@ impl Task {
             self.unique,
             json_str(&self.uniqueness_method),
             json_str(&self.uniqueness_detail),
-            self.position_rule_fraction,
+            // A hand-mutated NaN/infinite fraction must not emit
+            // invalid JSON (`NaN` is not JSON); null says "no
+            // value" honestly instead of inventing a number.
+            if self.position_rule_fraction.is_finite() {
+                self.position_rule_fraction.to_string()
+            } else {
+                "null".to_string()
+            },
             self.global_only_unique
         )
     }
@@ -554,5 +637,133 @@ mod tests {
             ideal
         )
         .is_err());
+    }
+
+    #[test]
+    fn task_checked_constructor_rejects_corrupt_hand_built() {
+        use crate::blocks::Block;
+        let ideal = || Drawing::from_cells(1, 1, [Block::new(0, 0, "red", "*")]);
+        let sym = || vec!["*".to_string()];
+        let col = || vec!["red".to_string()];
+        let mk =
+            |id: &str, syms: Vec<String>, cols: Vec<String>, rules: Vec<Rule>, ideal: Drawing| {
+                Task::try_new(id, 1, 1, 1, "line", "constrained", syms, cols, rules, ideal)
+            };
+        // Each corrupt class is a clean Err (all were accepted
+        // before the 2026-12-20 audit).
+        assert!(mk("", sym(), col(), vec![], ideal()).is_err());
+        assert!(mk("t", vec![], col(), vec![], ideal()).is_err());
+        assert!(mk("t", sym(), vec![], vec![], ideal()).is_err());
+        assert!(mk("t", vec!["*".into(), "*".into()], col(), vec![], ideal()).is_err());
+        assert!(mk(
+            "t",
+            sym(),
+            vec!["red".into(), "red".into()],
+            vec![],
+            ideal()
+        )
+        .is_err());
+        // Deliberately permissive (downstream audit design;
+        // the certificate gate rejects these): ideal outside
+        // the alphabets, unknown/malformed/duplicated rules.
+        assert!(mk("t", vec!["#".into()], vec!["blue".into()], vec![], ideal()).is_ok());
+        assert!(mk(
+            "t",
+            sym(),
+            col(),
+            vec![Rule {
+                kind: "bogus".into(),
+                params: vec![]
+            }],
+            ideal()
+        )
+        .is_ok());
+        let dup = Rule::from_pairs("symmetry", &[("axis", "vertical")]);
+        assert!(mk("t", sym(), col(), vec![dup.clone(), dup], ideal()).is_ok());
+        // Ragged ideal cells / wrong block position / corrupt
+        // ideal token, all via struct literals.
+        let ragged = Drawing {
+            width: 1,
+            height: 1,
+            cells: vec![vec![Some(Block::new(0, 0, "red", "*")), None], vec![]],
+        };
+        assert!(mk("t", sym(), col(), vec![], ragged).is_err());
+        let wrong_pos = Drawing {
+            width: 1,
+            height: 1,
+            cells: vec![vec![Some(Block::new(5, 5, "red", "*"))]],
+        };
+        assert!(mk("t", sym(), col(), vec![], wrong_pos).is_err());
+        let corrupt = Drawing {
+            width: 1,
+            height: 1,
+            cells: vec![vec![Some(Block {
+                x: 0,
+                y: 0,
+                color: "a b".into(),
+                symbol: "".into(),
+            })]],
+        };
+        assert!(mk("t", sym(), col(), vec![], corrupt).is_err());
+        // Empty rules stays legal.
+        assert!(mk("t", sym(), col(), vec![], ideal()).is_ok());
+        // Non-finite fraction serialises as null, never NaN.
+        let mut t = mk("t", sym(), col(), vec![], ideal()).unwrap();
+        t.position_rule_fraction = f64::NAN;
+        assert!(t.to_json().contains("\"position_rule_fraction\": null"));
+        t.position_rule_fraction = f64::INFINITY;
+        assert!(!t.to_json().contains("inf"));
+        t.position_rule_fraction = 0.25;
+        assert!(t.to_json().contains("\"position_rule_fraction\": 0.25"));
+    }
+
+    #[test]
+    fn plain_token_and_duplicate_json() {
+        // Audit 2026-12-20: canonical-text delimiters and control
+        // characters in a value were accepted as plain tokens.
+        for bad in ["a|b", "a;b", "a\u{1}b", "a b", ""] {
+            assert!(
+                try_rule_params(
+                    "count",
+                    &[
+                        ("target", "color"),
+                        ("value", bad),
+                        ("n", "1"),
+                        ("op", "==")
+                    ]
+                )
+                .is_err(),
+                "{bad:?}"
+            );
+        }
+        // Context delimiters that are part of values stay legal.
+        assert!(try_rule_params(
+            "equal_division",
+            &[("target", "color"), ("values", "red,blue"), ("each", "1")]
+        )
+        .is_ok());
+        assert!(try_rule_params(
+            "adjacency_ban",
+            &[
+                ("first", "color:red"),
+                ("second", "symbol:*"),
+                ("direction", "any"),
+                ("radius", "1")
+            ]
+        )
+        .is_ok());
+        // Hand-built duplicate key: JSON keeps the first, like get.
+        let dup = Rule {
+            kind: "symmetry".into(),
+            params: vec![
+                ("axis".into(), "vertical".into()),
+                ("axis".into(), "horizontal".into()),
+            ],
+        };
+        assert_eq!(dup.get("axis"), "vertical");
+        assert_eq!(
+            dup.to_json(),
+            "{\"kind\": \"symmetry\", \"params\": {\"axis\": \"vertical\"}}"
+        );
     }
 }

@@ -44,10 +44,27 @@ pub fn is_valid_token(token: &str) -> bool {
     !token.is_empty() && !token.chars().any(|ch| FORBIDDEN_IN_TOKEN.contains(&ch))
 }
 
+/// Largest grid (in cells) the allocating constructors
+/// ([`Drawing::try_empty`], [`Drawing::try_from_cells`]) will
+/// materialise. Matches the bound the uniqueness/generation
+/// gates already refuse above; valid tasks are far below it.
+/// A hand-built [`Drawing`] literal or [`Drawing::try_new`] over
+/// caller-allocated cells is not capped: that memory already
+/// exists, so refusing it would only break valid drawings.
+pub const MAX_DRAWING_CELLS: usize = 16_777_216;
+
 /// The four side-sharing neighbours of cell `(x, y)`, in Python's
 /// order. "Next to" means sharing a side, never diagonal.
+/// Saturating at the `i64` extremes (a neighbour coordinate
+/// beyond `i64` cannot be represented; saturation keeps the
+/// result on the same side instead of overflowing/wrapping).
 pub fn neighbours4(x: i64, y: i64) -> [(i64, i64); 4] {
-    [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+    [
+        (x.saturating_add(1), y),
+        (x.saturating_sub(1), y),
+        (x, y.saturating_add(1)),
+        (x, y.saturating_sub(1)),
+    ]
 }
 
 /// One cell of the grid, at block coordinates `(x, y)`, carrying a
@@ -116,6 +133,23 @@ impl Block {
     }
 }
 
+/// Zero/huge dimension gate for the allocating constructors,
+/// with the same messages [`Drawing::try_new`] uses for zero.
+fn check_allocatable(width: usize, height: usize) -> Result<(), String> {
+    if width == 0 {
+        return Err(format!("width must be a positive integer, got {width}"));
+    }
+    if height == 0 {
+        return Err(format!("height must be a positive integer, got {height}"));
+    }
+    match width.checked_mul(height) {
+        Some(cells) if cells <= MAX_DRAWING_CELLS => Ok(()),
+        _ => Err(format!(
+            "drawing {width}x{height} exceeds {MAX_DRAWING_CELLS} cells"
+        )),
+    }
+}
+
 /// A rectangular grid of blocks. `cells` is rows (`y`) of columns
 /// (`x`); an entry is a [`Block`] or `None` (empty cell). Every
 /// block in the grid must sit at its own `(x, y)`.
@@ -157,6 +191,16 @@ impl Drawing {
                             block.x, block.y
                         ));
                     }
+                    // Token validity is deliberately NOT checked
+                    // here: `Block` fields are public, and a
+                    // hand-built drawing carrying a corrupt
+                    // colour/symbol (empty, whitespace, delimiter)
+                    // is scored downstream as form + content
+                    // errors (engine-complexity pins this), so
+                    // construction must not panic on it. The
+                    // checked gate is `Block::try_new`; rendering
+                    // a corrupt drawing yields ambiguous canonical
+                    // text, which parsers reject cell by cell.
                 }
             }
         }
@@ -172,9 +216,24 @@ impl Drawing {
         Self::try_new(width, height, cells).unwrap_or_else(|e| panic!("{e}"))
     }
 
-    /// An all-empty grid of the given size.
+    /// Checked [`Drawing::empty`]: zero dimensions and grids
+    /// above [`MAX_DRAWING_CELLS`] are a clean `Err`, decided
+    /// before any allocation (never an OOM/capacity panic).
+    pub fn try_empty(width: usize, height: usize) -> Result<Drawing, String> {
+        check_allocatable(width, height)?;
+        Ok(Drawing {
+            width,
+            height,
+            cells: vec![vec![None; width]; height],
+        })
+    }
+
+    /// An all-empty grid of the given size. Panics on zero or
+    /// over-[`MAX_DRAWING_CELLS`] dimensions (the signature has
+    /// no error channel; use [`Drawing::try_empty`] to handle
+    /// untrusted sizes).
     pub fn empty(width: usize, height: usize) -> Drawing {
-        Drawing::new(width, height, vec![vec![None; width]; height])
+        Self::try_empty(width, height).unwrap_or_else(|e| panic!("{e}"))
     }
 
     /// Build a drawing from the filled blocks; every other cell is
@@ -185,6 +244,10 @@ impl Drawing {
         height: usize,
         filled: impl IntoIterator<Item = Block>,
     ) -> Result<Drawing, String> {
+        // Validate before allocating: a checked constructor must
+        // return Err on zero/huge dimensions, not panic or OOM
+        // inside `vec![vec![None; width]; height]`.
+        check_allocatable(width, height)?;
         let mut grid: Vec<Vec<Option<Block>>> = vec![vec![None; width]; height];
         for block in filled {
             if block.x >= width || block.y >= height {
@@ -217,13 +280,21 @@ impl Drawing {
     /// The block at `(x, y)`, or `None` if that cell is empty.
     /// Panics outside the grid (Python raises `ValueError`).
     pub fn at(&self, x: usize, y: usize) -> Option<&Block> {
-        if x >= self.width || y >= self.height {
-            panic!("cell ({x}, {y}) is outside the grid");
+        // `get`, not indexing: a hand-constructed drawing whose
+        // `cells` shape disagrees with `width`/`height` (public
+        // fields) panics with the documented message, not an
+        // index-out-of-bounds inside the grid.
+        match self.cells.get(y).and_then(|row| row.get(x)) {
+            Some(cell) if x < self.width && y < self.height => cell.as_ref(),
+            _ => panic!("cell ({x}, {y}) is outside the grid"),
         }
-        self.cells[y][x].as_ref()
     }
 
     /// All filled blocks, in row-major order (y, then x).
+    /// Stored cells are counted verbatim, even in a hand-built
+    /// drawing whose `cells` shape disagrees with
+    /// `width`/`height`: corrupt extra blocks are evidence a
+    /// scorer must charge for, never silently hidden here.
     pub fn filled_cells(&self) -> Vec<&Block> {
         self.cells
             .iter()
@@ -286,30 +357,53 @@ impl Drawing {
     /// `"horizontal"` (top-bottom mirror, y -> height-1-y), or
     /// `"both"`. Mirroring forces filled-ness too: the mirror of a
     /// filled cell must be filled with the same block, and the
-    /// mirror of an empty cell must be empty. Panics on an unknown
-    /// axis (Python raises `ValueError`).
+    /// mirror of an empty cell must be empty. An unknown axis is
+    /// `false` (fail-closed: symmetry under an axis the engine
+    /// does not define is never claimed; Python raises, but a
+    /// boolean has a safe value here and corrupt rule params
+    /// reach this through the checkers). A hand-constructed
+    /// drawing whose `cells` shape disagrees with
+    /// `width`/`height`, or whose blocks do not sit at their own
+    /// `(x, y)`, is likewise `false`, never vacuously symmetric.
+    /// A zero-dimension hand-built drawing is `false` too: no
+    /// cells is no evidence of symmetry (the checked
+    /// constructors refuse zero dimensions, so no valid drawing
+    /// is affected; an all-empty drawing of positive size stays
+    /// symmetric, which is mathematical truth).
     pub fn is_symmetric(&self, axis: &str) -> bool {
+        if self.width == 0 || self.height == 0 {
+            return false;
+        }
         match axis {
             "vertical" | "horizontal" => {}
             "both" => {
                 return self.is_symmetric("vertical") && self.is_symmetric("horizontal");
             }
-            other => panic!("unknown symmetry axis {}", py_repr_str(other)),
+            _ => return false,
         }
-        for block in self.filled_cells() {
-            let (mx, my) = if axis == "vertical" {
-                (self.width - 1 - block.x, block.y)
-            } else {
-                (block.x, self.height - 1 - block.y)
-            };
-            match &self.cells[my][mx] {
-                None => return false,
-                Some(other) => {
-                    if (other.color.as_str(), other.symbol.as_str())
-                        != (block.color.as_str(), block.symbol.as_str())
-                    {
-                        return false;
+        if self.cells.len() != self.height || self.cells.iter().any(|row| row.len() != self.width) {
+            return false;
+        }
+        for (y, row) in self.cells.iter().enumerate() {
+            for (x, cell) in row.iter().enumerate() {
+                let Some(block) = cell else { continue };
+                if (block.x, block.y) != (x, y) {
+                    return false;
+                }
+                let (mx, my) = if axis == "vertical" {
+                    (self.width - 1 - x, y)
+                } else {
+                    (x, self.height - 1 - y)
+                };
+                match self.cells.get(my).and_then(|r| r.get(mx)) {
+                    Some(Some(other)) => {
+                        if (other.color.as_str(), other.symbol.as_str())
+                            != (block.color.as_str(), block.symbol.as_str())
+                        {
+                            return false;
+                        }
                     }
+                    _ => return false,
                 }
             }
         }
@@ -403,5 +497,169 @@ mod tests {
             d.to_json(),
             "{\"width\": 3, \"height\": 2, \"cells\": [{\"x\": 0, \"y\": 0, \"color\": \"red\", \"symbol\": \"*\"}, {\"x\": 2, \"y\": 0, \"color\": \"red\", \"symbol\": \"*\"}, {\"x\": 1, \"y\": 1, \"color\": \"blue\", \"symbol\": \"#\"}]}"
         );
+    }
+
+    #[test]
+    fn corrupt_block_tokens_clean_at_checked_gate_permissive_in_drawing() {
+        // `Block::try_new` is the checked gate: empty,
+        // whitespace, and delimiter colour/symbol are clean
+        // errors there.
+        for (color, symbol) in [
+            ("", "*"),
+            (" ", "*"),
+            ("a b", "*"),
+            ("a=b", "c"),
+            ("red", ""),
+            ("red", " "),
+            ("red", "a,b"),
+            ("red", "a b"),
+            ("red", "a|b"),
+            ("red", "\t"),
+        ] {
+            assert!(
+                Block::try_new(0, 0, color, symbol).is_err(),
+                "{color:?}/{symbol:?}"
+            );
+            // Struct literals bypass that gate (public fields);
+            // drawing construction stays permissive by design
+            // so scorers can charge form + content for a
+            // corrupt-token drawing instead of panicking
+            // (pinned by engine-complexity). Rendering is
+            // verbatim; parsers reject such cells.
+            let bad = Block {
+                x: 0,
+                y: 0,
+                color: color.into(),
+                symbol: symbol.into(),
+            };
+            let d = Drawing::try_new(1, 1, vec![vec![Some(bad.clone())]]).unwrap();
+            assert_eq!(d.rows_as_text(), [format!("{color}={symbol}")]);
+            assert!(Drawing::try_from_cells(1, 1, [bad]).is_ok());
+        }
+        // Multi-char tokens are valid by design (colour names,
+        // internal tokens such as "comma", emoji).
+        let ok = Drawing::try_from_cells(
+            2,
+            1,
+            [
+                Block::new(0, 0, "crimson", "comma"),
+                Block::new(1, 0, "red", "🙂"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(ok.rows_as_text(), ["crimson=comma,red=🙂"]);
+        // Zero dimensions are a clean Err, not a panic, on the
+        // checked constructors.
+        assert!(Drawing::try_new(0, 1, vec![]).is_err());
+        assert!(Drawing::try_new(1, 0, vec![]).is_err());
+        assert!(Drawing::try_from_cells(0, 1, []).is_err());
+    }
+
+    #[test]
+    fn inconsistent_hand_built_drawing_does_not_panic() {
+        // `cells` shape disagreeing with width/height, and a
+        // block outside the declared width: not symmetric, no
+        // underflow/index panic.
+        let short = Drawing {
+            width: 3,
+            height: 2,
+            cells: vec![vec![Some(Block::new(0, 0, "red", "*"))]],
+        };
+        assert!(!short.is_symmetric("vertical"));
+        assert!(!short.is_symmetric("horizontal"));
+        let outside = Drawing {
+            width: 1,
+            height: 1,
+            cells: vec![vec![None, Some(Block::new(1, 0, "red", "*"))]],
+        };
+        assert!(!outside.is_symmetric("vertical"));
+        let zero = Drawing {
+            width: 0,
+            height: 0,
+            cells: vec![],
+        };
+        // Zero dimensions: no evidence, never vacuously
+        // symmetric (was `true` before the 2026-12-20
+        // blocks/drawing audit).
+        assert!(!zero.is_symmetric("vertical"));
+        assert!(!zero.is_symmetric("both"));
+        let zero_w = Drawing {
+            width: 0,
+            height: 2,
+            cells: vec![vec![], vec![]],
+        };
+        assert!(!zero_w.is_symmetric("both"));
+        let zero_h = Drawing {
+            width: 3,
+            height: 0,
+            cells: vec![],
+        };
+        assert!(!zero_h.is_symmetric("horizontal"));
+        assert_eq!(zero.n_filled(), 0);
+        assert!(zero.rows_as_text().is_empty());
+    }
+
+    #[test]
+    fn adversarial_dimensions_and_symmetry() {
+        // Saturating neighbours at the i64 extremes (was an
+        // overflow panic in debug / wrap in release).
+        assert_eq!(
+            neighbours4(i64::MAX, i64::MIN),
+            [
+                (i64::MAX, i64::MIN),
+                (i64::MAX - 1, i64::MIN),
+                (i64::MAX, i64::MIN + 1),
+                (i64::MAX, i64::MIN),
+            ]
+        );
+        // Checked allocating constructors: clean Err, decided
+        // before allocation, on zero and huge dimensions.
+        for (w, h) in [
+            (0, 1),
+            (1, 0),
+            (usize::MAX / 2, 1),
+            (1, usize::MAX / 2),
+            (20_000, 1_000), // 20M cells > MAX_DRAWING_CELLS
+            (MAX_DRAWING_CELLS + 1, 1),
+        ] {
+            assert!(Drawing::try_empty(w, h).is_err(), "try_empty {w}x{h}");
+            assert!(
+                Drawing::try_from_cells(w, h, []).is_err(),
+                "try_from_cells {w}x{h}"
+            );
+        }
+        assert!(Drawing::try_empty(1, 1).is_ok());
+        // Symmetry: unknown axis and corrupt hand-built shapes
+        // are false, never a panic or a vacuous pass.
+        assert!(!Drawing::empty(2, 2).is_symmetric("diagonal"));
+        assert!(!Drawing::empty(2, 2).is_symmetric(""));
+        let wrong_pos = Drawing {
+            width: 2,
+            height: 1,
+            cells: vec![vec![Some(Block::new(1, 0, "red", "*")), None]],
+        };
+        assert!(!wrong_pos.is_symmetric("vertical"));
+        let extra_row = Drawing {
+            width: 1,
+            height: 1,
+            cells: vec![vec![Some(Block::new(0, 0, "red", "*"))], vec![]],
+        };
+        assert!(!extra_row.is_symmetric("vertical"));
+        assert!(!extra_row.is_symmetric("both"));
+        // An all-empty valid drawing is symmetric (mathematical
+        // truth, not a certificate: uniqueness gates reject
+        // empty ideals separately).
+        assert!(Drawing::empty(2, 2).is_symmetric("both"));
+    }
+
+    #[test]
+    #[should_panic(expected = "cell (2, 0) is outside the grid")]
+    fn at_inconsistent_drawing_panics_with_documented_message() {
+        let short = Drawing {
+            width: 3,
+            height: 1,
+            cells: vec![vec![None]],
+        };
+        let _ = short.at(2, 0);
     }
 }

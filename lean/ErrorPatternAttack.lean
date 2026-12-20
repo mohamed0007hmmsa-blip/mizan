@@ -226,11 +226,11 @@ theorem unconfirmed_zero_not_break {tasks : Nat} (h : tasks < 5) :
   unfold confirmedZero; simp; omega
 #print axioms unconfirmed_zero_not_break
 
-/-- Thinking similarity is a weighted percentage of three
-components in `[0,100]` (scaled by 1000 to stay in Nat):
-identical components give exactly 100. -/
-def similarityMilli (agreement cosine jaccard : Nat) : Nat :=
-  4 * agreement + 3 * cosine + 3 * jaccard
+/-- Observable error-pattern similarity (not internal thinking)
+is a weighted percentage of agreement, magnitude-aware Bray-Curtis,
+and Jaccard components in `[0,100]` (scaled by 1000, Nat). -/
+def similarityMilli (agreement brayCurtis jaccard : Nat) : Nat :=
+  4 * agreement + 3 * brayCurtis + 3 * jaccard
 
 theorem similarity_identical_100 : similarityMilli 100 100 100 = 1000 := rfl
 #print axioms similarity_identical_100
