@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   Bridge.lean — Project 2, Proof Blue Team, LOOP ROUND 4
   (the engine↔Lean gain bridge; FLAG from Round 3).
@@ -440,27 +442,11 @@ theorem bgSpecSum_le (st : BGState) (idxs : List Nat) (ε : Rat)
     grind
 #print axioms bgSpecSum_le
 
-/-- A sum of constant terms is length × the constant. -/
-theorem bg_map_const_sum (f : Nat → Rat) (idxs : List Nat) (c : Rat)
-    (h : ∀ i ∈ idxs, f i = c) :
-    (idxs.map f).sum = (idxs.length : Rat) * c := by
-  induction idxs with
-  | nil => simp
-  | cons i idxs ih =>
-    have hi : f i = c := h i (by simp)
-    have hr : ∀ j ∈ idxs, f j = c := fun j hj => h j (by simp [hj])
-    have ih2 := ih hr
-    simp only [List.map_cons, List.sum_cons, List.length_cons]
-    push_cast
-    rw [hi, ih2]
-    grind
-#print axioms bg_map_const_sum
-
 /-- The total specific factor of the bundle when every specific factor
     is the constant `c`. -/
 theorem bgSpecSum_const_state (L c : Rat) (load : Nat → Rat) :
     bgSpecSum ⟨L, fun _ => c, load⟩ bgBundle = 9 * c := by
-  have hh := bg_map_const_sum (fun _ : Nat => c) bgBundle c (fun i _ => rfl)
+  have hh := MizanFoundation.map_const_sum_rat (fun _ : Nat => c) bgBundle c (fun i _ => rfl)
   have hlen : (bgBundle.length : Rat) = 9 := by simp [bgBundle]
   rw [hlen] at hh
   show (bgBundle.map (fun _ => c)).sum = 9 * c
@@ -1038,17 +1024,6 @@ theorem bgCheckX_iff (σ : BGTask → Rat) (F Hf : List BGTask) (g : Rat) :
   · intro h; exact decide_eq_true h
 #print axioms bgCheckX_iff
 
-/-- Pointwise equality of functions gives equality of maps. -/
-theorem bg_map_eq_of_pointwise (f g : Nat → Rat) (l : List Nat)
-    (h : ∀ i ∈ l, f i = g i) : l.map f = l.map g := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    have ha : f a = g a := h a (by simp)
-    have hr : ∀ i ∈ l, f i = g i := fun i hi => h i (by simp [hi])
-    simp only [List.map_cons, ha, ih hr]
-#print axioms bg_map_eq_of_pointwise
-
 /-- BRIDGE LEMMA: under hF/hH, the measured spec IS the model's
     spec-sum. This is the identity that transports the checkable
     premise X into the additive model. -/
@@ -1062,15 +1037,15 @@ theorem bg_measured_spec_eq_spec_sum (st : BGState) (F Hf : Nat → BGTask)
     show ((bgBundle.map F).map σ).sum = (bgBundle.map (bgPerf st)).sum
     have hmap : (bgBundle.map F).map σ = bgBundle.map (bgPerf st) := by
       rw [List.map_map]
-      exact bg_map_eq_of_pointwise _ _ _ (fun i hi => hF i hi)
+      exact MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hF i hi)
     rw [hmap]
   have hJH : bgFamScore σ (bgBundle.map Hf) = 9 * st.L := by
     show ((bgBundle.map Hf).map σ).sum = 9 * st.L
     have hmap : (bgBundle.map Hf).map σ = bgBundle.map (fun _ => st.L) := by
       rw [List.map_map]
-      exact bg_map_eq_of_pointwise _ _ _ (fun i hi => hH i hi)
+      exact MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hH i hi)
     rw [hmap]
-    have hh := bg_map_const_sum (fun _ : Nat => st.L) bgBundle st.L (fun i _ => rfl)
+    have hh := MizanFoundation.map_const_sum_rat (fun _ : Nat => st.L) bgBundle st.L (fun i _ => rfl)
     have hlen : (bgBundle.length : Rat) = 9 := by simp [bgBundle]
     rw [hlen] at hh
     exact hh
@@ -1698,7 +1673,7 @@ theorem bg7_witness_famGain :
         bg7WitTsk i)
       = bgBundle.map (fun i =>
         if i = 0 then (1 : Rat) else if i = 1 then (1 : Rat) else 0) :=
-    bg_map_eq_of_pointwise _ _ _ (fun i _ => bg7_witness_percap i)
+    MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i _ => bg7_witness_percap i)
   show (bgBundle.map (fun i =>
       bg7PerCapGain bg7WitG bg7WitT bg7WitL bg7Wit0 bg7Wit0 bg7Wit0 bg7Wit0
         bg7WitTsk i)).sum = 2
@@ -1715,7 +1690,7 @@ theorem bg7_witness_bundleGain :
   have hG : bgGreedyJoint bg7WitG bg7WitTsk = 1 := by
     have hmap : bgBundle.map (fun i => bg7WitG (bg7WitTsk i) i)
         = bgBundle.map (fun i => if i = 0 then (1 : Rat) else 0) := by
-      apply bg_map_eq_of_pointwise
+      apply MizanFoundation.map_eq_of_pointwise_rat
       intro i _
       show (if ([i] : List Nat) = [0] then (1 : Rat) else 0) =
         (if i = 0 then (1 : Rat) else 0)
@@ -1732,7 +1707,7 @@ theorem bg7_witness_bundleGain :
   have hL : bgLocalJoint bg7WitL bg7WitTsk = 1 := by
     have hmap : bgBundle.map (fun i => bg7WitL (bg7WitTsk i) i)
         = bgBundle.map (fun i => if i = 1 then (1 : Rat) else 0) := by
-      apply bg_map_eq_of_pointwise
+      apply MizanFoundation.map_eq_of_pointwise_rat
       intro i _
       show (if ([i] : List Nat) = [1] then (1 : Rat) else 0) =
         (if i = 1 then (1 : Rat) else 0)
@@ -1875,7 +1850,7 @@ theorem bg7_famGain_eq_engine_sum (gspec : BGTask → Nat → Rat)
       bg7PerCapGain gspec tspec lspec kspec bspec rspec espec T i)).sum =
     (bgBundle.map (fun i =>
       bgEngGain [gk i, tk i, lk i, kk i, bk i, rk i, ek i] (nk i))).sum
-  rw [bg_map_eq_of_pointwise _ _ _
+  rw [MizanFoundation.map_eq_of_pointwise_rat _ _ _
     (fun i hi => bg7_percap_eq_engGain gspec tspec lspec kspec bspec rspec
       espec T gk tk lk kk bk rk ek nk i
       (hG i hi) (hT i hi) (hL i hi) (hK i hi) (hB i hi) (hR i hi) (hE i hi))]
@@ -2137,7 +2112,7 @@ theorem bg7_bound_fails_without_identification :
           (fun _ _ => (0 : Rat)) (fun _ _ => (0 : Rat)) (fun _ _ => (0 : Rat))
           (fun j => (⟨[j], []⟩ : BGTask)) i)
         = bgBundle.map (fun _ => (1 : Rat)) := by
-      apply bg_map_eq_of_pointwise
+      apply MizanFoundation.map_eq_of_pointwise_rat
       intro i _
       show max (if ([i] : List Nat) = [i] then (1 : Rat) else 0)
           (max 0 (max 0 (max 0 (max 0 (max 0 0))))) = 1
@@ -2344,7 +2319,7 @@ theorem bg7_witness_keystone_applies :
         (fun t => if t.rules = [] then (1 : Rat) / 6 else 0)
         = bgBundle.map (fun _ => (1 : Rat) / 6) := by
       rw [List.map_map]
-      apply bg_map_eq_of_pointwise
+      apply MizanFoundation.map_eq_of_pointwise_rat
       intro i _
       show (if ((⟨[], []⟩ : BGTask)).rules = [] then (1 : Rat) / 6 else 0) =
         1 / 6
@@ -2360,7 +2335,7 @@ theorem bg7_witness_keystone_applies :
         (fun t => if t.rules = [] then (1 : Rat) / 6 else 0)
         = bgBundle.map (fun _ => (0 : Rat)) := by
       rw [List.map_map]
-      apply bg_map_eq_of_pointwise
+      apply MizanFoundation.map_eq_of_pointwise_rat
       intro i _
       show (if ((⟨[0], []⟩ : BGTask)).rules = [] then (1 : Rat) / 6 else 0) =
         0
@@ -3069,7 +3044,7 @@ theorem bg8_famGain_eq_engine_sum_fam (gspec : BGTask → Nat → Rat)
       bg7PerCapGain gspec tspec lspec kspec bspec rspec espec T i)).sum =
     (fam.map (fun i =>
       bgEngGain [gk i, tk i, lk i, kk i, bk i, rk i, ek i] (nk i))).sum
-  rw [bg_map_eq_of_pointwise _ _ _
+  rw [MizanFoundation.map_eq_of_pointwise_rat _ _ _
     (fun i hi => bg7_percap_eq_engGain gspec tspec lspec kspec bspec rspec
       espec T gk tk lk kk bk rk ek nk i
       (hG i hi) (hT i hi) (hL i hi) (hK i hi) (hB i hi) (hR i hi) (hE i hi))]
@@ -3146,18 +3121,18 @@ theorem bg8_identification_load_bearing_fam (fam : List Nat) (hfam : fam ≠ [])
           (fun _ _ => 0) (fun _ _ => 0) (fun _ _ => 0) (fun _ _ => 0)
           (fun _ _ => 0) (fun _ => (⟨[], []⟩ : BGTask)) i)
           = fam.map (fun _ => (1 : Rat)) := by
-        apply bg_map_eq_of_pointwise
+        apply MizanFoundation.map_eq_of_pointwise_rat
         intro i _
         show max (1 : Rat) (max 0 (max 0 (max 0 (max 0 (max 0 0))))) = 1
         grind
       rw [hmap]
-      have h1 := bg_map_const_sum (fun _ : Nat => (1 : Rat)) fam 1 (fun i _ => rfl)
+      have h1 := MizanFoundation.map_const_sum_rat (fun _ : Nat => (1 : Rat)) fam 1 (fun i _ => rfl)
       rw [h1]
       grind
     have heng : (fam.map (fun i => bgEngGain [0, 0, 0, 0, 0, 0, 0] 3)).sum = 0 := by
       have hmap : fam.map (fun i => bgEngGain [0, 0, 0, 0, 0, 0, 0] 3)
           = fam.map (fun _ => (0 : Rat)) := by
-        apply bg_map_eq_of_pointwise
+        apply MizanFoundation.map_eq_of_pointwise_rat
         intro i _
         show bgEngGain [0, 0, 0, 0, 0, 0, 0] 3 = 0
         simp [bgEngGain, bgListMaxNat] <;> grind
@@ -3183,7 +3158,7 @@ theorem bg8_famScore_eq_bgScore_fam (st : BGState) (fam : List Nat)
   show ((fam.map F).map σ).sum = (fam.map (bgPerf st)).sum
   have hmap : (fam.map F).map σ = fam.map (bgPerf st) := by
     rw [List.map_map]
-    exact bg_map_eq_of_pointwise _ _ _ (fun i hi => hF i hi)
+    exact MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hF i hi)
   rw [hmap]
 #print axioms bg8_famScore_eq_bgScore_fam
 
@@ -3196,9 +3171,9 @@ theorem bg8_famScore_heldout_fam (st : BGState) (fam : List Nat)
   show ((fam.map Hf).map σ).sum = (fam.length : Rat) * st.L
   have hmap : (fam.map Hf).map σ = fam.map (fun _ => st.L) := by
     rw [List.map_map]
-    exact bg_map_eq_of_pointwise _ _ _ (fun i hi => hH i hi)
+    exact MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hH i hi)
   rw [hmap]
-  exact bg_map_const_sum (fun _ : Nat => st.L) fam st.L (fun i _ => rfl)
+  exact MizanFoundation.map_const_sum_rat (fun _ : Nat => st.L) fam st.L (fun i _ => rfl)
 #print axioms bg8_famScore_heldout_fam
 
 /-- BRIDGE LEMMA, ARBITRARY FAMILY: under hF/hH over the
@@ -3339,7 +3314,7 @@ theorem bg8_witness_famGain (K : Nat) :
         bg7WitTsk i)
       = (List.replicate K 0 ++ List.replicate K 1).map (fun i =>
         if i = 0 then (1 : Rat) else if i = 1 then (1 : Rat) else 0) :=
-    bg_map_eq_of_pointwise _ _ _ (fun i _ => bg7_witness_percap i)
+    MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i _ => bg7_witness_percap i)
   rw [hmap, List.map_append, List.sum_append]
   have h0 : ((List.replicate K 0).map (fun i =>
       if i = 0 then (1 : Rat) else if i = 1 then (1 : Rat) else 0)).sum = (K : Rat) := by
@@ -3366,7 +3341,7 @@ theorem bg8_witness_bundleGain (K : Nat) :
         (fun i => bg7WitG (bg7WitTsk i) i)
         = (List.replicate K 0 ++ List.replicate K 1).map
           (fun i => if i = 0 then (1 : Rat) else 0) :=
-      bg_map_eq_of_pointwise _ _ _ (fun i _ => bg8_witG_apply i)
+      MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i _ => bg8_witG_apply i)
     rw [hmap, List.map_append, List.sum_append]
     have h0 : ((List.replicate K 0).map
         (fun i => if i = 0 then (1 : Rat) else 0)).sum = (K : Rat) := by
@@ -3388,7 +3363,7 @@ theorem bg8_witness_bundleGain (K : Nat) :
         (fun i => bg7WitL (bg7WitTsk i) i)
         = (List.replicate K 0 ++ List.replicate K 1).map
           (fun i => if i = 1 then (1 : Rat) else 0) :=
-      bg_map_eq_of_pointwise _ _ _ (fun i _ => bg8_witL_apply i)
+      MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i _ => bg8_witL_apply i)
     rw [hmap, List.map_append, List.sum_append]
     have h0 : ((List.replicate K 0).map
         (fun i => if i = 1 then (1 : Rat) else 0)).sum = 0 := by
@@ -3455,7 +3430,7 @@ theorem bg8_famGain_two_eq_sumMax (gspec lspec : BGTask → Nat → Rat)
   have hmap : fam.map (fun i => bg7PerCapGain gspec (fun _ => 0) lspec
       (fun _ _ => 0) (fun _ _ => 0) (fun _ _ => 0) (fun _ _ => 0) T i)
       = fam.map (fun i => max (gspec (T i) i) (lspec (T i) i)) := by
-    apply bg_map_eq_of_pointwise
+    apply MizanFoundation.map_eq_of_pointwise_rat
     intro i hi
     show max (gspec (T i) i) (max 0 (max (lspec (T i) i)
       (max 0 (max 0 (max 0 0))))) = max (gspec (T i) i) (lspec (T i) i)
@@ -4119,7 +4094,7 @@ theorem bg8_famGain_three_eq_sumMax3 (gspec lspec kspec : BGTask → Nat → Rat
       (fun _ _ => 0) (fun _ _ => 0) (fun _ _ => 0) T i)
       = fam.map (fun i => max (gspec (T i) i)
         (max (lspec (T i) i) (kspec (T i) i))) := by
-    apply bg_map_eq_of_pointwise
+    apply MizanFoundation.map_eq_of_pointwise_rat
     intro i hi
     show max (gspec (T i) i) (max 0 (max (lspec (T i) i)
       (max (kspec (T i) i) (max 0 (max 0 0))))) =
@@ -4293,7 +4268,7 @@ theorem bg8_famGain_eq_sumMaxN7 (gspec : BGTask → Nat → Rat) (tspec : Nat �
       bg7PerCapGain gspec tspec lspec kspec bspec rspec espec T i)
       = fam.map (fun i => bg8RowMax
         (bg8SevenRow gspec tspec lspec kspec bspec rspec espec T i)) := by
-    apply bg_map_eq_of_pointwise
+    apply MizanFoundation.map_eq_of_pointwise_rat
     intro i hi
     exact (bg8_rowMax_seven gspec tspec lspec kspec bspec rspec espec T i
       (hE i hi)).symm
@@ -4362,7 +4337,7 @@ theorem bg8_colSum_seven (gspec : BGTask → Nat → Rat) (tspec : Nat → Rat)
     have hmap : fam.map ((fun r => r.getD j 0) ∘
         bg8SevenRow gspec tspec lspec kspec bspec rspec espec T) =
         fam.map f := by
-      apply bg_map_eq_of_pointwise
+      apply MizanFoundation.map_eq_of_pointwise_rat
       intro i _
       exact hf i
     rw [hmap]
@@ -5015,7 +4990,7 @@ theorem bg9_famGain_eq_engine_sum_fam (gspec : BGTask → Nat → Rat) (tspec : 
     (fam.map (fun i =>
       bgEngGain [gk i, tk i, lk i, kk i, b8k i, b16k i, b20k i, rk i, ek i]
         (nk i))).sum
-  rw [bg_map_eq_of_pointwise _ _ _
+  rw [MizanFoundation.map_eq_of_pointwise_rat _ _ _
     (fun i hi => bg9_percap_eq_engGain gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T gk tk lk kk b8k b16k b20k rk ek nk i
       (hG i hi) (hT i hi) (hL i hi) (hK i hi) (hB8 i hi) (hB16 i hi) (hB20 i hi) (hR i hi) (hE i hi))]
 #print axioms bg9_famGain_eq_engine_sum_fam
@@ -5059,7 +5034,7 @@ theorem bg9_famGain_eq_sumMaxN9 (gspec : BGTask → Nat → Rat) (tspec : Nat �
       bg9PerCapGain gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T i)
       = fam.map (fun i => bg8RowMax
         (bg9NineRow gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T i)) := by
-    apply bg_map_eq_of_pointwise
+    apply MizanFoundation.map_eq_of_pointwise_rat
     intro i hi
     exact (bg9_rowMax_nine gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T i (hE i hi)).symm
   rw [hmap, List.map_map]
@@ -5136,7 +5111,7 @@ theorem bg9_colSum_nine (gspec : BGTask → Nat → Rat) (tspec : Nat → Rat)
     have hmap : fam.map ((fun r => r.getD j 0) ∘
         bg9NineRow gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T) =
         fam.map f := by
-      apply bg_map_eq_of_pointwise
+      apply MizanFoundation.map_eq_of_pointwise_rat
       intro i _
       exact hf i
     rw [hmap]
@@ -6253,7 +6228,7 @@ theorem bg8_fix_boundary_fam9_no_nonneg (gspec : BGTask → Nat → Rat) (tspec 
       have hfam : bg9FamGainFam gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T fam = (fam.map (fun i => gspec (T i) i)).sum := by
         show (fam.map (fun i => bg9PerCapGain gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T i)).sum =
           (fam.map (fun i => gspec (T i) i)).sum
-        rw [bg_map_eq_of_pointwise _ _ _ (fun i hi => hper i hi)]
+        rw [MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hper i hi)]
       have hle1 : (fam.map tspec).sum ≤ (fam.map (fun i => gspec (T i) i)).sum := by
         apply bg7_map_sum_le
         intro i hi
@@ -6302,7 +6277,7 @@ theorem bg8_fix_boundary_fam9_no_nonneg (gspec : BGTask → Nat → Rat) (tspec 
       have hfam : bg9FamGainFam gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T fam = (fam.map tspec).sum := by
         show (fam.map (fun i => bg9PerCapGain gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T i)).sum =
           (fam.map tspec).sum
-        rw [bg_map_eq_of_pointwise _ _ _ (fun i hi => hper i hi)]
+        rw [MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hper i hi)]
       have hle0 : (fam.map (fun i => gspec (T i) i)).sum ≤ (fam.map tspec).sum := by
         apply bg7_map_sum_le
         intro i hi
@@ -6351,7 +6326,7 @@ theorem bg8_fix_boundary_fam9_no_nonneg (gspec : BGTask → Nat → Rat) (tspec 
       have hfam : bg9FamGainFam gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T fam = (fam.map (fun i => lspec (T i) i)).sum := by
         show (fam.map (fun i => bg9PerCapGain gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T i)).sum =
           (fam.map (fun i => lspec (T i) i)).sum
-        rw [bg_map_eq_of_pointwise _ _ _ (fun i hi => hper i hi)]
+        rw [MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hper i hi)]
       have hle0 : (fam.map (fun i => gspec (T i) i)).sum ≤ (fam.map (fun i => lspec (T i) i)).sum := by
         apply bg7_map_sum_le
         intro i hi
@@ -6400,7 +6375,7 @@ theorem bg8_fix_boundary_fam9_no_nonneg (gspec : BGTask → Nat → Rat) (tspec 
       have hfam : bg9FamGainFam gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T fam = (fam.map (fun i => kspec (T i) i)).sum := by
         show (fam.map (fun i => bg9PerCapGain gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T i)).sum =
           (fam.map (fun i => kspec (T i) i)).sum
-        rw [bg_map_eq_of_pointwise _ _ _ (fun i hi => hper i hi)]
+        rw [MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hper i hi)]
       have hle0 : (fam.map (fun i => gspec (T i) i)).sum ≤ (fam.map (fun i => kspec (T i) i)).sum := by
         apply bg7_map_sum_le
         intro i hi
@@ -6449,7 +6424,7 @@ theorem bg8_fix_boundary_fam9_no_nonneg (gspec : BGTask → Nat → Rat) (tspec 
       have hfam : bg9FamGainFam gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T fam = (fam.map (fun i => b8spec (T i) i)).sum := by
         show (fam.map (fun i => bg9PerCapGain gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T i)).sum =
           (fam.map (fun i => b8spec (T i) i)).sum
-        rw [bg_map_eq_of_pointwise _ _ _ (fun i hi => hper i hi)]
+        rw [MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hper i hi)]
       have hle0 : (fam.map (fun i => gspec (T i) i)).sum ≤ (fam.map (fun i => b8spec (T i) i)).sum := by
         apply bg7_map_sum_le
         intro i hi
@@ -6498,7 +6473,7 @@ theorem bg8_fix_boundary_fam9_no_nonneg (gspec : BGTask → Nat → Rat) (tspec 
       have hfam : bg9FamGainFam gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T fam = (fam.map (fun i => b16spec (T i) i)).sum := by
         show (fam.map (fun i => bg9PerCapGain gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T i)).sum =
           (fam.map (fun i => b16spec (T i) i)).sum
-        rw [bg_map_eq_of_pointwise _ _ _ (fun i hi => hper i hi)]
+        rw [MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hper i hi)]
       have hle0 : (fam.map (fun i => gspec (T i) i)).sum ≤ (fam.map (fun i => b16spec (T i) i)).sum := by
         apply bg7_map_sum_le
         intro i hi
@@ -6547,7 +6522,7 @@ theorem bg8_fix_boundary_fam9_no_nonneg (gspec : BGTask → Nat → Rat) (tspec 
       have hfam : bg9FamGainFam gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T fam = (fam.map (fun i => b20spec (T i) i)).sum := by
         show (fam.map (fun i => bg9PerCapGain gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T i)).sum =
           (fam.map (fun i => b20spec (T i) i)).sum
-        rw [bg_map_eq_of_pointwise _ _ _ (fun i hi => hper i hi)]
+        rw [MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hper i hi)]
       have hle0 : (fam.map (fun i => gspec (T i) i)).sum ≤ (fam.map (fun i => b20spec (T i) i)).sum := by
         apply bg7_map_sum_le
         intro i hi
@@ -6596,7 +6571,7 @@ theorem bg8_fix_boundary_fam9_no_nonneg (gspec : BGTask → Nat → Rat) (tspec 
       have hfam : bg9FamGainFam gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T fam = (fam.map (fun i => rspec (T i) i)).sum := by
         show (fam.map (fun i => bg9PerCapGain gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T i)).sum =
           (fam.map (fun i => rspec (T i) i)).sum
-        rw [bg_map_eq_of_pointwise _ _ _ (fun i hi => hper i hi)]
+        rw [MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hper i hi)]
       have hle0 : (fam.map (fun i => gspec (T i) i)).sum ≤ (fam.map (fun i => rspec (T i) i)).sum := by
         apply bg7_map_sum_le
         intro i hi
@@ -6645,7 +6620,7 @@ theorem bg8_fix_boundary_fam9_no_nonneg (gspec : BGTask → Nat → Rat) (tspec 
       have hfam : bg9FamGainFam gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T fam = (fam.map (fun i => espec (T i) i)).sum := by
         show (fam.map (fun i => bg9PerCapGain gspec tspec lspec kspec b8spec b16spec b20spec rspec espec T i)).sum =
           (fam.map (fun i => espec (T i) i)).sum
-        rw [bg_map_eq_of_pointwise _ _ _ (fun i hi => hper i hi)]
+        rw [MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hper i hi)]
       have hle0 : (fam.map (fun i => gspec (T i) i)).sum ≤ (fam.map (fun i => espec (T i) i)).sum := by
         apply bg7_map_sum_le
         intro i hi
@@ -6754,7 +6729,7 @@ theorem bg8_fix_boundary_fam7_no_nonneg
         espec espec rspec espec T i)).sum =
       (fam.map (fun i =>
         bg7PerCapGain gspec tspec lspec kspec bspec rspec espec T i)).sum
-    have hmap := bg_map_eq_of_pointwise
+    have hmap := MizanFoundation.map_eq_of_pointwise_rat
       (fun i => bg9PerCapGain gspec tspec lspec kspec bspec espec espec rspec
         espec T i)
       (fun i => bg7PerCapGain gspec tspec lspec kspec bspec rspec espec T i)

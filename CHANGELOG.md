@@ -20,8 +20,8 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 - **Rust↔Lean correspondence audit (2026-12-20):** `RustCorrespondence.lean` updated to current
   Rust scoring (172 theorems; `Violations::validate` rejection,
   form-map exactness, checked scoring, i64 saturation,
-  degenerate-task verdict; corpus 52 files / 2,644 theorems /
-  55,906 lines, `Master.lean` imports all 51 other modules).
+  degenerate-task verdict; corpus 52 files / 2,637 theorems /
+  55,824 lines, `Master.lean` imports all 51 other modules).
   Python reference mirrors prompt/scorer fairness fixes so all
   four equivalence batteries pass exactly, including legacy
   58 specs / 52 tasks / 17 fields at 52/52 and axes 102/102.

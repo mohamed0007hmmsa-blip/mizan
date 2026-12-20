@@ -31,8 +31,22 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+python3 tools/check_proof_map.py
+python3 tools/check_organization.py
 ```
 
+- **Proof map:** every Rust segment has an adjacent certificate card
+  under `crates/<crate>/proof/` (see `proof-map/README.md`). Changing a
+  source file changes its hash and fails this gate until the segment is
+  re-read, reclassified honestly in `proof-map/proof-map.json`, and its
+  card regenerated with `python3 tools/check_proof_map.py --write-cards`.
+  No segment may be claimed executable-proven.
+
+- **Organization:** one canonical home per proof/helper (see
+  `docs/CODE_ORGANIZATION.md`). Generic Lean lemmas live once in
+  `lean/Foundation.lean`; family files import them instead of re-proving.
+  `tools/check_organization.py` is a ratchet: exact duplicate Lean
+  statements and full re-proof groups may fall, never rise.
 - **Format:** `cargo fmt` clean; do not hand-format against rustfmt.
 - **Clippy:** zero warnings. Fix the code rather than adding `#[allow]`;
   if an allow is genuinely correct, justify it in a comment.

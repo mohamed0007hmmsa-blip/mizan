@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   AuditConditional.lean — Project 2, Proof Blue Team, LOOP ROUND 3
   (second proof task: THE CONDITIONAL FORM WITH THE ENGINE ENFORCING
@@ -371,41 +373,11 @@ theorem acSpecSum_le (st : ACState) (idxs : List Nat) (ε : Rat)
     grind
 #print axioms acSpecSum_le
 
-/-- Pointwise ≤ gives sum ≤. -/
-theorem ac_map_sum_le_map (f g : Nat → Rat) (idxs : List Nat)
-    (h : ∀ i ∈ idxs, f i ≤ g i) :
-    (idxs.map f).sum ≤ (idxs.map g).sum := by
-  induction idxs with
-  | nil => simp
-  | cons i idxs ih =>
-    have hi : f i ≤ g i := h i (by simp)
-    have hr : ∀ j ∈ idxs, f j ≤ g j := fun j hj => h j (by simp [hj])
-    have ih2 := ih hr
-    simp only [List.map_cons, List.sum_cons]
-    grind
-#print axioms ac_map_sum_le_map
-
-/-- A sum of constant terms is length × the constant. -/
-theorem ac_map_const_sum (f : Nat → Rat) (idxs : List Nat) (c : Rat)
-    (h : ∀ i ∈ idxs, f i = c) :
-    (idxs.map f).sum = (idxs.length : Rat) * c := by
-  induction idxs with
-  | nil => simp
-  | cons i idxs ih =>
-    have hi : f i = c := h i (by simp)
-    have hr : ∀ j ∈ idxs, f j = c := fun j hj => h j (by simp [hj])
-    have ih2 := ih hr
-    simp only [List.map_cons, List.sum_cons, List.length_cons]
-    push_cast
-    rw [hi, ih2]
-    grind
-#print axioms ac_map_const_sum
-
 /-- The total specific factor of the bundle when every specific factor
     is the constant `c`. -/
 theorem acSpecSum_const_state (L c : Rat) (load : Nat → Rat) :
     acSpecSum ⟨L, fun _ => c, load⟩ acBundle = 9 * c := by
-  have hh := ac_map_const_sum (fun _ : Nat => c) acBundle c (fun i _ => rfl)
+  have hh := MizanFoundation.map_const_sum_rat (fun _ : Nat => c) acBundle c (fun i _ => rfl)
   have hlen : (acBundle.length : Rat) = 9 := by simp [acBundle]
   rw [hlen] at hh
   show (acBundle.map (fun _ => c)).sum = 9 * c
@@ -641,7 +613,7 @@ theorem ac_audit_gain_dominates_greedy (gspec : ACTask → Nat → Rat)
     ac_shortcut_J_eq_spec _ (fun _ => rfl)
   have hle2 : acSpecSum s acBundle ≤ acSpecSum (acGreedyState gspec t) acBundle := by
     show (acBundle.map s.spec).sum ≤ (acBundle.map (gspec t)).sum
-    exact ac_map_sum_le_map _ _ _ hle
+    exact MizanFoundation.map_sum_le_map_rat _ _ _ hle
   have hge := ac_audit_gain_ge_greedy gspec tspec t
   grind
 #print axioms ac_audit_gain_dominates_greedy
@@ -657,7 +629,7 @@ theorem ac_audit_gain_dominates_template (gspec : ACTask → Nat → Rat)
     ac_shortcut_J_eq_spec _ (fun _ => rfl)
   have hle2 : acSpecSum s acBundle ≤ acSpecSum (acTemplateState tspec) acBundle := by
     show (acBundle.map s.spec).sum ≤ (acBundle.map tspec).sum
-    exact ac_map_sum_le_map _ _ _ hle
+    exact MizanFoundation.map_sum_le_map_rat _ _ _ hle
   have hge := ac_audit_gain_ge_template gspec tspec t
   grind
 #print axioms ac_audit_gain_dominates_template
@@ -899,7 +871,7 @@ theorem ac_emp2_has_content :
   intro h
   have h1 := h (by simp [acFresh])
   have hsum : (acBundle.map (fun _ : Nat => (100 : Rat))).sum = 9 * 100 :=
-    ac_map_const_sum _ _ _ (fun i _ => rfl)
+    MizanFoundation.map_const_sum_rat _ _ _ (fun i _ => rfl)
   rw [hsum] at h1
   grind
 #print axioms ac_emp2_has_content
@@ -1411,17 +1383,6 @@ theorem ac_ideal_reading_width (gspec : ACTask → Nat → Rat) (t : ACTask)
     baseline subtraction anywhere in the proof.
 -/
 
-/-- Pointwise equality of functions gives equality of maps. -/
-theorem ac_map_eq_of_pointwise (f g : Nat → Rat) (l : List Nat)
-    (h : ∀ i ∈ l, f i = g i) : l.map f = l.map g := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    have ha : f a = g a := h a (by simp)
-    have hr : ∀ i ∈ l, f i = g i := fun i hi => h i (by simp [hi])
-    simp only [List.map_cons, ha, ih hr]
-#print axioms ac_map_eq_of_pointwise
-
 /-- BRIDGE, KEYSTONE: under unit loads, if σ measures the model's
     issued perfs on the issued tasks and exactly L on the
     held-out tasks, then the measured spec is the model's
@@ -1436,16 +1397,16 @@ theorem ac_family_ac_bridge (st : ACState)
     acMeasuredSpec σ (acBundle.map F) (acBundle.map Hf) =
       acSpecSum st acBundle := by
   have hmapF : acBundle.map (σ ∘ F) = acBundle.map (acPerf st) :=
-    ac_map_eq_of_pointwise _ _ _ (fun i hi => hF i hi)
+    MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hF i hi)
   have hmapH : acBundle.map (σ ∘ Hf) = acBundle.map (fun _ => st.L) :=
-    ac_map_eq_of_pointwise _ _ _ (fun i hi => hH i hi)
+    MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hH i hi)
   have hJF : acFamScore σ (acBundle.map F) = acJ st := by
     show ((acBundle.map F).map σ).sum = (acBundle.map (acPerf st)).sum
     rw [List.map_map, hmapF]
   have hJH : acFamScore σ (acBundle.map Hf) = 9 * st.L := by
     show ((acBundle.map Hf).map σ).sum = 9 * st.L
     rw [List.map_map, hmapH]
-    have hh := ac_map_const_sum (fun _ : Nat => st.L) acBundle st.L (fun i _ => rfl)
+    have hh := MizanFoundation.map_const_sum_rat (fun _ : Nat => st.L) acBundle st.L (fun i _ => rfl)
     have hlen : (acBundle.length : Rat) = 9 := by simp [acBundle]
     rw [hlen] at hh
     exact hh

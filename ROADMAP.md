@@ -1,5 +1,25 @@
 # Mizan (ميزان) — Roadmap
 
+## The ambition
+
+The future goal is for Mizan to become the best-known and most
+important standard for measuring model intelligence: a general,
+intelligent measurement engine whose generalized algorithms read
+finer and more complex error patterns, catch any model's
+strengths and weaknesses (adversarially choosing what to put to
+the model), compare models by deviation pattern, and extend to
+future task kinds — language, 3D, Blender-style performance
+tracing, and beyond — with no artificial limits, running even
+other benchmarks' tests more intelligently. That ambition is a
+direction, not a present claim: measuring general intelligence
+is the hardest question and is earned only through external
+evidence (independent reproduction, calibration, transfer).
+
+The project needs GitHub stars to grow its fame: without an
+audience there are no external users, no independent replication,
+and no path from a strong engine to a standard. Stars are the
+signal that carries the work to those people.
+
 ## Stars are encouragement, not the goal
 
 Mizan exists to measure language-model general capabilities with a

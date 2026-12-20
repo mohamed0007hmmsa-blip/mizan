@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   CappedScores.lean — Project 2, Proof Blue Team, LOOP ROUND 3.
   Target: THE CAPPED-SCORES GAP (red R14i).
@@ -252,20 +254,6 @@ theorem cs_map_sum_congr (f g : Nat → Rat) (idxs : List Nat)
     rw [hi, ih2]
 #print axioms cs_map_sum_congr
 
-/-- Pointwise ≤ gives sum ≤. -/
-theorem cs_map_sum_le_map (f g : Nat → Rat) (idxs : List Nat)
-    (h : ∀ i ∈ idxs, f i ≤ g i) :
-    (idxs.map f).sum ≤ (idxs.map g).sum := by
-  induction idxs with
-  | nil => simp
-  | cons i idxs ih =>
-    have hi : f i ≤ g i := h i (by simp)
-    have hr : ∀ j ∈ idxs, f j ≤ g j := fun j hj => h j (by simp [hj])
-    have ih2 := ih hr
-    simp only [List.map_cons, List.sum_cons]
-    grind
-#print axioms cs_map_sum_le_map
-
 /-- The difference of two sums is at most length × ε when every
     pointwise difference is at most ε. -/
 theorem cs_map_sum_sub_le (f g : Nat → Rat) (idxs : List Nat) (ε : Rat)
@@ -313,34 +301,18 @@ theorem cs_map_sum_nonneg (f : Nat → Rat) (idxs : List Nat)
     grind
 #print axioms cs_map_sum_nonneg
 
-/-- A sum of constant terms is length × the constant. -/
-theorem cs_map_const_sum (f : Nat → Rat) (idxs : List Nat) (c : Rat)
-    (h : ∀ i ∈ idxs, f i = c) :
-    (idxs.map f).sum = (idxs.length : Rat) * c := by
-  induction idxs with
-  | nil => simp
-  | cons i idxs ih =>
-    have hi : f i = c := h i (by simp)
-    have hr : ∀ j ∈ idxs, f j = c := fun j hj => h j (by simp [hj])
-    have ih2 := ih hr
-    simp only [List.map_cons, List.sum_cons, List.length_cons]
-    push_cast
-    rw [hi, ih2]
-    grind
-#print axioms cs_map_const_sum
-
 /-- A capped sum of constant capped value is length × that value. -/
 theorem cs_capped_sum_const (st : CSState) (idxs : List Nat) (d : Rat)
     (h : ∀ i ∈ idxs, csCap (csPerf st i) = d) :
     csCappedSum st idxs = (idxs.length : Rat) * d := by
-  exact cs_map_const_sum _ _ _ h
+  exact MizanFoundation.map_const_sum_rat _ _ _ h
 #print axioms cs_capped_sum_const
 
 /-- A clamped sum of constant clamped value is length × that value. -/
 theorem cs_clamped_sum_const (st : CSState) (idxs : List Nat) (d : Rat)
     (h : ∀ i ∈ idxs, csClamp (csPerf st i) = d) :
     csClampedSum st idxs = (idxs.length : Rat) * d := by
-  exact cs_map_const_sum _ _ _ h
+  exact MizanFoundation.map_const_sum_rat _ _ _ h
 #print axioms cs_clamped_sum_const
 
 /-- Capped sum when every performance in the list equals one constant. -/
@@ -532,7 +504,7 @@ theorem cs_capped_lower_bound (st : CSState) (ε : Rat)
   have hle : csJCapped st ≤ csJ st := by
     show (csBundle.map (fun i => csCap (csPerf st i))).sum ≤
       (csBundle.map (csPerf st)).sum
-    exact cs_map_sum_le_map _ _ _ (fun i _ => cs_cap_le _)
+    exact MizanFoundation.map_sum_le_map_rat _ _ _ (fun i _ => cs_cap_le _)
   grind
 #print axioms cs_capped_lower_bound
 

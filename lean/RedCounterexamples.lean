@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   RedCounterexamples.lean — PROOF RED TEAM, Project 2, REBUILD Round 1
   (Loop Round 1; the loop has no fixed round count and ends only when
@@ -3480,26 +3482,10 @@ theorem acLoadSum_unit (st : ACState) (idxs : List Nat)
     grind
 #print axioms acLoadSum_unit
 
-/-- A sum of constant terms is length × the constant (re-proved; mirrors blue's). -/
-theorem ac_map_const_sum (f : Nat → Rat) (idxs : List Nat) (c : Rat)
-    (h : ∀ i ∈ idxs, f i = c) :
-    (idxs.map f).sum = (idxs.length : Rat) * c := by
-  induction idxs with
-  | nil => simp
-  | cons i idxs ih =>
-    have hi : f i = c := h i (by simp)
-    have hr : ∀ j ∈ idxs, f j = c := fun j hj => h j (by simp [hj])
-    have ih2 := ih hr
-    simp only [List.map_cons, List.sum_cons, List.length_cons]
-    push_cast
-    rw [hi, ih2]
-    grind
-#print axioms ac_map_const_sum
-
 /-- Total specific factor of the bundle with constant spec (re-proved; mirrors blue's). -/
 theorem acSpecSum_const_state (L c : Rat) (load : Nat → Rat) :
     acSpecSum ⟨L, fun _ => c, load⟩ acBundle = 9 * c := by
-  have hh := ac_map_const_sum (fun _ : Nat => c) acBundle c (fun i _ => rfl)
+  have hh := MizanFoundation.map_const_sum_rat (fun _ : Nat => c) acBundle c (fun i _ => rfl)
   have hlen : (acBundle.length : Rat) = 9 := by simp [acBundle]
   rw [hlen] at hh
   show (acBundle.map (fun _ => c)).sum = 9 * c
@@ -4733,8 +4719,8 @@ theorem red4_ladder_nonmonotone :
     §R24 attacks the restatement ITSELF, in Lean, using blue's own
     §7/§9 definitions copied VERBATIM below (`acFamScore`,
     `acMeasuredSpec`, `acMeasuredL`, `acCheckX`, `acFamScore_replicate`,
-    `acFamScore_const`, `acCheckX_iff`, `ac_map_const_sum`,
-    `ac_map_eq_of_pointwise`).
+    `acFamScore_const`, `acCheckX_iff`, `MizanFoundation.map_const_sum_rat`,
+    `MizanFoundation.map_eq_of_pointwise_rat`).
 
     WHAT BLUE DID (option b): L is DEFINED as held-out performance
     (`acMeasuredL` = held-out family total) and spec as
@@ -4867,20 +4853,9 @@ theorem acCheckX_iff (σ : ACTask → Rat) (F Hf : List ACTask) (g : Rat) :
   rw [decide_eq_true_eq]
 #print axioms acCheckX_iff
 
-/- Blue's §9 helper `ac_map_const_sum` is already copied in §R18
+/- Blue's §9 helper `MizanFoundation.map_const_sum_rat` is already copied in §R18
    (identical statement and proof); it is reused here, not
    redefined. -/
-
-/-- Blue's §9 helper: pointwise map equality (verbatim). -/
-theorem ac_map_eq_of_pointwise (f g : Nat → Rat) (l : List Nat)
-    (h : ∀ i ∈ l, f i = g i) : l.map f = l.map g := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    have ha : f a = g a := h a (by simp)
-    have hr : ∀ i ∈ l, f i = g i := fun i hi => h i (by simp [hi])
-    simp only [List.map_cons, ha, ih hr]
-#print axioms ac_map_eq_of_pointwise
 
 /-- R24a: the restated pin is a TAUTOLOGY. Its conclusion is
     EQUIVALENT to X-with-ε, where L and spec are the §7 MEASURED
@@ -5099,14 +5074,6 @@ theorem red4_high_L_fails_X (K : Nat) (hK : 1 ≤ K) :
     grind
 #print axioms red4_high_L_fails_X
 
-/-- Bridge helper: map congruence. (Alias of
-    `ac_map_eq_of_pointwise` above in this file — identical
-    statement, deduplicated 2026-12-18; name kept.) -/
-theorem red4_map_congr (f g : Nat → Rat) (l : List Nat)
-    (h : ∀ i ∈ l, f i = g i) : l.map f = l.map g :=
-  ac_map_eq_of_pointwise f g l h
-#print axioms red4_map_congr
-
 /-- Bridge helper: under hF/hH, the §7 measured spec IS the
     additive-model spec-sum (the §9 bridge identity, re-proved
     minimally in red's model). -/
@@ -5120,15 +5087,15 @@ theorem red4_measured_spec_eq_spec_sum (st : ACState) (F Hf : Nat → ACTask)
     show ((acBundle.map F).map σ).sum = (acBundle.map (acPerf st)).sum
     have hmap : (acBundle.map F).map σ = acBundle.map (acPerf st) := by
       rw [List.map_map]
-      exact red4_map_congr _ _ _ (fun i hi => hF i hi)
+      exact MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hF i hi)
     rw [hmap]
   have hJH : acFamScore σ (acBundle.map Hf) = 9 * st.L := by
     show ((acBundle.map Hf).map σ).sum = 9 * st.L
     have hmap : (acBundle.map Hf).map σ = acBundle.map (fun _ => st.L) := by
       rw [List.map_map]
-      exact red4_map_congr _ _ _ (fun i hi => hH i hi)
+      exact MizanFoundation.map_eq_of_pointwise_rat _ _ _ (fun i hi => hH i hi)
     rw [hmap]
-    have hh := ac_map_const_sum (fun _ : Nat => st.L) acBundle st.L (fun i _ => rfl)
+    have hh := MizanFoundation.map_const_sum_rat (fun _ : Nat => st.L) acBundle st.L (fun i _ => rfl)
     have hlen : (acBundle.length : Rat) = 9 := by simp [acBundle]
     rw [hlen] at hh
     exact hh

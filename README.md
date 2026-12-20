@@ -23,6 +23,31 @@ requirement.
 
 Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>
 
+## Future goals
+
+The ambition for Mizan is to become the best-known and most
+important standard for measuring model intelligence — a general,
+intelligent measurement engine, not a narrow test: generalized
+algorithms that read finer and more complex error patterns, catch
+any model's strengths and weaknesses (including in an adversarial
+mode where the engine itself chooses what to put to the model),
+compare models by their deviation patterns, and extend to future
+task kinds (language, 3D, Blender-style performance tracing, and
+beyond) without artificial limits. Improving the generalized core
+should multiply measurement accuracy across every branch, and the
+same engine should be able to run other benchmarks' tests more
+intelligently than they run themselves.
+
+That is a goal, not a claim about today: whether the score
+measures general intelligence is the hardest question, answered
+only by accumulating external evidence (independent reproduction,
+calibration, transfer), and this README states the current limits
+plainly below. Reaching the goal also needs an audience: the
+project needs GitHub stars to grow its fame and reach the users
+and independent replicators who can test it. A star is therefore
+genuinely useful — see [ROADMAP.md](ROADMAP.md) — while stars
+never buy a change to the ruler.
+
 ## Download (no programming needed) — not yet published
 
 No prebuilt release archives are claimed as published yet
@@ -30,7 +55,8 @@ No prebuilt release archives are claimed as published yet
 (`.github/workflows/release.yml`, five portable archives —
 Windows x86_64, macOS arm64/x86_64, Linux x86_64/arm64, each
 with a `.sha256` checksum, `START-HERE.txt` and the license)
-exists in this repository, but it is not on GitHub yet, so
+exists in the local working copy, but it is not in this
+uploaded tree or on GitHub yet, so
 there is no verified archive to download from the
 [Releases page](https://github.com/mohamed0007hmmsa-blip/mizan/releases)
 at the time of this check. Until a tagged release with
@@ -158,8 +184,8 @@ running on pushes to `main`, on pull requests, and on manual
 dispatch. There is no dependency-audit job in CI and no release
 workflow on GitHub yet: `cargo audit` is a local check (see
 `docs/SECURITY-SCAN.md`), and the Windows/macOS/Linux release archives are **not yet
-published** — the release workflow exists in this repository
-but is not on GitHub yet, so no downloadable archive or
+published** — the release workflow exists only in the local
+working copy, not in this uploaded tree or on GitHub yet, so no downloadable archive or
 checksum is claimed (see *Download* above). Local gates above remain
 the same checks CI runs.
 
@@ -190,7 +216,7 @@ the engine itself has no Python runtime dependency.
 | Per-task uniqueness for headline tasks | Implemented | `prove_unique` (forced propagation) or the exhaustive counter certifies exactly one solution; unproven tasks stay out of headline measurement. |
 | Python–Rust equivalence | Evidence present in repo | `equivalence*.py` harnesses against `./engine/`; last full match is recorded in `./research/quality-certificate.md`. Run by CI; `equivalence.py` re-verified runnable from the repository root on 2026-12-18 (ALL MATCH). |
 | Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` composing all 51 other modules into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
-| CI + release downloads | CI live; downloads not yet | `.github/workflows/ci.yml` runs three jobs on GitHub (Rust, equivalence, Lean; no audit job — `cargo audit` is local, see `docs/SECURITY-SCAN.md`). The release workflow exists in this repository but is not on GitHub yet, so no Windows/macOS/Linux archive or checksum is claimed as published. |
+| CI + release downloads | CI live; downloads not yet | `.github/workflows/ci.yml` runs three jobs on GitHub (Rust, equivalence, Lean; no audit job — `cargo audit` is local, see `docs/SECURITY-SCAN.md`). The release workflow exists only in the local working copy, not in this uploaded tree or on GitHub yet, so no Windows/macOS/Linux archive or checksum is claimed as published. |
 | Model results | One measured round (2026-12-18) | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
 | External replication / adoption | None claimed yet | No external users or independent replication are reported; `ROADMAP.md` milestones are goals, not results. |
 | Generated code maps (`docs/`) | Dated 2026-12-18, stale | Generated 2026-12-18 from the ten-crate workspace (`python3 tools/gen_code_map.py`, `cargo arc`, `cargo atlas`); modules added since (relational/mosaic/nested/crosslingual, syndrome/manual/thinking-trace, UI/analysis) are not in the maps yet — regenerate before citing them as current. |
@@ -619,7 +645,7 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
   whole infinite symbol domain — never over the finite palette
   alone (`uniqueness::enforce_uniqueness_expanded`).
 - **The theory is proven or refuted in Lean** (`./lean/`: 52 files,
-  2,644 theorems, 55,906 lines, one linked structure composed by
+  2,637 theorems, 55,824 lines, one linked structure composed by
   `lean/Master.lean` plus standalone attack/witness files,
   index in `lean/INDEX.md`, recountable with `lean/count.sh`), including
   mandatory refutations: e.g. success without general capability

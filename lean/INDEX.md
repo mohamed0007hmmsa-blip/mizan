@@ -39,8 +39,8 @@ RustCorrespondence validate/saturation/degenerate update):**
 52 files (50 family files + `Foundation.lean` +
 `Master.lean`, which imports all 51 other modules, including
 `AttackBounds.lean`, `SyndromeWitness.lean`, `DualCycleWitness.lean` and `UnifiedDeviationWitness.lean`, all compiled by `./build.sh` and imported by
-`Master.lean`), 2,644
-theorems, 55,906 lines. `ManualTests.lean` (26 theorems),
+`Master.lean`), 2,637
+theorems, 55,824 lines. `ManualTests.lean` (26 theorems),
 `ThinkingTrace.lean` (25 theorems) and `SyndromeWitness.lean`
 (80 theorems, 1,473 lines, axioms printed for every theorem)
 were compiled locally with
@@ -51,7 +51,7 @@ Lean 4.36.0, exit 0, zero `sorryAx`. A full local
 `sorryAx`, and every printed axiom dependency was only
 `propext`, `Classical.choice`, `Quot.sound`, or none. CI for
 this corpus is checked on the uploaded commit.
-`#print axioms` coverage is 2,346 lines; some files print
+`#print axioms` coverage is 2,339 lines; some files print
 only their main theorems (see notes), so for those the
 no-`sorryAx` check rests on the printed subset plus the
 absence of any `sorry` token in code. `MosaicExplosion.lean`
@@ -106,9 +106,9 @@ the proofs are still kernel-checked).
 |---|---:|---|
 | `GeneralTheorems.lean` | 42 | G1/G2 in exact form: unconditional "score measures GI" and "training transfers" **refuted**; conditional forms proven with the bound as the theorem. 4 empirical axioms declared, unused. |
 | `BundleJoint.lean` | 29 | The 9-capability bundle jointly: joint score pins 9L within 9ε iff specs bounded; common-shortcut blind spot; bundle says nothing about capabilities outside it ("bundle = all of GI" refuted). 3 empirical axioms, unused. |
-| `CappedScores.lean` | 54 | Capping scores to [0,1]: ranking survives above the same 9ε threshold, but the upper pin is destroyed — a perfect capped score is compatible with any L (refuted direction kept). 4 empirical axioms, unused. |
-| `AuditConditional.lean` | 122 | The audit-enforced conditional: fresh tasks + shortcut-audit gain ≤ ε ⇒ joint score pins 9L within ε (tight); audit soundness/dominance; where the restated pin becomes tautology or measures the wrong quantity. 5 empirical axioms, unused. |
-| `Bridge.lean` | 185 | Engine↔Lean gain bridge: per-capability spec *is* the engine rules-share gain, bundle factor is exactly 9, pin restated in engine [0,1] units; strengthening the audit widens the pin (direction proven correct); multi-baseline boundary iff. |
+| `CappedScores.lean` | 52 | Capping scores to [0,1]: ranking survives above the same 9ε threshold, but the upper pin is destroyed — a perfect capped score is compatible with any L (refuted direction kept). 4 empirical axioms, unused. |
+| `AuditConditional.lean` | 119 | The audit-enforced conditional: fresh tasks + shortcut-audit gain ≤ ε ⇒ joint score pins 9L within ε (tight); audit soundness/dominance; where the restated pin becomes tautology or measures the wrong quantity. 5 empirical axioms, unused. |
+| `Bridge.lean` | 183 | Engine↔Lean gain bridge: per-capability spec *is* the engine rules-share gain, bundle factor is exactly 9, pin restated in engine [0,1] units; strengthening the audit widens the pin (direction proven correct); multi-baseline boundary iff. |
 | `Fluctuation.lean` | 69 | Repeated exams: Chebyshev luck bound falls as trials accumulate — low fluctuation + high score rules out *luck*, not systematic narrow skill (stable-but-wrong witness kept). |
 | `MemorizationCollapse.lean` | 20 | Instance/schema/combination memorizers collapse to 0 exactly under freshness / schema-disjointness / unstored-rule complexity; fresh instances alone do not refute schema memorization (kept). |
 | `Identification.lean` | 34 | Strongest conditional identification: shortcut + memorization + noise channels bounded and residual u = 0 ⇒ score pins L within ε1+ε2+ε3, tight; **no finite in-engine evidence package eliminates hH** (boundary theorem). |
@@ -123,7 +123,7 @@ the proofs are still kernel-checked).
 
 | File | Theorems | Point it proves |
 |---|---:|---|
-| `RedCounterexamples.lean` | 505 | The red team: counterexamples and boundary attacks against the files above, proved about verbatim copies of their definitions (namespaces `Red1`, `Red7`, `Red8`) so an attack on the copy is an attack on the original definitions. Largest file (12,809 lines); its size is the record of attacks, not of new engine claims. |
+| `RedCounterexamples.lean` | 502 | The red team: counterexamples and boundary attacks against the files above, proved about verbatim copies of their definitions (namespaces `Red1`, `Red7`, `Red8`) so an attack on the copy is an attack on the original definitions. Largest file (12,776 lines); its size is the record of attacks, not of new engine claims. |
 | `NestedAttack.lean` | 9 | Nested request-in-request composition uniqueness, six attack criteria distinct and separated from headline, composition space growth; refuted: attack success proves absolute superiority/GI, depth alone proves validity. |
 | `ErrorPatternAttack.lean` | 29 | Open-ended ceiling escalation + error-pattern attack: finite 100% does not locate a ceiling (countermodel), escalation axes unbounded, exponential climb distinct/unbounded, pattern counts partition observations, fresh targeted-probe seeds injective, systematic needs repetition, two-model discordance symmetric; refuted: finite perfection = ceiling, equal scores = equal patterns, one slip = systematic, pattern correlation = causation, targeted discovery as headline. Imported by `Master.lean` (`mizan_master_error_pattern_attack`). |
 | `ManualTests.lean` | 26 | Manual user-authored tests with separate user criteria: credit bounded by item maximum, ideal earns exactly the maximum, possible-answer percent credit, rubric credit bounded by validated sum, missing answers zero, suite total bounded, threshold bands monotone with highest satisfied winning, item pass monotone, manual results disjoint from headline; refuted: user-asserted ideal proves uniqueness, equal manual totals imply equal error patterns, top band certifies headline. Imported by `Master.lean` (`mizan_master_manual_tests`). |

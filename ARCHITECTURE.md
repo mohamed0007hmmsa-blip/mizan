@@ -488,6 +488,15 @@ clear format plus proven exact regeneration.
 
 ## Where the proofs live
 
+- **Segment certificate map** — every Rust file has one adjacent
+  card under `crates/<crate>/proof/` mirroring its path, generated
+  from `proof-map/proof-map.json` and gated by
+  `python3 tools/check_proof_map.py`. The card names the canonical
+  Lean file(s) in `./lean/`, the correspondence level
+  (direct-model / partial-model / empirical-only / interface-only),
+  the covered capability, and the explicit gap. No segment is
+  executable-proven; see `proof-map/README.md`.
+
 - **Per-task uniqueness** is proven at generation time by
   `engine-uniqueness` (above), not sampled.
 - **Scoring profiles** — verdict invariance under every valid

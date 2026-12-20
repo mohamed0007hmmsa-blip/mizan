@@ -183,4 +183,47 @@ theorem finite_range_seed_map_collides {Task : Type}
   omega
 #print axioms finite_range_seed_map_collides
 
+/-! ## Rational map sums (canonical; family files import, never re-prove). -/
+
+/-- Pointwise ≤ gives sum ≤ for rational-valued maps. -/
+theorem map_sum_le_map_rat (f g : Nat → Rat) (idxs : List Nat)
+    (h : ∀ i ∈ idxs, f i ≤ g i) :
+    (idxs.map f).sum ≤ (idxs.map g).sum := by
+  induction idxs with
+  | nil => simp
+  | cons i idxs ih =>
+    have hi : f i ≤ g i := h i (by simp)
+    have hr : ∀ j ∈ idxs, f j ≤ g j := fun j hj => h j (by simp [hj])
+    have ih2 := ih hr
+    simp only [List.map_cons, List.sum_cons]
+    grind
+#print axioms map_sum_le_map_rat
+
+/-- A sum of constant terms is length × the constant. -/
+theorem map_const_sum_rat (f : Nat → Rat) (idxs : List Nat) (c : Rat)
+    (h : ∀ i ∈ idxs, f i = c) :
+    (idxs.map f).sum = (idxs.length : Rat) * c := by
+  induction idxs with
+  | nil => simp
+  | cons i idxs ih =>
+    have hi : f i = c := h i (by simp)
+    have hr : ∀ j ∈ idxs, f j = c := fun j hj => h j (by simp [hj])
+    have ih2 := ih hr
+    simp only [List.map_cons, List.sum_cons, List.length_cons]
+    push_cast
+    rw [hi, ih2]
+    grind
+#print axioms map_const_sum_rat
+
+/-- Pointwise equality of functions gives equality of maps. -/
+theorem map_eq_of_pointwise_rat (f g : Nat → Rat) (l : List Nat)
+    (h : ∀ i ∈ l, f i = g i) : l.map f = l.map g := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    have ha : f a = g a := h a (by simp)
+    have hr : ∀ i ∈ l, f i = g i := fun i hi => h i (by simp [hi])
+    simp only [List.map_cons, ha, ih hr]
+#print axioms map_eq_of_pointwise_rat
+
 end MizanFoundation
