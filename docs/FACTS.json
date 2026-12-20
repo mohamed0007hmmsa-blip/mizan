@@ -22,7 +22,7 @@
   "engine-verify"
  ],
  "rust_files": 77,
- "rust_lines": 106113,
+ "rust_lines": 106124,
  "rust_functions": 2846,
  "rust_inline_tests": 664,
  "lean_files": 52,

@@ -27,7 +27,14 @@ make the claim boundary machine-checkable before any write:
 * at least one refutation attempt must be recorded;
 * the packet must name file patterns covering every file that differs
   from the remote tree, so an unrelated packet cannot authorise an
-  unrelated upload.
+  unrelated upload;
+* a measured claim must carry a SHA-256 integrity seal
+  (``tools/integrity_seal.py``) binding the task battery/seeds, the
+  Lean ruler specification, the raw records, and the published
+  results section; if any sealed digest differs from the frozen
+  manifest, publication is rejected.  The seal is tamper-evident
+  only: it proves neither original honesty nor that tasks were
+  unseen in training.
 """
 
 from __future__ import annotations
@@ -35,7 +42,11 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import integrity_seal
 
 ELIGIBLE_STATUSES = {"proven", "tested", "measured", "refuted"}
 UNPROVEN_STATUSES = {"assumption", "hypothesis"}
@@ -227,7 +238,50 @@ def validate_evidence(packet: object, contents: dict[str, bytes]) -> dict:
                  "file_patterns must name the improvement's files, not everything")
         clean_patterns.append(pattern)
 
+    # SHA-256 integrity seal (Mohamed, 2026-12-20): a results table
+    # may not publish unless the battery/seeds, Lean ruler, raw
+    # records, and published section still hash to the sealed
+    # originals.  Measured claims require a seal; any packet that
+    # carries one has it verified against the frozen manifest.
+    seal_summary = None
+    seal_ref = packet.get("integrity_seal")
+    has_measured = any(claim.get("status") == "measured"
+                       for claim in claims)
+    _require(seal_ref is not None or not has_measured,
+             "measured claims require an integrity_seal binding the "
+             "battery/seeds, Lean ruler, raw records, and published "
+             "results by SHA-256")
+    if seal_ref is not None:
+        _require(isinstance(seal_ref, dict),
+                 "integrity_seal must be an object")
+        seal_path = _text(seal_ref.get("path"), "integrity_seal.path")
+        seal_text = _manifest_text(contents, seal_path, "integrity_seal")
+        try:
+            seal = json.loads(seal_text)
+        except json.JSONDecodeError as error:
+            raise EvidenceError(
+                f"integrity seal {seal_path} is not valid JSON: {error}")
+        previous = None
+        previous_path = seal_ref.get("previous_path")
+        if previous_path is not None:
+            previous_text = _manifest_text(
+                contents, _text(previous_path,
+                                "integrity_seal.previous_path"),
+                "integrity_seal previous")
+            previous = json.loads(previous_text)
+        try:
+            seal_summary = integrity_seal.verify_seal(
+                seal, contents, previous_seal=previous)
+        except integrity_seal.SealError as error:
+            raise EvidenceError(f"integrity seal gate: {error}")
+        expected = seal_ref.get("seal_sha256")
+        _require(expected == seal_summary["seal_sha256"],
+                 "integrity_seal.seal_sha256 in the packet does not "
+                 "match the seal file; resealing tampered records "
+                 "cannot publish under the original packet")
+
     return {
+        "integrity_seal": seal_summary,
         "improvement": improvement,
         "claims": len(claims),
         "basis_claim_ids": list(basis),

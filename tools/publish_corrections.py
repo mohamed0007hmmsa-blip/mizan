@@ -202,6 +202,7 @@ def run_gates(stage: Path, full: bool) -> None:
     run([sys.executable, "tools/check_organization.py"], stage, env)
     run([sys.executable, "tools/test_code_atlas.py"], stage, env)
     run([sys.executable, "tools/test_publish_corrections.py"], stage, env)
+    run([sys.executable, "tools/test_integrity_seal.py"], stage, env)
     # Comprehensive claim audit (Mohamed's protocol, 2026-12-20):
     # every manifest file line by line; statistic/dependency/licence
     # claims must match facts computed from the code, refuted wordings

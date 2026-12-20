@@ -1,0 +1,136 @@
+{
+ "schema_version": 1,
+ "improvement": "SHA-256 integrity seal binding battery/seeds, Lean ruler, raw records, and published results; publish gate rejects measured claims without a verifying seal",
+ "basis_claim_ids": [
+  "integrity-seal-tested",
+  "sealed-retest-measured",
+  "prompt-leak-test-expanded"
+ ],
+ "claims": [
+  {
+   "id": "integrity-seal-tested",
+   "status": "tested",
+   "text": "The seal verifies exact-byte digests and domain-separated Merkle roots for task generation, Lean ruler, raw records, and published results, and tampering with a seed, Lean file, raw reply, deleted row, or README table is rejected; measured claims without a seal are rejected",
+   "evidence_refs": [
+    {
+     "path": "tools/test_integrity_seal.py",
+     "result": "7 tests passed including tamper, deletion, freshness-claim, same-run reseal, and publish-gate rejection cases"
+    },
+    {
+     "path": "research/integrity-seal-current-retest-20261220.json",
+     "result": "seal verifies: 30 tasks, 52 Lean files, 61 raw rows, 60 replies"
+    }
+   ]
+  },
+  {
+   "id": "sealed-retest-measured",
+   "status": "measured",
+   "text": "Sol strict 4/30 and DeepSeek 0 valid rows from one provider HTTP 429 remain the sealed 2026-12-20 retest values; DeepSeek is provider no-data, not a zero score",
+   "denominator": "Sol 30 valid of 30; DeepSeek 0 valid of 30 with 1 provider error",
+   "settings": "current engine mizan-current-retest-20261220; Sol relay xhigh; DeepSeek free route stopped on HTTP 429",
+   "evidence_refs": [
+    {
+     "path": "runs/current-retest-sol-20261220.jsonl",
+     "result": "60 raw+scored rows sealed by file, row, and reply digests"
+    },
+    {
+     "path": "runs/current-retest-deepseek1214-20261220.jsonl",
+     "result": "1 provider-error row sealed"
+    }
+   ]
+  },
+  {
+   "id": "prompt-leak-test-expanded",
+   "status": "tested",
+   "text": "Model-facing prompt leak test covers 4 levels x 12 tasks = 48 tasks and 96 prompts with no task id or seed leak",
+   "evidence_refs": [
+    {
+     "path": "crates/engine-cli/src/battery.rs",
+     "result": "expanded test passed in heartbeat round; full gate re-runs workspace tests"
+    }
+   ]
+  },
+  {
+   "id": "seal-limits",
+   "status": "assumption",
+   "claimed_as_proven": false,
+   "text": "The seal is tamper-evident only and does not prove original honesty or absence from training data",
+   "label": "The seal is tamper-evident only",
+   "labelled_in": [
+    "README.md",
+    "docs/AUTO_UPLOAD.md"
+   ]
+  }
+ ],
+ "assumptions": [
+  {
+   "text": "The seal is tamper-evident only and does not prove original honesty or absence from training data",
+   "claimed_as_proven": false,
+   "label": "The seal is tamper-evident only",
+   "labelled_in": [
+    "README.md",
+    "docs/AUTO_UPLOAD.md"
+   ]
+  },
+  {
+   "text": "premise hH remains unproven",
+   "claimed_as_proven": false,
+   "label": "premise hH remains",
+   "labelled_in": [
+    "README.md"
+   ]
+  }
+ ],
+ "refutations_attempted": [
+  "Tampered raw reply, seed, Lean file, README table, and deleted a raw row in tests: every case rejected",
+  "Claimed freshness from a retrospective local-clock seal in tests: rejected without salted pre-run external anchor",
+  "Same-run reseal after raw-record change in tests: rejected; only published-results root may move",
+  "Measured packet without integrity_seal in tests: rejected by publish evidence gate"
+ ],
+ "file_patterns": [
+  "README.md",
+  "CHANGELOG.md",
+  "ARCHITECTURE.md",
+  "docs/AUTO_UPLOAD.md",
+  "docs/CODE_ATLAS.md",
+  "docs/FACTS.json",
+  "proof-map/README.md",
+  "proof-map/proof-map.json",
+  "crates/engine-cli/src/battery.rs",
+  "crates/engine-cli/proof/src/battery.md",
+  "tools/integrity_seal.py",
+  "tools/test_integrity_seal.py",
+  "tools/publish_evidence.py",
+  "tools/publish_corrections.py",
+  "research/integrity-seal-current-retest-20261220.json",
+  "research/publish-evidence-integrity-seal-20261220.json"
+ ],
+ "content_verification": {
+  "method": "tools/audit_claims.py line-by-line claim audit plus integrity seal verification and proof-map gate",
+  "blocking_contradictions": 0,
+  "files_scanned": 524,
+  "lines_scanned": 267716,
+  "file_patterns": [
+   "README.md",
+   "CHANGELOG.md",
+   "ARCHITECTURE.md",
+   "docs/AUTO_UPLOAD.md",
+   "docs/CODE_ATLAS.md",
+   "docs/FACTS.json",
+   "proof-map/README.md",
+   "proof-map/proof-map.json",
+   "crates/engine-cli/src/battery.rs",
+   "crates/engine-cli/proof/src/battery.md",
+   "tools/integrity_seal.py",
+   "tools/test_integrity_seal.py",
+   "tools/publish_evidence.py",
+   "tools/publish_corrections.py",
+   "research/integrity-seal-current-retest-20261220.json",
+   "research/publish-evidence-integrity-seal-20261220.json"
+  ]
+ },
+ "integrity_seal": {
+  "path": "research/integrity-seal-current-retest-20261220.json",
+  "seal_sha256": "de12228c8cc7997de4f398bdbb2a756fc72f7d1fea9f3098a175df53471be53a"
+ }
+}

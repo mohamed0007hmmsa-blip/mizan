@@ -149,8 +149,8 @@
    "source": "crates/engine-cli/src/battery.rs",
    "card": "crates/engine-cli/proof/src/battery.md",
    "crate": "engine-cli",
-   "lines": 3219,
-   "sha256": "d791a3836f1939b03aa7e95976a7d63105eb9f243f782422da08bbc590efdd7e",
+   "lines": 3230,
+   "sha256": "58a5804e85b70bcee5f1d9d79f76fd3a370326a5a72b02b9b735f4e5587841a3",
    "level": "partial-model",
    "lean": [
     "SeedDistinctness.lean",

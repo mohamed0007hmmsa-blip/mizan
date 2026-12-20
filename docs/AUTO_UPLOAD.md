@@ -126,7 +126,22 @@ published, and read back with the improvement it authorises:
 }
 ```
 
-Measured claims additionally require `denominator` and `settings`.
+Measured claims additionally require `denominator`, `settings`, and an
+`integrity_seal` object naming a seal file produced by
+`tools/integrity_seal.py` plus its `seal_sha256`. The gate recomputes
+every sealed digest against the frozen manifest: battery file and
+per-task seed/spec/prompt digests, every `lean/*.lean` file plus
+`lean-toolchain`, raw run files with per-row/per-reply digests, the
+report, and the README results section, each combined into a
+domain-separated Merkle root. Any difference from the sealed
+originals rejects publication. Seals chain by hash; a same-run reseal
+may move only the published-results root, never the task, ruler, or
+raw-record roots. The seal is tamper-evident only, not a freshness proof:
+a `freshness_claim` is rejected unless it records a salted pre-run
+commitment anchored outside this repository (RFC 3161, transparency
+log, or public commit before the calls) and revealed afterwards. A
+local-clock timestamp and hashes of small public seeds prove neither
+time nor absence from training data.
 Refuted claims cite Lean or executable evidence like tested claims. The
 packet does not prove anything by itself; it makes the claim boundary
 machine-checkable, while the Lean build, tests, equivalence, readback,

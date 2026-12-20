@@ -2256,22 +2256,33 @@ mod tests {
         // TASK id / SEED are engine-private bookkeeping: the
         // prompt fields (the only text sent to a model) must
         // not carry them, even though the operator JSON does.
-        let mut p = BatteryProfile::preset("easy").unwrap();
-        p.count = 6;
-        p.seed_start = 987_654_321;
-        let b = generate_battery(&p).unwrap();
-        assert_eq!(b.entries.len(), 6);
-        for e in &b.entries {
-            for prompt in [&e.prompt, &e.prompt_symbol] {
-                let lower = prompt.to_ascii_lowercase();
-                assert!(!lower.contains("seed"), "seed leaked: {prompt}");
-                assert!(!lower.contains("task_id"), "task_id leaked: {prompt}");
-                assert!(
-                    !prompt.contains(&e.seed.to_string()),
-                    "seed value {} leaked: {prompt}",
-                    e.seed
-                );
-                assert!(!prompt.contains(&e.task_hash), "task hash leaked: {prompt}");
+        // Every preset, not only easy: the leak once recurred in a
+        // branch the earlier check did not cover, so the guard
+        // must span all difficulty levels the battery can issue.
+        for (i, name) in ["easy", "medium", "hard", "extreme"].iter().enumerate() {
+            let mut p = BatteryProfile::preset(name).unwrap();
+            p.count = 12;
+            p.seed_start = 987_654_321 + (i as u64) * 100_003;
+            let b = generate_battery(&p).unwrap();
+            assert_eq!(b.entries.len(), 12, "{name}");
+            for e in &b.entries {
+                for prompt in [&e.prompt, &e.prompt_symbol] {
+                    let lower = prompt.to_ascii_lowercase();
+                    assert!(!lower.contains("seed"), "{name}: seed leaked: {prompt}");
+                    assert!(
+                        !lower.contains("task_id"),
+                        "{name}: task_id leaked: {prompt}"
+                    );
+                    assert!(
+                        !prompt.contains(&e.seed.to_string()),
+                        "{name}: seed value {} leaked: {prompt}",
+                        e.seed
+                    );
+                    assert!(
+                        !prompt.contains(&e.task_hash),
+                        "{name}: task hash leaked: {prompt}"
+                    );
+                }
             }
         }
     }

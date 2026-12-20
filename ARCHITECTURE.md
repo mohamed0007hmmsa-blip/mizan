@@ -19,7 +19,7 @@ Cargo workspace root; there is no `rust/` subdirectory.
 
 The engine is a Cargo **workspace of ten crates** with an acyclic
 dependency graph. They are not all small: the current tree has
-77 Rust files in `crates/` and 106,113 lines, and several modules are large split
+77 Rust files in `crates/` and 106,124 lines, and several modules are large split
 candidates tracked by the organization gate.
 Dependencies point one way only: vocabulary at the bottom,
 measurement design at the top, CLI as the composition root. The
@@ -658,5 +658,5 @@ running in the background during both measurements):
 
 The win is incremental: editing a leaf crate no longer rebuilds
 every other crate. The line total in that dated measurement is not
-the current 106,113-line tree. A core edit still rebuilds the world —
+the current 106,124-line tree. A core edit still rebuilds the world —
 that is the dependency graph being honest.

@@ -948,6 +948,23 @@ the percentage with all three components. That number, when
 available, is observable reply-pattern similarity only — not
 internal thinking or mechanism similarity.
 
+Integrity seal: this round is bound by
+`research/integrity-seal-current-retest-20261220.json`, a SHA-256 seal
+over the battery file with per-task seed/spec/prompt digests, every
+Lean specification file plus the pinned toolchain, both raw run files
+with per-row and per-reply digests, the report, and this results
+section, combined into domain-separated Merkle roots. The publish
+gate verifies the seal against the frozen tree and rejects a measured
+table whose sealed task, ruler, or raw-record digests differ from the
+sealed originals. The seal is tamper-evident only: it shows sealed
+bytes did not change after sealing. It does not show the records were
+honest when first written, and because this seal was recorded after
+the run with a local-clock timestamp, it does not prove the tasks
+were absent from any model's training data. A future freshness claim
+would need a salted commitment published before the model calls and
+anchored outside this repository, revealed afterwards; hashing small
+public seeds alone would be dictionary-searchable, not a commitment.
+
 Assumption: routed identity is as each provider claims. Relay
 results measure model plus relay (hidden instructions may be
 injected by that route). Absolute scores fluctuate between rounds;

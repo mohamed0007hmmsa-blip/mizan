@@ -20,6 +20,17 @@ solution, generated together with its ideal reference answer.
 Release notes: [`docs/RELEASE-v0.1.0.md`](docs/RELEASE-v0.1.0.md).
 Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
+### Added
+
+- **SHA-256 integrity seal (2026-12-20):** measured results now
+  publish only with a seal (`tools/integrity_seal.py`) binding the
+  battery/seeds, Lean ruler specification, raw records, and the
+  published results section by exact-byte digests and
+  domain-separated Merkle roots; the publish gate rejects any sealed
+  digest that differs from the frozen tree. Tamper-evident only: the
+  retrospective seal proves neither original honesty nor absence of
+  the tasks from training data.
+
 ### Fixed
 
 - **Stale dependency-claim incident (2026-12-20):** the README/docs
