@@ -22,6 +22,6 @@ property (`PROPTEST_CASES` overrides).
 
 Part of the symbol-engine workspace; see `../../ARCHITECTURE.md`
 for the dependency graph, module map and data flow. Runtime
-std only -- the workspace's sole external crate is proptest
+std only -- the workspace's only direct external crate is proptest
 (MIT OR Apache-2.0), a dev-dependency of engine-verify's
-property tests, never linked into the engine.
+property tests, never linked into the engine. Cargo.lock also lists its transitive test-only crates.
