@@ -1,0 +1,2 @@
+prep OK 108 {'noise-channel': 12, 'mixed-language': 12, 'glyph-drawing': 12, 'noise-distort-letter': 12, 'crosslingual-invariance': 12, 'relational-rules': 12, 'nested-attack': 12, 'mosaic': 12, 'read': 12}
+all unique, ideal verdict 1, damaged verdict 0, no TASK/SEED leak, prompts distinct

@@ -1,0 +1,329 @@
+1 done, 107 to run
+crosslingual-invariance-1 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-1 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-1 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-1 verdict 0 cerr 0.0833 ferr 0.0101 empty False
+relational-rules-1 verdict 0 cerr 1 ferr 1 empty False
+noise-channel-2 verdict 1 cerr 0 ferr 0 empty False
+read-1 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+mixed-language-2 verdict 0 cerr 0.25 ferr 0 empty False
+nested-attack-1 verdict 0 cerr 0.3333 ferr 0.3333 empty False
+crosslingual-invariance-2 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-2 verdict 0 cerr 0.5 ferr 0 empty False
+relational-rules-2 verdict 1 cerr 0 ferr 0 empty False
+mosaic-1 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-2 verdict 1 cerr 0 ferr 0 empty False
+noise-channel-3 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-3 verdict 1 cerr 0 ferr 0 empty False
+read-2 verdict 0.0 cerr 1.0 ferr 1.0 empty False
+glyph-drawing-3 verdict 0 cerr 0 ferr 0.0154 empty False
+crosslingual-invariance-3 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-2 verdict 0 cerr 0.6667 ferr 0.6667 empty False
+noise-distort-letter-3 verdict 0 cerr 0.5 ferr 0.5 empty False
+relational-rules-3 verdict 0 cerr 0.125 ferr 0.0769 empty False
+read-3 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+noise-channel-4 verdict 1 cerr 0 ferr 0 empty False
+mosaic-2 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-4 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-4 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-4 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-4 verdict 1 cerr 0 ferr 0 empty False
+relational-rules-4 verdict 0 cerr 0.5833 ferr 0.5341 empty False
+nested-attack-4 verdict 0 cerr 1 ferr 1 empty False
+read-4 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+noise-channel-5 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-3 verdict 0 cerr 1 ferr 1 empty False
+mixed-language-5 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-5 verdict 0 cerr 1 ferr 0.9091 empty False
+crosslingual-invariance-5 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-5 verdict 1 cerr 0 ferr 0 empty False
+mosaic-3 verdict 0 cerr 0.0089 ferr 0.0144 empty False
+relational-rules-5 verdict 0 cerr 0.75 ferr 0.3297 empty False
+nested-attack-5 verdict 0 cerr 1 ferr 1 empty False
+noise-channel-6 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-6 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-6 verdict 0 cerr 0 ferr 0.007 empty False
+mosaic-4 verdict 0 cerr 0.4127 ferr 0.01 empty False
+crosslingual-invariance-6 verdict 1 cerr 0 ferr 0 empty False
+read-5 verdict 0.0 cerr 1.0 ferr 1.0 empty True
+mosaic-5 verdict 0 cerr 0.0378 ferr 0.01 empty False
+mosaic-6 verdict 0 cerr 1 ferr 1 empty False
+noise-distort-letter-6 verdict 1 cerr 0 ferr 0 empty False
+noise-channel-7 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-7 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-7 verdict 0 cerr 0.9286 ferr 0.1717 empty False
+noise-distort-letter-7 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-7 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-6 verdict 0 cerr 1 ferr 1 empty False
+relational-rules-7 verdict 1 cerr 0 ferr 0 empty False
+read-6 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+read-7 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+noise-channel-8 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-8 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-7 verdict 0 cerr 0.3333 ferr 0.3333 empty False
+noise-distort-letter-8 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-8 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-8 verdict 0 cerr 0 ferr 0.0359 empty False
+mosaic-7 verdict 1 cerr 0 ferr 0 empty False
+relational-rules-8 verdict 1 cerr 0 ferr 0 empty False
+relational-rules-6 verdict 0 cerr 0.4545 ferr 0.2558 empty False
+noise-channel-9 verdict 1 cerr 0 ferr 0 empty False
+read-8 verdict 0.0 cerr 1.0 ferr 1.0 empty False
+mixed-language-9 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-9 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-9 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-8 verdict 0 cerr 1 ferr 1 empty False
+noise-distort-letter-9 verdict 1 cerr 0 ferr 0 empty False
+relational-rules-9 verdict 0 cerr 0.6875 ferr 0.3518 empty False
+read-9 verdict 0.0 cerr 1.0 ferr 1.0 empty False
+noise-channel-10 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-10 verdict 1 cerr 0 ferr 0 empty False
+mosaic-8 verdict 0 cerr 0.3254 ferr 0.01 empty False
+glyph-drawing-10 verdict 0 cerr 1 ferr 0.6465 empty False
+crosslingual-invariance-10 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-10 verdict 1 cerr 0 ferr 0 empty False
+mosaic-9 verdict 0 cerr 0.2267 ferr 0.01 empty False
+relational-rules-10 verdict 0 cerr 0.4167 ferr 0.2269 empty False
+nested-attack-10 verdict 0 cerr 1 ferr 1 empty False
+87 done, 21 to run
+noise-channel-11 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-11 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-11 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-11 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-11 verdict 1 cerr 0 ferr 0 empty False
+read-10 verdict 0.0 cerr 1.0 ferr 1.0 empty False
+nested-attack-11 verdict 0 cerr 1 ferr 1 empty False
+nested-attack-9 verdict 0 cerr 1 ferr 1 empty False
+read-11 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+noise-channel-12 verdict 0 cerr 0.1429 ferr 0 empty False
+mixed-language-12 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-12 verdict 0 cerr 1 ferr 0.1744 empty False
+mosaic-10 verdict 0 cerr 0.8172 ferr 0.8172 empty False
+crosslingual-invariance-12 verdict 1 cerr 0 ferr 0 empty False
+relational-rules-11 verdict 0 cerr 0.4375 ferr 0.1623 empty False
+noise-distort-letter-12 verdict 0 cerr 0.25 ferr 0.5 empty False
+mosaic-11 verdict 0 cerr 1 ferr 1 empty False
+read-12 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+relational-rules-12 verdict 0 cerr 1 ferr 1 empty False
+mosaic-12 verdict 0 cerr 1 ferr 1 empty False
+nested-attack-12 verdict 0 cerr 1 ferr 1 empty False
+DONE stopped_provider_limit= False
+108 done, 0 to run
+mixed-language-13 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-13 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-13 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-13 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-13 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-13 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-13 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-13 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-13 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-13 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-13 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-13 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-13 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-13 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-13 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-13 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-13 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-14 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-14 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-14 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-13 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-14 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-14 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-14 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-14 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-14 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-14 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-14 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-14 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-14 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-14 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-14 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-15 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-14 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-14 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-15 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-14 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-15 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-14 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-15 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-15 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-15 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-15 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-15 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-15 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-15 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-15 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-15 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-15 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-15 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-15 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-16 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-15 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-15 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-15 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-16 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-16 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-16 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-16 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-16 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-16 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-16 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-16 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-16 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-16 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-16 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-16 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-16 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-16 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-16 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-16 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-16 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-17 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-17 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-17 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-17 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-17 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-17 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-17 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-17 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-17 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-17 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-17 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-17 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-17 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-17 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-17 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-17 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-18 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-17 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-18 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-18 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-18 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-17 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-18 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-18 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-18 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-18 attempt 1 ERROR HTTP Error 502: error code: 502
+
+relational-rules-18 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-18 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-18 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-18 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-18 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-18 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-18 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-18 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-19 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-19 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-18 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-18 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-19 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-19 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-19 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-19 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-19 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-19 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-19 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-19 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-19 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-19 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-19 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-19 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-19 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-20 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-19 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-19 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-19 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-20 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-20 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-20 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-20 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-20 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-20 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-20 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-20 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-20 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-20 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-20 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-20 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-20 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-20 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-20 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-20 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-20 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-21 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-21 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-21 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-21 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-21 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-21 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-21 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-21 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-21 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-21 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-21 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-21 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-21 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-21 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-21 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-21 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-21 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-22 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-22 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-22 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-21 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-22 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-22 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-22 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-22 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-22 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-22 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-22 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-22 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-22 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-22 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-22 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-22 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-23 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-22 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-23 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-22 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-23 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-22 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-23 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-23 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-23 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-23 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-23 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-23 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-23 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-23 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-23 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-23 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-23 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-23 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-24 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-23 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-23 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-23 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-24 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-channel-24 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-24 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-24 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-24 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mixed-language-24 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+glyph-drawing-24 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+noise-distort-letter-24 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-24 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+crosslingual-invariance-24 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-24 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-24 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-24 attempt 1 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+relational-rules-24 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+mosaic-24 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+nested-attack-24 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+read-24 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
+DONE stopped_provider_limit= False
