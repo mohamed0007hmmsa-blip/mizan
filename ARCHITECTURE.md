@@ -19,7 +19,7 @@ Cargo workspace root; there is no `rust/` subdirectory.
 
 The engine is a Cargo **workspace of ten crates** with an acyclic
 dependency graph. They are not all small: the current tree has
-77 Rust files in `crates/` and 106,124 lines, and several modules are large split
+78 Rust files in `crates/` and 108,735 lines, and several modules are large split
 candidates tracked by the organization gate.
 Dependencies point one way only: vocabulary at the bottom,
 measurement design at the top, CLI as the composition root. The

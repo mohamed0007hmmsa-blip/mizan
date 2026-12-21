@@ -38,6 +38,7 @@
 
 pub mod adaptive;
 pub mod adversarial;
+pub mod bayes_select;
 pub mod complexity;
 pub mod diagnostic;
 pub mod diversity;

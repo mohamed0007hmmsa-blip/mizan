@@ -1433,6 +1433,74 @@ pub fn adversary_next_round(
     start_level: u64,
     away_per_pattern: usize,
 ) -> Option<(u64, Vec<TargetedProbe>)> {
+    // Routed through the bayes_select kill gate with no
+    // evidence: selector disabled, fixed-offset order kept.
+    // Passing evidence may only reorder this diagnostic plan
+    // (see `adversary_next_round_bayes`).
+    let plan =
+        adversary_next_round_bayes(observations, rounds, start_level, away_per_pattern, None)?;
+    Some((plan.level, plan.probes))
+}
+
+/// Diagnostic attack plan with the bayes_select ordering gate
+/// applied. `selector_enabled` is true only when kill-gate
+/// evidence passed every clause; otherwise `probes` keep the
+/// fixed-offset design order exactly and `kill_reasons` says
+/// why. Always diagnostic-only: this plan never selects
+/// headline tasks and never locked-confirmation tasks (the
+/// selector entry point rejects those purposes in code).
+#[derive(Clone, Debug)]
+pub struct BayesAttackPlan {
+    /// Next attack level.
+    pub level: u64,
+    /// Planned probes (bayes-ordered iff selector enabled).
+    pub probes: Vec<TargetedProbe>,
+    /// Always true.
+    pub diagnostic_only: bool,
+    /// Always false.
+    pub headline_ruler_changed: bool,
+    /// Whether bayes ordering was actually applied.
+    pub selector_enabled: bool,
+    /// Failed kill clauses (empty iff enabled).
+    pub kill_reasons: Vec<String>,
+    /// Logged selection probability of the ordering policy
+    /// (1.0 for deterministic argmax ordering; logged always
+    /// so adaptive-selection bias stays correctable).
+    pub selection_probability: f64,
+    /// Hypothesis labels the posterior was over.
+    pub hypotheses: Vec<String>,
+    /// Posterior probabilities after replaying observations
+    /// (declared templates, NOT calibrated probabilities).
+    pub posterior_probabilities: Vec<f64>,
+}
+
+/// Adversary plan routed through the bayes_select kill gate.
+///
+/// Hypotheses: no-weakness, form-execution, content-planning,
+/// one `Weakness(label)` per systematic pattern (capped so the
+/// total stays within the selector limit), mandatory Unknown.
+/// The posterior replays non-provider observations (provider
+/// rows are never an outcome); candidates are the fixed-offset
+/// targeted probes themselves, so enabling the selector can
+/// only REORDER the diagnostic plan -- it cannot invent tasks,
+/// change seeds, touch the headline ruler, or choose
+/// locked-confirmation seeds. Confirmation of any located
+/// weakness remains prespecified fresh seeds via `pcas_lc`.
+///
+/// Measured 2026-12-21 evidence fails the kill gate (see
+/// `research/bayes-select-wiring-20261221.md`), so with no
+/// passing evidence this returns the fixed-offset order.
+pub fn adversary_next_round_bayes(
+    observations: &[PatternObservation],
+    rounds: &[AttackRound],
+    start_level: u64,
+    away_per_pattern: usize,
+    evidence: Option<&crate::bayes_select::KillGateEvidence>,
+) -> Option<BayesAttackPlan> {
+    use crate::bayes_select::{
+        order_for_purpose, template_likelihood, Candidate, Constraints, Hypothesis, Outcome,
+        Posterior, SelectionPurpose,
+    };
     let level = next_attack_level(rounds, start_level)?;
     let patterns = collect_patterns(observations);
     let mut probes = design_targeted_probes(observations, &patterns, away_per_pattern, 0);
@@ -1441,7 +1509,125 @@ pub fn adversary_next_round(
             p.level = level;
         }
     }
-    Some((level, probes))
+    let systematic_labels: Vec<String> = patterns
+        .iter()
+        .filter(|p| p.systematic)
+        .map(|p| p.key.label())
+        .take(crate::bayes_select::MAX_HYPOTHESES - 4)
+        .collect();
+    let mut hypotheses = vec![
+        Hypothesis::NoWeakness,
+        Hypothesis::FormExecution,
+        Hypothesis::ContentPlanning,
+    ];
+    for label in &systematic_labels {
+        hypotheses.push(Hypothesis::Weakness(label.clone()));
+    }
+    hypotheses.push(Hypothesis::Unknown);
+    let prior = vec![1.0; hypotheses.len()];
+    let mut posterior = Posterior::new(hypotheses.clone(), &prior).ok()?;
+    for o in observations {
+        if o.kind == ErrorKind::Provider {
+            continue;
+        }
+        let label = PatternKey {
+            modality: o.modality,
+            track: o.track.name().to_string(),
+            family: o.family.clone(),
+            axis: o.axis,
+            kind: o.kind,
+        }
+        .label();
+        let matched = o.kind.is_model_error() && systematic_labels.contains(&label);
+        let target = if matched { Some(label.as_str()) } else { None };
+        let candidate = Candidate {
+            id: 0,
+            branch: o.track.name().to_string(),
+            targets_pattern: target.map(|s| s.to_string()),
+            likelihood: template_likelihood(&hypotheses, target),
+            cost: 0.0,
+            shortcut_risk: 0.0,
+            seed: o.seed,
+        };
+        let outcome = Outcome::from_reply(
+            o.passed,
+            o.content_error.unwrap_or(if o.passed { 0.0 } else { 1.0 }),
+            o.form_error.unwrap_or(0.0),
+            matched,
+        );
+        // Template likelihoods are valid by construction; a
+        // failure here would be a bug, and skipping the update
+        // keeps the diagnostic plan available regardless.
+        let _ = posterior.update(&candidate, outcome);
+    }
+    let candidates: Vec<Candidate> = probes
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let target = if p.intent == ProbeIntent::EscalateStrength {
+                None
+            } else {
+                Some(p.targets_pattern.as_str())
+            };
+            Candidate {
+                id: i as u64,
+                branch: p.track.clone(),
+                targets_pattern: target.map(|s| s.to_string()),
+                likelihood: template_likelihood(&hypotheses, target),
+                cost: 0.0,
+                shortcut_risk: 0.0,
+                seed: p.seed,
+            }
+        })
+        .collect();
+    let constraints = Constraints {
+        deficit_branches: Vec::new(),
+        used_seeds: observations.iter().map(|o| o.seed).collect(),
+        lambda_cost: 0.0,
+        mu_shortcut: 0.0,
+    };
+    let kill_reasons: Vec<String> = match evidence {
+        Some(e) => e.evaluate().iter().map(|r| r.name().to_string()).collect(),
+        None => vec!["no_evidence".to_string()],
+    };
+    let mut selector_enabled = false;
+    if kill_reasons.is_empty() {
+        if let Ok(order) = order_for_purpose(
+            &posterior,
+            &candidates,
+            &constraints,
+            SelectionPurpose::DiagnosticDiscovery,
+            evidence,
+        ) {
+            // Reorder only: same probes, same seeds, same plan
+            // multiset. Probes excluded by feasibility (reused
+            // seed) keep their relative order at the tail.
+            let mut reordered: Vec<TargetedProbe> =
+                order.iter().map(|&i| probes[i].clone()).collect();
+            for (i, p) in probes.iter().enumerate() {
+                if !order.contains(&i) {
+                    reordered.push(p.clone());
+                }
+            }
+            probes = reordered;
+            selector_enabled = true;
+        }
+    }
+    Some(BayesAttackPlan {
+        level,
+        probes,
+        diagnostic_only: true,
+        headline_ruler_changed: false,
+        selector_enabled,
+        kill_reasons: if selector_enabled {
+            Vec::new()
+        } else {
+            kill_reasons
+        },
+        selection_probability: 1.0,
+        hypotheses: hypotheses.iter().map(|h| h.label()).collect(),
+        posterior_probabilities: posterior.probabilities(),
+    })
 }
 
 /// Parse attack rounds: `level:tasks:passes` comma separated.
@@ -1584,6 +1770,98 @@ mod attack_round_tests {
             .iter()
             .any(|p| p.intent == ProbeIntent::AwayFromPattern));
         assert!(probes.iter().all(|p| p.family == "symmetry"));
+    }
+
+    #[test]
+    fn bayes_plan_disabled_by_default_and_only_reorders_when_enabled() {
+        use crate::bayes_select::KillGateEvidence;
+        let mut rows = Vec::new();
+        for i in 0..4u64 {
+            rows.push(PatternObservation {
+                task_id: format!("p{i}"),
+                track: Track::Spatial,
+                modality: Modality::Text,
+                family: "symmetry".into(),
+                axis: Axis::Permutation,
+                level: 12 + i,
+                seed: 100 + i,
+                passed: false,
+                kind: ErrorKind::Permutation,
+                content_error: Some(0.9),
+                form_error: Some(0.0),
+            });
+        }
+        // Provider row must never become an outcome.
+        rows.push(PatternObservation {
+            task_id: "prov".into(),
+            track: Track::Spatial,
+            modality: Modality::Text,
+            family: "symmetry".into(),
+            axis: Axis::Permutation,
+            level: 12,
+            seed: 999,
+            passed: false,
+            kind: ErrorKind::Provider,
+            content_error: None,
+            form_error: None,
+        });
+        let r = rounds(&[(12, 10, 6)]);
+        let (level, fixed) = adversary_next_round(&rows, &r, 10, 3).unwrap();
+        // No evidence: disabled, identical fixed-offset order.
+        let plan = adversary_next_round_bayes(&rows, &r, 10, 3, None).unwrap();
+        assert_eq!(plan.level, level);
+        assert!(!plan.selector_enabled);
+        assert!(plan.diagnostic_only && !plan.headline_ruler_changed);
+        assert_eq!(plan.kill_reasons, vec!["no_evidence".to_string()]);
+        assert_eq!(
+            plan.probes.iter().map(|p| p.seed).collect::<Vec<_>>(),
+            fixed.iter().map(|p| p.seed).collect::<Vec<_>>()
+        );
+        assert!(plan.hypotheses.iter().any(|h| h == "unknown"));
+        assert!((plan.posterior_probabilities.iter().sum::<f64>() - 1.0).abs() < 1e-9);
+        // Measured 2026-12-21 evidence: killed, order unchanged.
+        let measured = KillGateEvidence {
+            sim_trials: 2000,
+            sim_probe_reduction_pct: 10.21,
+            sim_accuracy_gain_pp: 0.70,
+            heldout_n: 54,
+            heldout_logloss_gain: -0.566,
+            unknown_mean_probability: 0.9903,
+            unknown_prior_probability: 1.0 / 6.0,
+            ablation_accuracy_gain_pp: 17.95,
+            headline_contamination: false,
+            selection_probability_logged: true,
+            confirmation_selected_by_selector: false,
+        };
+        let plan = adversary_next_round_bayes(&rows, &r, 10, 3, Some(&measured)).unwrap();
+        assert!(!plan.selector_enabled);
+        assert!(plan
+            .kill_reasons
+            .contains(&"simulation_gain_too_small".to_string()));
+        assert!(plan
+            .kill_reasons
+            .contains(&"heldout_logloss_not_better".to_string()));
+        assert_eq!(
+            plan.probes.iter().map(|p| p.seed).collect::<Vec<_>>(),
+            fixed.iter().map(|p| p.seed).collect::<Vec<_>>()
+        );
+        // Passing evidence: enabled, but only a permutation of
+        // the same diagnostic probes/seeds -- no new tasks, no
+        // headline or confirmation selection.
+        let passing = KillGateEvidence {
+            sim_probe_reduction_pct: 20.0,
+            heldout_logloss_gain: 0.05,
+            ..measured
+        };
+        let plan = adversary_next_round_bayes(&rows, &r, 10, 3, Some(&passing)).unwrap();
+        assert!(plan.selector_enabled);
+        assert!(plan.kill_reasons.is_empty());
+        assert_eq!(plan.selection_probability, 1.0);
+        let mut got: Vec<u64> = plan.probes.iter().map(|p| p.seed).collect();
+        let mut want: Vec<u64> = fixed.iter().map(|p| p.seed).collect();
+        got.sort_unstable();
+        want.sort_unstable();
+        assert_eq!(got, want);
     }
 }
 

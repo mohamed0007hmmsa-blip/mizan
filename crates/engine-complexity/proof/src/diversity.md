@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/src/diversity.rs` (2369 lines, 78 functions, 17 inline tests at snapshot)
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `7e1cc49efdc86818366f2164211e8b80a1ec99fa656652ca45d33df18d290a3e`
+- **Source SHA-256 at classification:** `f6dc0fe1e33cc28f6df33a40011c210c98213ed5cf3b6ab273490d029e46a801`
 
 ## Canonical Lean file(s)
 

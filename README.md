@@ -741,9 +741,9 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
   symbols + one fresh representative symbol, which decides the
   whole infinite symbol domain — never over the finite palette
   alone (`uniqueness::enforce_uniqueness_expanded`).
-- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 52 files,
-  2,637 theorems, 55,824 lines, one linked structure composed by
-  `lean/Master.lean`, which imports all 51 other modules,
+- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 53 files,
+  2,650 theorems, 56,035 lines, one linked structure composed by
+  `lean/Master.lean`, which imports all 52 other modules,
   index in `lean/INDEX.md`, recountable with `lean/count.sh`), including
   mandatory refutations: e.g. success without general capability
   gets provably harder/costlier as engine complexity and coverage
@@ -924,10 +924,11 @@ analysis: `research/current-retest-20261220.md`.
 | Model (route as claimed) | Valid | Strict solved | Content-perfect | Mean content error | Mean form error |
 |---|---:|---:|---:|---:|---:|
 | GPT-6.1 Sol (relay, xhigh) | 30/30 | 4/30 | 6/30 | 12.38% | 30.66% |
-| DeepSeek V4.1 Flash 1214 (free route) | 0/30 valid; 1 provider error | no data | no data | no data | no data |
+| DeepSeek V4.1 Flash 1214 (free route) | 0/30 valid; 2 provider errors | no data | no data | no data | no data |
 
 DeepSeek's first pilot call returned HTTP 429 (too many requests),
-so provider work stopped with no retry or route switch. Zero valid
+so provider work stopped with no retry or route switch; one later
+single probe of the same first task returned HTTP 429 again. Zero valid
 rows are a provider outcome, **not** a 0/30 model score, and this
 round is not a comparable head-to-head result. Sol returned no empty
 replies and no provider errors; independent re-scoring of its 30
@@ -949,14 +950,20 @@ available, is observable reply-pattern similarity only — not
 internal thinking or mechanism similarity.
 
 Integrity seal: this round is bound by
-`research/integrity-seal-current-retest-20261220.json`, a SHA-256 seal
+`research/integrity-seal-current-retest-20261220-seq2.json`
+(sequence 2, hash-chained to the preserved sequence-1 seal
+`research/integrity-seal-current-retest-20261220.json`), a SHA-256 seal
 over the battery file with per-task seed/spec/prompt digests, every
 Lean specification file plus the pinned toolchain, both raw run files
 with per-row and per-reply digests, the report, and this results
-section, combined into domain-separated Merkle roots. The publish
-gate verifies the seal against the frozen tree and rejects a measured
-table whose sealed task, ruler, or raw-record digests differ from the
-sealed originals. The seal is tamper-evident only: it shows sealed
+section, combined into domain-separated Merkle roots. Sequence 2 was
+chained, not substituted silently, after the second DeepSeek
+provider-error probe row was appended to the raw run file: same-run
+resealing may not move the raw-record root, so the appended probe is a
+new chained segment and the sequence-1 seal remains on record. The
+publish gate verifies the seal against the frozen tree and rejects a
+measured table whose sealed task, ruler, or raw-record digests differ
+from the sealed originals. The seal is tamper-evident only: it shows sealed
 bytes did not change after sealing. It does not show the records were
 honest when first written, and because this seal was recorded after
 the run with a local-clock timestamp, it does not prove the tasks

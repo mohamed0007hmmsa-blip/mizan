@@ -39,6 +39,8 @@ python3 tools/audit_claims.py  # blocking claim audit; facts in docs/FACTS.json
 # Python tooling needs 3.11+ (tomllib); CI pins 3.12
 python3 tools/test_code_atlas.py
 python3 tools/test_publish_corrections.py
+python3 tools/test_incident_protocol.py
+python3 tools/incident_protocol.py --check-registry
 ```
 
 - **Publishing improvements:** every finished proven/tested improvement
@@ -52,6 +54,14 @@ python3 tools/test_publish_corrections.py
   proven. Never push unverified or partial work, and never leave a
   finished proven/tested improvement only in the local copy.
 
+- **Incident memory:** before starting, generate the required
+  checklist with `python3 tools/incident_protocol.py --checklist
+  --file-pattern '<pattern>' --claim-type <type>` and satisfy every
+  relevant control in `docs/INCIDENT_REGISTRY.json` (see
+  `docs/INCIDENT_PROTOCOL.md`). A new incident is registered in the
+  same change that fixes it, with at least one machine-checkable
+  control. "Reviewed" without denominator, independent verifier and
+  control evidence is not a result.
 - **Proof map:** every Rust segment has an adjacent certificate card
   under `crates/<crate>/proof/` (see `proof-map/README.md`). Changing a
   source file changes its hash and fails this gate until the segment is

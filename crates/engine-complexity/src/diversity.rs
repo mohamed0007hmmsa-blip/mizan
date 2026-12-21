@@ -1182,7 +1182,7 @@ impl Default for DiverseBatchOptions {
             held_out_residue: 0,
             rotate_palettes: true,
             extra_rule_kinds: true,
-            reject_cheap_solved: false,
+            reject_cheap_solved: true,
         }
     }
 }

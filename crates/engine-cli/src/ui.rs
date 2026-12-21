@@ -18,6 +18,21 @@
 //! * The server binds 127.0.0.1 by default. Binding elsewhere is
 //!   an explicit `--host` choice and is warned about, because the
 //!   UI can spend the connected key.
+//! * Every process start mints a fresh random UI token. The
+//!   printed/opened URL carries it once (`?t=...`); the page then
+//!   sends it as `X-Mizan-Token` on every API call, and the
+//!   server rejects page/API requests without it. The token is
+//!   never in status/report JSON. It stops other local processes,
+//!   LAN neighbours and websites from driving the UI; it does not
+//!   protect against someone who can read the printed URL or the
+//!   process memory (same-user malware is out of scope).
+//! * A running measurement can be cancelled (`POST
+//!   /api/run/cancel`, naming the run id): no further provider
+//!   calls are made and an in-flight provider call is killed.
+//!   Disconnecting also cancels, so dropping the key really stops
+//!   spending it. Cancelled runs keep their completed rows and
+//!   are labelled cancelled; unrun tasks are no-data, never
+//!   failures.
 //! * Std only, like the rest of the engine: hand-rolled HTTP/1.1,
 //!   embedded HTML/CSS/JS, no external crates, no CDN assets.
 //!   HTTPS provider calls use the system `curl` (present on
@@ -44,6 +59,7 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -120,6 +136,12 @@ impl TaskResult {
 struct RunState {
     running: bool,
     done: bool,
+    /// Monotonic id of this run (0 = no run yet). Cancel must
+    /// name it, so a stale page cannot cancel a newer run.
+    run_id: u64,
+    /// Operator cancelled this run: completed rows stand, the
+    /// rest never ran (no-data, not failures).
+    cancelled: bool,
     total: usize,
     results: Vec<TaskResult>,
     error: Option<String>,
@@ -305,9 +327,11 @@ impl RunState {
             .map(|n| n.to_string())
             .unwrap_or_else(|| "null".into());
         format!(
-            "{{\"running\":{},\"done\":{},\"preset\":{},\"requested_count\":{},\"seed_start\":{},\"total\":{},\"completed\":{},\"strict\":{},\"scored\":{},\"provider_errors\":{},\"engine_errors\":{},\"mean_content_error\":{},\"per_family\":[{}],\"strength_range\":[{}],\"weakness_range\":[{}],\"weakness_profile\":{},\"transcript\":[{}],\"error\":{}}}",
+            "{{\"running\":{},\"done\":{},\"run_id\":{},\"cancelled\":{},\"preset\":{},\"requested_count\":{},\"seed_start\":{},\"total\":{},\"completed\":{},\"strict\":{},\"scored\":{},\"provider_errors\":{},\"engine_errors\":{},\"mean_content_error\":{},\"per_family\":[{}],\"strength_range\":[{}],\"weakness_range\":[{}],\"weakness_profile\":{},\"transcript\":[{}],\"error\":{}}}",
             self.running,
             self.done,
+            self.run_id,
+            self.cancelled,
             preset_json,
             requested_json,
             seed_json,
@@ -334,6 +358,76 @@ impl RunState {
 struct App {
     session: Mutex<Option<Session>>,
     run: Mutex<RunState>,
+    /// Per-process UI token (see module docs). Memory only.
+    token: String,
+    /// Cancel request for the current run; reset at run start.
+    cancel: Arc<AtomicBool>,
+}
+
+impl App {
+    fn new(token: String) -> Self {
+        App {
+            session: Mutex::new(None),
+            run: Mutex::new(RunState::default()),
+            token,
+            cancel: Arc::new(AtomicBool::new(false)),
+        }
+    }
+}
+
+/// Fresh 128-bit UI token, hex. OS randomness where std can
+/// reach it (`/dev/urandom`); the fallback mixes several
+/// OS-seeded `RandomState` hashers with time and pid, so tokens
+/// are not guessable from the port, the clock alone, or a
+/// previous process.
+fn generate_token() -> String {
+    let mut bytes = [0u8; 16];
+    #[cfg(unix)]
+    {
+        use std::io::Read as _;
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+            if f.read_exact(&mut bytes).is_ok() {
+                return bytes.iter().map(|b| format!("{b:02x}")).collect();
+            }
+        }
+    }
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
+        ^ u128::from(std::process::id()) << 64;
+    for (i, chunk) in bytes.chunks_mut(8).enumerate() {
+        let mut h = RandomState::new().build_hasher();
+        h.write_u128(seed ^ (i as u128).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        chunk.copy_from_slice(&h.finish().to_le_bytes()[..chunk.len()]);
+    }
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Constant-time token comparison (lengths are not secret).
+fn token_matches(given: &str, expected: &str) -> bool {
+    let (g, e) = (given.as_bytes(), expected.as_bytes());
+    if g.len() != e.len() || e.is_empty() {
+        return false;
+    }
+    g.iter().zip(e).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+}
+
+/// Authorization gate: the page itself needs `?t=<token>` (the
+/// printed/opened URL), every API call needs the
+/// `X-Mizan-Token` header the page sends. Nothing is served
+/// unauthenticated — there is deliberately no open health route,
+/// because status/transcript leak the model and the run.
+fn request_authorized(head: &str, path: &str, query: &str, token: &str) -> bool {
+    if path == "/" {
+        return query
+            .split('&')
+            .filter_map(|kv| kv.split_once('='))
+            .any(|(k, v)| k == "t" && token_matches(v, token));
+    }
+    header_value(head, "x-mizan-token").is_some_and(|v| token_matches(v, token))
 }
 
 /// Score a reply against the proven ideal rows: verdict 1 iff
@@ -476,7 +570,12 @@ fn extract_reply(body: &str) -> Result<String, String> {
 
 /// Call the provider through system curl; the key travels only in
 /// the stdin config, never in argv, logs, or disk.
-fn call_provider(session: &Session, prompt: &str) -> Result<String, String> {
+/// Provider-call error text when the operator cancelled; the
+/// run loop treats it as no-data (task never measured), never
+/// as a provider failure row.
+const CANCELLED: &str = "cancelled by operator";
+
+fn call_provider(session: &Session, prompt: &str, cancel: &AtomicBool) -> Result<String, String> {
     if session.demo {
         return Ok(".\n.".to_string());
     }
@@ -489,6 +588,7 @@ fn call_provider(session: &Session, prompt: &str) -> Result<String, String> {
         &url,
         &session.api_key,
         Some(&chat_body(&session.model, prompt)),
+        Some(cancel),
     )?;
     extract_reply(&body)
 }
@@ -797,13 +897,43 @@ fn models_json(body: &str, base_url: &str, filter: &str, search: &str) -> Result
         .collect();
     Ok(format!("{{\"models\":[{}],\"counts\":{{\"free\":{},\"paid\":{},\"unknown\":{},\"total\":{},\"skipped\":{}}},\"filter\":{},\"search\":{},\"shown\":{}}}",out.join(","),free,paid,unknown,free+paid+unknown,skipped,json_str(filter),json_str(search.trim()),shown))
 }
+
+/// Provider URL gate (2026-12-21 audit HIGH 2): only http/https,
+/// no userinfo, query or fragment in the base URL (the fragment
+/// trick turned `/models` into a metadata-path fetch), non-empty
+/// host. Local-model endpoints (127.0.0.1/localhost) stay allowed
+/// by design; link-local metadata addresses are rejected.
+fn validate_provider_url(url: &str) -> Result<(), String> {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .ok_or("provider URL must start with https:// or http://")?;
+    if rest.contains('#') || rest.contains('?') {
+        return Err("provider URL must not contain query or fragment".into());
+    }
+    let authority = rest.split('/').next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') {
+        return Err("provider URL host is missing or carries userinfo".into());
+    }
+    let host = authority_host(authority);
+    if host == "169.254.169.254" || host.eq_ignore_ascii_case("metadata.google.internal") {
+        return Err("provider URL targets a cloud metadata endpoint".into());
+    }
+    Ok(())
+}
+
 /// Generic provider HTTP via curl stdin config; key never in argv.
+/// With a cancel flag, the curl child is killed as soon as the
+/// operator cancels, so a hung/slow provider call does not keep
+/// spending (or block the run) for the full 120s timeout.
 fn provider_http(
     method: &str,
     url: &str,
     api_key: &str,
     body: Option<&str>,
+    cancel: Option<&AtomicBool>,
 ) -> Result<String, String> {
+    validate_provider_url(url)?;
     let mut config = String::from("silent\nshow-error\nmax-time = 120\n");
     config.push_str(&format!("url = {}\n", json_str(url)));
     config.push_str(&format!("request = {}\n", json_str(method)));
@@ -820,26 +950,73 @@ fn provider_http(
         config.push_str(&format!("data = {}\n", json_str(b)));
     }
     let mut child = Command::new("curl")
-        .args(["-K", "-"])
+        .args([
+            "-q",
+            "-K",
+            "-",
+            "--proto",
+            "=http,https",
+            "--max-filesize",
+            "8388608",
+            "--connect-timeout",
+            "10",
+        ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("cannot run system curl (needed for provider calls): {e}"))?;
-    child
-        .stdin
-        .as_mut()
-        .ok_or("curl stdin unavailable")?
-        .write_all(config.as_bytes())
-        .map_err(|e| e.to_string())?;
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    if !out.status.success() {
+    {
+        let mut stdin = child.stdin.take().ok_or("curl stdin unavailable")?;
+        stdin
+            .write_all(config.as_bytes())
+            .map_err(|e| e.to_string())?;
+    } // stdin closed: curl reads the config to EOF
+      // Drain stdout/stderr on threads so polling the child for
+      // cancellation cannot deadlock on a full pipe.
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut r) = pipe {
+                let _ = r.read_to_end(&mut buf);
+            }
+            buf
+        })
+    };
+    let out_thread = drain(
+        child
+            .stdout
+            .take()
+            .map(|r| Box::new(r) as Box<dyn Read + Send>),
+    );
+    let err_thread = drain(
+        child
+            .stderr
+            .take()
+            .map(|r| Box::new(r) as Box<dyn Read + Send>),
+    );
+    let status = loop {
+        if cancel.is_some_and(|c| c.load(Ordering::SeqCst)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = out_thread.join();
+            let _ = err_thread.join();
+            return Err(CANCELLED.into());
+        }
+        match child.try_wait().map_err(|e| e.to_string())? {
+            Some(status) => break status,
+            None => std::thread::sleep(Duration::from_millis(25)),
+        }
+    };
+    let stdout = out_thread.join().unwrap_or_default();
+    let stderr = err_thread.join().unwrap_or_default();
+    if !status.success() {
         return Err(format!(
             "provider call failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
+            String::from_utf8_lossy(&stderr).trim()
         ));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    Ok(String::from_utf8_lossy(&stdout).to_string())
 }
 fn fetch_models(
     base_url: &str,
@@ -856,17 +1033,27 @@ fn fetch_models(
         &format!("{}/models", base.trim_end_matches('/')),
         api_key,
         None,
+        None,
     )?;
     models_json(&body, &base, filter, search)
 }
 
+/// True when the operator cancelled run `run_id` (the flag is
+/// reset at every run start, and the id check keeps a late
+/// worker from obeying a newer run's cancel).
+fn cancel_requested(app: &App, run_id: u64) -> bool {
+    app.cancel.load(Ordering::SeqCst) && app.run.lock().unwrap().run_id == run_id
+}
+
 fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64) {
+    let run_id = app.run.lock().unwrap().run_id;
     let session = match app.session.lock().unwrap().clone() {
         Some(s) => s,
         None => {
             let mut run = app.run.lock().unwrap();
             run.error = Some("connect a model first".into());
             run.done = true;
+            run.running = false;
             return;
         }
     };
@@ -876,6 +1063,7 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
             let mut run = app.run.lock().unwrap();
             run.error = Some(e);
             run.done = true;
+            run.running = false;
             return;
         }
     };
@@ -892,6 +1080,7 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
             let mut run = app.run.lock().unwrap();
             run.error = Some(e);
             run.done = true;
+            run.running = false;
             return;
         }
     };
@@ -900,6 +1089,9 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
         run.total = battery.entries.len() + relational_count;
     }
     for entry in &battery.entries {
+        if cancel_requested(&app, run_id) {
+            break;
+        }
         let result = if !entry.generated {
             TaskResult {
                 family: entry.combo.family.clone(),
@@ -911,7 +1103,7 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
                 provider_error: Some("task not generated (unproven)".into()),
             }
         } else {
-            match call_provider(&session, &entry.prompt) {
+            match call_provider(&session, &entry.prompt, &app.cancel) {
                 Ok(reply) => {
                     let (verdict, content_error) = score_reply(&entry.ideal_rows, &reply);
                     TaskResult {
@@ -935,6 +1127,9 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
                 },
             }
         };
+        if cancel_requested(&app, run_id) && result.provider_error.as_deref() == Some(CANCELLED) {
+            break; // in-flight call killed: task not measured
+        }
         app.run.lock().unwrap().results.push(result);
     }
     // Relational-rules share: level follows the preset.
@@ -949,57 +1144,70 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
         ("level".to_string(), level.to_string()),
         ("mode".to_string(), "board".to_string()),
     ];
-    match registry.generate_battery(
-        "relational-rules",
-        seed_start.wrapping_add(1_000_003),
-        relational_count,
-        &params,
-        4096,
-    ) {
-        Ok(battery) => {
-            for task in &battery.tasks {
-                let result = match call_provider(&session, &task.prompt) {
-                    Ok(reply) => {
-                        // Re-certify through the registry at scoring
-                        // time; never score an extension task directly.
-                        let score = registry.score_task("relational-rules", task, &reply);
-                        // An engine scoring failure is not a model
-                        // failure: count it separately (in the
-                        // provider/engine-error bucket), never as
-                        // verdict 0 with content error 1.
-                        let (verdict, content_error, engine_error) = match score {
-                            Ok(sc) => (sc.verdict, sc.content_error_rate(), None),
-                            Err(e) => (0.0, 1.0, Some(format!("engine scoring error: {e}"))),
-                        };
-                        TaskResult {
-                            family: "relational-rules".into(),
-                            size: task.meta("size").and_then(|v| v.parse().ok()).unwrap_or(0),
-                            prompt: task.prompt.clone(),
-                            reply,
-                            verdict,
-                            content_error,
-                            provider_error: engine_error,
-                        }
+    if !cancel_requested(&app, run_id) {
+        match registry.generate_battery(
+            "relational-rules",
+            seed_start.wrapping_add(1_000_003),
+            relational_count,
+            &params,
+            4096,
+        ) {
+            Ok(battery) => {
+                for task in &battery.tasks {
+                    if cancel_requested(&app, run_id) {
+                        break;
                     }
-                    Err(e) => TaskResult {
-                        family: "relational-rules".into(),
-                        size: 0,
-                        prompt: task.prompt.clone(),
-                        reply: String::new(),
-                        verdict: 0.0,
-                        content_error: 1.0,
-                        provider_error: Some(e),
-                    },
-                };
-                app.run.lock().unwrap().results.push(result);
+                    let result = match call_provider(&session, &task.prompt, &app.cancel) {
+                        Ok(reply) => {
+                            // Re-certify through the registry at scoring
+                            // time; never score an extension task directly.
+                            let score = registry.score_task("relational-rules", task, &reply);
+                            // An engine scoring failure is not a model
+                            // failure: count it separately (in the
+                            // provider/engine-error bucket), never as
+                            // verdict 0 with content error 1.
+                            let (verdict, content_error, engine_error) = match score {
+                                Ok(sc) => (sc.verdict, sc.content_error_rate(), None),
+                                Err(e) => (0.0, 1.0, Some(format!("engine scoring error: {e}"))),
+                            };
+                            TaskResult {
+                                family: "relational-rules".into(),
+                                size: task.meta("size").and_then(|v| v.parse().ok()).unwrap_or(0),
+                                prompt: task.prompt.clone(),
+                                reply,
+                                verdict,
+                                content_error,
+                                provider_error: engine_error,
+                            }
+                        }
+                        Err(e) => TaskResult {
+                            family: "relational-rules".into(),
+                            size: 0,
+                            prompt: task.prompt.clone(),
+                            reply: String::new(),
+                            verdict: 0.0,
+                            content_error: 1.0,
+                            provider_error: Some(e),
+                        },
+                    };
+                    if cancel_requested(&app, run_id)
+                        && result.provider_error.as_deref() == Some(CANCELLED)
+                    {
+                        break;
+                    }
+                    app.run.lock().unwrap().results.push(result);
+                }
             }
-        }
-        Err(e) => {
-            let mut run = app.run.lock().unwrap();
-            run.error = Some(format!("relational-rules: {e}"));
+            Err(e) => {
+                let mut run = app.run.lock().unwrap();
+                run.error = Some(format!("relational-rules: {e}"));
+            }
         }
     }
     let mut run = app.run.lock().unwrap();
+    // Cancelled only if it actually cut the run short; a cancel
+    // landing after the last task completed changes nothing.
+    run.cancelled = app.cancel.load(Ordering::SeqCst) && run.results.len() < run.total;
     run.running = false;
     run.done = true;
 }
@@ -1015,6 +1223,53 @@ fn status_json(app: &App) -> String {
         ),
         None => "{\"connected\":false}".to_string(),
     }
+}
+
+/// Start a run state: fresh id, cancel flag cleared, identity
+/// recorded synchronously before the worker spawns.
+fn begin_run(app: &App, preset: &str, count: usize, seed_start: u64) -> u64 {
+    app.cancel.store(false, Ordering::SeqCst);
+    let mut run = app.run.lock().unwrap();
+    let run_id = run.run_id + 1;
+    *run = RunState {
+        running: true,
+        run_id,
+        preset: Some(preset.to_string()),
+        requested_count: Some(count),
+        seed_start: Some(seed_start),
+        ..Default::default()
+    };
+    run_id
+}
+
+/// Cancel the running measurement. Naming the run id is the
+/// guard against cancelling the wrong (newer) run from a stale
+/// page: a mismatched id is a 409 and changes nothing. With no
+/// run in progress it is an idempotent no-op (200), so double
+/// clicks and cancel-after-finish are safe and never poison the
+/// next run.
+fn request_cancel(app: &App, run_id: Option<u64>) -> (u16, String) {
+    let mut run = app.run.lock().unwrap();
+    if !run.running {
+        return (
+            200,
+            "{\"cancelled\":false,\"reason\":\"no run in progress\"}".to_string(),
+        );
+    }
+    if let Some(id) = run_id {
+        if id != run.run_id {
+            return (
+                409,
+                err_json("run_id does not match the running run; nothing cancelled"),
+            );
+        }
+    }
+    app.cancel.store(true, Ordering::SeqCst);
+    run.cancelled = true;
+    (
+        200,
+        format!("{{\"cancelled\":true,\"run_id\":{}}}", run.run_id),
+    )
 }
 
 fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'static str, String) {
@@ -1129,7 +1384,14 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
             }
         }
         ("POST", "/api/disconnect") => {
-            // Dropping the session drops the only copy of the key.
+            // Dropping the session drops the only copy of the key,
+            // and cancels any running measurement: the worker holds
+            // a session clone, so without this it would keep
+            // spending the key after disconnect.
+            if app.run.lock().unwrap().running {
+                app.cancel.store(true, Ordering::SeqCst);
+                app.run.lock().unwrap().cancelled = true;
+            }
             *app.session.lock().unwrap() = None;
             (200, "application/json", status_json(app))
         }
@@ -1141,7 +1403,16 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                     err_json("a run is already in progress"),
                 );
             }
-            let v = JsonValue::parse(body).unwrap_or(JsonValue::Null);
+            let v = match JsonValue::parse(body) {
+                Ok(v) => v,
+                Err(e) => {
+                    return (
+                        400,
+                        "application/json",
+                        err_json(&format!("invalid JSON: {e}")),
+                    )
+                }
+            };
             let preset = v
                 .get("preset")
                 .and_then(|x| x.as_str())
@@ -1155,16 +1426,36 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                 Some(JsonValue::Int(s)) => s.parse().unwrap_or(1),
                 _ => 1,
             };
-            *app.run.lock().unwrap() = RunState {
-                running: true,
-                preset: Some(preset.clone()),
-                requested_count: Some(count),
-                seed_start: Some(seed_start),
-                ..Default::default()
-            };
+            let run_id = begin_run(app, &preset, count, seed_start);
             let app2 = Arc::clone(app);
             std::thread::spawn(move || run_measurement(app2, preset, count, seed_start));
-            (200, "application/json", "{\"started\":true}".to_string())
+            (
+                200,
+                "application/json",
+                format!("{{\"started\":true,\"run_id\":{run_id}}}"),
+            )
+        }
+        ("POST", "/api/run/cancel") => {
+            let v = if body.trim().is_empty() {
+                JsonValue::Null
+            } else {
+                match JsonValue::parse(body) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        return (
+                            400,
+                            "application/json",
+                            err_json(&format!("invalid JSON: {e}")),
+                        )
+                    }
+                }
+            };
+            let run_id = match v.get("run_id") {
+                Some(JsonValue::Int(s)) => s.parse::<u64>().ok(),
+                _ => None,
+            };
+            let (code, payload) = request_cancel(app, run_id);
+            (code, "application/json", payload)
         }
         ("POST", "/api/escalate") => {
             // Open-ended ceiling escalation past 100% (Rust engine).
@@ -1274,6 +1565,80 @@ fn err_json(msg: &str) -> String {
     format!("{{\"error\":{}}}", json_str(msg))
 }
 
+/// Maximum request body. The UI takes small JSON; an unbounded
+/// `Content-Length` was a memory-exhaustion hole (2026-12-21
+/// Atlas-priority audit).
+const MAX_BODY_BYTES: usize = 1_000_000;
+
+fn header_value<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+    head.lines().find_map(|l| {
+        let (k, v) = l.split_once(':')?;
+        if k.trim().eq_ignore_ascii_case(name) {
+            Some(v.trim())
+        } else {
+            None
+        }
+    })
+}
+
+/// Host part of an authority/origin, without scheme or port.
+fn authority_host(authority: &str) -> &str {
+    let a = authority
+        .strip_prefix("http://")
+        .or_else(|| authority.strip_prefix("https://"))
+        .unwrap_or(authority);
+    let a = a.split('/').next().unwrap_or(a);
+    if let Some(rest) = a.strip_prefix('[') {
+        return rest.split(']').next().unwrap_or(rest);
+    }
+    a.rsplit_once(':').map(|(h, _)| h).unwrap_or(a)
+}
+
+/// Local-UI request gate (2026-12-21 audit): a website the user
+/// visits must not be able to POST to 127.0.0.1 and spend the
+/// connected key (CSRF / DNS rebinding). Browsers always send
+/// `Origin` on POST and `Host` always. An Origin is allowed only
+/// when it is this server's own authority (same host:port as
+/// `Host`, which keeps explicit `--host` LAN use working) or a
+/// loopback origin; any other Origin — including an attacker
+/// site served from a bare IP literal, which an earlier
+/// "any IP is local" check wrongly allowed — is rejected. A
+/// named non-localhost Host (rebinding) is rejected; IP-literal
+/// Host stays allowed for LAN use. Absent headers (curl) pass
+/// this gate but still need the UI token. This gate is defence
+/// in depth; the token is the actual authorization.
+fn request_allowed(head: &str) -> bool {
+    fn is_loopback(host: &str) -> bool {
+        host.eq_ignore_ascii_case("localhost")
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    }
+    fn is_local_host(host: &str) -> bool {
+        host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok()
+    }
+    let host = header_value(head, "host");
+    if let Some(origin) = header_value(head, "origin") {
+        let origin_authority = origin
+            .strip_prefix("http://")
+            .or_else(|| origin.strip_prefix("https://"))
+            .unwrap_or(origin)
+            .split('/')
+            .next()
+            .unwrap_or("");
+        let same_authority = host.is_some_and(|h| h.eq_ignore_ascii_case(origin_authority));
+        if !same_authority && !is_loopback(authority_host(origin)) {
+            return false;
+        }
+    }
+    if let Some(host) = host {
+        if !is_local_host(authority_host(host)) {
+            return false;
+        }
+    }
+    true
+}
+
 fn serve_conn(app: Arc<App>, mut stream: TcpStream) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
     let mut buf = Vec::new();
@@ -1298,13 +1663,10 @@ fn serve_conn(app: Arc<App>, mut stream: TcpStream) {
     let head = String::from_utf8_lossy(&buf[..header_end]).to_string();
     let mut parts = head.split_whitespace();
     let method = parts.next().unwrap_or("").to_string();
-    let path = parts
-        .next()
-        .unwrap_or("/")
-        .split('?')
-        .next()
-        .unwrap_or("/")
-        .to_string();
+    let target = parts.next().unwrap_or("/");
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let path = path.to_string();
+    let query = query.to_string();
     let content_length: usize = head
         .lines()
         .find_map(|l| {
@@ -1316,6 +1678,15 @@ fn serve_conn(app: Arc<App>, mut stream: TcpStream) {
             }
         })
         .unwrap_or(0);
+    if content_length > MAX_BODY_BYTES {
+        let payload = err_json("request body too large");
+        let resp = format!(
+            "HTTP/1.1 413 Payload Too Large\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{payload}",
+            payload.len()
+        );
+        let _ = stream.write_all(resp.as_bytes());
+        return;
+    }
     while buf.len() < header_end + content_length {
         match stream.read(&mut chunk) {
             Ok(0) => break,
@@ -1323,12 +1694,24 @@ fn serve_conn(app: Arc<App>, mut stream: TcpStream) {
             Err(_) => break,
         }
     }
-    let body = String::from_utf8_lossy(&buf[header_end..]).to_string();
-    let (code, ctype, payload) = handle(&app, &method, &path, &body);
+    let body_end = (header_end + content_length).min(buf.len());
+    let body = String::from_utf8_lossy(&buf[header_end..body_end]).to_string();
+    let (code, ctype, payload) = if !request_allowed(&head) {
+        (403, "application/json", err_json("forbidden origin/host"))
+    } else if !request_authorized(&head, &path, &query, &app.token) {
+        (
+            403,
+            "application/json",
+            err_json("missing or wrong UI token; open the URL printed by the program"),
+        )
+    } else {
+        handle(&app, &method, &path, &body)
+    };
     let reason = match code {
         200 => "OK",
         400 => "Bad Request",
         404 => "Not Found",
+        403 => "Forbidden",
         409 => "Conflict",
         502 => "Bad Gateway",
         _ => "Error",
@@ -1367,12 +1750,11 @@ pub fn cmd_ui(args: &[String]) -> Result<String, String> {
     }
     let listener = TcpListener::bind((host.as_str(), port))
         .map_err(|e| format!("cannot bind {host}:{port}: {e}"))?;
-    println!("Mizan UI: http://{host}:{port}  (Ctrl-C to stop; the API key stays in memory only)");
-    open_browser(&format!("http://{host}:{port}"));
-    let app = Arc::new(App {
-        session: Mutex::new(None),
-        run: Mutex::new(RunState::default()),
-    });
+    let token = generate_token();
+    let url = format!("http://{host}:{port}/?t={token}");
+    println!("Mizan UI: {url}  (Ctrl-C to stop; the API key stays in memory only; the token in this URL is the UI password for this run — do not share it)");
+    open_browser(&url);
+    let app = Arc::new(App::new(token));
     for stream in listener.incoming() {
         match stream {
             Ok(s) => {
@@ -1414,18 +1796,62 @@ mod tests {
 
     #[test]
     fn status_never_echoes_key() {
-        let app = App {
-            session: Mutex::new(Some(Session {
-                base_url: "https://example.invalid/v1".into(),
-                model: "m".into(),
-                api_key: "SECRET-KEY-123".into(),
-                demo: false,
-            })),
-            run: Mutex::new(RunState::default()),
-        };
+        let mut app = App::new("test-token".into());
+        *app.session.get_mut().unwrap() = Some(Session {
+            base_url: "https://example.invalid/v1".into(),
+            model: "m".into(),
+            api_key: "SECRET-KEY-123".into(),
+            demo: false,
+        });
         let s = status_json(&app);
         assert!(!s.contains("SECRET-KEY-123"), "key leaked in status: {s}");
         assert!(s.contains("\"key_present\":true"));
+    }
+
+    #[test]
+    fn origin_host_gate_blocks_csrf_and_rebinding() {
+        // Local page / curl: allowed.
+        assert!(request_allowed(
+            "POST /api/run HTTP/1.1\r\nHost: 127.0.0.1:7878\r\nOrigin: http://127.0.0.1:7878\r\n\r\n"));
+        assert!(request_allowed("GET / HTTP/1.1\r\n\r\n"));
+        assert!(request_allowed(
+            "POST /api/run HTTP/1.1\r\nHost: localhost:7878\r\n\r\n"
+        ));
+        // Attacker website POSTing to loopback: blocked.
+        assert!(!request_allowed(
+            "POST /api/run HTTP/1.1\r\nHost: 127.0.0.1:7878\r\nOrigin: https://evil.example\r\n\r\n"));
+        // DNS rebinding: attacker domain in Host: blocked.
+        assert!(!request_allowed(
+            "POST /api/run HTTP/1.1\r\nHost: evil.example:7878\r\n\r\n"
+        ));
+        // Explicit LAN bind via IP literal: still allowed.
+        assert!(request_allowed(
+            "POST /api/run HTTP/1.1\r\nHost: 192.168.1.5:7878\r\nOrigin: http://192.168.1.5:7878\r\n\r\n"));
+        // Attacker site served from a bare public IP literal:
+        // blocked (an earlier "any IP is local" check allowed it).
+        assert!(!request_allowed(
+            "POST /api/run HTTP/1.1\r\nHost: 127.0.0.1:7878\r\nOrigin: http://93.184.216.34\r\n\r\n"));
+        // Another LAN host's page is not this server: blocked.
+        assert!(!request_allowed(
+            "POST /api/run HTTP/1.1\r\nHost: 192.168.1.5:7878\r\nOrigin: http://192.168.1.9:7878\r\n\r\n"));
+        // Opaque origin: blocked.
+        assert!(!request_allowed(
+            "POST /api/run HTTP/1.1\r\nHost: 127.0.0.1:7878\r\nOrigin: null\r\n\r\n"
+        ));
+    }
+
+    #[test]
+    fn provider_url_gate_blocks_ssrf_shapes() {
+        assert!(validate_provider_url("https://openrouter.ai/api/v1/models").is_ok());
+        assert!(validate_provider_url("http://127.0.0.1:11434/v1/chat/completions").is_ok());
+        assert!(validate_provider_url("file:///tmp/x/models").is_err());
+        assert!(validate_provider_url(
+            "http://169.254.169.254/latest/meta-data/iam/security-credentials#/models"
+        )
+        .is_err());
+        assert!(validate_provider_url("https://user:pass@example.com/v1").is_err());
+        assert!(validate_provider_url("https://example.com/v1?x=1").is_err());
+        assert!(validate_provider_url("gopher://example.com/").is_err());
     }
 
     #[test]
@@ -1603,10 +2029,7 @@ mod tests {
         // POST /api/run records preset/count/seed_start in the
         // run state synchronously (the worker thread may fail
         // with no session, but the identity is already known).
-        let app = Arc::new(App {
-            session: Mutex::new(None),
-            run: Mutex::new(RunState::default()),
-        });
+        let app = Arc::new(App::new("test-token".into()));
         let (code, _, _) = handle(
             &app,
             "POST",
@@ -1848,12 +2271,12 @@ mod tests {
         let j = run.to_json();
         assert_eq!(
             j,
-            "{\"running\":false,\"done\":true,\"preset\":\"hard\",\"requested_count\":3,\"seed_start\":7,\"total\":3,\"completed\":3,\"strict\":1,\"scored\":2,\"provider_errors\":1,\"engine_errors\":0,\"mean_content_error\":0.2500,\"per_family\":[{\"family\":\"relational-rules\",\"strict\":1,\"total\":2,\"mean_content_error\":0.2500,\"provider_errors\":0,\"engine_errors\":0},{\"family\":\"symmetry\",\"strict\":0,\"total\":0,\"mean_content_error\":null,\"provider_errors\":1,\"engine_errors\":0}],\"strength_range\":[\"relational-rules\"],\"weakness_range\":[],\"weakness_profile\":null,\"transcript\":[{\"family\":\"relational-rules\",\"size\":13,\"prompt\":\"p\",\"reply\":\"r\",\"verdict\":1,\"content_error\":0.0000,\"provider_error\":null},{\"family\":\"relational-rules\",\"size\":13,\"prompt\":\"p\",\"reply\":\"r\",\"verdict\":0,\"content_error\":0.5000,\"provider_error\":null},{\"family\":\"symmetry\",\"size\":13,\"prompt\":\"p\",\"reply\":\"\",\"verdict\":null,\"content_error\":null,\"provider_error\":\"quota\"}],\"error\":null}"
+            "{\"running\":false,\"done\":true,\"run_id\":0,\"cancelled\":false,\"preset\":\"hard\",\"requested_count\":3,\"seed_start\":7,\"total\":3,\"completed\":3,\"strict\":1,\"scored\":2,\"provider_errors\":1,\"engine_errors\":0,\"mean_content_error\":0.2500,\"per_family\":[{\"family\":\"relational-rules\",\"strict\":1,\"total\":2,\"mean_content_error\":0.2500,\"provider_errors\":0,\"engine_errors\":0},{\"family\":\"symmetry\",\"strict\":0,\"total\":0,\"mean_content_error\":null,\"provider_errors\":1,\"engine_errors\":0}],\"strength_range\":[\"relational-rules\"],\"weakness_range\":[],\"weakness_profile\":null,\"transcript\":[{\"family\":\"relational-rules\",\"size\":13,\"prompt\":\"p\",\"reply\":\"r\",\"verdict\":1,\"content_error\":0.0000,\"provider_error\":null},{\"family\":\"relational-rules\",\"size\":13,\"prompt\":\"p\",\"reply\":\"r\",\"verdict\":0,\"content_error\":0.5000,\"provider_error\":null},{\"family\":\"symmetry\",\"size\":13,\"prompt\":\"p\",\"reply\":\"\",\"verdict\":null,\"content_error\":null,\"provider_error\":\"quota\"}],\"error\":null}"
         );
-        assert_eq!(j.len(), 902, "fingerprint len {}", j.len());
+        assert_eq!(j.len(), 931, "fingerprint len {}", j.len());
         assert_eq!(
             fnv1a(&j),
-            0x4c01_02a9_84aa_31ee,
+            0x2fda_b105_8890_6639,
             "fingerprint {:016x}",
             fnv1a(&j)
         );
@@ -2047,6 +2470,255 @@ mod tests {
         }
         .to_json();
         assert_eq!(profile_of(&j), profile_of(&valid_only), "{j}");
+    }
+
+    #[test]
+    fn ui_token_gates_page_and_api() {
+        let tok = "0123456789abcdef0123456789abcdef";
+        // Page: only with the token in the printed URL.
+        assert!(request_authorized(
+            "GET /?t=x HTTP/1.1\r\n\r\n",
+            "/",
+            &format!("t={tok}"),
+            tok
+        ));
+        assert!(!request_authorized("GET / HTTP/1.1\r\n\r\n", "/", "", tok));
+        assert!(!request_authorized(
+            "GET / HTTP/1.1\r\n\r\n",
+            "/",
+            "t=wrongwrongwrongwrongwrongwrong12",
+            tok
+        ));
+        // API: only with the header the page sends. No open
+        // health/status route: wrong/absent token is rejected
+        // everywhere, correct token still works (refutation).
+        let good = format!("GET /api/status HTTP/1.1\r\nX-Mizan-Token: {tok}\r\n\r\n");
+        assert!(request_authorized(&good, "/api/status", "", tok));
+        assert!(!request_authorized(
+            "GET /api/status HTTP/1.1\r\n\r\n",
+            "/api/status",
+            "",
+            tok
+        ));
+        assert!(!request_authorized(
+            "POST /api/run HTTP/1.1\r\nX-Mizan-Token: nope\r\n\r\n",
+            "/api/run",
+            "",
+            tok
+        ));
+        // Query token does not authorize API calls, header does
+        // not authorize the page: each channel is separate.
+        assert!(!request_authorized(
+            "GET /api/status HTTP/1.1\r\n\r\n",
+            "/api/status",
+            &format!("t={tok}"),
+            tok
+        ));
+        // Generated tokens: 128-bit hex, fresh per process start.
+        let (a, b) = (generate_token(), generate_token());
+        assert_eq!(a.len(), 32);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+        // Token never leaks into status JSON or the static page.
+        let app = App::new(tok.into());
+        assert!(!status_json(&app).contains(tok));
+        assert!(!PAGE.contains(tok));
+        assert!(PAGE.contains("X-Mizan-Token"));
+        assert!(PAGE.contains("sessionStorage"));
+    }
+
+    #[test]
+    fn cancel_wrong_id_finished_and_correct() {
+        let app = Arc::new(App::new("test-token".into()));
+        // No run yet / finished run: idempotent no-op, flag stays
+        // clear so the next run is not poisoned.
+        let (code, payload) = request_cancel(&app, None);
+        assert_eq!(code, 200);
+        assert!(payload.contains("\"cancelled\":false"), "{payload}");
+        assert!(!app.cancel.load(Ordering::SeqCst));
+        // Running run 1: wrong id cancels nothing.
+        let id = begin_run(&app, "easy", 12, 1);
+        assert_eq!(id, 1);
+        let (code, _) = request_cancel(&app, Some(999));
+        assert_eq!(code, 409);
+        assert!(!app.cancel.load(Ordering::SeqCst));
+        assert!(!app.run.lock().unwrap().cancelled);
+        // Correct id cancels; status JSON labels it.
+        let (code, payload) = request_cancel(&app, Some(id));
+        assert_eq!(code, 200);
+        assert!(payload.contains("\"cancelled\":true"), "{payload}");
+        assert!(app.cancel.load(Ordering::SeqCst));
+        let j = app.run.lock().unwrap().to_json();
+        assert!(j.contains("\"run_id\":1"), "{j}");
+        assert!(j.contains("\"cancelled\":true"), "{j}");
+        // Next run: new id, flag cleared (cancel does not leak
+        // into it), session untouched.
+        let id2 = begin_run(&app, "easy", 12, 2);
+        assert_eq!(id2, 2);
+        assert!(!app.cancel.load(Ordering::SeqCst));
+        assert!(!cancel_requested(&app, id2));
+        // Endpoint shape through handle().
+        let (code, _, payload) = handle(&app, "POST", "/api/run/cancel", "{\"run_id\":2}");
+        assert_eq!(code, 200);
+        assert!(payload.contains("\"cancelled\":true"), "{payload}");
+        let (code, _, _) = handle(&app, "POST", "/api/run/cancel", "not json");
+        assert_eq!(code, 400);
+    }
+
+    #[test]
+    fn cancelled_run_makes_no_provider_calls() {
+        // Demo session + cancel already requested before the
+        // worker starts: zero tasks run, run ends done+cancelled,
+        // completed 0 of total (no-data, not failures).
+        let app = Arc::new(App::new("test-token".into()));
+        *app.session.lock().unwrap() = Some(Session {
+            base_url: "demo".into(),
+            model: "demo-model".into(),
+            api_key: String::new(),
+            demo: true,
+        });
+        let id = begin_run(&app, "easy", 4, 7);
+        let (code, _) = request_cancel(&app, Some(id));
+        assert_eq!(code, 200);
+        run_measurement(Arc::clone(&app), "easy".into(), 4, 7);
+        let run = app.run.lock().unwrap();
+        assert!(run.done && !run.running && run.cancelled);
+        assert_eq!(run.results.len(), 0);
+        assert!(run.total > 0);
+        // Disconnect during a run also cancels it (the worker's
+        // session clone must not keep spending the dropped key).
+        drop(run);
+        let id = begin_run(&app, "easy", 4, 8);
+        let (code, _, _) = handle(&app, "POST", "/api/disconnect", "{}");
+        assert_eq!(code, 200);
+        assert!(cancel_requested(&app, id));
+        assert!(app.session.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn cancel_kills_in_flight_provider_call() {
+        // A provider endpoint that accepts and never answers:
+        // without cancel this would block for curl's 120s
+        // max-time; cancel must kill it promptly.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            if let Ok((stream, _)) = listener.accept() {
+                std::thread::sleep(Duration::from_secs(30));
+                drop(stream);
+            }
+        });
+        let cancel = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&cancel);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            flag.store(true, Ordering::SeqCst);
+        });
+        let started = std::time::Instant::now();
+        let err = provider_http(
+            "POST",
+            &format!("http://127.0.0.1:{port}/v1/chat/completions"),
+            "",
+            Some("{}"),
+            Some(&cancel),
+        )
+        .unwrap_err();
+        assert_eq!(err, CANCELLED);
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "cancel took {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn page_escapes_every_interpolated_string() {
+        // The escaper itself: exactly the five HTML-significant
+        // characters, so Arabic and grid symbols are untouched.
+        assert!(PAGE.contains("replace(/[&<>\"']/g"), "escaper missing");
+        for entity in ["&amp;", "&lt;", "&gt;", "&quot;", "&#39;"] {
+            assert!(PAGE.contains(entity), "entity missing: {entity}");
+        }
+        // Every user/model/server string that reaches innerHTML
+        // goes through esc(); the raw concatenations that were
+        // the XSS hole (error text, preset, family, model names,
+        // patterns, certificate) must not reappear.
+        for raw in [
+            // textContent uses of r.error are safe; the HTML
+            // concatenation shape is the hole.
+            "خطأ: '+r.error+'</p>",
+            "'+e.message+'",
+            "'+t.family+",
+            "'+f.family+",
+            "'+s.preset",
+            "'+m.model+",
+            "'+a.model+",
+            "'+p.pattern+",
+            "'+p.intent+",
+            "'+r.certificate+",
+            "'+r.mode+",
+            "'+r.report.stop_reason+",
+            "'+i.id+",
+            "'+a.first_error+",
+        ] {
+            assert!(!PAGE.contains(raw), "unescaped interpolation: {raw}");
+        }
+        for wrapped in [
+            "esc(r.error)",
+            "esc(t.family)",
+            "esc(s.preset)",
+            "esc(m.model)",
+            "esc(a.model)",
+            "esc(r.certificate)",
+        ] {
+            assert!(PAGE.contains(wrapped), "missing {wrapped}");
+        }
+        // Prompt/reply stay textContent (never innerHTML), and
+        // the cancel button is wired to the run id.
+        assert!(PAGE.contains("p.textContent"));
+        assert!(PAGE.contains("id=\"cancel\""));
+        assert!(PAGE.contains("/api/run/cancel"));
+        assert!(PAGE.contains("run_id:currentRunId"));
+    }
+
+    #[test]
+    fn json_layer_preserves_arabic_symbols_and_markup_as_data() {
+        // Markup, quotes, Arabic and grid symbols in model/user
+        // text are data: JSON round-trips them exactly (the page
+        // then renders via esc()/textContent, never as HTML).
+        let nasty = "<img src=x onerror=\"alert(1)\"> ي +.#= \\ \n";
+        let j = err_json(nasty);
+        let v = JsonValue::parse(&j).unwrap();
+        assert_eq!(v.get("error").and_then(|x| x.as_str()), Some(nasty));
+        assert!(j.contains('ي'), "Arabic must not be mangled: {j}");
+        let mut run = RunState {
+            done: true,
+            total: 1,
+            ..Default::default()
+        };
+        run.results.push(TaskResult {
+            family: "symmetry".into(),
+            size: 13,
+            prompt: "ارسم ي".into(),
+            reply: nasty.into(),
+            verdict: 0.0,
+            content_error: 0.5,
+            provider_error: None,
+        });
+        let j = run.to_json();
+        let v = JsonValue::parse(&j).unwrap();
+        let transcript = match v.get("transcript") {
+            Some(JsonValue::Arr(a)) => a,
+            _ => panic!("no transcript in {j}"),
+        };
+        assert_eq!(
+            transcript[0].get("reply").and_then(|x| x.as_str()),
+            Some(nasty)
+        );
+        assert_eq!(
+            transcript[0].get("prompt").and_then(|x| x.as_str()),
+            Some("ارسم ي")
+        );
     }
 
     #[test]
