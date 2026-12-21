@@ -1,0 +1,3918 @@
+{
+ "schema_version": 1,
+ "seal_id": "integrity-seal-sol-all-branches-20261220-seq4",
+ "sequence": 4,
+ "previous_seal_sha256": "1e1b201b57101c8a1b4cb09a6fd190689c602e9dbd6d112cd0e94da18c0e2dfa",
+ "run_id": "sol-all-branches-20261220-wave1",
+ "engine_build": "mizan-current-retest-20261220",
+ "recorded_at_utc": "2026-12-20T22:52:31Z",
+ "timestamp": {
+  "source": "local-system-clock",
+  "trust": "untrusted-retrospective",
+  "external_anchor": null
+ },
+ "commitment": {
+  "phase": "retrospective",
+  "salted": false,
+  "freshness_claim": false
+ },
+ "categories": {
+  "task_generation": {
+   "files": [
+    {
+     "path": "runs/sol-all-branches-tasks-wave1-20261220.json",
+     "sha256": "cbe8c7e8d163e471f3c34a23974b1091592e654bcda35f76945cd831c5e2649c",
+     "bytes": 801895
+    }
+   ],
+   "task_count": 108,
+   "tasks": [
+    {
+     "id": "noise-channel-1",
+     "family": null,
+     "seed": 88120001,
+     "prompt_sha256": "55f53488e0211e01bc077c01b1b16bc2766c46433cf99b21891cee5a9b1fa4ad",
+     "task_sha256": "03c131598de1c04b642b3d8dabaf4e211a91145ab36cdabcef1646fbd7ea0188"
+    },
+    {
+     "id": "mixed-language-1",
+     "family": null,
+     "seed": 88120002,
+     "prompt_sha256": "a9c6ee4ff5fbad93c9050308dc1c755c874338be106dbe1d1233be7875c39055",
+     "task_sha256": "077969b34a8a44c9832b73e01bda1b0aec3982f75867cb63d6a7c65320fdb262"
+    },
+    {
+     "id": "glyph-drawing-1",
+     "family": null,
+     "seed": 88120003,
+     "prompt_sha256": "107f29c10c114039f3d692e7dc80b1e2146a59bb30539d40d21bc1beff427615",
+     "task_sha256": "ee7cecb7cc05041fdbfec3f60ce99e0f1afd7b5b64245c9278d2b321af3002f7"
+    },
+    {
+     "id": "noise-distort-letter-1",
+     "family": null,
+     "seed": 88120004,
+     "prompt_sha256": "61781451f4ce9b5c0d021ae4064571cf6719e5033d4e466d4361dc885ef37102",
+     "task_sha256": "39354265be3fbb68dc9180e1d7444f8564494a3762e0c0768dccc56795047ea3"
+    },
+    {
+     "id": "crosslingual-invariance-1",
+     "family": null,
+     "seed": 88120005,
+     "prompt_sha256": "7fde900e650b29b237da424ab5be45b08552c6b34bf187a8084645116ef5d663",
+     "task_sha256": "aec73916f28e8d48e6da3fb0fd8378f62cf795866f32e8d6132cd56f9496c525"
+    },
+    {
+     "id": "relational-rules-1",
+     "family": null,
+     "seed": 88120006,
+     "prompt_sha256": "e941cbb22a694088f3887539598efe44d4e4c4d5865a23bc44e9bf74b8916742",
+     "task_sha256": "2e5a78e20fc29ba276a4cea36cb16f218f9138c5989bd4b87e266778c9ddd6e8"
+    },
+    {
+     "id": "nested-attack-1",
+     "family": null,
+     "seed": 88120007,
+     "prompt_sha256": "12ecf39d32de75d5e1ccf926c435214f7f6260040dac426d69c6cd1b6ded0e5f",
+     "task_sha256": "59da27c7d3c44ed719b236bc2e0ec4503c07a0045b3a860058df284ce9fa59fe"
+    },
+    {
+     "id": "mosaic-1",
+     "family": null,
+     "seed": 88120008,
+     "prompt_sha256": "af72d3f3f494e151db4a8d5ad927adb5e9c4438d0e6f804ca2827802737b6c51",
+     "task_sha256": "8a8f72376315d6349cf0496ed31681422e267df2502c69f7d26912d1a45a59c0"
+    },
+    {
+     "id": "read-1",
+     "family": "irregular",
+     "seed": 88130000,
+     "prompt_sha256": "bd1b4d962cd491154223eb39a112eeee03b380eae58b7a436477b0ade11e970f",
+     "task_sha256": "1a784d8ce86b469f7868c1d1f34136b48af75dd05b9dd566402a140f31fd6570"
+    },
+    {
+     "id": "noise-channel-2",
+     "family": null,
+     "seed": 88120101,
+     "prompt_sha256": "6c82cd4b4dbcecfa03f15738cdb11d60332513aa3f21a42961e79d2d12ef53cb",
+     "task_sha256": "88f7bac50335cedd431fb83c9b62411a26d5b58022b7a73d2d5d0eda294ab8b8"
+    },
+    {
+     "id": "mixed-language-2",
+     "family": null,
+     "seed": 88120102,
+     "prompt_sha256": "5bec8c1b42b9956ae7d596701865e1fccc16dc478c1064c56b1834b822fa384d",
+     "task_sha256": "d020cfebd7c596a960a1a1af36ba5de0807d4a2a7289ff17be27fcba043e5ffb"
+    },
+    {
+     "id": "glyph-drawing-2",
+     "family": null,
+     "seed": 88120103,
+     "prompt_sha256": "27996b1caef53f18920b462df5a2049a68d71e257e513317456477a2cbaf4c5b",
+     "task_sha256": "157f69aedcc28bb5c3cf4ed94371f88011d01b08f2c4fee697718c9d03390756"
+    },
+    {
+     "id": "noise-distort-letter-2",
+     "family": null,
+     "seed": 88120104,
+     "prompt_sha256": "e33116260cec2bd66537b0bc5c7c5630c234147a56d975a3759bb523a489e8d0",
+     "task_sha256": "f2c12dd9cc678859223d69d394fb644b9dcee1c64fd6cdd2718008f547fbe88a"
+    },
+    {
+     "id": "crosslingual-invariance-2",
+     "family": null,
+     "seed": 88120105,
+     "prompt_sha256": "91f4207aebd75333de0b6545661292860807624f47bf2ef4f74bfa24cd841c3a",
+     "task_sha256": "31fc47ec3ce2a3d30bfff4c0e410f6894d0e1ba52f0b1a717ab80e6f84bc8bcc"
+    },
+    {
+     "id": "relational-rules-2",
+     "family": null,
+     "seed": 88120106,
+     "prompt_sha256": "44e11af2e8150b3602d8c1ad39776ec88e21e173f13f43efb057b19434fcc970",
+     "task_sha256": "e4d0640ca1b72c06648d0cf37a7762c4e8a76126b5517935e237929132936a0a"
+    },
+    {
+     "id": "nested-attack-2",
+     "family": null,
+     "seed": 88120107,
+     "prompt_sha256": "059ad0b68f983c32b86e9377871c40c1f4b90a5d1f41014a33572a4aa9004c88",
+     "task_sha256": "0d125db43dcffde3a8b83e34954ff4a6e0f363823fa0c615641f89aad177d49c"
+    },
+    {
+     "id": "mosaic-2",
+     "family": null,
+     "seed": 88120108,
+     "prompt_sha256": "c3c0a064eaecb488accbc89851fc51f48801c54cd52f9af2f2de686a207567c7",
+     "task_sha256": "119ff2dbdda019f086d69eca124974f0e4b9ed77f1e95e418c0a8f7b6ef3e2e2"
+    },
+    {
+     "id": "read-2",
+     "family": "symmetry",
+     "seed": 88130100,
+     "prompt_sha256": "0b1950435756b6d46e1dd9ff3ff0c800f5e443b950b96536a7266964c0baf3df",
+     "task_sha256": "38e83c952c0259edba8f2dbc54a21401a466b7429c8a97efee09ce173d676fe0"
+    },
+    {
+     "id": "noise-channel-3",
+     "family": null,
+     "seed": 88120201,
+     "prompt_sha256": "257fc650dffd0a03f273c380c6866cf79fbdcceb3229b1f4199674ebf59c0d51",
+     "task_sha256": "5985669fcf806282428d9a0f468efe26edf5224a002b3f82391f39819084101c"
+    },
+    {
+     "id": "mixed-language-3",
+     "family": null,
+     "seed": 88120202,
+     "prompt_sha256": "823a81737ad2e6d21ce135ec417fd717d63b2be517d78f44880a93dcea1fbe53",
+     "task_sha256": "024cfaf097b19e0c988dcccc86a97b4745763f8aa5d167521b220a8b80a9235a"
+    },
+    {
+     "id": "glyph-drawing-3",
+     "family": null,
+     "seed": 88120203,
+     "prompt_sha256": "74fbc114347b68433f1c0b6b0e23f6fddc319b8aacb70894dd46bd5a69573b47",
+     "task_sha256": "f79d765848faf35e8443cd7f2be9bce79afd28ade581f4ce1c045727debaebe1"
+    },
+    {
+     "id": "noise-distort-letter-3",
+     "family": null,
+     "seed": 88120204,
+     "prompt_sha256": "3d5d6ff03b5076f52bc33915a0fa11f64b750fc1a069fa7e4d261f6fcf3520bf",
+     "task_sha256": "da4eea47dee7326448d1928f036029f6bc60b840d526711fcb251b1e371ec676"
+    },
+    {
+     "id": "crosslingual-invariance-3",
+     "family": null,
+     "seed": 88120205,
+     "prompt_sha256": "a089ccf5af62c76ca70768e470315c3341f74c510ed2f88bf9cd122251396153",
+     "task_sha256": "61d0f11362e9e1955d29da3475babfa516bc05a419609ae5e7f2c633634ec2fa"
+    },
+    {
+     "id": "relational-rules-3",
+     "family": null,
+     "seed": 88120206,
+     "prompt_sha256": "9c144d73a8d5e3e9c2a10bb285da76716523ad9b1d14772485d2f76a1c6fdb41",
+     "task_sha256": "651c6a7c1923f43849338cd8720a9453c532a0b24e6e5baa95779174d4ea5f05"
+    },
+    {
+     "id": "nested-attack-3",
+     "family": null,
+     "seed": 88120207,
+     "prompt_sha256": "f572f7522d4a308ed860ff8ea70ce945788ec6cce39bad4702593161fcbd50b5",
+     "task_sha256": "08cd7811cd2c370d056aa9a3fecdeaa33a3be03e4ded056c5e854340207d0db6"
+    },
+    {
+     "id": "mosaic-3",
+     "family": null,
+     "seed": 88120208,
+     "prompt_sha256": "6ce4b90d0488b220d3525983496fcd97b25b4ac07a4e17c341bae0ae9ef4a00a",
+     "task_sha256": "300d6aef969c05b11c39c346936ab3bb8eee257f5473b60b448154f79d57bb55"
+    },
+    {
+     "id": "read-3",
+     "family": "tiling",
+     "seed": 88130200,
+     "prompt_sha256": "c524f320dea838291e1583936adde31681a9e99be56e521a333816384df07963",
+     "task_sha256": "65582ad6afdce0416aae06172862e13025b8f126ceb1dc36e20664a0eaaf0221"
+    },
+    {
+     "id": "noise-channel-4",
+     "family": null,
+     "seed": 88120301,
+     "prompt_sha256": "88bf894116c75674a100ce095bc7603d4a41bab994c30e3cd39830bc0c53fbb6",
+     "task_sha256": "4acb94ccc3ce5d52f70a31d930dcd2e609f4811e8664dad3266e2d6238fbf661"
+    },
+    {
+     "id": "mixed-language-4",
+     "family": null,
+     "seed": 88120302,
+     "prompt_sha256": "8bc2653b3df133e59eb90af23ffaac7b8af1d1947fc3d0fe8a3048674a448ce3",
+     "task_sha256": "8b42dc279e071268f6c1b4e315c76ac4ec4844f9462b4a464d1fb13d34fc63c0"
+    },
+    {
+     "id": "glyph-drawing-4",
+     "family": null,
+     "seed": 88120303,
+     "prompt_sha256": "325b0c2b45b1c46d0945a1dab10c2c72af67dedda1768697e3b690ad9a1747e7",
+     "task_sha256": "9ddc7d6be6e8c54a54f66ece84588b222e5dbe535310d0ffd1b304ab9bedbf38"
+    },
+    {
+     "id": "noise-distort-letter-4",
+     "family": null,
+     "seed": 88120304,
+     "prompt_sha256": "379db4522b37909e92cc34102a53948e346d42e06ce0ae3b0712a562c392eaef",
+     "task_sha256": "385287b8738f0798a8a5dfbf7ec2f59b0190c40b153d33cb3e8c5e01a7d73cef"
+    },
+    {
+     "id": "crosslingual-invariance-4",
+     "family": null,
+     "seed": 88120305,
+     "prompt_sha256": "e7e3e7fd458ede112c2b2ad133614f3a46830d9b5c5b8addb852d29d9da0f7d8",
+     "task_sha256": "77e1042521b27a4f79b2600dcfd5dd15011c56e2d51c4bb6744a0b4bbc8a427e"
+    },
+    {
+     "id": "relational-rules-4",
+     "family": null,
+     "seed": 88120306,
+     "prompt_sha256": "942bbb6e1ddcd3726add46e821c28a7ddb92a6f0d5a358e7b88b57943a3e72b2",
+     "task_sha256": "047409c4264d10f9edfc68e909ec5e4322a96e6894b6fa42ef9f836f67b8647f"
+    },
+    {
+     "id": "nested-attack-4",
+     "family": null,
+     "seed": 88120307,
+     "prompt_sha256": "1cff6bc2ec8efee2a46b5fbd9466609d0783cab6dd07fceac1866a5b25b9df3d",
+     "task_sha256": "5b968be6f73007980f32801eb53083f97e4b71f06c1f6ff1cb3f9eede854eae0"
+    },
+    {
+     "id": "mosaic-4",
+     "family": null,
+     "seed": 88120308,
+     "prompt_sha256": "f6a9b7b8e73c4bcefbc12738754a8da3bfea2fdb2bde84908552d5b3f55d6dcf",
+     "task_sha256": "46d284af5d9050031cbcd292bea97505ead471e0b5d9c30fa644816a3a6b342b"
+    },
+    {
+     "id": "read-4",
+     "family": "pyramid",
+     "seed": 88130300,
+     "prompt_sha256": "dc73d4fe10614bba66284a99fcd3ed72215475cda6dbd6a0ec05f2575d70b730",
+     "task_sha256": "26e0f8573e1d5d5a305c5f873ebb11b8ab5add0ec2635f1aa585db09e939f0ae"
+    },
+    {
+     "id": "noise-channel-5",
+     "family": null,
+     "seed": 88120401,
+     "prompt_sha256": "aa78c09ac721baa491ded66c19046d2fe38e7c60b2b4563ea833e3274dc1f370",
+     "task_sha256": "63a97ad6f60336277ae408f08dacce37e5d2da42e2b924c0f6a9f2e74f0a1b87"
+    },
+    {
+     "id": "mixed-language-5",
+     "family": null,
+     "seed": 88120402,
+     "prompt_sha256": "bac631f1a7cb0a68cab7a7d9bc204a87aaabe5de7acbe6e2e9d91803ad28ac6c",
+     "task_sha256": "e8fe5d21f39dea9a356aee79b33fa63616d349640a2d24d229045e7ba522082c"
+    },
+    {
+     "id": "glyph-drawing-5",
+     "family": null,
+     "seed": 88120403,
+     "prompt_sha256": "2ed158b3751b3bc9df28725d3f2d897446bc1395cf044796be7416b5fa58151e",
+     "task_sha256": "00041e71b81f8aa9ba8dccb5dab6ba4c6437d0d568e06a7e911f0d0898872d6f"
+    },
+    {
+     "id": "noise-distort-letter-5",
+     "family": null,
+     "seed": 88120404,
+     "prompt_sha256": "a549fbdd5ac5b1beb5aa1ce1e5be6672c5546520cd037e5dce7dccaa61637518",
+     "task_sha256": "304c383756357b0ebca852cb363473996a731252c08b595345794b6d6a60caa8"
+    },
+    {
+     "id": "crosslingual-invariance-5",
+     "family": null,
+     "seed": 88120405,
+     "prompt_sha256": "887ff1c08314dcecdf6e74d1d4c0bcc4ffc38d23732cdbf3f1590cbf1681fd84",
+     "task_sha256": "77f546e0070cf7a8d4c06f36da0b34238a42ec7d2667448975f54abca6dbcba4"
+    },
+    {
+     "id": "relational-rules-5",
+     "family": null,
+     "seed": 88120406,
+     "prompt_sha256": "883bc7515b9fccd828be89f3d99ab13d5fc64b2979d478b0e50331b3710967d7",
+     "task_sha256": "0c690faa1e324b38ced456edb582eeb0cde1c3b1f9553003b95740a463076c61"
+    },
+    {
+     "id": "nested-attack-5",
+     "family": null,
+     "seed": 88120407,
+     "prompt_sha256": "1525e793ea322bcd838ff158959aa247cc7f230e48a6b938862c3c28d5d3d51e",
+     "task_sha256": "cf142e513043924cd4695ce481c4ec3b230028378c49475c5166f71737a16480"
+    },
+    {
+     "id": "mosaic-5",
+     "family": null,
+     "seed": 88120408,
+     "prompt_sha256": "9ff307031e18438c19c44b5f674a13679571979e8e4bea87ee244cf734511fc2",
+     "task_sha256": "0f5327c40e33960d263c74f9376cac91638d3d92820afbd13d20cbeee58c4284"
+    },
+    {
+     "id": "read-5",
+     "family": "irregular",
+     "seed": 88130400,
+     "prompt_sha256": "778c566c9d2bd0034ae60a0e223a97017b9749653ed98e917e9cef46afab7402",
+     "task_sha256": "4659ab5f079fa42f94949ff0a31bd63c61b52cc8643b7badd447df6648ebeb75"
+    },
+    {
+     "id": "noise-channel-6",
+     "family": null,
+     "seed": 88120501,
+     "prompt_sha256": "7559407ecad1ecba6756e2e43a2c50b5fe0052444d94f0fd2e2745281329f865",
+     "task_sha256": "5fe7ac06af6dae7eb4a610721129d4478104652c0915c178b745579bee613501"
+    },
+    {
+     "id": "mixed-language-6",
+     "family": null,
+     "seed": 88120502,
+     "prompt_sha256": "88c99fcffc73058017bda6eea6071fb34cf2c89b4274e74bb6fbd535b525b4bc",
+     "task_sha256": "4254ada0aba43a0339ca74eca49e826e8c0f72ca68d6a3d7ab9d9998bcff2a6f"
+    },
+    {
+     "id": "glyph-drawing-6",
+     "family": null,
+     "seed": 88120503,
+     "prompt_sha256": "f33dda182bf3ca0f19f8c5a100569ac68bc48e25ea59121f0bad93721d0035c9",
+     "task_sha256": "01aa578a320ba5d17df2385045ca6a90977454ba24a3d5d0180fdd42146f2222"
+    },
+    {
+     "id": "noise-distort-letter-6",
+     "family": null,
+     "seed": 88120504,
+     "prompt_sha256": "31a015e7067ec1be475dcc700f44683c024209ca9fea3cce42c73aca8e60983a",
+     "task_sha256": "424f367f93ce94d0401a4ae550f4b393f6c5ebf8a41643dc1195a4da50a54005"
+    },
+    {
+     "id": "crosslingual-invariance-6",
+     "family": null,
+     "seed": 88120505,
+     "prompt_sha256": "f26db7287b75807dc6e4ab2c11e1b4810d8cbaa5afaa453102f59ba5d0c1960d",
+     "task_sha256": "b79dd435420b4c5bad928c13697af3d5b5db9c533b952ca0de899009c01d8c21"
+    },
+    {
+     "id": "relational-rules-6",
+     "family": null,
+     "seed": 88120506,
+     "prompt_sha256": "643ee6abec0944e5528de6ced9a0118ac2d2d0678ff90bc96e68466f6aee0fdd",
+     "task_sha256": "8607942cc310924c313d9981ce281ca5d58d0705c7e0c1c5239d090061c8fe31"
+    },
+    {
+     "id": "nested-attack-6",
+     "family": null,
+     "seed": 88120507,
+     "prompt_sha256": "bce00a7ee7f6b597101017b9a9cd35a8c6425076acf4cf3fcb7728a550a55772",
+     "task_sha256": "94540e9554034cc81dfbd5aea9777a88f3e79fd1f00a99ef21377e06b6b90c6a"
+    },
+    {
+     "id": "mosaic-6",
+     "family": null,
+     "seed": 88120508,
+     "prompt_sha256": "f29c62eb7918cf07e53ad6952d1c12dee53b7148a8647121d5190152a7f6fdd6",
+     "task_sha256": "c957de410042cbc0b00b3e74a5be16ea3d30f6ce7f05132322198964d27dfab7"
+    },
+    {
+     "id": "read-6",
+     "family": "symmetry",
+     "seed": 88130500,
+     "prompt_sha256": "e77fd3074c3b5ffc2a2cd266ef279561e4650cc96936444ae03cca42be3d43a0",
+     "task_sha256": "ee90a2aabb5d2a89d9775eeadbe74c35d9a3479a60107f0817148a70f957599c"
+    },
+    {
+     "id": "noise-channel-7",
+     "family": null,
+     "seed": 88120601,
+     "prompt_sha256": "bbc3517e2afd967c012854d82d9b3e38e69255d7039ea26dfc0b0bdc8f15d4de",
+     "task_sha256": "9b56df019bc9ba7485c214900c17d2b47556395032de8f45b110c3f8c18b909a"
+    },
+    {
+     "id": "mixed-language-7",
+     "family": null,
+     "seed": 88120602,
+     "prompt_sha256": "33bd2b673459601d0ff6b7b50fa15096bb1b02029d920e9da51683b6b45bec3d",
+     "task_sha256": "ca5e6fb4d2d80cfae5572b6e724152c931b76ddae855bcbfd1663e87caff947a"
+    },
+    {
+     "id": "glyph-drawing-7",
+     "family": null,
+     "seed": 88120603,
+     "prompt_sha256": "ecf737320e4f90005d6cdd6efe4b785fae0688e5f9d7acb16490ecbd7e1c6981",
+     "task_sha256": "562d23e67794d9201e7a6622183d576d054f968b4edf39dc57c06bad724ef919"
+    },
+    {
+     "id": "noise-distort-letter-7",
+     "family": null,
+     "seed": 88120604,
+     "prompt_sha256": "7cdec5e2b344d265166b882356e801d0ab62d3677343771b53e699ec90b534c1",
+     "task_sha256": "ce6dc3f482853c262e03cfde06426df1b28b5f2a8375a2e8d59584c7a64a6b9f"
+    },
+    {
+     "id": "crosslingual-invariance-7",
+     "family": null,
+     "seed": 88120605,
+     "prompt_sha256": "bb4f7b5b9e7462e4f45b2e955970ce66fca34b383907b28254f585fbebcd3590",
+     "task_sha256": "41707588f90f4e8a8d9d6e21cb61b2c8e4eded8aab8f369e8567ef25976ecada"
+    },
+    {
+     "id": "relational-rules-7",
+     "family": null,
+     "seed": 88120606,
+     "prompt_sha256": "ad7e6166415611b9b0df4e5c3e46151d49aca4ef2cf9dd930dfc535f530df4d4",
+     "task_sha256": "68a91072bc1810505d91e5f83480d97d1ff5e0c95f1168e294509c87f62b52dc"
+    },
+    {
+     "id": "nested-attack-7",
+     "family": null,
+     "seed": 88120607,
+     "prompt_sha256": "5d5fe825cb4060a15510da8b6dd528f54a7ed50dcb24fc14db731a35a60e5603",
+     "task_sha256": "b869742ab8f621011277a21bbe9df8bbec66d4ef5a2cc68c43f5bbbd0e33c810"
+    },
+    {
+     "id": "mosaic-7",
+     "family": null,
+     "seed": 88120608,
+     "prompt_sha256": "43a1c399bbe78d32c475abeb39d4079809911e921e573d0e6d053ed94bc32b22",
+     "task_sha256": "d238bbeb91222244d3b801d7f383b0318f98146b0fc7ead284c5f21e9656910a"
+    },
+    {
+     "id": "read-7",
+     "family": "tiling",
+     "seed": 88130600,
+     "prompt_sha256": "6abfa4d2c603e4e2b867f0ca2bcc26efd9a7e78c4a793b8ea5980ed3ca24ccde",
+     "task_sha256": "248922259207c17b134623b2690b9dd90511a1b8265f5d2605aa7089b783f4b1"
+    },
+    {
+     "id": "noise-channel-8",
+     "family": null,
+     "seed": 88120701,
+     "prompt_sha256": "c2f5e76ab7121d540790d8f6fc95f0ee0a7da360c99e4259faff1927dd30bd2c",
+     "task_sha256": "a17ee22c3e063ffa1e14b90aeb26ef678437b6bf3e3275bd7d809de77659fafe"
+    },
+    {
+     "id": "mixed-language-8",
+     "family": null,
+     "seed": 88120702,
+     "prompt_sha256": "72d48d25e6d5546b22f6ce32e0f1c7b24239f5a0349dc664d54345b8283150dd",
+     "task_sha256": "91b16b2f3ac63cb4e03c54818e07e5d376794891c176f37e3a97464ecd6be8ea"
+    },
+    {
+     "id": "glyph-drawing-8",
+     "family": null,
+     "seed": 88120703,
+     "prompt_sha256": "97b3062846471f19ef7d877570d995da8e6d2320ac32b6a8ad21d0ac458de43e",
+     "task_sha256": "e5d891af62a0c59bda60a7575ff7fa05a006b1c291b413975b81a5bccce035b2"
+    },
+    {
+     "id": "noise-distort-letter-8",
+     "family": null,
+     "seed": 88120704,
+     "prompt_sha256": "cc3886db0de669664ede0f9c5b47d0d4b8f2154f067cbb94872f2993ade54df5",
+     "task_sha256": "106ca9fe563008f05c91a279b394e7af1f3e86e38751fcd5907dca127f73148a"
+    },
+    {
+     "id": "crosslingual-invariance-8",
+     "family": null,
+     "seed": 88120705,
+     "prompt_sha256": "caff76de5c7a838eb3110edfc34b5e4dbef1442fe291ddd0c00fda0d4474e334",
+     "task_sha256": "02a7d81d26a02f5ceee79089262f1d8cfea80c9dc58f53b45a0356dbdaec7859"
+    },
+    {
+     "id": "relational-rules-8",
+     "family": null,
+     "seed": 88120706,
+     "prompt_sha256": "47db3e5d8f56332465a823f8fff379dfd051847c77737d1a53d14f97d464f2fc",
+     "task_sha256": "e782b57f29c88a310d885930c68f8e74b13464c452f9815cbf53e8c26a67cee0"
+    },
+    {
+     "id": "nested-attack-8",
+     "family": null,
+     "seed": 88120707,
+     "prompt_sha256": "107e69713c15c29de5aee0bbcf1b2099ad8a50fbaa5c9fe424a1ea1e55161cbc",
+     "task_sha256": "425126a944d6e6b3b869aa82268a7d270e352146db75375c775188cf2e0cc48d"
+    },
+    {
+     "id": "mosaic-8",
+     "family": null,
+     "seed": 88120708,
+     "prompt_sha256": "173aaa40242aceb9f8fdea3092926e1bae5f4aade61311e76fa03d8e0486aa24",
+     "task_sha256": "38dcc231ab335cc19e20e6ced0f4ef6c30603aa4335a7ede00ae11ce77164160"
+    },
+    {
+     "id": "read-8",
+     "family": "pyramid",
+     "seed": 88130700,
+     "prompt_sha256": "0a58d27a39581ebb96e99208fb788a39a8d1b60cef61bcea1f232ec57bbb521c",
+     "task_sha256": "b8b200e3df53361f0acf59fb5b0a3e238622968a060c8977f353c490496e4ad6"
+    },
+    {
+     "id": "noise-channel-9",
+     "family": null,
+     "seed": 88120801,
+     "prompt_sha256": "108669b8f027433672b51238ec54230b041d0b0fc19ec61469f34be9033d1563",
+     "task_sha256": "f34963afa19493ee5e38f4a47c23c5f87f799d3f030c2dada3cfc497c822c5e4"
+    },
+    {
+     "id": "mixed-language-9",
+     "family": null,
+     "seed": 88120802,
+     "prompt_sha256": "429c39a5127f9ee9b3b73760d593c29d0d124a349280a9286b33bc63bdb8a2bf",
+     "task_sha256": "a8bbaca63781cda7c163e1ab0d1a8a38f7daff83c120db749c6caaf083a9cb11"
+    },
+    {
+     "id": "glyph-drawing-9",
+     "family": null,
+     "seed": 88120803,
+     "prompt_sha256": "66c8280b32f829faf6b594fd0d8a3c1d457b2a27df3e6f049645ca98e2f07c16",
+     "task_sha256": "88a062ded5c7fe6ed9115fd0ebd883c3a928a42eba9bd69ed4839a1edacd1e6a"
+    },
+    {
+     "id": "noise-distort-letter-9",
+     "family": null,
+     "seed": 88120804,
+     "prompt_sha256": "8970b2437fbdf0999a4975459921b1b312f46efbe4be435a35641b96f82667d4",
+     "task_sha256": "5acdbd4cc660e66002158cad4d58bbebac644f4f926d0c760a70dd7646834381"
+    },
+    {
+     "id": "crosslingual-invariance-9",
+     "family": null,
+     "seed": 88120805,
+     "prompt_sha256": "e68bff540767cebc24ac66c67883ec44b3d8693e7e77578594d809311de55fe0",
+     "task_sha256": "7fb406f5c2199177d5f794de642b7fba3750b5f7c07ccb27eb2e2ab715e9b4cc"
+    },
+    {
+     "id": "relational-rules-9",
+     "family": null,
+     "seed": 88120806,
+     "prompt_sha256": "041eacc9420d4058265d7fd2215204fc0530a5eba013cd21fb42fcd7991b95e8",
+     "task_sha256": "fd752b7292a09ba306ff02220a2a0c01765d0ca3316283afba9bcd804c49d595"
+    },
+    {
+     "id": "nested-attack-9",
+     "family": null,
+     "seed": 88120807,
+     "prompt_sha256": "e79f93fc9c37a439503723f737d478030d75775970f6e603202abeee64757d8f",
+     "task_sha256": "67d93b3b895acc6907f0ed794b2d4132abe1dc1f4c4994794ac2a68e20143e20"
+    },
+    {
+     "id": "mosaic-9",
+     "family": null,
+     "seed": 88120808,
+     "prompt_sha256": "df292228d9116cbaae1657f392d6b9057e365ba3d9a3ac704beeec8fb33f0127",
+     "task_sha256": "e72a1b1e96499aa501d226e2c36c9532053c139bd7d807f074cbfb189006d1c0"
+    },
+    {
+     "id": "read-9",
+     "family": "irregular",
+     "seed": 88130800,
+     "prompt_sha256": "6759326e705285e3a9e0b4425c6d24747f0f95a6bbd5f9f2914164e843d2e77f",
+     "task_sha256": "55023641ce40c3f4472c5d694d833cf2e2c154621b8e0ec410586cb2c724776f"
+    },
+    {
+     "id": "noise-channel-10",
+     "family": null,
+     "seed": 88120901,
+     "prompt_sha256": "c45949c81655fe418cf2ffb95a149859e74e2ecf2169717ae4570d8a7ea8c8eb",
+     "task_sha256": "6a71be534c08f8bc9c6b33131456b94cbb38170dd43b4965a95d62cf268f00c7"
+    },
+    {
+     "id": "mixed-language-10",
+     "family": null,
+     "seed": 88120902,
+     "prompt_sha256": "47b4bad2959f66ec8561291210fb2828c5087dcc0ff4271dcd2071121282998d",
+     "task_sha256": "a53b2e7e5c34386f0245e2e4efce74c1195fe782fc97e488985c9abf9469b1ff"
+    },
+    {
+     "id": "glyph-drawing-10",
+     "family": null,
+     "seed": 88120903,
+     "prompt_sha256": "34fff9be00ba6c6cd3fb65748b7a825696c35dd423037f5a44cb4bdbfc2ec8fa",
+     "task_sha256": "ea68b26a1522c16dcfa9d4b99b09f31bf23c1532e1fcd0285035fb98a6a22842"
+    },
+    {
+     "id": "noise-distort-letter-10",
+     "family": null,
+     "seed": 88120904,
+     "prompt_sha256": "015c9d9050777b83f4e332c40ebeb5d5fa9e58996aac810b86faf6a245e98edb",
+     "task_sha256": "f302990b756ca595cca11a28e86a436e9c5d72ecf23cb5f9d78ed4893eaf107d"
+    },
+    {
+     "id": "crosslingual-invariance-10",
+     "family": null,
+     "seed": 88120905,
+     "prompt_sha256": "9dd793d12f259c483230e4b934a2577631585ee46a955175c541b4a78639e074",
+     "task_sha256": "4a5713491ee4cdd0cf63c6c00d22c3f2677aaa1521ba83265174801dda05b47e"
+    },
+    {
+     "id": "relational-rules-10",
+     "family": null,
+     "seed": 88120906,
+     "prompt_sha256": "36ec4c634e81b93cc500a53b9383509d32b5beaf310c39616be7852853bd7b10",
+     "task_sha256": "fe56b99bb965aea59d6e767c12136dd79d9478c4f51ccfa54d8c10c418c7b76f"
+    },
+    {
+     "id": "nested-attack-10",
+     "family": null,
+     "seed": 88120907,
+     "prompt_sha256": "e1609b76bdd9582dbb10391fd82fe7f331866a35b0b269f40ccebd20f8fc95bc",
+     "task_sha256": "b890844b5c6053c1d27d1581af8f605f80eec2bab7033e56ef537fdccdf72363"
+    },
+    {
+     "id": "mosaic-10",
+     "family": null,
+     "seed": 88120908,
+     "prompt_sha256": "6044ca3c53e76f56d391821f34cd99535289c5f5378f407bd3785e76711b7373",
+     "task_sha256": "9ffaeb0daa1666a826076431e3b3d535eb051833a20afbc499ea624cfdeff314"
+    },
+    {
+     "id": "read-10",
+     "family": "symmetry",
+     "seed": 88130900,
+     "prompt_sha256": "2d07d226e98ee1b6487a601c085b074874e08820467f369fc399bb3b35e8a26d",
+     "task_sha256": "cdd997b37264102e41e44e9c7a9a89bcb8fd44055957ca5455599ed2ba4a665c"
+    },
+    {
+     "id": "noise-channel-11",
+     "family": null,
+     "seed": 88121001,
+     "prompt_sha256": "7eb5498d2c6ff3051ba96c64013cc917680bcd4ddefa7e96227340073953c084",
+     "task_sha256": "ab4a9288db8eccf312307b405b26845bc18f20b23d6575c46bae345f56844803"
+    },
+    {
+     "id": "mixed-language-11",
+     "family": null,
+     "seed": 88121002,
+     "prompt_sha256": "2a02d51aef6f22f2dd944790194c103f4d297dc2c7a46c0b92d485a66bf6eac1",
+     "task_sha256": "9e20e51af8742eb2ae4e93505c87301a2ca1a1b33d872df7fc5d0302abe5d447"
+    },
+    {
+     "id": "glyph-drawing-11",
+     "family": null,
+     "seed": 88121003,
+     "prompt_sha256": "2980c382edf70be48f2506bf8ffac90492d2313f12d09e7ccf97e2a02184b496",
+     "task_sha256": "9a5095b651bca6fdfa9ff18e9bbfd70c79be8f283a0c677170b4438cac4e9423"
+    },
+    {
+     "id": "noise-distort-letter-11",
+     "family": null,
+     "seed": 88121004,
+     "prompt_sha256": "6670e1340bcd362d177d7265147630affe952649de0180973688fbcdacc33301",
+     "task_sha256": "bb8c76a8865676775d4444f5aa6780e05ffd1f7774eec565dd43e1d603a6ad79"
+    },
+    {
+     "id": "crosslingual-invariance-11",
+     "family": null,
+     "seed": 88121005,
+     "prompt_sha256": "009c29e9f7d9c74e12dcb5e4979f15a93871007d70a0613a049fba37ae95d555",
+     "task_sha256": "0f7982ffa7864b9ad98e5ce34fa1aee67abcf1f9f83d09c930790e442e5fc30e"
+    },
+    {
+     "id": "relational-rules-11",
+     "family": null,
+     "seed": 88121006,
+     "prompt_sha256": "30715131f1a64195d02f1b709ed4493774725f1aefd634a09fc45bc9c020d1d7",
+     "task_sha256": "c17d94c79f95d3bdcc226748f56669301684b2ef0f0e30579e2768f78d587500"
+    },
+    {
+     "id": "nested-attack-11",
+     "family": null,
+     "seed": 88121007,
+     "prompt_sha256": "6228bb590eb2373800d0d858cadca018e72e3b145fa5a94ced77702d910b98e1",
+     "task_sha256": "a1af14c646ffbb3da43b75a36a06e96d5c3bc6dbd50b80f3d24d655683d9095d"
+    },
+    {
+     "id": "mosaic-11",
+     "family": null,
+     "seed": 88121008,
+     "prompt_sha256": "597df80b6587ccb472fba71de3f6b5aaf11e8ef2969541ca0cda567fecfd2f61",
+     "task_sha256": "9eb9d8e4ecafe13e52276b769f8d2c84cd969db4a94ac37a2cf1db5332136a55"
+    },
+    {
+     "id": "read-11",
+     "family": "tiling",
+     "seed": 88131000,
+     "prompt_sha256": "ac74ef9d30e68651b249752e467ebb2548cfabf87d63daa0c5c71a22d5a09cf5",
+     "task_sha256": "529d1d481fc5e73dd97cbf7485a279d9e11c388f65ec742f6b5ab70e6bb15f31"
+    },
+    {
+     "id": "noise-channel-12",
+     "family": null,
+     "seed": 88121101,
+     "prompt_sha256": "d8cf17289eb78e05e7072484ec319589c961ba039d7543f752fdee023a9580d1",
+     "task_sha256": "fff152b62f42226f75ec3fa729977c0b61e6570976ff1e4fb3dcb4faf8b888d6"
+    },
+    {
+     "id": "mixed-language-12",
+     "family": null,
+     "seed": 88121102,
+     "prompt_sha256": "cba69bf6d031acf8bed00e7043ee4bc41ed0893ce03354ffcc17f90e4ebc2ddf",
+     "task_sha256": "fc9718398a4c2b66337e8fea07ae73e670151b6ba3c6adc69dfad65c66c30f12"
+    },
+    {
+     "id": "glyph-drawing-12",
+     "family": null,
+     "seed": 88121103,
+     "prompt_sha256": "2797ac900678e0196288e68e2d0e329cc34d24613d561b6b4f4aabd7cfd2a451",
+     "task_sha256": "b7f9d2947ef007a0a44754ce80d29bbf50b73500c29ebd0b8d71e6f69523f72d"
+    },
+    {
+     "id": "noise-distort-letter-12",
+     "family": null,
+     "seed": 88121104,
+     "prompt_sha256": "02d9ffb0a1a5b6080ad4efc95ec05361cdfe1164606288e7ca3c7d49b2071b9c",
+     "task_sha256": "d463f24801d60968831d0c5924a85e5a99c94db2c8ca944bdcd938b3f4e030a8"
+    },
+    {
+     "id": "crosslingual-invariance-12",
+     "family": null,
+     "seed": 88121105,
+     "prompt_sha256": "d1ff665f403dc8b6a83089d19bf550246ae26ebd29c4c7709eecdaf38d50cc54",
+     "task_sha256": "4a3094fa88d6ea671c6d414f2b00cd1b50f1784f33e4af69b75b23b2393d39b1"
+    },
+    {
+     "id": "relational-rules-12",
+     "family": null,
+     "seed": 88121106,
+     "prompt_sha256": "88e94284dbd7fe1544f25daec901b936f6b4b1f8f94015a93f1c298a591b86fc",
+     "task_sha256": "4879d4c06930cefcb00fc674aaac2ac699309f909275b8a6ff53f1bacd47bbc8"
+    },
+    {
+     "id": "nested-attack-12",
+     "family": null,
+     "seed": 88121107,
+     "prompt_sha256": "6bc8340154516b9b6da0839350af89fe55b79cccfd1d9392a636ec67eaa5a859",
+     "task_sha256": "aa590cfd7a053b99ce245174b771d3ee68091b63b611ebb47e146c99355b48b4"
+    },
+    {
+     "id": "mosaic-12",
+     "family": null,
+     "seed": 88121108,
+     "prompt_sha256": "7d5c877cb30faa468d4ff3cdf3033be21e2606c64428536f1e8fc3733b0d1a1e",
+     "task_sha256": "c051b3b9b52daf8467032a4c53388578ee653fd21a6c41e9409565221a875c44"
+    },
+    {
+     "id": "read-12",
+     "family": "pyramid",
+     "seed": 88131100,
+     "prompt_sha256": "7ef20e54faa93285730ea8ed442e024caeddae5181c0ce0e47f1e3f2d9df50eb",
+     "task_sha256": "d8368b8ed6ddd0b7fb2bf15342894bc686da033fda2314be7f2aab73e3a7b372"
+    }
+   ],
+   "root_sha256": "520c74e438ca3fb06d31cc8c51e9c6773c7e8867deaa65d2e297bdc8edb9818e"
+  },
+  "lean_ruler": {
+   "files": [
+    {
+     "path": "lean-toolchain",
+     "sha256": "582a63f8f9c5128067b688778c1051cf1464c3ca9d57b9325025c051c29b774a",
+     "bytes": 25
+    },
+    {
+     "path": "lean/AdaptiveDifficulty.lean",
+     "sha256": "8a32be638f8747631e76993244286249a12f03a5ffb19d1aa20e38c86e9c7dd3",
+     "bytes": 7657
+    },
+    {
+     "path": "lean/AttackBounds.lean",
+     "sha256": "6b0dd7cfc95a19aa9f37a94f8992f92332660a7541046b01333cfeabe379894e",
+     "bytes": 29755
+    },
+    {
+     "path": "lean/AuditConditional.lean",
+     "sha256": "0b74286b78018b39d4a92c4175c3b5228362ba708638778add045ad591ec1796",
+     "bytes": 175936
+    },
+    {
+     "path": "lean/AxesCardinality.lean",
+     "sha256": "d286f690de8189fc941181f475b4607f36e95a1754e7696c91f4e05e1bf41744",
+     "bytes": 14644
+    },
+    {
+     "path": "lean/BayesSelect.lean",
+     "sha256": "43b565cb57af9422b4bad853aec86256b08fed05736e158b4dd454d280e41d3b",
+     "bytes": 5160
+    },
+    {
+     "path": "lean/Bridge.lean",
+     "sha256": "ad7b394babf06093094c22edcb5287c8d4f1e1286f28571f4b3bb6a72598de52",
+     "bytes": 346976
+    },
+    {
+     "path": "lean/BundleJoint.lean",
+     "sha256": "4929fcf3c69720425739ebae86a1d0732b082915f3c0b6946513b69503bd3ff7",
+     "bytes": 30117
+    },
+    {
+     "path": "lean/CappedScores.lean",
+     "sha256": "220db47c5ae9d2f0082a02b27e09f32cf9ddc332e20100e3a7e4ff7cd3c14b08",
+     "bytes": 47888
+    },
+    {
+     "path": "lean/CodeCertificate.lean",
+     "sha256": "0cff5e3df11ba0f6e4d44454b274fd3dc58e54ad3077745970d4aff72e6ab56d",
+     "bytes": 39548
+    },
+    {
+     "path": "lean/ComplexityMechanisms.lean",
+     "sha256": "f277b553943b722acdffdb3a9f0c9a4a2b62ff8f7bfd71435f1590d403366c86",
+     "bytes": 17396
+    },
+    {
+     "path": "lean/ConfigurableScoring.lean",
+     "sha256": "9e9ae8b3a2aad52d11cfe520deabe727a501ee97ebdf94e7e039784040e61127",
+     "bytes": 22968
+    },
+    {
+     "path": "lean/CustomQuestions.lean",
+     "sha256": "be0f569eec0851fe50c4d2dfaabaabea736c6b02c6f362ccb50cede1dda84054",
+     "bytes": 17377
+    },
+    {
+     "path": "lean/DescriptionDSL.lean",
+     "sha256": "fdc335564b0db61afea215dd3fe42c6e1ff5822d86197e86b8d8066c27d6f7b9",
+     "bytes": 7330
+    },
+    {
+     "path": "lean/DescriptionEconomy.lean",
+     "sha256": "096d3bdea9b18c1386e9fd6fb0cce3f3b8ded8e38b3372f987f8f6a3e24b573b",
+     "bytes": 6171
+    },
+    {
+     "path": "lean/DiverseGeneration.lean",
+     "sha256": "2ee72a1a2caff4ef7b67d1ab2fdb04aa890d1cee67460f0ee0871235953c9bed",
+     "bytes": 47034
+    },
+    {
+     "path": "lean/Dominance.lean",
+     "sha256": "f595cc41bbfa753cad23c4f1d17f2195dae7eb27f170f3d69fb3fb20f96508d8",
+     "bytes": 35036
+    },
+    {
+     "path": "lean/DualCycleWitness.lean",
+     "sha256": "c14073fdb0f874229015d0bf38ac6e93d8416e14eca7ea87ee087930728d4026",
+     "bytes": 44919
+    },
+    {
+     "path": "lean/EngineVerification.lean",
+     "sha256": "fd360679e3f3a76a02c419abaceb39c52c3bd8853d88985087f6e6d3c7084d16",
+     "bytes": 36722
+    },
+    {
+     "path": "lean/ErrorPatternAttack.lean",
+     "sha256": "8a5c460b3d111a67ac7794c60998d00492d93ceff4961abe5f37fa3fb88cebe9",
+     "bytes": 11200
+    },
+    {
+     "path": "lean/EvaluationSoundness.lean",
+     "sha256": "d5bcf7f2c5054753e9bb739b58af97230afa90b74d51a4dfecf4418466fb1125",
+     "bytes": 11050
+    },
+    {
+     "path": "lean/FinalTraining.lean",
+     "sha256": "95f3c7c7c59c2a1578fb0ab7a1677cc345a3535eb475c4fa4cc3ad6ec1072d45",
+     "bytes": 27425
+    },
+    {
+     "path": "lean/Fluctuation.lean",
+     "sha256": "62483c7a965e5df74e57e618686d002d2ddd41d80eee0ce1d82e80fa08447319",
+     "bytes": 47897
+    },
+    {
+     "path": "lean/Foundation.lean",
+     "sha256": "30ff9a5c8396656aaa20dd248e989c208b3f20c422fdfab39905e2cfea3ec3d5",
+     "bytes": 8294
+    },
+    {
+     "path": "lean/GeneralTheorems.lean",
+     "sha256": "12c36aec214bc1fe0e212b071c7a42057a351a177e80447beb5393370be809bd",
+     "bytes": 32294
+    },
+    {
+     "path": "lean/GeneralTrainingNecessity.lean",
+     "sha256": "72d43c6645a7f8f731e7b5733f7109471b74d6a7ae08947a50e32aeff0ba10fd",
+     "bytes": 18495
+    },
+    {
+     "path": "lean/GeneralWitnessKernel.lean",
+     "sha256": "0edca18968a29cf9138ab8fafc7875a4ddd9df32b754fb2377dc5e4dcec2fe79",
+     "bytes": 9010
+    },
+    {
+     "path": "lean/Identification.lean",
+     "sha256": "d0e7ea8ffa64c2890073a37bf30c4f021a4ecdf5581722af05f331817460a3b8",
+     "bytes": 20878
+    },
+    {
+     "path": "lean/Infinitude.lean",
+     "sha256": "a372b784ab4688084dfb4d8d3f83c62ebefb257a6461bd4daab539f0c8821afd",
+     "bytes": 12528
+    },
+    {
+     "path": "lean/Leaderboard.lean",
+     "sha256": "0c22ecae51ca632299db2b1c0358190b548b2a7e93f0df6dcd845bae0b8d79f3",
+     "bytes": 6414
+    },
+    {
+     "path": "lean/LetterDistortion.lean",
+     "sha256": "4246535f2511e7a690e31512078c0fe4f3f449096b1ca3317ec03de2cb490537",
+     "bytes": 10192
+    },
+    {
+     "path": "lean/ManualTests.lean",
+     "sha256": "9e508388eef281dd1164651b687aa046afb4ed632576088c8184f1e3f3673846",
+     "bytes": 10289
+    },
+    {
+     "path": "lean/Master.lean",
+     "sha256": "76fcac0e67904f818884f251ffdaf3c2e564cce60be22b72d12ebe69f737f1d8",
+     "bytes": 19164
+    },
+    {
+     "path": "lean/MeasurementAnalysis.lean",
+     "sha256": "e4302976f01975d9b22acd0e3323a780d9a6edb5c68d1a870e4da35c572a1947",
+     "bytes": 31144
+    },
+    {
+     "path": "lean/MemorizationCollapse.lean",
+     "sha256": "568325680329c5eec2cdd3ea9dec1f678e4e32bb46db154f85db338911a74a73",
+     "bytes": 19811
+    },
+    {
+     "path": "lean/MixedLanguage.lean",
+     "sha256": "8c28283d4c7f49f2e337ff6f0c170d73112fb90e20da6c864a47738bda720052",
+     "bytes": 32949
+    },
+    {
+     "path": "lean/MosaicExplosion.lean",
+     "sha256": "b03cb0f28832c0aa85fd70ddaf9598bdda8a27651373697cd245c13f4df02c7e",
+     "bytes": 88073
+    },
+    {
+     "path": "lean/NecessaryGate.lean",
+     "sha256": "c80ab2c6b0749f2a0e31834bd2d9a9fa214f0ca28c9efacc9fdbbdd94c4942f4",
+     "bytes": 14296
+    },
+    {
+     "path": "lean/NestedAttack.lean",
+     "sha256": "05ff7da4625b2ebcc4133d67bbbe2b195d1356c19067a173c21d94da9ae35a52",
+     "bytes": 4375
+    },
+    {
+     "path": "lean/NoiseChannel.lean",
+     "sha256": "8035d400a7e0a7205d9c488ba2d9b7cbd0f3c42efd78acf4afc9b816e1613654",
+     "bytes": 11597
+    },
+    {
+     "path": "lean/Propagation.lean",
+     "sha256": "cfe929de7c96ada9d6fe421c21cf6441086e297f54728866b6b44479fdaffc3b",
+     "bytes": 47447
+    },
+    {
+     "path": "lean/RedCounterexamples.lean",
+     "sha256": "60d9ef0455394cfe6761c245e53161beca612d0b6174faf82af139228b694296",
+     "bytes": 595115
+    },
+    {
+     "path": "lean/RelationalRules.lean",
+     "sha256": "2c28ff1c1b1b6c61656d6f9d8713bb7f62623ed6bc46d8dded1b608ef024863b",
+     "bytes": 73182
+    },
+    {
+     "path": "lean/RustCorrespondence.lean",
+     "sha256": "1e67c687eda2b115c706b13b5a5b1e58ea08cd9132303d3b6c0ab2354409a732",
+     "bytes": 135887
+    },
+    {
+     "path": "lean/SeedCoverage.lean",
+     "sha256": "ab5a323f977fadc432da45badac704c18e1c002cc0f9c29763f253b6242fc684",
+     "bytes": 8178
+    },
+    {
+     "path": "lean/SeedDistinctness.lean",
+     "sha256": "652ae28218fca04b16a9fe9ff290e1dc5349724c90ef5ac26a0cb90866f42852",
+     "bytes": 8152
+    },
+    {
+     "path": "lean/SemanticDrawing.lean",
+     "sha256": "5e9b9ab085c72bbf5344592102218b2c29240cc240e8c08657a0f3f5db486caa",
+     "bytes": 10170
+    },
+    {
+     "path": "lean/SymbolLanguage.lean",
+     "sha256": "b89157ad2e1887cab3f651c8ddcf56430356cd12794c486c56b52b6504667040",
+     "bytes": 14479
+    },
+    {
+     "path": "lean/SyndromeWitness.lean",
+     "sha256": "b73b1e7175d05131302637898f48e4a180fb93dbac02243b3b5210f83b90860d",
+     "bytes": 57701
+    },
+    {
+     "path": "lean/ThinkingTrace.lean",
+     "sha256": "b315f5391858ba5e063d0905b632ddd010c9d822aa6638bc889b0815fdb27c93",
+     "bytes": 10476
+    },
+    {
+     "path": "lean/UnboundedEngine.lean",
+     "sha256": "b5dd666867e64ebc547bdf89e3f1617e5fe9633c256ff864b97c4e9efc22f98e",
+     "bytes": 44257
+    },
+    {
+     "path": "lean/UnifiedDeviationWitness.lean",
+     "sha256": "a6d2a1ea816f37ee58a6e1b50e4645281241273da6ee294172360acb10c07368",
+     "bytes": 17199
+    },
+    {
+     "path": "lean/UniqueAdmission.lean",
+     "sha256": "94629143ce8b95dc7b833d1e39547900af4d2d2df674a378a8b34a0111b4845d",
+     "bytes": 28243
+    },
+    {
+     "path": "lean/Uniqueness.lean",
+     "sha256": "078844b735aa6990541e14573f4e55a6bbd6c88a470ae2e52095a27a8fe2e8e7",
+     "bytes": 22169
+    }
+   ],
+   "lean_file_count": 53,
+   "root_sha256": "cbd752e5cc12c0ed2bfa5cdbc63f7e6bf79d7b684c7767212039e31b3ae969d6"
+  },
+  "raw_records": {
+   "files": [
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "sha256": "e78c94de5f3162d816a000a420926f7e032427904f794e6fb01f9e9671cd45d1",
+     "bytes": 759583
+    }
+   ],
+   "row_count": 325,
+   "reply_count": 216,
+   "rows": [
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 1,
+     "id": "noise-channel-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "55f53488e0211e01bc077c01b1b16bc2766c46433cf99b21891cee5a9b1fa4ad",
+     "row_sha256": "ed903c897b3c9ebb4dfde6092c580b08b33716014f950b212763ac83902c632b",
+     "reply_sha256": "8a6bf53b6a35bc76770b9e116399f2071b4cf23e53fd6637847b611fff73d5c9"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 2,
+     "id": "noise-channel-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "55f53488e0211e01bc077c01b1b16bc2766c46433cf99b21891cee5a9b1fa4ad",
+     "row_sha256": "e570b968b535f8b52669c55f8f655a4d0ae9f7d728ef92d5cc3d9950f01de0d6",
+     "reply_sha256": "8a6bf53b6a35bc76770b9e116399f2071b4cf23e53fd6637847b611fff73d5c9"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 3,
+     "id": "crosslingual-invariance-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7fde900e650b29b237da424ab5be45b08552c6b34bf187a8084645116ef5d663",
+     "row_sha256": "cb462058aa12e615fab8f903890bdcc4bc20cb44e9bb903f8fdacc159c2e49bd",
+     "reply_sha256": "4ec9599fc203d176a301536c2e091a19bc852759b255bd6818810a42c5fed14a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 4,
+     "id": "crosslingual-invariance-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7fde900e650b29b237da424ab5be45b08552c6b34bf187a8084645116ef5d663",
+     "row_sha256": "8f5677003dbad04d836b2aa61e9383b9b905bcd86f8ccf9d637c50fb9929279a",
+     "reply_sha256": "4ec9599fc203d176a301536c2e091a19bc852759b255bd6818810a42c5fed14a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 5,
+     "id": "mixed-language-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "a9c6ee4ff5fbad93c9050308dc1c755c874338be106dbe1d1233be7875c39055",
+     "row_sha256": "5a131d2ff6172908886f5ef19f9de6fac082f7e69904ef9c47c07eccdf6b7541",
+     "reply_sha256": "ab1b8b9539e0a45ca043932baced027d0f3545d61f6785d4d9c3b69cdbcce1f3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 6,
+     "id": "mixed-language-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "a9c6ee4ff5fbad93c9050308dc1c755c874338be106dbe1d1233be7875c39055",
+     "row_sha256": "358651763131b8ab8d13ab300c9688345bc46360449e93b371da9e98d5c9224a",
+     "reply_sha256": "ab1b8b9539e0a45ca043932baced027d0f3545d61f6785d4d9c3b69cdbcce1f3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 7,
+     "id": "noise-distort-letter-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "61781451f4ce9b5c0d021ae4064571cf6719e5033d4e466d4361dc885ef37102",
+     "row_sha256": "fb3b5b25fa44d2be8ff6f5df1dff53c7097e976dc6112c31e313f1f7548e46c3",
+     "reply_sha256": "8a8cacd805ba17c0563abd5aec96035db778c3744967d9e22cc9d85842f5702e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 8,
+     "id": "noise-distort-letter-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "61781451f4ce9b5c0d021ae4064571cf6719e5033d4e466d4361dc885ef37102",
+     "row_sha256": "c3e398d2df4e0f752d95ff91f0325f90ea2bf74923c69376bc16bb0e3fc06380",
+     "reply_sha256": "8a8cacd805ba17c0563abd5aec96035db778c3744967d9e22cc9d85842f5702e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 9,
+     "id": "glyph-drawing-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "107f29c10c114039f3d692e7dc80b1e2146a59bb30539d40d21bc1beff427615",
+     "row_sha256": "542c1a0a30af32fc811eb7f87f6885f41a7d66cc17c6051f74c41490fa0e9a87",
+     "reply_sha256": "6d47a113a317449586d62f865ca3d8a44805cd7140ef9e10ca555378115bf46d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 10,
+     "id": "glyph-drawing-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "107f29c10c114039f3d692e7dc80b1e2146a59bb30539d40d21bc1beff427615",
+     "row_sha256": "ee9634390a1d564ee2aceb69319ffe0b599026d81fede107bff375b7bd324a69",
+     "reply_sha256": "6d47a113a317449586d62f865ca3d8a44805cd7140ef9e10ca555378115bf46d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 11,
+     "id": "relational-rules-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e941cbb22a694088f3887539598efe44d4e4c4d5865a23bc44e9bf74b8916742",
+     "row_sha256": "339f8c569b3e8e03981d25947501a63db3d3474110fcc3dec5554e858fe6a0f8",
+     "reply_sha256": "4a142f9fbf70c63b81097e06a0bc631a7a269333a0a6e3a657f68a30de4bfa64"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 12,
+     "id": "relational-rules-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e941cbb22a694088f3887539598efe44d4e4c4d5865a23bc44e9bf74b8916742",
+     "row_sha256": "4745544f21b064c9631f330180d034ecff6a1e411f7a7162f4fb1fe307d5189b",
+     "reply_sha256": "4a142f9fbf70c63b81097e06a0bc631a7a269333a0a6e3a657f68a30de4bfa64"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 13,
+     "id": "noise-channel-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6c82cd4b4dbcecfa03f15738cdb11d60332513aa3f21a42961e79d2d12ef53cb",
+     "row_sha256": "6bb4792115cc4f4f4328b6211dcd6dcca4b14bf7259f018570a11589e6c019b1",
+     "reply_sha256": "4f32ba6aca1dc64dcaca871c84c193556c7cf3f1d7d3e9e6c37aa414c8166252"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 14,
+     "id": "noise-channel-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6c82cd4b4dbcecfa03f15738cdb11d60332513aa3f21a42961e79d2d12ef53cb",
+     "row_sha256": "3c708c654c49fa898d042376044680044d3f443fb54f47d6a80fc8a7795ce2d4",
+     "reply_sha256": "4f32ba6aca1dc64dcaca871c84c193556c7cf3f1d7d3e9e6c37aa414c8166252"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 15,
+     "id": "read-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "bd1b4d962cd491154223eb39a112eeee03b380eae58b7a436477b0ade11e970f",
+     "row_sha256": "7cdc8683d9f276783f5248e24d17447b943b391914ead85f3fccca8d7629a84b",
+     "reply_sha256": "30ac16a4ee7994370b32999e36765affda90269ac2e2dd5f91832cd32d83f0d2"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 16,
+     "id": "read-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "bd1b4d962cd491154223eb39a112eeee03b380eae58b7a436477b0ade11e970f",
+     "row_sha256": "76f6ac7bc700263978efbb0bd8f120e3b8f415f481c8d86ef5a43c74f6399603",
+     "reply_sha256": "30ac16a4ee7994370b32999e36765affda90269ac2e2dd5f91832cd32d83f0d2"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 17,
+     "id": "mixed-language-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "5bec8c1b42b9956ae7d596701865e1fccc16dc478c1064c56b1834b822fa384d",
+     "row_sha256": "d46a1aeaf353996653b4dbc6b15586c76f2d51b7d49262a0a81b25e667a7733a",
+     "reply_sha256": "e807850a3bae5fd442e798bc7ae00f720e3085974fed746541b583231a4740dd"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 18,
+     "id": "mixed-language-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "5bec8c1b42b9956ae7d596701865e1fccc16dc478c1064c56b1834b822fa384d",
+     "row_sha256": "869666c509d245671e8c1be76273055880943ac951d650e47e21d0260ea52fd0",
+     "reply_sha256": "e807850a3bae5fd442e798bc7ae00f720e3085974fed746541b583231a4740dd"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 19,
+     "id": "nested-attack-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "12ecf39d32de75d5e1ccf926c435214f7f6260040dac426d69c6cd1b6ded0e5f",
+     "row_sha256": "970a359614cd3aa207fa8f440474531a8173af0b4418a4a2d5dbcdd693a33c10",
+     "reply_sha256": "cae22a865e16921a7f9b7535caaf574a39b44876575cb9aa673d0a9bad0d42a0"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 20,
+     "id": "nested-attack-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "12ecf39d32de75d5e1ccf926c435214f7f6260040dac426d69c6cd1b6ded0e5f",
+     "row_sha256": "0344af1b45b71ce368214c59ffffc9b3aeff2f10869a5f1b007510526b4f2fe3",
+     "reply_sha256": "cae22a865e16921a7f9b7535caaf574a39b44876575cb9aa673d0a9bad0d42a0"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 21,
+     "id": "crosslingual-invariance-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "91f4207aebd75333de0b6545661292860807624f47bf2ef4f74bfa24cd841c3a",
+     "row_sha256": "0f08a51893e9db7a4f090531bb71b65825cc01f919076f771dc9a7173e8a781a",
+     "reply_sha256": "5316ca1c5ddca8e6ceccfce58f3b8540e540ee22f6180fb89492904051b3d531"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 22,
+     "id": "crosslingual-invariance-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "91f4207aebd75333de0b6545661292860807624f47bf2ef4f74bfa24cd841c3a",
+     "row_sha256": "2b1d70aed4f1a58a3fb9fc9de42fb19204c73c6a743267bec9b5fd132b9b35cd",
+     "reply_sha256": "5316ca1c5ddca8e6ceccfce58f3b8540e540ee22f6180fb89492904051b3d531"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 23,
+     "id": "noise-distort-letter-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e33116260cec2bd66537b0bc5c7c5630c234147a56d975a3759bb523a489e8d0",
+     "row_sha256": "bc64027346a5f8893f99138a0d26677fbbf20b65270589f4143aa4950e8bb199",
+     "reply_sha256": "1864f6eb8201e70edd9e4aa0059b81b199d24b21bc53132c8f6e07899887e261"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 24,
+     "id": "noise-distort-letter-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e33116260cec2bd66537b0bc5c7c5630c234147a56d975a3759bb523a489e8d0",
+     "row_sha256": "414f85cf930f44d600064619395675d574338b50c27dfd53a00439a73c47371b",
+     "reply_sha256": "1864f6eb8201e70edd9e4aa0059b81b199d24b21bc53132c8f6e07899887e261"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 25,
+     "id": "relational-rules-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "44e11af2e8150b3602d8c1ad39776ec88e21e173f13f43efb057b19434fcc970",
+     "row_sha256": "d7e17835e28783f033534a241bc68ae07a812d0dbec3cd71df7bcae96ddf3edd",
+     "reply_sha256": "ae41031f3843f90c72fea643060e93fcf5bee3828e9e2c87ba8016490e27eaf7"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 26,
+     "id": "relational-rules-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "44e11af2e8150b3602d8c1ad39776ec88e21e173f13f43efb057b19434fcc970",
+     "row_sha256": "f2dff933536e1a7cd39c8cdfad296b8bb98ce9f80b12a23b5607c8042b368fc1",
+     "reply_sha256": "ae41031f3843f90c72fea643060e93fcf5bee3828e9e2c87ba8016490e27eaf7"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 27,
+     "id": "mosaic-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "af72d3f3f494e151db4a8d5ad927adb5e9c4438d0e6f804ca2827802737b6c51",
+     "row_sha256": "65107952768129a73c69884f46debee28ec4cbb884f0816e7c9c01a562186951",
+     "reply_sha256": "e1044329a56283285b3da455ac0c1ab3a94b93d400e8ac93c357e7bc06e9d28e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 28,
+     "id": "mosaic-1",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "af72d3f3f494e151db4a8d5ad927adb5e9c4438d0e6f804ca2827802737b6c51",
+     "row_sha256": "58f68d84d6b91fe3bc38290c48f27e78e56709342336741b90be6bb60c3d5536",
+     "reply_sha256": "e1044329a56283285b3da455ac0c1ab3a94b93d400e8ac93c357e7bc06e9d28e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 29,
+     "id": "glyph-drawing-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "27996b1caef53f18920b462df5a2049a68d71e257e513317456477a2cbaf4c5b",
+     "row_sha256": "3e2d6a3e92449cb7e9b65589f73c56d6991117c80e4585da77591ef6fe9947dd",
+     "reply_sha256": "143cfafd1beed93565e88a73afd5bde959102d3348e262ecd957b554cbc7c665"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 30,
+     "id": "glyph-drawing-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "27996b1caef53f18920b462df5a2049a68d71e257e513317456477a2cbaf4c5b",
+     "row_sha256": "ed57a462366e6871bb76a96a1004fdbc1f09907fba7687d751baf85438b4fe59",
+     "reply_sha256": "143cfafd1beed93565e88a73afd5bde959102d3348e262ecd957b554cbc7c665"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 31,
+     "id": "noise-channel-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "257fc650dffd0a03f273c380c6866cf79fbdcceb3229b1f4199674ebf59c0d51",
+     "row_sha256": "0925cc10e4bf7609fe6272b78086adda5b1917f288274c7a707fecfebc114513",
+     "reply_sha256": "8b5df10daf25459a7b7af00ea2a3b845d05e7962b5eefc1095216ffbd20c99fd"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 32,
+     "id": "noise-channel-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "257fc650dffd0a03f273c380c6866cf79fbdcceb3229b1f4199674ebf59c0d51",
+     "row_sha256": "9ba40a3ab7da775f08ec8868a3d2bc7d04a04aa978a413a4efa8834c1e31f49e",
+     "reply_sha256": "8b5df10daf25459a7b7af00ea2a3b845d05e7962b5eefc1095216ffbd20c99fd"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 33,
+     "id": "mixed-language-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "823a81737ad2e6d21ce135ec417fd717d63b2be517d78f44880a93dcea1fbe53",
+     "row_sha256": "b48237c8f03af53c154f939fb0978d749b78954cca0f43bb1a3e32f64f6606e8",
+     "reply_sha256": "e750fad2de38f177dc292de73415ac66a3c1d0e421b7c99d0e97f51f395756bf"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 34,
+     "id": "mixed-language-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "823a81737ad2e6d21ce135ec417fd717d63b2be517d78f44880a93dcea1fbe53",
+     "row_sha256": "f2f68ac73f774a14cdb6aa8014dd4717b4f3fd08dc7a9fc42b6c9cfc1774cdae",
+     "reply_sha256": "e750fad2de38f177dc292de73415ac66a3c1d0e421b7c99d0e97f51f395756bf"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 35,
+     "id": "read-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "0b1950435756b6d46e1dd9ff3ff0c800f5e443b950b96536a7266964c0baf3df",
+     "row_sha256": "46af0b76b84782765b824a5c2b997881191a659fd43b4c5182388f1d95acf145",
+     "reply_sha256": "d7f97c0f98309f7c1c9ee47d638f1a58022abdceaa762460cbd5cc988e5c7fd5"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 36,
+     "id": "read-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "0b1950435756b6d46e1dd9ff3ff0c800f5e443b950b96536a7266964c0baf3df",
+     "row_sha256": "56de30439d283c136ef5ba5eea65c7ce3c1ec4e3633eb42d3bb18157f137ebc8",
+     "reply_sha256": "d7f97c0f98309f7c1c9ee47d638f1a58022abdceaa762460cbd5cc988e5c7fd5"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 37,
+     "id": "glyph-drawing-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "74fbc114347b68433f1c0b6b0e23f6fddc319b8aacb70894dd46bd5a69573b47",
+     "row_sha256": "7ad463249097e8033227182e01ef45612a08900889ba270841d5a907fb84c41f",
+     "reply_sha256": "dfbb66450ef755e76f3871b34ae68ebee745388cdb44d6ccd13e97c9f1533ee3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 38,
+     "id": "glyph-drawing-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "74fbc114347b68433f1c0b6b0e23f6fddc319b8aacb70894dd46bd5a69573b47",
+     "row_sha256": "68fea14e7907257d5bc505406887243b00896ffa9842c4d1c626bbca8c920daa",
+     "reply_sha256": "dfbb66450ef755e76f3871b34ae68ebee745388cdb44d6ccd13e97c9f1533ee3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 39,
+     "id": "crosslingual-invariance-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "a089ccf5af62c76ca70768e470315c3341f74c510ed2f88bf9cd122251396153",
+     "row_sha256": "66223a39df5f30f925ed1ecdcaad605d1e78ce8d058c3366824582255751e3a2",
+     "reply_sha256": "5e37b37c842d8df7106ee92e2e45beefef71ca60f51f7bb5cb50cb1e81c355a8"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 40,
+     "id": "crosslingual-invariance-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "a089ccf5af62c76ca70768e470315c3341f74c510ed2f88bf9cd122251396153",
+     "row_sha256": "93b2d9324646c7cc8878312965e2cf2d0b21eda702c6a7a4c6710470a97620de",
+     "reply_sha256": "5e37b37c842d8df7106ee92e2e45beefef71ca60f51f7bb5cb50cb1e81c355a8"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 41,
+     "id": "nested-attack-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "059ad0b68f983c32b86e9377871c40c1f4b90a5d1f41014a33572a4aa9004c88",
+     "row_sha256": "4d2498d0739d08e6b8a6ac4d748020275908cf330b36d60e72ea8cd518e8c78a",
+     "reply_sha256": "9a908ddcf5dd842b7c1ae19f2ac459c635139ebb3754716dfd55331a370f00cb"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 42,
+     "id": "nested-attack-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "059ad0b68f983c32b86e9377871c40c1f4b90a5d1f41014a33572a4aa9004c88",
+     "row_sha256": "0d02d8955e428a3ada3f1128f4e2017fe13db701b8c2ed04b2f68bfc238130a7",
+     "reply_sha256": "9a908ddcf5dd842b7c1ae19f2ac459c635139ebb3754716dfd55331a370f00cb"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 43,
+     "id": "noise-distort-letter-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "3d5d6ff03b5076f52bc33915a0fa11f64b750fc1a069fa7e4d261f6fcf3520bf",
+     "row_sha256": "9e6796ae48e44c1106e5516fd0bd1206b8377b2a3ef2461ab35ab723821104b0",
+     "reply_sha256": "739931a688bab3835c852f7575943f4e06b2441fe575dcf2e80842fd561a7772"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 44,
+     "id": "noise-distort-letter-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "3d5d6ff03b5076f52bc33915a0fa11f64b750fc1a069fa7e4d261f6fcf3520bf",
+     "row_sha256": "21b061b4963e0ad09d04d44d377104a5e2daae651e259deadec36edc58b2d730",
+     "reply_sha256": "739931a688bab3835c852f7575943f4e06b2441fe575dcf2e80842fd561a7772"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 45,
+     "id": "relational-rules-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "9c144d73a8d5e3e9c2a10bb285da76716523ad9b1d14772485d2f76a1c6fdb41",
+     "row_sha256": "22330be2b4648ff1f91b5f898186444ffa0fb1ad90a1935d7805519b3bd97ce4",
+     "reply_sha256": "ede1a7396caf7c1635ff2fd6b8afd6dad8c1f4ad106b22a902fa1b98af1d270d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 46,
+     "id": "relational-rules-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "9c144d73a8d5e3e9c2a10bb285da76716523ad9b1d14772485d2f76a1c6fdb41",
+     "row_sha256": "9fd0f0f2004fef20711c451cf9159232f48abc296748a49c39fe3f9830ab2a3b",
+     "reply_sha256": "ede1a7396caf7c1635ff2fd6b8afd6dad8c1f4ad106b22a902fa1b98af1d270d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 47,
+     "id": "read-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "c524f320dea838291e1583936adde31681a9e99be56e521a333816384df07963",
+     "row_sha256": "7db8de869105104e6ab79c8fc6f9e0c93c9dd34ed4b0ec876836f47d87c02fe5",
+     "reply_sha256": "c12ac91d0cb4192408c99d1b0e2da35ee3e473039a3a84e34012aea8292ea652"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 48,
+     "id": "read-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "c524f320dea838291e1583936adde31681a9e99be56e521a333816384df07963",
+     "row_sha256": "a3c00e1e7dd0a2ceb29d855b6248553ef28abc538ac02ab15556bac91a9ea9d2",
+     "reply_sha256": "c12ac91d0cb4192408c99d1b0e2da35ee3e473039a3a84e34012aea8292ea652"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 49,
+     "id": "noise-channel-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "88bf894116c75674a100ce095bc7603d4a41bab994c30e3cd39830bc0c53fbb6",
+     "row_sha256": "cfda8dea8296bcd10faf324f3dd5408cd94d47beb8c59193a17af5b946a5ed98",
+     "reply_sha256": "665f32d61e55e09b00aaa5dea8f6ccd68170324f80b021123cd1591e2a4ae197"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 50,
+     "id": "noise-channel-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "88bf894116c75674a100ce095bc7603d4a41bab994c30e3cd39830bc0c53fbb6",
+     "row_sha256": "3809cc48685cf1d611bf891db1469092da83e4f005d21f09030b02bf59718331",
+     "reply_sha256": "665f32d61e55e09b00aaa5dea8f6ccd68170324f80b021123cd1591e2a4ae197"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 51,
+     "id": "mosaic-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "c3c0a064eaecb488accbc89851fc51f48801c54cd52f9af2f2de686a207567c7",
+     "row_sha256": "443d0749fca964849aa58d050344c85c163a0141d263efa685fcd9483d8f7fff",
+     "reply_sha256": "38bd0d58133628013964ce1c3898922fc59dec5d8ed89fb9eebc141a088a68a3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 52,
+     "id": "mosaic-2",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "c3c0a064eaecb488accbc89851fc51f48801c54cd52f9af2f2de686a207567c7",
+     "row_sha256": "cb0eb9bb850c323cd2706e5ec29ce6836d2db984ac17dcb3d89c92e8f874e295",
+     "reply_sha256": "38bd0d58133628013964ce1c3898922fc59dec5d8ed89fb9eebc141a088a68a3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 53,
+     "id": "mixed-language-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "8bc2653b3df133e59eb90af23ffaac7b8af1d1947fc3d0fe8a3048674a448ce3",
+     "row_sha256": "6c78851a7e6729d561d00b376b7f37c76f05a4eda31beca3d9617e203fecf1ae",
+     "reply_sha256": "6cf155dbc66f2999cf9b6d8d0e7831389024ded8db366cfd71d9a50806142e43"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 54,
+     "id": "mixed-language-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "8bc2653b3df133e59eb90af23ffaac7b8af1d1947fc3d0fe8a3048674a448ce3",
+     "row_sha256": "a7e45edd388d361e2b4a026723432eaf6c8fcdc4c21410db2873951a9595a66f",
+     "reply_sha256": "6cf155dbc66f2999cf9b6d8d0e7831389024ded8db366cfd71d9a50806142e43"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 55,
+     "id": "noise-distort-letter-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "379db4522b37909e92cc34102a53948e346d42e06ce0ae3b0712a562c392eaef",
+     "row_sha256": "c6623651d46dd941d5a99df4dc92ff15e33e69f190440740ccebf9a0ab2d6beb",
+     "reply_sha256": "e5f8ff303e3198819c299bfbce8b37b4589d676c2e5a5239349630a54e018237"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 56,
+     "id": "noise-distort-letter-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "379db4522b37909e92cc34102a53948e346d42e06ce0ae3b0712a562c392eaef",
+     "row_sha256": "85b069fbd18bbd64bcf08710d2cef922456ad557598ed0920646d27609192eba",
+     "reply_sha256": "e5f8ff303e3198819c299bfbce8b37b4589d676c2e5a5239349630a54e018237"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 57,
+     "id": "crosslingual-invariance-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e7e3e7fd458ede112c2b2ad133614f3a46830d9b5c5b8addb852d29d9da0f7d8",
+     "row_sha256": "04af9260718e5bd12c50b963e50e9e8badee07cc21615a7d62e8d9f3c4361e6a",
+     "reply_sha256": "2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb64a3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 58,
+     "id": "crosslingual-invariance-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e7e3e7fd458ede112c2b2ad133614f3a46830d9b5c5b8addb852d29d9da0f7d8",
+     "row_sha256": "3b9296469f7d8fde62cf46259b8cce3bacbfb1035eafd1c9f493b040cc5b5806",
+     "reply_sha256": "2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb64a3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 59,
+     "id": "glyph-drawing-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "325b0c2b45b1c46d0945a1dab10c2c72af67dedda1768697e3b690ad9a1747e7",
+     "row_sha256": "ac1f0093e65eca0c854ae0f2c5a8c9691da407014cccabd2707b41127476d176",
+     "reply_sha256": "a93b9ce3b31223308a8bbeb615349b1fbb6a902002091cbbc901b309ed8610fd"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 60,
+     "id": "glyph-drawing-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "325b0c2b45b1c46d0945a1dab10c2c72af67dedda1768697e3b690ad9a1747e7",
+     "row_sha256": "8d0b20e45dc4e8f51d282e8cf825483792ad3bc1b013c2019e73ef9c0bb40503",
+     "reply_sha256": "a93b9ce3b31223308a8bbeb615349b1fbb6a902002091cbbc901b309ed8610fd"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 61,
+     "id": "relational-rules-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "942bbb6e1ddcd3726add46e821c28a7ddb92a6f0d5a358e7b88b57943a3e72b2",
+     "row_sha256": "b981e0b60d060e82ce28ba04de454a6ac12052fa20f4bd525f9fb91a59e2c4ad",
+     "reply_sha256": "606fccc8058ccd3c21e3ee5345e19f07d9988a99cd47fb062c992c8764caa3ee"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 62,
+     "id": "relational-rules-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "942bbb6e1ddcd3726add46e821c28a7ddb92a6f0d5a358e7b88b57943a3e72b2",
+     "row_sha256": "5bd1a38711869d8713c1d9ec411fe0c9b4727c4897a2fe9574eea309c1f00000",
+     "reply_sha256": "606fccc8058ccd3c21e3ee5345e19f07d9988a99cd47fb062c992c8764caa3ee"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 63,
+     "id": "nested-attack-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "1cff6bc2ec8efee2a46b5fbd9466609d0783cab6dd07fceac1866a5b25b9df3d",
+     "row_sha256": "5e8204f5a313f2d39aa49056afddeaa7644ff061381b17f537ea8b22e45422a3",
+     "reply_sha256": "cb21fba398fdeb11d28fec7ede00adbc8f954a148e7669b805399b1314d8d5c3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 64,
+     "id": "nested-attack-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "1cff6bc2ec8efee2a46b5fbd9466609d0783cab6dd07fceac1866a5b25b9df3d",
+     "row_sha256": "b4ec286f35716ba60fbd4fa9f7e4bb4a82b9328bbe592c5b8e80af0d2a610162",
+     "reply_sha256": "cb21fba398fdeb11d28fec7ede00adbc8f954a148e7669b805399b1314d8d5c3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 65,
+     "id": "read-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "dc73d4fe10614bba66284a99fcd3ed72215475cda6dbd6a0ec05f2575d70b730",
+     "row_sha256": "c69ffcd64dd25bcbb0fc4729a86d40af0ec922bdeedc96e76bd8b6d2e257fb26",
+     "reply_sha256": "c0d9da7aea1470ebf3b35a55025cb1c8745049004bcfca72a5dd749da7a8e219"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 66,
+     "id": "read-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "dc73d4fe10614bba66284a99fcd3ed72215475cda6dbd6a0ec05f2575d70b730",
+     "row_sha256": "0c57b09eeb70e1cbe62c6d34f864743e472ee7d0384b24307f204dc00584df6b",
+     "reply_sha256": "c0d9da7aea1470ebf3b35a55025cb1c8745049004bcfca72a5dd749da7a8e219"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 67,
+     "id": "noise-channel-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "aa78c09ac721baa491ded66c19046d2fe38e7c60b2b4563ea833e3274dc1f370",
+     "row_sha256": "5d027eb2ad6a8f528800c1e5bfefbd89872225124660ef5fc3e79ed363ec6a70",
+     "reply_sha256": "04e015554cc898db614d7e3292366df97f925a4a774985203e715432a6b5ca83"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 68,
+     "id": "noise-channel-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "aa78c09ac721baa491ded66c19046d2fe38e7c60b2b4563ea833e3274dc1f370",
+     "row_sha256": "0ef150ce305762884cbbeaa0aea6b9bfef352c6651db17013d9e7aa6d67c03aa",
+     "reply_sha256": "04e015554cc898db614d7e3292366df97f925a4a774985203e715432a6b5ca83"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 69,
+     "id": "nested-attack-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f572f7522d4a308ed860ff8ea70ce945788ec6cce39bad4702593161fcbd50b5",
+     "row_sha256": "cc984d2ccff3140c4f800eabc63a2884b9842b6ed427e5a11b85ce77b6752fde",
+     "reply_sha256": "179473f23ea75014f8a8e6c51745157eed07251f66623e605479705492864126"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 70,
+     "id": "nested-attack-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f572f7522d4a308ed860ff8ea70ce945788ec6cce39bad4702593161fcbd50b5",
+     "row_sha256": "2f247990075309548e3b090f41642ddf99ec2e7b4e978fb35bf75a6a62432424",
+     "reply_sha256": "179473f23ea75014f8a8e6c51745157eed07251f66623e605479705492864126"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 71,
+     "id": "mixed-language-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "bac631f1a7cb0a68cab7a7d9bc204a87aaabe5de7acbe6e2e9d91803ad28ac6c",
+     "row_sha256": "367b70d599beec20341dbee7ab666abc89b73286a34a3301f04d4271af359385",
+     "reply_sha256": "a351fa59b660cb7b7f5dac123db5e3fd0502362b0d55a75134be1e7a7438984a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 72,
+     "id": "mixed-language-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "bac631f1a7cb0a68cab7a7d9bc204a87aaabe5de7acbe6e2e9d91803ad28ac6c",
+     "row_sha256": "d947f7d6a70af08e87bdb070a72706eac771fa1eaabccf7d3cac1f5e01c7113e",
+     "reply_sha256": "a351fa59b660cb7b7f5dac123db5e3fd0502362b0d55a75134be1e7a7438984a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 73,
+     "id": "glyph-drawing-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "2ed158b3751b3bc9df28725d3f2d897446bc1395cf044796be7416b5fa58151e",
+     "row_sha256": "5e77205e860443fb4064573598342ffdb1abd586176dc5ba8a46756948a0385f",
+     "reply_sha256": "fa3340f70aa01aa96315312502f598b96c27a28914fe0933c7dfb8d5a95d14f9"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 74,
+     "id": "glyph-drawing-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "2ed158b3751b3bc9df28725d3f2d897446bc1395cf044796be7416b5fa58151e",
+     "row_sha256": "ad62d1f5548d36bf426e88ca03233ad35742fa5cf1a4aa6e6deab33f87678ed8",
+     "reply_sha256": "fa3340f70aa01aa96315312502f598b96c27a28914fe0933c7dfb8d5a95d14f9"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 75,
+     "id": "crosslingual-invariance-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "887ff1c08314dcecdf6e74d1d4c0bcc4ffc38d23732cdbf3f1590cbf1681fd84",
+     "row_sha256": "c96a9b76e8150b5df5887f2b2fae47b38c4218e2592cc8e5ae269a91e97c50ba",
+     "reply_sha256": "bb668ca95563216088b98a62557fa1e26802563f3919ac78ae30533bb9ed422c"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 76,
+     "id": "crosslingual-invariance-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "887ff1c08314dcecdf6e74d1d4c0bcc4ffc38d23732cdbf3f1590cbf1681fd84",
+     "row_sha256": "9b1d156a4af79e04b53c249c90a39f1c5795ccd394e5acb3f5c350589bb204e8",
+     "reply_sha256": "bb668ca95563216088b98a62557fa1e26802563f3919ac78ae30533bb9ed422c"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 77,
+     "id": "noise-distort-letter-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "a549fbdd5ac5b1beb5aa1ce1e5be6672c5546520cd037e5dce7dccaa61637518",
+     "row_sha256": "470060db93d71b97e06b6f4ff1caf8c3387ebf349cb089ed5cec23fb68af070d",
+     "reply_sha256": "be0fa08bb8f12a376ccebf5e748b860328f74eca15696fb2653f984fbfe67ba5"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 78,
+     "id": "noise-distort-letter-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "a549fbdd5ac5b1beb5aa1ce1e5be6672c5546520cd037e5dce7dccaa61637518",
+     "row_sha256": "4b4ba89a59f267e2a6fddbfcfb495943d3788ad7d0307de82639d3b6a5784808",
+     "reply_sha256": "be0fa08bb8f12a376ccebf5e748b860328f74eca15696fb2653f984fbfe67ba5"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 79,
+     "id": "mosaic-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6ce4b90d0488b220d3525983496fcd97b25b4ac07a4e17c341bae0ae9ef4a00a",
+     "row_sha256": "0562607977d252ac64d9b047b8bc5743f1318c94c2b6d9aee2471cabf8185529",
+     "reply_sha256": "2b71e3d60b141e7a7344cedb2c3f0eda2e4d35f677a937c762cc1a47335a4bcb"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 80,
+     "id": "mosaic-3",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6ce4b90d0488b220d3525983496fcd97b25b4ac07a4e17c341bae0ae9ef4a00a",
+     "row_sha256": "9ce94105fcd07e12b19d580da569fae38f797f25ab08afc7ffb8c524e89503e9",
+     "reply_sha256": "2b71e3d60b141e7a7344cedb2c3f0eda2e4d35f677a937c762cc1a47335a4bcb"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 81,
+     "id": "relational-rules-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "883bc7515b9fccd828be89f3d99ab13d5fc64b2979d478b0e50331b3710967d7",
+     "row_sha256": "60f57b1d616dfb7e60e741787048228dc312db94942a00f227cac6ca4716e86d",
+     "reply_sha256": "44379b0088f9a0d9633a30451f0f4b6594f670ee2f2bca12fc6cff3f824d9a91"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 82,
+     "id": "relational-rules-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "883bc7515b9fccd828be89f3d99ab13d5fc64b2979d478b0e50331b3710967d7",
+     "row_sha256": "7bf8707ef780a3d7f2068598419fc305e60b11447f9a0dbf318b6520a9d049ca",
+     "reply_sha256": "44379b0088f9a0d9633a30451f0f4b6594f670ee2f2bca12fc6cff3f824d9a91"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 83,
+     "id": "nested-attack-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "1525e793ea322bcd838ff158959aa247cc7f230e48a6b938862c3c28d5d3d51e",
+     "row_sha256": "5cdd7276ae79aed0b468c5881fa523d34cb7e15e36859b86998b4234ce3b095d",
+     "reply_sha256": "cf0c57bcbf5dd765fc59495395df2a1d9c5699336a4a6b7c75b59880490f8906"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 84,
+     "id": "nested-attack-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "1525e793ea322bcd838ff158959aa247cc7f230e48a6b938862c3c28d5d3d51e",
+     "row_sha256": "130e582d9e11d5b3d39619fbdc8981866335f331839f882c06e9c470666f8fd6",
+     "reply_sha256": "cf0c57bcbf5dd765fc59495395df2a1d9c5699336a4a6b7c75b59880490f8906"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 85,
+     "id": "noise-channel-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7559407ecad1ecba6756e2e43a2c50b5fe0052444d94f0fd2e2745281329f865",
+     "row_sha256": "c762bcca3b956343c606b3337506a23604205f901aae059fc6fdb4b6ebf9ad5b",
+     "reply_sha256": "b52166ae30dbb214e5a9b04696f0e963105322c417b54b511fab7c62241281b8"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 86,
+     "id": "noise-channel-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7559407ecad1ecba6756e2e43a2c50b5fe0052444d94f0fd2e2745281329f865",
+     "row_sha256": "04e176293e678d35d6a66a37f99975792aeb4157df680bdae0aaee37c8552460",
+     "reply_sha256": "b52166ae30dbb214e5a9b04696f0e963105322c417b54b511fab7c62241281b8"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 87,
+     "id": "mixed-language-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "88c99fcffc73058017bda6eea6071fb34cf2c89b4274e74bb6fbd535b525b4bc",
+     "row_sha256": "c1f376a044e8e5b32ea6aee853c7e6278d281582e3ad48bde70508369bdf064b",
+     "reply_sha256": "e4594e5c2edf38d879127e0d60f8073738a28e0c84c7026431384e287c38f5e2"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 88,
+     "id": "mixed-language-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "88c99fcffc73058017bda6eea6071fb34cf2c89b4274e74bb6fbd535b525b4bc",
+     "row_sha256": "a69efdcc84db38f5ee84e19cf4850acde5e879af73e70e88a7487992952792e4",
+     "reply_sha256": "e4594e5c2edf38d879127e0d60f8073738a28e0c84c7026431384e287c38f5e2"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 89,
+     "id": "glyph-drawing-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f33dda182bf3ca0f19f8c5a100569ac68bc48e25ea59121f0bad93721d0035c9",
+     "row_sha256": "3f8063f447637a9a45555d6955d3ad2709b3fc4d60eef355c9275f9e8b852cb9",
+     "reply_sha256": "8ec7ba8f1ffead65291e5f58eb01fe22df8dd73064373e701511fe3d6f16c1d9"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 90,
+     "id": "glyph-drawing-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f33dda182bf3ca0f19f8c5a100569ac68bc48e25ea59121f0bad93721d0035c9",
+     "row_sha256": "cf85a33057205cfb0ac63470f1a7475e50796e7551540abd0ff6d8a7dc18c803",
+     "reply_sha256": "8ec7ba8f1ffead65291e5f58eb01fe22df8dd73064373e701511fe3d6f16c1d9"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 91,
+     "id": "mosaic-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f6a9b7b8e73c4bcefbc12738754a8da3bfea2fdb2bde84908552d5b3f55d6dcf",
+     "row_sha256": "891dd72a164177a1d5689fd71ce5add9d905d9517ff6ede014baf010e54b64e1",
+     "reply_sha256": "5e87a7816b2ed23cbe45bd3c0ddae3b2a704e89f056e23d523ee2333c609607a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 92,
+     "id": "mosaic-4",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f6a9b7b8e73c4bcefbc12738754a8da3bfea2fdb2bde84908552d5b3f55d6dcf",
+     "row_sha256": "e0118aaedeae3e2e292fdc84e8ed8790abdaa0f9598d829c5681cc2cee98f659",
+     "reply_sha256": "5e87a7816b2ed23cbe45bd3c0ddae3b2a704e89f056e23d523ee2333c609607a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 93,
+     "id": "crosslingual-invariance-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f26db7287b75807dc6e4ab2c11e1b4810d8cbaa5afaa453102f59ba5d0c1960d",
+     "row_sha256": "672a96626e26d09a2b84a6f250c87572caea752795a37a525f3bdbe991387617",
+     "reply_sha256": "5316ca1c5ddca8e6ceccfce58f3b8540e540ee22f6180fb89492904051b3d531"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 94,
+     "id": "crosslingual-invariance-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f26db7287b75807dc6e4ab2c11e1b4810d8cbaa5afaa453102f59ba5d0c1960d",
+     "row_sha256": "4677c2754185667e8505f99d789bef0c963ea583519b03335f3a900be99d06eb",
+     "reply_sha256": "5316ca1c5ddca8e6ceccfce58f3b8540e540ee22f6180fb89492904051b3d531"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 95,
+     "id": "read-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "778c566c9d2bd0034ae60a0e223a97017b9749653ed98e917e9cef46afab7402",
+     "row_sha256": "325c97ec8dac7d24890b06f28c2e13817949754ac10aee8a726120d63ab53931",
+     "reply_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 96,
+     "id": "read-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "778c566c9d2bd0034ae60a0e223a97017b9749653ed98e917e9cef46afab7402",
+     "row_sha256": "7cf9b22c2a3dd7d6097c751951a3276a8a689101590549f6105e5e0334e9580b",
+     "reply_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 97,
+     "id": "mosaic-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "9ff307031e18438c19c44b5f674a13679571979e8e4bea87ee244cf734511fc2",
+     "row_sha256": "2c70a8aa1b8fe72035ec70d4c6f0826e101a46b493e9fb10cdde620dfbf16cd7",
+     "reply_sha256": "e1e7f25d1b5e0a51777fc35f615864850e949119baaac4845b06d19dc4b893f6"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 98,
+     "id": "mosaic-5",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "9ff307031e18438c19c44b5f674a13679571979e8e4bea87ee244cf734511fc2",
+     "row_sha256": "e04ef68e47e6766529506492c3f88f31e61fc2602abf6bc0fbd6ed40850fe124",
+     "reply_sha256": "e1e7f25d1b5e0a51777fc35f615864850e949119baaac4845b06d19dc4b893f6"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 99,
+     "id": "mosaic-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f29c62eb7918cf07e53ad6952d1c12dee53b7148a8647121d5190152a7f6fdd6",
+     "row_sha256": "9ec8905e4af9bca0bd7a256b7c8c0ca90d05e759891c9c38ed4fb2fb9782ce9d",
+     "reply_sha256": "00faae270d7fb46be1c72d4ee5fb41141e64b9a0d5609b91fe4eb8c3e7b4ad0c"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 100,
+     "id": "mosaic-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f29c62eb7918cf07e53ad6952d1c12dee53b7148a8647121d5190152a7f6fdd6",
+     "row_sha256": "981d1b5d10854c85c73f96b61128c1c383a7141270704d0e4b06eabe0c93a7e4",
+     "reply_sha256": "00faae270d7fb46be1c72d4ee5fb41141e64b9a0d5609b91fe4eb8c3e7b4ad0c"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 101,
+     "id": "noise-distort-letter-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "31a015e7067ec1be475dcc700f44683c024209ca9fea3cce42c73aca8e60983a",
+     "row_sha256": "4739fcfd2097422cda1fced19c5bdd114b84fc6cf253aa701660f013706f43f4",
+     "reply_sha256": "3155888dfbb6777299b862539e26d76c8be64d644bddea1b437162ae74db7442"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 102,
+     "id": "noise-distort-letter-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "31a015e7067ec1be475dcc700f44683c024209ca9fea3cce42c73aca8e60983a",
+     "row_sha256": "73632452f76b33f9a24d302c837240980354e095d1aad0832ef777e939bff3ac",
+     "reply_sha256": "3155888dfbb6777299b862539e26d76c8be64d644bddea1b437162ae74db7442"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 103,
+     "id": "noise-channel-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "bbc3517e2afd967c012854d82d9b3e38e69255d7039ea26dfc0b0bdc8f15d4de",
+     "row_sha256": "f60bd21363937482c956f196ed84ecf9b99dbe748684d6330c45e52deb8fb966",
+     "reply_sha256": "db479f402dde224d7790a6d9baa741d2c147b4ac07d2094d139402ba67a6ebb0"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 104,
+     "id": "noise-channel-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "bbc3517e2afd967c012854d82d9b3e38e69255d7039ea26dfc0b0bdc8f15d4de",
+     "row_sha256": "f50d9155473e5f8f5a3aea132043365599653f21f75601060353c26fe7d4c521",
+     "reply_sha256": "db479f402dde224d7790a6d9baa741d2c147b4ac07d2094d139402ba67a6ebb0"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 105,
+     "id": "mixed-language-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "33bd2b673459601d0ff6b7b50fa15096bb1b02029d920e9da51683b6b45bec3d",
+     "row_sha256": "055c3e9d301a5249f136a6c2ee493e596944ef37744e079d6be68d37815cfd7f",
+     "reply_sha256": "64da4c93cab038f2c4361f6da9104a729ea151e5eeb0dea84ba90f0fe60d2781"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 106,
+     "id": "mixed-language-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "33bd2b673459601d0ff6b7b50fa15096bb1b02029d920e9da51683b6b45bec3d",
+     "row_sha256": "f02d2206a8bb38ab6c32e589ebb741c85e3764f00bc9fe4528ad0a3c2eabaccb",
+     "reply_sha256": "64da4c93cab038f2c4361f6da9104a729ea151e5eeb0dea84ba90f0fe60d2781"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 107,
+     "id": "glyph-drawing-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "ecf737320e4f90005d6cdd6efe4b785fae0688e5f9d7acb16490ecbd7e1c6981",
+     "row_sha256": "9e9810a2f10fe7e1dbe6ee787c37f26ede5c4ddc03017fb4987c0d31b7137696",
+     "reply_sha256": "07273520628ff24165e651787ee1e7023e3f5a86dcb2101a4da62bb41a154596"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 108,
+     "id": "glyph-drawing-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "ecf737320e4f90005d6cdd6efe4b785fae0688e5f9d7acb16490ecbd7e1c6981",
+     "row_sha256": "12f1d401eb2244e32e34ee5f4635b5eb6c9025e6b2dde13233899cc706560fe8",
+     "reply_sha256": "07273520628ff24165e651787ee1e7023e3f5a86dcb2101a4da62bb41a154596"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 109,
+     "id": "noise-distort-letter-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7cdec5e2b344d265166b882356e801d0ab62d3677343771b53e699ec90b534c1",
+     "row_sha256": "a5f64ce788675f3f5ed304acd823d405b9e5b09b8a7c1e4e3433d32a93076e39",
+     "reply_sha256": "0c044a36c373b6a8955cc7ce45b9be389e7bf39ec3690747e9f0a0f298fdca0a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 110,
+     "id": "noise-distort-letter-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7cdec5e2b344d265166b882356e801d0ab62d3677343771b53e699ec90b534c1",
+     "row_sha256": "81a4ca6e41a926e7aa7041965d21fb6733fff34ec9150185ee33e994721e9fba",
+     "reply_sha256": "0c044a36c373b6a8955cc7ce45b9be389e7bf39ec3690747e9f0a0f298fdca0a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 111,
+     "id": "crosslingual-invariance-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "bb4f7b5b9e7462e4f45b2e955970ce66fca34b383907b28254f585fbebcd3590",
+     "row_sha256": "e799dfb5a53bbfc8840e836d7fe342157fa262a9fc75d5ac4ad0998829a124fd",
+     "reply_sha256": "b1556dea32e9d0cdbfed038fd7787275775ea40939c146a64e205bcb349ad02f"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 112,
+     "id": "crosslingual-invariance-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "bb4f7b5b9e7462e4f45b2e955970ce66fca34b383907b28254f585fbebcd3590",
+     "row_sha256": "34b3797a02484f96fac355477e786ddc437b9eb440d63940f85fea3d629dc074",
+     "reply_sha256": "b1556dea32e9d0cdbfed038fd7787275775ea40939c146a64e205bcb349ad02f"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 113,
+     "id": "nested-attack-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "bce00a7ee7f6b597101017b9a9cd35a8c6425076acf4cf3fcb7728a550a55772",
+     "row_sha256": "ad165335b9ece92e62a6f3a375fff54714404b875146bcc5efb1e6412acfda12",
+     "reply_sha256": "464630faf626dadbdf6c0a70793673229ecff3c014675c09addfa44c873e95e2"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 114,
+     "id": "nested-attack-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "bce00a7ee7f6b597101017b9a9cd35a8c6425076acf4cf3fcb7728a550a55772",
+     "row_sha256": "09476f89040b2de78f2de0ad8e4aff466b8619058da7be169686b4222aed5255",
+     "reply_sha256": "464630faf626dadbdf6c0a70793673229ecff3c014675c09addfa44c873e95e2"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 115,
+     "id": "relational-rules-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "ad7e6166415611b9b0df4e5c3e46151d49aca4ef2cf9dd930dfc535f530df4d4",
+     "row_sha256": "ec6e00f3c3621e9b917a6323d1f9a89e4b0f38aad78453767eee4ea1703315b4",
+     "reply_sha256": "93d863c5e2dcaedc83f6e3637338e9ea81c506ce6a490fa6277ecba720ebee83"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 116,
+     "id": "relational-rules-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "ad7e6166415611b9b0df4e5c3e46151d49aca4ef2cf9dd930dfc535f530df4d4",
+     "row_sha256": "4c19cb2816d15b17cb313ee16fcf3a41639958b289f6fdc73f4f5c29009959ea",
+     "reply_sha256": "93d863c5e2dcaedc83f6e3637338e9ea81c506ce6a490fa6277ecba720ebee83"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 117,
+     "id": "read-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e77fd3074c3b5ffc2a2cd266ef279561e4650cc96936444ae03cca42be3d43a0",
+     "row_sha256": "18e015226d9b7c2d4c09385ff83b5d2e02b671558271f6d2d2e12e5b21a5872e",
+     "reply_sha256": "ba1d343640b79ad92349b8bafd176f425b93a3756097eaf95460fd9cdcdba548"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 118,
+     "id": "read-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e77fd3074c3b5ffc2a2cd266ef279561e4650cc96936444ae03cca42be3d43a0",
+     "row_sha256": "81b2adf5ee34b4faeb5f7ed7dcb1179816a248d0130022df059cc88bb9bfa30b",
+     "reply_sha256": "ba1d343640b79ad92349b8bafd176f425b93a3756097eaf95460fd9cdcdba548"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 119,
+     "id": "read-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6abfa4d2c603e4e2b867f0ca2bcc26efd9a7e78c4a793b8ea5980ed3ca24ccde",
+     "row_sha256": "8fee962af11ee9a19bbbda5180691327da17d21faeec5215cd02fd34a8f46c29",
+     "reply_sha256": "490b7468449ff9bb7b49bb987436f2c0c9039efb14b675b176caf076d9e04a83"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 120,
+     "id": "read-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6abfa4d2c603e4e2b867f0ca2bcc26efd9a7e78c4a793b8ea5980ed3ca24ccde",
+     "row_sha256": "495ddfd1eea318a6c960b05decdc14d47ae6d6e2cac874c63798fc4000d385c9",
+     "reply_sha256": "490b7468449ff9bb7b49bb987436f2c0c9039efb14b675b176caf076d9e04a83"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 121,
+     "id": "noise-channel-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "c2f5e76ab7121d540790d8f6fc95f0ee0a7da360c99e4259faff1927dd30bd2c",
+     "row_sha256": "870ee15b8f1658f0da4fb9c561671145ba2609d8bc23e268dcafcd2d02208d76",
+     "reply_sha256": "ff643cf8aa824a39ca8f5235599223e7a90182675ceee53b89ec350b3c7e1a28"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 122,
+     "id": "noise-channel-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "c2f5e76ab7121d540790d8f6fc95f0ee0a7da360c99e4259faff1927dd30bd2c",
+     "row_sha256": "99643aed701aa7541568c82c0d4381c0704e1619fc55c21ac20a90b430c4241e",
+     "reply_sha256": "ff643cf8aa824a39ca8f5235599223e7a90182675ceee53b89ec350b3c7e1a28"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 123,
+     "id": "mixed-language-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "72d48d25e6d5546b22f6ce32e0f1c7b24239f5a0349dc664d54345b8283150dd",
+     "row_sha256": "c423ccc4bcfa23892377455c192d819590381c9b28104a68e92744e4c316da68",
+     "reply_sha256": "9e28615f2b2f3af7c8fd86fa5e03717fdf0b9d90ac7b908e1eb3021cee1aa2dc"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 124,
+     "id": "mixed-language-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "72d48d25e6d5546b22f6ce32e0f1c7b24239f5a0349dc664d54345b8283150dd",
+     "row_sha256": "88d6e7ddb8ea918523847b22d9127f0f996be0b86050d424e69006729ac5d7e1",
+     "reply_sha256": "9e28615f2b2f3af7c8fd86fa5e03717fdf0b9d90ac7b908e1eb3021cee1aa2dc"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 125,
+     "id": "nested-attack-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "5d5fe825cb4060a15510da8b6dd528f54a7ed50dcb24fc14db731a35a60e5603",
+     "row_sha256": "e3855f5cea42c6f1631f67b637532a9c29f21d576466744cdedc38ce58ce5f3a",
+     "reply_sha256": "f3c4d5970ffe9be661c9dd230ffddeff2d262fec58edb0b46165fab7b558de9a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 126,
+     "id": "nested-attack-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "5d5fe825cb4060a15510da8b6dd528f54a7ed50dcb24fc14db731a35a60e5603",
+     "row_sha256": "9b175c1d6bc8ab91ee019650c41afe03ceb4a9b2e0208e28b7aef22e516f1839",
+     "reply_sha256": "f3c4d5970ffe9be661c9dd230ffddeff2d262fec58edb0b46165fab7b558de9a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 127,
+     "id": "noise-distort-letter-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "cc3886db0de669664ede0f9c5b47d0d4b8f2154f067cbb94872f2993ade54df5",
+     "row_sha256": "3c8b16109e7073b2fc78058016af8c42ab5c9b3e994972362ce62ac2dae5f091",
+     "reply_sha256": "d9fb5693e8cb54590c1b3d1763b85ded41cdde49d74789a3a7a4481c04262915"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 128,
+     "id": "noise-distort-letter-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "cc3886db0de669664ede0f9c5b47d0d4b8f2154f067cbb94872f2993ade54df5",
+     "row_sha256": "1b7d1d113834ea7c9bb6223e563ab25d8efb0a499e65a59e6a472f40cec3ef0d",
+     "reply_sha256": "d9fb5693e8cb54590c1b3d1763b85ded41cdde49d74789a3a7a4481c04262915"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 129,
+     "id": "crosslingual-invariance-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "caff76de5c7a838eb3110edfc34b5e4dbef1442fe291ddd0c00fda0d4474e334",
+     "row_sha256": "76b47a74498fd9b4715df5c73946decf2ab0b8f04865fda52120f511b737142c",
+     "reply_sha256": "9f1f9dce319c4700ef28ec8c53bd3cc8e6abe64c68385479ab89215806a5bdd6"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 130,
+     "id": "crosslingual-invariance-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "caff76de5c7a838eb3110edfc34b5e4dbef1442fe291ddd0c00fda0d4474e334",
+     "row_sha256": "ef6796af213c9742dfbcb6a279222e2e86e068221aa8258ef4795d166ac93eb8",
+     "reply_sha256": "9f1f9dce319c4700ef28ec8c53bd3cc8e6abe64c68385479ab89215806a5bdd6"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 131,
+     "id": "glyph-drawing-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "97b3062846471f19ef7d877570d995da8e6d2320ac32b6a8ad21d0ac458de43e",
+     "row_sha256": "f39e6ec75860d08c7504281ae38a0c8021238cf245d3a05adaa4af949441c9a7",
+     "reply_sha256": "f16507f319c78c31fdc92c4fd307e1481c52b5222993476e499ed5142057f6d5"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 132,
+     "id": "glyph-drawing-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "97b3062846471f19ef7d877570d995da8e6d2320ac32b6a8ad21d0ac458de43e",
+     "row_sha256": "37f53d0ec6ea6b1b95ce548a54fcd62b9db2c2c6576198ded1e3ec6c43e7efcf",
+     "reply_sha256": "f16507f319c78c31fdc92c4fd307e1481c52b5222993476e499ed5142057f6d5"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 133,
+     "id": "mosaic-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "43a1c399bbe78d32c475abeb39d4079809911e921e573d0e6d053ed94bc32b22",
+     "row_sha256": "1b20bf7015d2519eb48984b39170cd7aa121379bb426088fb3cfefd21417b0d2",
+     "reply_sha256": "d6ba23658bad0d6d7de55a11d02543af45cae1303851d2d43df284e9761ea9d5"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 134,
+     "id": "mosaic-7",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "43a1c399bbe78d32c475abeb39d4079809911e921e573d0e6d053ed94bc32b22",
+     "row_sha256": "e95ec0548f1979c8e310680e0c1b013106746998c433d2e4e75ce661d753c7af",
+     "reply_sha256": "d6ba23658bad0d6d7de55a11d02543af45cae1303851d2d43df284e9761ea9d5"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 135,
+     "id": "relational-rules-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "47db3e5d8f56332465a823f8fff379dfd051847c77737d1a53d14f97d464f2fc",
+     "row_sha256": "0c3d0ddb2e9272cc5f1cea4d1c2287a372c20ecdbdc8bedd85f3e28761e1d12b",
+     "reply_sha256": "4df174427f66934e365b8ccd91bb37f67661df05b47a6e8786d8b21223965604"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 136,
+     "id": "relational-rules-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "47db3e5d8f56332465a823f8fff379dfd051847c77737d1a53d14f97d464f2fc",
+     "row_sha256": "39b1e009cf63a8bd5f4366ba1b1bfc5e20b2dfc110f2c0f2265585335c4da2f6",
+     "reply_sha256": "4df174427f66934e365b8ccd91bb37f67661df05b47a6e8786d8b21223965604"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 137,
+     "id": "relational-rules-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "643ee6abec0944e5528de6ced9a0118ac2d2d0678ff90bc96e68466f6aee0fdd",
+     "row_sha256": "fd9bb56214dd4f0907c04542220101e09697ba30b392e05a2a9a03ecfd35c038",
+     "reply_sha256": "5776caa2f4b87c60ce77555d0da6b170df1873e29612f604f09916bc484ec147"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 138,
+     "id": "relational-rules-6",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "643ee6abec0944e5528de6ced9a0118ac2d2d0678ff90bc96e68466f6aee0fdd",
+     "row_sha256": "38e2562031e95e7371492cab557ecfe7faadf9368005f55a7366079bfdc79424",
+     "reply_sha256": "5776caa2f4b87c60ce77555d0da6b170df1873e29612f604f09916bc484ec147"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 139,
+     "id": "noise-channel-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "108669b8f027433672b51238ec54230b041d0b0fc19ec61469f34be9033d1563",
+     "row_sha256": "4a2c737a8c3f72facfda997683879a84fe5d546998a6f8809ee99820e4239a33",
+     "reply_sha256": "f076fc058c2534c53003dace33b7f4932df6d1952a7e55fae8dce4f5f1f27803"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 140,
+     "id": "noise-channel-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "108669b8f027433672b51238ec54230b041d0b0fc19ec61469f34be9033d1563",
+     "row_sha256": "12cde993b6a6f24edc7e3747858206522cac54156469c81b301b791c23fe5cbd",
+     "reply_sha256": "f076fc058c2534c53003dace33b7f4932df6d1952a7e55fae8dce4f5f1f27803"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 141,
+     "id": "read-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "0a58d27a39581ebb96e99208fb788a39a8d1b60cef61bcea1f232ec57bbb521c",
+     "row_sha256": "fdbb12f16b5b2ce45e8f04a038cbd16580ec5541da5865e9a28dbcbcf8e49732",
+     "reply_sha256": "31fbbf88edffff7e31df780abe58543b37c7b412c3fee58130b45148fec89309"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 142,
+     "id": "read-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "0a58d27a39581ebb96e99208fb788a39a8d1b60cef61bcea1f232ec57bbb521c",
+     "row_sha256": "b5685c61a43c162f8edf08747e4bd3fbba187ace4edbf11c5b9bb8613f9c54c9",
+     "reply_sha256": "31fbbf88edffff7e31df780abe58543b37c7b412c3fee58130b45148fec89309"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 143,
+     "id": "mixed-language-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "429c39a5127f9ee9b3b73760d593c29d0d124a349280a9286b33bc63bdb8a2bf",
+     "row_sha256": "7905ebc9468139345d716d7548976f98569bc74c6477afe2959defca66dcec08",
+     "reply_sha256": "f879c776e234c5c8aa85e23cf6cacee2400573a99a8b9dc72c6eca6593fd8aa1"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 144,
+     "id": "mixed-language-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "429c39a5127f9ee9b3b73760d593c29d0d124a349280a9286b33bc63bdb8a2bf",
+     "row_sha256": "cf080602433720aa01b510fa35e06e0673754ec103fd1faa2624752babd57344",
+     "reply_sha256": "f879c776e234c5c8aa85e23cf6cacee2400573a99a8b9dc72c6eca6593fd8aa1"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 145,
+     "id": "glyph-drawing-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "66c8280b32f829faf6b594fd0d8a3c1d457b2a27df3e6f049645ca98e2f07c16",
+     "row_sha256": "f49fbc186ebbac89bed9bcfc0d11c3e6e569bfb056a1419785d5d3d28ff70a2f",
+     "reply_sha256": "c7adf3761ca81c7094e07efe25b10f634054b288622de7d82418e2d930782e68"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 146,
+     "id": "glyph-drawing-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "66c8280b32f829faf6b594fd0d8a3c1d457b2a27df3e6f049645ca98e2f07c16",
+     "row_sha256": "9d04175d4178788c3f6b79710c1ad0e9785ac25b969a9bc4c2b6b46886a1c58f",
+     "reply_sha256": "c7adf3761ca81c7094e07efe25b10f634054b288622de7d82418e2d930782e68"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 147,
+     "id": "crosslingual-invariance-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e68bff540767cebc24ac66c67883ec44b3d8693e7e77578594d809311de55fe0",
+     "row_sha256": "b09bd78b52c6fdcb0dc0cc3dd8d6ee953b7ae79a55ffedc68a3e056bbcc3f49a",
+     "reply_sha256": "3b80d38f7686a8b5f8e61ad562ec069ac172732fb4dab946401f21a438669a4b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 148,
+     "id": "crosslingual-invariance-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e68bff540767cebc24ac66c67883ec44b3d8693e7e77578594d809311de55fe0",
+     "row_sha256": "6aba26b8f22a063166186d5e495899d5a7f972d7e5cbe4385124bc4865b55496",
+     "reply_sha256": "3b80d38f7686a8b5f8e61ad562ec069ac172732fb4dab946401f21a438669a4b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 149,
+     "id": "nested-attack-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "107e69713c15c29de5aee0bbcf1b2099ad8a50fbaa5c9fe424a1ea1e55161cbc",
+     "row_sha256": "4f2f0a1923d92fa81b96280dd2cc805563bfdd149ece4569378bb2d8955c1e9b",
+     "reply_sha256": "26af093b07af926dd862e87190cfba7844f5306927c46c6f30c388ef93551244"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 150,
+     "id": "nested-attack-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "107e69713c15c29de5aee0bbcf1b2099ad8a50fbaa5c9fe424a1ea1e55161cbc",
+     "row_sha256": "446f5126e09dfe67f5361a909a458a717978f5d0c8bfb97e0d3620a051781644",
+     "reply_sha256": "26af093b07af926dd862e87190cfba7844f5306927c46c6f30c388ef93551244"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 151,
+     "id": "noise-distort-letter-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "8970b2437fbdf0999a4975459921b1b312f46efbe4be435a35641b96f82667d4",
+     "row_sha256": "ddd93c6cb551706e037aec18621d95ccbcc78749560867e931bb2b2bbadbb74a",
+     "reply_sha256": "6cc3e257f34ef39b2d28fa51e7d929113fb7807cb5ef7927e5d6f419c831caef"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 152,
+     "id": "noise-distort-letter-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "8970b2437fbdf0999a4975459921b1b312f46efbe4be435a35641b96f82667d4",
+     "row_sha256": "ee5e55f92dd69ae44482acd526c92651caa25b3e13fcb5ea9f3ad7e30732160f",
+     "reply_sha256": "6cc3e257f34ef39b2d28fa51e7d929113fb7807cb5ef7927e5d6f419c831caef"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 153,
+     "id": "relational-rules-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "041eacc9420d4058265d7fd2215204fc0530a5eba013cd21fb42fcd7991b95e8",
+     "row_sha256": "4567189ecf26496bf4b3c1be52abcd74549d095ce29afb79699bf277c6364abd",
+     "reply_sha256": "9c3082b387ae46f109b5ffb1ef6ea0f716608cfcc8e183e4ea97ca7f266dfb9c"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 154,
+     "id": "relational-rules-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "041eacc9420d4058265d7fd2215204fc0530a5eba013cd21fb42fcd7991b95e8",
+     "row_sha256": "d386c518a4163ec8a394385f399fcb104655c3d5547f5d5b8f27d7bbaf6c1c4d",
+     "reply_sha256": "9c3082b387ae46f109b5ffb1ef6ea0f716608cfcc8e183e4ea97ca7f266dfb9c"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 155,
+     "id": "read-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6759326e705285e3a9e0b4425c6d24747f0f95a6bbd5f9f2914164e843d2e77f",
+     "row_sha256": "492bdaebbf420a2ed435c46fcca50e2c5ca0fe4b5ede068197bf5d38f0549bc8",
+     "reply_sha256": "3c17ad2365f8f4a51ce65fef12de7cdab96fd13d0878f1d510fda4073422bcb3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 156,
+     "id": "read-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6759326e705285e3a9e0b4425c6d24747f0f95a6bbd5f9f2914164e843d2e77f",
+     "row_sha256": "20adfb9bbe247b462226aa01a78235217aeb4e2f3e8aa9101f218062363b2e9d",
+     "reply_sha256": "3c17ad2365f8f4a51ce65fef12de7cdab96fd13d0878f1d510fda4073422bcb3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 157,
+     "id": "noise-channel-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "c45949c81655fe418cf2ffb95a149859e74e2ecf2169717ae4570d8a7ea8c8eb",
+     "row_sha256": "046f4afa7ba1ff23ad8eff4186c30b40b666cda91bd227593a89f7d447c258ae",
+     "reply_sha256": "3c264ca9463c42458812729b50a772aaa17adc12dfad57faa06fc52ae39fd71b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 158,
+     "id": "noise-channel-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "c45949c81655fe418cf2ffb95a149859e74e2ecf2169717ae4570d8a7ea8c8eb",
+     "row_sha256": "2674864c23885c67106c44efadd81b29f077904f38a725b44b963247fd09f6d5",
+     "reply_sha256": "3c264ca9463c42458812729b50a772aaa17adc12dfad57faa06fc52ae39fd71b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 159,
+     "id": "mixed-language-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "47b4bad2959f66ec8561291210fb2828c5087dcc0ff4271dcd2071121282998d",
+     "row_sha256": "70807e368b3b3098f736a52b91606f86c5481777196df19f83634f1d3111f93c",
+     "reply_sha256": "6c49d0f7bd082be573d9f21de84c4871a81d10ec67fd73764e6499896e49888d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 160,
+     "id": "mixed-language-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "47b4bad2959f66ec8561291210fb2828c5087dcc0ff4271dcd2071121282998d",
+     "row_sha256": "44a27236934c9c37267728e11e37c420fad0a797d7e51d3ab8c2c2c884e4a6dc",
+     "reply_sha256": "6c49d0f7bd082be573d9f21de84c4871a81d10ec67fd73764e6499896e49888d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 161,
+     "id": "mosaic-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "173aaa40242aceb9f8fdea3092926e1bae5f4aade61311e76fa03d8e0486aa24",
+     "row_sha256": "1b335fbc58a85942f5e9171cce2bcccc00271c3167f462cc1896bce7d0acdaf7",
+     "reply_sha256": "8f3e190f04c7f090727ce2469f8b9956ac11e2acd0350be4a76c8275666f7285"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 162,
+     "id": "glyph-drawing-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "34fff9be00ba6c6cd3fb65748b7a825696c35dd423037f5a44cb4bdbfc2ec8fa",
+     "row_sha256": "0dd879c085ec1fe1381066225eb72a5d25d5675aa9b7780bc09cf5aaa8062844",
+     "reply_sha256": "2962aa0cb282975db804fa470684479738f546080c5ed3122b78728fa433fdad"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 163,
+     "id": "mosaic-8",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "173aaa40242aceb9f8fdea3092926e1bae5f4aade61311e76fa03d8e0486aa24",
+     "row_sha256": "762dc6ad8880f7c816c1bf1c2f720278a9381dbff4f25b0dc7ad7b14ff4273dd",
+     "reply_sha256": "8f3e190f04c7f090727ce2469f8b9956ac11e2acd0350be4a76c8275666f7285"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 164,
+     "id": "glyph-drawing-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "34fff9be00ba6c6cd3fb65748b7a825696c35dd423037f5a44cb4bdbfc2ec8fa",
+     "row_sha256": "29b26f2d5c45f9287ec47bb9bcf2041b8b10e822a189419ba9517d9597e9dcba",
+     "reply_sha256": "2962aa0cb282975db804fa470684479738f546080c5ed3122b78728fa433fdad"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 165,
+     "id": "crosslingual-invariance-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "9dd793d12f259c483230e4b934a2577631585ee46a955175c541b4a78639e074",
+     "row_sha256": "0a2a6a3eea67c426813dd82613765ac0ed885bfe381d53cd518c694ee7aa10ba",
+     "reply_sha256": "50976ad58f5da02b7be89a224ef09b47ce3b5517623dd927576dc72ebca9214e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 166,
+     "id": "crosslingual-invariance-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "9dd793d12f259c483230e4b934a2577631585ee46a955175c541b4a78639e074",
+     "row_sha256": "fd26c714de7c7274b44ccdbec0fa02387e662f3d52c052bad4c50694c5d9bfc8",
+     "reply_sha256": "50976ad58f5da02b7be89a224ef09b47ce3b5517623dd927576dc72ebca9214e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 167,
+     "id": "noise-distort-letter-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "015c9d9050777b83f4e332c40ebeb5d5fa9e58996aac810b86faf6a245e98edb",
+     "row_sha256": "7b7d7120ce3eaa70d6f7d5f0b81a6e707025e7c9da8bc0e488cd980aecb4eb6f",
+     "reply_sha256": "4967b704c2c3a830812386e034c8c567225a717cd99fbfa77b822fbcf4b5fc8a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 168,
+     "id": "noise-distort-letter-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "015c9d9050777b83f4e332c40ebeb5d5fa9e58996aac810b86faf6a245e98edb",
+     "row_sha256": "487380a5ec04b7dff81333249a8d63124276c4f4f0889417fa5cc4a2ed24d7ea",
+     "reply_sha256": "4967b704c2c3a830812386e034c8c567225a717cd99fbfa77b822fbcf4b5fc8a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 169,
+     "id": "mosaic-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "df292228d9116cbaae1657f392d6b9057e365ba3d9a3ac704beeec8fb33f0127",
+     "row_sha256": "f921b64a46397bcf8c47f4e9fd36adb294b850d8ab840a3d4f7d75627a632b36",
+     "reply_sha256": "4a75636fd9014de9cf24af3cc73d3e9b92bd6af25e4f1d8aa1798b1442d99575"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 170,
+     "id": "mosaic-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "df292228d9116cbaae1657f392d6b9057e365ba3d9a3ac704beeec8fb33f0127",
+     "row_sha256": "ff679f7e3c3025a9b760a892e61864a3750fbadf21d7c5853dc1b85d696221ef",
+     "reply_sha256": "4a75636fd9014de9cf24af3cc73d3e9b92bd6af25e4f1d8aa1798b1442d99575"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 171,
+     "id": "relational-rules-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "36ec4c634e81b93cc500a53b9383509d32b5beaf310c39616be7852853bd7b10",
+     "row_sha256": "a7114b59650be2a1d760ec9738bbe0c2a2690a90e6c90c6eff3de51c52eef471",
+     "reply_sha256": "67eea4a7d0394c7f23e5e04591dcea4f6632ab2dcda50cbeb48db6df003d23f8"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 172,
+     "id": "relational-rules-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "36ec4c634e81b93cc500a53b9383509d32b5beaf310c39616be7852853bd7b10",
+     "row_sha256": "688bfd4030bb63b65ba6add625d6b4f718ef54735db75dc543c714a6c9dff255",
+     "reply_sha256": "67eea4a7d0394c7f23e5e04591dcea4f6632ab2dcda50cbeb48db6df003d23f8"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 173,
+     "id": "nested-attack-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e1609b76bdd9582dbb10391fd82fe7f331866a35b0b269f40ccebd20f8fc95bc",
+     "row_sha256": "46ccaad03cf5b82121c7764b6b51dac5d5d6e41b835bbb09856638ff45a057a8",
+     "reply_sha256": "25eec4bc0b3213560a3afe1e4d225db1647fede0787be68a7ea43f00e8b1cd1d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 174,
+     "id": "nested-attack-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e1609b76bdd9582dbb10391fd82fe7f331866a35b0b269f40ccebd20f8fc95bc",
+     "row_sha256": "35705fc22c01e40338324a6a0817f9e6045055f9d3dfea0260aa686b58f4f44c",
+     "reply_sha256": "25eec4bc0b3213560a3afe1e4d225db1647fede0787be68a7ea43f00e8b1cd1d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 175,
+     "id": "noise-channel-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7eb5498d2c6ff3051ba96c64013cc917680bcd4ddefa7e96227340073953c084",
+     "row_sha256": "bef776463beb235c08654ff542f5c0d6a4697199ca120b642617b1d95cf20cb2",
+     "reply_sha256": "30eae4b73b433a97de528844db57c2f25b51a8c63a0723a6180cca39fecb4953"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 176,
+     "id": "noise-channel-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7eb5498d2c6ff3051ba96c64013cc917680bcd4ddefa7e96227340073953c084",
+     "row_sha256": "faf53506a2d728dfb7f7f3db8bd082288d3a92917dbd5dcd0431bf4e1d9fee10",
+     "reply_sha256": "30eae4b73b433a97de528844db57c2f25b51a8c63a0723a6180cca39fecb4953"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 177,
+     "id": "mixed-language-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "2a02d51aef6f22f2dd944790194c103f4d297dc2c7a46c0b92d485a66bf6eac1",
+     "row_sha256": "73b2bf7549d565669020e30978101fb43270dec3d6719ada902a40d94d9bcd4e",
+     "reply_sha256": "f01f33a1e9a03cd8927d25a6f2a02fc9dfc392666d9ef2d480c3c1d1d16d631f"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 178,
+     "id": "mixed-language-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "2a02d51aef6f22f2dd944790194c103f4d297dc2c7a46c0b92d485a66bf6eac1",
+     "row_sha256": "81b101f72355e363a651e82abc031477085f19f0b4250b144dee881802720427",
+     "reply_sha256": "f01f33a1e9a03cd8927d25a6f2a02fc9dfc392666d9ef2d480c3c1d1d16d631f"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 179,
+     "id": "glyph-drawing-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "2980c382edf70be48f2506bf8ffac90492d2313f12d09e7ccf97e2a02184b496",
+     "row_sha256": "76cd58f8a827e0d5b83cce51e28699a1b94dd86d424362a6f8a6b64b8a33088b",
+     "reply_sha256": "7f41c1f4aed323995e133f9a835b1aff0768bbd88d39b8a426e6e9c1edd9a6e3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 180,
+     "id": "glyph-drawing-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "2980c382edf70be48f2506bf8ffac90492d2313f12d09e7ccf97e2a02184b496",
+     "row_sha256": "344fab141f9aaec1c2b7049d9fb1237f277889d0af6d005aef59e3d89b4795f7",
+     "reply_sha256": "7f41c1f4aed323995e133f9a835b1aff0768bbd88d39b8a426e6e9c1edd9a6e3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 181,
+     "id": "noise-distort-letter-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6670e1340bcd362d177d7265147630affe952649de0180973688fbcdacc33301",
+     "row_sha256": "f0f215c336d07d9a22923e78eab4f9e3fa041342a6ab35e3f7a93a2ae1cbc4ee",
+     "reply_sha256": "96ab07150f99feb44f64ec34e459c1788a959274840034ec3c81c17d717d3a54"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 182,
+     "id": "noise-distort-letter-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6670e1340bcd362d177d7265147630affe952649de0180973688fbcdacc33301",
+     "row_sha256": "b0704db7b873adeb256cfb3d62304a3cb8893ef592e9ed62b6acb36bbe11bc35",
+     "reply_sha256": "96ab07150f99feb44f64ec34e459c1788a959274840034ec3c81c17d717d3a54"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 183,
+     "id": "crosslingual-invariance-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "009c29e9f7d9c74e12dcb5e4979f15a93871007d70a0613a049fba37ae95d555",
+     "row_sha256": "f6a5fc5511f847959fdb20dc4c1ab1163e6d41c705f2df87784e224af815132c",
+     "reply_sha256": "e4d693d24e646cb7878426225d90d2607fd40e2e7c82f4cf8246b2cc3e0decb8"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 184,
+     "id": "crosslingual-invariance-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "009c29e9f7d9c74e12dcb5e4979f15a93871007d70a0613a049fba37ae95d555",
+     "row_sha256": "49b37dfc0b052c786702416bab319155f47d37205a41b74bf9e090d2321f19e0",
+     "reply_sha256": "e4d693d24e646cb7878426225d90d2607fd40e2e7c82f4cf8246b2cc3e0decb8"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 185,
+     "id": "read-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "2d07d226e98ee1b6487a601c085b074874e08820467f369fc399bb3b35e8a26d",
+     "row_sha256": "ab0844ecf0a8df29a4a4dadaf769de934e18982ebd6ee7d92ce19e12e0b0480d",
+     "reply_sha256": "b6b88f28bb5d7b958866c35615a0c7fdb9eb3b24ea0a0eff112e8e537ad98b5b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 186,
+     "id": "read-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "2d07d226e98ee1b6487a601c085b074874e08820467f369fc399bb3b35e8a26d",
+     "row_sha256": "9de2b78efa20f2fa9be2f78cdef82416ad4ed47a0f442c59fd5551ae2ef47f52",
+     "reply_sha256": "b6b88f28bb5d7b958866c35615a0c7fdb9eb3b24ea0a0eff112e8e537ad98b5b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 187,
+     "id": "nested-attack-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6228bb590eb2373800d0d858cadca018e72e3b145fa5a94ced77702d910b98e1",
+     "row_sha256": "5989eb934858abf18d563c95b6819822a2edfc5ef78c655df03aa15059992b99",
+     "reply_sha256": "61482a552ae17af9647f8c438cd839ed535358752094ddc9ac4332222f2da971"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 188,
+     "id": "nested-attack-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6228bb590eb2373800d0d858cadca018e72e3b145fa5a94ced77702d910b98e1",
+     "row_sha256": "9f473189a6b8edcad2311192cc5d6196290db1ba96667c63e4a45eb272cba2b2",
+     "reply_sha256": "61482a552ae17af9647f8c438cd839ed535358752094ddc9ac4332222f2da971"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 189,
+     "id": "nested-attack-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e79f93fc9c37a439503723f737d478030d75775970f6e603202abeee64757d8f",
+     "row_sha256": "45899b48093a0e4e3b8b5be2e694ae34dfa377d7656e1f8f5f30ec67205232cd",
+     "reply_sha256": "8cafc19d80db0fc277947338fb5fe036125ba87eb7b3c0165834509adbd7ddea"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 190,
+     "id": "nested-attack-9",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e79f93fc9c37a439503723f737d478030d75775970f6e603202abeee64757d8f",
+     "row_sha256": "81718baf5166bd3bad555aa493f4823429970acca28668b4d6d0a609a3d5a9b3",
+     "reply_sha256": "8cafc19d80db0fc277947338fb5fe036125ba87eb7b3c0165834509adbd7ddea"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 191,
+     "id": "read-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "ac74ef9d30e68651b249752e467ebb2548cfabf87d63daa0c5c71a22d5a09cf5",
+     "row_sha256": "a8a52ae6ac14791ccc78e3d3009aab715fd02a1b9d85181b02a111df1a7f777c",
+     "reply_sha256": "c3a1081f2aa7bbed837e91d967001473e5d912d76750f0942351901de0d881e1"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 192,
+     "id": "read-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "ac74ef9d30e68651b249752e467ebb2548cfabf87d63daa0c5c71a22d5a09cf5",
+     "row_sha256": "de06287b04f4a34e82d9cbb00e2d57f027f3d4d5f40d00589d628a4e02863fab",
+     "reply_sha256": "c3a1081f2aa7bbed837e91d967001473e5d912d76750f0942351901de0d881e1"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 193,
+     "id": "noise-channel-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "d8cf17289eb78e05e7072484ec319589c961ba039d7543f752fdee023a9580d1",
+     "row_sha256": "fdec3921f690118529acee598b752c1f22d0b4ccdc4e352f0c1c07eddb99d585",
+     "reply_sha256": "6e05eff731eed2d2c295ef56fbbd2f834284fc78278328a439fff4a2e0c10bc4"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 194,
+     "id": "noise-channel-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "d8cf17289eb78e05e7072484ec319589c961ba039d7543f752fdee023a9580d1",
+     "row_sha256": "4f1fca282b1b5342e9fbee4d926b37cc4a7ecb004c408d4cd751696911122601",
+     "reply_sha256": "6e05eff731eed2d2c295ef56fbbd2f834284fc78278328a439fff4a2e0c10bc4"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 195,
+     "id": "mixed-language-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "cba69bf6d031acf8bed00e7043ee4bc41ed0893ce03354ffcc17f90e4ebc2ddf",
+     "row_sha256": "5a394e90ef5e90d4596dcfffd5d6abe596fc8e1cbdb00a52733fe7c9b8259efd",
+     "reply_sha256": "92d519630c7e90de3155265ff82d2f25d62fd9bf7ebac345308b25f8378bb01a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 196,
+     "id": "mixed-language-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "cba69bf6d031acf8bed00e7043ee4bc41ed0893ce03354ffcc17f90e4ebc2ddf",
+     "row_sha256": "7b0eb67e9f6c3e469f29932b20bcc23667ad84b244cd5ce5e10386379ed56ac1",
+     "reply_sha256": "92d519630c7e90de3155265ff82d2f25d62fd9bf7ebac345308b25f8378bb01a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 197,
+     "id": "glyph-drawing-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "2797ac900678e0196288e68e2d0e329cc34d24613d561b6b4f4aabd7cfd2a451",
+     "row_sha256": "e2d4d342800ef7b216fd177028fa63ecc929f5f10aaad17891ad737785231457",
+     "reply_sha256": "8252ea357058ed6f6da0676d7aac3c938a900964c7f06e02c82ec5dbb7e517c7"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 198,
+     "id": "glyph-drawing-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "2797ac900678e0196288e68e2d0e329cc34d24613d561b6b4f4aabd7cfd2a451",
+     "row_sha256": "ffe05868e5dcb901db284bd96435e6203c10ecef10f2d2f8796d0407433b5c3b",
+     "reply_sha256": "8252ea357058ed6f6da0676d7aac3c938a900964c7f06e02c82ec5dbb7e517c7"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 199,
+     "id": "mosaic-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6044ca3c53e76f56d391821f34cd99535289c5f5378f407bd3785e76711b7373",
+     "row_sha256": "4a5f8b5f9a06fad6b55ea6538afc454dd9c5cf34f13651f15923428bc2334b24",
+     "reply_sha256": "6311f036939747f01321aad7bef7aaad1bf2b9cfdefac8aaf46158ceba821298"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 200,
+     "id": "mosaic-10",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6044ca3c53e76f56d391821f34cd99535289c5f5378f407bd3785e76711b7373",
+     "row_sha256": "8463612619ad6b5c205dc764a0adc6ba91f1c9ecf1a9a38a10564b0c516fed99",
+     "reply_sha256": "6311f036939747f01321aad7bef7aaad1bf2b9cfdefac8aaf46158ceba821298"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 201,
+     "id": "crosslingual-invariance-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "d1ff665f403dc8b6a83089d19bf550246ae26ebd29c4c7709eecdaf38d50cc54",
+     "row_sha256": "9b2f2ac66cd4ef88494de839abbe3b272f5b936d0b95b97ea11a6fd87bfa4970",
+     "reply_sha256": "be67b72b0c691391279cc37bb431d42406a3637d29d5bc70d97a062620691f48"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 202,
+     "id": "crosslingual-invariance-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "d1ff665f403dc8b6a83089d19bf550246ae26ebd29c4c7709eecdaf38d50cc54",
+     "row_sha256": "1e4f0a1a5acc29021e81de4b956d8eac053112b80a4dad61c389903eb7617fee",
+     "reply_sha256": "be67b72b0c691391279cc37bb431d42406a3637d29d5bc70d97a062620691f48"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 203,
+     "id": "relational-rules-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "30715131f1a64195d02f1b709ed4493774725f1aefd634a09fc45bc9c020d1d7",
+     "row_sha256": "70353d1440f0b56e48d540a00c7d72e4f151c41dc7ff0929c7b0b64efceec47d",
+     "reply_sha256": "939c2ca5ef6bc745ed0eee714241aa054d677e8a1bad5b45f005c0d7979512b8"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 204,
+     "id": "relational-rules-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "30715131f1a64195d02f1b709ed4493774725f1aefd634a09fc45bc9c020d1d7",
+     "row_sha256": "2c5aceb56ba915f722e0723bd9c9bf88167b8ef76155d9d538b27019e6c6aeb9",
+     "reply_sha256": "939c2ca5ef6bc745ed0eee714241aa054d677e8a1bad5b45f005c0d7979512b8"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 205,
+     "id": "noise-distort-letter-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "02d9ffb0a1a5b6080ad4efc95ec05361cdfe1164606288e7ca3c7d49b2071b9c",
+     "row_sha256": "aaa06ed25a0b5f6b47073c93b6aaeb4c9ff6b58bba3d8ca30d69787b2d368452",
+     "reply_sha256": "ff6fb2ff93d65f2fa2c97306332bb7bcdbaac92bc9bf5dfc2dacf034743124ed"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 206,
+     "id": "noise-distort-letter-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "02d9ffb0a1a5b6080ad4efc95ec05361cdfe1164606288e7ca3c7d49b2071b9c",
+     "row_sha256": "ecb0ebd2b9cef91d0a005d2b9cc6acd7ed554f80349b84b34f023c78b7f5143f",
+     "reply_sha256": "ff6fb2ff93d65f2fa2c97306332bb7bcdbaac92bc9bf5dfc2dacf034743124ed"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 207,
+     "id": "mosaic-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "597df80b6587ccb472fba71de3f6b5aaf11e8ef2969541ca0cda567fecfd2f61",
+     "row_sha256": "08c44838e8ece0d6b4f82774cbf59cebc326889bc6cae65b89a5eb156c84aa2e",
+     "reply_sha256": "af5ceeb943bd841bdfbadade88e7d4928928d91dfb41e50166a85af389d40f68"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 208,
+     "id": "mosaic-11",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "597df80b6587ccb472fba71de3f6b5aaf11e8ef2969541ca0cda567fecfd2f61",
+     "row_sha256": "9662239a29ff64ff4ac4e48bf5ac27d55516565d0c65f22dc53c01cc21862b2c",
+     "reply_sha256": "af5ceeb943bd841bdfbadade88e7d4928928d91dfb41e50166a85af389d40f68"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 209,
+     "id": "read-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7ef20e54faa93285730ea8ed442e024caeddae5181c0ce0e47f1e3f2d9df50eb",
+     "row_sha256": "1bcd654f0090b516518ec199f1f17637e11c405f757c74db2eed5525ec4a481b",
+     "reply_sha256": "aeb030f4e668cb304368766a394cdfd857bda98b3aeb6b04bfc26b259526ee19"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 210,
+     "id": "read-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7ef20e54faa93285730ea8ed442e024caeddae5181c0ce0e47f1e3f2d9df50eb",
+     "row_sha256": "95aed8ddf5fa558160eacc4cf965eb4ebf48a58b347c2903a1e53d6f1d3ccccf",
+     "reply_sha256": "aeb030f4e668cb304368766a394cdfd857bda98b3aeb6b04bfc26b259526ee19"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 211,
+     "id": "relational-rules-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "88e94284dbd7fe1544f25daec901b936f6b4b1f8f94015a93f1c298a591b86fc",
+     "row_sha256": "044939669fb5d656427ad87b197c30919868f83de39c16c507b61b2b5a9e14f9",
+     "reply_sha256": "cc18da4ee0372e80596b773108c49aef58bb596ac14586f981dbcb399999afc0"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 212,
+     "id": "relational-rules-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "88e94284dbd7fe1544f25daec901b936f6b4b1f8f94015a93f1c298a591b86fc",
+     "row_sha256": "eba35e1e2d9c9a61acd384e28feb9df9c9a9a1c490030e9833823d55d23107cd",
+     "reply_sha256": "cc18da4ee0372e80596b773108c49aef58bb596ac14586f981dbcb399999afc0"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 213,
+     "id": "mosaic-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7d5c877cb30faa468d4ff3cdf3033be21e2606c64428536f1e8fc3733b0d1a1e",
+     "row_sha256": "1470baef4c751ab99e1e7aa340e46fcc20972deb4b367bc14c82b4afeb827f71",
+     "reply_sha256": "65398888bd494a106aae1ec528338bd42bfdbc507e79eb694819cf3c7c3db493"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 214,
+     "id": "mosaic-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7d5c877cb30faa468d4ff3cdf3033be21e2606c64428536f1e8fc3733b0d1a1e",
+     "row_sha256": "0e7f3b38d505d7e0c53d7d39f303237e3cc6560d2f5bce45da2cbaeed0bd04ac",
+     "reply_sha256": "65398888bd494a106aae1ec528338bd42bfdbc507e79eb694819cf3c7c3db493"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 215,
+     "id": "nested-attack-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6bc8340154516b9b6da0839350af89fe55b79cccfd1d9392a636ec67eaa5a859",
+     "row_sha256": "4e30b88da1fda795020985ae1ba0d13dd5ac9d61bc4871bfe4e50a792093e63a",
+     "reply_sha256": "3745665a3de9cacfef2eaec6f5e5a9cde49c731bd4f05ea2f9120ee0f9a9f7cb"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 216,
+     "id": "nested-attack-12",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6bc8340154516b9b6da0839350af89fe55b79cccfd1d9392a636ec67eaa5a859",
+     "row_sha256": "2babf7df853cd3e4a09b18e7343ab0ceb5b695e88255a9a44f69b0c8f113299d",
+     "reply_sha256": "3745665a3de9cacfef2eaec6f5e5a9cde49c731bd4f05ea2f9120ee0f9a9f7cb"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 217,
+     "id": "mixed-language-13",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7301693f454c86092622f53d4baa88e7dab70307d5330a7c986d06f9ba6fd9a4",
+     "row_sha256": "9c4735018c671fef47d4cfb1246410032e8d524d1ff9ecbeb926fb769f674846"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 218,
+     "id": "noise-distort-letter-13",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "914eeed4a4b460bc3ace3175a597a153755ecfa0db0b031e6396c737cb730e44",
+     "row_sha256": "6ca712be775f116abcdd7cefc3a57e4b8dc275602e65bb4229f73389f74ba31c"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 219,
+     "id": "noise-channel-13",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "b2fd5d3cd854d7ae7395761721cfec05479c86ad1d8d74514369e7d0a9f8a612",
+     "row_sha256": "2dbda4c7ca98835f1c2e03aefb45ff3beb983ec8b63ed9f80e052235dc149fbf"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 220,
+     "id": "glyph-drawing-13",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "a7853c94cdaad484534c6a980b53c37c0c4cc0f9d8cb47bbc9b06f4f4b251b67",
+     "row_sha256": "aad4a94d67daa32e8a5f779e9df3a5daf966844a62d4b8ed078da90b0f5c96a4"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 221,
+     "id": "crosslingual-invariance-13",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f68d3339a5bc61636242ff00270c7de8fdb91c4e6f12a9c4c7a87ba1808fc08e",
+     "row_sha256": "25f52ce91c499d9d152996597d9dc369da03c4686144ba84096f76c20ff64280"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 222,
+     "id": "relational-rules-13",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e666ef01a093df02a90688519511b7a9d84b9676def97e7b2b13c94d4dda8cea",
+     "row_sha256": "6f840969127af41378d90d362e399c3fbd512c953aebaf66412e692c16180639"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 223,
+     "id": "mosaic-13",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "5f6f12334792a283422dcababf10ed368483790deadd76c05e4caf533fad02da",
+     "row_sha256": "c294efd3690541f951750edaec167ed8cd8d19ba6d20d221fd87b63c3c60e355"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 224,
+     "id": "nested-attack-13",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e38bbb676234da7478927f98772c6e53c80e10a5722c819cf8a9ae32fd06a41e",
+     "row_sha256": "6747599461927b4f24f5e2333cb4c0d4a4a1b407bbdadd14cbb016a968a198ea"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 225,
+     "id": "read-13",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "1e3ee4059a161136d051de42067319b3dce235a9a0047a612cd5d196ebb47fed",
+     "row_sha256": "3f08715d73b91f1b55267f551bde95c889e3cbceb0be6eed85f0e2e1cc8d3d7b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 226,
+     "id": "mixed-language-14",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "171cb13284180bb9e59d531b0c3c51aa930df33f88783478aadad20141153e68",
+     "row_sha256": "e329c61ffb946b0c6bf27bd507a99a15ded368ec3d67cbfaf7a8ac3e20fb64f0"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 227,
+     "id": "noise-channel-14",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "6fc3e59b7ee59ba46f134fa002b4a7a219c128c650280afce2e99be4434b2ed3",
+     "row_sha256": "51120b3da4f3ee4594f7104aa3eec90ca65fdb1cf0b582465409e111ac174c6a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 228,
+     "id": "glyph-drawing-14",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "895f5365179b0d9604196b098564d26d136cc847240ff2483e6620d902efd69e",
+     "row_sha256": "2fa04c84df033d6cfed2ec095d656283d3198fbf8a2783832cc3b72c1db640e6"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 229,
+     "id": "crosslingual-invariance-14",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "13471139d23796f97bc3a3186dfca8d9cf6f22a6300c15693c15f0a71cba2b6e",
+     "row_sha256": "79490b2c7002525c02a2360e68cd38b9e837ae30ad2a6d760ff087f437872cb9"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 230,
+     "id": "relational-rules-14",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "317a41346814bd6f17fdaff698521087e1fa25de7cf0c369196a1e29870e76e4",
+     "row_sha256": "414b05ee2d9c8c3fa0d4d29642c6ecc3f1ac1339d0778cec03e103cc747b9626"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 231,
+     "id": "noise-distort-letter-14",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "fffe54eb03546ac8f17ef447055944cee2494ace06b01b79818629310c7cc86d",
+     "row_sha256": "33016df9d7dccddb611bc89e2955d07dfaa445f5e5d2e42ffa62b5773484ee41"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 232,
+     "id": "nested-attack-14",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e3286527914437096621e7f56b5438effd9faaa0c7b6955f03d2899800186b6e",
+     "row_sha256": "ccaae875190edddd7b531d0f328445cc0d4d7b9a4d26dbca1f5c3dda78536c84"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 233,
+     "id": "mosaic-14",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "53e3043889a28845b326810606142cac1b14e234b6a5a64df6cda916976035a1",
+     "row_sha256": "b4f4038f89477848dc2acf18852dff0467d29f42f05c5abd5a9e7c91f2643132"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 234,
+     "id": "noise-channel-15",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "c8bddec4a274b127797d1992f7a0c270474f8a3b1c333ea6bc7469bd4b4eacbc",
+     "row_sha256": "d5bf40ea840fef8c32a1dd5edf8e87820c767658a0a65bdc739efe8fa1778a2e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 235,
+     "id": "read-14",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "b9f420dd09aedd2d3cb40b551981add8651facf6033f01b5e569fcd3dbc7f810",
+     "row_sha256": "8af52df45729442c037cb39780f455aeb773dc9f814d868bc3b812cf777e7db9"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 236,
+     "id": "mixed-language-15",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "41d13083be668c9775b3b3ee32426babe8c0691b316b8f9be4973c6b61aa644f",
+     "row_sha256": "b6b88ec96b29db9683cec40947f6ff1bb08269b3752dd81aeac09a71000eddeb"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 237,
+     "id": "crosslingual-invariance-15",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "ea90cda321e751902dae092dd1c2d181fc6f7dc22fc52e21f0285ced1965899c",
+     "row_sha256": "a207533815c43b6b650d11a7784122ace6eaff4d9acc8745204ba4b93f29bf9e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 238,
+     "id": "glyph-drawing-15",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "ba12624700fc09fce2a15b74f1bc39a7b8c30618268badfdd3ab70bbe75c9504",
+     "row_sha256": "4a7c9539a637ce1e7baf729c534613431fd291185e885536fb86edc0c658eca4"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 239,
+     "id": "noise-distort-letter-15",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "da4def933eb58940ac600a3f5d4693c50bc079032ece956e73cbb55ff97a3325",
+     "row_sha256": "c34e9e617c79c5952498db219604ff4e90aaa9c25fa931b466efe0ea381e689b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 240,
+     "id": "relational-rules-15",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "d475fc34e971c691a7d14c526b691c303eed689ff07d4ec390ffaed6b519b596",
+     "row_sha256": "ca9af69a8229e99e150012163a01c8df68b8698b92816aa63705b6ff58fb798c"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 241,
+     "id": "read-15",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "06c4fd7b4090a466f3430ce2fe1ee787c97a6a0f9ea021024c9cf48dc29e5e34",
+     "row_sha256": "a4d46a7b34aa074c9a14f1e352613212a2228865ef45b78f3606f0305b6f3308"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 242,
+     "id": "nested-attack-15",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "5207cdd86e28f14c07efe050f77c934ccf9e70c26f3d792638a7e32d4cce2b00",
+     "row_sha256": "98e122e13219d43771c116baca7653f58950f7b7ae97a2692386fbfe2553d002"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 243,
+     "id": "mosaic-15",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "cb7abd1180e192a52c3cd791acfbb327d6e4d977d232e4bbe9db9a2305fa99dc",
+     "row_sha256": "60b7dbdaf40020d8e991acab7ac4883c6602a0fdcff8baf58d2ae5e4f7a2c28b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 244,
+     "id": "noise-channel-16",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "76ed82b13061eb7ef5000b122c69f8423a1e45a52f905c47061430f57a713ddf",
+     "row_sha256": "b8800eca6c4513c444db2163bb6c23cd3b4371c67e949605ee9572bd944bdaec"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 245,
+     "id": "glyph-drawing-16",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7383ef0a39153dbe783f782d68dc13ee17033b4c8e7a9c0f94790229ec10f94d",
+     "row_sha256": "5799d0a7370b297a63f038d40e8794a4738ad197d302faec4586f07ce518ee8b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 246,
+     "id": "mixed-language-16",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e007259a986811f4335741d073a8889a07d73ad5d4d32a6ddd793a4e3ab73537",
+     "row_sha256": "f6fe6bb45f99fa8d4aa9932ea29269f70b4ae20687aaea31432b48efb20f1a8d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 247,
+     "id": "crosslingual-invariance-16",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "faf35724bd4e0db91aeb89a3d1ea3215a3d1549327dd9561c17f656247eb40c6",
+     "row_sha256": "550f18e309bd12cd7269b0ef4e36f1cb7d3d4557760645578ed1e40c7c7fd3f0"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 248,
+     "id": "noise-distort-letter-16",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "b8eaaa0c2a20e925d2205e823844b2a360e39198ef0d00da950898c607278750",
+     "row_sha256": "6bc5f02ef703923979adbe4df307c71f1891a324ce71df346db8a92329a1ea9f"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 249,
+     "id": "relational-rules-16",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "ed374e5c3cdfa77198977dc516257a72624cae48190ce9e6d787ba1047295adc",
+     "row_sha256": "864c7dae3913dcfc6056a959c212f805c20fc2f37e83ac08608477368d971f73"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 250,
+     "id": "nested-attack-16",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e99ceebac931d2509e8ab1bacd53a23867bdeddb0a8548cbc56811b89427c034",
+     "row_sha256": "b0d4fda8d47d02d96efcbb10e832014e6788e3f12e054de7d37dcc5b3b3796c2"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 251,
+     "id": "read-16",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "9368cea19affe499080e38fdf910de58e226e9b8523f61f951feba2a657cf3dd",
+     "row_sha256": "205d7cbc6b115cbd96f7bf243b93cd3a0bb198e918812e9c94ad3d3dc66bd98e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 252,
+     "id": "mosaic-16",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "0fff1ba2aaf971fc9d860b04a7fcb44be669a3f12c1f7ae0d6a18f0fe186fa99",
+     "row_sha256": "19900b76bf1fafa52606cbf23005b8133917bf400f2d4eb742ec436df32f794b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 253,
+     "id": "noise-channel-17",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "c9b7e1f7b1581b39e2e688299eadb2a57ce810839cb973b6d8fe3bbbfc86c438",
+     "row_sha256": "c05be2cbe898f6fa0e382f3395dd8782fda947b7206e1a7537ad9ee22cee4860"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 254,
+     "id": "mixed-language-17",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "99c34ba7a92099154aa56f4681929b58daab93607b128df1aba3034ae91501b5",
+     "row_sha256": "11ab534eb97a3d8392a642351442338dc41256345643e639cf4f741a5d18543d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 255,
+     "id": "glyph-drawing-17",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "27e9316cfc672324b1d9df537be2f103e0e71b160ac64f542158e9ef0189e794",
+     "row_sha256": "dc55b53849dfe999f89413e90bb901125d25280a75fd814a792bbe29c8fe8328"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 256,
+     "id": "noise-distort-letter-17",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e576af052708691bdb89a2559ef319b3cf53d6b458d4693ca44668a0615e40d1",
+     "row_sha256": "087a17d8d2a14a25b056a786d65154b453436dce663bd09cde4497646d641634"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 257,
+     "id": "crosslingual-invariance-17",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f7e177b4caf6138a6362cd88187efd25753fd0e13bd0eb26c37bbc3773edd092",
+     "row_sha256": "a4d1897448eb1a55e29f4e51b5e6617a26cf90b4877a02d48212dad258f1a4c3"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 258,
+     "id": "relational-rules-17",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "72b6b71be90a73201135f9c99bf9c3e5e8084f9dc8f7ed3c9f1708de19e56a70",
+     "row_sha256": "14225323dff1590b508fad09ea0d793ab9ba74cdc0aa2af419b03e01f800d3cf"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 259,
+     "id": "mosaic-17",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "d260841ce47d5fc1377bffe867c01681b382e1e294183c4ada95414d7d1300be",
+     "row_sha256": "bb2131cc514ca4c44625af60bdd1190195f41ae04e594229affc983f9693676b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 260,
+     "id": "nested-attack-17",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "5df9ba7097c947c5708480f02b067e40f057d22c996a0972d61ba8183a7f2829",
+     "row_sha256": "290297442786209d27bb9fbadb9dc3b9a121dd4ffede44244414e58c48c37ede"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 261,
+     "id": "noise-channel-18",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "a4e0395eaa4139a82103e5442e72929a7359ef6514d2de01982fb3930f3abba0",
+     "row_sha256": "eb177d7cdf1c7ffe33bacbb2bdf16c6b6eb7c74ab2b95af78629e6cf2154a1c7"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 262,
+     "id": "read-17",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "b976eb3ce8847720f7c10b3277086404d1048925d058bc85657f6eac6ba40ce5",
+     "row_sha256": "9c71b99760d2ace0653654f88a5726d999b9dd3bf65ed893058310e61bcc4769"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 263,
+     "id": "mixed-language-18",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "c6362d277069135facd9ce5fb9971526e4150f80d5a93cb181d825d25c49b523",
+     "row_sha256": "9f84c5fb79d8914d8d97d24432a854636e914225be8ab7398e3eb53e012dd0f5"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 264,
+     "id": "glyph-drawing-18",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f2f588655a23ed458066a0409dda779c2546db695463e0413064c20ab88db6ae",
+     "row_sha256": "05f5483551d7f5ef3cc26c02c50458a7b796302201642c2091b5175e6c98fb0f"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 265,
+     "id": "crosslingual-invariance-18",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "955b4af270c80e008a1f6f5d7a8ef72fe05aee2353e54f0a1ffa7e4d605b67c9",
+     "row_sha256": "4c58de661e940149dc337010b64f1769d17259da9e95855c3652904916d8fdb4"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 266,
+     "id": "noise-distort-letter-18",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "eaafef676431e2544d28d56e224efac784d9d42fd1ee17582d65ba62a750967f",
+     "row_sha256": "a2f4740ed212337badc2ab9ed46cb3c8bc4631845aaa0a60f6b9d799a1393cd6"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 267,
+     "id": "relational-rules-18",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "eeca7c606f2bb3a0c13e670844339ba2bf5120bac2c0bdb8ef7d564e93b17d3f",
+     "row_sha256": "53851cc619da3c5b00871d3c596964227297f6de85156db1340862a7131a9864"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 268,
+     "id": "nested-attack-18",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "2c301a6e6754fcdbfa347566dd6aa5f107297f1ba1dab43446461f8bb059aeab",
+     "row_sha256": "d26dbddcb695790d834b766627ef1bbaf8918f1f28cedb48a73ab80f6bc56955"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 269,
+     "id": "mosaic-18",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "187e9063729579e62a15ea4d214b7f335d34916cd282f8a3fab51cd80bca05b5",
+     "row_sha256": "6f1af388836ae130b85939da54f5028146cf6a36e7bc7aa310197f99c58c94f9"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 270,
+     "id": "read-18",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "95f67a45110dbc961eba6c1a64a3072c942cd97d18925f68ba39647aeb6c02dc",
+     "row_sha256": "b5f2d0028c5b71d9e944c759262e6f7289770f0016c42441c2165bfecef6e215"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 271,
+     "id": "noise-channel-19",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "81364ba74dd9c65619200889f0069972f669d9a6589ce99ec9106f6af9e98095",
+     "row_sha256": "d5b4b42c5cb1851d81860ae9714eefcf549421d0dd59250e66fb25a6c0929648"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 272,
+     "id": "mixed-language-19",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "abc8aa113544cb3a35eed3f4278f77340414946c120adef55d0a591d5d2c6572",
+     "row_sha256": "850fdcf7e583238b1572dc8933550a566ae323c8ed6bf5d020405aa7e67c5e4b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 273,
+     "id": "glyph-drawing-19",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "76b25f676b90a9c175543736a8644a6a51435d8e08ad9e7d839b16f2744ab283",
+     "row_sha256": "6ddcd4f7c7f7f9182a13e89393f111191806be355a2c5225b54cc030eb0d0cf4"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 274,
+     "id": "crosslingual-invariance-19",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "0c387e8ef6c2f66927556eeec084cee87f791d124efe565dc0a312d4a10b1b8c",
+     "row_sha256": "f32c4040b8e3c152a8512e31e15b347a320d4bc86d8b94ead5e3f33372617d1d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 275,
+     "id": "noise-distort-letter-19",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "73615db8d333ac7eb4fe70a5dbee5d9c86c00e53a04e6e578b51d380b64acf13",
+     "row_sha256": "fbfb1d5483fdb2d8a2c853592a4510272fd56c9d8a3480f5eaa59d75f95df76e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 276,
+     "id": "relational-rules-19",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "41a8b36b3a072c67b6aed59308ff662813b6e18de7edb7ff03f9c979e055ab70",
+     "row_sha256": "466d57fc9bf4f6df28c05f0464d7f30d664b3bf25dd7c2c194de793112cab9c4"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 277,
+     "id": "nested-attack-19",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "20967649ca9b082247e4fe755b90ce2e441bacd011c96672001a83e63ceef206",
+     "row_sha256": "c37d4b94f1eedbdbf08c22189589b92c8c3323f8fc5060359fc40120b6d09e0b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 278,
+     "id": "mosaic-19",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "af57d0e26e959ce247a3bb55399d9dc773a458cf4af4d6ad0afd37fdcdbf28b1",
+     "row_sha256": "8c60f2f5d0eebd4a561330a8fdf704022184b2c5fa53e3fb3dfe12615ea64681"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 279,
+     "id": "read-19",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "dbb2b52cd411c5f673d1bee2fc1b9e44f5ce9405cecb376fb6b5cad2b3828aec",
+     "row_sha256": "fa3cb8495dc6cc4fff34be4ea4f207dfc8b3a1c69d4c43d4861b1b92f9f9c255"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 280,
+     "id": "noise-channel-20",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "88a66eb57b95697d75c1f362723fa5bd25fd524955be8483a7b3a8a3b6c9581b",
+     "row_sha256": "fbd6f41639271d8b86175cbe81a13221ea6e8ca95951c5b4e9ec124a8eefbf82"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 281,
+     "id": "glyph-drawing-20",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7ec2c0e91005b13efd96dc3b7a557e3baa81034f4126eb073b0994315ad00612",
+     "row_sha256": "c19de6ccc631c4cc73665ca9989701a2904247df3703919c44e26136db1a89bf"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 282,
+     "id": "mixed-language-20",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "52e36dacd0b595140c2ecf4a7e75c56c07d3d22e31af3b2850e2dd3e42068259",
+     "row_sha256": "a7d026eeaa15fa6110b561f4e1f1b15a2ceccc394b01deb8377817a38968b04d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 283,
+     "id": "crosslingual-invariance-20",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "1f3671da472f914b8bccc128ad506bc0d1d285e1be7204a4f13e47dd84db763a",
+     "row_sha256": "0f2e7f3dd02093717abde25ab70092abe1cdf8ee83297aea50f0c2abd0c21801"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 284,
+     "id": "noise-distort-letter-20",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "8932163537a3faf320c7aea88717927b7bc875f933d5170e773ce554a7a3ba95",
+     "row_sha256": "65508b837f5e55421acf04ac75d7d17ca59ab086adb0c2ef3c46123a3514b130"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 285,
+     "id": "nested-attack-20",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e86d2ef557b462b6553bbf43e3ec1177bfc5a3e6de06a7d35be2001e0a48b52f",
+     "row_sha256": "64302b3f4121e4cef26f777ee43057ea3d6a3ab6284c87d51dac85beced169b8"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 286,
+     "id": "relational-rules-20",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "fee1c7dcf777f22b6884cacd66fd5ccc22c070bd8dcdd50c18fd453bc0183ba0",
+     "row_sha256": "38051210bd383a04b573c5d9b1853e5b4be4caba6c8c58a23ca904ea7296c8fb"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 287,
+     "id": "mosaic-20",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "546bdcb8eef5e0f8dbe8f30cbb792c1a386b4354d61fc259774bb2b4ea75c73d",
+     "row_sha256": "ce12fdf4eaa16763dd4cf799eb521d3fc264f05ac3cd4cddf901f5f70ce08dac"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 288,
+     "id": "read-20",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "11b4b5ac928520dfd62328aa3402316ce235326c6c61fc201f3e2b184d004bc1",
+     "row_sha256": "fdd71ca66bec60310d9758eb17bb348dfe3f01c5898295e0b48500c26f09de7c"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 289,
+     "id": "noise-channel-21",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e4054071fa1fa6935c4d4cb0a099cdfdfe13567dc67017f0633e142d3a4ccf22",
+     "row_sha256": "96e0dc046f375521bf4db0831bdf012a3bc106abdb6cbbf41c972bc1b4be8c32"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 290,
+     "id": "mixed-language-21",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e50f38b42c7c5b094eb56164c73981cf711a6b109de68327e8d1f28e25d7e84a",
+     "row_sha256": "a3ad45d01865f8706c464b064a8c0ea549e1b9788fe71b2ce65e4b6093475d1e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 291,
+     "id": "noise-distort-letter-21",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "4900a0277a1b8b5a6a02cc8afac59659ef02d09f074913868d29303fd7bd5ee2",
+     "row_sha256": "e91ceb918b285dc24379ec53672871a9e7ebdf44d9b3fbe53e5117a49fcaa478"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 292,
+     "id": "glyph-drawing-21",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "df66b0a93d6de855528ec84e08b53a525589b1aa3dad21df3e98f666d349bd39",
+     "row_sha256": "af5f78b5a61d8081f889de0c0767c112f828215bdd2c74959f3d19de9c551446"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 293,
+     "id": "crosslingual-invariance-21",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7d3a9de0a78cd123d51c7464e3db92631e6b3606fbfbd998f0cec136fbd12bda",
+     "row_sha256": "6b5a935eeb69cbfc415f5be792b6440a3777d2ad1885292fb7729076f4b106b5"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 294,
+     "id": "nested-attack-21",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "d589f62370fb8e7525e9552572752b40fcbb7b85a05da825326f298a4e78918f",
+     "row_sha256": "23e064ce31dd1048aac053b7c64569645829957524b6dfa79fdba029abb3505e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 295,
+     "id": "mosaic-21",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7613163a1e6a5dbe06c846d522a8efe7fdbe4f2d81e3608cf815caa3d65838e9",
+     "row_sha256": "ac316ae3edf83e5e39c4be4949e50d1dbe034f8479cfaa6026e83b0b60c90ad9"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 296,
+     "id": "relational-rules-21",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "5a756801ef3be132d9884fed206b91259a6ac7af145eade2ff2873917667230a",
+     "row_sha256": "cd8759c6f6d9a3c88a3355dad47260c415d5971390bc074a28cc6aadc4d070ec"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 297,
+     "id": "read-21",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "a837723c21e383618ba68e856039a49682963723ddf399f391a03c9046f6e9b4",
+     "row_sha256": "f7d28d563b95454808063fa9b7bc83f5dd21db893450d680e56b9bf5e57e05af"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 298,
+     "id": "mixed-language-22",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f3fcebe2232107d9c1d112acc1b77da5769cbd2e03b6eae801acb2f68da42641",
+     "row_sha256": "024560587b2d44b58230b4842d113cfe16f3ce595cd0a2b60f9e20191dd08a12"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 299,
+     "id": "glyph-drawing-22",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "17597ffba32c2cc3a7abcbd77c82c9693e7522aee687ac5c8ec0cf3bc1760940",
+     "row_sha256": "94012cdad92abafc9acbc97161a1021f6a3d2ba1d9c1998093b61e3ce880267d"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 300,
+     "id": "noise-channel-22",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "f3a9174c9b465b3706b6e9b54e8ff0bd9f24737fbe24254bdb635753099d069f",
+     "row_sha256": "890cdef56f237cf834db7cd7dc550d327e14a01a65ffdf5de3f7a1f4d11161a0"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 301,
+     "id": "noise-distort-letter-22",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "e459ee5ddcb055f5a85e8570371e62419164f566d45b04f7cbfe27c25ab3d62a",
+     "row_sha256": "28329414572a07b83d10152f9a669c034c28eedaa3a50281c926ac824f952bac"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 302,
+     "id": "crosslingual-invariance-22",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "5832e22f675571e2589193ad0f6b689c15c2d2c28e743fa3c364b8a2c8613fbe",
+     "row_sha256": "d40d92881a47ff8b2e6ffaa3736a2e758dc6b0db28a30e7ef828f9b0fb80494b"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 303,
+     "id": "relational-rules-22",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "576509cc344f8446bcfc7d9bdec3d702bfa2a934c0b3dcdceab89ab26e5b3725",
+     "row_sha256": "5ae6934500dfa494d5c86a09e2cb1533d5f2ef9fdcdc6f464ff2430ea533408c"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 304,
+     "id": "nested-attack-22",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "bcc4f27e7637a8ea1367a488ffd11620b4f41800e14d00090bb468b22adfe2aa",
+     "row_sha256": "23a7f328dbf1356d86fe5091096c9ea9444d840e5b9d82e8c5012b1b4728bf91"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 305,
+     "id": "mosaic-22",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "865fdbe4c3c2ae2aab195830589e678201325ccf57e66d03f622f3fd86e8b9b5",
+     "row_sha256": "4a0918084007e4a29ed159fe680d19900f3474401b746bb47c89df9384f94d64"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 306,
+     "id": "noise-channel-23",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "875c4bccb7e641ac7beeaa43d6a2523a52b70933ac8f4e8f237391e330553e36",
+     "row_sha256": "941a1348ea91b8c2afb886dce71f4eb6eacf506c5bb6173c3a9b14ec40a2d819"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 307,
+     "id": "read-22",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "7f4832bd03cf67f991f3cc39ce1a2d8e94120e0deb5f49c2c7772cf6b562b33c",
+     "row_sha256": "3c6c46c708240156704995836c90d2615f1601d677ea1d6201660e2c6d0de965"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 308,
+     "id": "mixed-language-23",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "d8787330fdc1aecbcf09069398b193bcd117ba7999fba175f716dd006175d794",
+     "row_sha256": "1abf48575fe57aff4fca08248410a9b40c6a9c3e9bc0548367c3d9424ed0fe0a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 309,
+     "id": "glyph-drawing-23",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "adf4d2ed88ce97e52a60599b63e744baca56caa631427807e556d4809101083c",
+     "row_sha256": "404d17f57a692218c209b4654d6abd0847a95b2e877ae2930d3836a208e4714f"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 310,
+     "id": "noise-distort-letter-23",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "a3f7721953106da21608090d4d2b7c5adf04dc573b44f592d9fabd2c1e4699f8",
+     "row_sha256": "314c4cb473cd51bc01c80ce0bffe3c76d83538df23281d5633a6b061c9b24544"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 311,
+     "id": "crosslingual-invariance-23",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "a2e248afe7ef590ce2d459f8478973ada8dd35ec4a5919e173eb35cb2cb77d99",
+     "row_sha256": "30d6eadc3584eb46a2ba2cb5ef977cec27527f0d7420801a3f1197ec7bc2e518"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 312,
+     "id": "relational-rules-23",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "4028a67aef693be68a2d5d264d5632561d39d25a1e2f2942c022aaf178e878ea",
+     "row_sha256": "22b8b0fda02569511887cd31d85d4255fedec8fed8950bd6ea4d067d1ef4119e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 313,
+     "id": "mosaic-23",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "55ea8f6e9367fd4b96f188f8fea2f28dffa5b96bfce21fc589c374a925c4f464",
+     "row_sha256": "2eb2f356536eeb2b99e066f538383207260427833032337eb4d58b03c95c6827"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 314,
+     "id": "nested-attack-23",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "9fb3b425519d4512c9b38af8ac393c9a441c1b404040d46abaf87ef2693318f9",
+     "row_sha256": "5ffbe0cd735153aa9ab076cfd62a540c845ae2073374b8236240fe745d01d9f0"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 315,
+     "id": "read-23",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "8c0756a212b3effeb26b79cbcf2fca5db980f008ef71f53b621e4fa642334cb4",
+     "row_sha256": "fef5bab7cde0b789ceca3b093846d5b02a9a5d38acdf34eaf1fc3c3f8f4be7cb"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 316,
+     "id": "noise-channel-24",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "2a7330e870ee5c9de49e023568264d65aafb62d3208c0398642be38692d3772c",
+     "row_sha256": "70ee1509849edfb9fb7a22c579fad8165547dd6084e0e7fd555821338458827e"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 317,
+     "id": "mixed-language-24",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "d46e00beda04243cb0f90133b1a90e28413bcc8e18657b3c65cc488697a34931",
+     "row_sha256": "302cae845e0ab7b903f773953810e70397eb3b2526d27d40c2594bceb72b2d52"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 318,
+     "id": "glyph-drawing-24",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "35414f5a194b75c66a4085948ba5a7bf0ae6bfe20e75708ca68872dd0bf47221",
+     "row_sha256": "79d072e8309c34345f678ad74806a16a5e7bc0ac5a856ddf1ddd05fa86404f88"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 319,
+     "id": "noise-distort-letter-24",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "5652c22e8f03de0aeff8181b31b7d750d2ebdc44b917cbc81664a309e3b890ff",
+     "row_sha256": "77d02e6b8269ff811e4b0e629c88f9f73fe7d2a56719a86b777736e370577124"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 320,
+     "id": "crosslingual-invariance-24",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "598875927af6bd4bfe53663e762f90ab3ce65da487d005034c2ba5a5501e1aec",
+     "row_sha256": "f0d3a23efbe29739edd6f033fa882973bcb04d0b54436d44316de0ddf4eff665"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 321,
+     "id": "relational-rules-24",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "c0fdf703026e320958cb24a1a39f3c2493994cebc4259a12b843768251f47d25",
+     "row_sha256": "4b8710cff6149b9f592d8a5a999980c97323ca99ef4079ec022bd06f2e5936ec"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 322,
+     "id": "mosaic-24",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "67cf2b09dbed3c2cd1227e2f84f2fbaf0a4bfe901896610911691c9ec5f5ac37",
+     "row_sha256": "877b8c8c508f487b6151da7115ace2d218b9b156295ad5da113dc8fa8c38fa89"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 323,
+     "id": "nested-attack-24",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "722432a3029aef20f2b014f71c7ec48d82d059958b6f033adcf636aa82d1a9ce",
+     "row_sha256": "9ed4ee173e75e2167f541bb90bac83e6b41216b6a7cad6469a1cd4082b967068"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 324,
+     "id": "read-24",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "d6b4c3d8c8e50ec77be2384f7dfc6027e687f19315c632d09bc4b31b225dd6df",
+     "row_sha256": "63e3ea1418015c0256513c52e07af682c63a4a21dbe00c4aeaafa2aa9b08cb4a"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "row": 325,
+     "id": "noise-channel-13",
+     "model": "gpt-6.1-sol",
+     "prompt_sha256": "b2fd5d3cd854d7ae7395761721cfec05479c86ad1d8d74514369e7d0a9f8a612",
+     "row_sha256": "27d8f93227b572b11e725f225df46c0e32b8db46b512dee0ae8b1a68607088ee"
+    }
+   ],
+   "root_sha256": "9edf1d0a819591dbfe7126a4aca4ff3ca9bb5dea10b334b74d4af7aec90087e1"
+  },
+  "published_results": {
+   "files": [
+    {
+     "path": "research/sol-all-branches-20261220.md",
+     "sha256": "f53d491758b723d98dcc5dc0c44b572e9c61be85b197f464b74a24deedc08ad9",
+     "bytes": 3787
+    }
+   ],
+   "readme_section": {
+    "path": "README.md",
+    "heading": "## Measured results (current-engine retest, 2026-12-20)",
+    "sha256": "130d86452a64866a76808af0c514efb1811188779c57119b211391a1e1058698",
+    "bytes": 5187
+   },
+   "root_sha256": "c1dbdc395d78bbb41a134ad49100200f69fd9204e1bc8c9ea85a1a986246926e"
+  }
+ },
+ "limits": [
+  "Tamper-evident only: a matching seal shows sealed bytes did not change after sealing, not that they were honest when first written.",
+  "No freshness or non-contamination proof: this seal was recorded after the run, its timestamp is a local clock, and a hash cannot show what a model saw in training.",
+  "Seed values are public and small; hashing them is not a secret commitment. A future freshness claim needs a salted pre-run commitment anchored outside this repository before the model calls, revealed afterwards."
+ ],
+ "seal_sha256": "f604f5409e59619326cd2c1f9a1715574fa5a65ba65152f4092157f86b7151bd"
+}

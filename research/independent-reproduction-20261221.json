@@ -1,0 +1,1358 @@
+{
+ "binary_sha256": "df1ea2fe9fddba561c182b161386339b70acde8a99d70b09cf0c55a1c8eb1737",
+ "harness": "independent_reproduction.py",
+ "not_covered": {
+  "deepseekv41flash-read-rebuild8-*.jsonl + deepseek-read-rescored": "same historical READ engine; rescored file has no raw replies",
+  "root runs/ (../runs) batteries (all-criteria, relational-compare, dynamic-attack, k-*)": "outside the rust product tree; not shipped evidence for the headline numbers reproduced here",
+  "transfer-*.jsonl / mercury-*.jsonl (2026-12-09..11)": "historical rebuild-8 Python engine; no task battery file in rust/runs, ideals embedded per-row; seed regeneration would need the historical engine, not the current product tree"
+ },
+ "regeneration": {
+  "current-retest-battery-20261220.json": {
+   "description_checked": 22,
+   "description_identical": 22,
+   "file_sha256": "6f42e165ffbb5b3a0b97748558d4978a5fc4cc06e8f2e5fe3a9255ce2951735d",
+   "ideal_checked": 27,
+   "ideal_identical": 27,
+   "mismatches": [],
+   "non_regenerable_from_task_file": 3,
+   "prompt_checked": 27,
+   "prompt_identical": 27,
+   "refused_by_current_gate": 0,
+   "regenerated": 27,
+   "rules_checked": 22,
+   "rules_identical": 22,
+   "tasks": 30
+  },
+  "distort-ladder-tasks-20261218.json": {
+   "description_checked": 0,
+   "description_identical": 0,
+   "file_sha256": "9eac93c10f00fa1382e4ead1bb468b51a59e7927e32813eb12b568713a764613",
+   "ideal_checked": 0,
+   "ideal_identical": 0,
+   "mismatches": [
+    {
+     "detail": "error: extension \"noise-distort-letter\" seed 93100: task refused admission to measurement (every task needs a verified unique-ideal certificate, no exceptions): prompt contains engine-private metadata \"plain_question\"",
+     "id": "L1-93100",
+     "what": "refused"
+    },
+    {
+     "id": "L1-93101",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-93102",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-93103",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-93104",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-93105",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-93106",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-93107",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-93108",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-93109",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-93200",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-93201",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-93202",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-93203",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-93204",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-93205",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-93206",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-93207",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-93208",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-93209",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-93300",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-93301",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-93302",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-93303",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-93304",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-93305",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-93306",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-93307",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-93308",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-93309",
+     "what": "prompt"
+    }
+   ],
+   "non_regenerable_from_task_file": 0,
+   "prompt_checked": 29,
+   "prompt_identical": 0,
+   "refused_by_current_gate": 1,
+   "regenerated": 29,
+   "rules_checked": 0,
+   "rules_identical": 0,
+   "tasks": 30
+  },
+  "final-rust-battery-20261218.json": {
+   "description_checked": 22,
+   "description_identical": 22,
+   "file_sha256": "ae5618ab1e264c9e8c9680e4596d3d69d1c2f257474a739fb8968a744d3b8b8a",
+   "ideal_checked": 27,
+   "ideal_identical": 27,
+   "mismatches": [
+    {
+     "id": "comp11",
+     "what": "prompt"
+    },
+    {
+     "id": "comp7",
+     "what": "prompt"
+    },
+    {
+     "id": "cust_mult",
+     "what": "prompt"
+    },
+    {
+     "id": "cust_multi",
+     "what": "prompt"
+    },
+    {
+     "id": "cust_word",
+     "what": "prompt"
+    },
+    {
+     "id": "irr25",
+     "what": "prompt"
+    },
+    {
+     "id": "irr25b",
+     "what": "prompt"
+    },
+    {
+     "id": "irr33",
+     "what": "prompt"
+    },
+    {
+     "id": "irr41",
+     "what": "prompt"
+    },
+    {
+     "id": "perm_sym25m",
+     "what": "prompt"
+    },
+    {
+     "id": "perm_sym25m",
+     "what": "saved-prompt-unpermuted-bug"
+    },
+    {
+     "id": "perm_til25m",
+     "what": "prompt"
+    },
+    {
+     "id": "perm_til25m",
+     "what": "saved-prompt-unpermuted-bug"
+    },
+    {
+     "id": "pyr25",
+     "what": "prompt"
+    },
+    {
+     "id": "pyr25m",
+     "what": "prompt"
+    },
+    {
+     "id": "pyr33",
+     "what": "prompt"
+    },
+    {
+     "id": "pyr41",
+     "what": "prompt"
+    },
+    {
+     "id": "sym25",
+     "what": "prompt"
+    },
+    {
+     "id": "sym25m",
+     "what": "prompt"
+    },
+    {
+     "id": "sym33",
+     "what": "prompt"
+    },
+    {
+     "id": "sym33m",
+     "what": "prompt"
+    },
+    {
+     "id": "sym41",
+     "what": "prompt"
+    },
+    {
+     "id": "symirr25",
+     "what": "prompt"
+    },
+    {
+     "id": "symtil25",
+     "what": "prompt"
+    },
+    {
+     "id": "symtil33",
+     "what": "prompt"
+    },
+    {
+     "id": "til25",
+     "what": "prompt"
+    },
+    {
+     "id": "til25m",
+     "what": "prompt"
+    },
+    {
+     "id": "til33",
+     "what": "prompt"
+    },
+    {
+     "id": "til41",
+     "what": "prompt"
+    }
+   ],
+   "non_regenerable_from_task_file": 3,
+   "prompt_checked": 27,
+   "prompt_identical": 0,
+   "refused_by_current_gate": 0,
+   "regenerated": 27,
+   "rules_checked": 22,
+   "rules_identical": 22,
+   "tasks": 30
+  },
+  "gemini-spatial-battery-20261218.json": {
+   "description_checked": 22,
+   "description_identical": 22,
+   "file_sha256": "eae1fa8bfca4d65735e2524736f04ce8bfe7b69a8a27b24029949fa62a022a73",
+   "ideal_checked": 27,
+   "ideal_identical": 27,
+   "mismatches": [
+    {
+     "id": "comp21",
+     "what": "prompt"
+    },
+    {
+     "id": "comp23",
+     "what": "prompt"
+    },
+    {
+     "id": "cust_mult",
+     "what": "prompt"
+    },
+    {
+     "id": "cust_multi",
+     "what": "prompt"
+    },
+    {
+     "id": "cust_word",
+     "what": "prompt"
+    },
+    {
+     "id": "irr25",
+     "what": "prompt"
+    },
+    {
+     "id": "irr25b",
+     "what": "prompt"
+    },
+    {
+     "id": "irr33",
+     "what": "prompt"
+    },
+    {
+     "id": "irr41",
+     "what": "prompt"
+    },
+    {
+     "id": "perm_sym25m",
+     "what": "prompt"
+    },
+    {
+     "id": "perm_sym25m",
+     "what": "saved-prompt-unpermuted-bug"
+    },
+    {
+     "id": "perm_til25m",
+     "what": "prompt"
+    },
+    {
+     "id": "perm_til25m",
+     "what": "saved-prompt-unpermuted-bug"
+    },
+    {
+     "id": "pyr25",
+     "what": "prompt"
+    },
+    {
+     "id": "pyr25m",
+     "what": "prompt"
+    },
+    {
+     "id": "pyr33",
+     "what": "prompt"
+    },
+    {
+     "id": "pyr41",
+     "what": "prompt"
+    },
+    {
+     "id": "sym25",
+     "what": "prompt"
+    },
+    {
+     "id": "sym25m",
+     "what": "prompt"
+    },
+    {
+     "id": "sym33",
+     "what": "prompt"
+    },
+    {
+     "id": "sym33m",
+     "what": "prompt"
+    },
+    {
+     "id": "sym41",
+     "what": "prompt"
+    },
+    {
+     "id": "symirr25",
+     "what": "prompt"
+    },
+    {
+     "id": "symtil25",
+     "what": "prompt"
+    },
+    {
+     "id": "symtil33",
+     "what": "prompt"
+    },
+    {
+     "id": "til25",
+     "what": "prompt"
+    },
+    {
+     "id": "til25m",
+     "what": "prompt"
+    },
+    {
+     "id": "til33",
+     "what": "prompt"
+    },
+    {
+     "id": "til41",
+     "what": "prompt"
+    }
+   ],
+   "non_regenerable_from_task_file": 3,
+   "prompt_checked": 27,
+   "prompt_identical": 0,
+   "refused_by_current_gate": 0,
+   "regenerated": 27,
+   "rules_checked": 22,
+   "rules_identical": 22,
+   "tasks": 30
+  },
+  "muse-battery-20261218.json": {
+   "description_checked": 22,
+   "description_identical": 22,
+   "file_sha256": "90e3bd01bf36c9be0d2640578c723c83a23891c90adad8d26629166178cc1110",
+   "ideal_checked": 27,
+   "ideal_identical": 27,
+   "mismatches": [
+    {
+     "id": "comp11",
+     "what": "prompt"
+    },
+    {
+     "id": "comp7",
+     "what": "prompt"
+    },
+    {
+     "id": "cust_mult",
+     "what": "prompt"
+    },
+    {
+     "id": "cust_multi",
+     "what": "prompt"
+    },
+    {
+     "id": "cust_word",
+     "what": "prompt"
+    },
+    {
+     "id": "irr25",
+     "what": "prompt"
+    },
+    {
+     "id": "irr25b",
+     "what": "prompt"
+    },
+    {
+     "id": "irr33",
+     "what": "prompt"
+    },
+    {
+     "id": "irr41",
+     "what": "prompt"
+    },
+    {
+     "id": "perm_sym25m",
+     "what": "prompt"
+    },
+    {
+     "id": "perm_sym25m",
+     "what": "saved-prompt-unpermuted-bug"
+    },
+    {
+     "id": "perm_til25m",
+     "what": "prompt"
+    },
+    {
+     "id": "perm_til25m",
+     "what": "saved-prompt-unpermuted-bug"
+    },
+    {
+     "id": "pyr25",
+     "what": "prompt"
+    },
+    {
+     "id": "pyr25m",
+     "what": "prompt"
+    },
+    {
+     "id": "pyr33",
+     "what": "prompt"
+    },
+    {
+     "id": "pyr41",
+     "what": "prompt"
+    },
+    {
+     "id": "sym25",
+     "what": "prompt"
+    },
+    {
+     "id": "sym25m",
+     "what": "prompt"
+    },
+    {
+     "id": "sym33",
+     "what": "prompt"
+    },
+    {
+     "id": "sym33m",
+     "what": "prompt"
+    },
+    {
+     "id": "sym41",
+     "what": "prompt"
+    },
+    {
+     "id": "symirr25",
+     "what": "prompt"
+    },
+    {
+     "id": "symtil25",
+     "what": "prompt"
+    },
+    {
+     "id": "symtil33",
+     "what": "prompt"
+    },
+    {
+     "id": "til25",
+     "what": "prompt"
+    },
+    {
+     "id": "til25m",
+     "what": "prompt"
+    },
+    {
+     "id": "til33",
+     "what": "prompt"
+    },
+    {
+     "id": "til41",
+     "what": "prompt"
+    }
+   ],
+   "non_regenerable_from_task_file": 3,
+   "prompt_checked": 27,
+   "prompt_identical": 0,
+   "refused_by_current_gate": 0,
+   "regenerated": 27,
+   "rules_checked": 22,
+   "rules_identical": 22,
+   "tasks": 30
+  },
+  "noise-ladder-tasks-20261218.json": {
+   "description_checked": 0,
+   "description_identical": 0,
+   "file_sha256": "1b84da4f14bfd9dd55f9c0f66cc593f857ca3bb61d28d09e1b79fc80cc77caa0",
+   "ideal_checked": 0,
+   "ideal_identical": 0,
+   "mismatches": [
+    {
+     "id": "L1-92000",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-92001",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-92002",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-92003",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-92004",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-92005",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-92006",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-92007",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-92008",
+     "what": "prompt"
+    },
+    {
+     "id": "L1-92009",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-92100",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-92101",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-92102",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-92103",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-92104",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-92105",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-92106",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-92107",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-92108",
+     "what": "prompt"
+    },
+    {
+     "id": "L2-92109",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-92200",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-92201",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-92202",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-92203",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-92204",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-92205",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-92206",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-92207",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-92208",
+     "what": "prompt"
+    },
+    {
+     "id": "L3-92209",
+     "what": "prompt"
+    },
+    {
+     "id": "L4-92300",
+     "what": "prompt"
+    },
+    {
+     "id": "L4-92301",
+     "what": "prompt"
+    },
+    {
+     "id": "L4-92302",
+     "what": "prompt"
+    },
+    {
+     "id": "L4-92303",
+     "what": "prompt"
+    },
+    {
+     "id": "L4-92304",
+     "what": "prompt"
+    },
+    {
+     "id": "L4-92305",
+     "what": "prompt"
+    },
+    {
+     "id": "L4-92306",
+     "what": "prompt"
+    },
+    {
+     "id": "L4-92307",
+     "what": "prompt"
+    },
+    {
+     "id": "L4-92308",
+     "what": "prompt"
+    },
+    {
+     "id": "L4-92309",
+     "what": "prompt"
+    }
+   ],
+   "non_regenerable_from_task_file": 0,
+   "prompt_checked": 40,
+   "prompt_identical": 0,
+   "refused_by_current_gate": 0,
+   "regenerated": 40,
+   "rules_checked": 0,
+   "rules_identical": 0,
+   "tasks": 40
+  },
+  "sol-all-branches-tasks-wave1-20261220.json": {
+   "description_checked": 0,
+   "description_identical": 0,
+   "file_sha256": "cbe8c7e8d163e471f3c34a23974b1091592e654bcda35f76945cd831c5e2649c",
+   "ideal_checked": 0,
+   "ideal_identical": 0,
+   "mismatches": [],
+   "non_regenerable_from_task_file": 0,
+   "prompt_checked": 108,
+   "prompt_identical": 108,
+   "refused_by_current_gate": 0,
+   "regenerated": 108,
+   "rules_checked": 0,
+   "rules_identical": 0,
+   "tasks": 108
+  },
+  "sol-all-branches-tasks-wave2-20261220.json": {
+   "description_checked": 0,
+   "description_identical": 0,
+   "file_sha256": "1d3c58c5a69f8615075aeab88bb374456d1da169f93e75a99fc0f978f97ae957",
+   "ideal_checked": 0,
+   "ideal_identical": 0,
+   "mismatches": [],
+   "non_regenerable_from_task_file": 0,
+   "prompt_checked": 108,
+   "prompt_identical": 108,
+   "refused_by_current_gate": 0,
+   "regenerated": 108,
+   "rules_checked": 0,
+   "rules_identical": 0,
+   "tasks": 108
+  }
+ },
+ "rescoring": {
+  "current_retest_deepseek": {
+   "bad_json_lines": 0,
+   "battery": "current-retest-battery-20261220.json",
+   "classes": {},
+   "discrepancies": {},
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 0,
+   "provider_error_rows": 2,
+   "raw_unscored_rows": 0,
+   "recorded": {
+    "content_perfect": 0,
+    "mean_content_error": null,
+    "mean_form_error": null,
+    "n": 0,
+    "strict": 0
+   },
+   "rescored_current": {
+    "content_perfect": 0,
+    "mean_content_error": null,
+    "mean_form_error": null,
+    "n": 0,
+    "strict": 0
+   },
+   "rows": 2,
+   "run": "current-retest-deepseek1214-20261220.jsonl"
+  },
+  "current_retest_sol": {
+   "bad_json_lines": 0,
+   "battery": "current-retest-battery-20261220.json",
+   "classes": {
+    "match": 30
+   },
+   "discrepancies": {},
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 0,
+   "provider_error_rows": 0,
+   "raw_unscored_rows": 30,
+   "recorded": {
+    "content_perfect": 6,
+    "form_recorded_n": 30,
+    "mean_content_error": 0.12381438398342105,
+    "mean_form_error": 0.3065950895203271,
+    "n": 30,
+    "strict": 4
+   },
+   "rescored_current": {
+    "content_perfect": 6,
+    "form_recorded_n": 30,
+    "mean_content_error": 0.12381438398342105,
+    "mean_form_error": 0.3065950895203271,
+    "n": 30,
+    "strict": 4
+   },
+   "rows": 60,
+   "run": "current-retest-sol-20261220.jsonl"
+  },
+  "distort_ladder_deepseek1214": {
+   "bad_json_lines": 0,
+   "classes": {
+    "explained:distort-chain-acceptance-class-change": 3,
+    "match": 26,
+    "unscorable-under-current-gate": 1
+   },
+   "discrepancies": {
+    "L1-93100": {
+     "class": "unscorable-under-current-gate"
+    },
+    "L3-93301": {
+     "class": "explained:distort-chain-acceptance-class-change",
+     "current_content_error": 0.25,
+     "current_verdict": 0,
+     "recorded_content_error": 0,
+     "recorded_verdict": 1
+    },
+    "L3-93306": {
+     "class": "explained:distort-chain-acceptance-class-change",
+     "current_content_error": 0,
+     "current_verdict": 1,
+     "recorded_content_error": 0.25,
+     "recorded_verdict": 0
+    },
+    "L3-93308": {
+     "class": "explained:distort-chain-acceptance-class-change",
+     "current_content_error": 0,
+     "current_verdict": 1,
+     "recorded_content_error": 0.19999999999999996,
+     "recorded_verdict": 0
+    }
+   },
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 0,
+   "provider_error_rows": 0,
+   "raw_unscored_rows": 0,
+   "recorded": {
+    "content_perfect": 22,
+    "form_recorded_n": 29,
+    "mean_content_error": 0.06264367816091954,
+    "mean_form_error": 0.08505747126436781,
+    "n": 29,
+    "strict": 22
+   },
+   "rescored_current": {
+    "content_perfect": 23,
+    "form_recorded_n": 29,
+    "mean_content_error": 0.055747126436781605,
+    "mean_form_error": 0.07126436781609194,
+    "n": 29,
+    "strict": 23
+   },
+   "rows": 30,
+   "run": "distort-ladder-deepseek1214-20261218.jsonl",
+   "tasks": "distort-ladder-tasks-20261218.json",
+   "unscorable_under_current_gate": {
+    "L1-93100": "error: extension \"noise-distort-letter\" seed 93100: task refused admission to measurement (every task needs a verified unique-ideal certificate, no exceptions): prompt contains engine-private metadata \"plain_question\""
+   }
+  },
+  "distort_ladder_muse": {
+   "bad_json_lines": 0,
+   "classes": {
+    "explained:distort-chain-acceptance-class-change": 2,
+    "match": 27,
+    "unscorable-under-current-gate": 1
+   },
+   "discrepancies": {
+    "L1-93100": {
+     "class": "unscorable-under-current-gate"
+    },
+    "L3-93306": {
+     "class": "explained:distort-chain-acceptance-class-change",
+     "current_content_error": 0.25,
+     "current_verdict": 0,
+     "recorded_content_error": 0,
+     "recorded_verdict": 1
+    },
+    "L3-93308": {
+     "class": "explained:distort-chain-acceptance-class-change",
+     "current_content_error": 0.8571428571428571,
+     "current_verdict": 0,
+     "recorded_content_error": 0.8333333333333334,
+     "recorded_verdict": 0
+    }
+   },
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 0,
+   "provider_error_rows": 0,
+   "raw_unscored_rows": 0,
+   "recorded": {
+    "content_perfect": 28,
+    "form_recorded_n": 29,
+    "mean_content_error": 0.028735632183908046,
+    "mean_form_error": 0.0,
+    "n": 29,
+    "strict": 28
+   },
+   "rescored_current": {
+    "content_perfect": 27,
+    "form_recorded_n": 29,
+    "mean_content_error": 0.038177339901477834,
+    "mean_form_error": 0.038177339901477834,
+    "n": 29,
+    "strict": 27
+   },
+   "rows": 30,
+   "run": "distort-ladder-muse-20261218.jsonl",
+   "tasks": "distort-ladder-tasks-20261218.json",
+   "unscorable_under_current_gate": {
+    "L1-93100": "error: extension \"noise-distort-letter\" seed 93100: task refused admission to measurement (every task needs a verified unique-ideal certificate, no exceptions): prompt contains engine-private metadata \"plain_question\""
+   }
+  },
+  "final_rust_astra": {
+   "bad_json_lines": 0,
+   "battery": "final-rust-battery-20261218.json",
+   "classes": {
+    "match": 13
+   },
+   "discrepancies": {},
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 2,
+   "provider_error_rows": 34,
+   "raw_unscored_rows": 13,
+   "recorded": {
+    "content_perfect": 11,
+    "form_recorded_n": 13,
+    "mean_content_error": 0.15384615384615385,
+    "mean_form_error": 0.15384615384615385,
+    "n": 13,
+    "strict": 11
+   },
+   "rescored_current": {
+    "content_perfect": 11,
+    "form_recorded_n": 13,
+    "mean_content_error": 0.15384615384615385,
+    "mean_form_error": 0.15384615384615385,
+    "n": 13,
+    "strict": 11
+   },
+   "rows": 60,
+   "run": "final-rust-astra-20261218.jsonl"
+  },
+  "final_rust_deepseek1214": {
+   "bad_json_lines": 0,
+   "battery": "final-rust-battery-20261218.json",
+   "classes": {
+    "explained:permuted-prompt-byte-identical-bug": 2,
+    "match": 28
+   },
+   "discrepancies": {
+    "perm_sym25m": {
+     "class": "explained:permuted-prompt-byte-identical-bug",
+     "current_content_error": 0.006399999999999961,
+     "current_verdict": 0,
+     "recorded_content_error": 0.976,
+     "recorded_verdict": 0
+    },
+    "perm_til25m": {
+     "class": "explained:permuted-prompt-byte-identical-bug",
+     "current_content_error": 0,
+     "current_verdict": 1,
+     "recorded_content_error": 0.35840000000000005,
+     "recorded_verdict": 0
+    }
+   },
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 0,
+   "provider_error_rows": 1,
+   "raw_unscored_rows": 30,
+   "recorded": {
+    "content_perfect": 10,
+    "form_recorded_n": 30,
+    "mean_content_error": 0.10098097789391526,
+    "mean_form_error": 0.10393966414737461,
+    "n": 30,
+    "strict": 8
+   },
+   "rescored_current": {
+    "content_perfect": 11,
+    "form_recorded_n": 30,
+    "mean_content_error": 0.056714311227248584,
+    "mean_form_error": 0.10393966414737461,
+    "n": 30,
+    "strict": 9
+   },
+   "rows": 91,
+   "run": "final-rust-deepseek1214-20261218.jsonl"
+  },
+  "final_rust_sol": {
+   "bad_json_lines": 0,
+   "battery": "final-rust-battery-20261218.json",
+   "classes": {
+    "explained:permuted-prompt-byte-identical-bug": 1,
+    "match": 29
+   },
+   "discrepancies": {
+    "perm_til25m": {
+     "class": "explained:permuted-prompt-byte-identical-bug",
+     "current_content_error": 0,
+     "current_verdict": 1,
+     "recorded_content_error": 0.35840000000000005,
+     "recorded_verdict": 0
+    }
+   },
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 8,
+   "provider_error_rows": 0,
+   "raw_unscored_rows": 30,
+   "recorded": {
+    "content_perfect": 14,
+    "form_recorded_n": 30,
+    "mean_content_error": 0.30757469120538977,
+    "mean_form_error": 0.2987676585512473,
+    "n": 30,
+    "strict": 14
+   },
+   "rescored_current": {
+    "content_perfect": 15,
+    "form_recorded_n": 30,
+    "mean_content_error": 0.2956280245387231,
+    "mean_form_error": 0.2987676585512473,
+    "n": 30,
+    "strict": 15
+   },
+   "rows": 60,
+   "run": "final-rust-sol-20261218.jsonl"
+  },
+  "gemini_spatial": {
+   "bad_json_lines": 0,
+   "battery": "gemini-spatial-battery-20261218.json",
+   "classes": {
+    "explained:permuted-prompt-byte-identical-bug": 1,
+    "match": 7
+   },
+   "discrepancies": {
+    "perm_sym25m": {
+     "class": "explained:permuted-prompt-byte-identical-bug",
+     "current_content_error": 0,
+     "current_verdict": 1,
+     "recorded_content_error": 0.96,
+     "recorded_verdict": 0
+    }
+   },
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 3,
+   "provider_error_rows": 22,
+   "raw_unscored_rows": 0,
+   "recorded": {
+    "content_perfect": 3,
+    "form_recorded_n": 8,
+    "mean_content_error": 0.4956,
+    "mean_form_error": 0.38,
+    "n": 8,
+    "strict": 3
+   },
+   "rescored_current": {
+    "content_perfect": 4,
+    "form_recorded_n": 8,
+    "mean_content_error": 0.3756,
+    "mean_form_error": 0.38,
+    "n": 8,
+    "strict": 4
+   },
+   "rows": 30,
+   "run": "gemini-spatial-20261218.jsonl"
+  },
+  "muse_battery": {
+   "bad_json_lines": 0,
+   "battery": "muse-battery-20261218.json",
+   "classes": {
+    "explained:permuted-prompt-byte-identical-bug": 2,
+    "explained:plain-extra-ink-rule": 1,
+    "match": 27
+   },
+   "discrepancies": {
+    "comp11": {
+     "class": "explained:plain-extra-ink-rule",
+     "current_content_error": 0.1274914706410487,
+     "current_verdict": 0.0,
+     "recorded_content_error": 0.12276584220978515,
+     "recorded_verdict": 0.0
+    },
+    "perm_sym25m": {
+     "class": "explained:permuted-prompt-byte-identical-bug",
+     "current_content_error": 0.13119999999999998,
+     "current_verdict": 0,
+     "recorded_content_error": 0.9712,
+     "recorded_verdict": 0
+    },
+    "perm_til25m": {
+     "class": "explained:permuted-prompt-byte-identical-bug",
+     "current_content_error": 0,
+     "current_verdict": 1,
+     "recorded_content_error": 0.5184,
+     "recorded_verdict": 0
+    }
+   },
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 0,
+   "provider_error_rows": 0,
+   "raw_unscored_rows": 0,
+   "recorded": {
+    "content_perfect": 16,
+    "form_recorded_n": 30,
+    "mean_content_error": 0.08395364484437566,
+    "mean_form_error": 0.21577219572406633,
+    "n": 30,
+    "strict": 8
+   },
+   "rescored_current": {
+    "content_perfect": 17,
+    "form_recorded_n": 30,
+    "mean_content_error": 0.03883116579208445,
+    "mean_form_error": 0.21577219572406633,
+    "n": 30,
+    "strict": 9
+   },
+   "rows": 30,
+   "run": "muse-results-20261218.jsonl"
+  },
+  "noise_ladder_deepseek1214": {
+   "bad_json_lines": 0,
+   "classes": {
+    "match": 40
+   },
+   "discrepancies": {},
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 0,
+   "provider_error_rows": 0,
+   "raw_unscored_rows": 0,
+   "recorded": {
+    "content_perfect": 38,
+    "form_recorded_n": 40,
+    "mean_content_error": 0.023214285714285715,
+    "mean_form_error": 0.0125,
+    "n": 40,
+    "strict": 37
+   },
+   "rescored_current": {
+    "content_perfect": 38,
+    "form_recorded_n": 40,
+    "mean_content_error": 0.023214285714285715,
+    "mean_form_error": 0.0125,
+    "n": 40,
+    "strict": 37
+   },
+   "rows": 40,
+   "run": "noise-ladder-deepseek1214-20261218.jsonl",
+   "tasks": "noise-ladder-tasks-20261218.json",
+   "unscorable_under_current_gate": {}
+  },
+  "noise_ladder_muse": {
+   "bad_json_lines": 0,
+   "classes": {
+    "match": 40
+   },
+   "discrepancies": {},
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 0,
+   "provider_error_rows": 0,
+   "raw_unscored_rows": 0,
+   "recorded": {
+    "content_perfect": 37,
+    "form_recorded_n": 40,
+    "mean_content_error": 0.07083333333333333,
+    "mean_form_error": 0.0,
+    "n": 40,
+    "strict": 37
+   },
+   "rescored_current": {
+    "content_perfect": 37,
+    "form_recorded_n": 40,
+    "mean_content_error": 0.07083333333333333,
+    "mean_form_error": 0.0,
+    "n": 40,
+    "strict": 37
+   },
+   "rows": 40,
+   "run": "noise-ladder-muse-20261218.jsonl",
+   "tasks": "noise-ladder-tasks-20261218.json",
+   "unscorable_under_current_gate": {}
+  },
+  "noise_ladder_sol": {
+   "bad_json_lines": 0,
+   "classes": {
+    "explained:noise-decoder-letters-only-to-token": 2,
+    "match": 38
+   },
+   "discrepancies": {
+    "L2-92103": {
+     "class": "explained:noise-decoder-letters-only-to-token",
+     "current_content_error": 0.6666666666666666,
+     "current_verdict": 0,
+     "recorded_content_error": 0,
+     "recorded_verdict": 0
+    },
+    "L2-92109": {
+     "class": "explained:noise-decoder-letters-only-to-token",
+     "current_content_error": 0.6666666666666666,
+     "current_verdict": 0,
+     "recorded_content_error": 0,
+     "recorded_verdict": 0
+    }
+   },
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 0,
+   "provider_error_rows": 0,
+   "raw_unscored_rows": 0,
+   "recorded": {
+    "content_perfect": 38,
+    "form_recorded_n": 40,
+    "mean_content_error": 0.015,
+    "mean_form_error": 0.05712121212121213,
+    "n": 40,
+    "strict": 32
+   },
+   "rescored_current": {
+    "content_perfect": 36,
+    "form_recorded_n": 40,
+    "mean_content_error": 0.048333333333333325,
+    "mean_form_error": 0.05712121212121213,
+    "n": 40,
+    "strict": 32
+   },
+   "rows": 40,
+   "run": "noise-ladder-sol-20261218.jsonl",
+   "tasks": "noise-ladder-tasks-20261218.json",
+   "unscorable_under_current_gate": {}
+  },
+  "read_sol_15": {
+   "bad_json_lines": 0,
+   "classes": {
+    "match": 15
+   },
+   "discrepancies": {},
+   "prompt_saved": false,
+   "recorded": {
+    "content_perfect": 11,
+    "form_recorded_n": 0,
+    "mean_content_error": 0.26666666666666666,
+    "mean_form_error": null,
+    "n": 15,
+    "strict": 11
+   },
+   "rescored_current": {
+    "content_perfect": 11,
+    "form_recorded_n": 15,
+    "mean_content_error": 0.26666666666666666,
+    "mean_form_error": 0.26666666666666666,
+    "n": 15,
+    "strict": 11
+   },
+   "rows": 15,
+   "run": "read-sol-20261218.jsonl"
+  },
+  "sol_all_branches_wave1": {
+   "bad_json_lines": 0,
+   "classes": {
+    "match": 108
+   },
+   "discrepancies": {},
+   "duplicate_scored_disagreements": [],
+   "empty_replies_scored": 1,
+   "provider_error_rows": 109,
+   "raw_unscored_rows": 108,
+   "recorded": {
+    "content_perfect": 63,
+    "form_recorded_n": 108,
+    "mean_content_error": 0.2895496677412061,
+    "mean_form_error": 0.24178122009046568,
+    "n": 108,
+    "strict": 60
+   },
+   "rescored_current": {
+    "content_perfect": 63,
+    "form_recorded_n": 108,
+    "mean_content_error": 0.2895496677412061,
+    "mean_form_error": 0.24178122009046568,
+    "n": 108,
+    "strict": 60
+   },
+   "rows": 325,
+   "run": "sol-all-branches-20261220.jsonl",
+   "tasks": "sol-all-branches-tasks-wave1-20261220.json",
+   "unscorable_under_current_gate": {}
+  }
+ },
+ "scope": "local artifacts only; no provider/model calls",
+ "tamper_all_detected": true,
+ "tamper_tests": {
+  "empty_reply_scored_zero": {
+   "content_error_rate": 1,
+   "detected": true,
+   "verdict": 0
+  },
+  "flip_reply_cell": {
+   "detected": true,
+   "task": "pyr41",
+   "verdict_after_flip": 0
+  },
+  "flip_seed": {
+   "detected": true,
+   "regen_status": "regenerated",
+   "task": "sym25"
+  },
+  "provider_error_excluded": {
+   "detected": true,
+   "scored_after_injection": 30,
+   "scored_before": 30
+  },
+  "swap_two_replies": {
+   "detected": true,
+   "tasks": [
+    "pyr41",
+    "irr41"
+   ]
+  },
+  "tamper_recorded_verdict": {
+   "detected": true,
+   "task": "irr41"
+  },
+  "truncate_run_file": {
+   "bad_lines": 1,
+   "detected": true
+  }
+ },
+ "unexplained_discrepancies": []
+}
