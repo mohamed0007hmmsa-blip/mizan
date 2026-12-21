@@ -3,8 +3,10 @@
 Untested direction for DeepSeek (Mercury scored 0). Irregular +
 symmetry families, sizes 13/17/21/25, fresh seeds 4001-4016.
 Confirmed tasks, engine verify_read + independent_read."""
-import json, sys, time
+import json, os, sys, time
 from datetime import datetime, timezone
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from integrity_seal import append_sealed_row
 sys.path.insert(0, "runs"); sys.path.insert(0, ".")
 import mercury_larger_rebuild8_run as drv
 from engine.drawing import generate_propagation_task
@@ -58,8 +60,7 @@ for seed, size, fam, task, prompt in tasks:
     if resp.get("error") or not text:
         rec.update(error=resp.get("error", "empty reply"), engine_score=None,
                    my_score=None, score_agreement=None)
-        with open(OUT, "a") as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        append_sealed_row(OUT, rec)  # at-write auto-seal
         print("STOPPING after error row:", rec["error"], flush=True)
         break
     res = verify.verify_read(task, text)
@@ -70,7 +71,6 @@ for seed, size, fam, task, prompt in tasks:
     rec["my_evaluation"] = ev
     rec["score_agreement"] = bool(my_score == res.result)
     print(f"  -> engine={res.result} mine={my_score} agree={rec['score_agreement']}", flush=True)
-    with open(OUT, "a") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    append_sealed_row(OUT, rec)  # at-write auto-seal
     time.sleep(10)
 print("DONE", OUT, flush=True)

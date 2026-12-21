@@ -4,11 +4,13 @@ Levels: L1 fixed d1 single-lang, L2 alternating d2 single-lang,
 L3 mixed-language, L4 permutation d4. Streaming score per reply, resumable.
 Usage: prep | deepseek | score-muse
 """
-import json, os, subprocess, sys, threading
+import hashlib, json, os, re, subprocess, sys, threading
 from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from integrity_seal import append_sealed_row, write_sealed_rows
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BIN = os.path.join(ROOT, "rust/target/debug/symbol-engine")
+BIN = os.path.join(ROOT, "target/release/symbol-engine")
 HELPER = os.path.expanduser("~/workspace/custom-connectors/custom.tokenrouter/bin/tokenrouter_chat.py")
 MODEL = "deepseek/deepseek-v4.1-flash-1214-free"
 TASKS = os.path.join(ROOT, "runs/distort-ladder-tasks-20261218.json")
@@ -26,6 +28,56 @@ def gen(name, seed, params):
     if out.returncode != 0:
         raise RuntimeError(f"gen {name} {seed} {params}: {out.stderr}")
     return json.loads(out.stdout)
+
+SEED_POLICY = "advance-1000-recorded-v1"
+SEED_STEP = 1000
+SEED_MAX_ATTEMPTS = 100
+
+def refusal_class(message):
+    """Known, skippable refusal classes; anything else is None
+    (fail closed: an unknown error must never be reseeded past)."""
+    if "one-letter distortion needs at least two alphabetic words" in message:
+        return "ineligible-entry"
+    if "worked example would leak" in message:
+        return "example-leak-refusal"
+    if "task refused admission to measurement" in message:
+        return "certificate-refusal"
+    return None
+
+def gen_with_seed_policy(name, requested_seed, params, gen_fn=None):
+    """Deterministic seed-selection policy (2026-12-21).
+
+    Some seeds cannot issue: 98/1638 dataset entries are
+    multiplication questions with one eligible word, and a
+    certificate/example refusal must never be weakened away.
+    Filtering the pool instead would change the seed->entry
+    mapping for every seed and break regeneration of saved
+    batteries, so a refused seed advances by a fixed step
+    (+1000, same mode/languages/level) and every skip is
+    recorded with its refusal class -- never silently, never
+    cherry-picked. Unknown errors raise. Returns
+    (generated, final_seed, seed_selection_record)."""
+    gen_fn = gen_fn or gen
+    seed = requested_seed
+    skipped = []
+    for _ in range(SEED_MAX_ATTEMPTS):
+        try:
+            g = gen_fn(name, seed, params)
+            break
+        except RuntimeError as e:
+            cls = refusal_class(str(e))
+            if cls is None:
+                raise
+            skipped.append({"seed": seed, "refusal_class": cls,
+                            "reason": str(e).strip()[:500]})
+            seed += SEED_STEP
+    else:
+        raise RuntimeError(
+            f"seed policy exhausted {SEED_MAX_ATTEMPTS} attempts "
+            f"from requested seed {requested_seed} ({name} {params})")
+    record = {"policy": SEED_POLICY, "requested_seed": requested_seed,
+              "skipped": skipped}
+    return g, seed, record
 
 def score(task, answer):
     cmd = [BIN, "extension", "score", "--name", task["extension"],
@@ -49,25 +101,48 @@ def build_tasks():
         tasks.append((3, "noise-distort-letter", 93300 + i,
                       {"mode": "chain-insert", "languages": "mixed"}))
     out = []
-    for level, name, seed, params in tasks:
-        g = gen(name, seed, params)
+    for level, name, requested_seed, params in tasks:
+        g, seed, seed_selection = gen_with_seed_policy(
+            name, requested_seed, params)
         assert g["unique"] is True, (name, seed)
+        assert (g.get("extension"), g.get("seed"), g.get("params")) == \
+            (name, seed, params), (name, seed, params, g.get("params"))
+        # ideal + hashes + explicit spec are engine-private file data
+        # for third-party regeneration/rescoring; never in the prompt.
         t = {"id": f"L{level}-{seed}", "level": level, "extension": name,
-             "seed": seed, "params": params, "prompt": g["prompt"]}
+             "seed": seed, "params": params, "prompt": g["prompt"],
+             "extension_spec": {"extension": name, "seed": seed,
+                                "params": params},
+             "seed_selection": seed_selection,
+             "ideal": g["ideal"],
+             "ideal_sha256":
+                 hashlib.sha256(g["ideal"].encode()).hexdigest(),
+             "prompt_sha256":
+                 hashlib.sha256(g["prompt"].encode()).hexdigest(),
+             "unique": True,
+             "certificate_method": g.get("certificate_method"),
+             "checker_id": g.get("checker_id"),
+             "answer_domain": g.get("answer_domain"),
+             "equivalence": g.get("equivalence")}
+        assert not re.search(r"\bTASK [A-Z0-9]{6,}\b", t["prompt"]) \
+            and not re.search(r"\bSEED \d+\b", t["prompt"]), t["id"]
+        assert "ideal_sha256" not in t["prompt"] \
+            and "extension_spec" not in t["prompt"] \
+            and "seed_selection" not in t["prompt"], t["id"]
         s = score(t, g["ideal"])
         assert s["verdict"] == 1, (t["id"], s)
         out.append(t)
     assert len({t["prompt"] for t in out}) == 30, "duplicate prompts"
+    assert len({t["seed"] for t in out}) == 30, "duplicate final seeds"
+    assert len({t["id"] for t in out}) == 30, "duplicate ids"
     return out
 
 def prep():
     tasks = build_tasks()
     with open(TASKS, "w") as f:
         json.dump(tasks, f, ensure_ascii=False, indent=1)
-    with open(PROMPTS, "w") as f:
-        for t in tasks:
-            f.write(json.dumps({"id": t["id"], "level": t["level"],
-                                "prompt": t["prompt"]}, ensure_ascii=False) + "\n")
+    write_sealed_rows(PROMPTS, [{"id": t["id"], "level": t["level"],
+                                "prompt": t["prompt"]} for t in tasks])
     print("prep ok: 30 tasks, all unique, ideal verdict 1, prompts distinct")
 
 def load_tasks():
@@ -89,9 +164,7 @@ def done_ids(path):
 lock = threading.Lock()
 def append_row(path, row):
     with lock:
-        with open(path, "a") as f:
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
-            f.flush()
+        append_sealed_row(path, row)  # at-write auto-seal (sidecar)
 
 def call_deepseek(task):
     for attempt in (1, 2):

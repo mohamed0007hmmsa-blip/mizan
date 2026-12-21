@@ -7,6 +7,8 @@ before scoring, retry cap 2, error rows null score.
 """
 import json, os, re, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from integrity_seal import append_sealed_row
 
 ROOT = os.path.expanduser("~/workspace/symbol-intelligence-2")
 BIN = os.path.join(ROOT, "rust/target/release/symbol-engine")
@@ -63,6 +65,18 @@ def unpermute_reply(reply, swap):
         out.append("".join(chars))
     return "\n".join(out)
 
+def semantic_args(spec):
+    """CLI args for a saved semantic_spec (see independent_reproduction)."""
+    if spec["kind"] == "arithmetic":
+        return ["semantic", "--kind", "arithmetic", "--a", str(spec["a"]),
+                "--b", str(spec["b"]), "--op", spec["op"]]
+    if spec["kind"] == "glyph":
+        return ["semantic", "--kind", "glyph", "--ch", spec["ch"]]
+    if spec["kind"] == "word":
+        return ["semantic", "--kind", "word", "--word", spec["word"]]
+    raise ValueError(f"unknown semantic kind {spec['kind']!r}")
+
+
 def build_battery():
     tasks = []
     for tid, fam, size, content, seed in GEN:
@@ -78,15 +92,18 @@ def build_battery():
         tasks.append({"id": tid, "kind": "gen", "family": fam, "size": size,
                       "content": content or "single", "seed": seed,
                       "prompt": hdr + d["prompt"], "task": d})
-    # semantic
-    for tid, args in [("sem_arith", ["semantic", "--kind", "arithmetic", "--a", "47", "--b", "58", "--op", "+"]),
-                      ("sem_glyph_ya", ["semantic", "--kind", "glyph", "--ch", "ي"]),
-                      ("sem_word", ["semantic", "--kind", "word", "--word", "CODE"])]:
-        d = cli(args)
+    # semantic: save the generation inputs (semantic_spec) in the task
+    # file so the task regenerates from saved artifacts alone; the
+    # spec is engine-private file data, never part of the prompt.
+    for tid, spec in [("sem_arith", {"kind": "arithmetic", "a": 47, "b": 58, "op": "+"}),
+                      ("sem_glyph_ya", {"kind": "glyph", "ch": "ي"}),
+                      ("sem_word", {"kind": "word", "word": "CODE"})]:
+        d = cli(semantic_args(spec))
         assert d.get("unique"), tid
         tasks.append({"id": tid, "kind": "plain", "family": "semantic", "size": d["height"],
                       "prompt": d["prompt"], "ideal_rows": d["ideal_rows"],
-                      "answer_text": d["answer_text"], "width": d["width"], "height": d["height"]})
+                      "answer_text": d["answer_text"], "width": d["width"], "height": d["height"],
+                      "semantic_spec": spec})
     # compositional
     for tid, seed in [("comp7", 7), ("comp11", 11)]:
         d = cli(["compositional", "--seed", str(seed)])
@@ -252,13 +269,11 @@ def run_model(name):
                        "elapsed_s": round(time.time() - t0, 1),
                        "reply_verbatim": text, "meta_keys": list(meta)}
                 with lock:
-                    with open(path, "a") as f:
-                        f.write(json.dumps(row, ensure_ascii=False) + "\n"); f.flush()
+                    append_sealed_row(path, row)  # at-write auto-seal
                 s = score(t, text)  # streaming: evaluate immediately per question
                 row.update(s); row["eval_mode"] = "streaming"
                 with lock:
-                    with open(path, "a") as f:
-                        f.write(json.dumps(row, ensure_ascii=False) + "\n"); f.flush()
+                    append_sealed_row(path, row)  # at-write auto-seal
                 print(name, t["id"], "verdict", s["verdict"], "cerr", round(s["content_error_rate"], 4), flush=True)
                 return
             except Exception as e:
@@ -269,8 +284,7 @@ def run_model(name):
                "engine_build": BUILD, "error": err, "verdict": None,
                "elapsed_s": round(time.time() - t0, 1)}
         with lock:
-            with open(path, "a") as f:
-                f.write(json.dumps(row, ensure_ascii=False) + "\n"); f.flush()
+            append_sealed_row(path, row)  # at-write auto-seal
     with ThreadPoolExecutor(max_workers=conc) as ex:
         list(ex.map(work, tasks))
     print(name, "DONE")
@@ -288,8 +302,7 @@ def batch_rescore(name):
     for tid, r in latest.items():
         s = score(tasks[tid], r["reply_verbatim"])
         r.update(s); r["eval_mode"] = "batch"
-        with open(path, "a") as f:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        append_sealed_row(path, r)  # at-write auto-seal
         print(name, tid, "batch verdict", s["verdict"], "cerr", round(s["content_error_rate"], 4))
     print(name, "BATCH DONE", len(latest))
 

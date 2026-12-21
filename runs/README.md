@@ -60,10 +60,13 @@ in the leaderboard is disputed, recount it from these rows.
 4. To rescore Muse answers against the battery:
    `python3 runs/muse_score.py` (defaults to the shipped battery,
    answers and results paths; already-scored ids are skipped).
-   **Copy the results file first** — the scorer appends.
-   Likewise `python3 runs/final_rust_battery.py batch <copy-of-jsonl>`
-   batch-rescores a final-Rust JSONL **by appending** to it; always run
-   it on a copy, never on the shipped raw evidence.
+   **Copy the results file first** — the scorer appends (through the
+   at-write auto-seal, so appending to the shipped legacy file is
+   refused; use a new results filename, or post-hoc seal the copy
+   first and the appends chain as an explicit mixed seal).
+   Likewise `python3 runs/final_rust_battery.py batch <model>`
+   batch-rescores a final-Rust JSONL **by appending** to it; never run
+   it on the shipped raw evidence.
 
 ## How to rerun live (your own provider access)
 
@@ -98,3 +101,63 @@ transparency. They are **not turnkey** and contain **no credentials**:
   old score preserved beside the new one.
 - Every headline number must be recountable from these files; a number
   that cannot be recounted does not ship.
+- Run files are auto-sealed at write time (2026-12-21): every runner
+  appends rows only through `append_sealed_row` in
+  `tools/integrity_seal.py` (prep prompt files through
+  `write_sealed_rows`), which fsyncs each row -- provider-error rows
+  included, no-data stays no-data -- then atomically replaces the
+  sidecar seal `<file>.seal.json` over the whole file, under a file
+  lock so concurrent writers serialize. `verify-run --file F`
+  discovers the sidecar: exit 0 `sealed-verified`, exit 3
+  `legacy-unsealed` (no seal, never passes as sealed), exit 4
+  `sealed-prefix-plus-unsealed-tail` (crash between row write and
+  seal update; the tail is labelled, never adopted), exit 1
+  tamper/failure. Appending after a tamper, after seal deletion, or
+  onto an unsealed tail is refused without modifying the file.
+  Provenance is per segment inside the seal: appending to a legacy
+  unsealed file is refused (old rows are never retroactively
+  labelled at-write); explicitly post-hoc seal it first
+  (`seal-run --kind post-hoc --out <file>.seal.json`) and appends
+  then chain as `kind: mixed` -- old segment `post-hoc`, new rows
+  `at-write`. That is the resume path for the shipped Sol
+  all-branches file. `research/run-seals-posthoc-20261221.json` is a
+  post-hoc manifest over all 32 shipped `runs/*.jsonl` files (1,228
+  rows): it proves those bytes are unchanged since 2026-12-21, not
+  that they were honest when written. At-write sealing likewise
+  proves unchanged-since-sealed, not honest-when-composed. Rewriting
+  a run file together with its seal is undetectable without an
+  external anchor for the seal digest (publish evidence packet).
+- Semantic tasks in batteries built after 2026-12-21 save
+  `semantic_spec` (kind + a/b/op, ch, or word) in the task file so
+  they regenerate from saved artifacts alone. The spec is
+  engine-private file data and never appears in the model-visible
+  prompt. The 12 semantic tasks in the 2026-12-18/20 batteries have
+  no saved spec and stay labelled non-regenerable from the task file
+  (their ideals are saved, so re-scoring still reproduces).
+- Extension tasks in batteries built after 2026-12-21 save `ideal`,
+  `ideal_sha256`, `prompt_sha256`, and `extension_spec`
+  (extension/seed/params) in the task file; READ tasks save
+  `canonical_description` (+ sha256) and `read_spec`
+  (family/size/seed) — the canonical description is a reference, not
+  a unique ideal. These are engine-private file data, never in the
+  model-visible prompt, so a third party can prove the regenerated
+  ideal is the scored one. Historical extension/READ task files
+  (Sol waves, noise/distort ladders) save no ideal and stay labelled
+  ideal-not-saved by `tools/independent_reproduction.py`; they are
+  not back-filled.
+- Distort seed policy `advance-1000-recorded-v1` (2026-12-21):
+  a `noise-distort-letter` seed that cannot issue (ineligible
+  dataset entry — 98/1638 multiplication questions have one
+  eligible word — certificate refusal, or worked-example leak
+  refusal) advances by a fixed +1000 step, same mode/languages,
+  and the task file saves `seed_selection` {policy,
+  requested_seed, skipped: [{seed, refusal_class, reason}]}.
+  Skips are never silent and unknown errors fail closed; the
+  certificate gate is never weakened to make a seed issue, and
+  the pool is not filtered (that would change every seed's
+  entry and break regeneration). Applied in
+  `distort_ladder_20261218.py` and the Sol all-branches writer.
+  Known bias, disclosed in
+  `research/distort-seed-policy-20261221.md`: multiplication
+  entries never enter the distort branch, and reseeds from that
+  block land in the sequence block.

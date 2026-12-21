@@ -12,6 +12,8 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import final_rust_battery as frb
 import noise_ladder_20261218 as nl
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from integrity_seal import append_sealed_row
 
 ROOT = frb.ROOT
 HELPER = os.path.expanduser("~/workspace/custom-connectors/custom.gemini/bin/gemini_chat.py")
@@ -38,13 +40,16 @@ def build_battery():
         tasks.append({"id": tid, "kind": "gen", "family": fam, "size": size,
                       "content": content or "single", "seed": seed,
                       "prompt": hdr + d["prompt"], "task": d})
-    for tid, args in [("sem_arith", ["semantic", "--kind", "arithmetic", "--a", "63", "--b", "47", "--op", "+"]),
-                      ("sem_glyph_ya", ["semantic", "--kind", "glyph", "--ch", "ي"]),
-                      ("sem_word", ["semantic", "--kind", "word", "--word", "MIZAN"])]:
-        d = frb.cli(args); assert d.get("unique"), tid
+    # semantic_spec saved in the task file (engine-private, never in
+    # the prompt) so semantic tasks regenerate from artifacts alone.
+    for tid, spec in [("sem_arith", {"kind": "arithmetic", "a": 63, "b": 47, "op": "+"}),
+                      ("sem_glyph_ya", {"kind": "glyph", "ch": "ي"}),
+                      ("sem_word", {"kind": "word", "word": "MIZAN"})]:
+        d = frb.cli(frb.semantic_args(spec)); assert d.get("unique"), tid
         tasks.append({"id": tid, "kind": "plain", "family": "semantic", "size": d["height"],
                       "prompt": d["prompt"], "ideal_rows": d["ideal_rows"],
-                      "answer_text": d["answer_text"], "width": d["width"], "height": d["height"]})
+                      "answer_text": d["answer_text"], "width": d["width"], "height": d["height"],
+                      "semantic_spec": spec})
     for tid, seed in [("comp21", 21), ("comp23", 23)]:
         d = frb.cli(["compositional", "--seed", str(seed)]); assert d.get("unique"), tid
         tasks.append({"id": tid, "kind": "plain", "family": "compositional", "size": d["height"],
@@ -82,8 +87,7 @@ stop = threading.Event()
 
 def append_row(path, row):
     with lock:
-        with open(path, "a") as f:
-            f.write(json.dumps(row, ensure_ascii=False) + "\n"); f.flush()
+        append_sealed_row(path, row)  # at-write auto-seal (sidecar)
 
 def done_ids(path):
     ids = set()

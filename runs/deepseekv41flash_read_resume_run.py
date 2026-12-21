@@ -3,8 +3,10 @@
 Original driver stopped on seed 4003 error (270s upstream cap x2).
 This resume records error rows and CONTINUES to next seed; errored
 seeds get one extra round at the end. Never fabricates scores."""
-import json, sys, time
+import json, os, sys, time
 from datetime import datetime, timezone
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from integrity_seal import append_sealed_row
 sys.path.insert(0, "runs"); sys.path.insert(0, ".")
 import mercury_larger_rebuild8_run as drv
 from engine.drawing import generate_propagation_task
@@ -68,8 +70,7 @@ def run_one(seed, size, fam, task, prompt):
         rec["my_evaluation"] = ev
         rec["score_agreement"] = bool(my_score == res.result)
         print(f"  -> engine={res.result} mine={my_score} agree={rec['score_agreement']}", flush=True)
-    with open(OUT, "a") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    append_sealed_row(OUT, rec)  # at-write auto-seal
     return rec
 
 
