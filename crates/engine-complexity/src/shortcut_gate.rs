@@ -63,6 +63,7 @@ use engine_core::blocks::{is_valid_token, Block, Drawing, MAX_DRAWING_CELLS};
 use engine_core::program::{Rule, Task};
 use engine_rules::rules::{check_rules, validate_rule_params};
 use engine_uniqueness::propagate::prove_unique;
+use engine_uniqueness::uniqueness::verify_task_certificate;
 use engine_verify::verify::verify_drawing;
 use std::collections::BTreeMap;
 
@@ -812,7 +813,12 @@ impl TaskGate {
 /// uniqueness-breaking baseline on a uniqueness-claiming task.
 /// A corrupt, rule-free, self-contradictory or
 /// uniqueness-broken task is never admitted (2026-12-20
-/// adversarial audit).
+/// adversarial audit). Admission additionally requires the
+/// uniqueness certificate to re-prove here (2026-12-21 audit:
+/// previously a genuinely non-unique task with `unique=false`
+/// was `admitted`, so the flag could be misread as
+/// headline-ready). Cheap-resistance alone is reported via
+/// `violations.is_empty()`, never as admission.
 pub fn gate_task(task: &Task) -> TaskGate {
     if !gateable(task) {
         return TaskGate {
@@ -857,7 +863,10 @@ pub fn gate_task(task: &Task) -> TaskGate {
         width: task.width,
         height: task.height,
         proven_unique_claimed: task.unique,
-        admitted: violations.is_empty() && uniqueness_broken_by.is_empty() && ideal_satisfies_all,
+        admitted: violations.is_empty()
+            && uniqueness_broken_by.is_empty()
+            && ideal_satisfies_all
+            && verify_task_certificate(task).is_ok(),
         violations,
         uniqueness_broken_by,
         best_content_baseline: best.map_or("none", |s| s.name),
@@ -2863,9 +2872,13 @@ mod tests {
             );
         }
         // The empty-ideal task is rejected by name (all_empty
-        // solves it), the unknown-shape task is admitted on its
-        // baselines: gate permissiveness here is deliberate and
-        // pinned, variant construction is the strict part.
+        // solves it). The unknown-shape task resists every cheap
+        // baseline (no violations) but is still not admitted:
+        // since the 2026-12-21 audit, admission additionally
+        // requires the uniqueness certificate to re-prove, and
+        // this hand-built task carries no valid certificate.
+        // Cheap-resistance is violations.is_empty(), never
+        // admission by itself.
         let mut empty_ideal = corrupt_base();
         empty_ideal.ideal = Drawing::empty(2, 2);
         empty_ideal.rules = vec![rule(
@@ -2882,7 +2895,9 @@ mod tests {
         assert!(gate.violations.contains(&"all_empty"));
         let mut unknown_shape = corrupt_base();
         unknown_shape.shape_kind = "rectangle".into();
-        assert!(gate_task(&unknown_shape).admitted);
+        let gate = gate_task(&unknown_shape);
+        assert!(gate.violations.is_empty(), "{:?}", gate.violations);
+        assert!(!gate.admitted);
     }
 
     #[test]
@@ -2929,11 +2944,13 @@ mod tests {
     #[test]
     fn valid_task_gate_and_variants_unchanged_positive_control() {
         // Sorted-storage twin of the unsorted corrupt case:
-        // admitted, 13 scores, best cheap content 3/4
-        // (all_empty / position_only), variants applicable.
+        // cheap-resistant (no violations, best cheap content
+        // 3/4) but NOT admitted: the task is genuinely
+        // non-unique, so its certificate cannot re-prove
+        // (2026-12-21 audit S2).
         let task = corrupt_base();
         let gate = gate_task(&task);
-        assert!(gate.admitted, "{gate:?}");
+        assert!(!gate.admitted, "{gate:?}");
         assert_eq!(gate.scores.len(), CHEAP_BASELINE_NAMES.len());
         assert_eq!(gate.best_content_score, 0.75);
         assert!(gate.violations.is_empty());

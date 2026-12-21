@@ -396,6 +396,71 @@ fn answer_rule(task: &ExtensionTask) -> Result<AnswerRule, String> {
     })
 }
 
+/// Worked example for the prompt, chosen so it never leaks
+/// this task's question (see audit note inside).
+fn worked_example(
+    insert: bool,
+    plain_question: &str,
+    distorted_question: &str,
+) -> Result<&'static str, String> {
+    // Audit 2026-12-21: both primary worked examples are
+    // themselves dataset entries ("Which larger 31 or 13",
+    // comparison; "What half 14", half), so a seed landing
+    // on that entry printed the task's clean question, its
+    // distorted form and its answer inside the prompt
+    // (ladder seed 93100; the half case is below the
+    // admission gate's 16-char metadata threshold and
+    // passed). Keep the primary example byte-identical for
+    // every non-colliding task (fixed ruler / regeneration),
+    // switch to a non-dataset alternate exactly when the
+    // example would contain this task's plain or distorted
+    // question (whitespace-insensitive, any length), and
+    // refuse loudly if a custom question collides with
+    // both. The admission gate is not weakened.
+    let strip = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let (plain_stripped, distorted_stripped) = (strip(plain_question), strip(distorted_question));
+    // (example text, its clean question, its distorted form)
+    let candidates: [(&str, &str, &str); 2] = if insert {
+        [
+            (
+                "Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1.",
+                "Which larger 31 or 13",
+                "Which liarger 31 oir 13",
+            ),
+            (
+                "Worked example (insertion): the clean question \"Which ocean is larger Pacific or Atlantic\" with donor letter i taken from \"Which\" becomes \"Which oicean iis liarger Piacific oir Aitlantic\" — i inserted into every following word; the answer Pacific is written with i inserted: Piacific.",
+                "Which ocean is larger Pacific or Atlantic",
+                "Which oicean iis liarger Piacific oir Aitlantic",
+            ),
+        ]
+    } else {
+        [
+            (
+                "Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t.",
+                "What half 14",
+                "What talf 14",
+            ),
+            (
+                "Worked example (substitution): the clean question \"What color is ripe banana\" with donor letter t taken from \"What\" becomes \"What tolor ts tipe tanana\" — t substituted for one letter in every following word; the answer yellow is written with t substituted for its first letter: tellow.",
+                "What color is ripe banana",
+                "What tolor ts tipe tanana",
+            ),
+        ]
+    };
+    let example = candidates
+        .into_iter()
+        .find(|(text, clean, distorted_example)| {
+            let text = strip(text);
+            !text.contains(&plain_stripped)
+                && !text.contains(&distorted_stripped)
+                && !plain_stripped.contains(&strip(clean))
+                && !distorted_stripped.contains(&strip(distorted_example))
+        })
+        .map(|(text, _, _)| text)
+        .ok_or("worked example would leak the plain question; refusing to issue this task")?;
+    Ok(example)
+}
+
 /// The one-letter distortion extension.
 pub struct LetterDistortion;
 
@@ -492,14 +557,7 @@ impl TaskExtension for LetterDistortion {
             return Err("distortion question and answer must be non-empty".into());
         }
         let (distorted, ideal) = distort_sentence(&plain_question, &plain_answer, mode, seed)?;
-        let example = match mode {
-            Mode::Insert | Mode::InverseInsert | Mode::ChainInsert => {
-                "Worked example (insertion): the clean question \"Which larger 31 or 13\" with donor letter i taken from \"Which\" becomes \"Which liarger 31 oir 13\" — i inserted into larger and into or; the answer 31 is written with i inserted: 3i1."
-            }
-            Mode::Substitute | Mode::InverseSubstitute | Mode::ChainSubstitute => {
-                "Worked example (substitution): the clean question \"What half 14\" with donor letter t taken from \"What\" becomes \"What talf 14\" — t substituted for h in half; the answer 7 is written with t inserted among its digits: 7t."
-            }
-        };
+        let example = worked_example(mode.is_insert(), &plain_question, &distorted.text)?;
         let prompt = format!(
             "The following question has exactly one letter distorted in every eligible word (a word of at least two letters, all alphabetic; numbers, punctuation-bearing tokens, and one-letter words are unchanged): {}. The mechanism is exactly this and nothing else; only the donor letter and the distorted positions are unstated, and both are recoverable from the sentence context because exactly one letter per eligible word is foreign and the intended words must make a meaningful question (languages may mix word by word). {} Answer the question, then {}. Any position for the distorted letter in your answer is accepted; join answer parts with exactly one space. Write only the distorted answer, with no explanation.{}{}",
             mode.rule_text(),
@@ -1369,5 +1427,163 @@ mod tests {
             }
         }
         assert!(LetterDistortion.score(&tampered, &task.ideal).is_err());
+    }
+
+    #[test]
+    fn worked_example_never_leaks_the_task_question() {
+        // Audit 2026-12-21 regression: ladder seed 93100
+        // (insert/en) is the comparison entry the primary
+        // insertion example quotes verbatim, and seed 1472
+        // (substitute/en) is the half entry the primary
+        // substitution example quotes (below the admission
+        // gate's 16-char threshold, so it used to pass with
+        // the clean question and answer printed in the
+        // prompt). Both must now issue through the certified
+        // registry gate with the alternate example, ideal
+        // unchanged, and no plain question anywhere in the
+        // prompt (whitespace-insensitive).
+        let registry = Registry::with_builtins();
+        let strip = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+        for (seed, mode, plain) in [
+            (93100u64, "insert", "Which larger 31 or 13"),
+            (1372, "insert", "Which larger 31 or 13"),
+            (1472, "substitute", "What half 14"),
+        ] {
+            let task = registry
+                .generate_task(
+                    "noise-distort-letter",
+                    seed,
+                    &params(&[("mode", mode), ("languages", "en")]),
+                )
+                .unwrap_or_else(|e| panic!("seed {seed} {mode} refused: {e}"));
+            assert_eq!(task.meta("plain_question"), Some(plain), "seed {seed}");
+            assert!(
+                !strip(&task.prompt).contains(&strip(plain)),
+                "seed {seed}: prompt leaks plain question"
+            );
+            assert!(
+                !task.prompt.contains(plain),
+                "seed {seed}: prompt quotes plain question"
+            );
+            assert_eq!(
+                LetterDistortion.score(&task, &task.ideal).unwrap().verdict,
+                1.0,
+                "seed {seed}"
+            );
+            assert!(
+                LetterDistortion.verify_certificate(&task).unwrap(),
+                "seed {seed}"
+            );
+        }
+        // Non-colliding tasks keep the primary example
+        // byte-identical (fixed ruler / regeneration).
+        let task = LetterDistortion
+            .generate(93101, &params(&[("mode", "insert"), ("languages", "ar")]))
+            .unwrap();
+        assert!(task
+            .prompt
+            .contains("clean question \"Which larger 31 or 13\""));
+        // Adversarial custom questions: colliding with the
+        // alternate example falls back to the primary;
+        // colliding with both refuses loudly, never leaks.
+        let task = LetterDistortion
+            .generate(
+                5,
+                &params(&[
+                    ("mode", "insert"),
+                    ("question", "Which ocean is larger Pacific or Atlantic"),
+                    ("answer", "Pacific"),
+                ]),
+            )
+            .unwrap();
+        assert!(!strip(&task.prompt).contains(&strip("Which ocean is larger Pacific or Atlantic")));
+        let both = LetterDistortion.generate(
+            5,
+            &params(&[
+                ("mode", "insert"),
+                (
+                    "question",
+                    "Which larger 31 or 13 Which ocean is larger Pacific or Atlantic",
+                ),
+                ("answer", "31"),
+            ]),
+        );
+        assert!(
+            both.unwrap_err().contains("worked example would leak"),
+            "custom question colliding with both examples must refuse"
+        );
+    }
+
+    #[test]
+    fn full_pool_sweep_no_example_leak_exact_ineligible_count() {
+        // One full dataset cycle (1,638 entries), every
+        // single-language rendering: exactly the 98
+        // multiplication entries (one eligible word) are
+        // ineligible per language, and for every eligible
+        // entry the chosen worked example (insertion and
+        // substitution) contains neither its plain question
+        // nor is contained in it, at any length -- not only
+        // above the admission gate's 16-char threshold.
+        // Mixed renderings mix >=2 languages among word slots,
+        // so they cannot equal an all-English example; the
+        // seed sweep below covers them through generate().
+        let strip = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+        let pool = builtin_dataset();
+        assert_eq!(pool.len(), 1638);
+        for (lang_index, lang) in LANGUAGES.iter().enumerate() {
+            let mut ineligible = 0usize;
+            for entry in &pool {
+                let mut plain = entry.render(&[lang_index]);
+                if entry.form == "parity" && matches!(*lang, "ar" | "de") {
+                    plain = plain
+                        .replace(" (answer in English: even or odd)", "")
+                        .trim()
+                        .to_string();
+                }
+                if plain
+                    .split_whitespace()
+                    .filter(|w| is_word_token(w))
+                    .count()
+                    < 2
+                {
+                    ineligible += 1;
+                    continue;
+                }
+                for insert in [true, false] {
+                    let example = worked_example(insert, &plain, &plain)
+                        .unwrap_or_else(|e| panic!("{lang} {plain:?}: {e}"));
+                    assert!(
+                        !strip(example).contains(&strip(&plain)),
+                        "{lang} insert={insert}: example leaks {plain:?}"
+                    );
+                }
+            }
+            assert_eq!(ineligible, 98, "{lang}");
+        }
+        // Mixed-language through the real generator, across
+        // the ineligible block (seeds 234..=331).
+        let (mut issued, mut refused) = (0usize, 0usize);
+        for seed in 200..400u64 {
+            match LetterDistortion
+                .generate(seed, &params(&[("mode", "insert"), ("languages", "mixed")]))
+            {
+                Ok(task) => {
+                    issued += 1;
+                    let plain = task.meta("plain_question").unwrap();
+                    assert!(
+                        !strip(&task.prompt).contains(&strip(plain)),
+                        "mixed/{seed}: prompt leaks {plain:?}"
+                    );
+                }
+                Err(e) => {
+                    assert!(
+                        e.contains("one-letter distortion needs at least two"),
+                        "{e}"
+                    );
+                    refused += 1;
+                }
+            }
+        }
+        assert_eq!((issued, refused), (102, 98));
     }
 }

@@ -3,8 +3,8 @@
 ## Why this ships with the project
 
 Mizan's code is large and genuinely hard to hold in one head, human
-or model: 77 Rust files (~106k lines) across ten crates, plus 52 Lean
-files (~56k lines) and 77 proof cards. A newcomer — or a model asked
+or model: 78 Rust files (~106k lines) across ten crates, plus 53 Lean
+files (~56k lines) and 78 proof cards. A newcomer — or a model asked
 to change one precise region — needs to know what connects to what,
 what a change would touch, and where reality departs from the
 declared architecture. So the project ships its own map-maker:
@@ -79,19 +79,19 @@ tests and Lean spec preservation. That claim still needs empirical
 use (does it make changes faster/safer here?) before it is evidence,
 not just architecture.
 
-## Measured on this codebase (2026-12-20, local)
+## Measured on this codebase (2026-12-21, local)
 
 With `rust-analyzer scip` (rust-analyzer 1.100.1, ~57 s indexing):
 
-- 77 Rust files, 52 Lean files, 77 proof cards, 161,948 indexed lines.
-- 37,258 nodes, 75,314 edges: D1 7,497 · D2 423 · D3 67,210 ·
-  D4 184. By precision: compiler 67,210 · exact 7,718 ·
-  declared-text 386 · approximate 0. (Node count rose when SCIP
-  local symbols were scoped per document — 22,917 local symbol
+- 78 Rust files, 53 Lean files, 78 proof cards, 164,770 indexed lines.
+- 38,070 nodes, 77,020 edges: D1 7,622 · D2 430 · D3 68,782 ·
+  D4 186. By precision: compiler 68,715 · exact 7,845 ·
+  declared-text 460 · approximate 0. (Node count rose when SCIP
+  local symbols were scoped per document — 23,374 local symbol
   nodes — and 19 multi-definition per-target symbols such as
   `crate/` and `main().` were scoped per Cargo target; merging
   either identity was a measured impact-precision failure.)
-- SCIP: 76 documents, 28,582 definition occurrences, 184,153
+- SCIP: 77 documents, 29,222 definition occurrences, 187,979
   reference occurrences (aggregated into file→symbol edges).
   `crates/engine-verify/src/kani_proofs.rs` is **not indexed**
   (cfg(kani)-gated under the default cfg) and is named in the
@@ -197,11 +197,20 @@ python3 tools/code_atlas.py --patterns
 # Measured drift/signal audit and guarded unproven suggestions
 python3 tools/code_atlas.py --audit
 python3 tools/code_atlas.py --suggestions
+python3 tools/code_atlas.py --fuzz-plan          # executes nothing
+python3 tools/code_atlas.py --run-fuzz --fuzz-limit 1
 python3 tools/code_atlas.py --write-baseline atlas-baseline.json
 python3 tools/code_atlas.py --baseline atlas-baseline.json --audit
 
+# Local vs GitHub remote: what exists here but not there (or differs)?
+python3 tools/atlas_remote_diff.py --fetch-remote \
+    --write-remote-manifest /tmp/remote-manifest.json
+python3 tools/atlas_remote_diff.py \
+    --remote-manifest /tmp/remote-manifest.json --depth 2
+
 # Tests (synthetic workspace + SCIP protobuf round-trip)
 python3 tools/test_code_atlas.py
+python3 tools/test_atlas_remote_diff.py
 
 # Atlas laws in Lean (tooling proof, beside the tool)
 lean tools/code-atlas/CodeAtlasProofs.lean
@@ -213,6 +222,41 @@ git-ignored — they are large and reproducible. The small committed
 views and summary in `docs/code-atlas/` are regenerated from the
 same run; if they disagree with a fresh run, the fresh run wins and
 the committed copies should be refreshed in the same change.
+
+## Local-vs-remote diff layer
+
+`tools/atlas_remote_diff.py` (added 2026-12-20 at Mohamed's request)
+compares the local publishable manifest — the same file definition
+and named exclusions as the upload gate in
+`tools/publish_corrections.py`, each file hashed with SHA-256 and
+its git blob SHA-1 — against a remote manifest, and classifies
+every path as identical, differing, local-only, or remote-only,
+with counts over both denominators. Deliberate exclusions (for
+example `.github/workflows/release.yml`, which the connector
+cannot write) are listed with reasons, never silently dropped;
+symlinked files or directories stop the run instead of being
+followed. For each differing or local-only file, the layer runs
+exact-path reverse impact over the atlas D1–D4 graph (default
+depth 2) and names the reached files and proof cards that must be
+re-checked; a path with no atlas node is reported as
+impact-not-computed, not zero impact, and remote-only files get no
+local impact claim.
+
+The evidence rule is the point: remote state is claimed only from
+a readback manifest — a complete remote tree traversal at a named
+commit with the branch head re-checked afterwards
+(`--fetch-remote` builds one through the GitHub connector read
+tools and aborts if the head moves mid-traversal). A saved,
+partial, or hand-written manifest still diffs, but at claim level
+`unverified-remote-manifest` with verdict `unknown`: an empty diff
+against unverified evidence is never reported as matching GitHub.
+Exit codes separate the three outcomes (0 verified match,
+3 verified difference, 4 unknown; `--require-match` collapses to a
+single gate failure), and the publish gate runs
+`tools/test_atlas_remote_diff.py` so a regression in this rule
+blocks uploading. Hash equality proves byte identity only — not
+that either side is correct, proven, or safe to publish; publishing
+itself stays with the evidence-gated publish tool.
 
 ## Compression gate
 
@@ -294,6 +338,43 @@ deviation count (asserted in tests). The list is capped at 50 by
 priority; absence beyond the cap is not absence of gaps — the
 deviation and audit sections stay complete.
 
+
+**Guarded fuzz/property layer** (`--fuzz-plan`, `fuzz_plan` in the
+graph and summary; execution only via explicit `--run-fuzz`). The
+atlas chooses *where* to attack; existing property/adversarial
+harnesses do the attacking — it is not a new fuzzer. Every non-test
+Rust file is a candidate with separately shown score components
+(a declared triage ordering, not a bug probability): reverse
+impact (depth-1 files first, depth-2 closure and proof cards on a
+log scale, because the conservative closure saturates linearly),
+code risk (`unsafe` textual signal + size), input surface
+(parse/decode/answer/prompt token presence), harness relevance,
+a facade/example penalty, and proof weakness. Proof weakness is
+reported separately from code risk and is exactly the signal set
+that can point at a flawed or stale proof: proof-card hash drift,
+code changed while its linked Lean proof did not (hash baseline),
+`sorry`/`admit` or `axiom` textual signals in a *linked* Lean
+file, a missing proof card, an unchecked card (no recorded source
+hash), or no linked Lean file. None of these proves a theorem
+false: drift means correspondence must be re-read, an axiom may be
+a declared modelling assumption, and a `sorry` may sit in a test
+snapshot. A target is runnable only when a discovered existing
+harness (`tests/<stem>.rs` naming proptest/adversarial/fuzz/
+property, or using `proptest!`) shares a stem token with it
+(scoring -> proptest_scoring); a same-crate suite with no token
+relation is not claimed as coverage. Heavy/ignored measurement
+suites (seed-grinding) are excluded from discovery. `--run-fuzz`
+executes at most `--fuzz-limit` deduplicated commands, each
+exactly `cargo test -p <crate> --test <stem> --locked`, no shell,
+hard `--fuzz-timeout`; any other command in a tampered plan is
+refused. Results link back to every covered target with its
+proof-weakness signals and impacted proof cards. A passing bounded
+run means no counterexample was found in that run — never a proof;
+a failure is a counterexample/regression signal requiring triage
+before any claim; timeout/unavailable is no verdict. Disabling
+(`fuzz_plan = false`) changes no edge and no deviation count
+(asserted in tests). Atlas tests 32/32 with this layer.
+
 Measured on Mizan itself this round (approximate semantics, no
 SCIP): 77 Rust / 52 Lean / 77 cards; inferred extraction links 0
 (correctly: Mizan is not an extraction project), ambiguities 3
@@ -358,6 +439,7 @@ proof_link_pairs = ["src/lib.rs -> lean/Lib.lean"]  # extraction pairs
 extraction_links = "infer"   # infer | off; strong evidence only
 audit_baseline = ""          # optional hash-baseline JSON path
 suggestions = true           # separate unproven-suggestion section
+fuzz_plan = true             # guarded fuzz/property target plan
 ```
 
 With no config, discovery is layout-agnostic and no layering or

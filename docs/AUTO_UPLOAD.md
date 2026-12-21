@@ -62,7 +62,11 @@ python3 tools/publish_corrections.py \
 6. **Bounded push from the frozen stage.** Re-checks that the remote
    head and the live tree have not moved, then pushes only
    differing/missing files, from the frozen copy the gate verified, in
-   chunks under the connector's size bound. The connector write still
+   chunks of at most 512 KiB raw bytes (a single larger file goes
+   alone). The cap is set by the MCP request-body limit, not the
+   connector CLI bound: on 2026-12-21 a single 6,672,684-byte chunk
+   was rejected with HTTP 413 and nothing was written (incident
+   `push-chunk-mcp-body-limit`). The connector write still
    asks for its normal approval; the tool does not bypass it. A lock
    file prevents two publish runs racing each other.
 7. **Sync record.** Only a provider-confirmed commit SHA advances the
@@ -191,3 +195,17 @@ completeness.  Permanent rules, enforced in code:
    for the checked claim classes, not a human semantic reading of
    every sentence.  Its denominator (files and lines scanned) is
    printed on every run.
+
+## Incident-memory protocol (permanent, 2026-12-20)
+
+Old errors are prevented by programmed controls, not by remembering
+harder. `docs/INCIDENT_REGISTRY.json` records 27 incidents with
+triggers, controls, residual risk and completion rules; every
+incident carries at least one machine-checkable control. Every
+evidence packet must carry `incident_review` validated by
+`tools/incident_protocol.py`: registry hash, owner and a different
+independent verifier, inferred relevant incidents all reviewed, every
+relevant control passing with evidenced path, and a completion claim
+whose scope does not exceed its checked denominator. The publish gate
+runs the incident-protocol tests and registry check inside the frozen
+stage. See `docs/INCIDENT_PROTOCOL.md`.
