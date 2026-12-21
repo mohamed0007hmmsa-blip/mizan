@@ -112,7 +112,7 @@ the gate enforces this. Lean mirrors the debt (`RedCounterexamples.lean`
 
 ## Proof-corpus gaps found by audit (2026-12-20)
 
-- `#print axioms` coverage is 2,339 of 2,637 theorems (88.7%); 298 theorems
+- `#print axioms` coverage is 2,352 of 2,650 theorems (88.8%); 298 theorems
   have no axiom print, so the `sorryAx` grep cannot see them. Worst:
   `LetterDistortion` 0/15, `RustCorrespondence` 45/172, `AttackBounds`
   11/42. Closing this needs a generated audit file printing axioms for every

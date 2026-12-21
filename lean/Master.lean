@@ -1,5 +1,6 @@
 import Foundation
 import AdaptiveDifficulty
+import BayesSelect
 import AuditConditional
 import AxesCardinality
 import Bridge
@@ -53,7 +54,7 @@ import UnifiedDeviationWitness
 /-
   Master.lean — the unified Mizan proof (2026-12-18).
 
-  This module imports all 51 other proof files, including AttackBounds,
+  This module imports all 52 other proof files, including AttackBounds,
   SyndromeWitness, DualCycleWitness and UnifiedDeviationWitness and composes
   their strongest results into ONE master theorem, so the whole
   theory is checked as a single linked structure instead of

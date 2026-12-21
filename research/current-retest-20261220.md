@@ -34,9 +34,11 @@ corrected/recorded values are not repeated here.
 | Model (route as claimed) | Valid | Strict solved | Content-perfect | Mean content error | Mean form error |
 |---|---:|---:|---:|---:|---:|
 | GPT-6.1 Sol (relay, xhigh) | 30/30 | 4/30 | 6/30 | 12.38% | 30.66% |
-| DeepSeek V4.1 Flash 1214 (free route) | 0/30 valid; 1 provider error | no data | no data | no data | no data |
+| DeepSeek V4.1 Flash 1214 (free route) | 0/30 valid; 2 provider errors | no data | no data | no data | no data |
 
-DeepSeek's 0 valid rows are a provider-rate-limit outcome, not a
+DeepSeek's 0 valid rows are a provider-rate-limit outcome (the first
+call and one later single probe of the same first task both returned
+HTTP 429), not a
 0/30 model score. The two rows are therefore not a comparable
 head-to-head result in this round.
 

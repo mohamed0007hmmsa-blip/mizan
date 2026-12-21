@@ -228,19 +228,19 @@
    "source": "crates/engine-cli/src/ui.rs",
    "card": "crates/engine-cli/proof/src/ui.md",
    "crate": "engine-cli",
-   "lines": 2070,
-   "sha256": "1891c42cf89529dce17dbe839aec04f03f7f29198e183b50952ad607170f9820",
+   "lines": 2742,
+   "sha256": "1188d2456ad2390d6b70df240217277229a26bd86dce29b9767fd045d7d673a4",
    "level": "empirical-only",
    "lean": [],
-   "capability": "No Lean capability claimed",
-   "gap": "UI/security/provider behavior requires executable tests/audit",
+   "capability": "No Lean capability claimed; per-process UI token, run cancel and page HTML escaping are tested behavior only (2026-12-21)",
+   "gap": "UI/security/provider behavior requires executable tests/audit; token is a bearer secret in the printed URL, LAN use is plain HTTP, same-user malware is out of scope, escaping pins are source-shape tests not a browser-executed XSS proof, and a provider may still bill a cancelled in-flight request it already received",
    "verify": [
     "cargo test -p engine-cli",
     "sh lean/build.sh",
     "python3 tools/check_proof_map.py"
    ],
-   "functions": 50,
-   "tests": 20
+   "functions": 71,
+   "tests": 28
   },
   {
    "source": "crates/engine-complexity/examples/diversity_measure.rs",
@@ -320,6 +320,26 @@
    "tests": 7
   },
   {
+   "source": "crates/engine-complexity/src/bayes_select.rs",
+   "card": "crates/engine-complexity/proof/src/bayes_select.md",
+   "crate": "engine-complexity",
+   "lines": 1427,
+   "sha256": "9535d0fd6d9820ef7344d7c854f9d5e23c59d7695d58d1f6af54f201ea71c3ce",
+   "level": "partial-model",
+   "lean": [
+    "BayesSelect.lean"
+   ],
+   "capability": "Deviation-outcome Bayesian probe selection with mandatory Unknown, purpose separation (headline/locked-confirmation rejected), and a fail-closed kill gate (enabled implies held-out and simulation clauses passed, Lean BayesSelect)",
+   "gap": "Wired into diagnostic attack loop only and DISABLED by measured kill evidence 2026-12-21: probe reduction 10.21%/11.60% below 15% bar, held-out log-loss 1.578 vs base-rate 1.011; templates uncalibrated, Rust-Lean correspondence tested not proven",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 47,
+   "tests": 11
+  },
+  {
    "source": "crates/engine-complexity/src/complexity.rs",
    "card": "crates/engine-complexity/proof/src/complexity.md",
    "crate": "engine-complexity",
@@ -366,7 +386,7 @@
    "card": "crates/engine-complexity/proof/src/diversity.md",
    "crate": "engine-complexity",
    "lines": 2369,
-   "sha256": "7e1cc49efdc86818366f2164211e8b80a1ec99fa656652ca45d33df18d290a3e",
+   "sha256": "f6dc0fe1e33cc28f6df33a40011c210c98213ed5cf3b6ab273490d029e46a801",
    "level": "partial-model",
    "lean": [
     "DiverseGeneration.lean",
@@ -407,22 +427,22 @@
    "source": "crates/engine-complexity/src/error_patterns.rs",
    "card": "crates/engine-complexity/proof/src/error_patterns.md",
    "crate": "engine-complexity",
-   "lines": 2346,
-   "sha256": "7c5a141512049f44b0843f6e2b0d7df4448c10ac178a78f1ecd525f98293e390",
+   "lines": 2624,
+   "sha256": "0c8f064d3d7980e521c07f3c68564850f16901696709d61a9ccdefa2110734d3",
    "level": "direct-model",
    "lean": [
     "ErrorPatternAttack.lean",
     "MeasurementAnalysis.lean"
    ],
-   "capability": "Escalation, pattern partition, comparison boundaries",
-   "gap": "Similarity calibration/sample size empirical",
+   "capability": "Escalation, pattern partition, comparison boundaries; adversary_next_round_bayes may only reorder the fixed-offset diagnostic probe plan (same probes/seeds) and defaults to identical fixed order with no kill-gate evidence",
+   "gap": "Similarity calibration/sample size empirical; bayes selector disabled by kill gate (see bayes_select card), headline and locked confirmation have no selector call path",
    "verify": [
     "cargo test -p engine-complexity",
     "sh lean/build.sh",
     "python3 tools/check_proof_map.py"
    ],
-   "functions": 68,
-   "tests": 21
+   "functions": 70,
+   "tests": 22
   },
   {
    "source": "crates/engine-complexity/src/held_out.rs",
@@ -492,8 +512,8 @@
    "source": "crates/engine-complexity/src/lib.rs",
    "card": "crates/engine-complexity/proof/src/lib.md",
    "crate": "engine-complexity",
-   "lines": 55,
-   "sha256": "fa2f68022b0b41909cf031f655bba033418b8fa175e2c830acb300522f3ed854",
+   "lines": 56,
+   "sha256": "96efb312e8d2dd6bfd6c2996bd9ccc27438dfb328098db4bfed91aec2d488ea7",
    "level": "interface-only",
    "lean": [],
    "capability": "Crate boundary/responsibility documentation; no independent theorem",
@@ -572,8 +592,8 @@
    "source": "crates/engine-complexity/src/shortcut_gate.rs",
    "card": "crates/engine-complexity/proof/src/shortcut_gate.md",
    "crate": "engine-complexity",
-   "lines": 3174,
-   "sha256": "d248105ef95a4a1ba07b5e78f1013545ec11f26e9525e04b90a05fa6034079dd",
+   "lines": 3191,
+   "sha256": "b96d802fc6ef5065212d228b51842514d92aee00ac5299b3d1009a09ab189c3f",
    "level": "partial-model",
    "lean": [
     "AuditConditional.lean",
@@ -854,21 +874,21 @@
    "source": "crates/engine-extensions/src/distort.rs",
    "card": "crates/engine-extensions/proof/src/distort.md",
    "crate": "engine-extensions",
-   "lines": 1373,
-   "sha256": "38a833fc1e65f92904c2d228bf216941a0891e07937727bc950dbcf461bf215e",
+   "lines": 1589,
+   "sha256": "9bb99bc3a0b4f985096f4cc2a2ca004f5e3ab4aea9140f7a358595690189174d",
    "level": "partial-model",
    "lean": [
     "LetterDistortion.lean"
    ],
-   "capability": "Distortion invertibility given position",
-   "gap": "Context recovery difficulty empirical",
+   "capability": "Distortion invertibility given position; worked-example collision avoidance (alternate example when the primary would quote the task, tested 2026-12-21)",
+   "gap": "Context recovery difficulty empirical; admission-gate metadata threshold unchanged, generator-side example check carries no threshold",
    "verify": [
     "cargo test -p engine-extensions",
     "sh lean/build.sh",
     "python3 tools/check_proof_map.py"
    ],
-   "functions": 31,
-   "tests": 10
+   "functions": 34,
+   "tests": 12
   },
   {
    "source": "crates/engine-extensions/src/extension.rs",
