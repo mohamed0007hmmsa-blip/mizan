@@ -1,0 +1,528 @@
+{
+ "schema_version": 1,
+ "improvement": "Incident-memory protocol (26 registered incidents, machine-checkable controls) plus chained sequence-2 integrity seal after the appended DeepSeek provider-error probe; README/report provider-error count corrected to 2, DeepSeek still 0/30 valid (provider outcome, not a zero score).",
+ "basis_claim_ids": [
+  "incident-gate-tested",
+  "publish-gate-tested",
+  "chained-reseal-tested"
+ ],
+ "claims": [
+  {
+   "id": "incident-gate-tested",
+   "text": "Incident registry validator and review gate pass 12 tests including rejection of forgotten relevant incidents, unchecked controls, self-verification, stale registry hash, subset-as-whole and measurement without denominator/provider separation.",
+   "status": "tested",
+   "evidence_refs": [
+    {
+     "path": "tools/test_incident_protocol.py",
+     "result": "12 tests passed locally; rerun inside frozen publish gate"
+    }
+   ]
+  },
+  {
+   "id": "publish-gate-tested",
+   "text": "Evidence gate rejects packets without incident_review or with self-verification and requires incident file-pattern coverage of changed files.",
+   "status": "tested",
+   "evidence_refs": [
+    {
+     "path": "tools/test_publish_corrections.py",
+     "result": "12 tests passed locally; rerun inside frozen publish gate"
+    }
+   ]
+  },
+  {
+   "id": "chained-reseal-tested",
+   "text": "Sequence-2 integrity seal hash-chained to sequence 1 verifies over 30 tasks, 52 Lean files, 62 raw rows (60 replies, 2 provider errors); task-generation and Lean-ruler roots are identical to sequence 1, raw root moved only by the appended DeepSeek provider-error probe row, published-results root moved by the truthful provider-error count and seal-chain text.",
+   "status": "tested",
+   "evidence_refs": [
+    {
+     "path": "research/integrity-seal-current-retest-20261220-seq2.json",
+     "result": "verify_seal with previous seal passed locally; rerun inside frozen publish gate"
+    },
+    {
+     "path": "tools/test_integrity_seal.py",
+     "result": "seal tests rerun inside frozen publish gate"
+    }
+   ]
+  },
+  {
+   "id": "judgement-limit",
+   "text": "The gate forces fields and evidence; it does not prove judgement inside free-text fields.",
+   "status": "assumption",
+   "claimed_as_proven": false,
+   "label": "Honest limit",
+   "labelled_in": [
+    "docs/INCIDENT_PROTOCOL.md"
+   ]
+  }
+ ],
+ "assumptions": [
+  {
+   "text": "The gate forces fields and evidence; it does not prove judgement inside free-text fields.",
+   "claimed_as_proven": false,
+   "label": "Honest limit",
+   "labelled_in": [
+    "docs/INCIDENT_PROTOCOL.md"
+   ]
+  }
+ ],
+ "refutations_attempted": [
+  "Planted forgotten relevant incident, unchecked control, self-verifier, stale registry hash, subset-as-whole, published without readback/CI, measurement without denominator: all rejected by tests.",
+  "Registry itself initially contained six checklist-only incidents; validator rejected it until controls became machine-checkable."
+ ],
+ "file_patterns": [
+  "docs/INCIDENT_REGISTRY.json",
+  "docs/INCIDENT_PROTOCOL.md",
+  "docs/AUTO_UPLOAD.md",
+  "CONTRIBUTING.md",
+  "tools/incident_protocol.py",
+  "tools/test_incident_protocol.py",
+  "tools/publish_evidence.py",
+  "tools/publish_corrections.py",
+  "tools/test_publish_corrections.py",
+  "research/publish-evidence-incident-protocol-20261220.json",
+  "tools/test_integrity_seal.py",
+  "README.md",
+  "research/current-retest-20261220.md",
+  "runs/current-retest-deepseek1214-20261220.jsonl",
+  "research/integrity-seal-current-retest-20261220-seq2.json"
+ ],
+ "content_verification": {
+  "method": "audit_claims.py line-by-line claim audit plus incident registry validation",
+  "blocking_contradictions": 0,
+  "files_scanned": 530,
+  "lines_scanned": 270963,
+  "file_patterns": [
+   "docs/INCIDENT_REGISTRY.json",
+   "docs/INCIDENT_PROTOCOL.md",
+   "docs/AUTO_UPLOAD.md",
+   "CONTRIBUTING.md",
+   "tools/incident_protocol.py",
+   "tools/test_incident_protocol.py",
+   "tools/publish_evidence.py",
+   "tools/publish_corrections.py",
+   "tools/test_publish_corrections.py",
+   "research/publish-evidence-incident-protocol-20261220.json",
+   "tools/test_integrity_seal.py",
+   "README.md",
+   "research/current-retest-20261220.md",
+   "runs/current-retest-deepseek1214-20261220.jsonl",
+   "research/integrity-seal-current-retest-20261220-seq2.json"
+  ]
+ },
+ "incident_review": {
+  "registry_path": "docs/INCIDENT_REGISTRY.json",
+  "registry_sha256": "fd6c24b211fe34e90b1ea9b22fa46ef0d09dd0c54ba9259cba22a91fa39537f9",
+  "owner": "incident-protocol-worker",
+  "independent_verifier": "parent-agent-gate-rerun",
+  "claim_types": [
+   "docs",
+   "publish",
+   "code",
+   "claim",
+   "measurement"
+  ],
+  "file_patterns": [
+   "docs/INCIDENT_REGISTRY.json",
+   "docs/INCIDENT_PROTOCOL.md",
+   "docs/AUTO_UPLOAD.md",
+   "CONTRIBUTING.md",
+   "tools/incident_protocol.py",
+   "tools/test_incident_protocol.py",
+   "tools/publish_evidence.py",
+   "tools/publish_corrections.py",
+   "tools/test_publish_corrections.py",
+   "research/publish-evidence-incident-protocol-20261220.json",
+   "tools/test_integrity_seal.py",
+   "README.md",
+   "research/current-retest-20261220.md",
+   "runs/current-retest-deepseek1214-20261220.jsonl",
+   "research/integrity-seal-current-retest-20261220-seq2.json"
+  ],
+  "reviewed_incident_ids": [
+   "mock-data-contamination",
+   "worker-overwrite-no-backup",
+   "stale-engine-results",
+   "stale-wording-survived-correction",
+   "diff-match-completeness-fallacy",
+   "published-claims-ahead-of-assets",
+   "claim-outran-kill-criteria",
+   "proof-count-and-axiom-drift",
+   "parallel-stale-snapshot",
+   "atlas-identity-and-approximate-edges",
+   "unsafe-cache-and-stale-fingerprint",
+   "vague-worker-summary-numbers",
+   "silent-stopping",
+   "seed-grinding-and-lock-overclaim",
+   "staging-symlink-write-through",
+   "phantom-provider-scores",
+   "permuted-prompt-scoring-inversion",
+   "unfair-partial-sample",
+   "wrong-effort-and-relay-identity",
+   "empty-means-zero",
+   "duplicate-and-colliding-tasks",
+   "in-agent-contamination",
+   "prompt-rules-contradiction"
+  ],
+  "checks": [
+   {
+    "incident_id": "mock-data-contamination",
+    "control_id": "live-only-records",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "mock-data-contamination",
+    "control_id": "sealed-raw-records",
+    "result": "pass",
+    "evidence_path": "tools/integrity_seal.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "worker-overwrite-no-backup",
+    "control_id": "one-file-one-owner",
+    "result": "pass",
+    "evidence_path": "CONTRIBUTING.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "worker-overwrite-no-backup",
+    "control_id": "frozen-stage-diff",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "stale-engine-results",
+    "control_id": "context-freshness",
+    "result": "pass",
+    "evidence_path": "docs/AUTO_UPLOAD.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "stale-engine-results",
+    "control_id": "ruler-seal",
+    "result": "pass",
+    "evidence_path": "tools/integrity_seal.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "stale-wording-survived-correction",
+    "control_id": "line-by-line-claim-audit",
+    "result": "pass",
+    "evidence_path": "tools/audit_claims.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "stale-wording-survived-correction",
+    "control_id": "facts-single-source",
+    "result": "pass",
+    "evidence_path": "docs/FACTS.json",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "diff-match-completeness-fallacy",
+    "control_id": "content-verification-required",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "diff-match-completeness-fallacy",
+    "control_id": "readback-and-ci",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "published-claims-ahead-of-assets",
+    "control_id": "published-reality-check",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "published-claims-ahead-of-assets",
+    "control_id": "exclusions-named",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "claim-outran-kill-criteria",
+    "control_id": "kill-criteria-first",
+    "result": "pass",
+    "evidence_path": "tools/incident_protocol.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "claim-outran-kill-criteria",
+    "control_id": "components-not-headline",
+    "result": "pass",
+    "evidence_path": "crates/engine-complexity/src/error_patterns.rs",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "proof-count-and-axiom-drift",
+    "control_id": "lean-counter-and-axioms",
+    "result": "pass",
+    "evidence_path": "lean/count.sh",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "proof-count-and-axiom-drift",
+    "control_id": "assumptions-labelled",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "parallel-stale-snapshot",
+    "control_id": "freeze-and-head-check",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "parallel-stale-snapshot",
+    "control_id": "reconcile-not-overwrite",
+    "result": "pass",
+    "evidence_path": "docs/AUTO_UPLOAD.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "atlas-identity-and-approximate-edges",
+    "control_id": "scoped-identity-regression",
+    "result": "pass",
+    "evidence_path": "tools/test_code_atlas.py",
+    "detail": "regression_test control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "atlas-identity-and-approximate-edges",
+    "control_id": "accuracy-labels",
+    "result": "pass",
+    "evidence_path": "docs/CODE_ATLAS.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "unsafe-cache-and-stale-fingerprint",
+    "control_id": "inert-cache-format",
+    "result": "pass",
+    "evidence_path": "tools/test_code_atlas.py",
+    "detail": "regression_test control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "unsafe-cache-and-stale-fingerprint",
+    "control_id": "content-fingerprint-all-inputs",
+    "result": "pass",
+    "evidence_path": "tools/code_atlas.py",
+    "detail": "regression_test control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "vague-worker-summary-numbers",
+    "control_id": "independent-verifier",
+    "result": "pass",
+    "evidence_path": "CONTRIBUTING.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "vague-worker-summary-numbers",
+    "control_id": "exact-denominators",
+    "result": "pass",
+    "evidence_path": "tools/incident_protocol.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "silent-stopping",
+    "control_id": "activity-evidence",
+    "result": "pass",
+    "evidence_path": "tools/incident_protocol.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "silent-stopping",
+    "control_id": "restart-or-disclose",
+    "result": "pass",
+    "evidence_path": "docs/development-loop.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "seed-grinding-and-lock-overclaim",
+    "control_id": "lock-scope-labelled",
+    "result": "pass",
+    "evidence_path": "tools/integrity_seal.py",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "seed-grinding-and-lock-overclaim",
+    "control_id": "freshness-needs-anchor",
+    "result": "pass",
+    "evidence_path": "tools/integrity_seal.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "staging-symlink-write-through",
+    "control_id": "verify-staging-isolation",
+    "result": "pass",
+    "evidence_path": "docs/INCIDENT_PROTOCOL.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "staging-symlink-write-through",
+    "control_id": "frozen-stage-restore",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "phantom-provider-scores",
+    "control_id": "provider-errors-separate",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "README and report state DeepSeek 0/30 valid with 2 provider errors and no-data scores; the appended 429 probe row is sealed as a provider error, never a zero score"
+   },
+   {
+    "incident_id": "phantom-provider-scores",
+    "control_id": "denominator-and-settings",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "README and report state DeepSeek 0/30 valid with 2 provider errors and no-data scores; the appended 429 probe row is sealed as a provider error, never a zero score"
+   },
+   {
+    "incident_id": "permuted-prompt-scoring-inversion",
+    "control_id": "transformation-must-change",
+    "result": "pass",
+    "evidence_path": "runs/final_rust_battery.py",
+    "detail": "no prompt transformation in this publish; battery/task root identical between seal sequence 1 and 2, raw replies unchanged (60 replies)"
+   },
+   {
+    "incident_id": "permuted-prompt-scoring-inversion",
+    "control_id": "rescore-from-raw",
+    "result": "pass",
+    "evidence_path": "tools/integrity_seal.py",
+    "detail": "no prompt transformation in this publish; battery/task root identical between seal sequence 1 and 2, raw replies unchanged (60 replies)"
+   },
+   {
+    "incident_id": "unfair-partial-sample",
+    "control_id": "stratified-interleaving",
+    "result": "pass",
+    "evidence_path": "tools/incident_protocol.py",
+    "detail": "denominators named explicitly (Sol 30/30 valid, DeepSeek 0/30 valid); round labelled not a comparable head-to-head"
+   },
+   {
+    "incident_id": "unfair-partial-sample",
+    "control_id": "unequal-denominators-named",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "denominators named explicitly (Sol 30/30 valid, DeepSeek 0/30 valid); round labelled not a comparable head-to-head"
+   },
+   {
+    "incident_id": "wrong-effort-and-relay-identity",
+    "control_id": "settings-verified-first",
+    "result": "pass",
+    "evidence_path": "tools/incident_protocol.py",
+    "detail": "routes labelled as claimed (Sol relay xhigh, DeepSeek free route); no new model call in this publish, only the already-recorded probe row"
+   },
+   {
+    "incident_id": "wrong-effort-and-relay-identity",
+    "control_id": "weak-strong-model-suspect-setup",
+    "result": "pass",
+    "evidence_path": "docs/AUTO_UPLOAD.md",
+    "detail": "routes labelled as claimed (Sol relay xhigh, DeepSeek free route); no new model call in this publish, only the already-recorded probe row"
+   },
+   {
+    "incident_id": "empty-means-zero",
+    "control_id": "no-data-is-not-zero",
+    "result": "pass",
+    "evidence_path": "crates/engine-cli/src/leaderboard.rs",
+    "detail": "DeepSeek strict/content/error shown as no data, not 0%; zero valid rows labelled provider outcome"
+   },
+   {
+    "incident_id": "empty-means-zero",
+    "control_id": "invalid-row-classification",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "DeepSeek strict/content/error shown as no data, not 0%; zero valid rows labelled provider outcome"
+   },
+   {
+    "incident_id": "duplicate-and-colliding-tasks",
+    "control_id": "issued-distinctness-measured",
+    "result": "pass",
+    "evidence_path": "crates/engine-cli/src/battery.rs",
+    "detail": "task-generation root identical to sequence 1 (30 tasks); appended row is a second provider-error probe of sym25, counted as provider error not a scored duplicate"
+   },
+   {
+    "incident_id": "duplicate-and-colliding-tasks",
+    "control_id": "symbol-collision-regression",
+    "result": "pass",
+    "evidence_path": "crates/engine-extensions/src/extension.rs",
+    "detail": "task-generation root identical to sequence 1 (30 tasks); appended row is a second provider-error probe of sym25, counted as provider error not a scored duplicate"
+   },
+   {
+    "incident_id": "in-agent-contamination",
+    "control_id": "contamination-label-inseparable",
+    "result": "pass",
+    "evidence_path": "tools/incident_protocol.py",
+    "detail": "no Muse in-agent score in the README headline table of this round; only Sol and DeepSeek rows"
+   },
+   {
+    "incident_id": "in-agent-contamination",
+    "control_id": "separate-headline-table",
+    "result": "pass",
+    "evidence_path": "docs/AUTO_UPLOAD.md",
+    "detail": "no Muse in-agent score in the README headline table of this round; only Sol and DeepSeek rows"
+   },
+   {
+    "incident_id": "prompt-rules-contradiction",
+    "control_id": "literal-prompt-gate",
+    "result": "pass",
+    "evidence_path": "crates/engine-text/src/prompt_ast.rs",
+    "detail": "no prompt or rule text changed in this publish; battery file and per-task prompt digests are sealed and the task-generation root is identical to sequence 1"
+   },
+   {
+    "incident_id": "prompt-rules-contradiction",
+    "control_id": "givens-sufficiency",
+    "result": "pass",
+    "evidence_path": "CONTRIBUTING.md",
+    "detail": "no prompt or rule text changed in this publish; battery file and per-task prompt digests are sealed and the task-generation root is identical to sequence 1"
+   }
+  ],
+  "completion_claim": {
+   "text": "Incident protocol implemented for declared files; whole-project completion is not claimed from this subset.",
+   "scope": "checked_subset",
+   "checked_files": 15,
+   "total_files": 530,
+   "failures": 0,
+   "limits": "Gate forces fields/evidence, not judgement in free text; relevance is conservative pattern overlap.",
+   "activity": {
+    "state": "finished",
+    "last_activity": "tests and registry check re-read"
+   },
+   "kill_criteria": {
+    "tested": [
+     "forgotten incident rejected",
+     "self-verification rejected",
+     "subset-as-whole rejected"
+    ],
+    "killed": [
+     "checklist-only incident prevention"
+    ],
+    "untested": [
+     "semantic judgement inside free-text fields"
+    ]
+   },
+   "denominator": "30 tasks intended per model; Sol 30/30 valid, DeepSeek 0/30 valid with 2 provider errors; 62 raw rows sealed (60 replies)",
+   "settings": "Sol relay xhigh, DeepSeek TokenRouter free route as claimed; no new model call in this publish, only the already-recorded second 429 probe row",
+   "provider_errors_separate": true,
+   "settings_verified": true,
+   "same_tasks_and_seeds": true,
+   "stratified_order": true,
+   "contamination_status": "no in-agent Muse row in this headline table; routed identity as providers claim"
+  }
+ },
+ "integrity_seal": {
+  "path": "research/integrity-seal-current-retest-20261220-seq2.json",
+  "previous_path": "research/integrity-seal-current-retest-20261220.json",
+  "seal_sha256": "c422b096e66298255bdf84b4f5dfd40626f897bbdb19ecde51219398d9ff8901"
+ }
+}

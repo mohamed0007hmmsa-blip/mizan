@@ -1,0 +1,1192 @@
+{
+ "schema_version": 1,
+ "improvement": "Publish all local work since seal commit 6a79f4a5c39b44439a3d06e6a0a8a184d8a57df2: incident-memory protocol, Atlas local-vs-remote diff and impact fix, ui security fixes, shortcut gate default-on with uniqueness re-proof, bayes_select wired diagnostic-only behind kill gate and DISABLED by measured evidence (13 Lean theorems), Sol all-branches wave-1 measurement (wave 2 provider 503, no-data) with runner provider-failure stop, K-remaining local audit (no verdict changed), difficulty calibration (proposal only, ruler unchanged), independent reproduction harness (local only), post-hoc run-file seals over 32/32 files anchored in this packet, semantic_spec saving for future batteries, at-write auto-sealing in all run writers, proof-map reclassification and Code Atlas regeneration, chained integrity reseals seq5/seq6 after the Lean ruler moved, ui token/cancel/escaping fixes with tightened origin gate (per-process token, run cancel killing in-flight provider calls, page HTML escaping; limits stated in the claim), and proof-map ui reclassification plus Code Atlas regeneration after the ui round. Push-chunk fix after the 2026-12-21 HTTP 413 (incident push-chunk-mcp-body-limit, registry now 27 incidents): MAX_PUSH_BYTES lowered 14 MiB to 512 KiB, chunking extracted to chunk_push_paths with regression tests, so the 98 changed files push in bounded chunks instead of one oversize MCP body. Still unpublished until live approval, readback and CI. Extension ideal/spec saving: future extension writers save ideal+ideal_sha256+prompt_sha256+extension_spec (READ canonical description as reference, not unique ideal); historical ideal saved 0/286 stays labelled ideal-not-saved, never back-filled. Distort seed policy: worked-example collision fix (alternate example, primary byte-identical for non-colliding tasks, Sol prompts regenerate 216/216), recorded advance-1000-recorded-v1 seed selection for known refusal classes only; historical distort ladder includes 2/30 leaked example tasks (Muse 29/30 and DeepSeek 23/30 become 27/28 and 21/28 excluding the leaked pair), labelled not rewritten. Counts/atlas/proof-map refreshed from code after distort.rs grew (108,735 Rust lines, 164,770 indexed). Single-push limit measured: one 6,672,684-byte push_files chunk was rejected HTTP 413 before any write, so the connector MCP body limit, not the CLI 16 MiB validation bound, forces bounded chunks; each chunk needs its own live approval.",
+ "basis_claim_ids": [
+  "incident-gate-tested",
+  "atlas-remote-diff-tested",
+  "bayes-select-tested",
+  "bayes-select-proven",
+  "bayes-selector-refuted",
+  "sol-measured",
+  "retest-reseal-tested",
+  "sol-runner-provider-stop-tested",
+  "k-remaining-audit-tested",
+  "difficulty-calibration-tested",
+  "independent-reproduction-tested",
+  "run-seals-posthoc-tested",
+  "semantic-spec-tested",
+  "run-auto-seal-tested",
+  "proof-map-atlas-refresh-tested",
+  "ui-token-cancel-escaping-tested",
+  "push-chunk-cap-tested",
+  "extension-ideal-spec-tested",
+  "distort-seed-policy-tested"
+ ],
+ "claims": [
+  {
+   "id": "incident-gate-tested",
+   "status": "tested",
+   "text": "Incident registry (27 incidents) and review gate reject forgotten relevant incidents, unchecked controls, self-verification, stale registry hash, subset-as-whole.",
+   "evidence_refs": [
+    {
+     "path": "tools/test_incident_protocol.py",
+     "result": "tests rerun inside frozen publish gate"
+    }
+   ]
+  },
+  {
+   "id": "atlas-remote-diff-tested",
+   "status": "tested",
+   "text": "Atlas local-vs-remote diff refuses remote claims without a complete-tree readback manifest at a named commit.",
+   "evidence_refs": [
+    {
+     "path": "tools/test_atlas_remote_diff.py",
+     "result": "tests rerun inside frozen publish gate"
+    }
+   ]
+  },
+  {
+   "id": "bayes-select-tested",
+   "status": "tested",
+   "text": "bayes_select is wired into the diagnostic attack loop only, behind a fail-closed kill gate, and is DISABLED by measured kill evidence; fixed-offset probe order is byte-identical by default, headline and locked confirmation reject the selector in code, probabilities uncalibrated. Unit tests 11/11, error_patterns bayes plan test 1/1, calibration tests 2/2 rerun inside frozen publish gate.",
+   "evidence_refs": [
+    {
+     "path": "research/bayes-select-wiring-20261221.md",
+     "result": "wiring, kill-gate clauses and refutations recorded; selector disabled"
+    },
+    {
+     "path": "tools/test_bayes_calibration_check.py",
+     "result": "2/2 passed; rerun inside frozen publish gate"
+    }
+   ]
+  },
+  {
+   "id": "bayes-select-proven",
+   "status": "proven",
+   "text": "Zero prior stays zero, max score dominates, kill gate is a conjunction (enabled implies held-out and simulation clauses passed), the measured 2026-12-21 evidence does not enable the gate, and headline/confirmation purposes are never allowed, in the exact Nat-weight model stated in lean/BayesSelect.lean (13 theorems).",
+   "lean_refs": [
+    {
+     "file": "lean/BayesSelect.lean",
+     "theorem": "zero_prior_stays_zero"
+    },
+    {
+     "file": "lean/BayesSelect.lean",
+     "theorem": "max_dominates"
+    },
+    {
+     "file": "lean/BayesSelect.lean",
+     "theorem": "refute_no_unknown_concentration"
+    },
+    {
+     "file": "lean/BayesSelect.lean",
+     "theorem": "kill_gate_enabled_implies_heldout"
+    },
+    {
+     "file": "lean/BayesSelect.lean",
+     "theorem": "kill_gate_enabled_implies_simulation_bar"
+    },
+    {
+     "file": "lean/BayesSelect.lean",
+     "theorem": "refute_measured_20261221_evidence_disabled"
+    },
+    {
+     "file": "lean/BayesSelect.lean",
+     "theorem": "headline_and_confirmation_never_allowed"
+    }
+   ],
+   "premises": []
+  },
+  {
+   "id": "bayes-selector-refuted",
+   "status": "refuted",
+   "text": "Selector-better-than-fixed-order and templates-calibrated are refuted at the predeclared bars: template-matched simulation probe reduction 10.21% (budget 20) and 11.60% (budget 40) below 15%, accuracy +0.70pp/+0.00pp below 10pp, fixed rotation faster for content-planning; held-out log-loss 1.578 vs base-rate 1.011 (train 54/test 54, gain -0.566 nats). Deviation-outcome ablation passed (+17.95pp/+13.55pp); Unknown rise refuted for form+pattern out-of-model law (122/400).",
+   "evidence_refs": [
+    {
+     "path": "research/bayes-select-wiring-20261221.md",
+     "result": "clause-by-clause exact counts; gate disabled, not enabled"
+    },
+    {
+     "path": "tools/bayes_calibration_check.py",
+     "result": "held-out check on saved replies only; tests rerun in gate"
+    }
+   ]
+  },
+  {
+   "id": "sol-measured",
+   "status": "measured",
+   "text": "Sol all-branches wave 1: strict 60/108, content-perfect 63/108, mean content error 28.95%, form error 24.18%; wave 2 valid 0/108 provider 503 (no-data, not zero).",
+   "denominator": "108 wave-1 tasks valid 108/108; wave 2 valid 0/108, 109 provider-error rows separated",
+   "settings": "gpt-6.1-sol via OpenMinds relay as claimed, effort xhigh, max output 65536, no tools/internet in prompt; relay identity provider-claimed",
+   "evidence_refs": [
+    {
+     "path": "research/sol-all-branches-20261220.md",
+     "result": "wave 1 strict 60/108; wave 2 provider 503 no-data"
+    },
+    {
+     "path": "runs/sol-all-branches-20261220.jsonl",
+     "result": "raw rows sealed in seq4"
+    }
+   ]
+  },
+  {
+   "id": "retest-reseal-tested",
+   "status": "tested",
+   "text": "Chained reseals seq5 (current-retest, previous seq4) and seq6 (Sol all-branches, previous seq5) verify exit 0 against the current tree after lean/BayesSelect.lean changed post-sealing (seq3/seq4 verify exit 1). Task, raw and published roots identical to seq3/seq4 respectively (30 tasks/62 rows/60 replies; 108 tasks/325 rows/216 replies); only the lean-ruler root moved. Old seals unedited.",
+   "evidence_refs": [
+    {
+     "path": "research/integrity-seal-current-retest-20261220-seq5.json",
+     "result": "verify with previous seq4 passed exit 0"
+    },
+    {
+     "path": "research/integrity-seal-sol-all-branches-20261220-seq6.json",
+     "result": "verify with previous seq5 passed exit 0; packet seal"
+    },
+    {
+     "path": "tools/test_integrity_seal.py",
+     "result": "26/26; rerun inside frozen publish gate"
+    }
+   ]
+  },
+  {
+   "id": "sol-runner-provider-stop-tested",
+   "status": "tested",
+   "text": "Sol all-branches runner stops with no retry on provider failure (429/quota/502/503/504/outage markers), leaving remaining tasks unrun no-data with one provider-error row; a transient non-provider error still retries exactly once. Regression test runs/test_sol_all_branches_runner.py passes 4/4; independent probes: 504 and quota each 1 call/1 row over 5 tasks, transient failing twice uses 2 calls then next task runs.",
+   "evidence_refs": [
+    {
+     "path": "runs/test_sol_all_branches_runner.py",
+     "result": "4/4 passed (503 stop, 429 stop, transient retry once, classifier); rerun 2026-12-21 exit 0"
+    },
+    {
+     "path": "runs/sol_all_branches_20261220.py",
+     "result": "is_provider_failure markers 429/502/503/504/rate limit/quota/unavailable/bad gateway/gateway timeout; stopped event set, no retry"
+    }
+   ]
+  },
+  {
+   "id": "k-remaining-audit-tested",
+   "status": "tested",
+   "text": "Local audit of the 9 untested K clauses changed no verdict (6 killed / 5 survived / 9 untested / 1 split of 21): saved data contain 0 ablation/confirmation/puncture arm rows in 155 run files, K1b has at most 29 wrong replies vs 400 required, K7b at most 40 shared tasks in 1 track. Decisive steps are model calls (K5b+K5c 720 first, joint 6880) with open design decisions O1-O5; none run. Audit tests 5/5 rerun in gate.",
+   "evidence_refs": [
+    {
+     "path": "research/k-remaining-20261221.md",
+     "result": "per-clause verdicts unchanged with exact inventories"
+    },
+    {
+     "path": "tools/test_k_remaining_local_audit.py",
+     "result": "5/5 passed; rerun inside frozen publish gate"
+    }
+   ]
+  },
+  {
+   "id": "difficulty-calibration-tested",
+   "status": "tested",
+   "text": "Difficulty calibration is proposal-only and the headline ruler is unchanged: mosaic/nested/distort levels order, relational orders except its bottom rung (L8 vs L14, n=2/level), noise ladder does not order for DeepSeek (rho -0.04) or Sol (rho -0.06), pooled spatial size ordering refuted (rho +0.33 Sol vs -0.44 Muse, family-confounded), relational level at fixed size/symbols/rules changes nothing, 48/108 Sol tasks have no declared axis. Tests 5/5 rerun in gate.",
+   "evidence_refs": [
+    {
+     "path": "research/difficulty-calibration-20261221.md",
+     "result": "exact inversion/rho counts; proposal not applied"
+    },
+    {
+     "path": "tools/test_difficulty_calibration.py",
+     "result": "5/5 passed; rerun inside frozen publish gate"
+    }
+   ]
+  },
+  {
+   "id": "independent-reproduction-tested",
+   "status": "tested",
+   "text": "Local independent reproduction from saved artifacts only (not third-party): 393/406 tasks regenerated, 1 refused by current certificate gate, 12 semantic non-regenerable from task file alone (historical); rescoring 442 replies: 425 exact, 15 explained, 2 unscorable, 0 unexplained; Sol wave1 108/108 exact (strict 60/108). Tamper refutations detected. Tests 12/12 rerun in gate.",
+   "evidence_refs": [
+    {
+     "path": "research/independent-reproduction-20261221.md",
+     "result": "regeneration/rescoring exact counts and named gaps"
+    },
+    {
+     "path": "tools/test_independent_reproduction.py",
+     "result": "12/12 passed; rerun inside frozen publish gate"
+    }
+   ]
+  },
+  {
+   "id": "run-seals-posthoc-tested",
+   "status": "tested",
+   "text": "Post-hoc run-seal manifest covers 32/32 runs/*.jsonl files, 1228 rows, all kind post-hoc, manifest_sha256 9ef2aa1e0c4be22a875f49e13722b3b4962201d110370dee80febb0297fb993b, verify-manifest exit 0 with 0 uncovered. Anchored in this packet so file+seal/manifest rewrite becomes detectable after publish; proves unchanged since 2026-12-21 only, not honesty at write.",
+   "evidence_refs": [
+    {
+     "path": "research/run-seals-posthoc-20261221.json",
+     "result": "32/32 files, 1228 rows, manifest_sha256 as stated"
+    },
+    {
+     "path": "research/run-integrity-semantic-regen-20261221.md",
+     "result": "refutations and open both-files-rewrite boundary recorded"
+    }
+   ]
+  },
+  {
+   "id": "semantic-spec-tested",
+   "status": "tested",
+   "text": "Future battery builders save semantic_spec engine-private in the task file: fresh battery prompts byte-identical to saved current-retest 30/30, semantic_spec in 0/30 prompts, no TASK/SEED leak, regeneration from spec alone 3/3 identical; invalid spec refused 7/7. Historical 12 semantic tasks remain labelled non-regenerable, not retro-faked.",
+   "evidence_refs": [
+    {
+     "path": "research/run-integrity-semantic-regen-20261221.md",
+     "result": "prompt-identity and regeneration counts recorded"
+    },
+    {
+     "path": "tools/test_independent_reproduction.py",
+     "result": "semantic-spec tests inside 12/12; rerun in gate"
+    }
+   ]
+  },
+  {
+   "id": "run-auto-seal-tested",
+   "status": "tested",
+   "text": "At-write auto-sealing wired into every JSONL run writer: 12 runner files, 21 append sites + 2 prep sites, one shared helper with exclusive lock, fsync and atomic sidecar replace; provenance segments at-write/post-hoc/mixed, legacy append refused. Integrity tests 26/26 rerun in gate. Rewriting file+sidecar together still passes locally and needs the packet anchor after publish.",
+   "evidence_refs": [
+    {
+     "path": "research/run-auto-seal-20261221.md",
+     "result": "wiring inventory, refutations and open boundary recorded"
+    },
+    {
+     "path": "tools/test_integrity_seal.py",
+     "result": "26/26 passed; rerun inside frozen publish gate"
+    }
+   ]
+  },
+  {
+   "id": "proof-map-atlas-refresh-tested",
+   "status": "tested",
+   "text": "Proof map reclassified after bayes wiring and again after the ui token/cancel/escaping round (bayes_select, error_patterns and ui entries re-read, cards regenerated): check_proof_map passes, 78 segments, 108519 rust lines mapped, 2916 functions, 684 inline tests. Code Atlas regenerated with fresh rust-analyzer scip index after the ui round: 164554 indexed lines, 38070 nodes, 77020 edges, compiler 68715/exact 7845/declared-text 460. FACTS.json and doc counts regenerated from code (53 Lean files, 2650 theorems, 2352 print-axioms).",
+   "evidence_refs": [
+    {
+     "path": "proof-map/proof-map.json",
+     "result": "entries carry current source hashes; gate reruns check_proof_map"
+    },
+    {
+     "path": "docs/code-atlas/summary.json",
+     "result": "regenerated atlas summary with compiler precision"
+    },
+    {
+     "path": "research/publish-evidence-refresh-20261221.md",
+     "result": "refresh method, incidents and limits recorded"
+    }
+   ]
+  },
+  {
+   "id": "ui-token-cancel-escaping-tested",
+   "status": "tested",
+   "text": "UI token/cancel/escaping round, verified open before fixing and refuted after: each process start mints a fresh 128-bit UI token, the printed URL carries it once, the page sends X-Mizan-Token on every API call, and nothing is served unauthenticated (no open status route; query token does not authorize API, header does not authorize page); origin gate now allows only this server's own authority or loopback, so public-IP and other-LAN origins are rejected. POST /api/run/cancel naming the monotonic run_id stops further provider calls and kills an in-flight curl, wrong-id cancel is 409 and changes nothing, cancel of a finished/absent run is an idempotent no-op, disconnect also cancels, cancelled runs keep completed rows and unrun tasks are no-data, never failures. Page esc() replaces exactly & < > \" ' on every string interpolated into innerHTML. Rerun 2026-12-21: cargo test -p engine-cli lib 89 passed + bin 7 passed, ui subset 28/28. Limits: token is a bearer secret in the printed URL, LAN use is plain HTTP so a sniffer can capture it, same-user malware is out of scope, escaping pins are source-shape tests not a browser-executed XSS proof, and a provider may still bill a cancelled request it already received.",
+   "evidence_refs": [
+    {
+     "path": "research/ui-token-cancel-escaping-20261221.md",
+     "result": "verified-open attacks, fixes, refutations and remaining limits recorded"
+    },
+    {
+     "path": "crates/engine-cli/src/ui.rs",
+     "result": "cargo test -p engine-cli rerun 2026-12-21: lib 89 passed, bin 7 passed; ui subset 28/28"
+    },
+    {
+     "path": "crates/engine-cli/src/ui.html",
+     "result": "esc() applied to every innerHTML interpolation; page escaping pins in ui tests 28/28"
+    }
+   ]
+  },
+  {
+   "id": "push-chunk-cap-tested",
+   "status": "tested",
+   "text": "Publish push chunking respects the MCP request-body limit measured by failure: the 2026-12-21 gate passed and remote compare matched 472/570 (52 differing, 46 missing, 0 extra), then one 6,672,684-byte chunk of all 98 changed files was rejected HTTP 413 and nothing was written. MAX_PUSH_BYTES is now 512 KiB (single oversize files go alone via chunk_push_paths); the same 98-file set splits into 15 chunks, max chunk 801,895 bytes (single file), max multi-file chunk 520,406 bytes. Limit: exact MCP body limit unmeasured, only bounded above by the 413; a much larger single file could still exceed it alone.",
+   "evidence_refs": [
+    {
+     "path": "tools/test_publish_corrections.py",
+     "result": "17/17 passed 2026-12-21 including 5 push-chunk regressions (512 KiB cap pin, byte cap except single oversize, file-count cap, exact-once in-order preservation, actual 98-file set splits >1 chunk within cap); rerun inside frozen publish gate"
+    },
+    {
+     "path": "tools/publish_corrections.py",
+     "result": "MAX_PUSH_BYTES = 512 * 1024 with incident comment; chunk_push_paths extracted and used by main push loop"
+    },
+    {
+     "path": "docs/INCIDENT_REGISTRY.json",
+     "result": "incident push-chunk-mcp-body-limit registered 2026-12-21 with 2 controls; registry check 27 incidents, 54 controls"
+    }
+   ]
+  },
+  {
+   "id": "extension-ideal-spec-tested",
+   "status": "tested",
+   "text": "Extension writers save ideal, ideal_sha256, prompt_sha256 and extension_spec (READ canonical_description+hash+read_spec as reference, not unique ideal); independent reproduction verifies saved ideal/hash/spec, labels missing ideal ideal-not-saved never as checked, missing spec non-regenerable, inconsistent refused. Historical ideal saved 0/286, untouched and labelled. Tests: independent reproduction 16/16, Sol runner 4/4, integrity seal 26/26, tamper 11/11.",
+   "evidence_refs": [
+    {
+     "path": "tools/test_independent_reproduction.py",
+     "result": "16/16, rerun inside frozen publish gate"
+    },
+    {
+     "path": "research/extension-ideal-spec-saving-20261221.md",
+     "result": "round note with counts and limits"
+    }
+   ]
+  },
+  {
+   "id": "distort-seed-policy-tested",
+   "status": "tested",
+   "text": "Distort worked-example collision fixed generator-side (alternate non-dataset example exactly when primary would quote the task; primary byte-identical otherwise, Sol wave prompts regenerate 216/216; custom double-collision refuses loudly; admission gate not weakened). Recorded advance-1000-recorded-v1 seed policy for known refusal classes only, skips recorded engine-private. Historical distort ladder has 2/30 leaked example tasks: Muse 29/30 and DeepSeek 23/30 become 27/28 and 21/28 excluding them, labelled not rewritten. Tests: distort 12/12, workspace 673/0/1 ignored, seed-policy 5/5, Sol runner 4/4, reproduction 16/16. Limit: 16-char admission metadata threshold unchanged.",
+   "evidence_refs": [
+    {
+     "path": "runs/test_distort_ladder_seed_policy.py",
+     "result": "5/5, rerun inside frozen publish gate"
+    },
+    {
+     "path": "research/distort-seed-policy-20261221.md",
+     "result": "round note with fairness finding and limits"
+    }
+   ]
+  },
+  {
+   "id": "judgement-limit",
+   "status": "assumption",
+   "text": "The gate forces fields and evidence; it does not prove judgement inside free-text fields.",
+   "claimed_as_proven": false,
+   "label": "Honest limit",
+   "labelled_in": [
+    "docs/INCIDENT_PROTOCOL.md"
+   ]
+  },
+  {
+   "id": "seal-anchor-limit",
+   "status": "assumption",
+   "text": "Seal anchoring proves unchanged-since, not honesty-at-write: post-hoc and at-write seals do not prove a row was honest when composed, model identity, or freshness/non-contamination, and the anchor only bites after this packet is published.",
+   "claimed_as_proven": false,
+   "label": "unchanged-since, not honesty-at-write",
+   "labelled_in": [
+    "research/publish-evidence-refresh-20261221.md"
+   ]
+  }
+ ],
+ "assumptions": [
+  {
+   "text": "The gate forces fields and evidence; it does not prove judgement inside free-text fields.",
+   "claimed_as_proven": false,
+   "label": "Honest limit",
+   "labelled_in": [
+    "docs/INCIDENT_PROTOCOL.md"
+   ]
+  },
+  {
+   "text": "Seal anchoring proves unchanged-since, not honesty-at-write: post-hoc and at-write seals do not prove a row was honest when composed, model identity, or freshness/non-contamination, and the anchor only bites after this packet is published.",
+   "claimed_as_proven": false,
+   "label": "unchanged-since, not honesty-at-write",
+   "labelled_in": [
+    "research/publish-evidence-refresh-20261221.md"
+   ]
+  }
+ ],
+ "refutations_attempted": [
+  "Seq2 seal verification against current tree failed on lean/Master.lean after BayesSelect import; reseal done as chained seq3 with task/raw roots proven identical, not by editing the old seal.",
+  "Atlas remote-diff fetch failed with a JSON parse error; diff instead computed file-by-file through publish_corrections remote_tree/compare (497 matched, 27 differing, 21 missing, 0 extra).",
+  "Planted forgotten incident, unchecked control, self-verifier and subset-as-whole packets are rejected by incident protocol tests.",
+  "BayesSelect includes refutation theorems: no-unknown concentration, greedy not batch-optimal, misspecified argmax.",
+  "Runner refutation attempts 2026-12-21: 503/429/504/quota each stopped after exactly 1 call with 1 provider-error row and remaining tasks unrun; a transient non-json error retried exactly once and then succeeded, and failing twice wrote one error row while the next task still ran -- provider stop does not swallow transient retries.",
+  "Bayes kill clauses run at predeclared bars and failed: simulation probe reduction 10.21%/11.60% < 15%, accuracy +0.70pp/+0.00pp < 10pp, held-out log-loss 1.578 vs base-rate 1.011; selector disabled, fixed order kept. Unknown-rise refuted for form+pattern out-of-model law (122/400); adversarial prior, distribution shift and misspecified likelihood refutations in tests.",
+  "K-remaining local adjudication attempted for all 9 untested clauses and refuted as locally decidable: 0 arm rows in 155 saved run files, K1b 29 wrong replies vs 400 required, K7b 40 shared tasks in 1 track; no verdict changed.",
+  "Difficulty ordering refutations: noise ladder does not order for DeepSeek/Sol (rho -0.04/-0.06), pooled spatial size ordering refuted (sign flips per model), relational level at fixed size/symbols/rules changes nothing, empty-board content score rises 0.840->0.954 with relational level.",
+  "Independent reproduction tamper attacks detected (cell/seed flip, reply swap, truncation, provider-row injection, empty reply, tampered verdict, consistent reply+score edit vs run seal, legacy presented as sealed); consistent reply+score rewrite without a seal was the named hole the run seals close.",
+  "Run-seal attacks detected: consistent reply+score edit, row delete/reorder/insert/duplicate, truncation, seal kind relabel post-hoc->at-write, manifest tamper, crash tails labelled partial with append refused, append after tamper/seal-deletion refused, segment-boundary forgery detected. Open boundary pinned by test: rewriting file+seal together passes locally; this packet anchors manifest_sha256 9ef2aa1e0c4be22a875f49e13722b3b4962201d110370dee80febb0297fb993b so that rewrite becomes detectable after publish.",
+  "Seq3/seq4 seal verification against current tree failed exit 1 on lean/BayesSelect.lean; chained reseals seq5/seq6 created with task/raw/published roots proven identical, old seals unedited, both verify exit 0.",
+  "Claim audit found 11 blocking stale counts and proof-map gate failed on 2 reclassified segments before refresh; counts regenerated from code, entries re-read, audit blocking 0 and proof map OK after refresh.",
+  "UI attacks verified open on the old binary before fixing (no token: status/connect/run answered 200 unauthenticated and a bare public-IP Origin POSTed successfully; no cancel route, 404; raw innerHTML interpolation of reflected error text). After the fix: wrong/absent token 403 on page and API with the correct token still working, evil-IP origin 403 even with a valid token, wrong-id cancel 409 leaving the run untouched, finished-run cancel idempotent 200, in-flight never-answering endpoint killed promptly (test bound 10s vs curl 120s), Arabic text and grid symbols round-trip byte-exact. Claim audit found 5 blocking stale counts and the proof-map gate failed on ui.rs before this refresh; counts regenerated from code, ui entry re-read, audit blocking 0 and proof map OK after refresh.",
+  "Push-size refutation 2026-12-21: the claim that a 14 MiB chunk cap was safe under a 16 MiB connector bound was refuted by measurement -- one 6,672,684-byte MCP body was rejected HTTP 413, nothing written, remote head unchanged. Cap lowered to 512 KiB; regression test re-measures the actual 98-file changed set from live sizes and requires >1 chunk, each within cap or single-file."
+ ],
+ "file_patterns": [
+  "ARCHITECTURE.md",
+  "CONTRIBUTING.md",
+  "README.md",
+  "crates/engine-cli/proof/src/ui.md",
+  "crates/engine-cli/src/ui.html",
+  "crates/engine-cli/src/ui.rs",
+  "crates/engine-complexity/proof/src/bayes_select.md",
+  "crates/engine-complexity/proof/src/diversity.md",
+  "crates/engine-complexity/proof/src/error_patterns.md",
+  "crates/engine-complexity/proof/src/lib.md",
+  "crates/engine-complexity/proof/src/shortcut_gate.md",
+  "crates/engine-complexity/src/bayes_select.rs",
+  "crates/engine-complexity/src/diversity.rs",
+  "crates/engine-complexity/src/error_patterns.rs",
+  "crates/engine-complexity/src/lib.rs",
+  "crates/engine-complexity/src/shortcut_gate.rs",
+  "crates/engine-extensions/proof/src/distort.md",
+  "crates/engine-extensions/src/distort.rs",
+  "docs/AUTO_UPLOAD.md",
+  "docs/CODE_ATLAS.md",
+  "docs/FACTS.json",
+  "docs/INCIDENT_PROTOCOL.md",
+  "docs/INCIDENT_REGISTRY.json",
+  "docs/cargo-tree.txt",
+  "docs/code-atlas/atlas-2d.svg",
+  "docs/code-atlas/atlas-3d.svg",
+  "docs/code-atlas/atlas-impact-risk.svg",
+  "docs/code-atlas/summary.json",
+  "docs/code-map-3d.html",
+  "docs/depgraph.dot",
+  "docs/module-tree.txt",
+  "docs/tokei.txt",
+  "lean/BayesSelect.lean",
+  "lean/INDEX.md",
+  "lean/Master.lean",
+  "proof-map/README.md",
+  "proof-map/proof-map.json",
+  "research/bayes-select-20261221.md",
+  "research/bayes-select-wiring-20261221.md",
+  "research/current-retest-20261220.md",
+  "research/difficulty-calibration-20261221.json",
+  "research/difficulty-calibration-20261221.md",
+  "research/distort-seed-policy-20261221.md",
+  "research/extension-ideal-spec-saving-20261221.md",
+  "research/independent-reproduction-20261221.json",
+  "research/independent-reproduction-20261221.md",
+  "research/integrity-seal-current-retest-20261220-seq2.json",
+  "research/integrity-seal-current-retest-20261220-seq3.json",
+  "research/integrity-seal-current-retest-20261220-seq5.json",
+  "research/integrity-seal-sol-all-branches-20261220-seq4.json",
+  "research/integrity-seal-sol-all-branches-20261220-seq6.json",
+  "research/k-remaining-20261221.md",
+  "research/loop-log.md",
+  "research/publish-evidence-20261221.json",
+  "research/publish-evidence-incident-protocol-20261220.json",
+  "research/publish-evidence-refresh-20261221.md",
+  "research/run-auto-seal-20261221.md",
+  "research/run-integrity-semantic-regen-20261221.md",
+  "research/run-seals-posthoc-20261221.json",
+  "research/sol-all-branches-20261220.md",
+  "research/ui-token-cancel-escaping-20261221.md",
+  "runs/README.md",
+  "runs/current-retest-deepseek1214-20261220.jsonl",
+  "runs/deepseekv41flash_read_resume_run.py",
+  "runs/deepseekv41flash_read_run.py",
+  "runs/distort_ladder_20261218.py",
+  "runs/final_rust_battery.py",
+  "runs/gemini_measure_20261218.py",
+  "runs/mercury_larger_rebuild8_run.py",
+  "runs/mercury_rebuilt_rebuild8_run.py",
+  "runs/muse_score.py",
+  "runs/noise_ladder_20261218.py",
+  "runs/retest_current_20261220.py",
+  "runs/sol-all-branches-20261220.jsonl",
+  "runs/sol-all-branches-20261220.log",
+  "runs/sol-all-branches-prep-wave2.log",
+  "runs/sol-all-branches-prep.log",
+  "runs/sol-all-branches-tasks-20261220.json",
+  "runs/sol-all-branches-tasks-wave1-20261220.json",
+  "runs/sol-all-branches-tasks-wave2-20261220.json",
+  "runs/sol_all_branches_20261220.py",
+  "runs/sol_noise_read_20261218.py",
+  "runs/test_distort_ladder_seed_policy.py",
+  "runs/test_sol_all_branches_runner.py",
+  "tools/atlas_remote_diff.py",
+  "tools/bayes_calibration_check.py",
+  "tools/code_atlas.py",
+  "tools/difficulty_calibration.py",
+  "tools/incident_protocol.py",
+  "tools/independent_reproduction.py",
+  "tools/integrity_seal.py",
+  "tools/k_remaining_local_audit.py",
+  "tools/publish_corrections.py",
+  "tools/publish_evidence.py",
+  "tools/test_atlas_remote_diff.py",
+  "tools/test_bayes_calibration_check.py",
+  "tools/test_code_atlas.py",
+  "tools/test_difficulty_calibration.py",
+  "tools/test_incident_protocol.py",
+  "tools/test_independent_reproduction.py",
+  "tools/test_integrity_seal.py",
+  "tools/test_k_remaining_local_audit.py",
+  "tools/test_publish_corrections.py"
+ ],
+ "content_verification": {
+  "method": "audit_claims.py line-by-line claim audit on frozen manifest plus incident registry validation",
+  "blocking_contradictions": 0,
+  "files_scanned": 574,
+  "lines_scanned": 315465,
+  "file_patterns": [
+   "ARCHITECTURE.md",
+   "CONTRIBUTING.md",
+   "README.md",
+   "crates/engine-cli/proof/src/ui.md",
+   "crates/engine-cli/src/ui.html",
+   "crates/engine-cli/src/ui.rs",
+   "crates/engine-complexity/proof/src/bayes_select.md",
+   "crates/engine-complexity/proof/src/diversity.md",
+   "crates/engine-complexity/proof/src/error_patterns.md",
+   "crates/engine-complexity/proof/src/lib.md",
+   "crates/engine-complexity/proof/src/shortcut_gate.md",
+   "crates/engine-complexity/src/bayes_select.rs",
+   "crates/engine-complexity/src/diversity.rs",
+   "crates/engine-complexity/src/error_patterns.rs",
+   "crates/engine-complexity/src/lib.rs",
+   "crates/engine-complexity/src/shortcut_gate.rs",
+   "crates/engine-extensions/proof/src/distort.md",
+   "crates/engine-extensions/src/distort.rs",
+   "docs/AUTO_UPLOAD.md",
+   "docs/CODE_ATLAS.md",
+   "docs/FACTS.json",
+   "docs/INCIDENT_PROTOCOL.md",
+   "docs/INCIDENT_REGISTRY.json",
+   "docs/cargo-tree.txt",
+   "docs/code-atlas/atlas-2d.svg",
+   "docs/code-atlas/atlas-3d.svg",
+   "docs/code-atlas/atlas-impact-risk.svg",
+   "docs/code-atlas/summary.json",
+   "docs/code-map-3d.html",
+   "docs/depgraph.dot",
+   "docs/module-tree.txt",
+   "docs/tokei.txt",
+   "lean/BayesSelect.lean",
+   "lean/INDEX.md",
+   "lean/Master.lean",
+   "proof-map/README.md",
+   "proof-map/proof-map.json",
+   "research/bayes-select-20261221.md",
+   "research/bayes-select-wiring-20261221.md",
+   "research/current-retest-20261220.md",
+   "research/difficulty-calibration-20261221.json",
+   "research/difficulty-calibration-20261221.md",
+   "research/distort-seed-policy-20261221.md",
+   "research/extension-ideal-spec-saving-20261221.md",
+   "research/independent-reproduction-20261221.json",
+   "research/independent-reproduction-20261221.md",
+   "research/integrity-seal-current-retest-20261220-seq2.json",
+   "research/integrity-seal-current-retest-20261220-seq3.json",
+   "research/integrity-seal-current-retest-20261220-seq5.json",
+   "research/integrity-seal-sol-all-branches-20261220-seq4.json",
+   "research/integrity-seal-sol-all-branches-20261220-seq6.json",
+   "research/k-remaining-20261221.md",
+   "research/loop-log.md",
+   "research/publish-evidence-20261221.json",
+   "research/publish-evidence-incident-protocol-20261220.json",
+   "research/publish-evidence-refresh-20261221.md",
+   "research/run-auto-seal-20261221.md",
+   "research/run-integrity-semantic-regen-20261221.md",
+   "research/run-seals-posthoc-20261221.json",
+   "research/sol-all-branches-20261220.md",
+   "research/ui-token-cancel-escaping-20261221.md",
+   "runs/README.md",
+   "runs/current-retest-deepseek1214-20261220.jsonl",
+   "runs/deepseekv41flash_read_resume_run.py",
+   "runs/deepseekv41flash_read_run.py",
+   "runs/distort_ladder_20261218.py",
+   "runs/final_rust_battery.py",
+   "runs/gemini_measure_20261218.py",
+   "runs/mercury_larger_rebuild8_run.py",
+   "runs/mercury_rebuilt_rebuild8_run.py",
+   "runs/muse_score.py",
+   "runs/noise_ladder_20261218.py",
+   "runs/retest_current_20261220.py",
+   "runs/sol-all-branches-20261220.jsonl",
+   "runs/sol-all-branches-20261220.log",
+   "runs/sol-all-branches-prep-wave2.log",
+   "runs/sol-all-branches-prep.log",
+   "runs/sol-all-branches-tasks-20261220.json",
+   "runs/sol-all-branches-tasks-wave1-20261220.json",
+   "runs/sol-all-branches-tasks-wave2-20261220.json",
+   "runs/sol_all_branches_20261220.py",
+   "runs/sol_noise_read_20261218.py",
+   "runs/test_distort_ladder_seed_policy.py",
+   "runs/test_sol_all_branches_runner.py",
+   "tools/atlas_remote_diff.py",
+   "tools/bayes_calibration_check.py",
+   "tools/code_atlas.py",
+   "tools/difficulty_calibration.py",
+   "tools/incident_protocol.py",
+   "tools/independent_reproduction.py",
+   "tools/integrity_seal.py",
+   "tools/k_remaining_local_audit.py",
+   "tools/publish_corrections.py",
+   "tools/publish_evidence.py",
+   "tools/test_atlas_remote_diff.py",
+   "tools/test_bayes_calibration_check.py",
+   "tools/test_code_atlas.py",
+   "tools/test_difficulty_calibration.py",
+   "tools/test_incident_protocol.py",
+   "tools/test_independent_reproduction.py",
+   "tools/test_integrity_seal.py",
+   "tools/test_k_remaining_local_audit.py",
+   "tools/test_publish_corrections.py"
+  ]
+ },
+ "incident_review": {
+  "registry_path": "docs/INCIDENT_REGISTRY.json",
+  "registry_sha256": "f7d667cebe5db65860d1ef31d297600095b3669d8a71f75d6dec050c03d01eb8",
+  "owner": "push-chunk-fix-worker-20261221",
+  "independent_verifier": "parent-agent-gate-rerun",
+  "claim_types": [
+   "code",
+   "proof",
+   "measurement",
+   "publish",
+   "docs",
+   "claim",
+   "prompt",
+   "scoring"
+  ],
+  "file_patterns": [
+   "ARCHITECTURE.md",
+   "CONTRIBUTING.md",
+   "README.md",
+   "crates/engine-cli/proof/src/ui.md",
+   "crates/engine-cli/src/ui.html",
+   "crates/engine-cli/src/ui.rs",
+   "crates/engine-complexity/proof/src/bayes_select.md",
+   "crates/engine-complexity/proof/src/diversity.md",
+   "crates/engine-complexity/proof/src/error_patterns.md",
+   "crates/engine-complexity/proof/src/lib.md",
+   "crates/engine-complexity/proof/src/shortcut_gate.md",
+   "crates/engine-complexity/src/bayes_select.rs",
+   "crates/engine-complexity/src/diversity.rs",
+   "crates/engine-complexity/src/error_patterns.rs",
+   "crates/engine-complexity/src/lib.rs",
+   "crates/engine-complexity/src/shortcut_gate.rs",
+   "docs/AUTO_UPLOAD.md",
+   "docs/CODE_ATLAS.md",
+   "docs/FACTS.json",
+   "docs/INCIDENT_PROTOCOL.md",
+   "docs/INCIDENT_REGISTRY.json",
+   "docs/cargo-tree.txt",
+   "docs/code-atlas/atlas-2d.svg",
+   "docs/code-atlas/atlas-3d.svg",
+   "docs/code-atlas/atlas-impact-risk.svg",
+   "docs/code-atlas/summary.json",
+   "docs/code-map-3d.html",
+   "docs/depgraph.dot",
+   "docs/module-tree.txt",
+   "docs/tokei.txt",
+   "lean/BayesSelect.lean",
+   "lean/INDEX.md",
+   "lean/Master.lean",
+   "proof-map/README.md",
+   "proof-map/proof-map.json",
+   "research/bayes-select-20261221.md",
+   "research/bayes-select-wiring-20261221.md",
+   "research/current-retest-20261220.md",
+   "research/difficulty-calibration-20261221.json",
+   "research/difficulty-calibration-20261221.md",
+   "research/independent-reproduction-20261221.json",
+   "research/independent-reproduction-20261221.md",
+   "research/integrity-seal-current-retest-20261220-seq2.json",
+   "research/integrity-seal-current-retest-20261220-seq3.json",
+   "research/integrity-seal-current-retest-20261220-seq5.json",
+   "research/integrity-seal-sol-all-branches-20261220-seq4.json",
+   "research/integrity-seal-sol-all-branches-20261220-seq6.json",
+   "research/k-remaining-20261221.md",
+   "research/loop-log.md",
+   "research/publish-evidence-20261221.json",
+   "research/publish-evidence-incident-protocol-20261220.json",
+   "research/publish-evidence-refresh-20261221.md",
+   "research/run-auto-seal-20261221.md",
+   "research/run-integrity-semantic-regen-20261221.md",
+   "research/run-seals-posthoc-20261221.json",
+   "research/sol-all-branches-20261220.md",
+   "research/ui-token-cancel-escaping-20261221.md",
+   "runs/README.md",
+   "runs/current-retest-deepseek1214-20261220.jsonl",
+   "runs/deepseekv41flash_read_resume_run.py",
+   "runs/deepseekv41flash_read_run.py",
+   "runs/distort_ladder_20261218.py",
+   "runs/final_rust_battery.py",
+   "runs/gemini_measure_20261218.py",
+   "runs/mercury_larger_rebuild8_run.py",
+   "runs/mercury_rebuilt_rebuild8_run.py",
+   "runs/muse_score.py",
+   "runs/noise_ladder_20261218.py",
+   "runs/retest_current_20261220.py",
+   "runs/sol-all-branches-20261220.jsonl",
+   "runs/sol-all-branches-20261220.log",
+   "runs/sol-all-branches-prep-wave2.log",
+   "runs/sol-all-branches-prep.log",
+   "runs/sol-all-branches-tasks-20261220.json",
+   "runs/sol-all-branches-tasks-wave1-20261220.json",
+   "runs/sol-all-branches-tasks-wave2-20261220.json",
+   "runs/sol_all_branches_20261220.py",
+   "runs/sol_noise_read_20261218.py",
+   "runs/test_sol_all_branches_runner.py",
+   "tools/atlas_remote_diff.py",
+   "tools/bayes_calibration_check.py",
+   "tools/code_atlas.py",
+   "tools/difficulty_calibration.py",
+   "tools/incident_protocol.py",
+   "tools/independent_reproduction.py",
+   "tools/integrity_seal.py",
+   "tools/k_remaining_local_audit.py",
+   "tools/publish_corrections.py",
+   "tools/publish_evidence.py",
+   "tools/test_atlas_remote_diff.py",
+   "tools/test_bayes_calibration_check.py",
+   "tools/test_code_atlas.py",
+   "tools/test_difficulty_calibration.py",
+   "tools/test_incident_protocol.py",
+   "tools/test_independent_reproduction.py",
+   "tools/test_integrity_seal.py",
+   "tools/test_k_remaining_local_audit.py",
+   "tools/test_publish_corrections.py",
+   "crates/engine-extensions/proof/src/distort.md",
+   "crates/engine-extensions/src/distort.rs",
+   "research/distort-seed-policy-20261221.md",
+   "research/extension-ideal-spec-saving-20261221.md",
+   "runs/test_distort_ladder_seed_policy.py"
+  ],
+  "reviewed_incident_ids": [
+   "mock-data-contamination",
+   "phantom-provider-scores",
+   "worker-overwrite-no-backup",
+   "stale-engine-results",
+   "private-bookkeeping-leak-recurrence",
+   "prompt-rules-contradiction",
+   "permuted-prompt-scoring-inversion",
+   "unfair-partial-sample",
+   "wrong-effort-and-relay-identity",
+   "stale-wording-survived-correction",
+   "diff-match-completeness-fallacy",
+   "published-claims-ahead-of-assets",
+   "empty-means-zero",
+   "forged-certificate-flags",
+   "scorer-ignored-extra-ink",
+   "duplicate-and-colliding-tasks",
+   "claim-outran-kill-criteria",
+   "proof-count-and-axiom-drift",
+   "parallel-stale-snapshot",
+   "atlas-identity-and-approximate-edges",
+   "unsafe-cache-and-stale-fingerprint",
+   "vague-worker-summary-numbers",
+   "silent-stopping",
+   "seed-grinding-and-lock-overclaim",
+   "in-agent-contamination",
+   "staging-symlink-write-through",
+   "push-chunk-mcp-body-limit"
+  ],
+  "checks": [
+   {
+    "incident_id": "mock-data-contamination",
+    "control_id": "live-only-records",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "mock-data-contamination",
+    "control_id": "sealed-raw-records",
+    "result": "pass",
+    "evidence_path": "tools/integrity_seal.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "phantom-provider-scores",
+    "control_id": "provider-errors-separate",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "phantom-provider-scores",
+    "control_id": "denominator-and-settings",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "worker-overwrite-no-backup",
+    "control_id": "one-file-one-owner",
+    "result": "pass",
+    "evidence_path": "CONTRIBUTING.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "worker-overwrite-no-backup",
+    "control_id": "frozen-stage-diff",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "stale-engine-results",
+    "control_id": "context-freshness",
+    "result": "pass",
+    "evidence_path": "docs/AUTO_UPLOAD.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "stale-engine-results",
+    "control_id": "ruler-seal",
+    "result": "pass",
+    "evidence_path": "tools/integrity_seal.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "private-bookkeeping-leak-recurrence",
+    "control_id": "workspace-wide-leak-scan",
+    "result": "pass",
+    "evidence_path": "crates/engine-cli/src/battery.rs",
+    "detail": "regression_test control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "private-bookkeeping-leak-recurrence",
+    "control_id": "prompt-correspondence",
+    "result": "pass",
+    "evidence_path": "crates/engine-text/src/prompt_ast.rs",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "prompt-rules-contradiction",
+    "control_id": "literal-prompt-gate",
+    "result": "pass",
+    "evidence_path": "crates/engine-text/src/prompt_ast.rs",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "prompt-rules-contradiction",
+    "control_id": "givens-sufficiency",
+    "result": "pass",
+    "evidence_path": "CONTRIBUTING.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "permuted-prompt-scoring-inversion",
+    "control_id": "transformation-must-change",
+    "result": "pass",
+    "evidence_path": "runs/final_rust_battery.py",
+    "detail": "regression_test control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "permuted-prompt-scoring-inversion",
+    "control_id": "rescore-from-raw",
+    "result": "pass",
+    "evidence_path": "tools/integrity_seal.py",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "unfair-partial-sample",
+    "control_id": "stratified-interleaving",
+    "result": "pass",
+    "evidence_path": "tools/incident_protocol.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "unfair-partial-sample",
+    "control_id": "unequal-denominators-named",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "wrong-effort-and-relay-identity",
+    "control_id": "settings-verified-first",
+    "result": "pass",
+    "evidence_path": "tools/incident_protocol.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "wrong-effort-and-relay-identity",
+    "control_id": "weak-strong-model-suspect-setup",
+    "result": "pass",
+    "evidence_path": "docs/AUTO_UPLOAD.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "stale-wording-survived-correction",
+    "control_id": "line-by-line-claim-audit",
+    "result": "pass",
+    "evidence_path": "tools/audit_claims.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "stale-wording-survived-correction",
+    "control_id": "facts-single-source",
+    "result": "pass",
+    "evidence_path": "docs/FACTS.json",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "diff-match-completeness-fallacy",
+    "control_id": "content-verification-required",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "diff-match-completeness-fallacy",
+    "control_id": "readback-and-ci",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "published-claims-ahead-of-assets",
+    "control_id": "published-reality-check",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "published-claims-ahead-of-assets",
+    "control_id": "exclusions-named",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "empty-means-zero",
+    "control_id": "no-data-is-not-zero",
+    "result": "pass",
+    "evidence_path": "crates/engine-cli/src/leaderboard.rs",
+    "detail": "regression_test control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "empty-means-zero",
+    "control_id": "invalid-row-classification",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "forged-certificate-flags",
+    "control_id": "reprove-at-admission",
+    "result": "pass",
+    "evidence_path": "crates/engine-uniqueness/src/propagate.rs",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "forged-certificate-flags",
+    "control_id": "trust-boundary-documented",
+    "result": "pass",
+    "evidence_path": "CONTRIBUTING.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "scorer-ignored-extra-ink",
+    "control_id": "positive-and-negative-controls",
+    "result": "pass",
+    "evidence_path": "tools/audit_claims.py",
+    "detail": "regression_test control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "scorer-ignored-extra-ink",
+    "control_id": "sibling-branch-sweep",
+    "result": "pass",
+    "evidence_path": "CONTRIBUTING.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "duplicate-and-colliding-tasks",
+    "control_id": "issued-distinctness-measured",
+    "result": "pass",
+    "evidence_path": "crates/engine-cli/src/battery.rs",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "duplicate-and-colliding-tasks",
+    "control_id": "symbol-collision-regression",
+    "result": "pass",
+    "evidence_path": "crates/engine-extensions/src/extension.rs",
+    "detail": "regression_test control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "claim-outran-kill-criteria",
+    "control_id": "kill-criteria-first",
+    "result": "pass",
+    "evidence_path": "tools/incident_protocol.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "claim-outran-kill-criteria",
+    "control_id": "components-not-headline",
+    "result": "pass",
+    "evidence_path": "crates/engine-complexity/src/error_patterns.rs",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "proof-count-and-axiom-drift",
+    "control_id": "lean-counter-and-axioms",
+    "result": "pass",
+    "evidence_path": "lean/count.sh",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "proof-count-and-axiom-drift",
+    "control_id": "assumptions-labelled",
+    "result": "pass",
+    "evidence_path": "tools/publish_evidence.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "parallel-stale-snapshot",
+    "control_id": "freeze-and-head-check",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "parallel-stale-snapshot",
+    "control_id": "reconcile-not-overwrite",
+    "result": "pass",
+    "evidence_path": "docs/AUTO_UPLOAD.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "atlas-identity-and-approximate-edges",
+    "control_id": "scoped-identity-regression",
+    "result": "pass",
+    "evidence_path": "tools/test_code_atlas.py",
+    "detail": "regression_test control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "atlas-identity-and-approximate-edges",
+    "control_id": "accuracy-labels",
+    "result": "pass",
+    "evidence_path": "docs/CODE_ATLAS.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "unsafe-cache-and-stale-fingerprint",
+    "control_id": "inert-cache-format",
+    "result": "pass",
+    "evidence_path": "tools/test_code_atlas.py",
+    "detail": "regression_test control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "unsafe-cache-and-stale-fingerprint",
+    "control_id": "content-fingerprint-all-inputs",
+    "result": "pass",
+    "evidence_path": "tools/code_atlas.py",
+    "detail": "regression_test control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "vague-worker-summary-numbers",
+    "control_id": "independent-verifier",
+    "result": "pass",
+    "evidence_path": "CONTRIBUTING.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "vague-worker-summary-numbers",
+    "control_id": "exact-denominators",
+    "result": "pass",
+    "evidence_path": "tools/incident_protocol.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "silent-stopping",
+    "control_id": "activity-evidence",
+    "result": "pass",
+    "evidence_path": "tools/incident_protocol.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "silent-stopping",
+    "control_id": "restart-or-disclose",
+    "result": "pass",
+    "evidence_path": "docs/development-loop.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "seed-grinding-and-lock-overclaim",
+    "control_id": "lock-scope-labelled",
+    "result": "pass",
+    "evidence_path": "tools/integrity_seal.py",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "seed-grinding-and-lock-overclaim",
+    "control_id": "freshness-needs-anchor",
+    "result": "pass",
+    "evidence_path": "tools/integrity_seal.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "in-agent-contamination",
+    "control_id": "contamination-label-inseparable",
+    "result": "pass",
+    "evidence_path": "tools/incident_protocol.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "in-agent-contamination",
+    "control_id": "separate-headline-table",
+    "result": "pass",
+    "evidence_path": "docs/AUTO_UPLOAD.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "staging-symlink-write-through",
+    "control_id": "verify-staging-isolation",
+    "result": "pass",
+    "evidence_path": "docs/INCIDENT_PROTOCOL.md",
+    "detail": "checklist control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "staging-symlink-write-through",
+    "control_id": "frozen-stage-restore",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "automated_gate control evidence present in frozen manifest; registry validator and publish gate rerun it"
+   },
+   {
+    "incident_id": "push-chunk-mcp-body-limit",
+    "control_id": "push-chunk-byte-cap",
+    "result": "pass",
+    "evidence_path": "tools/publish_corrections.py",
+    "detail": "MAX_PUSH_BYTES 512 KiB with measured-413 incident comment; chunk_push_paths single-oversize-alone logic inspected and gate-rerun"
+   },
+   {
+    "incident_id": "push-chunk-mcp-body-limit",
+    "control_id": "push-chunk-regression-tests",
+    "result": "pass",
+    "evidence_path": "tools/test_publish_corrections.py",
+    "detail": "test_publish_corrections.py 17/17 passed 2026-12-21; 98-file set splits into 15 chunks, max 801,895 single-file, max multi-file 520,406"
+   }
+  ],
+  "completion_claim": {
+   "text": "All 98 changed/new files covered by evidence, content audit and incident review; publish completes only after exact remote readback and CI success on the pushed commit.",
+   "scope": "checked_subset",
+   "checked_files": 98,
+   "total_files": 570,
+   "failures": 0,
+   "limits": "Seals are retrospective tamper-evidence only; no freshness or non-contamination claim. Bayes selector disabled by kill gate. Difficulty proposal only, ruler unchanged. Reproduction local only. Sol identity is relay-claimed. Wave 2 is provider no-data. UI token is a bearer secret in the printed URL and LAN use is plain HTTP; escaping pins are source-shape tests, not a browser-executed XSS proof. Push chunks capped at 512 KiB raw bytes after the measured HTTP 413 at 6,672,684 bytes; exact MCP body limit unmeasured and a much larger single file could still exceed it alone.",
+   "activity": {
+    "state": "running",
+    "last_activity": "evidence packet refreshed 2026-12-21 after push-chunk HTTP 413 fix (MAX_PUSH_BYTES 512 KiB, incident 27 registered, 98 changed files vs seal commit split into 15 chunks); parent full publish gate rerun next, no push in this round"
+   },
+   "denominator": "Sol wave1 108/108 valid, wave2 0/108 valid; retest 30 tasks, Sol 30/30 valid, DeepSeek 0/30 valid; run-seal manifest 32/32 files, 1228 rows",
+   "settings": "Sol xhigh via relay as claimed; provider errors separated from model scores; no model calls in refresh rounds",
+   "provider_errors_separate": true,
+   "settings_verified": true,
+   "kill_criteria": {
+    "tested": [
+     "K1 syndrome similarity demoted",
+     "bayes selector kill clauses (simulation, held-out, unknown-rise, ablation, separation)"
+    ],
+    "killed": [
+     "K4 diversity as stated",
+     "bayes selector enablement (probe reduction and held-out clauses failed)"
+    ],
+    "untested": [
+     "K1b K2b K2c K3a K3b K5b K5c K6a K7b model-call clauses (9 of 21; 6 killed, 5 survived, 1 split)"
+    ]
+   },
+   "same_tasks_and_seeds": true,
+   "stratified_order": true,
+   "contamination_status": "Sol rows are relay calls, not in-agent; no in-agent rows in this packet. Seals retrospective, no non-contamination claim."
+  }
+ },
+ "integrity_seal": {
+  "path": "research/integrity-seal-sol-all-branches-20261220-seq6.json",
+  "previous_path": "research/integrity-seal-current-retest-20261220-seq5.json",
+  "seal_sha256": "33cf414be5d184caebdd2c077d5e2e4525bf63198fa5ed96706e8b84b6a1bc99"
+ },
+ "run_seal_manifest_anchor": {
+  "path": "research/run-seals-posthoc-20261221.json",
+  "manifest_sha256": "9ef2aa1e0c4be22a875f49e13722b3b4962201d110370dee80febb0297fb993b",
+  "file_sha256": "7630ce3058d4a02b90a29655cd1cd28b6e06fe11b5a2fa90b4d4ec82c6b04200",
+  "file_count": 32,
+  "row_count": 1228,
+  "kinds": {
+   "at-write": 0,
+   "post-hoc": 32
+  },
+  "limits": "Anchor is local until this packet is published; after publish, rewriting a run file with its seal or the manifest is detectable against manifest_sha256. Proves unchanged since 2026-12-21 only, not honesty at write, model identity, or freshness."
+ }
+}
