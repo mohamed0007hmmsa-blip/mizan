@@ -20,6 +20,8 @@ import sys
 ROOT = os.path.expanduser("~/workspace/symbol-intelligence-2")
 RUNS = os.path.join(ROOT, "runs")
 REPLY_FIELDS = ("reply_verbatim", "reply", "answer", "text", "content", "response")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from integrity_seal import append_sealed_row
 
 
 def load_scorer():
@@ -61,7 +63,7 @@ def main():
               "errors": 0, "skipped_already_scored": 0}
     content_errors = []
 
-    with open(args.results, "a") as out:
+    if True:  # rows append via append_sealed_row (at-write auto-seal)
         for line in open(args.answers):
             line = line.strip()
             if not line:
@@ -71,8 +73,7 @@ def main():
             except Exception as e:
                 row = {"id": None, "verdict": None, "error": f"bad json: {e}",
                        "eval_mode": "streaming"}
-                out.write(json.dumps(row, ensure_ascii=False) + "\n")
-                out.flush(); os.fsync(out.fileno())
+                append_sealed_row(args.results, row)
                 counts["errors"] += 1
                 continue
             tid = row_in.get("id")
@@ -85,8 +86,7 @@ def main():
                 row = {"id": tid, "verdict": None,
                        "error": "unknown id" if tid not in tasks else "no reply field",
                        "eval_mode": "streaming"}
-                out.write(json.dumps(row, ensure_ascii=False) + "\n")
-                out.flush(); os.fsync(out.fileno())
+                append_sealed_row(args.results, row)
                 counts["errors"] += 1
                 continue
             t = tasks[tid]
@@ -100,11 +100,9 @@ def main():
                        "verdict": None, "error": str(e)[:300],
                        "eval_mode": "streaming"}
                 counts["errors"] += 1
-                out.write(json.dumps(row, ensure_ascii=False) + "\n")
-                out.flush(); os.fsync(out.fileno())
+                append_sealed_row(args.results, row)
                 continue
-            out.write(json.dumps(row, ensure_ascii=False) + "\n")
-            out.flush(); os.fsync(out.fileno())  # streaming: persisted before next answer
+            append_sealed_row(args.results, row)
             done.add(tid)
             counts["scored"] += 1
             if row.get("verdict") == 1.0:

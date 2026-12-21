@@ -8,6 +8,8 @@ stops that provider, one transient retry maximum.
 """
 import hashlib, json, os, re, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from integrity_seal import append_sealed_row
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, "target/release/symbol-engine")
@@ -57,6 +59,18 @@ def provenance(method):
             "checker_id": "engine-uniqueness-v1", "answer_domain": "grid-rows",
             "equivalence": "exact-ideal"}
 
+def semantic_args(spec):
+    """CLI args for a saved semantic_spec (see independent_reproduction)."""
+    if spec["kind"]=="arithmetic":
+        return ["semantic","--kind","arithmetic","--a",str(spec["a"]),
+                "--b",str(spec["b"]),"--op",spec["op"]]
+    if spec["kind"]=="glyph":
+        return ["semantic","--kind","glyph","--ch",spec["ch"]]
+    if spec["kind"]=="word":
+        return ["semantic","--kind","word","--word",spec["word"]]
+    raise ValueError(f"unknown semantic kind {spec['kind']!r}")
+
+
 def build_battery():
     tasks=[]
     for tid,fam,size,content,seed in GEN:
@@ -72,13 +86,16 @@ def build_battery():
                       "content":content or "single","seed":seed,
                       "prompt":hdr+d["prompt"],"task":d,
                       **provenance("propagation")})
-    for tid,args in [("sem_arith",["semantic","--kind","arithmetic","--a","47","--b","58","--op","+"]),
-                     ("sem_glyph_ya",["semantic","--kind","glyph","--ch","ي"]),
-                     ("sem_word",["semantic","--kind","word","--word","CODE"])]:
-        d=cli(args); assert d.get("unique"), tid
+    # semantic_spec saved in the task file (engine-private, never in
+    # the prompt) so semantic tasks regenerate from artifacts alone.
+    for tid,spec in [("sem_arith",{"kind":"arithmetic","a":47,"b":58,"op":"+"}),
+                     ("sem_glyph_ya",{"kind":"glyph","ch":"ي"}),
+                     ("sem_word",{"kind":"word","word":"CODE"})]:
+        d=cli(semantic_args(spec)); assert d.get("unique"), tid
         tasks.append({"id":tid,"kind":"plain","family":"semantic","size":d["height"],
                       "prompt":d["prompt"],"ideal_rows":d["ideal_rows"],
                       "answer_text":d["answer_text"],"width":d["width"],"height":d["height"],
+                      "semantic_spec":spec,
                       **provenance("propagation(private-constraints)")})
     for tid,seed in [("comp7",7),("comp11",11)]:
         d=cli(["compositional","--seed",str(seed)]); assert d.get("unique"), tid
@@ -210,8 +227,7 @@ def run_model(name,limit=None):
     lock=threading.Lock(); stopped=threading.Event()
     def append(row):
         with lock:
-            with open(path,"a") as f:
-                f.write(json.dumps(row,ensure_ascii=False)+"\n"); f.flush(); os.fsync(f.fileno())
+            append_sealed_row(path,row)  # at-write auto-seal (sidecar)
     def work(t):
         if t["id"] in done or stopped.is_set(): return
         t0=time.time(); err=None

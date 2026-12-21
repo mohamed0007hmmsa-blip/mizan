@@ -20,10 +20,13 @@ No internet/tools for the tested model; no thinking limits
 recorded honestly as an error with null scores.
 """
 import json
+import os
 import re
 import subprocess
 import sys
 import time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from integrity_seal import append_sealed_row
 
 sys.path.insert(0, "/home/hatch/workspace/symbol-intelligence-2")
 
@@ -174,8 +177,7 @@ def run_write(task, kind_label, seed, width, height):
                 }
                 rec["my_score"] = res.result if res.all_satisfied else 0.0
                 rec["score_agreement"] = (rec["my_score"] == rec["engine_score"])
-    with open(OUT, "a") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    append_sealed_row(OUT, rec)  # at-write auto-seal
     return rec
 
 
@@ -195,8 +197,7 @@ def main():
                "score_agreement_reason": "no comparable scores: generator returned no task, model never called"}
         print("WRITE-PROP-13x13 seed=601: generator returned None — recorded, no substitution", flush=True)
         records.append(rec)
-        with open(OUT, "a") as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        append_sealed_row(OUT, rec)  # at-write auto-seal
     else:
         records.append(run_write(prop, "WRITE-PROP-13x13", PROP_SPEC["seed"], 13, 13))
 
@@ -257,8 +258,7 @@ def main():
             rec["my_score"] = res.result
             rec["score_agreement"] = True
     records.append(rec)
-    with open(OUT, "a") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    append_sealed_row(OUT, rec)  # at-write auto-seal
 
     print("DONE. Wrote", OUT)
     for r in records:

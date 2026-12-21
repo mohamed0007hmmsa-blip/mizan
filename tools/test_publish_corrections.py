@@ -2,6 +2,8 @@
 """Tests for publish_corrections manifest/compare/secret/evidence rules."""
 
 import copy
+import hashlib
+import json
 import sys
 import tempfile
 import unittest
@@ -87,6 +89,66 @@ class PublishCorrectionsTests(unittest.TestCase):
         }
         self.assertEqual(pc.stale_claim_scan(corrected), [])
 
+    def test_push_chunk_cap_is_512_kib(self):
+        # Incident push-chunk-mcp-body-limit (2026-12-21): the old
+        # 14 MiB cap sent 98 files / 6,672,684 raw bytes as one MCP
+        # request body and the push was rejected with HTTP 413.
+        self.assertEqual(pc.MAX_PUSH_BYTES, 512 * 1024)
+
+    def test_push_chunks_respect_byte_cap_except_single_oversize(self):
+        contents = {
+            "a": b"x" * 300,
+            "b": b"x" * 300,
+            "big": b"x" * 5000,
+            "c": b"x" * 100,
+            "d": b"x" * 100,
+        }
+        chunks = pc.chunk_push_paths(
+            list(contents), contents, max_bytes=512, max_files=400)
+        for chunk in chunks:
+            total = sum(len(contents[rel]) for rel in chunk)
+            self.assertTrue(total <= 512 or len(chunk) == 1,
+                            (chunk, total))
+        # The oversize file goes alone, never split or dropped.
+        self.assertIn(["big"], chunks)
+
+    def test_push_chunks_respect_file_count_cap(self):
+        contents = {f"f{i}": b"x" for i in range(10)}
+        chunks = pc.chunk_push_paths(
+            list(contents), contents, max_bytes=10 ** 9, max_files=3)
+        self.assertEqual([len(c) for c in chunks], [3, 3, 3, 1])
+
+    def test_push_chunks_preserve_every_path_exactly_once_in_order(self):
+        contents = {f"f{i}": b"x" * (i * 37 % 211) for i in range(50)}
+        changed = list(contents)
+        chunks = pc.chunk_push_paths(
+            changed, contents, max_bytes=256, max_files=7)
+        self.assertEqual([rel for chunk in chunks for rel in chunk],
+                         changed)
+
+    def test_actual_98_file_changed_set_splits_under_cap(self):
+        # Regression for the 2026-12-21 HTTP 413: the evidence
+        # packet's 98 changed files (6,672,684 raw bytes then) must
+        # not go as one chunk again.  Sizes are read from the live
+        # tree, so this re-measures the real set on every gate run.
+        root = Path(__file__).resolve().parent.parent
+        packet = json.loads(
+            (root / "research/publish-evidence-20261221.json")
+            .read_text(encoding="utf-8"))
+        changed = packet["file_patterns"]
+        self.assertGreaterEqual(len(changed), 98)
+        contents = {rel: (root / rel).read_bytes() for rel in changed}
+        chunks = pc.chunk_push_paths(changed, contents)
+        self.assertGreater(len(chunks), 1)
+        for chunk in chunks:
+            total = sum(len(contents[rel]) for rel in chunk)
+            self.assertTrue(
+                total <= pc.MAX_PUSH_BYTES or len(chunk) == 1,
+                (chunk, total))
+            self.assertLessEqual(len(chunk), pc.MAX_PUSH_FILES)
+        self.assertEqual([rel for chunk in chunks for rel in chunk],
+                         changed)
+
     def test_non_utf8_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -95,8 +157,28 @@ class PublishCorrectionsTests(unittest.TestCase):
                 pc.read_manifest(root, ["bin.dat"])
 
 
+_REGISTRY = {
+    "schema_version": 1,
+    "purpose": "test registry",
+    "incidents": [{
+        "id": "test-incident", "date": "2026-12-20",
+        "title": "Subset review claimed as whole",
+        "source": "test", "what_happened": "subset claimed whole",
+        "root_cause": "no denominator",
+        "triggers": ["docs", "README.md"],
+        "controls": [{"id": "denominator", "kind": "automated_gate",
+                      "description": "checked denominator required",
+                      "evidence_paths": ["tools/test_example.py"]}],
+        "residual_risk": "judgement in text fields",
+        "completion_rule": "subset is claimed as subset",
+    }],
+}
+_REGISTRY_BYTES = (json.dumps(_REGISTRY) + "\n").encode()
+
+
 class PublishEvidenceTests(unittest.TestCase):
     CONTENTS = {
+        "docs/INCIDENT_REGISTRY.json": _REGISTRY_BYTES,
         "README.md": b"Assumption: hH remains unproven.\n",
         "lean/Example.lean": (
             b"theorem example_holds : True := trivial\n"
@@ -143,6 +225,28 @@ class PublishEvidenceTests(unittest.TestCase):
         ],
         "refutations_attempted": ["Searched for a counterexample."],
         "file_patterns": ["README.md", "lean/*.lean", "tools/test_*.py"],
+        "incident_review": {
+            "registry_path": "docs/INCIDENT_REGISTRY.json",
+            "registry_sha256": hashlib.sha256(_REGISTRY_BYTES).hexdigest(),
+            "owner": "worker-a",
+            "independent_verifier": "verifier-b",
+            "claim_types": ["docs", "code", "proof"],
+            "file_patterns": ["README.md", "lean/*.lean",
+                              "tools/test_*.py"],
+            "reviewed_incident_ids": ["test-incident"],
+            "checks": [{"incident_id": "test-incident",
+                        "control_id": "denominator", "result": "pass",
+                        "evidence_path": "tools/test_example.py",
+                        "detail": "denominator checked"}],
+            "completion_claim": {
+                "text": "Checked subset complete.",
+                "scope": "checked_subset",
+                "checked_files": 3, "total_files": 520,
+                "failures": 0, "limits": "subset only",
+                "activity": {"state": "finished",
+                             "last_activity": "gate re-read"},
+            },
+        },
         "content_verification": {
             "method": "audit_claims.py line-by-line claim audit",
             "blocking_contradictions": 0,
@@ -195,6 +299,16 @@ class PublishEvidenceTests(unittest.TestCase):
             pe.validate_evidence(packet, self.CONTENTS)
         packet = copy.deepcopy(self.PACKET)
         packet["content_verification"]["blocking_contradictions"] = 1
+        with self.assertRaises(pe.EvidenceError):
+            pe.validate_evidence(packet, self.CONTENTS)
+
+    def test_missing_incident_review_rejected(self):
+        packet = copy.deepcopy(self.PACKET)
+        del packet["incident_review"]
+        with self.assertRaises(pe.EvidenceError):
+            pe.validate_evidence(packet, self.CONTENTS)
+        packet = copy.deepcopy(self.PACKET)
+        packet["incident_review"]["independent_verifier"] = "worker-a"
         with self.assertRaises(pe.EvidenceError):
             pe.validate_evidence(packet, self.CONTENTS)
 

@@ -68,7 +68,16 @@ EXCLUDED_PREFIXES = ("tools/code-atlas/out/",)
 # deliberate exclusion: it stays local, and the docs must not claim the
 # release archives it would build are published.
 EXCLUDED_FILES = {".github/workflows/release.yml"}
-MAX_PUSH_BYTES = 14 * 1024 * 1024  # connector bound is 16 MiB; stay under it
+# Incident 2026-12-21 (push-chunk-mcp-body-limit): this cap was
+# 14 MiB on the mistaken belief that the connector CLI's 16 MiB bound
+# was the operative limit.  It is not: push-files sends the chunk as
+# one MCP request body, whose limit is far smaller, and a single
+# 6,672,684-byte chunk (98 files) was rejected with HTTP 413 before
+# anything was written.  512 KiB of raw file bytes per chunk keeps
+# the JSON-escaped body comfortably below the measured failure; a
+# single file larger than the cap still goes alone (see
+# chunk_push_paths), so oversize files are never split or dropped.
+MAX_PUSH_BYTES = 512 * 1024
 MAX_PUSH_FILES = 400
 
 # Incident 2026-12-20: the README/docs audit corrected the root docs but
@@ -201,13 +210,32 @@ def run_gates(stage: Path, full: bool) -> None:
     run([sys.executable, "tools/check_proof_map.py"], stage, env)
     run([sys.executable, "tools/check_organization.py"], stage, env)
     run([sys.executable, "tools/test_code_atlas.py"], stage, env)
+    # Atlas local-vs-remote diff layer: its evidence rule (no remote
+    # claim without a complete-tree readback manifest) is part of
+    # the upload gate, so a regression there blocks publishing.
+    run([sys.executable, "tools/test_atlas_remote_diff.py"], stage, env)
     run([sys.executable, "tools/test_publish_corrections.py"], stage, env)
     run([sys.executable, "tools/test_integrity_seal.py"], stage, env)
+    # Post-seal local rounds (2026-12-21): their tests are part of
+    # the gate so packet claims about them rerun on the frozen tree.
+    run([sys.executable, "tools/test_bayes_calibration_check.py"], stage, env)
+    run([sys.executable, "tools/test_difficulty_calibration.py"], stage, env)
+    # The reproduction harness drives target/release/symbol-engine;
+    # build it in the frozen stage, never borrow the live tree copy.
+    run([cargo, "build", "--release", "--locked", "-p", "engine-cli"],
+        stage, env)
+    run([sys.executable, "tools/test_independent_reproduction.py"], stage, env)
+    run([sys.executable, "tools/test_k_remaining_local_audit.py"], stage, env)
+    # Distort seed-policy round (2026-12-21): worked-example collision
+    # fix and recorded seed-advance policy rerun on the frozen tree.
+    run([sys.executable, "runs/test_distort_ladder_seed_policy.py"], stage, env)
     # Comprehensive claim audit (Mohamed's protocol, 2026-12-20):
     # every manifest file line by line; statistic/dependency/licence
     # claims must match facts computed from the code, refuted wordings
     # and unqualified absolute claims block.  A local/remote diff
     # alone never declares a correction complete.
+    run([sys.executable, "tools/test_incident_protocol.py"], stage, env)
+    run([sys.executable, "tools/incident_protocol.py", "--check-registry"], stage, env)
     run([sys.executable, "tools/test_audit_claims.py"], stage, env)
     run([sys.executable, "tools/audit_claims.py"], stage, env)
     run(["sh", "lean/count.sh"], stage, env)
@@ -299,6 +327,36 @@ def compare(
             differing.append(rel)
     extra = sorted(set(remote) - set(contents))
     return sorted(differing), sorted(missing), extra
+
+
+def chunk_push_paths(
+    changed: list[str],
+    contents: dict[str, bytes],
+    max_bytes: int = MAX_PUSH_BYTES,
+    max_files: int = MAX_PUSH_FILES,
+) -> list[list[str]]:
+    """Split changed paths into push chunks bounded by bytes and count.
+
+    Every path appears exactly once, in input order.  A chunk's raw
+    byte total never exceeds ``max_bytes`` unless the chunk is a
+    single file larger than the cap, which goes alone rather than
+    being split or dropped (incident push-chunk-mcp-body-limit,
+    2026-12-21: one oversize MCP body was rejected with HTTP 413).
+    """
+    chunks: list[list[str]] = []
+    chunk: list[str] = []
+    chunk_bytes = 0
+    for rel in changed:
+        size = len(contents[rel])
+        if chunk and (chunk_bytes + size > max_bytes
+                      or len(chunk) >= max_files):
+            chunks.append(chunk)
+            chunk, chunk_bytes = [], 0
+        chunk.append(rel)
+        chunk_bytes += size
+    if chunk:
+        chunks.append(chunk)
+    return chunks
 
 
 def push_chunk(source: Path, paths: list[str], message: str) -> str:
@@ -528,19 +586,7 @@ def main() -> int:
         if {rel: git_blob_sha(d) for rel, d in live.items()} != frozen:
             raise fail("live tree changed after gates; rerun to refreeze")
 
-        chunks: list[list[str]] = []
-        chunk: list[str] = []
-        chunk_bytes = 0
-        for rel in changed:
-            size = len(contents[rel])
-            if chunk and (chunk_bytes + size > MAX_PUSH_BYTES
-                          or len(chunk) >= MAX_PUSH_FILES):
-                chunks.append(chunk)
-                chunk, chunk_bytes = [], 0
-            chunk.append(rel)
-            chunk_bytes += size
-        if chunk:
-            chunks.append(chunk)
+        chunks = chunk_push_paths(changed, contents)
 
         last_sha = head
         for index, chunk in enumerate(chunks, 1):

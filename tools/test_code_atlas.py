@@ -164,6 +164,43 @@ class AtlasTest(unittest.TestCase):
         self.assertIn("crates/engine-verify/src/scoring.rs",
                       {r["path"] for r in file_rows})
 
+    def test_impact_full_path_is_exact_not_substring(self):
+        # Regression (2026-12-21): a full-path query missed the exact
+        # arm and substring-matched symbol nodes first seen in that
+        # file (its dependencies), inflating reverse impact to the
+        # whole codebase.  Only true dependents may appear.
+        def node(i, kind, name, path):
+            return {"id": i, "kind": kind, "name": name, "path": path,
+                    "line": 1}
+        data = {
+            "nodes": [
+                node("f_ui", "file", "ui.rs", "crates/cli/src/ui.rs"),
+                node("f_main", "file", "main.rs",
+                     "crates/cli/src/main.rs"),
+                node("f_dep", "file", "dep.rs", "crates/core/src/dep.rs"),
+                node("f_other", "file", "other.rs",
+                     "crates/core/src/other.rs"),
+                # Symbol defined in dep.rs, first seen in ui.rs: its
+                # node path is the referencing document.
+                node("s_dep", "symbol", "dep_fn", "crates/cli/src/ui.rs"),
+                node("i_ui", "fn", "cmd_ui", "crates/cli/src/ui.rs"),
+            ],
+            "edges": [
+                {"src": "f_ui", "dst": "i_ui", "dimension": "D1_structure",
+                 "type": "contains"},
+                {"src": "f_ui", "dst": "s_dep",
+                 "dimension": "D3_semantic", "type": "references"},
+                {"src": "f_other", "dst": "s_dep",
+                 "dimension": "D3_semantic", "type": "references"},
+                {"src": "f_main", "dst": "i_ui",
+                 "dimension": "D3_semantic", "type": "references"},
+            ],
+        }
+        rows = atlas.impact(data, "crates/cli/src/ui.rs", depth=2)
+        paths = {r["path"] for r in rows if r["kind"] == "file"}
+        self.assertEqual(paths, {"crates/cli/src/ui.rs",
+                                 "crates/cli/src/main.rs"})
+
     def test_compression_candidate_and_ids(self):
         data = atlas.build(self.root)
         self.assertTrue(any(c["count"] >= 2
@@ -731,6 +768,100 @@ class AtlasTest(unittest.TestCase):
                          data["deviation"]["deviation_count"])
         self.assertEqual(len(without["edges"]), len(data["edges"]))
 
+    def test_fuzz_plan_targets_proof_weakness_and_harness(self):
+        # Plant every proof-weakness signal class: unsafe code, a
+        # linked Lean sorry + axiom, an unchecked card (no source
+        # hash), an uncarded Rust file, and an existing proptest
+        # harness.  The plan must rank by impact/risk/proof gaps,
+        # link the harness, and stay outside edges/deviation.
+        (self.root / "crates/engine-core/src/lib.rs").write_text(
+            "pub fn score_answer(x: i64) -> i64 { x + 1 }\n"
+            "pub unsafe fn raw_ptr() {}\n")
+        (self.root / "lean/Scoring.lean").write_text(
+            "axiom assumed_fact : True\n"
+            "theorem verdict_exact : True := by sorry\n")
+        tests = self.root / "crates/engine-verify/tests"
+        tests.mkdir(parents=True)
+        (tests / "proptest_scoring.rs").write_text(
+            "proptest! { fn prop() {} }\n")
+        data = atlas.build(self.root)
+        plan = data["fuzz_plan"]
+        self.assertEqual(plan["denominator_rust_files"], 2)
+        self.assertEqual(
+            [h["test_target"] for h in plan["harnesses_discovered"]],
+            ["proptest_scoring"])
+        by_target = {t["target"]: t for t in plan["targets"]}
+        scoring = by_target["crates/engine-verify/src/scoring.rs"]
+        kinds = {s["kind"]
+                 for s in scoring["proof_weakness_signals"]}
+        self.assertIn("linked_lean_sorry_admit_signal", kinds)
+        self.assertIn("linked_lean_axiom_signal", kinds)
+        self.assertIn("proof_card_unchecked_no_source_hash", kinds)
+        self.assertTrue(scoring["runnable"])
+        self.assertEqual(
+            scoring["harness"]["command"],
+            ["cargo", "test", "-p", "engine-verify",
+             "--test", "proptest_scoring", "--locked"])
+        self.assertEqual(scoring["claimed_as_proven"], False)
+        self.assertGreater(
+            scoring["score_components"]["proof_weakness"], 0)
+        lib = by_target["crates/engine-core/src/lib.rs"]
+        lib_kinds = {s["kind"]
+                     for s in lib["proof_weakness_signals"]}
+        self.assertIn("no_proof_card_in_scope", lib_kinds)
+        self.assertIn("no_linked_lean_file", lib_kinds)
+        self.assertEqual(lib["unsafe_signal_examples_capped"], 1)
+        self.assertGreater(lib["score_components"]["impact"], 0)
+        # Isolation: disabling the plan changes no edge/deviation.
+        without = atlas.build(self.root, config={"fuzz_plan": False})
+        self.assertEqual(without["fuzz_plan"]["targets"], [])
+        self.assertEqual(len(without["edges"]), len(data["edges"]))
+        self.assertEqual(without["deviation"]["deviation_count"],
+                         data["deviation"]["deviation_count"])
+        json.dumps(atlas.summary(data))
+
+    def test_run_fuzz_plan_allowlist_and_linked_results(self):
+        tests = self.root / "crates/engine-verify/tests"
+        tests.mkdir(parents=True)
+        (tests / "proptest_scoring.rs").write_text(
+            "proptest! { fn prop() {} }\n")
+        plan = atlas.build(self.root)["fuzz_plan"]
+        seen = []
+
+        def fake_runner(argv, cwd, timeout):
+            seen.append((argv, cwd, timeout))
+            return {"status": "passed", "exit_code": 0,
+                    "output_tail": "ok"}
+
+        run = atlas.run_fuzz_plan(
+            plan, self.root, limit=1, timeout=60, runner=fake_runner)
+        self.assertEqual(run["commands_run"], 1)
+        self.assertEqual(seen[0][0][:2], ["cargo", "test"])
+        result = run["results"][0]
+        self.assertEqual(result["status"], "passed")
+        self.assertFalse(result["claimed_as_proven"])
+        self.assertIn("not a proof", result["interpretation"])
+        self.assertTrue(any(
+            t["target"].endswith("scoring.rs")
+            for t in result["targets"]))
+        # Failure is a triage signal, never a proof-flaw claim.
+        failed = atlas.run_fuzz_plan(
+            plan, self.root, limit=1, timeout=60,
+            runner=lambda argv, cwd, timeout: {
+                "status": "failed", "exit_code": 101,
+                "output_tail": "counterexample"})
+        self.assertIn("triage required",
+                      failed["results"][0]["interpretation"])
+        # Arbitrary commands in a tampered plan are refused.
+        tampered = json.loads(json.dumps(plan))
+        for target in tampered["targets"]:
+            if target["harness"]:
+                target["harness"]["command"] = ["sh", "-c", "id"]
+        with self.assertRaises(ValueError):
+            atlas.run_fuzz_plan(tampered, self.root, runner=fake_runner)
+        with self.assertRaises(ValueError):
+            atlas.run_fuzz_plan(plan, self.root, timeout=99999,
+                                runner=fake_runner)
 
     def test_views_and_summary(self):
         data = atlas.build(self.root)

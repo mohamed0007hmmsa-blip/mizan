@@ -28,6 +28,12 @@ make the claim boundary machine-checkable before any write:
 * the packet must name file patterns covering every file that differs
   from the remote tree, so an unrelated packet cannot authorise an
   unrelated upload;
+* every packet must carry an incident_review against the frozen
+  incident registry (``tools/incident_protocol.py``): relevant
+  incidents are inferred from file patterns and claim types, every
+  control needs a passing evidenced check, the verifier must differ
+  from the owner, and completion scope may not exceed the checked
+  denominator -- "reviewed" alone never publishes;
 * a measured claim must carry a SHA-256 integrity seal
   (``tools/integrity_seal.py``) binding the task battery/seeds, the
   Lean ruler specification, the raw records, and the published
@@ -47,6 +53,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import integrity_seal
+import incident_protocol
 
 ELIGIBLE_STATUSES = {"proven", "tested", "measured", "refuted"}
 UNPROVEN_STATUSES = {"assumption", "hypothesis"}
@@ -280,7 +287,17 @@ def validate_evidence(packet: object, contents: dict[str, bytes]) -> dict:
                  "match the seal file; resealing tampered records "
                  "cannot publish under the original packet")
 
+    # Incident-memory protocol (Mohamed, 2026-12-20): old errors are
+    # prevented by programmed controls, not by remembering harder.
+    try:
+        registry, registry_raw = incident_protocol.load_registry(contents)
+        incident_summary = incident_protocol.validate_incident_review(
+            packet.get("incident_review"), registry, registry_raw, contents)
+    except incident_protocol.ProtocolError as error:
+        raise EvidenceError(f"incident protocol gate: {error}")
+
     return {
+        "incident_review": incident_summary,
         "integrity_seal": seal_summary,
         "improvement": improvement,
         "claims": len(claims),
@@ -296,12 +313,16 @@ def validate_changed_coverage(summary: dict, changed: list[str],
     """Every file that differs from the remote must be covered by the packet."""
     patterns = summary["file_patterns"]
     verified = summary.get("verified_patterns", [])
+    incident_patterns = summary.get("incident_review", {}).get(
+        "file_patterns", [])
     uncovered = [
         rel for rel in changed
         if rel != evidence_rel
         and not (any(fnmatch.fnmatchcase(rel, pattern) for pattern in patterns)
                  and any(fnmatch.fnmatchcase(rel, pattern)
-                         for pattern in verified))
+                         for pattern in verified)
+                 and any(fnmatch.fnmatchcase(rel, pattern)
+                         for pattern in incident_patterns))
     ]
     _require(not uncovered,
              "evidence/content-verification does not cover changed files: "

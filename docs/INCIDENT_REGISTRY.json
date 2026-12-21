@@ -1,0 +1,931 @@
+{
+  "incidents": [
+    {
+      "completion_rule": "State live, mock/synthetic, provider-error and excluded counts separately; never report a mixed denominator.",
+      "controls": [
+        {
+          "description": "Every reported record is live/provider-labelled; mock, synthetic, planted and in-agent records are separate files or explicitly excluded with counts.",
+          "evidence_paths": [
+            "tools/publish_evidence.py",
+            "tools/integrity_seal.py"
+          ],
+          "id": "live-only-records",
+          "kind": "checklist"
+        },
+        {
+          "description": "Measured claims carry an integrity seal over raw records; changed or substituted records reject publication.",
+          "evidence_paths": [
+            "tools/integrity_seal.py",
+            "tools/test_integrity_seal.py"
+          ],
+          "id": "sealed-raw-records",
+          "kind": "automated_gate"
+        }
+      ],
+      "date": "2026-12-08",
+      "id": "mock-data-contamination",
+      "residual_risk": "A seal proves records did not change after sealing, not that they were honest when created.",
+      "root_cause": "Synthetic fallback data had no machine-enforced separation from live measurement records.",
+      "source": "memory/2026-12-08.md Groq contamination record",
+      "title": "Mock records entered measurement files and analysis",
+      "triggers": [
+        "measurement",
+        "runs/**",
+        "research/**results*",
+        "README.md"
+      ],
+      "what_happened": "Mock records with identical scores were mixed with live records and a statistic was computed over the contaminated set."
+    },
+    {
+      "completion_rule": "Report valid, provider-error, engine-error and unmeasured counts; a rate limit is not a zero score.",
+      "controls": [
+        {
+          "description": "Provider, engine and model failures are separate counts; provider errors have no score and are never zero.",
+          "evidence_paths": [
+            "tools/publish_evidence.py"
+          ],
+          "id": "provider-errors-separate",
+          "kind": "checklist"
+        },
+        {
+          "description": "Measured claims require denominator and settings in the evidence packet.",
+          "evidence_paths": [
+            "tools/publish_evidence.py"
+          ],
+          "id": "denominator-and-settings",
+          "kind": "automated_gate"
+        }
+      ],
+      "date": "2026-12-08",
+      "id": "phantom-provider-scores",
+      "residual_risk": "Provider identity and hidden relay instructions remain provider claims.",
+      "root_cause": "Error rows were not forced to null/no-data and provider failure was merged with model failure.",
+      "source": "memory/2026-12-08.md phantom-score record",
+      "title": "Timeouts and provider errors received numeric scores",
+      "triggers": [
+        "measurement",
+        "runs/**",
+        "crates/**/leaderboard.rs",
+        "crates/**/ui*"
+      ],
+      "what_happened": "Empty timeout answers received repeated numeric scores that looked like model performance."
+    },
+    {
+      "completion_rule": "Disclose overwrites and rebuilt content as incidents; rebuilt is re-proven, never presented as original.",
+      "controls": [
+        {
+          "description": "Name the owner of every touched file; do not edit a file owned by a parallel round, and snapshot before destructive rewrites.",
+          "evidence_paths": [
+            "CONTRIBUTING.md"
+          ],
+          "id": "one-file-one-owner",
+          "kind": "checklist"
+        },
+        {
+          "description": "Publication freezes the manifest, rejects live-tree movement during the gate, and pushes only from the frozen stage.",
+          "evidence_paths": [
+            "tools/publish_corrections.py"
+          ],
+          "id": "frozen-stage-diff",
+          "kind": "automated_gate"
+        }
+      ],
+      "date": "2026-12-08",
+      "id": "worker-overwrite-no-backup",
+      "residual_risk": "Parallel local edits outside publication can still collide; ownership must be declared before work starts.",
+      "root_cause": "One-file-one-owner and pre-edit snapshot rules were not enforced.",
+      "source": "memory/2026-12-08.md Round 5 file-integrity incident",
+      "title": "A worker overwrote a proof file and lost the original",
+      "triggers": [
+        "lean/**",
+        "crates/**",
+        "tools/**",
+        "docs/**"
+      ],
+      "what_happened": "Adding sections overwrote earlier proof sections with no backup; rebuilt proofs were not the original text."
+    },
+    {
+      "completion_rule": "Every number names its engine/build and date; old and new rulers are never silently merged.",
+      "controls": [
+        {
+          "description": "Run the context tracker check for every reported run; STALE runs are history labelled with their engine, never current.",
+          "evidence_paths": [
+            "docs/AUTO_UPLOAD.md",
+            "tools/integrity_seal.py"
+          ],
+          "id": "context-freshness",
+          "kind": "checklist"
+        },
+        {
+          "description": "Measured publication seals battery, seeds, Lean ruler and raw records together.",
+          "evidence_paths": [
+            "tools/integrity_seal.py"
+          ],
+          "id": "ruler-seal",
+          "kind": "automated_gate"
+        }
+      ],
+      "date": "2026-12-09",
+      "id": "stale-engine-results",
+      "residual_risk": "Freshness binds records to a build; it does not prove construct validity.",
+      "root_cause": "Measurement reports were not bound to the engine build that produced them.",
+      "source": "AGENTS.md context-tracker rule",
+      "title": "Old-engine results were presented as current",
+      "triggers": [
+        "measurement",
+        "runs/**",
+        "README.md",
+        "research/**"
+      ],
+      "what_happened": "Mercury results from an older engine build were reported after the engine had been rebuilt."
+    },
+    {
+      "completion_rule": "A fix in one branch is incomplete until every sibling branch is scanned with a denominator.",
+      "controls": [
+        {
+          "description": "Regression tests scan model-facing prompts across families and levels for task id, seed and ideal leakage.",
+          "evidence_paths": [
+            "crates/engine-cli/src/battery.rs",
+            "crates/engine-complexity/src/inference.rs"
+          ],
+          "id": "workspace-wide-leak-scan",
+          "kind": "regression_test"
+        },
+        {
+          "description": "Printed prompts are parsed back to the same rule structure and re-rendered byte-for-byte before issuance.",
+          "evidence_paths": [
+            "crates/engine-text/src/prompt_ast.rs"
+          ],
+          "id": "prompt-correspondence",
+          "kind": "automated_gate"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "private-bookkeeping-leak-recurrence",
+      "residual_risk": "A new prompt family without a registered scanner can reintroduce leakage.",
+      "root_cause": "The leak check was branch-local instead of workspace-wide over every model-facing prompt family.",
+      "source": "MEMORY.md TASK/SEED recurrence record",
+      "title": "TASK id and SEED leaked again in an unexamined branch",
+      "triggers": [
+        "prompt",
+        "crates/**",
+        "engine/**"
+      ],
+      "what_happened": "After READ was fixed, general-rule/inference prompts still printed task id and seed in 60/60 sampled prompts."
+    },
+    {
+      "completion_rule": "Unique means unique under the literal public text, not only under private internal rules.",
+      "controls": [
+        {
+          "description": "Independent parser reads the printed prompt back to the rule structure; mismatch or named semantic gap blocks issuance.",
+          "evidence_paths": [
+            "crates/engine-text/src/prompt_ast.rs"
+          ],
+          "id": "literal-prompt-gate",
+          "kind": "automated_gate"
+        },
+        {
+          "description": "Givens are neither more nor less than necessary and contain no contradiction with the proven ideal.",
+          "evidence_paths": [
+            "CONTRIBUTING.md"
+          ],
+          "id": "givens-sufficiency",
+          "kind": "checklist"
+        }
+      ],
+      "date": "2026-12-19",
+      "id": "prompt-rules-contradiction",
+      "residual_risk": "Executable correspondence is not a Lean proof of English meaning.",
+      "root_cause": "Uniqueness was checked without checking that the public specification stated the same rules.",
+      "source": "MEMORY.md prompt-to-rules correspondence incident",
+      "title": "Unique internal rules contradicted the printed prompt",
+      "triggers": [
+        "prompt",
+        "measurement",
+        "crates/**",
+        "lean/**"
+      ],
+      "what_happened": "Certificates proved uniqueness for internal rules while printed text said something different, so ideals could violate the literal prompt."
+    },
+    {
+      "completion_rule": "Report corrected and originally recorded values separately until a fresh table replaces both.",
+      "controls": [
+        {
+          "description": "A transformation that leaves the prompt unchanged fails loudly; ideal answers score verdict 1 under the transformed prompt.",
+          "evidence_paths": [
+            "runs/final_rust_battery.py"
+          ],
+          "id": "transformation-must-change",
+          "kind": "regression_test"
+        },
+        {
+          "description": "Corrections re-score saved raw replies against the prompt as printed and preserve historical records unchanged.",
+          "evidence_paths": [
+            "tools/integrity_seal.py"
+          ],
+          "id": "rescore-from-raw",
+          "kind": "checklist"
+        }
+      ],
+      "date": "2026-12-19",
+      "id": "permuted-prompt-scoring-inversion",
+      "residual_risk": "Other transformations need the same changed-input and ideal-round-trip tests.",
+      "root_cause": "Transformation was not checked to change the prompt, and scorer transformation was not round-trip tested against the printed text.",
+      "source": "MEMORY.md permuted-symbol correction",
+      "title": "Permuted prompts were identical while scoring inverted answers",
+      "triggers": [
+        "prompt",
+        "scoring",
+        "crates/**",
+        "runs/**"
+      ],
+      "what_happened": "Two prompts were byte-identical to unpermuted text while scoring reversed letters, penalising literally correct answers."
+    },
+    {
+      "completion_rule": "Partial is labelled partial with its slice; it is never compared as a full battery.",
+      "controls": [
+        {
+          "description": "Incident gate requires same_tasks_and_seeds and stratified_order true for measurement completion; battery order is stratified round-robin.",
+          "evidence_paths": [
+            "tools/incident_protocol.py"
+          ],
+          "id": "stratified-interleaving",
+          "kind": "automated_gate"
+        },
+        {
+          "description": "Unequal denominators are named and never merged into one ranking.",
+          "evidence_paths": [
+            "tools/publish_evidence.py"
+          ],
+          "id": "unequal-denominators-named",
+          "kind": "checklist"
+        }
+      ],
+      "date": "2026-12-18",
+      "id": "unfair-partial-sample",
+      "residual_risk": "Relay identity, hidden instructions and quota remain provider conditions.",
+      "root_cause": "Execution order and denominators were not designed for interruption.",
+      "source": "MEMORY.md fairness and stratified battery rules",
+      "title": "Partial sample was only the easy classic slice",
+      "triggers": [
+        "measurement",
+        "runs/**",
+        "README.md"
+      ],
+      "what_happened": "Family-grouped order meant a quota stop left one model with only classic tasks, making partial results incomparable."
+    },
+    {
+      "completion_rule": "Results are model-as-reached-through-provider with settings named.",
+      "controls": [
+        {
+          "description": "Incident gate requires settings_verified true and named settings for measurement completion.",
+          "evidence_paths": [
+            "tools/incident_protocol.py"
+          ],
+          "id": "settings-verified-first",
+          "kind": "automated_gate"
+        },
+        {
+          "description": "A weak result from a strong model first triggers setup suspicion, deeper search and effort correction, not a capability conclusion.",
+          "evidence_paths": [
+            "docs/AUTO_UPLOAD.md"
+          ],
+          "id": "weak-strong-model-suspect-setup",
+          "kind": "checklist"
+        }
+      ],
+      "date": "2026-12-18",
+      "id": "wrong-effort-and-relay-identity",
+      "residual_risk": "Routed identity is only as claimed by the provider.",
+      "root_cause": "Call settings and provider conditions were not verified before interpreting scores.",
+      "source": "MEMORY.md Astra/OpenMinds record",
+      "title": "A strong model was first measured at default effort through a relay",
+      "triggers": [
+        "measurement",
+        "runs/**",
+        "README.md"
+      ],
+      "what_happened": "Weak results were initially produced at default thinking effort through a relay with hidden instructions and unguaranteed identity."
+    },
+    {
+      "completion_rule": "State files/lines scanned and claim classes checked; subset review is never whole-project review.",
+      "controls": [
+        {
+          "description": "audit_claims.py scans every publishable line for refuted wording, statistic contradictions and unqualified absolutes.",
+          "evidence_paths": [
+            "tools/audit_claims.py",
+            "tools/test_audit_claims.py"
+          ],
+          "id": "line-by-line-claim-audit",
+          "kind": "automated_gate"
+        },
+        {
+          "description": "docs/FACTS.json is generated from code and the audit fails when stored facts disagree.",
+          "evidence_paths": [
+            "docs/FACTS.json",
+            "tools/audit_claims.py"
+          ],
+          "id": "facts-single-source",
+          "kind": "automated_gate"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "stale-wording-survived-correction",
+      "residual_risk": "Programmatic claim classes are not a human semantic reading of every sentence.",
+      "root_cause": "Review scope was a subset, while completion language implied the whole project.",
+      "source": "docs/AUTO_UPLOAD.md comprehensive audit protocol",
+      "title": "Refuted wording survived in files the correction never opened",
+      "triggers": [
+        "docs",
+        "*.md",
+        "docs/**",
+        "crates/**/README.md",
+        "Cargo.toml",
+        "crates/**/Cargo.toml"
+      ],
+      "what_happened": "Sole-external-crate and licence wording remained in crate READMEs and other files after root docs were corrected and upload matched 506/506."
+    },
+    {
+      "completion_rule": "Never announce complete from diff alone; name content denominator, readback and CI commit.",
+      "controls": [
+        {
+          "description": "Evidence packets without content_verification are rejected however exact the diff is.",
+          "evidence_paths": [
+            "tools/publish_evidence.py",
+            "tools/test_publish_corrections.py"
+          ],
+          "id": "content-verification-required",
+          "kind": "automated_gate"
+        },
+        {
+          "description": "Success requires exact readback and CI success on the pushed commit itself.",
+          "evidence_paths": [
+            "tools/publish_corrections.py"
+          ],
+          "id": "readback-and-ci",
+          "kind": "automated_gate"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "diff-match-completeness-fallacy",
+      "residual_risk": "Content audit covers named claim classes, not every possible meaning.",
+      "root_cause": "Transfer evidence was substituted for semantic/content verification.",
+      "source": "memory/2026-12-20.md correction after cb7bc89 upload",
+      "title": "Local-remote match was treated as proof of completeness",
+      "triggers": [
+        "publish",
+        "docs",
+        "README.md",
+        "tools/publish*.py"
+      ],
+      "what_happened": "506/506 matching files proved transfer, while the correction itself was incomplete in the local tree."
+    },
+    {
+      "completion_rule": "Local, uploaded, released and downloadable are four different states and are never conflated.",
+      "controls": [
+        {
+          "description": "Read back remote tree, release assets, checksums and CI on the exact commit before claiming availability.",
+          "evidence_paths": [
+            "tools/publish_corrections.py",
+            "docs/AUTO_UPLOAD.md"
+          ],
+          "id": "published-reality-check",
+          "kind": "checklist"
+        },
+        {
+          "description": "Publish manifest names deliberate exclusions, including the release workflow the connector cannot write.",
+          "evidence_paths": [
+            "tools/publish_corrections.py"
+          ],
+          "id": "exclusions-named",
+          "kind": "automated_gate"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "published-claims-ahead-of-assets",
+      "residual_risk": "External pages can change after readback; claims are dated.",
+      "root_cause": "Local files and intended workflow were described as published reality.",
+      "source": "MEMORY.md release workflow and v0.1.0 record",
+      "title": "Download and release claims ran ahead of published assets",
+      "triggers": [
+        "publish",
+        "docs",
+        "README.md",
+        "docs/RELEASE*.md",
+        ".github/**"
+      ],
+      "what_happened": "Documentation implied ready archives while the release had no assets and the workflow file was not on GitHub."
+    },
+    {
+      "completion_rule": "Every mean names its denominator; unmeasured branches show no data, not zero.",
+      "controls": [
+        {
+          "description": "Empty, unmeasured and invalid rows show no-data with counts; measured zero remains measured zero.",
+          "evidence_paths": [
+            "crates/engine-cli/src/leaderboard.rs"
+          ],
+          "id": "no-data-is-not-zero",
+          "kind": "regression_test"
+        },
+        {
+          "description": "Verdict/content validity is checked before scoring; invalid rows are engine errors outside denominator and mean.",
+          "evidence_paths": [
+            "tools/publish_evidence.py"
+          ],
+          "id": "invalid-row-classification",
+          "kind": "checklist"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "empty-means-zero",
+      "residual_risk": "New consumers of raw numeric fields can ignore no-data accessors.",
+      "root_cause": "Missing evidence had no explicit no-data representation at every consumer.",
+      "source": "memory/2026-12-20.md UI null-mean record",
+      "title": "No data displayed as zero or perfect",
+      "triggers": [
+        "measurement",
+        "scoring",
+        "crates/**",
+        "README.md"
+      ],
+      "what_happened": "Null/NaN means displayed as 0.0% and provider/engine errors were hidden inside model failure."
+    },
+    {
+      "completion_rule": "Unique is a re-proven certificate bound to prompt, rules, domain and checker, never a boolean.",
+      "controls": [
+        {
+          "description": "Admission recomputes violations and re-proves the uniqueness certificate; flags alone prove nothing.",
+          "evidence_paths": [
+            "crates/engine-uniqueness/src/propagate.rs",
+            "tools/publish_evidence.py"
+          ],
+          "id": "reprove-at-admission",
+          "kind": "automated_gate"
+        },
+        {
+          "description": "Public-field structs are documented as unsealed; external admission requires re-verification.",
+          "evidence_paths": [
+            "CONTRIBUTING.md"
+          ],
+          "id": "trust-boundary-documented",
+          "kind": "checklist"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "forged-certificate-flags",
+      "residual_risk": "A sealed certified task type remains stronger than re-verification at each boundary.",
+      "root_cause": "A flag or struct field was treated as a certificate.",
+      "source": "MEMORY.md library/examples/Kani audit",
+      "title": "Forged uniqueness flags and public structs passed trust boundaries",
+      "triggers": [
+        "scoring",
+        "crates/**",
+        "lean/**"
+      ],
+      "what_happened": "Caller-built structs could forge perfect scores, violations and uniqueness if accepted without re-verification."
+    },
+    {
+      "completion_rule": "Report clean-ideal and planted-bad denominators separately.",
+      "controls": [
+        {
+          "description": "Clean ideal passes and planted extra/unknown/trailing/prose variants fail in every sibling scorer.",
+          "evidence_paths": [
+            "tools/audit_claims.py",
+            "crates/engine-verify/src/verify.rs"
+          ],
+          "id": "positive-and-negative-controls",
+          "kind": "regression_test"
+        },
+        {
+          "description": "A scorer fix lists every sibling branch and tests each one; branch-local repair is incomplete.",
+          "evidence_paths": [
+            "CONTRIBUTING.md"
+          ],
+          "id": "sibling-branch-sweep",
+          "kind": "checklist"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "scorer-ignored-extra-ink",
+      "residual_risk": "New answer formats need new negative controls before measurement.",
+      "root_cause": "Scorers checked required content without checking forbidden, unknown and trailing content in sibling branches.",
+      "source": "MEMORY.md adversarial scoring audits",
+      "title": "Extra, unknown and trailing content scored as correct",
+      "triggers": [
+        "scoring",
+        "crates/**"
+      ],
+      "what_happened": "Unknown ink, garbage after END, prose-wrapped planning and extra moves received full or inflated scores in several branches."
+    },
+    {
+      "completion_rule": "Distinctness is a measured count over issued tasks, not a seed-space claim.",
+      "controls": [
+        {
+          "description": "Measure exact and near duplicates over issued prompt/ideal pairs within and across batteries when dedup is enabled.",
+          "evidence_paths": [
+            "crates/engine-cli/src/battery.rs"
+          ],
+          "id": "issued-distinctness-measured",
+          "kind": "checklist"
+        },
+        {
+          "description": "Body, dot, background and unknown symbols are distinct or the task is rejected loudly.",
+          "evidence_paths": [
+            "crates/engine-extensions/src/extension.rs"
+          ],
+          "id": "symbol-collision-regression",
+          "kind": "regression_test"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "duplicate-and-colliding-tasks",
+      "residual_risk": "Near-duplicate and surface-family stereotypy are not eliminated by exact dedup.",
+      "root_cause": "Distinctness was assumed from seeds instead of measured over issued prompt/ideal pairs.",
+      "source": "MEMORY.md semantic battery duplicate and dot-collision records",
+      "title": "Semantic duplicates and symbol collisions hid inside batteries",
+      "triggers": [
+        "measurement",
+        "crates/**",
+        "runs/**"
+      ],
+      "what_happened": "Seed arithmetic made repeated glyph/word tasks and body/dot symbols collided in a large fraction of tasks."
+    },
+    {
+      "completion_rule": "Survived-this-clause is never rewritten as proven in general.",
+      "controls": [
+        {
+          "description": "Incident gate requires kill_criteria tested/killed/untested lists for claim completion.",
+          "evidence_paths": [
+            "tools/incident_protocol.py"
+          ],
+          "id": "kill-criteria-first",
+          "kind": "automated_gate"
+        },
+        {
+          "description": "Similarity and diagnosis report components, denominators and magnitude; observable pattern similarity is not internal thinking.",
+          "evidence_paths": [
+            "crates/engine-complexity/src/error_patterns.rs"
+          ],
+          "id": "components-not-headline",
+          "kind": "checklist"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "claim-outran-kill-criteria",
+      "residual_risk": "Untested clauses remain untested until model-call protocols are run.",
+      "root_cause": "Nominal space and component success were generalised before adversarial kill clauses were run.",
+      "source": "MEMORY.md K1-K7 status and similarity correction",
+      "title": "Diversity, syndrome and similarity claims outran kill criteria",
+      "triggers": [
+        "claim",
+        "research/**",
+        "README.md",
+        "docs/**"
+      ],
+      "what_happened": "Surface classification killed surface non-stereotypy, syndrome diagnosis was demoted to fingerprint, and magnitude-blind similarity overstated closeness."
+    },
+    {
+      "completion_rule": "Proof numbers are re-read from counter/build output with conditions and refutations.",
+      "controls": [
+        {
+          "description": "Lean counter strips comments, index must match, full build fails on sorryAx, cited theorems carry print-axioms lines.",
+          "evidence_paths": [
+            "lean/count.sh",
+            "lean/build.sh",
+            "tools/publish_evidence.py"
+          ],
+          "id": "lean-counter-and-axioms",
+          "kind": "automated_gate"
+        },
+        {
+          "description": "Premises are labelled assumptions and cannot be the basis of an upload or claimed proven.",
+          "evidence_paths": [
+            "tools/publish_evidence.py"
+          ],
+          "id": "assumptions-labelled",
+          "kind": "automated_gate"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "proof-count-and-axiom-drift",
+      "residual_risk": "Theorem declarations include helpers and aliases; count is not independent-result count.",
+      "root_cause": "Counts were copied from summaries and assumptions were not forced into named hypotheses.",
+      "source": "MEMORY.md deep maintenance and proof deduplication records",
+      "title": "Proof counts, comments and empirical axioms drifted from reality",
+      "triggers": [
+        "lean/**",
+        "docs/**",
+        "README.md"
+      ],
+      "what_happened": "Comment lines inflated theorem counts, duplicate proofs accumulated, and empirical axioms formulated for every model risked inconsistency if used."
+    },
+    {
+      "completion_rule": "Name snapshot time/commit and every file added after it.",
+      "controls": [
+        {
+          "description": "Publish lock, frozen stage, live-tree movement check and remote-head recheck stop stale-snapshot pushes.",
+          "evidence_paths": [
+            "tools/publish_corrections.py"
+          ],
+          "id": "freeze-and-head-check",
+          "kind": "automated_gate"
+        },
+        {
+          "description": "When heads diverge, reconcile against the newer head and disclose the incident; never blind-overwrite.",
+          "evidence_paths": [
+            "docs/AUTO_UPLOAD.md"
+          ],
+          "id": "reconcile-not-overwrite",
+          "kind": "checklist"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "parallel-stale-snapshot",
+      "residual_risk": "Local parallel edits can still waste work before freeze.",
+      "root_cause": "Concurrent teams edited and published without a single frozen snapshot and head check.",
+      "source": "MEMORY.md modern upload reconciliation record",
+      "title": "Parallel workers published from a stale snapshot",
+      "triggers": [
+        "publish",
+        "tools/**",
+        "docs/**",
+        "crates/**",
+        "lean/**"
+      ],
+      "what_happened": "A parallel worker pushed from an earlier snapshot missing later proof cards, research and wording."
+    },
+    {
+      "completion_rule": "Impact numbers name precision/recall denominator and accuracy label.",
+      "controls": [
+        {
+          "description": "Local and multi-defined symbols are scoped by document/target and planted-truth precision/recall is remeasured.",
+          "evidence_paths": [
+            "tools/test_code_atlas.py",
+            "tools/code_atlas.py"
+          ],
+          "id": "scoped-identity-regression",
+          "kind": "regression_test"
+        },
+        {
+          "description": "Compiler, declared-text and approximate edges are labelled separately and never silently upgraded.",
+          "evidence_paths": [
+            "docs/CODE_ATLAS.md"
+          ],
+          "id": "accuracy-labels",
+          "kind": "checklist"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "atlas-identity-and-approximate-edges",
+      "residual_risk": "File-level closure is conservative impact, not exact symbol dataflow slicing.",
+      "root_cause": "Identity scope and approximate-versus-compiler accuracy were not enforced in the graph or the claim.",
+      "source": "MEMORY.md Code Atlas accuracy fixes",
+      "title": "Code Atlas merged local symbols and inflated impact",
+      "triggers": [
+        "tools/code_atlas.py",
+        "docs/CODE_ATLAS.md",
+        "claim"
+      ],
+      "what_happened": "Document-local symbol ids were merged globally, giving direct impact precision 7.4% while the number was quoted as blast radius."
+    },
+    {
+      "completion_rule": "Speed claims require byte-identical output and invalidation tests.",
+      "controls": [
+        {
+          "description": "Caches are inert data formats; loading a cache never executes code.",
+          "evidence_paths": [
+            "tools/test_code_atlas.py"
+          ],
+          "id": "inert-cache-format",
+          "kind": "regression_test"
+        },
+        {
+          "description": "Fingerprint covers content of code, proof cards, compiler index, tool source and schema; same-size edits invalidate.",
+          "evidence_paths": [
+            "tools/code_atlas.py",
+            "tools/test_code_atlas.py"
+          ],
+          "id": "content-fingerprint-all-inputs",
+          "kind": "regression_test"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "unsafe-cache-and-stale-fingerprint",
+      "residual_risk": "Fingerprint equality assumes no hash collision and correct input enumeration.",
+      "root_cause": "Cache format and invalidation inputs were not treated as security/correctness boundaries.",
+      "source": "MEMORY.md Code Atlas speed/security record",
+      "title": "Atlas cache used pickle and omitted proof cards from fingerprint",
+      "triggers": [
+        "tools/**",
+        "crates/**"
+      ],
+      "what_happened": "A pickle cache could execute code and an early fingerprint omitted proof cards, risking stale graphs."
+    },
+    {
+      "completion_rule": "Reviewed is not a result; the result is checked denominator, failures, limits and evidence paths.",
+      "controls": [
+        {
+          "description": "Verifier differs from worker and re-runs the relevant gate or re-reads files before delivery.",
+          "evidence_paths": [
+            "CONTRIBUTING.md",
+            "docs/AUTO_UPLOAD.md"
+          ],
+          "id": "independent-verifier",
+          "kind": "checklist"
+        },
+        {
+          "description": "Incident gate requires failures count, limits, denominator where applicable, and a different independent verifier.",
+          "evidence_paths": [
+            "tools/incident_protocol.py"
+          ],
+          "id": "exact-denominators",
+          "kind": "automated_gate"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "vague-worker-summary-numbers",
+      "residual_risk": "A protocol can force fields, not judgement; vague text inside fields still needs review.",
+      "root_cause": "Completion reports had no forced denominator, independent verifier or re-read numbers.",
+      "source": "MEMORY.md reporting rules and AGENTS.md review gate",
+      "title": "Reports became vague, abbreviated or copied from worker summaries",
+      "triggers": [
+        "claim",
+        "measurement",
+        "publish",
+        "docs/**",
+        "README.md"
+      ],
+      "what_happened": "Mohamed repeatedly had to ask out of how many, what succeeded and what failed; worker claims were at risk of being relayed as evidence."
+    },
+    {
+      "completion_rule": "Dispatched, running and finished are different states.",
+      "controls": [
+        {
+          "description": "Incident gate requires activity state and last_activity; blocked requires a named reason.",
+          "evidence_paths": [
+            "tools/incident_protocol.py"
+          ],
+          "id": "activity-evidence",
+          "kind": "automated_gate"
+        },
+        {
+          "description": "Idle required work is restarted or disclosed as a blocker; routine silence is not progress.",
+          "evidence_paths": [
+            "docs/development-loop.md"
+          ],
+          "id": "restart-or-disclose",
+          "kind": "checklist"
+        }
+      ],
+      "date": "2026-12-19",
+      "id": "silent-stopping",
+      "residual_risk": "Long tool calls can look quiet; last-activity time must be stated before calling work stuck.",
+      "root_cause": "Activity was assumed from dispatch instead of verified from evidence and last activity.",
+      "source": "MEMORY.md self-check rule",
+      "title": "Team, browser or review work stopped silently",
+      "triggers": [
+        "publish",
+        "measurement",
+        "claim"
+      ],
+      "what_happened": "Workers stopped and Mohamed discovered it by asking for news."
+    },
+    {
+      "completion_rule": "Tamper-evident, fresh and unseen-in-training are separate claims with separate evidence.",
+      "controls": [
+        {
+          "description": "Lock claims state exactly what is bound and that pre-lock grinding needs external randomness or registry.",
+          "evidence_paths": [
+            "tools/integrity_seal.py",
+            "docs/AUTO_UPLOAD.md"
+          ],
+          "id": "lock-scope-labelled",
+          "kind": "checklist"
+        },
+        {
+          "description": "Freshness claims require salted pre-run commitment anchored outside the repository; local timestamps are rejected as proof.",
+          "evidence_paths": [
+            "tools/integrity_seal.py",
+            "tools/publish_evidence.py"
+          ],
+          "id": "freshness-needs-anchor",
+          "kind": "automated_gate"
+        }
+      ],
+      "date": "2026-12-20",
+      "id": "seed-grinding-and-lock-overclaim",
+      "residual_risk": "Hashes prove tamper evidence after sealing, not absence from training data.",
+      "root_cause": "A hash/lock was described as preventing selection bias without external randomness or pre-registration.",
+      "source": "MEMORY.md K6d seed-grinding audit",
+      "title": "Locked confirmation could be ground before the lock",
+      "triggers": [
+        "measurement",
+        "claim",
+        "research/**",
+        "crates/**"
+      ],
+      "what_happened": "Confirmation seeds were predictable and family composition was grindable before locking; the lock bound context only after selection."
+    },
+    {
+      "completion_rule": "Diagnostic in-agent success is never isolated-model evidence.",
+      "controls": [
+        {
+          "description": "Incident gate requires contamination_status on every measurement completion claim.",
+          "evidence_paths": [
+            "tools/incident_protocol.py"
+          ],
+          "id": "contamination-label-inseparable",
+          "kind": "automated_gate"
+        },
+        {
+          "description": "Headline provider tables and in-agent diagnostic rows are not merged into one ranking.",
+          "evidence_paths": [
+            "docs/AUTO_UPLOAD.md"
+          ],
+          "id": "separate-headline-table",
+          "kind": "checklist"
+        }
+      ],
+      "date": "2026-12-18",
+      "id": "in-agent-contamination",
+      "residual_risk": "Sub-solvers instructed to read only task text still run inside the contaminated agent environment.",
+      "root_cause": "Contamination status was not inseparable from the score row.",
+      "source": "MEMORY.md Muse measurement caveats",
+      "title": "In-agent scores carried prior project knowledge",
+      "triggers": [
+        "measurement",
+        "runs/**",
+        "README.md"
+      ],
+      "what_happened": "Muse scores were produced inside the agent with project context and could be mistaken for isolated model measurement."
+    },
+    {
+      "id": "staging-symlink-write-through",
+      "date": "2026-12-20",
+      "title": "Staging copies were replaced by symlinks and patches wrote into the live tree during a parallel publish",
+      "source": "incident-protocol round, 2026-12-20",
+      "what_happened": "A staging directory meant to isolate work from an in-flight publish had two copied files replaced by symlinks to the live tree; subsequent patches wrote through into live publish tools mid-publish. Live files were restored byte-identical from the frozen stage and verified by diff.",
+      "root_cause": "Isolation was assumed from directory location without verifying that staging files were real copies, not links to live files.",
+      "triggers": [
+        "tools/**",
+        "publish",
+        "code"
+      ],
+      "controls": [
+        {
+          "id": "verify-staging-isolation",
+          "kind": "checklist",
+          "description": "Before patching a staging copy, verify each file is a real file (not a symlink) and its inode differs from the live file.",
+          "evidence_paths": [
+            "docs/INCIDENT_PROTOCOL.md"
+          ]
+        },
+        {
+          "id": "frozen-stage-restore",
+          "kind": "automated_gate",
+          "description": "Publish freeze and live-tree movement check bound the damage; restoration is verified byte-identical against the frozen stage.",
+          "evidence_paths": [
+            "tools/publish_corrections.py"
+          ]
+        }
+      ],
+      "residual_risk": "Other staging mechanisms (bind mounts, sync folders) can alias live files without symlinks.",
+      "completion_rule": "Isolation is verified by inode/link check, never assumed from path; write-through incidents are disclosed and restoration is diff-verified."
+    },
+    {
+      "id": "push-chunk-mcp-body-limit",
+      "date": "2026-12-21",
+      "title": "Publish push rejected HTTP 413: chunk cap was set from the connector CLI bound, not the MCP request-body limit",
+      "source": "full publish gate run, 2026-12-21 (parent agent report)",
+      "what_happened": "All publish gates passed and remote compare matched 472/570 with 52 differing, 46 missing, 0 extra, but push-files failed with 'MCP request failed with HTTP 413: request body too large'. Nothing was written, the sync record was not advanced, and the remote head stayed at seal commit 6a79f4a5c39b44439a3d06e6a0a8a184d8a57df2. MAX_PUSH_BYTES was 14 MiB, so all 98 changed files (6,672,684 raw bytes, more once JSON-escaped) went in one chunk; the largest single files were 801,895 and 759,583 bytes.",
+      "root_cause": "The chunk cap was derived from the connector CLI's 16 MiB bound, which is not the operative limit: push-files sends each chunk as one MCP request body, whose limit is far below 6.67 MB. The misleading comment recorded the wrong bound as if it were the constraint, so the cap looked safe while guaranteeing failure on any large changed set.",
+      "triggers": [
+        "tools/**",
+        "publish",
+        "code"
+      ],
+      "controls": [
+        {
+          "id": "push-chunk-byte-cap",
+          "kind": "automated_gate",
+          "description": "MAX_PUSH_BYTES is 512 KiB of raw file bytes per push chunk (single oversize files go alone via chunk_push_paths); the comment records the measured HTTP 413 at a 6,672,684-byte single chunk and that the connector CLI bound is not the MCP body bound.",
+          "evidence_paths": [
+            "tools/publish_corrections.py"
+          ]
+        },
+        {
+          "id": "push-chunk-regression-tests",
+          "kind": "regression_test",
+          "description": "Regression tests pin the 512 KiB cap, byte-cap compliance except single-oversize chunks, the file-count cap, exact-once in-order path preservation, and that the actual 98-file changed set from the evidence packet splits into more than one chunk each within cap or single-file, re-measured from live file sizes on every gate run.",
+          "evidence_paths": [
+            "tools/test_publish_corrections.py"
+          ]
+        }
+      ],
+      "residual_risk": "The exact MCP body limit is still unmeasured (only bounded above by the 6,672,684-byte failure); a single file far larger than the current 801,895-byte maximum could still exceed it alone, and JSON escaping inflates bodies beyond raw bytes.",
+      "completion_rule": "A publish is not complete on gate success alone: chunks must respect the 512 KiB cap (or be single files), the push must be provider-confirmed, and exact remote readback plus CI success on the pushed commit are still required; a 413 stops the run with nothing claimed written."
+    }
+  ],
+  "purpose": "Machine-readable memory of Mizan incidents. A correction is not complete because it was reviewed, because local and remote trees match, or because a worker reported success; it is complete only for the denominator actually checked, with the controls below evidenced.",
+  "schema_version": 1
+}

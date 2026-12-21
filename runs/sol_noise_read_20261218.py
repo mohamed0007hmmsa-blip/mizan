@@ -4,6 +4,8 @@ Streaming score, resumable, parallel throttled (3 workers).
 """
 import json, os, subprocess, sys, threading
 from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from integrity_seal import append_sealed_row
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -17,8 +19,7 @@ READ_OUT = os.path.join(ROOT, "runs/read-sol-20261218.jsonl")
 lock = threading.Lock()
 def append_row(path, row):
     with lock:
-        with open(path, "a") as f:
-            f.write(json.dumps(row, ensure_ascii=False) + "\n"); f.flush()
+        append_sealed_row(path, row)  # at-write auto-seal (sidecar)
 
 def done_ids(path):
     ids = set()

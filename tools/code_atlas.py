@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Mizan Code Atlas: a multidimensional relation map of this codebase.
 
-Why this ships with the project: the engine is large (77 Rust files,
-~106k lines; 52 Lean files, ~56k lines) and hard to hold in one head,
+Why this ships with the project: the engine is large (78 Rust files,
+~106k lines; 53 Lean files, ~56k lines) and hard to hold in one head,
 human or model. The atlas applies the same generalized pattern
 machinery as the measurement engine to the code itself:
 
@@ -60,6 +60,7 @@ Generalized use on any Rust + Lean 4 project: drop a simple
     extraction_links = "infer"  # infer | off (strong evidence only)
     audit_baseline = "atlas-baseline.json"  # optional hash baseline
     suggestions = true          # separate unproven-suggestion section
+    fuzz_plan = true            # guarded fuzz/property target plan
 
 With no config, discovery is layout-agnostic (**/*.rs, **/*.lean,
 **/proof/**/*.md, excluding .git/target/.lake/node_modules) and no
@@ -75,8 +76,10 @@ import hashlib
 import json
 import math
 import re
+import shutil
 import subprocess
 import sys
+import time
 import tomllib
 from collections import Counter, defaultdict, deque
 from functools import lru_cache
@@ -86,7 +89,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT_DEFAULT = Path(__file__).resolve().parent / "code-atlas" / "out"
 # Bump whenever graph semantics change. The cache fingerprint also
 # hashes this file, so an algorithm edit cannot reuse a stale graph.
-ATLAS_SCHEMA_VERSION = 5
+ATLAS_SCHEMA_VERSION = 6
 
 # Declared crate layering: a crate may depend only on crates listed
 # before it. Deviation = a declared dependency that violates this.
@@ -128,6 +131,11 @@ DEFAULT_CONFIG = {
     # Guarded suggestions are a separate unproven section; they are
     # never edges, deviation, or proof coverage.
     "suggestions": True,
+    # Guarded fuzz/property planning only.  Building a plan never
+    # executes code; --run-fuzz is the explicit execution opt-in and
+    # may run only the allowlisted cargo-test harnesses discovered
+    # in the project (see build_fuzz_plan / run_fuzz_plan).
+    "fuzz_plan": True,
 }
 _CONFIG_TYPES = {
     "name": str, "rust": list, "lean": list, "proof_cards": list,
@@ -136,6 +144,7 @@ _CONFIG_TYPES = {
     "proof_links": str, "proof_card_segment": str,
     "proof_link_pairs": list, "extraction_links": str,
     "audit_baseline": str, "suggestions": bool,
+    "fuzz_plan": bool,
 }
 
 
@@ -1366,6 +1375,13 @@ def build(root=ROOT, scip_path=None, config=None):
     suggestions = (build_suggestions(
         nodes, edges, deviation, security_audit, duplicates)
         if cfg["suggestions"] else [])
+    fuzz_plan = (build_fuzz_plan(
+        nodes, edges, deviation, security_audit, card_records,
+        file_text) if cfg["fuzz_plan"] else {
+            "label": "guarded fuzz/property target plan disabled",
+            "denominator_rust_files": 0, "harnesses_discovered": [],
+            "targets": [], "targets_total": 0, "cap": 0,
+            "execution": "disabled by config", "limits": []})
     stats = {
         "schema_version": ATLAS_SCHEMA_VERSION,
         "rust_files": len(rust_files), "lean_files": len(lean_files),
@@ -1395,6 +1411,11 @@ def build(root=ROOT, scip_path=None, config=None):
         "security_audit_baseline": security_audit["baseline"][
             "status"],
         "unproven_suggestions": len(suggestions),
+        "fuzz_targets": len(fuzz_plan["targets"]),
+        "fuzz_targets_runnable": sum(
+            1 for t in fuzz_plan["targets"] if t["runnable"]),
+        "fuzz_harnesses_discovered": len(
+            fuzz_plan["harnesses_discovered"]),
         "lean_import_edges": lean_import_edges,
         "lean_imports_seen": lean_imports_seen,
         "lean_imports_unresolved": lean_imports_seen
@@ -1415,6 +1436,7 @@ def build(root=ROOT, scip_path=None, config=None):
             "extraction_link_ambiguities": extraction["ambiguities"],
             "security_audit": security_audit,
             "suggestions_unproven": suggestions,
+            "fuzz_plan": fuzz_plan,
             "compression_candidates": duplicates,
             "deviation": deviation, "stats": stats}
 
@@ -2120,6 +2142,423 @@ def build_suggestions(nodes, edges, deviation, security_audit,
     return suggestions[:cap]
 
 
+# -------------------------------------- guarded fuzz/property layer
+# The atlas chooses *where* to attack; existing property/adversarial
+# test harnesses do the attacking.  A plan is a ranked, evidence-
+# carrying proposal (never proof coverage).  Execution is explicit
+# (--run-fuzz) and allowlisted: only `cargo test -p <crate> --test
+# <stem> --locked` for a discovered proptest/adversarial/fuzz/
+# property test target may run, with no shell and a hard timeout.
+# A passing bounded run means "no counterexample found in this run",
+# never "proven"; a failing run is a counterexample/regression
+# signal for triage, not by itself a proof flaw.  Proof weakness is
+# reported separately from code risk: sorry/axiom in a linked Lean
+# file, proof-card hash drift, code changed while its linked proof
+# did not, a missing proof card, or no linked Lean file at all.
+# Those are textual/hash/coverage signals with named limits; none
+# of them proves a theorem false.
+
+_FUZZ_HARNESS_TOKENS = ("proptest", "adversarial", "fuzz", "property")
+# Heavy/ignored measurement suites are never auto-run: a guarded
+# fuzz round must stay bounded and must not grind a provider or a
+# seed space by accident.
+_FUZZ_EXCLUDED_TOKENS = ("seed_grinding", "k6d")
+_FUZZ_GATES = [
+    "explicit_run_opt_in",
+    "allowlisted_cargo_test_harness_only",
+    "no_shell_hard_timeout",
+    "result_linked_to_target_and_proof_signals",
+    "bounded_pass_is_not_proof",
+    "failure_requires_triage_before_any_claim",
+]
+
+
+def _fuzz_harnesses(node_list, file_text):
+    """Discover existing property/adversarial cargo test targets.
+
+    A harness is a discovered `tests/<stem>.rs` whose stem names a
+    property/adversarial/fuzz suite or whose text uses `proptest!`.
+    Discovery reads text only; nothing is executed here.
+    """
+    harnesses = []
+    for node in node_list:
+        if node["kind"] != "file" or node["lang"] != "rust":
+            continue
+        path = node["path"]
+        parts = Path(path).parts
+        if "tests" not in parts or not path.endswith(".rs"):
+            continue
+        stem = Path(path).stem
+        if any(tok in stem for tok in _FUZZ_EXCLUDED_TOKENS):
+            continue
+        text = (file_text or {}).get(path, "")
+        if not (any(tok in stem for tok in _FUZZ_HARNESS_TOKENS)
+                or "proptest!" in text):
+            continue
+        crate = node.get("crate", "")
+        if not crate:
+            continue
+        harnesses.append({
+            "path": path, "crate": crate, "test_target": stem,
+            "command": ["cargo", "test", "-p", crate,
+                        "--test", stem, "--locked"],
+            "precision": "discovered-existing-harness"})
+    return sorted(harnesses, key=lambda h: h["path"])
+
+
+def _harness_for(path, crate, harnesses):
+    """Best existing harness for a target, or None (never invented).
+
+    A stem-token overlap with the target file is required
+    (scoring -> proptest_scoring): a same-crate suite with no
+    token relation is not claimed as coverage for this file,
+    because linking its result to the target would overstate
+    what the run exercised.  Same crate breaks overlap ties.
+    """
+    stem_tokens = {t for t in re.split(r"[^a-z0-9]+",
+                                       Path(path).stem.lower()) if t}
+    best, best_key = None, None
+    for harness in harnesses:
+        harness_tokens = {t for t in re.split(
+            r"[^a-z0-9]+", harness["test_target"].lower()) if t}
+        # Generic suite words do not link a target: adversarial.rs
+        # is not covered by shortcut_gate_adversarial merely
+        # because both names contain "adversarial".
+        overlap = len((stem_tokens & harness_tokens)
+                      - set(_FUZZ_HARNESS_TOKENS))
+        same_crate = harness["crate"] == crate
+        if not overlap:
+            continue
+        key = (same_crate, overlap, harness["path"])
+        if best_key is None or key > best_key:
+            best, best_key = harness, key
+    return best
+
+
+def build_fuzz_plan(nodes, edges, deviation, security_audit,
+                    card_records, file_text, cap=50):
+    """Ranked guarded fuzz targets from impact + risk + proof gaps.
+
+    Score components are shown separately and are a declared
+    triage ordering, not a measured probability of a bug:
+    impact (reverse reachability depth 2, files + proof cards),
+    code risk (unsafe textual signal, size), and proof weakness
+    (drift / changed-code-unchanged-proof / linked sorry / linked
+    axiom / missing card / unchecked card / no linked Lean).
+    """
+    node_list = list(nodes.values()) if isinstance(nodes, dict) \
+        else list(nodes)
+    by_path = {n["path"]: n for n in node_list if n["kind"] == "file"}
+    rust_files = [n for n in node_list
+                   if n["kind"] == "file" and n["lang"] == "rust"
+                   and "/tests/" not in "/" + n["path"]]
+    harnesses = _fuzz_harnesses(node_list, file_text)
+    pairs = _linked_rust_lean_pairs(node_list, edges)
+    lean_by_rust = defaultdict(list)
+    for rust_rel, lean_rel in sorted(pairs):
+        lean_by_rust[rust_rel].append(lean_rel)
+    card_by_segment = {}
+    for record in card_records or []:
+        if record.get("segment"):
+            card_by_segment[record["segment"]] = record
+    drifted = {d["segment"]: d for d in
+               security_audit["proof_card_drift"]["drifted"]}
+    baseline = security_audit.get("baseline", {})
+    changed_unchanged = {p["rust"] for p in
+                         baseline.get(
+                             "code_changed_proof_unchanged", [])}
+    signals = security_audit.get("signals", {})
+
+    def signal_paths(key):
+        return Counter(e["path"] for e in
+                       signals.get(key, {}).get("examples_capped", []))
+
+    unsafe_by_path = signal_paths("rust_unsafe")
+    sorry_by_path = signal_paths("lean_sorry_admit")
+    axiom_by_path = signal_paths("lean_axiom_decl")
+    uncarded = set(deviation.get("rust_files_without_proof_card", []))
+    partial = {"nodes": node_list, "edges": edges}
+
+    targets = []
+    for node in rust_files:
+        path = node["path"]
+        rows = impact(partial, path, depth=2)
+        impact_files = sorted({r["path"] for r in rows
+                               if r["kind"] == "file"
+                               and r["depth"] > 0})
+        impact_files_depth1 = sorted({r["path"] for r in rows
+                                      if r["kind"] == "file"
+                                      and r["depth"] == 1})
+        impact_cards = sorted({r["path"] for r in rows
+                               if r["kind"] == "proof_card"})
+        linked_lean = lean_by_rust.get(path, [])
+        record = card_by_segment.get(path)
+        proof_signals = []
+        if path in drifted:
+            proof_signals.append({
+                "kind": "proof_card_hash_drift",
+                "card": drifted[path]["card"],
+                "lean_files": drifted[path]["lean_files"],
+                "meaning": "source changed since card "
+                           "classification; correspondence must be "
+                           "re-read, not assumed broken or valid"})
+        if path in changed_unchanged:
+            proof_signals.append({
+                "kind": "code_changed_proof_unchanged",
+                "lean_files": linked_lean,
+                "meaning": "re-verification candidate from hash "
+                           "baseline; not proof of invalidity"})
+        for lean_rel in linked_lean:
+            if sorry_by_path.get(lean_rel):
+                proof_signals.append({
+                    "kind": "linked_lean_sorry_admit_signal",
+                    "lean_file": lean_rel,
+                    "examples_capped_count":
+                        sorry_by_path[lean_rel],
+                    "meaning": "unfinished-proof textual signal in "
+                               "linked Lean; context decides "
+                               "shipped proof vs snapshot"})
+            if axiom_by_path.get(lean_rel):
+                proof_signals.append({
+                    "kind": "linked_lean_axiom_signal",
+                    "lean_file": lean_rel,
+                    "examples_capped_count":
+                        axiom_by_path[lean_rel],
+                    "meaning": "declared-assumption textual signal; "
+                               "scope must be inventoried, an axiom "
+                               "is not automatically a flaw"})
+        if path in uncarded:
+            proof_signals.append({
+                "kind": "no_proof_card_in_scope",
+                "meaning": "coverage gap: no certifying card "
+                           "names this segment's correspondence "
+                           "level or gap"})
+        elif record is not None and not record.get(
+                "recorded_source_sha256"):
+            proof_signals.append({
+                "kind": "proof_card_unchecked_no_source_hash",
+                "card": record["card"],
+                "meaning": "card exists but drift cannot be "
+                           "checked without a recorded source hash"})
+        if not linked_lean:
+            proof_signals.append({
+                "kind": "no_linked_lean_file",
+                "meaning": "coverage gap: no declared/stem/"
+                           "inferred Lean link for this segment"})
+        unsafe_count = unsafe_by_path.get(path, 0)
+        # Input surface: parsers/decoders/answer handling are where
+        # generated cases can actually reach a counterexample.
+        # Distinct-token presence only; a triage signal, not proof
+        # that the file is reachable from untrusted input.
+        text_lower = (file_text or {}).get(path, "").lower()
+        input_tokens = [tok for tok in (
+            "parse", "decode", "from_json", "answer", "prompt",
+            "input", "custom", "noise", "distort", "read_")
+            if tok in text_lower]
+        harness = _harness_for(path, node.get("crate", ""), harnesses)
+        harness_overlap = 0
+        if harness is not None:
+            stem_tokens = {t for t in re.split(
+                r"[^a-z0-9]+", Path(path).stem.lower()) if t}
+            harness_tokens = {t for t in re.split(
+                r"[^a-z0-9]+", harness["test_target"].lower()) if t}
+            harness_overlap = len(
+                (stem_tokens & harness_tokens)
+                - set(_FUZZ_HARNESS_TOKENS))
+        # Facades/entry points/examples are poor fuzz targets even
+        # when their conservative impact closure is huge: generated
+        # cases belong at the library surface they re-export.
+        surface_penalty = (
+            -15 if "/examples/" in "/" + path else
+            -10 if Path(path).stem in ("main", "lib") else 0)
+        components = {
+            # Log scale + direct dependents first: the depth-2
+            # conservative closure saturates (measured: nearly
+            # every Mizan file reached the old linear cap), so a
+            # linear count stopped discriminating targets.
+            "impact": min(24, round(
+                5 * math.log1p(len(impact_files_depth1))
+                + 2 * math.log1p(len(impact_files))
+                + 2 * math.log1p(len(impact_cards)))),
+            "code_risk": min(30, 15 * unsafe_count)
+            + min(10, int(math.log1p(node.get("lines", 0)))),
+            "input_surface": min(15, 3 * len(input_tokens)),
+            "harness_relevance": 10 if harness_overlap else 0,
+            "surface_penalty": surface_penalty,
+            "proof_weakness": sum({
+                "proof_card_hash_drift": 35,
+                "code_changed_proof_unchanged": 30,
+                "linked_lean_sorry_admit_signal": 30,
+                "linked_lean_axiom_signal": 15,
+                "no_proof_card_in_scope": 20,
+                "proof_card_unchecked_no_source_hash": 10,
+                "no_linked_lean_file": 5,
+            }[s["kind"]] for s in proof_signals),
+        }
+        reasons = []
+        if impact_files or impact_cards:
+            reasons.append(
+                f"impact depth2 reaches {len(impact_files)} files "
+                f"and {len(impact_cards)} proof cards")
+        if unsafe_count:
+            reasons.append(
+                f"{unsafe_count} unsafe textual signal(s) "
+                "(examples capped; review surface, not a bug)")
+        reasons.extend(s["kind"] for s in proof_signals)
+        if harness is None:
+            reasons.append("no existing property/adversarial "
+                           "harness discovered for this target")
+        targets.append({
+            "target": path, "crate": node.get("crate", ""),
+            "status": "guarded_fuzz_target_unproven",
+            "claimed_as_proven": False,
+            "priority_score": sum(components.values()),
+            "score_components": components,
+            "reasons": reasons,
+            "impact_files_depth1": impact_files_depth1,
+            "impact_files_depth2": impact_files,
+            "input_surface_tokens": input_tokens,
+            "impact_proof_cards": impact_cards,
+            "linked_lean_files": linked_lean,
+            "proof_card": record["card"] if record else None,
+            "proof_weakness_signals": proof_signals,
+            "unsafe_signal_examples_capped": unsafe_count,
+            "harness": harness,
+            "runnable": harness is not None,
+            "acceptance_gates": list(_FUZZ_GATES)})
+    targets.sort(key=lambda t: (-t["priority_score"], t["target"]))
+    return {
+        "label": "guarded fuzz/property target plan; ranked "
+                 "triage proposal, not proof coverage and not a "
+                 "bug probability",
+        "denominator_rust_files": len(rust_files),
+        "harnesses_discovered": harnesses,
+        "targets": targets[:cap],
+        "targets_total": len(targets),
+        "cap": cap,
+        "execution": "not_run_by_default; --run-fuzz executes only "
+                     "allowlisted discovered cargo-test harnesses",
+        "limits": [
+            "score is a declared triage ordering, not measured "
+            "bug probability",
+            "unsafe/sorry/axiom are textual signals with capped "
+            "examples; context decides meaning",
+            "drift/coverage signals do not prove a theorem false",
+            "a bounded passing run finds no counterexample in "
+            "that run; it is not a proof",
+            "targets without a discovered harness are proposals "
+            "only and are never executed by invention"]}
+
+
+def _validate_fuzz_command(command):
+    """Allowlist: cargo test -p <crate> --test <stem> --locked."""
+    if not (isinstance(command, list) and len(command) == 7
+            and command[0] == "cargo" and command[1] == "test"
+            and command[2] == "-p" and command[4] == "--test"
+            and command[6] == "--locked"
+            and re.fullmatch(r"[A-Za-z0-9_-]+", command[3])
+            and re.fullmatch(r"[A-Za-z0-9_-]+", command[5])
+            and not any(tok in command[5]
+                        for tok in _FUZZ_EXCLUDED_TOKENS)):
+        raise ValueError(
+            f"fuzz command not allowlisted: {command!r}")
+    return command
+
+
+def _cargo_binary(root):
+    found = shutil.which("cargo")
+    if found:
+        return found
+    for candidate in (Path(root).parent / ".cargo" / "bin" / "cargo",
+                      Path.home() / "workspace" / ".cargo" / "bin"
+                      / "cargo"):
+        if candidate.exists():
+            return str(candidate)
+    return None
+
+
+def run_fuzz_plan(plan, root, limit=1, timeout=600, runner=None):
+    """Execute top runnable harnesses, results linked to targets.
+
+    Commands are deduplicated by harness (one suite may cover
+    several ranked targets; every covered target is named in the
+    result).  `runner(argv, cwd, timeout)` is injectable for tests;
+    the default runs without a shell.  Nothing outside the
+    allowlist can execute, whatever the plan contains.
+    """
+    if limit < 1 or timeout < 1 or timeout > 3600:
+        raise ValueError("fuzz limit >= 1 and 1 <= timeout <= 3600")
+    by_command = {}
+    for target in plan.get("targets", []):
+        harness = target.get("harness")
+        if not harness:
+            continue
+        command = _validate_fuzz_command(list(harness["command"]))
+        key = tuple(command)
+        entry = by_command.setdefault(key, {
+            "command": command, "harness": harness, "targets": []})
+        entry["targets"].append({
+            "target": target["target"],
+            "priority_score": target["priority_score"],
+            "proof_weakness_signals":
+                target["proof_weakness_signals"],
+            "impact_proof_cards": target["impact_proof_cards"],
+            "linked_lean_files": target["linked_lean_files"]})
+    results = []
+    for entry in list(by_command.values())[:limit]:
+        argv = list(entry["command"])
+        started = time.monotonic()
+        if runner is not None:
+            outcome = runner(argv, str(root), timeout)
+            status = outcome["status"]
+            exit_code = outcome.get("exit_code")
+            output_tail = str(outcome.get("output_tail", ""))[-4000:]
+        else:
+            cargo = _cargo_binary(root)
+            if cargo is None:
+                status, exit_code, output_tail = (
+                    "unavailable", None,
+                    "cargo binary not found; nothing executed")
+            else:
+                try:
+                    proc = subprocess.run(
+                        [cargo] + argv[1:], cwd=str(root),
+                        capture_output=True, text=True,
+                        timeout=timeout, check=False)
+                    exit_code = proc.returncode
+                    status = "passed" if exit_code == 0 else "failed"
+                    output_tail = (proc.stdout + proc.stderr)[-4000:]
+                except subprocess.TimeoutExpired as exc:
+                    status, exit_code = "timeout", None
+                    output_tail = str(
+                        (exc.stdout or "") + (exc.stderr or ""))[-4000:]
+        results.append({
+            "command": argv, "harness": entry["harness"],
+            "targets": entry["targets"], "status": status,
+            "exit_code": exit_code,
+            "duration_seconds": round(
+                time.monotonic() - started, 3),
+            "timeout_seconds": timeout,
+            "output_tail": output_tail,
+            "claimed_as_proven": False,
+            "interpretation": {
+                "passed": "no counterexample found in this bounded "
+                          "run; not a proof",
+                "failed": "counterexample or regression signal; "
+                          "triage required before any claim",
+                "timeout": "no verdict within the bound; not a "
+                           "pass and not a counterexample",
+                "unavailable": "nothing executed; no verdict",
+            }.get(status, "unrecognized status; no verdict")})
+    return {
+        "label": "guarded fuzz/property run results linked to "
+                 "atlas targets and proof-weakness signals",
+        "commands_run": len(results),
+        "commands_available": len(by_command),
+        "limit": limit, "results": results,
+        "limits": plan.get("limits", [])}
+
+
 def deviation_report(nodes, edges, crate_deps, cfg=None,
                      gap_signals=None):
     """Distance from the declared architecture.
@@ -2213,7 +2652,16 @@ def impact(data, query, depth=3, dimensions=None):
     exact = [n["id"] for n in data["nodes"]
              if n["name"].lower() == query.lower()
              or (n["kind"] == "file"
-                 and n["path"].lower().endswith("/" + query.lower()))]
+                 and (n["path"].lower() == query.lower()
+                      or n["path"].lower().endswith(
+                          "/" + query.lower())))]
+    # A full-path query must match that file exactly.  Without the
+    # equality arm it fell through to the substring fallback, which
+    # also matched every symbol node whose first-seen document was
+    # that file -- i.e. the file's own dependencies -- so reverse
+    # impact reported the whole codebase as dependents (measured
+    # 2026-12-21: ui.rs depth1 = 52 files; true dependents are
+    # main.rs + lib.rs).  Fuzz-plan ranking inherited the inflation.
     starts = exact or [n["id"] for n in data["nodes"]
                        if query.lower()
                        in (n["name"] + " " + n["path"]).lower()]
@@ -2526,13 +2974,24 @@ def svg(data, mode):
 
 def summary(data):
     """Small committed summary: stats, deviation, top candidates."""
+    stats = dict(data["stats"])
+    # Committed summaries must not embed a machine-local absolute
+    # config path; the config identity is its file name here.
+    if stats.get("config_source"):
+        stats["config_source"] = Path(
+            stats["config_source"]).name
     return {
-        "stats": data["stats"],
+        "stats": stats,
         "dimensions": data["dimensions"],
         "deviation": data["deviation"],
         "security_audit": data.get("security_audit", {}),
         "suggestions_unproven": data.get(
             "suggestions_unproven", [])[:20],
+        "fuzz_plan": {
+            **{k: v for k, v in data.get("fuzz_plan", {}).items()
+               if k != "targets"},
+            "targets": data.get("fuzz_plan", {}).get(
+                "targets", [])[:20]},
         "top_compression_candidates": [
             {k: c[k] for k in ("count", "window_lines", "example",
                                "examples", "saved_lines")}
@@ -2661,6 +3120,18 @@ def main(argv=None):
     parser.add_argument("--suggestions", action="store_true",
                         help="guarded unproven suggestions JSON "
                              "(separate from edges/deviation)")
+    parser.add_argument("--fuzz-plan", action="store_true",
+                        help="guarded fuzz/property target plan JSON "
+                             "(ranked by impact/risk/proof gaps; "
+                             "executes nothing)")
+    parser.add_argument("--run-fuzz", action="store_true",
+                        help="explicitly execute top allowlisted "
+                             "discovered cargo-test harnesses and "
+                             "link results to targets/proof signals")
+    parser.add_argument("--fuzz-limit", type=int, default=1,
+                        help="max harness commands for --run-fuzz")
+    parser.add_argument("--fuzz-timeout", type=int, default=600,
+                        help="per-command timeout seconds (<=3600)")
     parser.add_argument("--baseline",
                         help="hash baseline JSON to compare against")
     parser.add_argument("--write-baseline",
@@ -2688,6 +3159,7 @@ def main(argv=None):
     if (args.search or args.definitions) and not (
             args.impact or args.similar or args.patterns
             or args.audit or args.suggestions or args.baseline
+            or args.fuzz_plan or args.run_fuzz
             or args.write_baseline or args.write or args.run_scip):
         if args.search:
             for entry in fast_search(Path(args.root), args.search, args.config):
@@ -2708,6 +3180,7 @@ def main(argv=None):
 
     query = bool(args.impact or args.similar or args.patterns
                  or args.audit or args.suggestions or args.baseline
+                 or args.fuzz_plan or args.run_fuzz
                  or args.write_baseline
                  or args.search or args.definitions)
     write = args.write or (not query and not args.no_write)
@@ -2775,6 +3248,14 @@ def main(argv=None):
                  "suggestions_unproven": data.get(
                      "suggestions_unproven", [])},
                 ensure_ascii=False, indent=1))
+        if args.fuzz_plan or args.run_fuzz:
+            plan = data.get("fuzz_plan", {})
+            output = {"fuzz_plan": plan}
+            if args.run_fuzz:
+                output["fuzz_run"] = run_fuzz_plan(
+                    plan, Path(args.root), limit=args.fuzz_limit,
+                    timeout=args.fuzz_timeout)
+            print(json.dumps(output, ensure_ascii=False, indent=1))
         if args.write_baseline:
             Path(args.write_baseline).write_text(json.dumps(
                 audit_baseline_document(data), indent=1,

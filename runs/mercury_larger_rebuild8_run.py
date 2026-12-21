@@ -38,11 +38,14 @@ One retry max per call, only on error/empty reply, recorded.
 No mock data. Failed calls are error rows with null scores.
 """
 import json
+import os
 import re
 import subprocess
 import sys
 import time
 from datetime import datetime, timezone
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from integrity_seal import append_sealed_row
 
 sys.path.insert(0, "/home/hatch/workspace/symbol-intelligence-2")
 sys.path.insert(0, "/home/hatch/workspace/symbol-intelligence-2/research")
@@ -415,8 +418,7 @@ def main():
     def emit(rec):
         records.append(rec)
         if not DRY:
-            with open(OUT, "a") as f:
-                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            append_sealed_row(OUT, rec)  # at-write auto-seal
         return rec
 
     solved = {}   # seed -> verdict (originals)
