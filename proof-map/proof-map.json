@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "snapshot": "2026-12-20",
+ "snapshot": "2026-12-21",
  "canonical_lean": "lean/",
  "levels": {
   "direct-model": "Lean model closely mirrors algorithm; Rust correspondence tested, not extracted",
@@ -54,7 +54,7 @@
    "card": "crates/engine-audit/proof/src/stereotypy.md",
    "crate": "engine-audit",
    "lines": 1183,
-   "sha256": "4edd5d0cca3f4e5243ef64f198a28f690b1ef967e58d4c21d4b3612bdc867ffc",
+   "sha256": "0d0dac39e6e4d348a2b014682304e3f344b41e87bc5c2872512001eed5741b2c",
    "level": "empirical-only",
    "lean": [
     "DiverseGeneration.lean",
@@ -149,30 +149,30 @@
    "source": "crates/engine-cli/src/battery.rs",
    "card": "crates/engine-cli/proof/src/battery.md",
    "crate": "engine-cli",
-   "lines": 3230,
-   "sha256": "58a5804e85b70bcee5f1d9d79f76fd3a370326a5a72b02b9b735f4e5587841a3",
+   "lines": 3697,
+   "sha256": "4c74d52570a8a1180846ca35a972603f84350bfed36bad9748df593dbed383dd",
    "level": "partial-model",
    "lean": [
     "SeedDistinctness.lean",
     "UniqueAdmission.lean",
     "Leaderboard.lean"
    ],
-   "capability": "Distinct battery/admission/track separation",
-   "gap": "CLI orchestration/provider behavior tested",
+   "capability": "Distinct battery/admission/track separation; mandatory shortcut-gate admission accounting with gate-rejection cache (2026-12-21)",
+   "gap": "CLI orchestration/provider behavior tested; gate bounds named baselines only",
    "verify": [
     "cargo test -p engine-cli",
     "sh lean/build.sh",
     "python3 tools/check_proof_map.py"
    ],
-   "functions": 72,
-   "tests": 33
+   "functions": 80,
+   "tests": 36
   },
   {
    "source": "crates/engine-cli/src/leaderboard.rs",
    "card": "crates/engine-cli/proof/src/leaderboard.md",
    "crate": "engine-cli",
-   "lines": 979,
-   "sha256": "7d6e2a0d04d49f245a86b7aed3e4fc7c8e735402e4b933b0b7311ccb03c31223",
+   "lines": 1012,
+   "sha256": "b3be8a399479e4b0059c370692878233e1259731e353ea4c11224f5ca175c0b0",
    "level": "partial-model",
    "lean": [
     "Leaderboard.lean",
@@ -192,11 +192,11 @@
    "source": "crates/engine-cli/src/lib.rs",
    "card": "crates/engine-cli/proof/src/lib.md",
    "crate": "engine-cli",
-   "lines": 117,
-   "sha256": "2e33f58322d445165e0cfd1e536c5bf45972ebe32a0ec21253e4ef33c990d376",
+   "lines": 118,
+   "sha256": "d7e6ffb09e53a765e96221ce2388d9542f51fb45c1434c52d51d034050a8131a",
    "level": "interface-only",
    "lean": [],
-   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "capability": "Crate boundary/responsibility documentation incl. lang_v2 re-export (2026-12-21); no independent theorem",
    "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
    "verify": [
     "cargo test -p engine-cli",
@@ -210,8 +210,8 @@
    "source": "crates/engine-cli/src/main.rs",
    "card": "crates/engine-cli/proof/src/main.md",
    "crate": "engine-cli",
-   "lines": 1553,
-   "sha256": "e0c60f4cd8314c483108c4971de364af2e219c5ac7d2f7673faffbf914606972",
+   "lines": 1724,
+   "sha256": "ba919ca4932b0c030ccbd37249d77989822c19b33e412417ffd274df5adaca9f",
    "level": "empirical-only",
    "lean": [],
    "capability": "No Lean capability claimed",
@@ -221,15 +221,15 @@
     "sh lean/build.sh",
     "python3 tools/check_proof_map.py"
    ],
-   "functions": 44,
-   "tests": 7
+   "functions": 46,
+   "tests": 8
   },
   {
    "source": "crates/engine-cli/src/ui.rs",
    "card": "crates/engine-cli/proof/src/ui.md",
    "crate": "engine-cli",
-   "lines": 2742,
-   "sha256": "1188d2456ad2390d6b70df240217277229a26bd86dce29b9767fd045d7d673a4",
+   "lines": 2817,
+   "sha256": "85d7144b9f5185b066a5fb2fb4c73c5b8e70e9afe7ae9b341178bc9f1dea5f4c",
    "level": "empirical-only",
    "lean": [],
    "capability": "No Lean capability claimed; per-process UI token, run cancel and page HTML escaping are tested behavior only (2026-12-21)",
@@ -258,6 +258,114 @@
     "python3 tools/check_proof_map.py"
    ],
    "functions": 2,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-complexity/examples/infer_kernel_measure.rs",
+   "card": "crates/engine-complexity/proof/examples/infer_kernel_measure.md",
+   "crate": "engine-complexity",
+   "lines": 117,
+   "sha256": "1939d09609c0b4ca2acd1221efdfb3a84e9d5f9533767731e281ddf400e3d365",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Reproducible v3 simulation and exact-compression speed measurement",
+   "gap": "Synthetic agents only; wall timings machine/load dependent, evaluation-count ratios exact",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 1,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-complexity/examples/infer_kernel_pred_measure.rs",
+   "card": "crates/engine-complexity/proof/examples/infer_kernel_pred_measure.md",
+   "crate": "engine-complexity",
+   "lines": 986,
+   "sha256": "39c0c20a8cac14fda0beede47523939d5eb0f29d08a80c3e57f1bbd2087a8984",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Pre-registered predictive-only robustness successor for infer_kernel: base grammar selection/stopping/exact with predictive variants (law-average at stop, grammar full-budget, grammar+single predictive mix, twin+grammar hybrid), splitmix64 trial-seed mixing, tuning/final/adversarial seed bases disjoint from prior runs; library unchanged",
+   "gap": "Synthetic only and kill criterion 1 not passed 2026-12-21: frozen full-budget predictive pooled misspec log-loss 0.5309 vs single 0.5392 but per-law wins 1/4 (needed 3/4), adversarial pooled 1.0447 vs single 1.0433; matched exact structural (same stream as grammar); no Lean theorem claim, kernel stays disabled diagnostic-only",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 26,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-complexity/examples/infer_kernel_robust_measure.rs",
+   "card": "crates/engine-complexity/proof/examples/infer_kernel_robust_measure.md",
+   "crate": "engine-complexity",
+   "lines": 971,
+   "sha256": "5124425877cc3bb4a99a509362e01f63e8804e0979c5fb4889b18da50d3b8bfa",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Pre-registered misspecification-robustness measurement for infer_kernel v3: five-likelihood-law ensemble (model averaging with prequentially updated floored weights) implemented in-example over the public infer_kernel API, tune grid on tuning seeds and frozen variant on fresh final seeds; library unchanged",
+   "gap": "Synthetic agents only and ensemble robustness refuted 2026-12-21: misspecified held-out log-loss 0.5548 vs single-law 0.5393, per-law wins 0/4, matched exact 449/1000 vs grammar 498/1000; no Lean theorem claim for the ensemble, kernel stays disabled diagnostic-only",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 26,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-complexity/examples/infer_sim.rs",
+   "card": "crates/engine-complexity/proof/examples/infer_sim.md",
+   "crate": "engine-complexity",
+   "lines": 22,
+   "sha256": "bcb4616528a15488dbc3955d64e8f277c8a662b478c78bae7c82e0a4c6ae63ea",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Thin CLI printing the infer_select simulate_strategies table (v2 vs fixed vs v1) across matched, misspecified, drift and out-of-model scenarios",
+   "gap": "Synthetic table only; matched scenario is generated from the v2 feature model and favours v2 by construction; not real-model evidence and no theorem claim",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 1,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-complexity/examples/row_merge_library_measure.rs",
+   "card": "crates/engine-complexity/proof/examples/row_merge_library_measure.md",
+   "crate": "engine-complexity",
+   "lines": 262,
+   "sha256": "00966f619ffe8376c7464c63c93cbf62917789a873834f568a86eb925e6857da",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Library canonical-key row merging measurement: adversarial all-distinct and near-identical overhead, row-collapse speedups at 10/44 atoms, twin-pair quadratic pair-count reduction, exact chosen id/pair asserted against uncompressed selection",
+   "gap": "Wall timings machine/load dependent; class and pair counts exact; synthetic pools only, no real-model claim",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 6,
+   "tests": 0
+  },
+  {
+   "source": "crates/engine-complexity/examples/row_merge_measure.rs",
+   "card": "crates/engine-complexity/proof/examples/row_merge_measure.md",
+   "crate": "engine-complexity",
+   "lines": 875,
+   "sha256": "e895c11ba6943cb98c45fba220ea50dcfa707029ef5572123a5caeeaabab1175",
+   "level": "empirical-only",
+   "lean": [],
+   "capability": "Exact row-merging verification harness: in-example row-literal (bit-identical full row matrix) and row-canonical (sufficient-statistic key) variants compared against raw and library selection on identical pools, identical chosen id and score within 1e-12 asserted in every pool and trial, with witness/tie/feasibility cases",
+   "gap": "Abstract merging theorem lives on the infer_kernel card (RowMerge.lean); this harness, its replicated EIG arithmetic and wall timings are empirical and machine/load dependent; canonical key is sufficient not necessary (saturation collisions merge only under row-literal); header notes the signature scheme now measures the integrated library canonical path",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 27,
    "tests": 0
   },
   {
@@ -323,21 +431,21 @@
    "source": "crates/engine-complexity/src/bayes_select.rs",
    "card": "crates/engine-complexity/proof/src/bayes_select.md",
    "crate": "engine-complexity",
-   "lines": 1427,
-   "sha256": "9535d0fd6d9820ef7344d7c854f9d5e23c59d7695d58d1f6af54f201ea71c3ce",
+   "lines": 2115,
+   "sha256": "0d116e1573a0595d9d189912a3bdf78e824bfaf53be000e2e8cd8508f6afba5e",
    "level": "partial-model",
    "lean": [
     "BayesSelect.lean"
    ],
-   "capability": "Deviation-outcome Bayesian probe selection with mandatory Unknown, purpose separation (headline/locked-confirmation rejected), and a fail-closed kill gate (enabled implies held-out and simulation clauses passed, Lean BayesSelect)",
-   "gap": "Wired into diagnostic attack loop only and DISABLED by measured kill evidence 2026-12-21: probe reduction 10.21%/11.60% below 15% bar, held-out log-loss 1.578 vs base-rate 1.011; templates uncalibrated, Rust-Lean correspondence tested not proven",
+   "capability": "Deviation-outcome Bayesian probe selection with mandatory Unknown, intent-aware templates model-averaged over a strength grid, optional forgetting discount, prequential calibration, purpose separation (headline/locked-confirmation rejected in every mode), optional-experimental diagnostic ordering on explicit opt-in, and a fail-closed kill gate (enabled implies held-out and simulation clauses passed, Lean BayesSelect)",
+   "gap": "Wired into diagnostic attack loop only and DISABLED by measured kill evidence 2026-12-21: probe reduction 10.21%/11.60% below 15% bar, held-out log-loss 1.578 vs base-rate 1.011; intent/strength improvements do not pass the kill gate, templates uncalibrated, Rust-Lean correspondence tested not proven",
    "verify": [
     "cargo test -p engine-complexity",
     "sh lean/build.sh",
     "python3 tools/check_proof_map.py"
    ],
-   "functions": 47,
-   "tests": 11
+   "functions": 63,
+   "tests": 15
   },
   {
    "source": "crates/engine-complexity/src/complexity.rs",
@@ -385,8 +493,8 @@
    "source": "crates/engine-complexity/src/diversity.rs",
    "card": "crates/engine-complexity/proof/src/diversity.md",
    "crate": "engine-complexity",
-   "lines": 2369,
-   "sha256": "f6dc0fe1e33cc28f6df33a40011c210c98213ed5cf3b6ab273490d029e46a801",
+   "lines": 2372,
+   "sha256": "49bcef38ee679ada0906d6d6c35050b766b7295a1bbbe93671bf5615b86f84e5",
    "level": "partial-model",
    "lean": [
     "DiverseGeneration.lean",
@@ -427,21 +535,21 @@
    "source": "crates/engine-complexity/src/error_patterns.rs",
    "card": "crates/engine-complexity/proof/src/error_patterns.md",
    "crate": "engine-complexity",
-   "lines": 2624,
-   "sha256": "0c8f064d3d7980e521c07f3c68564850f16901696709d61a9ccdefa2110734d3",
+   "lines": 2740,
+   "sha256": "218d8097910a4fe8651f1aae598476c1360516a4dd6e2de3e1c14c2d454af145",
    "level": "direct-model",
    "lean": [
     "ErrorPatternAttack.lean",
     "MeasurementAnalysis.lean"
    ],
-   "capability": "Escalation, pattern partition, comparison boundaries; adversary_next_round_bayes may only reorder the fixed-offset diagnostic probe plan (same probes/seeds) and defaults to identical fixed order with no kill-gate evidence",
-   "gap": "Similarity calibration/sample size empirical; bayes selector disabled by kill gate (see bayes_select card), headline and locked confirmation have no selector call path",
+   "capability": "Escalation, pattern partition, comparison boundaries, modality-general pattern laws, Bray-Curtis observable error-pattern similarity and precise score; adversary_next_round_bayes may only reorder the fixed-offset diagnostic probe plan (same probes/seeds), defaults to identical fixed order with no kill-gate evidence, and the optional-experimental variant reorders only on explicit opt-in with kill reasons reported",
+   "gap": "Similarity calibration/sample size empirical and observable behaviour only, never internal mechanism; bayes selector disabled by kill gate by default (see bayes_select card), headline and locked confirmation have no selector call path",
    "verify": [
     "cargo test -p engine-complexity",
     "sh lean/build.sh",
     "python3 tools/check_proof_map.py"
    ],
-   "functions": 70,
+   "functions": 72,
    "tests": 22
   },
   {
@@ -465,6 +573,47 @@
    ],
    "functions": 41,
    "tests": 9
+  },
+  {
+   "source": "crates/engine-complexity/src/infer_kernel.rs",
+   "card": "crates/engine-complexity/proof/src/infer_kernel.md",
+   "crate": "engine-complexity",
+   "lines": 2039,
+   "sha256": "12025c3953008038dbadf63e7bb95bb6d651f2f5989a2a85f7e362628f80e5d5",
+   "level": "partial-model",
+   "lean": [
+    "InferKernel.lean",
+    "RowMerge.lean"
+   ],
+   "capability": "Compositional program-hypothesis inference over generalized load atoms with MDL prior, jointly scored intervention twins, EPIG-style targeted value, and exact canonical-key row merging preserving argmax and tie-break, twin-scoped classes keeping two representatives so same-class pairs survive (Lean InferKernel + RowMerge; canonical key sufficient not necessary, near-identical rows and different cost/risk never merge)",
+   "gap": "Diagnostic-only behind kill gate, not enabled: synthetic matched gain 504/1000 vs single-only 356/1000 exact located, misspecified held-out log-loss worse than single-only for grammar greedy (0.6095 vs 0.6014), law-ensemble robustness refuted 2026-12-21 (misspec log-loss 0.5548 vs single 0.5393); atom validity/calibration empirical, float canonical-key implication and Rust-Lean correspondence tested not proven, speedup ratios measured and pool-dependent",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 56,
+   "tests": 14
+  },
+  {
+   "source": "crates/engine-complexity/src/infer_select.rs",
+   "card": "crates/engine-complexity/proof/src/infer_select.md",
+   "crate": "engine-complexity",
+   "lines": 1231,
+   "sha256": "710fab697040963b06f257c56bbeec19da2b949733b801ee03eb8102ee6cc5b5",
+   "level": "partial-model",
+   "lean": [
+    "BayesSelect.lean"
+   ],
+   "capability": "v2 generalized weakness inference: feature-conditional logistic likelihood rows (trait threshold/profile vs candidate branch/pattern/level/intent), robust contamination+forgetting posterior, per-branch calibration grid fit by prequential log-loss, optional two-step lookahead; gated entry rejects headline and locked confirmation and requires kill-gate evidence (Lean BayesSelect section 8 bounds contamination influence, forgetting shrink/erasure and calibration-mixture normalization in the integer model; section 7 kill gate and purpose separation)",
+   "gap": "Diagnostic only, not enabled: clean held-out not passed (research/infer-select-20261221.md clean_heldout=false, enabled=false); logistic rows, calibration fit, lookahead value and simulation gains are empirical, matched simulation favours v2 by construction, Rust-Lean correspondence tested not proven",
+   "verify": [
+    "cargo test -p engine-complexity",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 38,
+   "tests": 6
   },
   {
    "source": "crates/engine-complexity/src/inference.rs",
@@ -512,11 +661,11 @@
    "source": "crates/engine-complexity/src/lib.rs",
    "card": "crates/engine-complexity/proof/src/lib.md",
    "crate": "engine-complexity",
-   "lines": 56,
-   "sha256": "96efb312e8d2dd6bfd6c2996bd9ccc27438dfb328098db4bfed91aec2d488ea7",
+   "lines": 58,
+   "sha256": "9094a7b7d17d6ad833279725c0608ccc6b7e2631be6edf2ef233a1b971de979d",
    "level": "interface-only",
    "lean": [],
-   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "capability": "Crate boundary/responsibility documentation for 20 public modules including bayes_select, infer_select and infer_kernel (all diagnostic-only behind kill gates); no independent theorem",
    "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
    "verify": [
     "cargo test -p engine-complexity",
@@ -592,22 +741,22 @@
    "source": "crates/engine-complexity/src/shortcut_gate.rs",
    "card": "crates/engine-complexity/proof/src/shortcut_gate.md",
    "crate": "engine-complexity",
-   "lines": 3191,
-   "sha256": "b96d802fc6ef5065212d228b51842514d92aee00ac5299b3d1009a09ab189c3f",
+   "lines": 3230,
+   "sha256": "7d5602292f86ca1122455ba0e9d597dfbdec31004fc5a75d6302b79548dcc4ca",
    "level": "partial-model",
    "lean": [
     "AuditConditional.lean",
     "NecessaryGate.lean",
     "UniqueAdmission.lean"
    ],
-   "capability": "Audit/admission conditional bounds",
+   "capability": "Audit/admission conditional bounds; uniqueness re-proof at admission (2026-12-21 audit)",
    "gap": "Named baselines only; unknown shortcuts empirical",
    "verify": [
     "cargo test -p engine-complexity",
     "sh lean/build.sh",
     "python3 tools/check_proof_map.py"
    ],
-   "functions": 100,
+   "functions": 101,
    "tests": 18
   },
   {
@@ -694,8 +843,8 @@
    "source": "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
    "card": "crates/engine-complexity/proof/tests/shortcut_gate_adversarial.md",
    "crate": "engine-complexity",
-   "lines": 372,
-   "sha256": "7123d11b18e7ceda6a6e2f49a60c891eb5169576cd6c9fd0123952fcfb117b83",
+   "lines": 394,
+   "sha256": "739248bba9e137baf35c66a98c8bea1c5397c9e932d29f5225e4db06f46159cc",
    "level": "empirical-only",
    "lean": [],
    "capability": "Executable regression/property evidence",
@@ -705,8 +854,8 @@
     "sh lean/build.sh",
     "python3 tools/check_proof_map.py"
    ],
-   "functions": 8,
-   "tests": 6
+   "functions": 9,
+   "tests": 7
   },
   {
    "source": "crates/engine-core/src/blocks.rs",
@@ -830,17 +979,39 @@
    "tests": 3
   },
   {
+   "source": "crates/engine-extensions/src/chained.rs",
+   "card": "crates/engine-extensions/proof/src/chained.md",
+   "crate": "engine-extensions",
+   "lines": 856,
+   "sha256": "be00653b3523c03a516ca248f6dc4fe0774412dd39dee2a23b8dc977d9ceb4f1",
+   "level": "partial-model",
+   "lean": [
+    "NestedAttack.lean",
+    "RelationalRules.lean"
+   ],
+   "capability": "Chained nested v5 diagnostic: layer parameters derived from probe cells of previous layer, nonlinear coupling q*((x*y) mod n) and deranged row permutation; ideal by construction, depth 3-6, headline=false",
+   "gap": "Concrete generator/rendering and named-attacker resistance tested (22 baselines via extension_gate); stamina/per-cell load on real models unproven, no headline or GI claim",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 25,
+   "tests": 6
+  },
+  {
    "source": "crates/engine-extensions/src/crosslingual.rs",
    "card": "crates/engine-extensions/proof/src/crosslingual.md",
    "crate": "engine-extensions",
    "lines": 847,
-   "sha256": "686a0572beb4c02e0bb18ff12d37f0d16ca6ef1121f5005dd7ff8e11e815e117",
+   "sha256": "8540a5a68220620a1c0f9789e7c14c760cbda096e9663fabf619249157ccecda",
    "level": "partial-model",
    "lean": [
     "SymbolLanguage.lean",
-    "MixedLanguage.lean"
+    "MixedLanguage.lean",
+    "FairnessArchitecture.lean"
    ],
-   "capability": "Encoding invariance under injective rendering",
+   "capability": "Encoding invariance under injective rendering; certificate re-checks fairness raw prompt (2026-12-21)",
    "gap": "Translation equivalence empirical",
    "verify": [
     "cargo test -p engine-extensions",
@@ -874,13 +1045,14 @@
    "source": "crates/engine-extensions/src/distort.rs",
    "card": "crates/engine-extensions/proof/src/distort.md",
    "crate": "engine-extensions",
-   "lines": 1589,
-   "sha256": "9bb99bc3a0b4f985096f4cc2a2ca004f5e3ab4aea9140f7a358595690189174d",
+   "lines": 1603,
+   "sha256": "d0503b18f770be358e70402b7653bde30956ab45c331ff67fa7d8ef122c0b85c",
    "level": "partial-model",
    "lean": [
-    "LetterDistortion.lean"
+    "LetterDistortion.lean",
+    "FairnessArchitecture.lean"
    ],
-   "capability": "Distortion invertibility given position; worked-example collision avoidance (alternate example when the primary would quote the task, tested 2026-12-21)",
+   "capability": "Distortion invertibility given position; worked-example collision avoidance; certificate re-checks fairness raw prompt and declared line-whitespace equivalence (2026-12-21)",
    "gap": "Context recovery difficulty empirical; admission-gate metadata threshold unchanged, generator-side example check carries no threshold",
    "verify": [
     "cargo test -p engine-extensions",
@@ -894,23 +1066,66 @@
    "source": "crates/engine-extensions/src/extension.rs",
    "card": "crates/engine-extensions/proof/src/extension.md",
    "crate": "engine-extensions",
-   "lines": 1807,
-   "sha256": "e24e07b0aa6547c5836f96dda39721d2606d61a0163f2e3f5964814ad96939ff",
+   "lines": 2177,
+   "sha256": "abf96a821777a0ba44f0f19a35fba5da0a8c5df1b33454f24628a2c36398e6b5",
    "level": "partial-model",
    "lean": [
     "GeneralWitnessKernel.lean",
     "UniqueAdmission.lean",
-    "NoiseChannel.lean"
+    "NoiseChannel.lean",
+    "FairnessArchitecture.lean"
    ],
-   "capability": "Extension admission/kernel conditions",
-   "gap": "Extension self-claims require actual-task re-verification",
+   "capability": "Extension admission/kernel conditions; registry fairness certificate + declared line-whitespace equivalence and mandatory shortcut gate at issuance (2026-12-21)",
+   "gap": "Extension self-claims require actual-task re-verification; fairness gate proves spec/prompt/ideal/scorer correspondence on attacked variants, not semantic determination of the ideal",
    "verify": [
     "cargo test -p engine-extensions",
     "sh lean/build.sh",
     "python3 tools/check_proof_map.py"
    ],
-   "functions": 87,
+   "functions": 94,
    "tests": 12
+  },
+  {
+   "source": "crates/engine-extensions/src/extension_gate.rs",
+   "card": "crates/engine-extensions/proof/src/extension_gate.md",
+   "crate": "engine-extensions",
+   "lines": 1224,
+   "sha256": "7f176ef8e4ec96818db665796c873ae43690e85138c1bd41b5ff0abd4dcb21e9",
+   "level": "partial-model",
+   "lean": [
+    "UniqueAdmission.lean",
+    "NecessaryGate.lean",
+    "AuditConditional.lean"
+   ],
+   "capability": "Mandatory anti-shortcut admission gate for nine gated branches (five grid + four language v2): prompt-only named baselines, fail-closed on unparseable prompt, no opt-out; old language branches explicitly not-gated",
+   "gap": "Bounds named baselines only (glyph 6, relational 6, nested 4, mosaic 5, chained-v5 22, noise-v2 10, mixed-v2 14, crosslingual-v2 10, distort-v2 9); stronger search, difficulty and validity not bounded",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 28,
+   "tests": 7
+  },
+  {
+   "source": "crates/engine-extensions/src/fairness.rs",
+   "card": "crates/engine-extensions/proof/src/fairness.md",
+   "crate": "engine-extensions",
+   "lines": 782,
+   "sha256": "12eaa6ecd292954ab823ad1fb2789065b7572508298665bd8af0d677a9a01575",
+   "level": "partial-model",
+   "lean": [
+    "FairnessArchitecture.lean"
+   ],
+   "capability": "Single-source TaskSpec mechanically deriving prompt format block, declared line-whitespace equivalence and fairness certificate; generic gate attacks scorer variants for every registered family",
+   "gap": "Concrete string derivation/skeleton rendering and gate attacks tested; branch rules semantically determining the ideal and English unambiguity are named premises, not proven",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 26,
+   "tests": 5
   },
   {
    "source": "crates/engine-extensions/src/general.rs",
@@ -953,14 +1168,38 @@
    "tests": 6
   },
   {
+   "source": "crates/engine-extensions/src/lang_v2.rs",
+   "card": "crates/engine-extensions/proof/src/lang_v2.md",
+   "crate": "engine-extensions",
+   "lines": 2307,
+   "sha256": "9bce3a91f761e39d64091e5a5b3c5a7296c5e47e62b8e718402c49864b50262b",
+   "level": "partial-model",
+   "lean": [
+    "MixedLanguage.lean",
+    "NoiseChannel.lean",
+    "LetterDistortion.lean",
+    "SymbolLanguage.lean",
+    "FairnessArchitecture.lean"
+   ],
+   "capability": "Four redesigned language families (noise/mixed/crosslingual/distort v2), diagnostic headline=false: single spec struct deriving prompt body, ideal, certificate re-parse/re-render and exactly-one hypothesis where inferred; exact-ideal scoring modulo declared line-whitespace equivalence",
+   "gap": "Concrete pseudo-lexicon generation, rendering and cheap-baseline resistance tested; no word-meaning knowledge required and no GI claim; real-model twin-arm evidence absent",
+   "verify": [
+    "cargo test -p engine-extensions",
+    "sh lean/build.sh",
+    "python3 tools/check_proof_map.py"
+   ],
+   "functions": 85,
+   "tests": 5
+  },
+  {
    "source": "crates/engine-extensions/src/lib.rs",
    "card": "crates/engine-extensions/proof/src/lib.md",
    "crate": "engine-extensions",
-   "lines": 82,
-   "sha256": "c005ffb7c5ed0d34fff763e5e3df65d12d2386b7abdff6619b3f9ff6de28c425",
+   "lines": 91,
+   "sha256": "f7a01a892b789ac3e4d437f1f1ce58635bd468ff0b261692a72f1b632247a114",
    "level": "interface-only",
    "lean": [],
-   "capability": "Crate boundary/responsibility documentation; no independent theorem",
+   "capability": "Crate boundary/responsibility documentation incl. chained, extension_gate, fairness and lang_v2 modules (2026-12-21); no independent theorem",
    "gap": "Modules below carry their own cards; facade types remain forgeable plain data",
    "verify": [
     "cargo test -p engine-extensions",
@@ -1015,22 +1254,23 @@
    "source": "crates/engine-extensions/src/nested.rs",
    "card": "crates/engine-extensions/proof/src/nested.md",
    "crate": "engine-extensions",
-   "lines": 804,
-   "sha256": "c3896918ef6d7aacfabe6a9a69921ce5b37e3f40bb875cc58f26c8e98e5703d1",
+   "lines": 915,
+   "sha256": "a679b167c210d6f65208e57b39cb5a7cf478d2db0adff4166f7fc3e3f0b57ab5",
    "level": "partial-model",
    "lean": [
     "NestedAttack.lean",
-    "RelationalRules.lean"
+    "RelationalRules.lean",
+    "FairnessArchitecture.lean"
    ],
-   "capability": "Nested composition uniqueness/attack separation",
-   "gap": "Concrete nested generator/rendering tested",
+   "capability": "Nested composition uniqueness/attack separation; certificate re-checks fairness raw prompt (2026-12-21)",
+   "gap": "Concrete nested generator/rendering tested; attack criteria headline=false",
    "verify": [
     "cargo test -p engine-extensions",
     "sh lean/build.sh",
     "python3 tools/check_proof_map.py"
    ],
-   "functions": 22,
-   "tests": 7
+   "functions": 23,
+   "tests": 8
   },
   {
    "source": "crates/engine-extensions/src/noise.rs",
@@ -1056,14 +1296,15 @@
    "source": "crates/engine-extensions/src/relational.rs",
    "card": "crates/engine-extensions/proof/src/relational.md",
    "crate": "engine-extensions",
-   "lines": 3769,
-   "sha256": "8c73f575aed2876faa417cf638ca03652b03f7c743e955222e0c6d067d39c20c",
+   "lines": 3771,
+   "sha256": "ed0ffbb6cc82e317ee202379a41b32f1fa6f061b98c16e5cef9fcc75b93a42ea",
    "level": "partial-model",
    "lean": [
     "RelationalRules.lean",
-    "ErrorPatternAttack.lean"
+    "ErrorPatternAttack.lean",
+    "FairnessArchitecture.lean"
    ],
-   "capability": "Relational certificate, colour/shape interlock, attack separation",
+   "capability": "Relational certificate, colour/shape interlock, attack separation; certificate re-checks fairness raw prompt (2026-12-21)",
    "gap": "Concrete generator distribution/difficulty empirical",
    "verify": [
     "cargo test -p engine-extensions",
@@ -1238,14 +1479,15 @@
    "source": "crates/engine-text/src/custom.rs",
    "card": "crates/engine-text/proof/src/custom.md",
    "crate": "engine-text",
-   "lines": 4620,
-   "sha256": "7b3e35e486e760d1e30cc3d4e8a38870bfd0b0b53724537e7799e105a4d0cf5f",
+   "lines": 4650,
+   "sha256": "403a3d1e1cda06de1f091b61d2b73f5ebb6ce1b1f590d47e52e2c569a78f9beb",
    "level": "partial-model",
    "lean": [
     "CustomQuestions.lean",
-    "ManualTests.lean"
+    "ManualTests.lean",
+    "FairnessArchitecture.lean"
    ],
-   "capability": "Known-answer encoding preservation under injectivity",
+   "capability": "Known-answer encoding preservation under injectivity; declared line-whitespace equivalence and prompt-wording fairness fixes (2026-12-21)",
    "gap": "Free-text semantics/user ideal uniqueness not proven",
    "verify": [
     "cargo test -p engine-text",
@@ -1360,8 +1602,8 @@
    "source": "crates/engine-text/src/textgen.rs",
    "card": "crates/engine-text/proof/src/textgen.md",
    "crate": "engine-text",
-   "lines": 1264,
-   "sha256": "090febc79b017ac9113b4923a3f3773d1bb86c2ce01e2fd3e5af7a895143ed59",
+   "lines": 1272,
+   "sha256": "56768a34343019fcf53c8312e28ea157cedf132accd41fc6d2188d970d6caeb8",
    "level": "partial-model",
    "lean": [
     "EngineVerification.lean",
@@ -1523,16 +1765,17 @@
    "source": "crates/engine-verify/src/verify.rs",
    "card": "crates/engine-verify/proof/src/verify.md",
    "crate": "engine-verify",
-   "lines": 1716,
-   "sha256": "25c8a3578ddc312ca5bab7e8242c408f97f0a18aa864f5ba37f3dd9b6d08f061",
+   "lines": 1748,
+   "sha256": "6294c837a748d0d4985d4a406e93e7125c4b7b330b621d6cc852081d62baf8a0",
    "level": "direct-model",
    "lean": [
     "EngineVerification.lean",
     "EvaluationSoundness.lean",
-    "RustCorrespondence.lean"
+    "RustCorrespondence.lean",
+    "FairnessArchitecture.lean"
    ],
-   "capability": "Verdict/content/form and parser models",
-   "gap": "f64/string/Rust control flow correspondence tested",
+   "capability": "Verdict/content/form and parser models; declared line-whitespace equivalence (blank lines/edge whitespace = form defect, not verdict zero, 2026-12-21)",
+   "gap": "f64/string/Rust control flow correspondence tested; concrete whitespace normalization tested, abstract equivalence invariance modelled in FairnessArchitecture",
    "verify": [
     "cargo test -p engine-verify",
     "sh lean/build.sh",
@@ -1600,7 +1843,9 @@
   "EngineVerification.lean",
   "EvaluationSoundness.lean",
   "UniqueAdmission.lean",
-  "CodeCertificate.lean"
+  "CodeCertificate.lean",
+  "ConditionalIdentification.lean",
+  "FairnessArchitecture.lean"
  ],
  "theory_note": "Theory/claim layer: these Lean files govern what scores mean or compose other proofs; they are not owned by one Rust segment and must not be read as code extraction."
 }

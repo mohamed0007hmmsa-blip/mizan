@@ -90,8 +90,28 @@
 //! bounded retries is likewise a loud `Err`. Admission is
 //! re-checked on every entry at emission, so no code path can
 //! smuggle an uncertified entry into an emitted battery.
+//!
+//! Shortcut gate (2026-12-21, mandatory, no opt-out): admission
+//! additionally requires resisting the named cheap baselines
+//! (`engine_complexity::shortcut_gate`). Propagation families,
+//! whose rules are printed in the prompt and correspondence-
+//! checked, must pass the full 13-baseline gate; a cheap-solved
+//! candidate advances the seed deterministically like an
+//! uncertified one and is counted in `gate_rejected_shortcut`.
+//! Semantic/compositional/custom entries carry PRIVATE
+//! constraints as their retained rules (never printed), so the
+//! nine rule-reading baselines would have privileged access
+//! (measured: `greedy` solves 30/30 semantic and 30/30
+//! compositional tasks by reading private pins); those families
+//! are gated only by the four prompt-visible fill baselines and
+//! labelled partial in every entry's `shortcut_gate` field and
+//! in `gate_issued_partial`. Exhausting attempts is a loud
+//! shortfall error, never ungated filling. The gate bounds only
+//! the named cheap class; it is not a difficulty or validity
+//! proof.
 
 use engine_complexity::complexity::permute_task;
+use engine_complexity::shortcut_gate::{fill_baseline_violations, gate_task};
 use engine_core::blocks::is_valid_token;
 use engine_core::json_str;
 use engine_generation::drawing::{
@@ -167,6 +187,19 @@ pub struct BatteryProfile {
     /// behaviour — no cross-battery dedup — and the output
     /// JSON says so in `distinctness_guarantee`.
     pub seen_set_file: Option<String>,
+    /// Headline mode (2026-12-22 fairness fix, gap 3): a
+    /// headline battery may not use the public default seed
+    /// stream. Requires a secret large `seed_start`
+    /// (>= 2^63, supplied out-of-band, never the default 1),
+    /// a mandatory `seen_set_file`, and strict distinctness.
+    /// Slot seeds are derived by SHA-256 from the secret, and
+    /// the emitted battery carries a hash commitment and a
+    /// canary (manifest only, never in a prompt) so the secret
+    /// can be revealed after the run and checked against the
+    /// commitment published before it. Default false:
+    /// diagnostic batteries keep the historical stream and
+    /// are labelled non-headline in the output.
+    pub headline: bool,
 }
 
 impl Default for BatteryProfile {
@@ -185,6 +218,7 @@ impl Default for BatteryProfile {
             seed_encoding: "slot".into(),
             max_attempts_per_slot: 4096,
             seen_set_file: None,
+            headline: false,
         }
     }
 }
@@ -317,6 +351,12 @@ impl BatteryProfile {
                         _ => return Err("seen_set_file must be a string path or null".into()),
                     }
                 }
+                "headline" => {
+                    p.headline = match val {
+                        JsonValue::Bool(b) => *b,
+                        _ => return Err("headline must be a boolean".into()),
+                    }
+                }
                 other => return Err(format!("unknown profile key {other:?}")),
             }
         }
@@ -389,6 +429,40 @@ impl BatteryProfile {
         if let Some(path) = &self.seen_set_file {
             if path.is_empty() {
                 return Err("seen_set_file must be a non-empty path".into());
+            }
+        }
+        if self.headline {
+            if self.seed_start < (1u64 << 63) {
+                return Err(
+                    "headline battery requires a secret large seed_start >= 2^63 \
+                     supplied out-of-band; the public default seed stream is \
+                     diagnostic-only and publicly reproducible before the run"
+                        .into(),
+                );
+            }
+            if self.seen_set_file.is_none() {
+                return Err("headline battery requires seen_set_file (mandatory \
+                     cross-battery seen-set); without it separately generated \
+                     batteries may repeat tasks"
+                    .into());
+            }
+            if !self.strict_distinct {
+                return Err("headline battery requires strict_distinct".into());
+            }
+            // Gap 4: partially-gated families (semantic/
+            // compositional/custom, 4 of 13 baselines) are
+            // excluded from headline, labelled partial in
+            // diagnostic output, never merged into a full claim.
+            if let Some(f) = self
+                .families
+                .iter()
+                .find(|f| EXTRA_FAMILIES.contains(&f.as_str()))
+            {
+                return Err(format!(
+                    "headline battery excludes partially-gated family {f:?} \
+                     (4 of 13 cheap baselines); run it diagnostic-labelled \
+                     partial, never as headline"
+                ));
             }
         }
         if self.families.iter().any(|f| f == "custom") && self.custom_specs.is_empty() {
@@ -564,7 +638,7 @@ impl BatteryEntry {
     fn to_json(&self) -> String {
         let rows: Vec<String> = self.ideal_rows.iter().map(|r| json_str(r)).collect();
         format!(
-            "{{\"schema_version\": 2, \"order\": {}, \"slot\": {}, \"seed\": {}, \"requested_seed\": {}, \"seeds_skipped\": {}, \"combo_index\": {}, \"task_hash\": {}, \"family\": {}, \"size\": {}, \"content\": {}, \"symbol\": {}, \"generated\": {}, \"unique\": {}, \"certificate_method\": {}, \"certificate_kind\": {}, \"checker_id\": \"engine-uniqueness-v1\", \"answer_domain\": \"grid-rows\", \"equivalence\": \"exact-ideal\", \"prompt\": {}, \"prompt_symbol\": {}, \"ideal_rows\": [{}]}}",
+            "{{\"schema_version\": 2, \"order\": {}, \"slot\": {}, \"seed\": {}, \"requested_seed\": {}, \"seeds_skipped\": {}, \"combo_index\": {}, \"task_hash\": {}, \"family\": {}, \"size\": {}, \"content\": {}, \"symbol\": {}, \"generated\": {}, \"unique\": {}, \"certificate_method\": {}, \"certificate_kind\": {}, \"checker_id\": \"engine-uniqueness-v1\", \"answer_domain\": \"grid-rows\", \"equivalence\": \"exact-ideal\", \"prompt\": {}, \"prompt_symbol\": {}, \"ideal_rows\": [{}], \"shortcut_gate\": {}}}",
             self.order, self.slot, self.seed, self.requested_seed, self.seeds_skipped,
             self.combo_index, json_str(&self.task_hash), json_str(&self.combo.family),
             self.combo.size,
@@ -575,7 +649,12 @@ impl BatteryEntry {
             } else {
                 "propagation"
             }),
-            json_str(&self.prompt), json_str(&self.prompt_symbol), rows.join(", ")
+            json_str(&self.prompt), json_str(&self.prompt_symbol), rows.join(", "),
+            json_str(if EXTRA_FAMILIES.contains(&self.combo.family.as_str()) {
+                "partial:4-prompt-visible-fill-baselines-admitted;rule-reading-baselines-not-applicable-private-constraints"
+            } else {
+                "full:13-cheap-baselines-admitted"
+            })
         )
     }
 }
@@ -631,6 +710,36 @@ pub struct Battery {
     /// this battery (distinct within the battery and against
     /// the prior set; 0 when not opted in).
     pub cross_battery_appended: usize,
+    /// Candidates examined by the shortcut/certificate gates
+    /// (internal propagation offset attempts included).
+    /// Identity: `gate_candidates == entries.len() +
+    /// gate_rejected_shortcut + gate_rejected_other`.
+    pub gate_candidates: usize,
+    /// Candidates rejected because a cheap baseline solved
+    /// them exactly (full gate, or fill gate for extra
+    /// families).
+    pub gate_rejected_shortcut: usize,
+    /// Candidates rejected for every other reason
+    /// (ungenerated, uncertified, duplicate, cross-battery,
+    /// reserved combination/seed).
+    pub gate_rejected_other: usize,
+    /// Issued entries that passed the full 13-baseline gate
+    /// (propagation families).
+    pub gate_issued_full: usize,
+    /// Issued entries gated only by the four prompt-visible
+    /// fill baselines (semantic/compositional/custom; their
+    /// retained rules are private constraints).
+    pub gate_issued_partial: usize,
+    /// Headline mode produced this battery (gap-3 protocol).
+    pub headline: bool,
+    /// SHA-256 commitment to the secret seed stream, published
+    /// before the run and checked against the revealed secret
+    /// after it. `None` for diagnostic batteries.
+    pub seed_commitment: Option<String>,
+    /// Canary string for the manifest only (never in a prompt):
+    /// if it ever appears in training data or a reply, the
+    /// battery leaked. `None` for diagnostic batteries.
+    pub canary: Option<String>,
 }
 
 impl Battery {
@@ -669,7 +778,7 @@ impl Battery {
             ),
         };
         format!(
-            "{{\"schema_version\": 2, \"preset\": {}, \"count\": {}, \"grid_size\": {}, \"excluded_combinations\": [{}], \"strict_distinct\": {}, \"distinctness_guarantee\": {}, \"cross_battery_seen_file\": {}, \"cross_battery_prior\": {}, \"cross_battery_rejected\": {}, \"cross_battery_appended\": {}, \"seed_encoding\": {}, \"seeds_consumed\": {}, \"seeds_skipped\": {}, \"distinct_tasks\": {}, \"distinct_prompts\": {}, \"prompt_collisions\": {}, \"distinct_prompt_symbols\": {}, \"prompt_symbol_collisions\": {}, \"distinct_ideals\": {}, \"collisions\": {}, \"entries\": [{}]}}",
+            "{{\"schema_version\": 2, \"preset\": {}, \"count\": {}, \"grid_size\": {}, \"excluded_combinations\": [{}], \"strict_distinct\": {}, \"distinctness_guarantee\": {}, \"cross_battery_seen_file\": {}, \"cross_battery_prior\": {}, \"cross_battery_rejected\": {}, \"cross_battery_appended\": {}, \"seed_encoding\": {}, \"seeds_consumed\": {}, \"seeds_skipped\": {}, \"distinct_tasks\": {}, \"distinct_prompts\": {}, \"prompt_collisions\": {}, \"distinct_prompt_symbols\": {}, \"prompt_symbol_collisions\": {}, \"distinct_ideals\": {}, \"collisions\": {}, \"gate_candidates\": {}, \"gate_rejected_shortcut\": {}, \"gate_rejected_other\": {}, \"gate_issued_full\": {}, \"gate_issued_partial\": {}, \"headline\": {}, \"seed_commitment\": {}, \"canary\": {}, \"shortcut_gate_guarantee\": {}, \"entries\": [{}]}}",
             profile.preset.as_deref().map(json_str).unwrap_or_else(|| "null".into()),
             self.entries.len(), self.grid_size, excluded.join(", "),
             self.strict_distinct, json_str(&guarantee),
@@ -680,7 +789,15 @@ impl Battery {
             self.seeds_consumed, self.seeds_skipped, self.distinct_tasks,
             self.distinct_prompts, self.prompt_collisions,
             self.distinct_prompt_symbols, self.prompt_symbol_collisions,
-            self.distinct_ideals, self.collisions, entries.join(", ")
+            self.distinct_ideals, self.collisions,
+            self.gate_candidates, self.gate_rejected_shortcut,
+            self.gate_rejected_other, self.gate_issued_full,
+            self.gate_issued_partial,
+            self.headline,
+            self.seed_commitment.as_deref().map(json_str).unwrap_or_else(|| "null".into()),
+            self.canary.as_deref().map(json_str).unwrap_or_else(|| "null".into()),
+            json_str("mandatory: propagation entries passed the full 13-cheap-baseline shortcut gate at candidate admission and again at emission; semantic/compositional/custom entries passed only the 4 prompt-visible fill baselines because their retained rules are private constraints (rule-reading baselines not applicable); cheap-solved candidates advanced the seed and are counted in gate_rejected_shortcut; shortfall is a loud error, never ungated filling"),
+            entries.join(", ")
         )
     }
 }
@@ -856,6 +973,35 @@ fn admit_entry(e: &BatteryEntry) -> Result<(), String> {
                 e.seed,
                 correspondence.mismatches,
                 correspondence.gaps.iter().map(|g| g.label()).collect::<Vec<_>>()
+            ));
+        }
+        // Mandatory shortcut gate (2026-12-21): the printed
+        // prompt states these rules, so every cheap baseline is
+        // prompt-visible information only. A candidate any of
+        // the 13 named baselines solves exactly is rejected;
+        // the caller advances the seed deterministically and
+        // counts it. No profile flag disables this.
+        let gate = gate_task(task);
+        if !gate.admitted {
+            return Err(format!(
+                "shortcut gate: slot {} family {:?} seed {} rejected by the mandatory 13-cheap-baseline gate (violations={:?}, uniqueness_broken_by={:?}, no_data={}); refusing to emit a cheap-solved measurement task",
+                e.slot, e.combo.family, e.seed, gate.violations,
+                gate.uniqueness_broken_by, gate.no_data
+            ));
+        }
+    } else {
+        // Extra families: retained rules are private
+        // constraints, never printed, so rule-reading baselines
+        // would be privileged (greedy solves 30/30 semantic and
+        // 30/30 compositional tasks from private pins,
+        // measured 2026-12-21). Only the four prompt-visible
+        // fill baselines gate these entries; the partial label
+        // is carried in the entry JSON and gate_issued_partial.
+        let violations = fill_baseline_violations(task);
+        if !violations.is_empty() {
+            return Err(format!(
+                "shortcut gate (partial, fill baselines): slot {} family {:?} seed {} ideal is reproduced by prompt-visible fill baseline(s) {:?}; refusing to emit a degenerate measurement task",
+                e.slot, e.combo.family, e.seed, violations
             ));
         }
     }
@@ -1289,12 +1435,31 @@ enum SemanticMake {
     Word(&'static str),
 }
 
+/// Internal candidate accounting from one `generate_slot`
+/// call: every internal propagation offset attempt is a
+/// candidate, classified shortcut/other when rejected.
+/// `returned_counted` is true only when the returned entry is
+/// the exhausted ungenerated base whose attempts are already
+/// fully counted here, so the caller must not count it again.
+#[derive(Default)]
+struct SlotGateStats {
+    candidates: usize,
+    rejected_shortcut: usize,
+    rejected_other: usize,
+    returned_counted: bool,
+    /// Returned entry was already admitted inside the slot
+    /// (propagation success): the caller need not re-run the
+    /// certificate+shortcut gates on it. Emission still
+    /// re-admits every entry, so no safety is lost.
+    returned_admitted: bool,
+}
+
 fn generate_slot(
     profile: &BatteryProfile,
     combo: &ParamCombo,
     seed: u64,
     slot: usize,
-) -> Result<BatteryEntry, String> {
+) -> Result<(BatteryEntry, SlotGateStats), String> {
     let base = BatteryEntry {
         order: 0,
         slot,
@@ -1319,15 +1484,18 @@ fn generate_slot(
             // the fairness note: semantic prompts for a given
             // seed change versus the uploaded version).
             let sem = semantic_task_for_combo(combo, seed)?;
-            Ok(BatteryEntry {
-                generated: true,
-                unique: sem.task.unique,
-                certificate_method: sem.task.uniqueness_method.clone(),
-                prompt: sem.prompt().to_string(),
-                ideal_rows: plain_rows(&sem),
-                certificate_task: Some(sem.task.clone()),
-                ..base
-            })
+            Ok((
+                BatteryEntry {
+                    generated: true,
+                    unique: sem.task.unique,
+                    certificate_method: sem.task.uniqueness_method.clone(),
+                    prompt: sem.prompt().to_string(),
+                    ideal_rows: plain_rows(&sem),
+                    certificate_task: Some(sem.task.clone()),
+                    ..base
+                },
+                SlotGateStats::default(),
+            ))
         }
         "compositional" => {
             let opts = CompositionalOptions {
@@ -1335,29 +1503,35 @@ fn generate_slot(
                 ..Default::default()
             };
             let comp = generate_compositional_task(seed, &opts)?;
-            Ok(BatteryEntry {
-                generated: true,
-                unique: comp.task.unique,
-                certificate_method: comp.task.uniqueness_method.clone(),
-                prompt: comp.prompt().to_string(),
-                ideal_rows: comp.plain_rows(),
-                certificate_task: Some(comp.task.clone()),
-                ..base
-            })
+            Ok((
+                BatteryEntry {
+                    generated: true,
+                    unique: comp.task.unique,
+                    certificate_method: comp.task.uniqueness_method.clone(),
+                    prompt: comp.prompt().to_string(),
+                    ideal_rows: comp.plain_rows(),
+                    certificate_task: Some(comp.task.clone()),
+                    ..base
+                },
+                SlotGateStats::default(),
+            ))
         }
         "custom" => {
             let spec = &profile.custom_specs[slot % profile.custom_specs.len()];
             let custom = generate_custom_task(spec, true, 2)
                 .map_err(|e| format!("custom spec error: {e:?}"))?;
-            Ok(BatteryEntry {
-                generated: true,
-                unique: custom.task.unique,
-                certificate_method: custom.task.uniqueness_method.clone(),
-                prompt: custom.task.prompt.clone(),
-                ideal_rows: custom.task.ideal.rows_as_text(),
-                certificate_task: Some(custom.task.clone()),
-                ..base
-            })
+            Ok((
+                BatteryEntry {
+                    generated: true,
+                    unique: custom.task.unique,
+                    certificate_method: custom.task.uniqueness_method.clone(),
+                    prompt: custom.task.prompt.clone(),
+                    ideal_rows: custom.task.ideal.rows_as_text(),
+                    certificate_task: Some(custom.task.clone()),
+                    ..base
+                },
+                SlotGateStats::default(),
+            ))
         }
         family => {
             // Retry offset seeds until a certified-unique task
@@ -1368,7 +1542,9 @@ fn generate_slot(
             // emitted entry; exhausting the offsets returns the
             // ungenerated base candidate for the caller's own
             // seed retry / loud error.
+            let mut stats = SlotGateStats::default();
             for attempt in 0..8u64 {
+                stats.candidates += 1;
                 let s = seed.wrapping_add(attempt.wrapping_mul(1_000_003));
                 let opts = PropagationOptions {
                     seed: Some(s),
@@ -1379,7 +1555,11 @@ fn generate_slot(
                     content: Some(combo.content.clone()),
                     ..Default::default()
                 };
-                if let Some(task) = generate_propagation_task(&opts)? {
+                let generated = generate_propagation_task(&opts)?;
+                if generated.is_none() {
+                    stats.rejected_other += 1;
+                }
+                if let Some(task) = generated {
                     let task = if profile.permutation {
                         permute_task(&task, s as i64)?.task
                     } else {
@@ -1396,14 +1576,31 @@ fn generate_slot(
                         certificate_task: Some(task.clone()),
                         ..base.clone()
                     };
-                    if admit_entry(&entry).is_ok() {
-                        return Ok(entry);
+                    match admit_entry(&entry) {
+                        Ok(()) => {
+                            stats.returned_admitted = true;
+                            return Ok((entry, stats));
+                        }
+                        Err(e) if e.starts_with("shortcut gate") => {
+                            // Do NOT absorb a shortcut rejection
+                            // into the internal offset-seed loop:
+                            // return the entry so the caller
+                            // advances the seed deterministically
+                            // (+1, recorded in seeds_skipped) and
+                            // counts the rejection. Offset jumps
+                            // would scramble seed locality and
+                            // inflate duplicate rejections.
+                            return Ok((entry, stats));
+                        }
+                        Err(_) => stats.rejected_other += 1,
                     }
-                    // Uncertified: fall through to the next
-                    // offset seed instead of emitting it.
+                    // Uncertified or cheap-solved: fall through
+                    // to the next offset seed instead of
+                    // emitting it.
                 }
             }
-            Ok(base)
+            stats.returned_counted = true;
+            Ok((base, stats))
         }
     }
 }
@@ -1437,6 +1634,55 @@ fn task_hash(e: &BatteryEntry) -> String {
 /// fingerprint needs a collision-resistant hash, not the
 /// 64-bit FNV reporting hash above: a fingerprint collision
 /// across batteries would silently drop or admit a task.
+/// Derive one headline slot seed from the secret master seed
+/// (gap-3 protocol): SHA-256 over a domain separator, the
+/// secret and the slot, first 8 bytes big-endian. Without the
+/// secret the stream is not reproducible; after reveal anyone
+/// can recompute it and check the commitment.
+pub fn derive_secret_seed(secret: u64, slot: u64) -> u64 {
+    let mut data = Vec::with_capacity(48);
+    data.extend_from_slice(b"mizan-headline-seed-v1");
+    data.extend_from_slice(&secret.to_be_bytes());
+    data.extend_from_slice(&slot.to_be_bytes());
+    let hex = sha256_hex(&data);
+    u64::from_str_radix(&hex[..16], 16).unwrap_or(0)
+}
+
+/// Hash commitment published before a headline run: binds the
+/// secret and the battery size without revealing either seed.
+pub fn seed_commitment(secret: u64, count: usize) -> String {
+    let mut data = Vec::with_capacity(48);
+    data.extend_from_slice(b"mizan-seed-commitment-v1");
+    data.extend_from_slice(&secret.to_be_bytes());
+    data.extend_from_slice(&(count as u64).to_be_bytes());
+    sha256_hex(&data)
+}
+
+/// Verify a revealed secret against a published commitment.
+pub fn verify_seed_commitment(secret: u64, count: usize, commitment: &str) -> bool {
+    seed_commitment(secret, count) == commitment
+}
+
+/// Manifest canary derived from the secret (never in a prompt).
+pub fn battery_canary(secret: u64, count: usize) -> String {
+    let mut data = Vec::with_capacity(48);
+    data.extend_from_slice(b"mizan-canary-v1");
+    data.extend_from_slice(&secret.to_be_bytes());
+    data.extend_from_slice(&(count as u64).to_be_bytes());
+    format!("mizan-canary-{}", &sha256_hex(&data)[..32])
+}
+
+/// Cross-battery task fingerprint for seen-set files
+/// (prompt + ideal, domain separated).
+pub fn task_fingerprint(prompt: &str, ideal: &str) -> String {
+    let mut data = Vec::with_capacity(prompt.len() + ideal.len() + 32);
+    data.extend_from_slice(b"mizan-task-fingerprint-v1");
+    data.extend_from_slice(prompt.as_bytes());
+    data.push(0xff);
+    data.extend_from_slice(ideal.as_bytes());
+    sha256_hex(&data)
+}
+
 fn sha256_hex(data: &[u8]) -> String {
     const K: [u32; 64] = [
         0x428a_2f98,
@@ -1873,9 +2119,28 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
     // re-certified. Without this, repeating a profile rescans
     // the whole prior set per slot at full generation cost.
     let mut cross_rejected_cache: HashMap<(usize, u64), &'static str> = HashMap::new();
+    // Gate-rejection cache (2026-12-21): admission outcome is
+    // deterministic in (combination, candidate seed) for every
+    // family except custom (spec depends on slot), and later
+    // slots rescan earlier seeds. Without this, a high-rejection
+    // cell (tiling 25 single: 785 shortcut rejections for 40
+    // issued) regenerates and re-gates the same seeds
+    // quadratically. Cached rejections count exactly as fresh
+    // ones; only the recomputation is skipped.
+    let mut gate_rejected_cache: HashMap<(usize, u64), bool> = HashMap::new();
     let (mut seeds_consumed, mut seeds_skipped) = (0usize, 0usize);
+    // Mandatory shortcut-gate accounting (2026-12-21): every
+    // candidate examined is issued, shortcut-rejected, or
+    // other-rejected; the identity is checked before emission.
+    let (mut gate_candidates, mut gate_rejected_shortcut, mut gate_rejected_other) =
+        (0usize, 0usize, 0usize);
+    let (mut gate_issued_full, mut gate_issued_partial) = (0usize, 0usize);
     for slot in 0..profile.count {
-        let requested_seed = profile.seed_start.wrapping_add(slot as u64);
+        let requested_seed = if profile.headline {
+            derive_secret_seed(profile.seed_start, slot as u64)
+        } else {
+            profile.seed_start.wrapping_add(slot as u64)
+        };
         let mut accepted = None;
         let mut last_gate_error: Option<String> = None;
         // Cross-battery rejections do not consume the
@@ -1905,6 +2170,8 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
             seeds_consumed += 1;
             if profile.strict_distinct && grid_index && seen_combos.contains(&combo_index) {
                 seeds_skipped += 1;
+                gate_candidates += 1;
+                gate_rejected_other += 1;
                 continue;
             }
             if profile.seen_set_file.is_some() && grid[combo_index].family != "custom" {
@@ -1913,10 +2180,33 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
                     cross_rejected_slot += 1;
                     last_cross_collision = Some(shape);
                     seeds_skipped += 1;
+                    gate_candidates += 1;
+                    gate_rejected_other += 1;
                     continue;
                 }
             }
-            let mut e = generate_slot(profile, &grid[combo_index], candidate_seed, slot)?;
+            if grid[combo_index].family != "custom" {
+                if let Some(is_shortcut) = gate_rejected_cache.get(&(combo_index, candidate_seed)) {
+                    gate_candidates += 1;
+                    if *is_shortcut {
+                        gate_rejected_shortcut += 1;
+                    } else {
+                        gate_rejected_other += 1;
+                    }
+                    seeds_skipped += 1;
+                    continue;
+                }
+            }
+            let (mut e, slot_stats) =
+                generate_slot(profile, &grid[combo_index], candidate_seed, slot)?;
+            gate_candidates += slot_stats.candidates;
+            gate_rejected_shortcut += slot_stats.rejected_shortcut;
+            gate_rejected_other += slot_stats.rejected_other;
+            if slot_stats.candidates == 0 {
+                // Extra-family candidate: counted here, its fate
+                // classified below.
+                gate_candidates += 1;
+            }
             e.combo_index = combo_index;
             e.requested_seed = requested_seed;
             e.seeds_skipped = attempt;
@@ -1924,7 +2214,25 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
             // Hard certificate gate first, in both modes: an
             // ungenerated, non-unique, or certificate-less
             // candidate is never accepted, however distinct.
-            if let Err(gate_error) = admit_entry(&e) {
+            let admission = if slot_stats.returned_admitted {
+                Ok(())
+            } else {
+                admit_entry(&e)
+            };
+            if let Err(gate_error) = admission {
+                if e.combo.family != "custom" && !slot_stats.returned_counted {
+                    gate_rejected_cache.insert(
+                        (combo_index, candidate_seed),
+                        gate_error.starts_with("shortcut gate"),
+                    );
+                }
+                if !slot_stats.returned_counted {
+                    if gate_error.starts_with("shortcut gate") {
+                        gate_rejected_shortcut += 1;
+                    } else {
+                        gate_rejected_other += 1;
+                    }
+                }
                 if e.combo.family == "custom" && !grid_index {
                     // The seed cannot change a custom spec under
                     // slot encoding, so retrying seeds can never
@@ -1970,6 +2278,7 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
                         ));
                     }
                     seeds_skipped += 1;
+                    gate_rejected_other += 1;
                     continue;
                 }
             }
@@ -2005,7 +2314,19 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
                     ));
                 }
                 seeds_skipped += 1;
+                gate_rejected_other += 1;
+                // Duplicate rejection is monotone (the seen set
+                // only grows), so this (combination, seed) can
+                // be cached as other-rejected for later slots.
+                if e.combo.family != "custom" {
+                    gate_rejected_cache.insert((combo_index, candidate_seed), false);
+                }
                 continue;
+            }
+            if EXTRA_FAMILIES.contains(&e.combo.family.as_str()) {
+                gate_issued_partial += 1;
+            } else {
+                gate_issued_full += 1;
             }
             seen_keys.insert(task_key(&e));
             if profile.strict_distinct {
@@ -2032,7 +2353,7 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
             Some(e) => entries.push(e),
             None if profile.strict_distinct => {
                 return Err(format!(
-                    "strict-distinct exhaustion at slot {slot}: {} candidate seeds examined from requested seed {requested_seed}, all duplicate, ungenerated, or without a proven-unique certificate{}{cross_note}; the declared task space cannot supply {} pairwise-distinct certified tasks (finite space, pigeonhole) — enlarge sizes/families/symbols or reduce count",
+                    "strict-distinct exhaustion at slot {slot}: {} candidate seeds examined from requested seed {requested_seed}, all duplicate, ungenerated, without a proven-unique certificate, or cheap-solved (shortcut gate: {gate_rejected_shortcut} rejected of {gate_candidates} candidates examined so far; shortfall is explicit, never ungated filling){}{cross_note}; the declared task space cannot supply {} pairwise-distinct certified tasks (finite space, pigeonhole) — enlarge sizes/families/symbols or reduce count",
                     examined_slot,
                     last_gate_error
                         .as_deref()
@@ -2043,7 +2364,7 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
             }
             None => {
                 return Err(format!(
-                    "certificate-gate exhaustion at slot {slot}: {} candidate seeds examined from requested seed {requested_seed}, all ungenerated, without a proven-unique certificate, or cross-battery duplicates{}{cross_note}; refusing to emit an uncertified or leaked measurement task — enlarge sizes/families/symbols or raise max_attempts_per_slot",
+                    "certificate-gate exhaustion at slot {slot}: {} candidate seeds examined from requested seed {requested_seed}, all ungenerated, without a proven-unique certificate, cheap-solved, or cross-battery duplicates (shortcut gate: {gate_rejected_shortcut} rejected of {gate_candidates} candidates examined so far; shortfall is explicit, never ungated filling){}{cross_note}; refusing to emit an uncertified, cheap-solved, or leaked measurement task — enlarge sizes/families/symbols or raise max_attempts_per_slot",
                     examined_slot,
                     last_gate_error
                         .as_deref()
@@ -2137,7 +2458,24 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
         append_seen_set(path, &new_lines)?;
         cross_battery_appended = new_lines.len();
     }
+    // Shortcut-gate accounting identity, checked for real:
+    // every candidate examined was issued, shortcut-rejected,
+    // or other-rejected, and issued split full/partial covers
+    // the battery exactly.
+    if gate_candidates != ordered.len() + gate_rejected_shortcut + gate_rejected_other
+        || gate_issued_full + gate_issued_partial != ordered.len()
+    {
+        return Err(format!(
+            "shortcut-gate accounting gate: candidates={gate_candidates} issued={} (full={gate_issued_full} partial={gate_issued_partial}) rejected_shortcut={gate_rejected_shortcut} rejected_other={gate_rejected_other}; refusing to emit a battery whose gate accounting does not close",
+            ordered.len()
+        ));
+    }
     Ok(Battery {
+        gate_candidates,
+        gate_rejected_shortcut,
+        gate_rejected_other,
+        gate_issued_full,
+        gate_issued_partial,
         distinct_ideals: seen_ideals.len(),
         distinct_tasks: seen_keys.len(),
         distinct_prompts: emitted_prompts.len(),
@@ -2155,6 +2493,13 @@ pub fn generate_battery(profile: &BatteryProfile) -> Result<Battery, String> {
         seed_encoding: profile.seed_encoding.clone(),
         seeds_consumed,
         seeds_skipped,
+        headline: profile.headline,
+        seed_commitment: profile
+            .headline
+            .then(|| seed_commitment(profile.seed_start, profile.count)),
+        canary: profile
+            .headline
+            .then(|| battery_canary(profile.seed_start, profile.count)),
         entries: ordered,
     })
 }
@@ -2337,6 +2682,69 @@ mod tests {
             );
             assert!(BatteryProfile::from_json(&json).is_err(), "symbol {sym:?}");
         }
+    }
+
+    #[test]
+    fn shortcut_gate_mandatory_tiling_killer_cell_and_counters() {
+        // Tiling 25x25 single-content is the cell that killed
+        // the cheap-solver leaf (ungated: 15/40 solved by
+        // position-copy baselines). Gated issuance must issue
+        // only admitted tasks, count shortcut rejections, and
+        // close the accounting identity.
+        let p = BatteryProfile::from_json(
+            r#"{"families":["tiling"],"sizes":[25],"contents":["single"],
+                "symbols":["+"],"count":12,"seed_start":20261221}"#,
+        )
+        .unwrap();
+        let b = generate_battery(&p).unwrap();
+        assert_eq!(b.entries.len(), 12);
+        assert_eq!(b.gate_issued_full, 12);
+        assert_eq!(b.gate_issued_partial, 0);
+        assert!(
+            b.gate_rejected_shortcut > 0,
+            "killer cell must actually reject cheap-solved candidates"
+        );
+        assert_eq!(
+            b.gate_candidates,
+            b.entries.len() + b.gate_rejected_shortcut + b.gate_rejected_other
+        );
+        for e in &b.entries {
+            let gate = gate_task(e.certificate_task.as_ref().unwrap());
+            assert!(
+                gate.admitted,
+                "issued cheap-solved task: {:?}",
+                gate.violations
+            );
+            assert!(admit_entry(e).is_ok());
+        }
+        let json = b.to_json(&p);
+        assert!(json.contains("\"gate_rejected_shortcut\":"), "{json}");
+        assert!(json.contains("full:13-cheap-baselines-admitted"), "{json}");
+    }
+
+    #[test]
+    fn shortcut_gate_partial_label_for_private_constraint_families() {
+        // Semantic entries carry private constraints: full gate
+        // would be privileged (greedy 30/30 from private pins),
+        // so they issue under the labelled partial fill gate.
+        let p = BatteryProfile::from_json(
+            r#"{"families":["semantic"],"sizes":[25],"contents":["single"],
+                "symbols":["+"],"count":6,"seed_start":1000}"#,
+        )
+        .unwrap();
+        let b = generate_battery(&p).unwrap();
+        assert_eq!(b.entries.len(), 6);
+        assert_eq!(b.gate_issued_full, 0);
+        assert_eq!(b.gate_issued_partial, 6);
+        assert_eq!(
+            b.gate_candidates,
+            b.entries.len() + b.gate_rejected_shortcut + b.gate_rejected_other
+        );
+        let json = b.to_json(&p);
+        assert!(
+            json.contains("partial:4-prompt-visible-fill-baselines-admitted"),
+            "{json}"
+        );
     }
 
     #[test]
@@ -2663,7 +3071,7 @@ mod tests {
                 symbol: ["+", "#"][(i / 6) % 2].into(),
             };
             let seed = 900_001 + i as u64;
-            let e = generate_slot(&profile, &combo, seed, i).unwrap();
+            let (e, _stats) = generate_slot(&profile, &combo, seed, i).unwrap();
             assert!(e.generated && e.unique, "seed {seed} not certified");
             admit_entry(&e).unwrap();
             // Grid never shrinks below the declared combo size.
@@ -3226,5 +3634,64 @@ mod tests {
             assert!(first.entries.iter().all(|y| y.ideal_rows != x.ideal_rows));
         }
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn headline_battery_requires_secret_seed_and_seen_set() {
+        // Gap 3 regression: the public default seed stream is
+        // diagnostic-only; headline issuance refuses it, refuses
+        // a missing seen-set, and emits commitment + canary
+        // (manifest only) when the protocol is honoured.
+        let mut p = BatteryProfile::default();
+        p.headline = true;
+        p.count = 2;
+        assert!(
+            generate_battery(&p).is_err(),
+            "default seed accepted headline"
+        );
+        p.seed_start = (1u64 << 63) + 12345;
+        assert!(
+            generate_battery(&p).is_err(),
+            "headline without seen-set accepted"
+        );
+        let path = seen_temp_path("headline");
+        let _ = std::fs::remove_file(&path);
+        p.seen_set_file = Some(path.clone());
+        let b = generate_battery(&p).unwrap();
+        assert!(b.headline);
+        let commitment = b.seed_commitment.clone().unwrap();
+        assert!(verify_seed_commitment(p.seed_start, p.count, &commitment));
+        assert!(!verify_seed_commitment(
+            p.seed_start + 1,
+            p.count,
+            &commitment
+        ));
+        let canary = b.canary.clone().unwrap();
+        assert!(canary.starts_with("mizan-canary-"));
+        for e in &b.entries {
+            assert!(!e.prompt.contains(&canary), "canary leaked into prompt");
+        }
+        // Derived slot seeds are not the public sequential stream.
+        assert_ne!(derive_secret_seed(p.seed_start, 0), p.seed_start);
+        assert_ne!(
+            derive_secret_seed(p.seed_start, 0),
+            derive_secret_seed(p.seed_start, 1)
+        );
+        let json = b.to_json(&p);
+        assert!(json.contains("\"headline\": true"), "{json}");
+        assert!(json.contains(&commitment));
+        let _ = std::fs::remove_file(&path);
+        // Partially-gated family refused headline.
+        let mut pp = p.clone();
+        pp.families = vec!["semantic".into()];
+        assert!(generate_battery(&pp).is_err());
+        // Diagnostic default stays non-headline and labelled.
+        let d = generate_battery(&BatteryProfile {
+            count: 1,
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(!d.headline && d.seed_commitment.is_none() && d.canary.is_none());
     }
 }

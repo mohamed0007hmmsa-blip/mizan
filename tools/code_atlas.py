@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Mizan Code Atlas: a multidimensional relation map of this codebase.
 
-Why this ships with the project: the engine is large (78 Rust files,
-~106k lines; 53 Lean files, ~56k lines) and hard to hold in one head,
+Why this ships with the project: the engine is large (90 Rust files,
+~123k lines; 67 Lean files, ~64k lines) and hard to hold in one head,
 human or model. The atlas applies the same generalized pattern
 machinery as the measurement engine to the code itself:
 
@@ -136,6 +136,13 @@ DEFAULT_CONFIG = {
     # may run only the allowlisted cargo-test harnesses discovered
     # in the project (see build_fuzz_plan / run_fuzz_plan).
     "fuzz_plan": True,
+    # Optional premise registry (sculpting leaf -> theorem/code/test
+    # binding, checked by tools/check_premise_registry.py).  Empty =
+    # disabled, zero behaviour change.  premise_root is the directory
+    # registry paths are relative to (may be ../.. when theorems live
+    # in sibling isolated dirs; that fact stays visible, not hidden).
+    "premise_registry": "",
+    "premise_root": ".",
 }
 _CONFIG_TYPES = {
     "name": str, "rust": list, "lean": list, "proof_cards": list,
@@ -144,7 +151,7 @@ _CONFIG_TYPES = {
     "proof_links": str, "proof_card_segment": str,
     "proof_link_pairs": list, "extraction_links": str,
     "audit_baseline": str, "suggestions": bool,
-    "fuzz_plan": bool,
+    "fuzz_plan": bool, "premise_registry": str, "premise_root": str,
 }
 
 
@@ -873,6 +880,31 @@ def run_scip(root, out_path):
 
 # ---------------------------------------------------------------- graph
 
+
+def premise_stats(root, cfg):
+    """Premise-binding counts for Atlas summary, or {} if unconfigured.
+
+    Delegates to check_premise_registry (same directory): binding
+    integrity only -- symbols exist, hashes fresh, status earned.
+    Never a proof that Rust equals Lean or that a premise is true.
+    Unlinked leaves are counted, not hidden; the gate itself is
+    check_premise_registry.py without --allow-unlinked.
+    """
+    rel = cfg.get("premise_registry") or ""
+    if not rel:
+        return {}
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "check_premise_registry",
+        Path(__file__).resolve().parent / "check_premise_registry.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    data = json.loads((Path(root) / rel).read_text())
+    proot = (Path(root) / cfg.get("premise_root", ".")).resolve()
+    _errors, _warnings, summary = mod.check_registry(
+        data, proot, allow_unlinked=True)
+    return summary
+
 def build(root=ROOT, scip_path=None, config=None):
     """Build the multidimensional graph. Returns a JSON-ready dict.
 
@@ -1425,6 +1457,7 @@ def build(root=ROOT, scip_path=None, config=None):
         "scip": scip_stats,
         "semantic_precision": "compiler" if scip_stats else "approximate",
     }
+    stats.update(premise_stats(root, cfg))
     return {"schema_version": ATLAS_SCHEMA_VERSION,
             "root": str(root), "config": {
                 k: v for k, v in cfg.items() if not k.startswith("_")},

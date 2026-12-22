@@ -2507,14 +2507,16 @@ impl TaskExtension for RelationalRules {
         // Explicit re-check on the rebuilt stated rules, so
         // this entry point does not merely trust `build`.
         let correspondence = verify_correspondence(&built)?;
-        Ok(task.prompt == built.prompt(&options.mode)
-            && task.ideal == built.ideal(&options.mode)
-            && task.meta("certificate") == Some(built.certificate.as_str())
-            && task.meta("rules") == Some(built.constraints.len().to_string().as_str())
-            && task.meta("size") == Some(built.size.to_string().as_str())
-            && task.meta("symbols") == Some(built.glyphs.len().to_string().as_str())
-            && correspondence.forced == built.positions
-            && correspondence.rules_checked == built.constraints.len())
+        Ok(
+            crate::fairness::raw_task(task).prompt == built.prompt(&options.mode)
+                && task.ideal == built.ideal(&options.mode)
+                && task.meta("certificate") == Some(built.certificate.as_str())
+                && task.meta("rules") == Some(built.constraints.len().to_string().as_str())
+                && task.meta("size") == Some(built.size.to_string().as_str())
+                && task.meta("symbols") == Some(built.glyphs.len().to_string().as_str())
+                && correspondence.forced == built.positions
+                && correspondence.rules_checked == built.constraints.len(),
+        )
     }
 }
 
