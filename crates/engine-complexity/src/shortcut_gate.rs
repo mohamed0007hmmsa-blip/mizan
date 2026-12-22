@@ -746,6 +746,45 @@ pub fn cheap_baseline_scores(task: &Task) -> Vec<BaselineScore> {
         .collect()
 }
 
+/// The prompt-visible fill baselines: the only cheap baselines
+/// that read nothing but grid dimensions and the first alphabet
+/// pair. The other nine read the task's rules (position pins,
+/// exclusion rectangles, count demand, symmetry/tiling
+/// parameters), which is prompt-visible information only when
+/// the printed prompt states the rules (propagation families,
+/// correspondence-checked). For semantic/compositional/custom
+/// tasks the retained rules are PRIVATE constraints pinning the
+/// ideal and are never printed, so a rule-reading baseline has
+/// privileged access a model never gets: measured 2026-12-21,
+/// `greedy` solves 30/30 semantic and 30/30 compositional battery
+/// tasks by reading those private pins. The full gate is
+/// therefore invalid, not merely strict, on such tasks; only
+/// this fill subset may gate them, and the result must be
+/// labelled partial wherever it is reported.
+pub const PROMPT_VISIBLE_FILL_BASELINES: [&str; 4] = [
+    "all_empty",
+    "all_filled_first",
+    "checkerboard_phase0",
+    "checkerboard_phase1",
+];
+
+/// Fill baselines (see [`PROMPT_VISIBLE_FILL_BASELINES`]) that
+/// reproduce `task`'s ideal exactly. A structurally corrupt
+/// task yields `["not_gateable"]`: fail closed, never a silent
+/// pass. This is a partial gate for private-constraint tasks;
+/// it bounds degenerate fill capture only.
+pub fn fill_baseline_violations(task: &Task) -> Vec<&'static str> {
+    if !gateable(task) {
+        return vec!["not_gateable"];
+    }
+    cheap_baseline_drawings(task)
+        .into_iter()
+        .filter(|(name, _)| PROMPT_VISIBLE_FILL_BASELINES.contains(name))
+        .filter(|(_, drawing)| *drawing == task.ideal)
+        .map(|(name, _)| name)
+        .collect()
+}
+
 /// Admission-gate outcome for one task.
 #[derive(Clone, Debug)]
 pub struct TaskGate {

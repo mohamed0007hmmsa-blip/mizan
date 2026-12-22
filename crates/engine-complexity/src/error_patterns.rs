@@ -1461,6 +1461,13 @@ pub struct BayesAttackPlan {
     pub headline_ruler_changed: bool,
     /// Whether bayes ordering was actually applied.
     pub selector_enabled: bool,
+    /// `fixed_default` / `optional_experimental` /
+    /// `kill_gate_enabled` (bayes_select::DiagnosticMode).
+    pub selector_mode: String,
+    /// True only for opt-in experimental ordering while kill
+    /// evidence is failing: results are diagnostic discovery,
+    /// never headline, and kill reasons stay reported.
+    pub experimental: bool,
     /// Failed kill clauses (empty iff enabled).
     pub kill_reasons: Vec<String>,
     /// Logged selection probability of the ordering policy
@@ -1497,9 +1504,55 @@ pub fn adversary_next_round_bayes(
     away_per_pattern: usize,
     evidence: Option<&crate::bayes_select::KillGateEvidence>,
 ) -> Option<BayesAttackPlan> {
+    adversary_next_round_bayes_mode(
+        observations,
+        rounds,
+        start_level,
+        away_per_pattern,
+        evidence,
+        false,
+    )
+}
+
+/// Optional experimental diagnostic attack plan (Mohamed's
+/// rule: experimental, never mandatory). With `opt_in` the
+/// intent-aware model-averaged selector may REORDER the same
+/// fixed diagnostic probes even while kill-gate evidence is
+/// failing; the plan is labelled experimental, kill reasons
+/// stay reported, and headline / locked-confirmation selection
+/// remains forbidden in code. Without opt-in this is exactly
+/// the fixed-default plan. This is how fresh labelled attack
+/// data to improve the selector is gathered honestly.
+pub fn adversary_next_round_bayes_optional(
+    observations: &[PatternObservation],
+    rounds: &[AttackRound],
+    start_level: u64,
+    away_per_pattern: usize,
+    evidence: Option<&crate::bayes_select::KillGateEvidence>,
+    opt_in: bool,
+) -> Option<BayesAttackPlan> {
+    adversary_next_round_bayes_mode(
+        observations,
+        rounds,
+        start_level,
+        away_per_pattern,
+        evidence,
+        opt_in,
+    )
+}
+
+fn adversary_next_round_bayes_mode(
+    observations: &[PatternObservation],
+    rounds: &[AttackRound],
+    start_level: u64,
+    away_per_pattern: usize,
+    evidence: Option<&crate::bayes_select::KillGateEvidence>,
+    opt_in: bool,
+) -> Option<BayesAttackPlan> {
     use crate::bayes_select::{
-        order_for_purpose, template_likelihood, Candidate, Constraints, Hypothesis, Outcome,
-        Posterior, SelectionPurpose,
+        expand_strength_grid, marginal_probabilities, order_for_purpose, order_optional_diagnostic,
+        template_likelihood_kind, Candidate, Constraints, DiagnosticMode, Hypothesis, Outcome,
+        Posterior, ProbeKind, SelectionPurpose, STRENGTH_GRID,
     };
     let level = next_attack_level(rounds, start_level)?;
     let patterns = collect_patterns(observations);
@@ -1513,7 +1566,7 @@ pub fn adversary_next_round_bayes(
         .iter()
         .filter(|p| p.systematic)
         .map(|p| p.key.label())
-        .take(crate::bayes_select::MAX_HYPOTHESES - 4)
+        .take(crate::bayes_select::MAX_HYPOTHESES / STRENGTH_GRID.len() - 4)
         .collect();
     let mut hypotheses = vec![
         Hypothesis::NoWeakness,
@@ -1524,6 +1577,12 @@ pub fn adversary_next_round_bayes(
         hypotheses.push(Hypothesis::Weakness(label.clone()));
     }
     hypotheses.push(Hypothesis::Unknown);
+    // Intent-aware model averaging: each base hypothesis is
+    // paired with strength copies (0 / half / full declared
+    // intent effect), so eased/hardened/away probes are scored
+    // as what they are without betting on one effect size.
+    let base_hypotheses = hypotheses.clone();
+    let hypotheses = expand_strength_grid(&base_hypotheses, &STRENGTH_GRID);
     let prior = vec![1.0; hypotheses.len()];
     let mut posterior = Posterior::new(hypotheses.clone(), &prior).ok()?;
     for o in observations {
@@ -1544,7 +1603,7 @@ pub fn adversary_next_round_bayes(
             id: 0,
             branch: o.track.name().to_string(),
             targets_pattern: target.map(|s| s.to_string()),
-            likelihood: template_likelihood(&hypotheses, target),
+            likelihood: template_likelihood_kind(&hypotheses, target, ProbeKind::Matched),
             cost: 0.0,
             shortcut_risk: 0.0,
             seed: o.seed,
@@ -1569,11 +1628,16 @@ pub fn adversary_next_round_bayes(
             } else {
                 Some(p.targets_pattern.as_str())
             };
+            let kind = match p.intent {
+                ProbeIntent::ConfirmEased => ProbeKind::Eased,
+                ProbeIntent::ConfirmHardened | ProbeIntent::EscalateStrength => ProbeKind::Hardened,
+                ProbeIntent::AwayFromPattern => ProbeKind::Away,
+            };
             Candidate {
                 id: i as u64,
                 branch: p.track.clone(),
                 targets_pattern: target.map(|s| s.to_string()),
-                likelihood: template_likelihood(&hypotheses, target),
+                likelihood: template_likelihood_kind(&hypotheses, target, kind),
                 cost: 0.0,
                 shortcut_risk: 0.0,
                 seed: p.seed,
@@ -1591,27 +1655,43 @@ pub fn adversary_next_round_bayes(
         None => vec!["no_evidence".to_string()],
     };
     let mut selector_enabled = false;
-    if kill_reasons.is_empty() {
-        if let Ok(order) = order_for_purpose(
+    let mut selector_mode = DiagnosticMode::FixedDefault;
+    let order_result = if kill_reasons.is_empty() {
+        selector_mode = DiagnosticMode::KillGateEnabled;
+        order_for_purpose(
             &posterior,
             &candidates,
             &constraints,
             SelectionPurpose::DiagnosticDiscovery,
             evidence,
-        ) {
-            // Reorder only: same probes, same seeds, same plan
-            // multiset. Probes excluded by feasibility (reused
-            // seed) keep their relative order at the tail.
-            let mut reordered: Vec<TargetedProbe> =
-                order.iter().map(|&i| probes[i].clone()).collect();
-            for (i, p) in probes.iter().enumerate() {
-                if !order.contains(&i) {
-                    reordered.push(p.clone());
-                }
+        )
+    } else if opt_in {
+        selector_mode = DiagnosticMode::OptionalExperimental;
+        order_optional_diagnostic(
+            &posterior,
+            &candidates,
+            &constraints,
+            SelectionPurpose::DiagnosticDiscovery,
+            true,
+        )
+    } else {
+        Err(crate::bayes_select::SelectError::SelectorKilled)
+    };
+    if let Ok(order) = order_result {
+        // Reorder only: same probes, same seeds, same plan
+        // multiset. Probes excluded by feasibility (reused
+        // seed) keep their relative order at the tail.
+        let mut reordered: Vec<TargetedProbe> = order.iter().map(|&i| probes[i].clone()).collect();
+        for (i, p) in probes.iter().enumerate() {
+            if !order.contains(&i) {
+                reordered.push(p.clone());
             }
-            probes = reordered;
-            selector_enabled = true;
         }
+        probes = reordered;
+        selector_enabled = true;
+    }
+    if !selector_enabled {
+        selector_mode = DiagnosticMode::FixedDefault;
     }
     Some(BayesAttackPlan {
         level,
@@ -1619,14 +1699,22 @@ pub fn adversary_next_round_bayes(
         diagnostic_only: true,
         headline_ruler_changed: false,
         selector_enabled,
-        kill_reasons: if selector_enabled {
+        selector_mode: selector_mode.name().to_string(),
+        experimental: selector_mode == DiagnosticMode::OptionalExperimental,
+        // Kill reasons stay reported in optional experimental
+        // mode: the label must not hide failing evidence.
+        kill_reasons: if selector_mode == DiagnosticMode::KillGateEnabled {
             Vec::new()
         } else {
             kill_reasons
         },
         selection_probability: 1.0,
-        hypotheses: hypotheses.iter().map(|h| h.label()).collect(),
-        posterior_probabilities: posterior.probabilities(),
+        hypotheses: base_hypotheses.iter().map(|h| h.label()).collect(),
+        posterior_probabilities: marginal_probabilities(
+            &posterior,
+            base_hypotheses.len(),
+            STRENGTH_GRID.len(),
+        ),
     })
 }
 
@@ -1862,6 +1950,34 @@ mod attack_round_tests {
         got.sort_unstable();
         want.sort_unstable();
         assert_eq!(got, want);
+        assert_eq!(plan.selector_mode, "kill_gate_enabled");
+        assert!(!plan.experimental);
+        // Optional experimental (Mohamed: experimental, never
+        // mandatory): without opt-in the fixed order stands;
+        // with opt-in the same probes may be reordered, labelled
+        // experimental, kill reasons still reported, headline
+        // untouched.
+        let plan =
+            adversary_next_round_bayes_optional(&rows, &r, 10, 3, Some(&measured), false).unwrap();
+        assert!(!plan.selector_enabled);
+        assert_eq!(plan.selector_mode, "fixed_default");
+        assert_eq!(
+            plan.probes.iter().map(|p| p.seed).collect::<Vec<_>>(),
+            fixed.iter().map(|p| p.seed).collect::<Vec<_>>()
+        );
+        let plan =
+            adversary_next_round_bayes_optional(&rows, &r, 10, 3, Some(&measured), true).unwrap();
+        assert!(plan.selector_enabled);
+        assert!(plan.experimental);
+        assert_eq!(plan.selector_mode, "optional_experimental");
+        assert!(plan.diagnostic_only && !plan.headline_ruler_changed);
+        assert!(plan
+            .kill_reasons
+            .contains(&"heldout_logloss_not_better".to_string()));
+        let mut got: Vec<u64> = plan.probes.iter().map(|p| p.seed).collect();
+        got.sort_unstable();
+        assert_eq!(got, want);
+        assert!((plan.posterior_probabilities.iter().sum::<f64>() - 1.0).abs() < 1e-9);
     }
 }
 

@@ -470,7 +470,14 @@ fn score_reply(ideal_rows: &[String], reply: &str) -> (f64, f64) {
                     .saturating_sub(ideal.get(i).map_or(0, |r| r.len()))
             })
             .sum();
-        let exact = reply.lines().collect::<Vec<_>>()
+        // Declared whitespace equivalence (fairness architecture):
+        // blank lines / edge whitespace are a form defect only,
+        // never a verdict zero when content is exact.
+        let exact = reply
+            .lines()
+            .map(str::trim)
+            .filter(|r| !r.is_empty())
+            .collect::<Vec<_>>()
             == ideal_rows.iter().map(|r| r.as_str()).collect::<Vec<_>>();
         return (
             if exact { 1.0 } else { 0.0 },
@@ -520,7 +527,13 @@ fn score_reply(ideal_rows: &[String], reply: &str) -> (f64, f64) {
     // Space-separated cells or blank lines keep their content
     // error (0 when the cells are right) but verdict 0, as in
     // `verify_answer`; token trimming matches that parser.
-    let reply_lines: Vec<&str> = reply.lines().collect();
+    // Blank lines / edge whitespace: form defect only (declared
+    // equivalence); internal separator form still exact.
+    let reply_lines: Vec<&str> = reply
+        .lines()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .collect();
     let exact = mismatched == 0
         && extra == 0
         && got.len() == ideal.len()
@@ -565,6 +578,40 @@ fn extract_reply(body: &str) -> Result<String, String> {
         .and_then(|m| m.get("content"))
         .and_then(|c| c.as_str())
         .ok_or("provider response has no message content")?;
+    // Locked attrition rule (2026-12-22 fairness fix, gap 5),
+    // decided before data: a provider failure is no-data,
+    // never a model zero. Failure = declared failed/error
+    // finish_reason, or empty content with no positive usage
+    // (the Sol wave-2 shape: 7 rows scored 0, swinging the
+    // wave by 3.76pp). An empty reply WITH positive usage is
+    // a genuine model answer and scores zero in-denominator.
+    let finish = first
+        .get("finish_reason")
+        .and_then(|f| f.as_str())
+        .unwrap_or("");
+    if matches!(finish, "failed" | "error" | "provider_error") {
+        return Err(format!(
+            "provider failure (finish_reason={finish}); no-data, not a model zero"
+        ));
+    }
+    if content.trim().is_empty() {
+        let usage_positive = ["completion_tokens", "total_tokens", "output_tokens"]
+            .iter()
+            .any(|k| {
+                matches!(
+                    v.get("usage").and_then(|u| u.get(k)),
+                    Some(JsonValue::Int(n)) if n.parse::<i64>().unwrap_or(0) > 0
+                ) || matches!(
+                    v.get("usage").and_then(|u| u.get(k)),
+                    Some(JsonValue::Float(n)) if *n > 0.0
+                )
+            });
+        if !usage_positive {
+            return Err("provider failure (empty reply, no positive usage); \
+                 no-data, not a model zero"
+                .into());
+        }
+    }
     Ok(content.to_string())
 }
 
@@ -1864,8 +1911,11 @@ mod tests {
         // Right cells, wrong form: content error 0, verdict 0.
         let (v, e) = score_reply(&ideal, "red=+ blue=-\nblue=- red=+");
         assert_eq!((v, e), (0.0, 0.0));
+        // Blank line alone: declared equivalence, verdict stays 1.
         let (v, e) = score_reply(&ideal, "red=+,blue=-\n\nblue=-,red=+");
-        assert_eq!((v, e), (0.0, 0.0));
+        assert_eq!((v, e), (1.0, 0.0));
+        let (v, e) = score_reply(&ideal, " red=+,blue=- \nblue=-,red=+ ");
+        assert_eq!((v, e), (1.0, 0.0));
         let (v, e) = score_reply(&ideal, "red=+,blue=-\nblue=-,blue=-");
         assert_eq!(v, 0.0);
         assert!((e - 0.25).abs() < 1e-9);
@@ -1888,6 +1938,31 @@ mod tests {
         assert_eq!(extract_reply(body).unwrap(), "hello");
         assert!(extract_reply(r#"{"error":{"message":"quota"}}"#).is_err());
         assert!(extract_reply("not json").is_err());
+        // Gap-5 attrition regression: failed/empty-no-usage is
+        // provider no-data; empty with positive usage is a
+        // genuine model zero; real text with failed finish is
+        // no-data under the locked rule.
+        assert!(extract_reply(
+            r#"{"choices":[{"message":{"content":""},"finish_reason":"failed"}]}"#
+        )
+        .is_err());
+        assert!(extract_reply(r#"{"choices":[{"message":{"content":""}}]}"#).is_err());
+        assert_eq!(
+            extract_reply(
+                r#"{"choices":[{"message":{"content":""}}],"usage":{"completion_tokens":3}}"#
+            )
+            .unwrap(),
+            ""
+        );
+        assert!(extract_reply(
+            r#"{"choices":[{"message":{"content":"real text"},"finish_reason":"failed"}]}"#
+        )
+        .is_err());
+        assert_eq!(
+            extract_reply(r#"{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}"#)
+                .unwrap(),
+            "ok"
+        );
     }
 
     #[test]

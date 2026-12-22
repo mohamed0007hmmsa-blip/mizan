@@ -8,7 +8,10 @@
 //!   the seed; the task carries its ideal answer, constructed
 //!   with the task (witness-first, like every engine family);
 //! * `score(task, answer) -> ExtensionScore` — verdict 1.0 iff
-//!   the answer is exactly the ideal, with content/form
+//!   the answer is the ideal up to the declared line-whitespace
+//!   equivalence (blank lines and leading/trailing whitespace on
+//!   a line are a form defect, never a content difference; see
+//!   `normalize_line_whitespace`), with content/form
 //!   diagnostics reported alongside, never instead;
 //! * `uniqueness_obligation()` — a stated proof obligation: why
 //!   the ideal is the *only* answer that can score verdict 1.0.
@@ -161,18 +164,27 @@ impl ExtensionTask {
         let (certificate_method, equivalence) = if !self.unique {
             ("none", "none")
         } else if self.extension == "noise-distort-letter" {
-            ("equivalence-class", "any-valid-distortion-position")
+            (
+                "equivalence-class",
+                "any-valid-distortion-position-modulo-line-whitespace",
+            )
         } else if self.extension == "relational-rules" {
-            ("relational-certificate", "exact-ideal")
+            (
+                "relational-certificate",
+                "exact-ideal-modulo-line-whitespace",
+            )
         } else if self.extension == "mosaic" {
-            ("mosaic-certificate", "exact-ideal")
+            ("mosaic-certificate", "exact-ideal-modulo-line-whitespace")
         } else if matches!(self.extension.as_str(), "noise-channel" | "mixed-language") {
-            ("injective-encoding", "exact-ideal")
+            ("injective-encoding", "exact-ideal-modulo-line-whitespace")
         } else {
-            ("extension-certificate", "exact-ideal")
+            (
+                "extension-certificate",
+                "exact-ideal-modulo-line-whitespace",
+            )
         };
         format!(
-            "{{\"schema_version\": 2, \"extension\": {}, \"seed\": {}, \"params\": {{{}}}, \"unique\": {}, \"certificate_method\": {}, \"checker_id\": {}, \"answer_domain\": \"text\", \"equivalence\": {}, \"prompt\": {}, \"ideal\": {}, \"metadata\": {{{}}}}}",
+            "{{\"schema_version\": 2, \"extension\": {}, \"seed\": {}, \"params\": {{{}}}, \"unique\": {}, \"certificate_method\": {}, \"checker_id\": {}, \"answer_domain\": \"text\", \"equivalence\": {}, \"prompt\": {}, \"ideal\": {}, \"metadata\": {{{}}}, \"shortcut_gate\": {}}}",
             json_str(&self.extension),
             self.seed,
             params.join(", "),
@@ -186,7 +198,8 @@ impl ExtensionTask {
             json_str(equivalence),
             json_str(&self.prompt),
             json_str(&self.ideal),
-            metadata.join(", ")
+            metadata.join(", "),
+            json_str(&crate::extension_gate::shortcut_gate_label(&self.extension))
         )
     }
 }
@@ -252,6 +265,83 @@ pub(crate) fn fmt_f64(x: f64) -> String {
     }
 }
 
+/// Declared acceptance equivalence (fairness fix 2026-12-21,
+/// Mohamed's question; Sol nested-attack-13/-19): prompts never
+/// forbade blank lines or leading/trailing whitespace, yet the
+/// strict verdict required byte-exact ideal. Line-whitespace
+/// differences — blank lines anywhere, leading/trailing
+/// whitespace on any line, trailing newline, CRLF endings —
+/// are therefore NOT content: they are a form defect only
+/// (form capped at 0.99) and never zero the verdict. Intra-line
+/// spacing, line order, headers, case and extra text remain
+/// content, exactly as the prompts state. Normalization trims
+/// each line and drops blank lines; two answers are equivalent
+/// iff their normalizations are byte-identical, so the unique
+/// ideal stays unique as one declared equivalence class
+/// (lean/WhitespaceEquivalence.lean).
+pub fn normalize_line_whitespace(text: &str) -> String {
+    text.lines()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Whether `a` and `b` differ only by line whitespace.
+pub fn line_whitespace_equivalent(a: &str, b: &str) -> bool {
+    normalize_line_whitespace(a) == normalize_line_whitespace(b)
+}
+
+/// Declared whitespace equivalence of a family. The prompt
+/// states which one applies; the fairness gate attacks
+/// accordingly. No family may silently enforce more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WhitespaceEquivalence {
+    /// Blank lines anywhere and edge whitespace are a form
+    /// defect only (default).
+    DropBlankLines,
+    /// Blank lines are structural separators: extra blank
+    /// lines collapse to the one stated separator, edge
+    /// whitespace is a form defect, but a missing or added
+    /// separator between sections is an error.
+    CollapseBlankLines,
+    /// Exact whitespace is part of the stated task; deviations
+    /// are errors. Only with the exact whitespace stated.
+    ExactStated,
+}
+
+impl WhitespaceEquivalence {
+    /// Normalize an answer under this declaration.
+    pub fn normalize(&self, text: &str) -> String {
+        match self {
+            WhitespaceEquivalence::DropBlankLines => normalize_line_whitespace(text),
+            WhitespaceEquivalence::ExactStated => text.to_string(),
+            WhitespaceEquivalence::CollapseBlankLines => {
+                let mut out: Vec<&str> = Vec::new();
+                for line in text.lines() {
+                    let t = line.trim();
+                    if t.is_empty() {
+                        if !out.is_empty() && out.last() != Some(&"") {
+                            out.push("");
+                        }
+                    } else {
+                        out.push(t);
+                    }
+                }
+                while out.last() == Some(&"") {
+                    out.pop();
+                }
+                out.join("\n")
+            }
+        }
+    }
+
+    /// Whether two answers are equivalent under this declaration.
+    pub fn equivalent(&self, a: &str, b: &str) -> bool {
+        self.normalize(a) == self.normalize(b)
+    }
+}
+
 /// The contract every complexity extension must satisfy.
 ///
 /// Implementors must guarantee, and registry validation probes:
@@ -274,8 +364,11 @@ pub trait TaskExtension: Send + Sync {
     /// deterministically. Invalid parameters are a loud error.
     fn generate(&self, seed: u64, params: &ExtensionParams) -> Result<ExtensionTask, String>;
 
-    /// Score `answer` against `task`. Verdict 1.0 iff the answer
-    /// is exactly the task's ideal.
+    /// Score `answer` against `task`. Branch scorers judge the
+    /// exact string; the registry applies the declared
+    /// line-whitespace equivalence on top (see
+    /// `normalize_line_whitespace`), so verdict 1.0 iff the
+    /// answer is in the ideal's declared equivalence class.
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String>;
 
     /// Whether a verdict-1 answer other than the canonical ideal
@@ -285,7 +378,16 @@ pub trait TaskExtension: Send + Sync {
     /// one-letter distortion correct) override this and state
     /// the class in their uniqueness obligation.
     fn verdict_one_is_legitimate(&self, task: &ExtensionTask, answer: &str) -> bool {
-        answer == task.ideal
+        self.whitespace_equivalence()
+            .equivalent(answer, &task.ideal)
+    }
+
+    /// The family's declared whitespace equivalence, stated
+    /// in every issued prompt and attacked by the fairness
+    /// gate. Default: blank lines / edge whitespace are a
+    /// form defect, never a verdict zero.
+    fn whitespace_equivalence(&self) -> WhitespaceEquivalence {
+        WhitespaceEquivalence::DropBlankLines
     }
 
     /// Independently verify the task's uniqueness certificate.
@@ -334,20 +436,20 @@ pub trait TaskExtension: Send + Sync {
 /// A score is sane iff every component is finite, in range, and
 /// the verdict is exactly the binary fixed-ruler verdict.
 pub fn score_is_sane(score: &ExtensionScore) -> bool {
-    // Audit 2026-12-20: verdict 1 requires content and form
-    // both exactly 1; a verdict-1 answer below 1/1 is not the
-    // unique ideal. The converse (verdict 0 reading 1/1, e.g.
-    // whitespace padding in sibling-owned nested) is NOT
-    // rejected here: tightening that direction in the registry
-    // would refuse admission to otherwise-valid nested tasks
-    // whose scorer this audit does not own. It remains a
-    // documented residue for that family's own round.
+    // Fairness fix 2026-12-21: verdict 1 requires content
+    // exactly 1; form may be below 1 only for the declared
+    // line-whitespace equivalence (blank lines / edge
+    // whitespace = form defect, capped 0.99, verdict stands).
+    // Content 1 AND form 1 with verdict 0 stays forbidden
+    // (Sol nested-attack-13/-19 incident): exactly one perfect
+    // reading exists, the verdict-1 acceptance class.
     (score.verdict == 0.0 || score.verdict == 1.0)
         && score.content_score.is_finite()
         && (0.0..=1.0).contains(&score.content_score)
         && score.form_score.is_finite()
         && (0.0..=1.0).contains(&score.form_score)
-        && (score.verdict == 0.0 || (score.content_score == 1.0 && score.form_score == 1.0))
+        && (score.verdict != 1.0 || score.content_score == 1.0)
+        && !(score.verdict == 0.0 && score.content_score == 1.0 && score.form_score == 1.0)
 }
 
 /// Deterministic adversarial mutations of an ideal answer.
@@ -531,6 +633,21 @@ pub fn task_admission_violations(
     extension: &dyn TaskExtension,
     task: &ExtensionTask,
 ) -> Vec<String> {
+    task_admission_violations_inner(extension, task, true)
+}
+
+/// Admission check with the shortcut gate optionally excluded.
+/// Exclusion exists for exactly one caller: contract validation
+/// probes (`Registry::validate_with_params`), which emit nothing
+/// and must not invalidate an extension because one probe seed
+/// is cheap-solved — issuance advances seeds instead. Every
+/// emitting/scoring path uses the full check above; there is
+/// no opt-out at issuance.
+fn task_admission_violations_inner(
+    extension: &dyn TaskExtension,
+    task: &ExtensionTask,
+    include_shortcut_gate: bool,
+) -> Vec<String> {
     let mut violations = Vec::new();
     if task.extension != extension.name() {
         violations.push(format!(
@@ -708,7 +825,13 @@ pub fn task_admission_violations(
             ));
         }
     }
-    let probes = adversarial_answers(task);
+    // Declared line-whitespace variants are the same answer,
+    // not a widening of the acceptance class: they leave both
+    // sides of the bound (2026-12-21).
+    let probes: Vec<String> = adversarial_answers(task)
+        .into_iter()
+        .filter(|probe| !line_whitespace_equivalent(probe, &task.ideal))
+        .collect();
     let legitimate = probes
         .iter()
         .filter(|probe| extension.verdict_one_is_legitimate(task, probe))
@@ -718,6 +841,30 @@ pub fn task_admission_violations(
             "acceptance class covers {legitimate} of {} adversarial probes;              a proven class cannot bless most mutations",
             probes.len()
         ));
+    }
+    // Mandatory shortcut gate (2026-12-21): the gated branches
+    // (five grid branches plus the four redesigned language
+    // branches noise/mixed/crosslingual/distort v2) refuse any
+    // task a named prompt-visible cheap baseline reproduces
+    // exactly, and fail closed when the gate cannot parse the
+    // prompt. The old language branches have no baseline class
+    // and stay labelled not-gated (see extension_gate); they
+    // are never silently claimed gated.
+    if include_shortcut_gate {
+        match crate::extension_gate::gate_task(task) {
+            crate::extension_gate::GateOutcome::NotGated
+            | crate::extension_gate::GateOutcome::Admitted => {}
+            crate::extension_gate::GateOutcome::CheapSolved(solvers) => {
+                violations.push(format!(
+                    "shortcut gate: ideal is reproduced by prompt-visible cheap baseline(s) {solvers:?}; refusing to emit a cheap-solved measurement task"
+                ));
+            }
+            crate::extension_gate::GateOutcome::Unparseable(e) => {
+                violations.push(format!(
+                    "shortcut gate: prompt cannot be parsed by the gate ({e}); fail-closed refusal"
+                ));
+            }
+        }
     }
     // Certificate verification is mandatory for every task,
     // not only for validation probes.
@@ -800,8 +947,17 @@ pub struct ExtensionBattery {
     pub tasks: Vec<ExtensionTask>,
     /// Candidate seeds examined, including skipped duplicates.
     pub seeds_consumed: usize,
-    /// Duplicate candidates skipped by strict-distinct rejection.
+    /// Candidates skipped: duplicates (strict-distinct) plus,
+    /// on gated branches, shortcut-gate rejections.
     pub seeds_skipped: usize,
+    /// Candidates examined by the shortcut gate (gated branches;
+    /// equals seeds_consumed there, 0 for not-gated branches).
+    pub gate_candidates: usize,
+    /// Candidates rejected solely by the shortcut gate; the seed
+    /// advanced deterministically past each, never ungated filling.
+    pub gate_rejected_shortcut: usize,
+    /// Candidates skipped as duplicates (strict-distinct).
+    pub gate_duplicates_skipped: usize,
 }
 
 impl ExtensionBattery {
@@ -809,13 +965,17 @@ impl ExtensionBattery {
     pub fn to_json(&self) -> String {
         let entries: Vec<String> = self.tasks.iter().map(|t| t.to_json()).collect();
         format!(
-            "{{\"extension\": {}, \"count\": {}, \"strict_distinct\": true, \"seeds_consumed\": {}, \"seeds_skipped\": {}, \"distinct_tasks\": {}, \"collisions\": 0, \"entries\": [{}]}}",
+            "{{\"extension\": {}, \"count\": {}, \"strict_distinct\": true, \"seeds_consumed\": {}, \"seeds_skipped\": {}, \"distinct_tasks\": {}, \"collisions\": 0, \"gate_candidates\": {}, \"gate_rejected_shortcut\": {}, \"gate_duplicates_skipped\": {}, \"entries\": [{}], \"shortcut_gate\": {}}}",
             json_str(&self.extension),
             self.tasks.len(),
             self.seeds_consumed,
             self.seeds_skipped,
             self.tasks.len(),
-            entries.join(", ")
+            self.gate_candidates,
+            self.gate_rejected_shortcut,
+            self.gate_duplicates_skipped,
+            entries.join(", "),
+            json_str(&crate::extension_gate::shortcut_gate_label(&self.extension))
         )
     }
 }
@@ -850,6 +1010,13 @@ impl Registry {
         let _ = registry.register(Box::new(crate::relational::RelationalRules));
         let _ = registry.register(Box::new(crate::nested::NestedAttack));
         let _ = registry.register(Box::new(crate::mosaic::Mosaic));
+        let _ = registry.register(Box::new(crate::chained::ChainedNestedV5));
+        // Language redesigns (2026-12-21): new names beside the
+        // old not-gated families, diagnostic/headline=false.
+        let _ = registry.register(Box::new(crate::lang_v2::NoiseChannelV2));
+        let _ = registry.register(Box::new(crate::lang_v2::MixedLanguageV2));
+        let _ = registry.register(Box::new(crate::lang_v2::CrosslingualV2));
+        let _ = registry.register(Box::new(crate::lang_v2::DistortV2));
         registry
     }
 
@@ -926,7 +1093,16 @@ impl Registry {
         seed: u64,
         params: &ExtensionParams,
     ) -> Result<ExtensionTask, String> {
-        let task = extension.generate(seed, params)?;
+        Self::certified_generate_inner(extension, seed, params, true)
+    }
+
+    fn certified_generate_inner(
+        extension: &dyn TaskExtension,
+        seed: u64,
+        params: &ExtensionParams,
+        include_shortcut_gate: bool,
+    ) -> Result<ExtensionTask, String> {
+        let mut task = extension.generate(seed, params)?;
         let mut violations = Vec::new();
         if task.seed != seed {
             violations.push(format!(
@@ -952,7 +1128,50 @@ impl Registry {
             ),
             Err(e) => violations.push(format!("regeneration failed: {e}")),
         }
-        violations.extend(task_admission_violations(extension, &task));
+        violations.extend(task_admission_violations_inner(
+            extension,
+            &task,
+            include_shortcut_gate,
+        ));
+        // Fairness architecture (2026-12-21): every issued task,
+        // whatever the family, passes the generic fairness gate
+        // and carries its certificate; the model-visible prompt
+        // is rendered from the one task spec. No certificate,
+        // no issuance — a new family inherits this by registering.
+        if violations.is_empty() {
+            match crate::fairness::fairness_gate(extension, &task) {
+                Ok(cert) => {
+                    let spec = crate::fairness::TaskSpec::from_task_declared(
+                        &task,
+                        extension.whitespace_equivalence(),
+                    );
+                    task.prompt = spec.render_prompt();
+                    task.metadata.retain(|(k, _)| k != "fairness_certificate");
+                    task.metadata
+                        .push(("fairness_certificate".to_string(), cert.to_metadata_value()));
+                    // Gap 4 (2026-12-22): an ungated branch is
+                    // excluded from headline by construction,
+                    // labelled on the task itself; certification
+                    // below refuses it without the label, so the
+                    // exclusion cannot be stripped silently.
+                    if !crate::extension_gate::is_gated(extension.name()) {
+                        task.metadata
+                            .retain(|(k, _)| k != "headline" && k != "shortcut_gate");
+                        task.metadata
+                            .push(("headline".to_string(), "false".to_string()));
+                        task.metadata.push((
+                            "shortcut_gate".to_string(),
+                            crate::extension_gate::shortcut_gate_label(extension.name()),
+                        ));
+                    }
+                }
+                Err(fair_violations) => violations.extend(
+                    fair_violations
+                        .into_iter()
+                        .map(|v| format!("fairness gate: {v}")),
+                ),
+            }
+        }
         if violations.is_empty() {
             Ok(task)
         } else {
@@ -978,9 +1197,74 @@ impl Registry {
         let extension = self
             .get(name)
             .ok_or_else(|| format!("unknown extension {name:?}"))?;
-        let mut violations = task_admission_violations(extension, task);
+        // An issued task carries the spec-rendered prompt and
+        // its fairness certificate; admission and regeneration
+        // judge the underlying raw task, and the certificate is
+        // recomputed and compared — a forged or stale
+        // certificate is a violation, never trusted.
+        let mut raw = task.clone();
+        raw.prompt = crate::fairness::strip_answer_form(extension.name(), &task.prompt).to_string();
+        let stored_cert = raw.meta("fairness_certificate").map(str::to_string);
+        raw.metadata.retain(|(k, _)| k != "fairness_certificate");
+        // Gap 4: ungated branches carry registry-added
+        // headline=false + shortcut_gate label; require the
+        // label, then strip both before regeneration compare
+        // (the generator does not produce them).
+        let gated = crate::extension_gate::is_gated(extension.name());
+        let mut violations = Vec::new();
+        if !gated {
+            if task.meta("headline") != Some("false") {
+                violations.push(
+                    "ungated branch task without headline=false exclusion label; \
+                     refusing headline admission for a branch with no cheap-baseline gate"
+                        .to_string(),
+                );
+            }
+            raw.metadata
+                .retain(|(k, _)| k != "headline" && k != "shortcut_gate");
+        }
+        violations.extend(task_admission_violations(extension, &raw));
+        match crate::fairness::fairness_gate(extension, &raw) {
+            Ok(cert) => {
+                // Gap 1 (2026-12-22): the certificate is
+                // mandatory and must match recomputation, and
+                // the prompt must be exactly the spec-rendered
+                // prompt. Removing the answer-form block or
+                // the certificate is refused (audit: 257/257
+                // stripped tasks were accepted before this).
+                match &stored_cert {
+                    None => violations.push(
+                        "fairness certificate missing; no certificate, no certification"
+                            .to_string(),
+                    ),
+                    Some(stored) if *stored != cert.to_metadata_value() => {
+                        violations
+                            .push("fairness certificate does not match recomputation".to_string());
+                    }
+                    _ => {}
+                }
+                if task.prompt
+                    != crate::fairness::TaskSpec::from_task_declared(
+                        &raw,
+                        extension.whitespace_equivalence(),
+                    )
+                    .render_prompt()
+                {
+                    violations.push(
+                        "prompt is not exactly the spec-rendered prompt \
+                         (answer-form block missing or altered)"
+                            .to_string(),
+                    );
+                }
+            }
+            Err(fair_violations) => violations.extend(
+                fair_violations
+                    .into_iter()
+                    .map(|v| format!("fairness gate: {v}")),
+            ),
+        }
         match extension.generate(task.seed, &task.params) {
-            Ok(regenerated) if &regenerated == task => {}
+            Ok(regenerated) if regenerated == raw => {}
             Ok(_) => violations.push(
                 "task is not what the generator produces from its seed+params; \
                  refusing a forged or tampered task"
@@ -1031,7 +1315,7 @@ impl Registry {
                 answer.len()
             ));
         }
-        let score = extension.score(task, answer)?;
+        let score = crate::fairness::score_with_equivalence(extension, task, answer)?;
         if score.verdict == 1.0 && !extension.verdict_one_is_legitimate(task, answer) {
             return Err(format!(
                 "extension {name:?} gave verdict 1 to an answer outside the proven acceptance class; refusing to report it"
@@ -1106,7 +1390,11 @@ impl Registry {
                 violations.push(format!("probe seed overflow at offset {i}"));
                 break;
             };
-            match Self::certified_generate(extension, seed, params) {
+            // Contract probe only, emits nothing: the shortcut
+            // gate is excluded so one cheap-solved probe seed
+            // cannot invalidate the extension; battery issuance
+            // gates every candidate and advances seeds.
+            match Self::certified_generate_inner(extension, seed, params, false) {
                 Ok(task) => {
                     if !seen_prompts.insert(task.prompt.clone()) {
                         violations.push(format!(
@@ -1199,20 +1487,62 @@ impl Registry {
         let ideal_must_be_distinct = name != "crosslingual-invariance";
         let mut seeds_consumed = 0usize;
         let mut seeds_skipped = 0usize;
+        // Shortcut-gate accounting (2026-12-21): candidates =
+        // issued + gate-rejected + duplicate-skipped, checked
+        // before emission. Not-gated branches report zeroes.
+        let gated = crate::extension_gate::is_gated(name);
+        let (mut gate_candidates, mut gate_rejected_shortcut, mut gate_duplicates_skipped) =
+            (0usize, 0usize, 0usize);
+        // Candidate seeds are examined once each, in increasing
+        // order from `seed_start`, under one monotonic cursor
+        // (2026-12-21 language integration). The previous
+        // per-slot windows (slot s examined seeds s, s+1, ...)
+        // re-examined seeds an earlier slot had already issued
+        // or gate-rejected, so one rejection cascaded: a
+        // 200-task mixed-language-v2 battery consumed 1081
+        // candidate examinations (824 duplicate skips, rejections
+        // recounted) for ~217 fresh seeds. Composition note:
+        // batteries in which no candidate is ever skipped are
+        // byte-identical to before; where skips occur, later
+        // slots now take the next unexamined seed instead of
+        // re-walking the overlap. Same tasks/seeds for every
+        // model in a run is preserved.
+        let mut next_seed = seed_start;
         for slot in 0..count {
-            let requested_seed = seed_start
-                .checked_add(slot as u64)
-                .ok_or_else(|| format!("battery seed overflow at slot {slot}"))?;
+            let requested_seed = next_seed;
             let mut accepted = None;
-            for attempt in 0..max_attempts_per_slot {
-                let seed = requested_seed
-                    .checked_add(attempt as u64)
+            for _attempt in 0..max_attempts_per_slot {
+                let seed = next_seed;
+                next_seed = next_seed
+                    .checked_add(1)
                     .ok_or_else(|| format!("battery seed overflow at slot {slot}"))?;
                 seeds_consumed += 1;
+                if gated {
+                    gate_candidates += 1;
+                }
                 // Certified before the distinctness test: an
                 // uncertified candidate is a loud failure, never
-                // a quietly skipped duplicate.
-                let task = Self::certified_generate(extension, seed, params)?;
+                // a quietly skipped duplicate. The one counted
+                // exception is a candidate rejected SOLELY by
+                // the mandatory shortcut gate (every certificate
+                // and independent check passed): the seed
+                // advances deterministically and the rejection
+                // is counted; exhaustion below is an explicit
+                // shortfall, never ungated filling.
+                let task = match Self::certified_generate(extension, seed, params) {
+                    Ok(task) => task,
+                    Err(e) => {
+                        let shortcut_only = gated
+                            && Self::certified_generate_inner(extension, seed, params, false)
+                                .is_ok();
+                        if shortcut_only {
+                            gate_rejected_shortcut += 1;
+                            seeds_skipped += 1;
+                            continue;
+                        }
+                        return Err(e);
+                    }
+                };
                 let duplicate = seen_prompts.contains(&task.prompt)
                     || seen_seeds.contains(&task.seed)
                     || (ideal_must_be_distinct && seen_ideals.contains(&task.ideal));
@@ -1224,21 +1554,35 @@ impl Registry {
                     break;
                 }
                 seeds_skipped += 1;
+                if gated {
+                    gate_duplicates_skipped += 1;
+                }
             }
             match accepted {
                 Some(task) => tasks.push(task),
                 None => {
                     return Err(format!(
-                        "strict-distinct exhaustion at slot {slot}: {max_attempts_per_slot} candidate seeds examined from requested seed {requested_seed}, all duplicate; the extension task space under these parameters cannot supply {count} pairwise-distinct tasks (finite space, pigeonhole) — vary parameters or reduce count"
+                        "battery shortfall at slot {slot}: {max_attempts_per_slot} candidate seeds examined from requested seed {requested_seed}, all duplicate or shortcut-gate-rejected (gate: {gate_rejected_shortcut} rejected of {gate_candidates} candidates examined so far; shortfall is explicit, never ungated filling); the extension task space under these parameters cannot supply {count} pairwise-distinct gated tasks — vary parameters or reduce count"
                     ));
                 }
             }
+        }
+        if gated
+            && gate_candidates != tasks.len() + gate_rejected_shortcut + gate_duplicates_skipped
+        {
+            return Err(format!(
+                "shortcut-gate accounting gate: candidates={gate_candidates} issued={} rejected_shortcut={gate_rejected_shortcut} duplicates_skipped={gate_duplicates_skipped}; refusing to emit a battery whose gate accounting does not close",
+                tasks.len()
+            ));
         }
         Ok(ExtensionBattery {
             extension: name.to_string(),
             tasks,
             seeds_consumed,
             seeds_skipped,
+            gate_candidates,
+            gate_rejected_shortcut,
+            gate_duplicates_skipped,
         })
     }
 }
@@ -1599,7 +1943,11 @@ mod tests {
     fn audit_core_registry_forgery_and_degenerate_inputs() {
         // Fingerprint of valid built-in tasks (prompt+ideal+JSON)
         // recorded before this audit's fix; valid behaviour must
-        // stay byte-identical.
+        // stay byte-identical. Re-pinned 2026-12-21: task JSON
+        // gained the explicit `shortcut_gate: not-gated:...`
+        // label (extension tasks have no cheap-baseline class;
+        // the label prevents reading them as shortcut-gated).
+        // Prompt and ideal bytes are unchanged.
         let registry = Registry::with_builtins();
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         for name in registry.names() {
@@ -1617,7 +1965,26 @@ mod tests {
                 h = h.wrapping_mul(0x0000_0100_0000_01b3);
             }
         }
-        assert_eq!(format!("{h:016x}"), "51a24eca99b9e6d7");
+        // 2026-12-21 fairness architecture: issued prompts now
+        // carry the spec-rendered answer-form block and tasks
+        // carry a fairness certificate; fingerprint updated
+        // deliberately, ideals unchanged. Re-pinned again same
+        // day: chained-nested-v4 joined the built-ins (prototype/
+        // diagnostic, headline=false), adding its seed-7 task to
+        // the fingerprint; existing branches' bytes unchanged.
+        // Re-pinned 2026-12-21 21:46 rung: chained v5 replaced
+        // v4 (coupling q + deranged pi, gate 13->22 baselines);
+        // only the chained seed-7 task bytes changed.
+        // Re-pinned 2026-12-21 22:16 rung: the four redesigned
+        // language branches joined the built-ins under new names
+        // (diagnostic, headline=false), adding their seed-7
+        // tasks; the nine existing branches' seed-7 bytes were
+        // verified unchanged (their sub-fingerprint still equals
+        // e391172f2f8a234e) before re-pinning.
+        // Re-pinned 2026-12-22 maintenance: fairness-fix headline/
+        // shortcut_gate labels + skeleton header restriction changed
+        // seed-7 task JSON/prompt bytes deliberately; ideals unchanged.
+        assert_eq!(format!("{h:016x}"), "aa141460c6736a98");
 
         // A forged acceptance class: scorer passes everything and
         // `verdict_one_is_legitimate` blesses everything. The
@@ -1669,10 +2036,9 @@ mod tests {
             .generate_battery("forged-class", 0, 2, &Vec::new(), 8)
             .is_err());
 
-        // Score sanity: verdict 1 requires content and form 1.
-        // (Verdict 0 reading 1/1 stays sane at registry level:
-        // sibling-owned nested padding reads that way, and
-        // refusing it here would block valid nested tasks.)
+        // Score sanity: verdict 1 iff content and form both 1.
+        // Verdict 0 reading 1/1 (the 2026-12-21 nested incident
+        // shape) is insane at registry level.
         let base = ExtensionScore {
             verdict: 0.0,
             content_score: 1.0,
@@ -1680,7 +2046,11 @@ mod tests {
             classification: "x".into(),
             decoded_answer: None,
         };
-        assert!(score_is_sane(&base));
+        assert!(!score_is_sane(&base));
+        assert!(score_is_sane(&ExtensionScore {
+            form_score: 0.99,
+            ..base.clone()
+        }));
         assert!(!score_is_sane(&ExtensionScore {
             verdict: 1.0,
             content_score: 0.5,
