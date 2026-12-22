@@ -521,10 +521,14 @@ fn rule_sentence(rule: &Rule) -> String {
 /// correspondence parser requires this exact sentence.
 pub fn answer_format_sentence(width: usize, height: usize) -> String {
     format!(
-        "Answer with ONLY the drawing: {height} lines, each line \
-         {width} cells separated by commas; each cell is \
-         colour=symbol, or . for an empty cell. No explanation, \
-         no other text."
+        "ANSWER FORM (exact): answer with ONLY the drawing: {height} lines \
+         in top-to-bottom order, each line {width} cells separated by \
+         commas with no spaces; each cell is colour=symbol, or . for an \
+         empty cell. No explanation, no other text, no code fence. \
+         Requested exact form: no blank lines, no leading or trailing \
+         spaces, no trailing newline. (Declared scoring equivalence: \
+         blank lines or leading/trailing whitespace alone never change \
+         correctness — form defect only.) Skeleton: one line of {width} comma-separated cells, repeated {height} times."
     )
 }
 
@@ -693,7 +697,11 @@ pub fn prompt_symbol(task: &Task) -> String {
          {} lines, each line exactly {} characters. Each cell is two \
          characters: a colour letter followed by a symbol, for example \
          R- or B+. Colour letters: {}. An empty cell is .. (two dots). \
-         No commas, no spaces, no explanation, just the drawing.",
+         No commas, no spaces, no explanation, just the drawing. \
+         Requested exact form: no blank lines, no leading or trailing \
+         spaces, no trailing newline. (Declared scoring equivalence: \
+         blank lines or leading/trailing whitespace alone never change \
+         correctness — form defect only.)",
         task.height,
         task.width.saturating_mul(2),
         legend.join(", ")
@@ -719,7 +727,7 @@ pub fn read_prompt(task: &Task) -> String {
     ];
     lines.extend(rows);
     lines.push("".into());
-    lines.push("No explanation, no extra text, just the description.".into());
+    lines.push("ANSWER FORM (exact): reply with the description only — no explanation, no extra text, no code fence. First line SIZE <width> <height>, then the format lines in the order they apply, last line END. Keywords and colour names are case-sensitive, single spaces between tokens, no space before a colon. Requested exact form: no blank lines, no leading or trailing spaces, no trailing newline. (Declared scoring equivalence: blank lines or leading/trailing whitespace alone never change correctness — form defect only.) Skeleton:\nSIZE <width> <height>\n<format lines>\nEND".into());
     lines.join("\n")
 }
 
