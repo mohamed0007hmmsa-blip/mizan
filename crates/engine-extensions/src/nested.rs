@@ -427,7 +427,7 @@ impl TaskExtension for NestedAttack {
             }
         }
         let (prompt, ideal, ideals) = build(task.seed, &options)?;
-        Ok(task.prompt == prompt
+        Ok(crate::fairness::raw_task(task).prompt == prompt
             && task.ideal == ideal
             && task.meta("headline") == Some("false")
             && task.meta("criterion") == Some(options.criterion.name())
@@ -503,13 +503,33 @@ impl TaskExtension for NestedAttack {
         } else {
             correct_layers.saturating_sub(extra_units) as f64 / options.depth as f64
         };
+        // Incident 2026-12-21 (Sol nested-attack-13/-19): every
+        // layer correct but blank lines between sections (and
+        // a padded header) made the reply differ from the
+        // ideal, so verdict 0 was correct under the exact-ideal
+        // ruler — yet form_score copied content and read a
+        // perfect 1.0, and the classification read
+        // "partial_3_of_3". Form now caps at 0.99 whenever
+        // content is perfect but the answer is not exact (the
+        // sibling-branch convention), so a verdict-0 answer
+        // never reads content+form both 1, and the class names
+        // the form defect instead of a partial content miss.
+        let form = if exact {
+            1.0
+        } else if content == 1.0 {
+            0.99
+        } else {
+            content
+        };
         Ok(ExtensionScore {
             verdict: if exact { 1.0 } else { 0.0 },
             content_score: content,
-            form_score: if exact { 1.0 } else { content },
+            form_score: form,
             decoded_answer: None,
             classification: if exact {
                 "nested_exact".into()
+            } else if correct_layers == options.depth && extra_units == 0 {
+                "nested_content_perfect_form_defect".into()
             } else if correct_layers == 0 {
                 "nested_all_layers_wrong".into()
             } else if extra_units > 0 {
@@ -734,6 +754,97 @@ mod tests {
                 stray.content_score,
                 (depth - 1) as f64 / depth as f64,
                 "depth {depth}"
+            );
+        }
+    }
+
+    #[test]
+    fn content_perfect_form_defect_never_reads_perfect_form() {
+        // Regression, Sol incident 2026-12-21 nested-attack-13/-19:
+        // all layers correct, blank lines between sections (and a
+        // padded first header in -13) scored verdict 0 with
+        // content 1 AND form 1, class "nested_partial_3_of_3".
+        // Verdict 0 is the exact-ideal ruler; form must cap.
+        let ext = NestedAttack;
+        for depth in ["1", "3", "6"] {
+            let task = ext
+                .generate(88121207, &params(&[("level", "8"), ("depth", depth)]))
+                .unwrap();
+            let score = |a: &str| ext.score(&task, a).unwrap();
+            let exact = score(&task.ideal);
+            assert_eq!(
+                (exact.verdict, exact.content_score, exact.form_score),
+                (1.0, 1.0, 1.0),
+                "depth {depth} exact"
+            );
+            // Incident shape: blank line before each later header.
+            let blanked = task.ideal.replace("\nLAYER ", "\n\nLAYER ");
+            let variants: Vec<(String, String)> = vec![
+                ("blank lines between layers".into(), blanked),
+                ("leading newline".into(), format!("\n{}", task.ideal)),
+                ("trailing newline".into(), format!("{}\n", task.ideal)),
+                ("padded first header".into(), format!(" {}", task.ideal)),
+                (
+                    "blank lines + padded header".into(),
+                    format!(" {}", task.ideal.replace("\nLAYER ", "\n\nLAYER ")),
+                ),
+            ];
+            for (label, answer) in variants {
+                if answer == task.ideal {
+                    continue; // depth 1 has no later header to blank
+                }
+                let s = score(&answer);
+                assert_eq!(s.verdict, 0.0, "depth {depth} {label}");
+                assert_eq!(s.content_score, 1.0, "depth {depth} {label}");
+                assert_eq!(s.form_score, 0.99, "depth {depth} {label}");
+                assert_eq!(
+                    s.classification, "nested_content_perfect_form_defect",
+                    "depth {depth} {label}"
+                );
+            }
+        }
+        // Sections out of order: content complete, form defect.
+        let task = ext.generate(42, &params(&[("depth", "3")])).unwrap();
+        // Swap whole sections 1 and 3.
+        let mut parts: Vec<String> = Vec::new();
+        let mut current = String::new();
+        for line in task.ideal.lines() {
+            if line.starts_with("LAYER ") && !current.is_empty() {
+                parts.push(current.clone());
+                current.clear();
+            }
+            current.push_str(line);
+            current.push('\n');
+        }
+        parts.push(current);
+        let swapped = format!(
+            "{}\n{}\n{}",
+            parts[2].trim_end(),
+            parts[1].trim_end(),
+            parts[0].trim_end()
+        );
+        let s = ext.score(&task, &swapped).unwrap();
+        assert_eq!(
+            (s.verdict, s.content_score, s.form_score),
+            (0.0, 1.0, 0.99),
+            "out-of-order sections"
+        );
+        assert_eq!(s.classification, "nested_content_perfect_form_defect");
+        // One cell wrong: verdict 0 and content below 1.
+        let mut chars: Vec<char> = task.ideal.chars().collect();
+        let pos = task.ideal.rfind(|c: char| c.is_alphanumeric()).unwrap();
+        chars[pos] = if chars[pos] == 'Z' { 'Y' } else { 'Z' };
+        let wrong: String = chars.into_iter().collect();
+        let s = ext.score(&task, &wrong).unwrap();
+        assert_eq!(s.verdict, 0.0, "one cell wrong");
+        assert!(s.content_score < 1.0, "one cell wrong content");
+        assert!(s.form_score < 1.0, "one cell wrong form");
+        // Sweep invariant: no mutation reads verdict 0 + 1/1.
+        for mutation in crate::extension::systematic_mutations(&task.ideal) {
+            let s = ext.score(&task, &mutation).unwrap();
+            assert!(
+                !(s.verdict == 0.0 && s.content_score == 1.0 && s.form_score == 1.0),
+                "mutation {mutation:?} reads 0/1/1"
             );
         }
     }

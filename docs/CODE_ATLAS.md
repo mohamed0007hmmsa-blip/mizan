@@ -3,8 +3,8 @@
 ## Why this ships with the project
 
 Mizan's code is large and genuinely hard to hold in one head, human
-or model: 78 Rust files (~106k lines) across ten crates, plus 53 Lean
-files (~56k lines) and 78 proof cards. A newcomer — or a model asked
+or model: 90 Rust files (~123k lines) across ten crates, plus 67 Lean
+files (~64k lines) and 90 proof cards. A newcomer — or a model asked
 to change one precise region — needs to know what connects to what,
 what a change would touch, and where reality departs from the
 declared architecture. So the project ships its own map-maker:
@@ -83,7 +83,7 @@ not just architecture.
 
 With `rust-analyzer scip` (rust-analyzer 1.100.1, ~57 s indexing):
 
-- 78 Rust files, 53 Lean files, 78 proof cards, 164,770 indexed lines.
+- Historical snapshot (2026-12-21): 78 Rust files, 53 Lean files, 78 proof cards, 164,770 indexed lines.
 - 38,070 nodes, 77,020 edges: D1 7,622 · D2 430 · D3 68,782 ·
   D4 186. By precision: compiler 68,715 · exact 7,845 ·
   declared-text 460 · approximate 0. (Node count rose when SCIP

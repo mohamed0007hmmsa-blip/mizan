@@ -23,6 +23,8 @@ import GeneralTheorems
 import GeneralWitnessKernel
 import GeneralTrainingNecessity
 import Identification
+import ConditionalIdentification
+import InferKernel
 import Infinitude
 import Leaderboard
 import LetterDistortion
@@ -50,12 +52,26 @@ import AttackBounds
 import SyndromeWitness
 import DualCycleWitness
 import UnifiedDeviationWitness
+import RowMerge
+import FairnessArchitecture
+import GrandProof
+import DifficultyLadder
+import BridgeTheory
+import TransferChain
+import TransformerProcessor
+import ReasoningVsMemorization
+import ExplosionCascade
 
 /-
   Master.lean — the unified Mizan proof (2026-12-18).
 
-  This module imports all 52 other proof files, including AttackBounds,
-  SyndromeWitness, DualCycleWitness and UnifiedDeviationWitness and composes
+  This module imports 63 of the 65 other proof files, including
+  AttackBounds, SyndromeWitness, DualCycleWitness,
+  UnifiedDeviationWitness, ConditionalIdentification, RowMerge,
+  FairnessArchitecture and the theory files integrated 2026-12-21
+  (GrandProof, DifficultyLadder, BridgeTheory, TransferChain,
+  TransformerProcessor, ReasoningVsMemorization, ExplosionCascade),
+  and composes
   their strongest results into ONE master theorem, so the whole
   theory is checked as a single linked structure instead of
   as isolated files. Shared helpers live once in Foundation.lean;
@@ -72,9 +88,15 @@ import UnifiedDeviationWitness
   package eliminates that premise. Composition strengthens
   linkage and checkability, not the claim.
 
+  The two remaining modules sit ABOVE this one and are compiled
+  after it by build.sh: GeneralizedProof imports Master (composing
+  it with the integrated theory files), and DefinitionsIntegrated
+  imports GeneralizedProof. Master must not import them back
+  (that would be a cycle).
+
   Build: ./build.sh in this directory (Foundation first, then
-  every module with LEAN_PATH, Master last; fails on any
-  sorryAx in any output).
+  every module with LEAN_PATH, Master, then GeneralizedProof and
+  DefinitionsIntegrated last; fails on any sorryAx in any output).
 -/
 
 namespace MizanMaster
@@ -412,5 +434,88 @@ theorem mizan_master_thinking_trace :
    ThinkingTrace.incomplete_search_not_unique,
    ThinkingTrace.no_ideal_consistency_not_unique⟩
 #print axioms mizan_master_thinking_trace
+
+/-- Conditional identification, composed (2026-12-21 wiring):
+the five-condition pin (certified uniqueness, shortcut +
+memorization bounds, diversity cancellation, transfer
+similarity, measured hH remainder as explicit unproven
+premise) together with its boundaries -- no proper subset of
+the five conditions suffices, unconditional identification is
+refuted, and conditions (1)-(4) plus equal engine scores do
+not pin the target (hH remainder not eliminated). Full model,
+tightness and necessity counterexamples are in
+ConditionalIdentification.lean. This composition proves none
+of the five conditions empirically and does not prove general
+capabilities outright. -/
+theorem mizan_master_conditional_identification :
+    (∀ (x : CondIdn.Model) (εs εm ε3 ε4 ε5 : Rat),
+      CondIdn.CertifiedUnique x →
+      CondIdn.ShortcutMemBound x εs εm →
+      CondIdn.DiversityCancellation x ε3 →
+      CondIdn.TransferSimilarity x ε4 →
+      CondIdn.MeasuredHHRemainder x ε5 →
+      -(εs + εm + ε3 + ε4 + ε5)
+        ≤ CondIdn.engineScore x - CondIdn.targetScore x ∧
+      CondIdn.engineScore x - CondIdn.targetScore x
+        ≤ εs + εm + ε3 + ε4 + ε5) ∧
+    (∃ x : CondIdn.Model, ¬ CondIdn.CertifiedUnique x ∧
+      CondIdn.ShortcutMemBound x 0 0 ∧
+      CondIdn.DiversityCancellation x 0 ∧
+      CondIdn.TransferSimilarity x 0 ∧
+      CondIdn.MeasuredHHRemainder x 0 ∧
+      CondIdn.engineScore x - CondIdn.targetScore x = 10) ∧
+    ¬ (∀ x : CondIdn.Model,
+      CondIdn.engineScore x = CondIdn.targetScore x) ∧
+    (∀ D : Rat, ∃ x y : CondIdn.Model,
+      CondIdn.CertifiedUnique x ∧ CondIdn.ShortcutMemBound x 0 0 ∧
+      CondIdn.DiversityCancellation x 0 ∧
+      CondIdn.TransferSimilarity x 0 ∧
+      CondIdn.CertifiedUnique y ∧ CondIdn.ShortcutMemBound y 0 0 ∧
+      CondIdn.DiversityCancellation y 0 ∧
+      CondIdn.TransferSimilarity y 0 ∧
+      CondIdn.engineScore x = CondIdn.engineScore y ∧
+      CondIdn.targetScore y - CondIdn.targetScore x = D) :=
+  ⟨CondIdn.unified_conditional_identification,
+   CondIdn.necessity_certified_uniqueness,
+   CondIdn.unconditional_identification_refuted,
+   CondIdn.hH_remainder_not_eliminated⟩
+#print axioms mizan_master_conditional_identification
+
+/-- Exact row merging, composed (2026-12-21 wiring): merging
+candidates by a key through which the penalized score factors
+(row vector + cost + shortcut risk, not the row alone), with
+lowest-id representatives covering the pool, preserves the
+maximum score and some representative is optimal in the whole
+pool including tie-break; composed with the boundaries --
+row-only keys and near-identical merging are refuted. Full
+statements in RowMerge.lean. The Rust canonical key implying
+identical rows in floating point is tested, not proven here;
+no speedup ratio is a theorem. -/
+theorem mizan_master_row_merge :
+    (∀ {α : Type} (pool reps : List α) (score key id : α → Nat),
+      (∀ a b, key a = key b → score a = score b) →
+      (∀ a ∈ pool, ∃ r ∈ reps, key r = key a ∧ id r ≤ id a) →
+      (∀ r ∈ reps, r ∈ pool) →
+      RowMerge.maxScore (reps.map score)
+        = RowMerge.maxScore (pool.map score)) ∧
+    (∀ {α : Type} (pool reps : List α) (score key id : α → Nat),
+      (∀ a b, key a = key b → score a = score b) →
+      (∀ a ∈ pool, ∃ r ∈ reps, key r = key a ∧ id r ≤ id a) →
+      (∀ r ∈ reps, r ∈ pool) →
+      ∀ {a : α}, RowMerge.Optimal pool score id a →
+      ∃ r ∈ reps, RowMerge.Optimal pool score id r) ∧
+    (∃ (row score : Nat → Nat) (a b : Nat),
+      row a = row b ∧ score a ≠ score b) ∧
+    (∃ (row score : Nat → Nat) (a b : Nat),
+      row a + 1 = row b ∧ score a ≠ score b) :=
+  ⟨fun pool reps score key id hfactor hcover hsub =>
+     RowMerge.row_merge_preserves_max pool reps score key id
+       hfactor hcover hsub,
+   fun {α} pool reps score key id hfactor hcover hsub {a} ha =>
+     @RowMerge.exists_optimal_representative α pool reps score key id
+       hfactor hcover hsub a ha,
+   RowMerge.refute_row_only_key,
+   RowMerge.refute_near_identical_merge⟩
+#print axioms mizan_master_row_merge
 
 end MizanMaster

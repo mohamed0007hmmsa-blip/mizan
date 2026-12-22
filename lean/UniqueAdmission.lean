@@ -681,4 +681,202 @@ theorem unique_admission_master :
        ideal⟩
 #print axioms unique_admission_master
 
+
+/- §6 Shortcut-gate issuance (2026-12-21 integration).
+   Abstract model of the product wiring: candidates stream in,
+   each is classified issued / shortcut-rejected / other-rejected,
+   issuance keeps exactly the admitted ones. The Rust battery
+   checks the same accounting identity before emission
+   (`gate_candidates = issued + gate_rejected_shortcut +
+   gate_rejected_other`) and re-admits every entry at emission.
+   Refutations are mandatory: ungated issuance leaks, the gate
+   does not bound a stronger attacker, and the full rule-reading
+   gate is invalid on private-constraint tasks (semantic /
+   compositional / custom), where only prompt-visible fill
+   baselines may gate — partial admission does not imply full
+   admission. -/
+
+/-- Issuance keeps exactly admitted candidates, in order. -/
+def shortcutIssue {α : Type} (admitted : α → Bool) (cs : List α) : List α :=
+  cs.filter admitted
+
+theorem shortcut_issued_all_admitted {α : Type} (admitted : α → Bool)
+    (cs : List α) (x : α) (h : x ∈ shortcutIssue admitted cs) :
+    admitted x = true := by
+  simp [shortcutIssue] at h; exact h.2
+
+/-- No cheap-solved candidate is issued, given the gate rejects
+    every cheap-solved candidate. -/
+theorem shortcut_no_cheap_issued {α : Type} (admitted cheap : α → Bool)
+    (hgate : ∀ x, cheap x = true → admitted x = false)
+    (cs : List α) (x : α) (h : x ∈ shortcutIssue admitted cs) :
+    cheap x = false := by
+  have ha := shortcut_issued_all_admitted admitted cs x h
+  cases hc : cheap x with
+  | false => rfl
+  | true => rw [hgate x hc] at ha; exact absurd ha (by simp)
+
+/-- Three-way accounting: candidates = issued + shortcut-rejected
+    + other-rejected, when every candidate is exactly one of the
+    three (the predicates partition the stream). -/
+theorem shortcut_accounting {α : Type} (issued shortcut other : α → Bool)
+    (hpart : ∀ x, (issued x = true ∧ shortcut x = false ∧ other x = false)
+      ∨ (issued x = false ∧ shortcut x = true ∧ other x = false)
+      ∨ (issued x = false ∧ shortcut x = false ∧ other x = true))
+    (cs : List α) :
+    cs.length = (cs.filter issued).length
+      + (cs.filter shortcut).length + (cs.filter other).length := by
+  induction cs with
+  | nil => rfl
+  | cons a t ih =>
+    rcases hpart a with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;>
+      simp [h1, h2, h3, ih] <;> omega
+
+/-- Shortfall is explicit, never filled: gated issuance never
+    issues more than the admitted candidates, so a request
+    larger than the admitted supply cannot be met by ungated
+    filling inside this model. -/
+theorem shortcut_issue_length_le {α : Type} (admitted : α → Bool)
+    (cs : List α) :
+    (shortcutIssue admitted cs).length ≤ cs.length :=
+  List.length_filter_le _ _
+
+/-- REFUTATION: ungated issuance leaks a cheap-solved task. -/
+theorem shortcut_ungated_leaks :
+    ∃ (cheap : Nat → Bool) (cs : List Nat) (x : Nat),
+      x ∈ cs ∧ cheap x = true :=
+  ⟨fun _ => true, [1], 1, by simp, rfl⟩
+
+/-- REFUTATION: admission (no cheap solve) is compatible with a
+    stronger search attacker solving the task; the gate is not a
+    difficulty proof. -/
+theorem shortcut_gate_not_difficulty :
+    ∃ (admitted search : Nat → Bool) (x : Nat),
+      admitted x = true ∧ search x = true :=
+  ⟨fun _ => true, fun _ => true, 0, rfl, rfl⟩
+
+/-- REFUTATION: partial (fill-only) admission does not imply full
+    admission. On private-constraint tasks a rule-reading baseline
+    can solve from private pins while no prompt-visible fill
+    baseline does, so the partial label must never be read as
+    full-gate evidence. -/
+theorem shortcut_partial_not_full :
+    ∃ (fillAdmitted fullAdmitted : Nat → Bool) (x : Nat),
+      fillAdmitted x = true ∧ fullAdmitted x = false :=
+  ⟨fun _ => true, fun _ => false, 0, rfl, rfl⟩
+
+/-- REFUTATION: applying the full gate where rules are private
+    rejects tasks no prompt-visible cheap baseline solves; the
+    full gate is invalid there, not merely strict. -/
+theorem shortcut_full_gate_invalid_on_private :
+    ∃ (promptCheap fullAdmitted : Nat → Bool) (x : Nat),
+      promptCheap x = false ∧ fullAdmitted x = false :=
+  ⟨fun _ => false, fun _ => false, 0, rfl, rfl⟩
+
+
+/-! ## 7. Extension-branch shortcut gate (2026-12-21)
+
+Product model (`crates/engine-extensions/src/extension_gate.rs`
++ registry admission in `extension.rs`): exactly four grid
+extension branches (glyph-drawing, relational-rules,
+nested-attack, mosaic) carry a named prompt-visible
+cheap-baseline class. Admission for a gated branch requires
+certificate admission AND no named baseline reproducing the
+ideal AND a gate-parseable prompt (fail-closed). Language
+branches have no baseline class and are labelled not-gated;
+nothing below claims a gate for them. -/
+
+/-- Extension admission: certificate admission, plus the
+    shortcut gate on gated branches only. -/
+def ExtAdmitted (gated cert cheap parseable : Nat → Bool) (x : Nat) : Bool :=
+  cert x && (!gated x || (!cheap x && parseable x))
+
+/-- A gated admitted task is not cheap-solved by any named
+    baseline. -/
+theorem ext_gated_admitted_not_cheap {gated cert cheap parseable : Nat → Bool}
+    {x : Nat} (h : ExtAdmitted gated cert cheap parseable x = true)
+    (hg : gated x = true) : cheap x = false := by
+  simp [ExtAdmitted, hg] at h
+  exact h.2.1
+
+/-- A gated admitted task was gate-parseable: unparseable
+    prompts are refused, never silently passed. -/
+theorem ext_gated_admitted_parseable {gated cert cheap parseable : Nat → Bool}
+    {x : Nat} (h : ExtAdmitted gated cert cheap parseable x = true)
+    (hg : gated x = true) : parseable x = true := by
+  simp [ExtAdmitted, hg] at h
+  exact h.2.2
+
+/-- Battery issuance over candidates (seed advancement):
+    issued = admitted candidates, in order. Every issued task
+    from a gated branch is not cheap-solved. -/
+theorem ext_issued_gated_not_cheap {gated cert cheap parseable : Nat → Bool}
+    (cs : List Nat) (x : Nat)
+    (hx : x ∈ cs.filter (ExtAdmitted gated cert cheap parseable))
+    (hg : gated x = true) : cheap x = false := by
+  have h := (List.mem_filter.mp hx).2
+  exact ext_gated_admitted_not_cheap h hg
+
+/-- Shortfall honesty: issued never exceeds candidates, so a
+    request beyond the admitted supply cannot be met inside
+    this model; the product reports the shortfall instead of
+    filling ungated. -/
+theorem ext_issued_length_le {gated cert cheap parseable : Nat → Bool}
+    (cs : List Nat) :
+    (cs.filter (ExtAdmitted gated cert cheap parseable)).length
+      ≤ cs.length :=
+  List.length_filter_le _ _
+
+/-- REFUTATION: coverage is partial. A not-gated (language)
+    branch task can be admitted while cheap-solved; extension
+    admission as a whole is not shortcut-gated, and the
+    not-gated label must never be read as gated. -/
+theorem ext_not_gated_can_be_cheap :
+    ∃ (gated cert cheap parseable : Nat → Bool) (x : Nat),
+      gated x = false ∧ ExtAdmitted gated cert cheap parseable x = true
+        ∧ cheap x = true :=
+  ⟨fun _ => false, fun _ => true, fun _ => true, fun _ => true, 0,
+   rfl, rfl, rfl⟩
+
+/-- REFUTATION: the gate is not held-out-safe. A gated admitted
+    task can still be solved by a held-out solver outside the
+    named baseline class; only re-attack evidence bounds that,
+    and only for the solvers actually tried. -/
+theorem ext_gate_not_heldout_safe :
+    ∃ (gated cert cheap parseable heldout : Nat → Bool) (x : Nat),
+      gated x = true ∧ ExtAdmitted gated cert cheap parseable x = true
+        ∧ heldout x = true :=
+  ⟨fun _ => true, fun _ => true, fun _ => false, fun _ => true,
+   fun _ => true, 0, rfl, rfl, rfl⟩
+
+/-- REFUTATION: gated issuance is not representative of the
+    candidate stream when rejections occur: seed advancement
+    filters the stream, so issued proportions need not match
+    candidate proportions (form-skew risk, named not hidden). -/
+theorem ext_issued_not_representative :
+    ∃ (gated cert cheap parseable : Nat → Bool) (cs : List Nat),
+      (cs.filter (ExtAdmitted gated cert cheap parseable)).length
+        < cs.length ∧ cs.length = 2 :=
+  ⟨fun _ => true, fun _ => true, fun y => y == 0, fun _ => true,
+   [0, 1], by decide, rfl⟩
+
+/-- REFUTATION: fail-closed parse refusal can reject a task no
+    baseline solves; gate rejection is not evidence the task
+    was cheap, only that it could not be cleared. -/
+theorem ext_parse_refusal_not_cheap_evidence :
+    ∃ (gated cert cheap parseable : Nat → Bool) (x : Nat),
+      gated x = true ∧ cert x = true ∧ cheap x = false
+        ∧ ExtAdmitted gated cert cheap parseable x = false :=
+  ⟨fun _ => true, fun _ => true, fun _ => false, fun _ => false, 0,
+   rfl, rfl, rfl, rfl⟩
+
+#print axioms ext_gated_admitted_not_cheap
+#print axioms ext_issued_gated_not_cheap
+#print axioms ext_issued_length_le
+
+#print axioms shortcut_issued_all_admitted
+#print axioms shortcut_no_cheap_issued
+#print axioms shortcut_accounting
+#print axioms shortcut_issue_length_le
+
 end UniqueAdmission

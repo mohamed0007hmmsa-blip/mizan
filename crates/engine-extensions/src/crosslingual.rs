@@ -458,7 +458,7 @@ impl TaskExtension for Crosslingual {
             seed_mode,
             &task.params,
         );
-        Ok(&expected == task
+        Ok(expected == crate::fairness::raw_task(task)
             && selected.questions.iter().all(|q| !q.trim().is_empty())
             && selected.questions[0] != selected.questions[1]
             && selected.questions[0] != selected.questions[2]
