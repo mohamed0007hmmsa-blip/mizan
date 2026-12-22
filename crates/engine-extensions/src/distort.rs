@@ -35,8 +35,8 @@
 
 use crate::dataset::{builtin_dataset, DatasetEntry, LANGUAGES};
 use crate::extension::{
-    adversarial_answers, param, reject_unknown_params, score_is_sane, ExtensionParams,
-    ExtensionScore, ExtensionTask, TaskExtension,
+    adversarial_answers, normalize_line_whitespace, param, reject_unknown_params, score_is_sane,
+    ExtensionParams, ExtensionScore, ExtensionTask, TaskExtension,
 };
 use crate::noise::similarity;
 use engine_core::pyrng::PyRandom;
@@ -607,9 +607,16 @@ impl TaskExtension for LetterDistortion {
         // distortions of the unique plain answer under the
         // shared per-part rule, exact form. The canonical ideal
         // is one representative.
+        // Declared line-whitespace equivalence applies on top
+        // of the distortion class (2026-12-21).
         answer_rule(task)
             .map(|rule| {
-                valid_distorted_answer(&rule.plain, answer, rule.mode.is_insert(), &rule.donor_set)
+                valid_distorted_answer(
+                    &rule.plain,
+                    &normalize_line_whitespace(answer),
+                    rule.mode.is_insert(),
+                    &rule.donor_set,
+                )
             })
             .unwrap_or(false)
     }
@@ -836,7 +843,7 @@ impl TaskExtension for LetterDistortion {
         }
         // Regeneration from seed+params reproduces the task.
         match self.generate(task.seed, &task.params) {
-            Ok(regenerated) => Ok(regenerated == *task),
+            Ok(regenerated) => Ok(regenerated == crate::fairness::raw_task(task)),
             Err(_) => Ok(false),
         }
     }
@@ -1112,7 +1119,14 @@ mod tests {
                             0.0,
                             "{mode} whitespace defect {defect:?}"
                         );
-                        assert!(!LetterDistortion.verdict_one_is_legitimate(&task, &defect));
+                        // Declared equivalence (2026-12-21): edge
+                        // padding is legitimate (form defect);
+                        // doubled/tab intra-line separators are not.
+                        assert_eq!(
+                            LetterDistortion.verdict_one_is_legitimate(&task, &defect),
+                            defect.trim() == task.ideal,
+                            "{mode} defect {defect:?}"
+                        );
                     }
                 }
             }

@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   MosaicExplosion.lean — combinatorial explosion lower bounds
   for dynamic interlocking rules / the mosaic core
@@ -140,7 +142,8 @@
   cannot learn the schema, and no claim about general
   intelligence.
 
-  Standalone Lean 4.36.0, no Mathlib, no imports, no sorry,
+  Standalone Lean 4.36.0, no Mathlib, imports Foundation
+  only (canonical counting helpers), no sorry,
   no native_decide, no empirical axioms.  Every theorem:
   #print axioms.
 -/
@@ -152,58 +155,6 @@ def ExactlyOne {α : Type} (P : α → Prop) : Prop :=
   ∃ x, P x ∧ ∀ y, P y → y = x
 
 /-! ## §0. Counting helpers. -/
-
-theorem nodup_map_inj_on {α β : Type} {f : α → β} {l : List α}
-    (hnd : l.Nodup)
-    (hinj : ∀ a ∈ l, ∀ b ∈ l, f a = f b → a = b) :
-    (l.map f).Nodup := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-      have hnd' := List.nodup_cons.mp hnd
-      simp only [List.map_cons, List.nodup_cons]
-      constructor
-      · intro hmem
-        obtain ⟨b, hb, hfb⟩ := List.mem_map.mp hmem
-        have hab : a = b :=
-          hinj a (by simp) b (List.mem_cons_of_mem a hb) hfb.symm
-        exact hnd'.1 (hab ▸ hb)
-      · exact ih hnd'.2
-          (fun u hu v hv => hinj u (List.mem_cons_of_mem a hu)
-            v (List.mem_cons_of_mem a hv))
-#print axioms nodup_map_inj_on
-
-theorem nodup_flatMap_disjoint {α β : Type} {l : List α}
-    {f : α → List β} (hnd : l.Nodup)
-    (hblock : ∀ a ∈ l, (f a).Nodup)
-    (hdisj : ∀ a ∈ l, ∀ b ∈ l, a ≠ b → ∀ x ∈ f a, x ∉ f b) :
-    (l.flatMap f).Nodup := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-      have hnd' := List.nodup_cons.mp hnd
-      simp only [List.flatMap_cons]
-      rw [List.nodup_append]
-      refine ⟨hblock a (by simp),
-        ih hnd'.2
-          (fun u hu => hblock u (List.mem_cons_of_mem a hu))
-          (fun u hu v hv =>
-            hdisj u (List.mem_cons_of_mem a hu)
-              v (List.mem_cons_of_mem a hv)), ?_⟩
-      intro x hx y hy hxy
-      obtain ⟨b, hb, hyb⟩ := List.mem_flatMap.mp hy
-      exact hdisj a (by simp) b (List.mem_cons_of_mem a hb)
-        (fun hab => hnd'.1 (hab ▸ hb)) x hx (hxy ▸ hyb)
-#print axioms nodup_flatMap_disjoint
-
-theorem sum_const_range (A c : Nat) :
-    ((List.range A).map (fun _ => c)).sum = A * c := by
-  induction A with
-  | zero => simp
-  | succ A ih =>
-      rw [List.range_succ, List.map_append, List.sum_append, ih]
-      simp [Nat.succ_mul, Nat.add_comm]
-#print axioms sum_const_range
 
 /-- A sum of terms each at least `c` is at least
 `length * c`. -/
@@ -440,7 +391,7 @@ theorem allChoices_length (k A : Nat) :
             (fun d => ((allChoices k A).map (d :: ·)).length))
           = (List.range A).map (fun _ => A ^ k) from
         List.map_congr_left (fun d _ => by simp [ih])]
-      rw [sum_const_range, Nat.pow_succ]
+      rw [MizanFoundation.sum_const_range, Nat.pow_succ]
       exact Nat.mul_comm _ _
 #print axioms allChoices_length
 
@@ -450,8 +401,8 @@ theorem allChoices_nodup (k A : Nat) : (allChoices k A).Nodup := by
   | zero => simp [allChoices]
   | succ k ih =>
       simp only [allChoices]
-      refine nodup_flatMap_disjoint List.nodup_range
-        (fun d _ => nodup_map_inj_on ih
+      refine MizanFoundation.nodup_flatMap_disjoint List.nodup_range
+        (fun d _ => MizanFoundation.nodup_map_inj ih
           (fun u _ v _ h => by simpa using h)) ?_
       intro d _ e _ hde x hx hxe
       obtain ⟨u, -, rfl⟩ := List.mem_map.mp hx
@@ -470,7 +421,7 @@ parameter names that might secretly coincide. -/
 theorem mosaicWitnesses_distinct (x k A : Nat) :
     (mosaicWitnesses x k A).Nodup ∧
     (mosaicWitnesses x k A).length = A ^ k :=
-  ⟨nodup_map_inj_on (allChoices_nodup k A)
+  ⟨MizanFoundation.nodup_map_inj (allChoices_nodup k A)
       (fun u _ v _ h => buildDyn_injective_choices h),
     by simp [mosaicWitnesses, allChoices_length]⟩
 #print axioms mosaicWitnesses_distinct
@@ -680,8 +631,8 @@ theorem dynPaths_nodup {opts : List Nat → List Nat}
   | zero => simp [dynPaths]
   | succ k ih =>
       simp only [dynPaths]
-      refine nodup_flatMap_disjoint (hnd h)
-        (fun d _ => nodup_map_inj_on (ih (h ++ [d]))
+      refine MizanFoundation.nodup_flatMap_disjoint (hnd h)
+        (fun d _ => MizanFoundation.nodup_map_inj (ih (h ++ [d]))
           (fun u _ v _ hEq => by simpa using hEq)) ?_
       intro d _ e _ hde x hx hxe
       obtain ⟨u, -, rfl⟩ := List.mem_map.mp hx
@@ -767,7 +718,7 @@ theorem dynamic_mosaic_master {opts : List Nat → List Nat}
     ∀ ds ∈ dynPaths opts k h,
       ValidDyn opts h ds ∧
       ExactlyOne (fun ys => LawfulDyn 0 x ds ys) := by
-  refine ⟨nodup_map_inj_on (dynPaths_nodup hnd k h)
+  refine ⟨MizanFoundation.nodup_map_inj (dynPaths_nodup hnd k h)
       (fun u _ v _ hEq => buildDyn_injective_choices hEq),
     ?_, ?_⟩
   · simp only [List.length_map]
@@ -1213,7 +1164,7 @@ theorem flexChoices_length (As : List Nat) :
             (fun d => ((flexChoices As).map (d :: ·)).length))
           = (List.range A).map (fun _ => As.prod) from
         List.map_congr_left (fun d _ => by simp [ih])]
-      rw [sum_const_range]
+      rw [MizanFoundation.sum_const_range]
 #print axioms flexChoices_length
 
 /-- PROVEN: flexible choice lists are pairwise distinct. -/
@@ -1223,8 +1174,8 @@ theorem flexChoices_nodup (As : List Nat) :
   | nil => simp [flexChoices]
   | cons A As ih =>
       simp only [flexChoices]
-      refine nodup_flatMap_disjoint List.nodup_range
-        (fun d _ => nodup_map_inj_on ih
+      refine MizanFoundation.nodup_flatMap_disjoint List.nodup_range
+        (fun d _ => MizanFoundation.nodup_map_inj ih
           (fun u _ v _ h => by simpa using h)) ?_
       intro d _ e _ hde x hx hxe
       obtain ⟨u, -, rfl⟩ := List.mem_map.mp hx
@@ -1241,7 +1192,7 @@ theorem flexible_mosaic_master (x : Nat) (As : List Nat) :
     ∀ ds ∈ flexChoices As,
       FlexValid As ds ∧
       ExactlyOne (fun ys => LawfulDyn 0 x ds ys) := by
-  refine ⟨nodup_map_inj_on (flexChoices_nodup As)
+  refine ⟨MizanFoundation.nodup_map_inj (flexChoices_nodup As)
       (fun u _ v _ h => buildDyn_injective_choices h),
     by simp [flexChoices_length], ?_⟩
   intro ds hds
@@ -1487,7 +1438,7 @@ theorem encoding_length_bound (x k A b S : Nat)
     A ^ k ≤ S ^ b := by
   have hnd : ((allChoices k A).map
       (fun ds => encode (buildDyn 0 x ds))).Nodup :=
-    nodup_map_inj_on (allChoices_nodup k A)
+    MizanFoundation.nodup_map_inj (allChoices_nodup k A)
       (fun u hu v hv h => hinj u hu v hv h)
   have hsub : ∀ y ∈ (allChoices k A).map
         (fun ds => encode (buildDyn 0 x ds)),
@@ -1570,7 +1521,7 @@ theorem dynamic_flexible_budget_misses
   · exact hex
   · exfalso
     have hndw : ((dynPaths opts k h).map (buildDyn 0 x)).Nodup :=
-      nodup_map_inj_on (dynPaths_nodup hnd k h)
+      MizanFoundation.nodup_map_inj (dynPaths_nodup hnd k h)
         (fun u _ v _ hEq => buildDyn_injective_choices hEq)
     have hsub : ∀ y ∈ (dynPaths opts k h).map (buildDyn 0 x),
         y ∈ seen := by
@@ -1946,7 +1897,7 @@ theorem flexible_encoding_bound (x b S : Nat) (As : List Nat)
     As.prod ≤ S ^ b := by
   have hnd : ((flexChoices As).map
       (fun ds => encode (buildDyn 0 x ds))).Nodup :=
-    nodup_map_inj_on (flexChoices_nodup As)
+    MizanFoundation.nodup_map_inj (flexChoices_nodup As)
       (fun u hu v hv h => hinj u hu v hv h)
   have hsub : ∀ y ∈ (flexChoices As).map
         (fun ds => encode (buildDyn 0 x ds)),

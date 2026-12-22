@@ -145,7 +145,10 @@
 //! Std only: JSON emit/parse is hand-rolled below.
 
 use engine::adaptive::{ladder_json, AdaptiveState, Track};
-use engine::battery::{generate_battery, BatteryProfile};
+use engine::battery::{
+    battery_canary, derive_secret_seed, generate_battery, seed_commitment, task_fingerprint,
+    BatteryProfile,
+};
 use engine::compositional::{generate_compositional_task, CompositionalOptions};
 use engine::custom::{generate_custom_task, JsonValue};
 use engine::dataset::{builtin_dataset, distinct_count, load_user_dataset};
@@ -166,6 +169,7 @@ use engine::textgen;
 use engine::thinking_trace::{space_from_json, trace_from_json};
 use engine::uniqueness::verify_task_certificate;
 use engine::verify::verify_answer;
+use engine_complexity::shortcut_gate::{fill_baseline_violations, gate_task};
 use std::io::Read;
 use std::process::ExitCode;
 
@@ -462,6 +466,24 @@ fn admit_certificate_task(task: &engine::program::Task, context: &str) -> Result
         .map_err(|e| format!("{context}: refusing uncertified measurement task: {e}"))
 }
 
+/// Partial shortcut gate for semantic/compositional/custom
+/// issuance: their retained rules are private constraints, so
+/// only the four prompt-visible fill baselines may gate them
+/// (see `engine_complexity::shortcut_gate::
+/// PROMPT_VISIBLE_FILL_BASELINES`). A degenerate fill-solved
+/// ideal is refused loudly; the partial label is emitted in
+/// the output JSON by the caller.
+fn admit_partial_shortcut_gate(task: &engine::program::Task, context: &str) -> Result<(), String> {
+    let violations = fill_baseline_violations(task);
+    if violations.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{context}: shortcut gate (partial, fill baselines): ideal is reproduced by prompt-visible fill baseline(s) {violations:?}; refusing to emit a degenerate measurement task"
+        ))
+    }
+}
+
 /// Core drawing admission additionally requires exact
 /// prompt-to-rules correspondence: a unique certificate over
 /// internal rules is not enough if the printed prompt states
@@ -510,6 +532,17 @@ fn cmd_gen(args: &[String]) -> Result<String, String> {
         )),
         Some(task) => {
             admit_core_task(&task, "gen")?;
+            // Mandatory shortcut gate (2026-12-21): gen issues
+            // the exact seed requested, so a cheap-solved task
+            // is refused loudly instead of silently advancing
+            // to a different seed/task than requested.
+            let gate = gate_task(&task);
+            if !gate.admitted {
+                return Err(format!(
+                    "gen seed {seed} family {family:?}: shortcut gate rejected this task (violations={:?}, uniqueness_broken_by={:?}); refusing to emit a cheap-solved measurement task — request another seed",
+                    gate.violations, gate.uniqueness_broken_by
+                ));
+            }
             let ideal_rows: Vec<String> = task
                 .ideal
                 .rows_as_text()
@@ -518,7 +551,7 @@ fn cmd_gen(args: &[String]) -> Result<String, String> {
                 .collect();
             let rules: Vec<String> = task.rules.iter().map(|r| r.to_json()).collect();
             Ok(format!(
-                "{{\"seed\": {}, \"family\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"ideal_rows\": [{}], \"rules\": [{}], \"prompt\": {}, \"prompt_symbol\": {}, \"description\": {}}}",
+                "{{\"seed\": {}, \"family\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"ideal_rows\": [{}], \"rules\": [{}], \"prompt\": {}, \"prompt_symbol\": {}, \"description\": {}, \"shortcut_gate\": {}}}",
                 seed,
                 json_str(&family),
                 task.width,
@@ -528,7 +561,8 @@ fn cmd_gen(args: &[String]) -> Result<String, String> {
                 rules.join(", "),
                 json_str(&task.prompt),
                 json_str(&textgen::prompt_symbol(&task)),
-                json_str(&task.description)
+                json_str(&task.description),
+                json_str("full:13-cheap-baselines-admitted")
             ))
         }
     }
@@ -684,13 +718,104 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                 .unwrap_or_else(|| "10".to_string())
                 .parse()
                 .map_err(|_| "bad --count".to_string())?;
+            // Gap-3 headline protocol for extension batteries:
+            // --headline requires an explicit secret large
+            // --seed-start (>= 2^63), a gated branch, and a
+            // mandatory --seen-set-file; slot seeds derive
+            // from the secret and the output carries the hash
+            // commitment + manifest canary. Without --headline
+            // the historical diagnostic stream is labelled
+            // headline:false in the wrapper.
+            let headline = rest.iter().any(|a| a == "--headline");
+            if headline {
+                let secret: u64 = flag(rest, "--seed-start")
+                    .ok_or("headline battery requires explicit secret --seed-start")?
+                    .parse()
+                    .map_err(|_| "bad --seed-start".to_string())?;
+                if secret < (1u64 << 63) {
+                    return Err(
+                        "headline battery requires secret --seed-start >= 2^63; \
+                         the public default stream is diagnostic-only"
+                            .into(),
+                    );
+                }
+                if !engine_extensions::extension_gate::is_gated(&name) {
+                    return Err(format!(
+                        "headline battery excludes ungated branch {name:?} \
+                         (headline=false by construction)"
+                    ));
+                }
+                let seen_path = flag(rest, "--seen-set-file")
+                    .ok_or("headline battery requires --seen-set-file")?;
+                let prior: std::collections::HashSet<String> =
+                    match std::fs::read_to_string(&seen_path) {
+                        Ok(text) => text
+                            .lines()
+                            .map(|l| l.trim().to_string())
+                            .filter(|l| !l.is_empty())
+                            .collect(),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                            std::collections::HashSet::new()
+                        }
+                        Err(e) => {
+                            return Err(format!(
+                                "seen-set file {seen_path:?} unreadable: {e}"
+                            ))
+                        }
+                    };
+                let start = derive_secret_seed(secret, 0);
+                let battery = registry.generate_battery(
+                    &name,
+                    start,
+                    count,
+                    &extension_params(rest)?,
+                    4096,
+                )?;
+                let fingerprints: Vec<String> = battery
+                    .tasks
+                    .iter()
+                    .map(|t| task_fingerprint(&t.prompt, &t.ideal))
+                    .collect();
+                if let Some(dup) = fingerprints.iter().find(|f| prior.contains(*f)) {
+                    return Err(format!(
+                        "headline battery refused: task fingerprint {dup} already \
+                         in seen-set {seen_path:?}; advance the secret slot, \
+                         never re-emit a seen task"
+                    ));
+                }
+                let mut append = String::new();
+                for f in &fingerprints {
+                    append.push_str(f);
+                    append.push('\n');
+                }
+                std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&seen_path)
+                    .and_then(|mut file| {
+                        use std::io::Write;
+                        file.write_all(append.as_bytes())
+                    })
+                    .map_err(|e| format!("seen-set append failed: {e}; battery not emitted"))?;
+                return Ok(format!(
+                    "{{\"headline\": true, \"seed_commitment\": {}, \"canary\": {}, \"seen_set_file\": {}, \"seen_prior\": {}, \"battery\": {}}}",
+                    json_str(&seed_commitment(secret, count)),
+                    json_str(&battery_canary(secret, count)),
+                    json_str(&seen_path),
+                    prior.len(),
+                    battery.to_json()
+                ));
+            }
             let seed_start: u64 = flag(rest, "--seed-start")
                 .unwrap_or_else(|| "1".to_string())
                 .parse()
                 .map_err(|_| "bad --seed-start".to_string())?;
-            Ok(registry
-                .generate_battery(&name, seed_start, count, &extension_params(rest)?, 4096)?
-                .to_json())
+            Ok(format!(
+                "{{\"headline\": false, \"battery\": {}}}",
+                registry
+                    .generate_battery(&name, seed_start, count, &extension_params(rest)?, 4096)?
+                    .to_json()
+            ))
         }
         "score" => {
             let name = flag(rest, "--name").ok_or("--name required")?;
@@ -871,9 +996,10 @@ fn cmd_semantic(args: &[String]) -> Result<String, String> {
         other => return Err(format!("unknown semantic kind {other:?}")),
     };
     admit_certificate_task(&sem.task, "semantic")?;
+    admit_partial_shortcut_gate(&sem.task, "semantic")?;
     let ideal_rows: Vec<String> = plain_rows(&sem).iter().map(|r| json_str(r)).collect();
     Ok(format!(
-        "{{\"kind\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"answer_text\": {}, \"ideal_rows\": [{}], \"prompt\": {}, \"bbox\": [{}, {}, {}, {}], \"filled\": {}}}",
+        "{{\"kind\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"answer_text\": {}, \"ideal_rows\": [{}], \"prompt\": {}, \"bbox\": [{}, {}, {}, {}], \"filled\": {}, \"shortcut_gate\": {}}}",
         json_str(&sem.kind),
         sem.task.width,
         sem.task.height,
@@ -885,7 +1011,8 @@ fn cmd_semantic(args: &[String]) -> Result<String, String> {
         sem.bbox.1,
         sem.bbox.2,
         sem.bbox.3,
-        sem.ideal().n_filled()
+        sem.ideal().n_filled(),
+        json_str("partial:4-prompt-visible-fill-baselines-admitted;rule-reading-baselines-not-applicable-private-constraints")
     ))
 }
 
@@ -1005,6 +1132,7 @@ fn cmd_custom() -> Result<String, String> {
         };
     let task = generate_custom_task(&spec, true, 2).map_err(|e| e.to_string())?;
     admit_certificate_task(&task.task, "custom")?;
+    admit_partial_shortcut_gate(&task.task, "custom")?;
     let candidates: Vec<String> = task.candidates.iter().map(|c| json_str(c)).collect();
     let part_bboxes: Vec<String> = task
         .part_bboxes
@@ -1022,7 +1150,7 @@ fn cmd_custom() -> Result<String, String> {
         None => String::new(),
     };
     Ok(format!(
-        "{{\"kind\": \"custom\", \"task_id\": {}, \"seed\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"answer_text\": {}, \"answer_type\": {}, \"candidates\": [{}], \"bbox\": [{}, {}, {}, {}], \"part_bboxes\": [{}], \"filled\": {}, \"ideal_rows\": {}, \"prompt\": {}, \"prompt_style\": {}, \"leak_allowed\": {}, \"description\": {}{}}}",
+        "{{\"kind\": \"custom\", \"task_id\": {}, \"seed\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"answer_text\": {}, \"answer_type\": {}, \"candidates\": [{}], \"bbox\": [{}, {}, {}, {}], \"part_bboxes\": [{}], \"filled\": {}, \"ideal_rows\": {}, \"prompt\": {}, \"prompt_style\": {}, \"leak_allowed\": {}, \"description\": {}, \"shortcut_gate\": {}{}}}",
         json_str(&task.task.task_id),
         task.task.seed,
         task.task.width,
@@ -1042,6 +1170,7 @@ fn cmd_custom() -> Result<String, String> {
         json_str(&task.prompt_style),
         task.leak_allowed,
         json_str(&task.task.description),
+        json_str("partial:4-prompt-visible-fill-baselines-admitted;rule-reading-baselines-not-applicable-private-constraints"),
         verdicts
     ))
 }
@@ -1053,6 +1182,7 @@ fn cmd_compositional(args: &[String]) -> Result<String, String> {
         .map_err(|_| "bad --seed".to_string())?;
     let comp = generate_compositional_task(seed, &CompositionalOptions::default())?;
     admit_certificate_task(&comp.task, "compositional")?;
+    admit_partial_shortcut_gate(&comp.task, "compositional")?;
     let answers: Option<Vec<String>> = if args.iter().any(|a| a == "--answers-stdin") {
         let input = read_stdin()?;
         match JsonValue::parse(&input).map_err(|e| format!("invalid JSON: {e}"))? {
@@ -1118,7 +1248,7 @@ fn cmd_compositional(args: &[String]) -> Result<String, String> {
         None => String::new(),
     };
     Ok(format!(
-        "{{\"kind\": \"compositional\", \"task_id\": {}, \"seed\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"filled\": {}, \"ideal_rows\": {}, \"prompt\": {}, \"description\": {}, \"parts\": [{}]{}}}",
+        "{{\"kind\": \"compositional\", \"task_id\": {}, \"seed\": {}, \"width\": {}, \"height\": {}, \"unique\": {}, \"filled\": {}, \"ideal_rows\": {}, \"prompt\": {}, \"description\": {}, \"parts\": [{}], \"shortcut_gate\": {}{}}}",
         json_str(&comp.task.task_id),
         comp.task.seed,
         comp.task.width,
@@ -1129,6 +1259,7 @@ fn cmd_compositional(args: &[String]) -> Result<String, String> {
         json_str(comp.prompt()),
         json_str(&comp.task.description),
         parts.join(", "),
+        json_str("partial:4-prompt-visible-fill-baselines-admitted;rule-reading-baselines-not-applicable-private-constraints"),
         verdicts
     ))
 }
@@ -1205,7 +1336,7 @@ impl Json {
     fn parse(text: &str) -> Result<Json, String> {
         let chars: Vec<char> = text.chars().collect();
         let mut pos = 0usize;
-        let value = Self::parse_value(&chars, &mut pos)?;
+        let value = Self::parse_value_depth(&chars, &mut pos, 0)?;
         Self::skip_ws(&chars, &mut pos);
         if pos != chars.len() {
             return Err(format!("trailing characters at {pos} in JSON input"));
@@ -1219,7 +1350,12 @@ impl Json {
         }
     }
 
-    fn parse_value(chars: &[char], pos: &mut usize) -> Result<Json, String> {
+    fn parse_value_depth(chars: &[char], pos: &mut usize, depth: usize) -> Result<Json, String> {
+        // Fuzz 2026-12-21: deep-nested JSON overflowed the stack
+        // (abort). Bound nesting like the custom parser (128).
+        if depth > 128 {
+            return Err("JSON nesting deeper than 128".to_string());
+        }
         Self::skip_ws(chars, pos);
         match chars.get(*pos) {
             Some('{') => {
@@ -1231,7 +1367,7 @@ impl Json {
                     return Ok(Json::Obj(pairs));
                 }
                 loop {
-                    let key = match Self::parse_value(chars, pos)? {
+                    let key = match Self::parse_value_depth(chars, pos, depth + 1)? {
                         Json::Str(s) => s,
                         _ => return Err("object key must be a string".into()),
                     };
@@ -1240,7 +1376,7 @@ impl Json {
                         return Err("expected ':' in object".into());
                     }
                     *pos += 1;
-                    let value = Self::parse_value(chars, pos)?;
+                    let value = Self::parse_value_depth(chars, pos, depth + 1)?;
                     pairs.push((key, value));
                     Self::skip_ws(chars, pos);
                     match chars.get(*pos) {
@@ -1262,7 +1398,7 @@ impl Json {
                     return Ok(Json::Arr(items));
                 }
                 loop {
-                    items.push(Self::parse_value(chars, pos)?);
+                    items.push(Self::parse_value_depth(chars, pos, depth + 1)?);
                     Self::skip_ws(chars, pos);
                     match chars.get(*pos) {
                         Some(',') => *pos += 1,
@@ -1409,6 +1545,41 @@ mod tests {
         ] {
             assert!(run(&args(&bad)).is_err(), "args: {bad:?}");
         }
+    }
+
+    #[test]
+    fn gen_shortcut_gate_refuses_cheap_solved_tiling_seed() {
+        // Tiling 25x25 single-content: some seeds are solved
+        // exactly by position-copy baselines. gen must refuse
+        // those seeds loudly (never emit, never silently change
+        // seed) and label admitted output full-gated.
+        let (mut refused, mut admitted) = (0usize, 0usize);
+        for seed in 20261221..20261241u64 {
+            let out = run(&args(&[
+                "gen",
+                "--seed",
+                &seed.to_string(),
+                "--family",
+                "tiling",
+                "--size",
+                "25x25",
+                "--content",
+                "single",
+            ]));
+            match out {
+                Ok(json) => {
+                    admitted += 1;
+                    assert!(json.contains("full:13-cheap-baselines-admitted"), "{json}");
+                }
+                Err(e) => {
+                    assert!(e.contains("shortcut gate"), "seed {seed}: {e}");
+                    refused += 1;
+                }
+            }
+        }
+        assert!(refused > 0, "expected cheap-solved seeds in range");
+        assert!(admitted > 0, "expected admitted seeds in range");
+        assert_eq!(refused + admitted, 20);
     }
 
     #[test]

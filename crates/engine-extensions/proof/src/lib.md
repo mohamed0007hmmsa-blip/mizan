@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-extensions/src/lib.rs` (82 lines, 0 functions, 0 inline tests at snapshot)
+- **Segment:** `crates/engine-extensions/src/lib.rs` (91 lines, 0 functions, 0 inline tests at snapshot)
 - **Crate:** `engine-extensions`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `c005ffb7c5ed0d34fff763e5e3df65d12d2386b7abdff6619b3f9ff6de28c425`
+- **Source SHA-256 at classification:** `f7a01a892b789ac3e4d437f1f1ce58635bd468ff0b261692a72f1b632247a114`
 
 ## Canonical Lean file(s)
 
@@ -14,7 +14,7 @@
 
 ## Capability covered
 
-Crate boundary/responsibility documentation; no independent theorem.
+Crate boundary/responsibility documentation incl. chained, extension_gate, fairness and lang_v2 modules (2026-12-21); no independent theorem.
 
 ## Explicit gap / refutation boundary
 

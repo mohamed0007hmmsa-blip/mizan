@@ -33,6 +33,19 @@
 //! wired into the diagnostic attack loop behind the kill gate
 //! and is DISABLED by default -- the loop falls back to the
 //! fixed-offset probe order until evidence passes every clause.
+//! Mohamed's rule (2026-12-21): experimental and optional,
+//! never mandatory. `DiagnosticMode::OptionalExperimental`
+//! allows explicit opt-in ordering of diagnostic discovery
+//! probes only, labelled experimental with kill reasons still
+//! reported, so attack data can be gathered to improve the
+//! selector; headline and locked-confirmation selection stay
+//! forbidden in every mode. Intent-aware templates
+//! (`ProbeKind`, model-averaged over `STRENGTH_GRID`) and
+//! optional forgetting (`Posterior::discount`) are the
+//! inference improvements measured in
+//! `research/bayes-optional-intent-20261221.md`; they do not
+//! by themselves pass the kill gate, whose held-out clause
+//! still fails on saved replies.
 //!
 //! Std only. Weights are f64 log-weights (documented float
 //! boundary, like scoring); exactness is checked against a
@@ -63,6 +76,44 @@ pub enum Hypothesis {
     Weakness(String),
     /// Out-of-model: broad outcome distribution.
     Unknown,
+    /// Base hypothesis paired with a declared level-effect
+    /// strength (per-mille of the full intent transform).
+    /// Model averaging over a strength grid (including 0 =
+    /// "level/intent does not matter") avoids betting the
+    /// posterior on one guessed effect size: if eased/hardened
+    /// probes behave like matched ones, strength-0 copies win;
+    /// if intent strongly changes outcomes, high-strength
+    /// copies win. See `expand_strength_grid`.
+    Scaled {
+        /// Underlying weakness hypothesis.
+        base: Box<Hypothesis>,
+        /// Intent-transform strength, per-mille (0..=2000).
+        strength_per_mille: u32,
+    },
+}
+
+impl Hypothesis {
+    /// Underlying base hypothesis (itself unless `Scaled`).
+    pub fn base(&self) -> &Hypothesis {
+        match self {
+            Hypothesis::Scaled { base, .. } => base.base(),
+            other => other,
+        }
+    }
+    /// Declared level-effect strength per-mille; unscaled
+    /// hypotheses carry the full declared transform (1000).
+    pub fn strength_per_mille(&self) -> u32 {
+        match self {
+            Hypothesis::Scaled {
+                strength_per_mille, ..
+            } => *strength_per_mille,
+            _ => 1000,
+        }
+    }
+    /// True for `Unknown` and strength-scaled copies of it.
+    pub fn is_unknown(&self) -> bool {
+        matches!(self.base(), Hypothesis::Unknown)
+    }
 }
 
 impl Hypothesis {
@@ -74,6 +125,10 @@ impl Hypothesis {
             Hypothesis::ContentPlanning => "content_planning".into(),
             Hypothesis::Weakness(name) => format!("weakness:{name}"),
             Hypothesis::Unknown => "unknown".into(),
+            Hypothesis::Scaled {
+                base,
+                strength_per_mille,
+            } => format!("{}@s{}", base.label(), strength_per_mille),
         }
     }
 }
@@ -203,7 +258,7 @@ impl Posterior {
         {
             return Err(SelectError::BadHypothesisCount);
         }
-        if !hypotheses.contains(&Hypothesis::Unknown) {
+        if !hypotheses.iter().any(|h| h.is_unknown()) {
             return Err(SelectError::MissingUnknown);
         }
         if prior.iter().any(|w| !w.is_finite() || *w < 0.0) || prior.iter().all(|w| *w == 0.0) {
@@ -291,6 +346,27 @@ impl Posterior {
         Ok(())
     }
 
+    /// Optional forgetting: raise every posterior probability
+    /// to `gamma` in (0, 1] and renormalize (power posterior).
+    /// `gamma = 1` is the static posterior; smaller values
+    /// discount old evidence toward uniform so a model whose
+    /// weakness moves can be re-located. Measured trade-off
+    /// (intent simulation, `simulate_intent_policies`):
+    /// gamma 0.94 recovers a switched weakness far more often
+    /// and costs a few points when nothing switches, so it is
+    /// a caller opt-in, never a default. Zero priors stay zero.
+    pub fn discount(&mut self, gamma: f64) -> Result<(), SelectError> {
+        if !gamma.is_finite() || gamma <= 0.0 || gamma > 1.0 {
+            return Err(SelectError::BadPrior);
+        }
+        for w in self.log_w.iter_mut() {
+            if w.is_finite() {
+                *w *= gamma;
+            }
+        }
+        Ok(())
+    }
+
     /// Posterior predictive outcome probabilities under a
     /// candidate's declared likelihoods: `p(o) = sum_h p(h) L[h][o]`.
     pub fn predictive(&self, candidate: &Candidate) -> Result<Vec<f64>, SelectError> {
@@ -312,9 +388,10 @@ impl Posterior {
         let p = self.probabilities();
         self.hypotheses
             .iter()
-            .position(|h| *h == Hypothesis::Unknown)
-            .map(|i| p[i])
-            .unwrap_or(0.0)
+            .zip(p.iter())
+            .filter(|(h, _)| h.is_unknown())
+            .map(|(_, prob)| *prob)
+            .sum()
     }
 
     /// Expected information gain (nats) of a candidate:
@@ -446,8 +523,166 @@ pub fn template_likelihood(
                     }
                 }
                 Hypothesis::Unknown => [200, 150, 200, 200, 100, 150],
+                // Matched-probe row of the base hypothesis;
+                // strength only acts through intent transforms
+                // (`template_likelihood_kind`).
+                Hypothesis::Scaled { base, .. } => {
+                    return template_likelihood(
+                        std::slice::from_ref(base.as_ref()),
+                        targets_pattern,
+                    )
+                    .into_iter()
+                    .next()
+                    .expect("one row");
+                }
             };
             row.to_vec()
+        })
+        .collect()
+}
+
+/// What a diagnostic probe is *for*, relative to the pattern
+/// and level where a weakness was observed. The fixed plan
+/// (`error_patterns::design_targeted_probes`) already emits
+/// eased / hardened / away probes; v1 templates ignored this,
+/// so an eased probe that mostly passes and a hardened probe
+/// that mostly saturates were scored as if matched -- the
+/// single largest measured inference error (intent simulation:
+/// level-blind accuracy collapses as true intent effect grows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProbeKind {
+    /// Same pattern, same level as observed.
+    Matched,
+    /// Same pattern, easier (level - 2): weakness may mask.
+    Eased,
+    /// Same pattern, harder (level + 2), or strength
+    /// escalation: outcomes saturate toward content failure.
+    Hardened,
+    /// Different axis/pattern at the observed level: a named
+    /// weakness should NOT fire its pattern here.
+    Away,
+}
+
+/// Declared eased outcome profile (strict-heavy).
+pub const EASED_PROFILE: [u32; 6] = [850, 50, 50, 10, 10, 30];
+/// Declared hardened outcome profile (content-failure-heavy).
+pub const HARDENED_PROFILE: [u32; 6] = [60, 40, 200, 550, 50, 100];
+/// Full-strength intent transform mixes this fraction of the
+/// profile into the matched row. Declared, not calibrated;
+/// model averaging over strength (including 0) is what makes
+/// the selector robust when this guess is wrong.
+pub const INTENT_MIX_PER_MILLE: u32 = 550;
+/// Default strength grid for model averaging: no effect,
+/// half effect, full declared effect.
+pub const STRENGTH_GRID: [u32; 3] = [0, 500, 1000];
+
+fn mix_row(row: &[u32], profile: &[u32; 6], weight: f64) -> Vec<u32> {
+    let raw: Vec<f64> = row
+        .iter()
+        .zip(profile.iter())
+        .map(|(a, b)| (1.0 - weight) * *a as f64 + weight * *b as f64)
+        .collect();
+    let mut out: Vec<u32> = raw.iter().map(|x| x.floor() as u32).collect();
+    // Largest-remainder rounding: row sums to exactly 1000 and
+    // every entry stays >= 1 (profiles and base rows are >= 10
+    // before mixing, and weight <= 1.1 keeps the floor >= 1 for
+    // the declared grid; clamp defensively anyway).
+    let mut remainder = PER_MILLE as i64 - out.iter().map(|v| *v as i64).sum::<i64>();
+    let mut order: Vec<usize> = (0..raw.len()).collect();
+    order.sort_by(|a, b| {
+        (raw[*b] - raw[*b].floor())
+            .partial_cmp(&(raw[*a] - raw[*a].floor()))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let mut i = 0;
+    while remainder > 0 {
+        out[order[i % order.len()]] += 1;
+        remainder -= 1;
+        i += 1;
+    }
+    while remainder < 0 {
+        let idx = order[order.len() - 1 - (i % order.len())];
+        if out[idx] > EPSILON_PER_MILLE {
+            out[idx] -= 1;
+            remainder += 1;
+        }
+        i += 1;
+    }
+    for v in out.iter_mut() {
+        if *v < EPSILON_PER_MILLE {
+            *v = EPSILON_PER_MILLE;
+        }
+    }
+    out
+}
+
+/// Intent-aware likelihood rows: matched rows transformed by
+/// probe kind at each hypothesis's declared strength. `Away`
+/// turns a targeted weakness row into its other-target row
+/// (the pattern should not fire away from itself).
+pub fn template_likelihood_kind(
+    hypotheses: &[Hypothesis],
+    targets_pattern: Option<&str>,
+    kind: ProbeKind,
+) -> Vec<Vec<u32>> {
+    hypotheses
+        .iter()
+        .map(|h| {
+            let weight =
+                INTENT_MIX_PER_MILLE as f64 / 1000.0 * h.strength_per_mille() as f64 / 1000.0;
+            match kind {
+                ProbeKind::Matched => template_likelihood(std::slice::from_ref(h), targets_pattern)
+                    .into_iter()
+                    .next()
+                    .expect("one row"),
+                ProbeKind::Eased => mix_row(
+                    &template_likelihood(std::slice::from_ref(h), targets_pattern)[0],
+                    &EASED_PROFILE,
+                    weight.min(0.95),
+                ),
+                ProbeKind::Hardened => mix_row(
+                    &template_likelihood(std::slice::from_ref(h), targets_pattern)[0],
+                    &HARDENED_PROFILE,
+                    weight.min(0.95),
+                ),
+                ProbeKind::Away => template_likelihood(std::slice::from_ref(h), None)
+                    .into_iter()
+                    .next()
+                    .expect("one row"),
+            }
+        })
+        .collect()
+}
+
+/// Expand base hypotheses over a strength grid (base-major
+/// order). The posterior then averages over effect size
+/// instead of betting on it.
+pub fn expand_strength_grid(hypotheses: &[Hypothesis], grid: &[u32]) -> Vec<Hypothesis> {
+    let mut out = Vec::with_capacity(hypotheses.len() * grid.len());
+    for h in hypotheses {
+        for &strength in grid {
+            out.push(Hypothesis::Scaled {
+                base: Box::new(h.base().clone()),
+                strength_per_mille: strength,
+            });
+        }
+    }
+    out
+}
+
+/// Marginal posterior over base hypotheses from an expanded
+/// (base-major) posterior: sum each base's strength copies.
+pub fn marginal_probabilities(
+    posterior: &Posterior,
+    base_count: usize,
+    grid_len: usize,
+) -> Vec<f64> {
+    let p = posterior.probabilities();
+    (0..base_count)
+        .map(|b| {
+            (0..grid_len)
+                .map(|g| p.get(b * grid_len + g).copied().unwrap_or(0.0))
+                .sum()
         })
         .collect()
 }
@@ -645,6 +880,87 @@ pub fn order_for_purpose(
     evidence: Option<&KillGateEvidence>,
 ) -> Result<Vec<usize>, SelectError> {
     gate_check(posterior, purpose, evidence)?;
+    let mut scored: Vec<(usize, f64)> = Vec::new();
+    for (i, c) in candidates.iter().enumerate() {
+        if !constraints.deficit_branches.is_empty()
+            && !constraints.deficit_branches.contains(&c.branch)
+        {
+            continue;
+        }
+        if constraints.used_seeds.contains(&c.seed) {
+            continue;
+        }
+        let eig = posterior.expected_information_gain(c)?;
+        let score =
+            eig - constraints.lambda_cost * c.cost - constraints.mu_shortcut * c.shortcut_risk;
+        scored.push((i, score));
+    }
+    if scored.is_empty() {
+        return Err(SelectError::NoFeasibleCandidate);
+    }
+    scored.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| candidates[a.0].id.cmp(&candidates[b.0].id))
+    });
+    Ok(scored.into_iter().map(|(i, _)| i).collect())
+}
+
+/// How the diagnostic attack loop may use the selector.
+/// Mohamed's rule (2026-12-21): experimental and optional,
+/// never mandatory. The default is the fixed-offset order;
+/// the selector only ever reorders diagnostic discovery
+/// probes, and headline / locked-confirmation selection is
+/// forbidden in every mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiagnosticMode {
+    /// Default: fixed-offset probe order, selector unused.
+    FixedDefault,
+    /// Explicit opt-in experimental ordering for diagnostic
+    /// discovery while kill-gate evidence is still failing.
+    /// Results are labelled experimental/diagnostic, kill
+    /// reasons are reported beside them, and nothing measured
+    /// this way enters the headline ruler. This is how attack
+    /// data to improve the selector is gathered without
+    /// pretending the evidence already passed.
+    OptionalExperimental,
+    /// Kill-gate evidence passed every clause; ordering may
+    /// be applied as the standard diagnostic policy.
+    KillGateEnabled,
+}
+
+impl DiagnosticMode {
+    /// Stable label for reports/audit logs.
+    pub fn name(self) -> &'static str {
+        match self {
+            DiagnosticMode::FixedDefault => "fixed_default",
+            DiagnosticMode::OptionalExperimental => "optional_experimental",
+            DiagnosticMode::KillGateEnabled => "kill_gate_enabled",
+        }
+    }
+}
+
+/// Optional experimental ordering: same EIG order as
+/// [`order_for_purpose`], but gated on explicit opt-in instead
+/// of passing kill-gate evidence. Headline and locked
+/// confirmation purposes are rejected even with opt-in, a
+/// zero `Unknown` prior is rejected, and without opt-in the
+/// selector stays off (`SelectorKilled` = keep fixed order).
+/// Callers must label any plan produced this way experimental
+/// and report the kill reasons beside it.
+pub fn order_optional_diagnostic(
+    posterior: &Posterior,
+    candidates: &[Candidate],
+    constraints: &Constraints,
+    purpose: SelectionPurpose,
+    opt_in: bool,
+) -> Result<Vec<usize>, SelectError> {
+    if purpose != SelectionPurpose::DiagnosticDiscovery {
+        return Err(SelectError::ForbiddenPurpose);
+    }
+    if !opt_in || posterior.unknown_probability() <= 0.0 {
+        return Err(SelectError::SelectorKilled);
+    }
     let mut scored: Vec<(usize, f64)> = Vec::new();
     for (i, c) in candidates.iter().enumerate() {
         if !constraints.deficit_branches.is_empty()
@@ -994,6 +1310,185 @@ pub fn simulate_out_of_model(
         } else {
             f64::NAN
         },
+    })
+}
+
+/// Policy under the intent simulation below.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IntentPolicy {
+    /// Fixed rotation over the diagnostic plan candidates.
+    FixedRotation,
+    /// v1: intent-blind templates (every probe scored matched).
+    LevelBlind,
+    /// Intent-aware templates, model-averaged over the
+    /// strength grid [`STRENGTH_GRID`].
+    ModelAveraged,
+    /// Ablation: model-averaged but pass/fail outcomes only.
+    PassFailModelAveraged,
+}
+
+/// Intent simulation report (summed over the five named true
+/// types; `Unknown` is never the truth here).
+#[derive(Clone, Debug)]
+pub struct IntentSimReport {
+    /// Trials summed over true types.
+    pub trials: usize,
+    /// Final marginal argmax = truth.
+    pub argmax_correct: usize,
+    /// Located (marginal argmax = truth, prob >= 0.5) in budget.
+    pub located: usize,
+    /// Mean probes to locate, unlocated capped at budget.
+    pub mean_probes_to_locate_capped: f64,
+}
+
+fn intent_candidates(
+    hypotheses: &[Hypothesis],
+    step: u64,
+    declared: IntentPolicy,
+) -> Vec<Candidate> {
+    // The real diagnostic plan shape: per pattern an eased, a
+    // hardened and an away probe, plus a generic hardened
+    // escalation probe. No matched probe is offered, matching
+    // `design_targeted_probes`.
+    let plan: [(Option<&str>, ProbeKind); 7] = [
+        (Some("alpha"), ProbeKind::Eased),
+        (Some("alpha"), ProbeKind::Hardened),
+        (Some("alpha"), ProbeKind::Away),
+        (Some("beta"), ProbeKind::Eased),
+        (Some("beta"), ProbeKind::Hardened),
+        (Some("beta"), ProbeKind::Away),
+        (None, ProbeKind::Hardened),
+    ];
+    plan.iter()
+        .enumerate()
+        .map(|(i, (target, kind))| Candidate {
+            id: i as u64,
+            branch: "diagnostic".into(),
+            targets_pattern: target.map(|s| s.to_string()),
+            likelihood: match declared {
+                IntentPolicy::LevelBlind => template_likelihood(hypotheses, *target),
+                _ => template_likelihood_kind(hypotheses, *target, *kind),
+            },
+            cost: 0.0,
+            shortcut_risk: 0.0,
+            seed: 2_000_000 + step * 16 + i as u64,
+        })
+        .collect()
+}
+
+/// Simulation where probe intent truly changes outcomes at
+/// `true_strength_per_mille` of the declared transform
+/// (0 = intent does not matter, 1000 = declared transform is
+/// exact, 1400 = effect stronger than declared). The truth is
+/// generated from the declared profiles, so this measures
+/// robustness to effect-size misspecification, not calibration
+/// on real models; the held-out clause still governs that.
+/// `gamma` applies optional forgetting after each update;
+/// `switch_at` moves the true weakness alpha -> beta mid-trial
+/// (drift scenario; located/probes then track the final type
+/// only through final argmax, located is not meaningful and
+/// callers should read `argmax_correct`).
+pub fn simulate_intent_policies(
+    policy: IntentPolicy,
+    true_strength_per_mille: u32,
+    budget: usize,
+    trials_per_type: usize,
+    seed: u64,
+    gamma: f64,
+    switch_at: Option<usize>,
+) -> Result<IntentSimReport, SelectError> {
+    let base = vec![
+        Hypothesis::NoWeakness,
+        Hypothesis::FormExecution,
+        Hypothesis::ContentPlanning,
+        Hypothesis::Weakness("alpha".into()),
+        Hypothesis::Weakness("beta".into()),
+        Hypothesis::Unknown,
+    ];
+    let declared_hyps = match policy {
+        IntentPolicy::ModelAveraged | IntentPolicy::PassFailModelAveraged => {
+            expand_strength_grid(&base, &STRENGTH_GRID)
+        }
+        _ => base.clone(),
+    };
+    let true_hyps = expand_strength_grid(&base, &[true_strength_per_mille]);
+    // Candidate likelihoods are step-invariant (only seeds
+    // differ, and selection ignores them here): build once.
+    let declared_candidates = intent_candidates(&declared_hyps, 0, policy);
+    let collapsed_candidates: Vec<Candidate> = declared_candidates
+        .iter()
+        .map(|c| Candidate {
+            likelihood: collapse_pass_fail(&c.likelihood),
+            ..c.clone()
+        })
+        .collect();
+    let true_candidates = intent_candidates(&true_hyps, 0, IntentPolicy::ModelAveraged);
+    let (mut correct, mut located, mut probes_sum, mut trials) = (0, 0, 0usize, 0);
+    for true_index in 0..5usize {
+        let mut rng = Lcg(seed ^ (true_index as u64).wrapping_mul(0x9e37_79b9));
+        for _ in 0..trials_per_type {
+            trials += 1;
+            let prior = vec![1.0; declared_hyps.len()];
+            let mut post = Posterior::new(declared_hyps.clone(), &prior)?;
+            let mut current = true_index;
+            let mut located_at = None;
+            for step in 0..budget {
+                if switch_at == Some(step) {
+                    current = 4; // alpha -> beta drift
+                }
+                let candidates = &declared_candidates;
+                let chosen = match policy {
+                    IntentPolicy::FixedRotation => step % candidates.len(),
+                    IntentPolicy::PassFailModelAveraged => {
+                        select(&post, &collapsed_candidates, &Constraints::default())?
+                            .candidate_index
+                    }
+                    _ => select(&post, candidates, &Constraints::default())?.candidate_index,
+                };
+                let o = rng.sample(&true_candidates[chosen].likelihood[current]);
+                match policy {
+                    IntentPolicy::PassFailModelAveraged => {
+                        post.update_likelihood(
+                            &collapsed_candidates[chosen].likelihood,
+                            usize::from(o != 0),
+                        )?;
+                    }
+                    _ => post.update(&candidates[chosen], outcome_from_index(o))?,
+                }
+                if gamma < 1.0 {
+                    post.discount(gamma)?;
+                }
+                let marginal = if declared_hyps.len() == base.len() {
+                    post.probabilities()
+                } else {
+                    marginal_probabilities(&post, base.len(), STRENGTH_GRID.len())
+                };
+                let argmax = marginal
+                    .iter()
+                    .enumerate()
+                    .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+                    .map(|(i, _)| i)
+                    .unwrap_or(0);
+                if located_at.is_none() && argmax == current && marginal[current] >= 0.5 {
+                    located_at = Some(step + 1);
+                }
+                if step + 1 == budget && argmax == current {
+                    correct += 1;
+                }
+            }
+            if let Some(at) = located_at {
+                located += 1;
+                probes_sum += at;
+            } else {
+                probes_sum += budget;
+            }
+        }
+    }
+    Ok(IntentSimReport {
+        trials,
+        argmax_correct: correct,
+        located,
+        mean_probes_to_locate_capped: probes_sum as f64 / trials.max(1) as f64,
     })
 }
 
@@ -1423,5 +1918,198 @@ mod tests {
         assert_eq!(post.argmax(), 3);
         assert!(post.unknown_probability() > 0.9);
         assert!(post.expected_information_gain(&c).unwrap() < eig_before);
+    }
+
+    #[test]
+    fn optional_experimental_requires_opt_in_and_never_headline() {
+        let post = Posterior::new(hyps(), &[1.0; 4]).unwrap();
+        let cands = vec![cand(1, Some("symmetry"), 1), cand(2, None, 2)];
+        // No opt-in: selector stays off (fixed order default).
+        assert_eq!(
+            order_optional_diagnostic(
+                &post,
+                &cands,
+                &Constraints::default(),
+                SelectionPurpose::DiagnosticDiscovery,
+                false
+            )
+            .unwrap_err(),
+            SelectError::SelectorKilled
+        );
+        // Opt-in diagnostic: ordering runs, permutation only.
+        let order = order_optional_diagnostic(
+            &post,
+            &cands,
+            &Constraints::default(),
+            SelectionPurpose::DiagnosticDiscovery,
+            true,
+        )
+        .unwrap();
+        let mut sorted = order.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, vec![0, 1]);
+        // Headline / confirmation forbidden even with opt-in.
+        for purpose in [
+            SelectionPurpose::Headline,
+            SelectionPurpose::LockedConfirmation,
+        ] {
+            assert_eq!(
+                order_optional_diagnostic(&post, &cands, &Constraints::default(), purpose, true)
+                    .unwrap_err(),
+                SelectError::ForbiddenPurpose
+            );
+        }
+        assert_eq!(DiagnosticMode::FixedDefault.name(), "fixed_default");
+        assert_eq!(
+            DiagnosticMode::OptionalExperimental.name(),
+            "optional_experimental"
+        );
+    }
+
+    #[test]
+    fn intent_templates_rows_valid_and_strength_zero_is_matched() {
+        let base = sim_hyps();
+        let expanded = expand_strength_grid(&base, &STRENGTH_GRID);
+        assert_eq!(expanded.len(), base.len() * 3);
+        for kind in [
+            ProbeKind::Matched,
+            ProbeKind::Eased,
+            ProbeKind::Hardened,
+            ProbeKind::Away,
+        ] {
+            for row in template_likelihood_kind(&expanded, Some("alpha"), kind) {
+                assert_eq!(row.iter().sum::<u32>(), PER_MILLE, "{kind:?} {row:?}");
+                assert!(row.iter().all(|v| *v >= EPSILON_PER_MILLE));
+            }
+        }
+        // Strength 0 copies: eased/hardened rows equal matched.
+        let zero = expand_strength_grid(&base, &[0]);
+        assert_eq!(
+            template_likelihood_kind(&zero, Some("alpha"), ProbeKind::Eased),
+            template_likelihood_kind(&zero, Some("alpha"), ProbeKind::Matched)
+        );
+        // Away: targeted weakness row becomes other-target row
+        // (PatternMatch mass collapses 550 -> 30).
+        let away = template_likelihood_kind(&base, Some("alpha"), ProbeKind::Away);
+        assert_eq!(away[3][Outcome::PatternMatch.index()], 30);
+        let matched = template_likelihood_kind(&base, Some("alpha"), ProbeKind::Matched);
+        assert_eq!(matched[3][Outcome::PatternMatch.index()], 550);
+        // Marginal sums to 1.
+        let post = Posterior::new(expanded.clone(), &vec![1.0; expanded.len()]).unwrap();
+        let marginal = marginal_probabilities(&post, base.len(), STRENGTH_GRID.len());
+        assert!((marginal.iter().sum::<f64>() - 1.0).abs() < 1e-9);
+        assert!(post.unknown_probability() > 0.0);
+    }
+
+    /// Intent-effect simulation: truth generated from declared
+    /// profiles at several effect sizes. Assertions encode the
+    /// measured verdict; exact counts print for the note.
+    #[test]
+    fn intent_model_averaging_beats_fixed_and_level_blind() {
+        for (strength, budget) in [(0u32, 20usize), (600, 20), (1000, 20), (1400, 20)] {
+            let fixed = simulate_intent_policies(
+                IntentPolicy::FixedRotation,
+                strength,
+                budget,
+                200,
+                42,
+                1.0,
+                None,
+            )
+            .unwrap();
+            let blind = simulate_intent_policies(
+                IntentPolicy::LevelBlind,
+                strength,
+                budget,
+                200,
+                42,
+                1.0,
+                None,
+            )
+            .unwrap();
+            let ma = simulate_intent_policies(
+                IntentPolicy::ModelAveraged,
+                strength,
+                budget,
+                200,
+                42,
+                1.0,
+                None,
+            )
+            .unwrap();
+            let pf = simulate_intent_policies(
+                IntentPolicy::PassFailModelAveraged,
+                strength,
+                budget,
+                200,
+                42,
+                1.0,
+                None,
+            )
+            .unwrap();
+            println!(
+                "intent strength={strength} budget={budget} fixed={}/{} p{:.2} blind={} p{:.2} ma={} p{:.2} passfail={} p{:.2}",
+                fixed.argmax_correct,
+                fixed.trials,
+                fixed.mean_probes_to_locate_capped,
+                blind.argmax_correct,
+                blind.mean_probes_to_locate_capped,
+                ma.argmax_correct,
+                ma.mean_probes_to_locate_capped,
+                pf.argmax_correct,
+                pf.mean_probes_to_locate_capped
+            );
+            // Deviation outcomes still carry the information.
+            assert!(ma.argmax_correct > pf.argmax_correct);
+            if strength == 0 {
+                // No intent effect in truth: model averaging
+                // must not collapse vs fixed (strength-0 copies
+                // absorb it); small probe overhead is allowed.
+                assert!(
+                    ma.argmax_correct + 20 >= fixed.argmax_correct,
+                    "ma {} fixed {}",
+                    ma.argmax_correct,
+                    fixed.argmax_correct
+                );
+            } else {
+                // Real intent effect: model-averaged beats
+                // fixed on accuracy and probes-to-locate, and
+                // level-blind v1 collapses (798/2000 at declared
+                // strength) -- intent is the load-bearing feature.
+                assert!(ma.argmax_correct > fixed.argmax_correct);
+                assert!(ma.argmax_correct > blind.argmax_correct + 100);
+            }
+        }
+    }
+
+    #[test]
+    fn discount_forgetting_recovers_switched_weakness_at_a_cost() {
+        // Drift: alpha for 20 probes, beta after; budget 40.
+        // Only alpha-true trials switch; other types are summed
+        // in too, so read the difference, not the level.
+        let statik =
+            simulate_intent_policies(IntentPolicy::ModelAveraged, 1000, 40, 200, 7, 1.0, Some(20))
+                .unwrap();
+        let forgetting = simulate_intent_policies(
+            IntentPolicy::ModelAveraged,
+            1000,
+            40,
+            200,
+            7,
+            0.94,
+            Some(20),
+        )
+        .unwrap();
+        println!(
+            "drift switch static={}/{} gamma0.94={}/{}",
+            statik.argmax_correct, statik.trials, forgetting.argmax_correct, forgetting.trials
+        );
+        assert!(forgetting.argmax_correct > statik.argmax_correct);
+        // Bad gamma rejected; zero prior stays zero.
+        let mut post = Posterior::new(hyps(), &[1.0, 1.0, 1.0, 0.0]).unwrap();
+        assert!(post.discount(0.0).is_err());
+        assert!(post.discount(1.5).is_err());
+        post.discount(0.9).unwrap();
+        assert_eq!(post.unknown_probability(), 0.0);
     }
 }

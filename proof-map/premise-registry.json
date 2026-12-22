@@ -1,0 +1,1494 @@
+{
+ "schema_version": 1,
+ "source": {
+  "file": "proof-map/sculpting-source-registry.json",
+  "sha256": "928ecfa22db559f7f94f3e92254c78170fdaa5bbbeb8a8831b0899f756203caa"
+ },
+ "leaves": [
+  {
+   "id": "1.1.1",
+   "statement": "Unique ideal + deterministic scorer => reward is maximal iff answer = ideal; judge subjectivity, alternative gaming, verdict ambiguity, learned-reward hacking and compensation channels are dissolved inside the abstract model [G].",
+   "theorem": [
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "reward_maximal_iff",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "c2435debf6156e9094767e5f82eddf157ae805313e681b8409324e31218913ef"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "reward_zero_of_nonideal",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "668513774ebf86facb32c80bc7e34a86b5b3142abb4a168cc6e7e11b14bdaf65"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "no_judge_subjectivity",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "0d782233af207f740a43ea6f94cb57127978c0a0929525933d88c67af3866a2b"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "no_reward_hacking_exact",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "3500c479889443028a980d00b1f6860fbe3ae059a491e899c5ec21fbe47336cc"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "min_loading_no_compensation",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "a51dad53142ef00fe218fd42a110857deda6d603827b20430cbce34c0af55189"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "1.1.2",
+   "statement": "Memorization/guessing are bounded in the abstract no-cheating model [G]. (Bound value not stated in synthesis.) - **1.2** Real issuance (no engine evidence in any synthesis)",
+   "theorem": [
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "guessing_bound_concrete",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "197f6784b60e85db12097e98f9795ec017925bb890c0307ffb11e6fbbc7aa3b9"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "memorized_collapse_general",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "c3eb937efef858bd51922891006d8c9a763d989c84d32e64a6067e7b78c8331b"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "complexity_gate_closes",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "5119e7224d89e47b351ab3caa7d4fb213939eea40d9e5f0d9ff1d2a1244d828e"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "partial",
+   "note": "mapping mapped_bundle_premise_loaded: Bound exists but leaf states no bound value; theorems assume counting premise rate*N<=G (resp. <=T)."
+  },
+  {
+   "id": "1.2.1",
+   "statement": "Only certificate-proven unique tasks enter the headline.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-cli/src/battery.rs",
+    "name": "admit_entry",
+    "sha256": "4c74d52570a8a1180846ca35a972603f84350bfed36bad9748df593dbed383dd",
+    "decl_sha256": "fc94a1b15eaa3fe39134f2b16ee8470b2d703150cfa14b18d75c877c2cf4a589"
+   },
+   "test": {
+    "file": "crates/engine-cli/src/battery.rs",
+    "name": "every_family_emits_only_certified_entries",
+    "sha256": "4c74d52570a8a1180846ca35a972603f84350bfed36bad9748df593dbed383dd",
+    "decl_sha256": "b357a96d0a154584854036235892b0eedbb21d07be5bddd1a884b37a66f92ea5"
+   },
+   "status": "tested"
+  },
+  {
+   "id": "1.2.2",
+   "statement": "Scorer implementation matches its spec on real outputs.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-verify/src/verify.rs",
+    "name": "verify_drawing",
+    "sha256": "6294c837a748d0d4985d4a406e93e7125c4b7b330b621d6cc852081d62baf8a0",
+    "decl_sha256": "5dd90eeedeb19c8ac48d724cf9f8d8c71fe37c30cf68d4fe2554f19fd78c15b1"
+   },
+   "test": {
+    "file": "crates/engine-verify/src/verify.rs",
+    "name": "verdict_economy_and_tests",
+    "sha256": "6294c837a748d0d4985d4a406e93e7125c4b7b330b621d6cc852081d62baf8a0",
+    "decl_sha256": "5a7a50c2759a650c9cf8c11997a9c7894067d8c989474b19d8d13bcf2b6c6025"
+   },
+   "status": "tested",
+   "note": "correspondence partial: Product scorer exists and is unit-tested; independent spec semantics live in engine-uniqueness independent::spec_satisfies/audit_small. No single product test replicates the external audit corpus (720+1200 cases) behind the leaf."
+  },
+  {
+   "id": "1.2.3",
+   "statement": "Printed prompt states the certified rules literally and leaks nothing engine-private.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-text/src/prompt_ast.rs",
+    "name": "check_correspondence",
+    "sha256": "94ea6951e424d03b5869f73e313a3db1a05b531100524870d146c4d8658eaa55",
+    "decl_sha256": "ae569f3677d99e5875e7b9847bd42631bc9d29db1ec0e2857f93593a44313b35"
+   },
+   "test": {
+    "file": "crates/engine-text/src/prompt_ast.rs",
+    "name": "prompt_round_trips_all_rule_kinds",
+    "sha256": "94ea6951e424d03b5869f73e313a3db1a05b531100524870d146c4d8658eaa55",
+    "decl_sha256": "edbdda7744d38b525a79331a5f96f08fd426373e6eaa063dec1dcafebf85cb71"
+   },
+   "status": "tested"
+  },
+  {
+   "id": "1.3.1",
+   "statement": "eps1 (judging error inside certified scope) is measured and within its preregistered budget.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-verify/src/verify.rs",
+    "name": "verify_drawing",
+    "sha256": "6294c837a748d0d4985d4a406e93e7125c4b7b330b621d6cc852081d62baf8a0",
+    "decl_sha256": "5dd90eeedeb19c8ac48d724cf9f8d8c71fe37c30cf68d4fe2554f19fd78c15b1"
+   },
+   "test": {
+    "file": "crates/engine-verify/src/verify.rs",
+    "name": "unique_guard_and_ranking",
+    "sha256": "6294c837a748d0d4985d4a406e93e7125c4b7b330b621d6cc852081d62baf8a0",
+    "decl_sha256": "fc6ff564610c3ee7cbfbc80dfb2976b120ec762c07a508457f8165e6a78d70c9"
+   },
+   "status": "empirical",
+   "note": "sculpting SUPPORTED; quantitative claim measured externally, product test does not re-verify number. Judge whose error eps1 was measured externally (0/1560). No product code computes eps1 or its Wilson budget; test verifies judge behaviour only, not the budget claim."
+  },
+  {
+   "id": "2.1.1",
+   "statement": "Surface-trivial deep tasks have a steps lower bound under the no-shortcut premise [G].",
+   "theorem": [
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "surface_independent_of_depth",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "b76833a8f0b5b8cfbf9650066567f261acb6b1add8918b397c944b6bb0617bfa"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "forcing_steps_lower_bound",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "02aac87fb5c69146c88e3dbeeae97df700deecb76bd75ebc330500549a80d299"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "resolved_le_steps_mul",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "d80a86b22492689c0401c4c4673d9134731a44805c80deca4ea2775d893a17b1"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "partial",
+   "note": "mapping mapped_bundle_premise_loaded: Steps lower bound under named no-shortcut premise hrequires."
+  },
+  {
+   "id": "2.1.2",
+   "statement": "Permutation breaks surface lookup on moved cases while the decoding rule is exactly invariant [P].",
+   "theorem": [
+    {
+     "file": "lean/ReasoningVsMemorization.lean",
+     "name": "mem_permutation_fails",
+     "sha256": "d8ede69aec365e51e7c0d1b067b95b11c709ca879f37fd2a1fc2446d449e4b95",
+     "decl_sha256": "761383ff9ef389fc5610ec6732461ece9a483e9f013ad4efc038a3e4b22d3014"
+    },
+    {
+     "file": "lean/ReasoningVsMemorization.lean",
+     "name": "rule_permutation_invariant",
+     "sha256": "d8ede69aec365e51e7c0d1b067b95b11c709ca879f37fd2a1fc2446d449e4b95",
+     "decl_sha256": "b5772b0ac5c4095a60992e2fc67a8b816e3033249f51ee34a44b497ad512de4b"
+    },
+    {
+     "file": "lean/ReasoningVsMemorization.lean",
+     "name": "permutation_collapse_concrete",
+     "sha256": "d8ede69aec365e51e7c0d1b067b95b11c709ca879f37fd2a1fc2446d449e4b95",
+     "decl_sha256": "17263470e12d71cc629152e7c3f4f5e2698cb263d18747cc2f0c35abeba23b7b"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "2.1.3",
+   "statement": "Memorization beats the rule iff novel mass w < 1 − r, exact threshold [P].",
+   "theorem": [
+    {
+     "file": "lean/ReasoningVsMemorization.lean",
+     "name": "mem_beats_rule_iff",
+     "sha256": "d8ede69aec365e51e7c0d1b067b95b11c709ca879f37fd2a1fc2446d449e4b95",
+     "decl_sha256": "2df26a4838c30be25a6af5ee1d3139b8560c2dfc2950ab95d7fe7712eb87401f"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "2.1.4",
+   "statement": "Chain success (1−e)^n decays strictly for 0 < e < 1 (e = 0.1: 10 steps < 1/2, 22 steps < 1/10) [P]. - **2.2** Real shortcut absence (remaining channels named in [G]: leakage, scorer bug, brute force, narrow specialist, optimization failure, provider — leakage/scorer sit in §1, the rest here)",
+   "theorem": [
+    {
+     "file": "lean/ReasoningVsMemorization.lean",
+     "name": "chainSuccess_strict_decay",
+     "sha256": "d8ede69aec365e51e7c0d1b067b95b11c709ca879f37fd2a1fc2446d449e4b95",
+     "decl_sha256": "eaf6329007b7c29dd6f2ef4cd69e014325bc318166db2a323e0f2f9c30690c09"
+    },
+    {
+     "file": "lean/ReasoningVsMemorization.lean",
+     "name": "chainSuccess_concrete",
+     "sha256": "d8ede69aec365e51e7c0d1b067b95b11c709ca879f37fd2a1fc2446d449e4b95",
+     "decl_sha256": "0319b532c82194a336a11ed999cccd438c2c22de6d1aa3065381a79cfc99b0ce"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "2.2.1",
+   "statement": "Cheap solvers / brute force stay below the shortcut threshold at issued sizes.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-complexity/src/shortcut_gate.rs",
+    "name": "gate_task",
+    "sha256": "7d5602292f86ca1122455ba0e9d597dfbdec31004fc5a75d6302b79548dcc4ca",
+    "decl_sha256": "3e6bf286c741772f68cc546523fbf665205f0a755d5e1e95ffd76fbd51839696"
+   },
+   "test": {
+    "file": "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
+    "name": "gate_rejects_tasks_a_cheap_baseline_solves_exactly",
+    "sha256": "739248bba9e137baf35c66a98c8bea1c5397c9e932d29f5225e4db06f46159cc",
+    "decl_sha256": "4833a5b90bdd63a3d58d02fd2214a993f0e721386aea6bf647ce5517faa3f1a0"
+   },
+   "status": "empirical",
+   "note": "sculpting KILLED; quantitative claim measured externally, product test does not re-verify number. KILLED as measured (cheap solvers 8/120, tiling 8/20). Current tree has a mandatory cheap-baseline gate wired into battery admit_entry (13 baselines; 4 fill baselines for private-constraint families) — a repair mechanism, not a re-measurement; leaf stays KILLED until re-attacked on real issuance."
+  },
+  {
+   "id": "2.2.2",
+   "statement": "A narrow specialist trained on the task family does not reach headline level on fresh tasks.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No training/specialist code in product crates; nothing trains a narrow specialist on the family."
+  },
+  {
+   "id": "2.2.3",
+   "statement": "Permutation collapse separates surface lookup from rule use in real models.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-audit/src/audit.rs",
+    "name": "relabel_task",
+    "sha256": "3a5d6b2359037124b496aced35d0cbb211918f1307076a76b66fc6cf35c49d1a",
+    "decl_sha256": "8eeda3447c4e7cd23c7392bdd0faa5d4cdd4459a11f280be1809aa0ab843877c"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. Permutation/relabel mechanism exists (shortcut_removed_drop compares verdicts); real-model collapse not measured."
+  },
+  {
+   "id": "2.2.4",
+   "statement": "eps2 (shortcut advantage) is measured and within budget.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-audit/src/audit.rs",
+    "name": "audit_task",
+    "sha256": "3a5d6b2359037124b496aced35d0cbb211918f1307076a76b66fc6cf35c49d1a",
+    "decl_sha256": "65bbff2d65bac986beee4784ff108b456e6582c18a076bc918653a8d3a8cb0c6"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. Shortcut-gain measurement mechanism (named baselines only); eps2 budget not measured."
+  },
+  {
+   "id": "2.2.5",
+   "statement": "Provider/harness channel supplies no hidden shortcut (tools, instructions, identity substitution).",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-cli/src/ui.rs",
+    "name": "call_provider",
+    "sha256": "85d7144b9f5185b066a5fb2fb4c73c5b8e70e9afe7ae9b341178bc9f1dea5f4c",
+    "decl_sha256": "8910a1a2dfe37e576035ce1f646fdd8dd6280bf7c5414d52d78f11747ac4306e"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. Provider call channel exists; product code cannot verify hidden provider instructions/tools/identity substitution."
+  },
+  {
+   "id": "3.1.1",
+   "statement": "Ladder construction: difficulty d_n = d0 + n·delta unbounded, unique ideal per rung, success p in [1/4, 3/4] gives GRPO variance >= 3/16, variance 0 at p = 0/1 [G].",
+   "theorem": [
+    {
+     "file": "lean/DifficultyLadder.lean",
+     "name": "difficulty_unbounded",
+     "sha256": "4dd63bbeb289d7a0c04d71d01517835787433d579fa76e1c1d650a64d870bea0",
+     "decl_sha256": "7466fe4c3bff10d5a6ad2e1dadd9f5d9bde6f2e93a7a5090a06f853118100a83"
+    },
+    {
+     "file": "lean/DifficultyLadder.lean",
+     "name": "difficulty_at_level",
+     "sha256": "4dd63bbeb289d7a0c04d71d01517835787433d579fa76e1c1d650a64d870bea0",
+     "decl_sha256": "eb83c51bde26426cc566a32ab67dc34c32c5b0aa60be52014c5fd9854d0d0d39"
+    },
+    {
+     "file": "lean/DifficultyLadder.lean",
+     "name": "level_reward_maximal_iff",
+     "sha256": "4dd63bbeb289d7a0c04d71d01517835787433d579fa76e1c1d650a64d870bea0",
+     "decl_sha256": "2663b609c6bb7b84584e14c0246cc0002183cd65193169a4c931ec7730861a35"
+    },
+    {
+     "file": "lean/DifficultyLadder.lean",
+     "name": "successP_in_band",
+     "sha256": "4dd63bbeb289d7a0c04d71d01517835787433d579fa76e1c1d650a64d870bea0",
+     "decl_sha256": "3718a937ce1132c4a448a5868887d7509a5f61eaa79c506238a21b7cba5aeba6"
+    },
+    {
+     "file": "lean/DifficultyLadder.lean",
+     "name": "bernVar_band_quarter",
+     "sha256": "4dd63bbeb289d7a0c04d71d01517835787433d579fa76e1c1d650a64d870bea0",
+     "decl_sha256": "c60ee7e1dbe8051bf122d7445276c2497c81689fe0cfea8584b357fd77b6a57e"
+    },
+    {
+     "file": "lean/DifficultyLadder.lean",
+     "name": "grpo_group_variance_bound",
+     "sha256": "4dd63bbeb289d7a0c04d71d01517835787433d579fa76e1c1d650a64d870bea0",
+     "decl_sha256": "51d7a4fa81fc15e083280cd6606e7be4d8ffce6f0c4b69e0fc810665bcc175e7"
+    },
+    {
+     "file": "lean/DifficultyLadder.lean",
+     "name": "bernVar_zero_at_extremes",
+     "sha256": "4dd63bbeb289d7a0c04d71d01517835787433d579fa76e1c1d650a64d870bea0",
+     "decl_sha256": "ecce9103c775723b518944f1d237ac1ad016a64d09b8b56a9d4ccaa91564a4e5"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "partial",
+   "note": "mapping mapped_bundle_partial_wording: All numeric clauses exact."
+  },
+  {
+   "id": "3.1.2",
+   "statement": "Issued task distribution is actually diverse / non-stereotyped.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-complexity/src/diversity.rs",
+    "name": "diversity_report",
+    "sha256": "49bcef38ee679ada0906d6d6c35050b766b7295a1bbbe93671bf5615b86f84e5",
+    "decl_sha256": "19a400a8432847343db5f3cd59481a0ecf8d690cbf53c7e065fc8822e9d840ab"
+   },
+   "test": {
+    "file": "crates/engine-complexity/tests/diversity_adversarial.rs",
+    "name": "concentration_attack_is_detected_not_hidden",
+    "sha256": "a75a81bc31ed24f9b3ff5acc7aa1974316bca8f6fd392e48cfeae9fd58b36157",
+    "decl_sha256": "e3887c03e91e750700d0d185ae2016f61123fdf5acf4f988317483de31d27a94"
+   },
+   "status": "empirical",
+   "note": "sculpting KILLED; quantitative claim measured externally, product test does not re-verify number. KILLED as measured (surface AUC 0.994). Product has diversity/stereotypy measurement (diversity_report, engine-audit measure_stereotypy) and deduped diverse batches; measurement mechanism exists, issued-distribution diversity claim was refuted."
+  },
+  {
+   "id": "3.1.3",
+   "statement": "The nine branches cover the claimed capability components without a removable branch or an uncovered component.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-extensions/src/extension.rs",
+    "name": "with_builtins",
+    "sha256": "abf96a821777a0ba44f0f19a35fba5da0a8c5df1b33454f24628a2c36398e6b5",
+    "decl_sha256": "a609d471746d4044828b2a246ca9927e3e82297f9e032dea8961fdcb43e7e873"
+   },
+   "test": {
+    "file": "crates/engine-extensions/src/extension.rs",
+    "name": "audit_core_registry_forgery_and_degenerate_inputs",
+    "sha256": "abf96a821777a0ba44f0f19a35fba5da0a8c5df1b33454f24628a2c36398e6b5",
+    "decl_sha256": "bb46a19b3090b535b063e8c5c357ecb65c5a21b9fcf897d3bba8f85b7154c4a9"
+   },
+   "status": "empirical",
+   "note": "sculpting KILLED; quantitative claim measured externally, product test does not re-verify number. KILLED as measured (READ removable on 1 model, 2/10 components uncovered). Registry::with_builtins enumerates the built-in branches; no product code encodes a capability-component coverage matrix or removability analysis."
+  },
+  {
+   "id": "3.2.1",
+   "statement": "Fresh tasks are not memorized/contaminated.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-cli/src/battery.rs",
+    "name": "generate_battery",
+    "sha256": "4c74d52570a8a1180846ca35a972603f84350bfed36bad9748df593dbed383dd",
+    "decl_sha256": "f2d99b6a0312712ae22b8959288130ed82a05b9ec8beca3589ab2f26b7aad763"
+   },
+   "test": {
+    "file": "crates/engine-cli/src/battery.rs",
+    "name": "cross_battery_seen_set_prevents_repeats",
+    "sha256": "4c74d52570a8a1180846ca35a972603f84350bfed36bad9748df593dbed383dd",
+    "decl_sha256": "55e3169b2666dcae3170c009aa43d2b2c7418455959ab8e969575ae0f45735bb"
+   },
+   "status": "empirical",
+   "note": "sculpting SUPPORTED; quantitative claim measured externally, product test does not re-verify number. Freshness mechanism: seeded generation plus opt-in cross-battery seen-set (load_seen_set/SeenFingerprint) rejecting repeated prompt/ideal. Seen-set is opt-in, so mechanism alone does not prove non-contamination of a given run."
+  },
+  {
+   "id": "3.2.2",
+   "statement": "eps3 (score variation under resampling families/seeds) is within budget.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-complexity/src/held_out.rs",
+    "name": "repeated_exam_stats",
+    "sha256": "965fe206a8d7ffe568d0dfeb250cd96671b776eb8529538cad488919537078f7",
+    "decl_sha256": "6bf0ea3b3669e1007b4b0b4a271c2ee3be5d3cec32fb941252ff15d660bc2c8e"
+   },
+   "test": {
+    "file": "crates/engine-complexity/src/held_out.rs",
+    "name": "repeated_stats_and_degenerate_n1",
+    "sha256": "965fe206a8d7ffe568d0dfeb250cd96671b776eb8529538cad488919537078f7",
+    "decl_sha256": "f042053620411446c2e29636e2b49c8ec6983b05202755519227809826e2b6b9"
+   },
+   "status": "empirical",
+   "note": "sculpting KILLED; quantitative claim measured externally, product test does not re-verify number. KILLED as measured (stratified sd 0.0348 > 0.03). Product has repeated-exam statistics and stratified_order for comparable partials; no code enforces an eps3 variance budget at issuance."
+  },
+  {
+   "id": "3.2.3",
+   "statement": "Difficulty distribution avoids floor/ceiling saturation for target models.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-complexity/src/levels.rs",
+    "name": "level_report",
+    "sha256": "9c6d0bf80019ea73487bbbf9dccae706a5c05e0a7e7e654c4017320023daaa0e",
+    "decl_sha256": "ab528af4cbd75465167dd365c7f638e8fefd509558ed3f9f84c5d6ad9409c89e"
+   },
+   "test": {
+    "file": "crates/engine-complexity/src/adaptive.rs",
+    "name": "binary_search_locates_ceiling",
+    "sha256": "c8ff0bb3125a03f950499a21f14393f04880bed8065aae83c45708f444b552b8",
+    "decl_sha256": "70b20a5139c559ed4f4591ff85db8f5f7293abf753a9dbf3a69aa8a3b9987b00"
+   },
+   "status": "empirical",
+   "note": "sculpting KILLED; quantitative claim measured externally, product test does not re-verify number. KILLED as measured (saturated mass 33.6% > 25%). Product has difficulty bands/levels and adaptive ceiling search; no code measures or gates floor/ceiling saturation mass of an issued battery."
+  },
+  {
+   "id": "4.1.1",
+   "statement": "Min-task >= s forces both loaded capabilities >= s; a chain of overlapping min-tasks >= s forces every covered capability >= s; floor is tight [T].",
+   "theorem": [
+    {
+     "file": "lean/TransferChain.lean",
+     "name": "task_ge_forces_both",
+     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "decl_sha256": "03954c3097db8a9c55d4ff89e380a7defa0ef36e2cb8ae158868d76a2b1da75e"
+    },
+    {
+     "file": "lean/TransferChain.lean",
+     "name": "chain_all_ge",
+     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "decl_sha256": "2f0be85129dd241c02a7ba321020f0f6e73d8f000acfebcc2e9990274c49910b"
+    },
+    {
+     "file": "lean/TransferChain.lean",
+     "name": "chain_floor_tight",
+     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "decl_sha256": "205d626e2915a1a9deeee7712b2eebb43d622d4f373b4591f5c820b71b25fea4"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "4.1.2",
+   "statement": "R_min >= s+g forces every covered capability >= s+g, including the per-task gain-floor version [T][B].",
+   "theorem": [
+    {
+     "file": "lean/TransferChain.lean",
+     "name": "rmin_improvement_raises_floor",
+     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "decl_sha256": "fb2d4f8c99538bf8db5506036bcc4efdf8f812ca534b5487fa4ee02f1afb2d48"
+    },
+    {
+     "file": "lean/TransferChain.lean",
+     "name": "floor_gain_forces_caps",
+     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "decl_sha256": "245e332c635c676ddd73854d94b7612c66933efb064dde1cdb10b92e7fda164e"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "4.1.3",
+   "statement": "Executable simulations match the abstract floor/collapse equations on tested instances (victim 0.8→0.64 under R_min vs 0.8→0.56 under sum while sum rises 3.40→3.52 [T]; min 0.62→0.65 while A falls 0.95→0.65 [B]). - **4.2** Real loadings",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting CODE-TEST; no theorem/test binding in product. No floor/collapse reward simulation in product crates: grep for victim/R_min/floor-reward/lexicographic-reward found no such symbol. The 0.8->0.64 vs 0.56 simulation is an isolated proof artifact outside rust/crates, so this CODE-TEST leaf does not bind to product code."
+  },
+  {
+   "id": "4.2.1",
+   "statement": "Real task loadings are min-like: each loaded capability is necessary.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No capability-loading (min-like or other) model in product crates."
+  },
+  {
+   "id": "4.2.2",
+   "statement": "The overlap chain is actually connected over the nine branches as declared.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-extensions/src/extension.rs",
+    "name": "with_builtins",
+    "sha256": "abf96a821777a0ba44f0f19a35fba5da0a8c5df1b33454f24628a2c36398e6b5",
+    "decl_sha256": "a609d471746d4044828b2a246ca9927e3e82297f9e032dea8961fdcb43e7e873"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. Branch set is enumerated; no overlap-chain graph over branches is encoded."
+  },
+  {
+   "id": "4.2.3",
+   "statement": "Real loadings are not compensatory sum/average in disguise.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-cli/src/leaderboard.rs",
+    "name": "render_markdown",
+    "sha256": "b3be8a399479e4b0059c370692878233e1259731e353ea4c11224f5ca175c0b0",
+    "decl_sha256": "2f9170d9ec77e8ea5f5d12e3094e3eceb55cc24dbe3bfd7c2160e2fa50d03c4b"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. Branched (non-merged) reporting mechanism; no loading-form test exists."
+  },
+  {
+   "id": "4.3.1",
+   "statement": "GRPO obeys the floor premises.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No GRPO or any training code in product crates."
+  },
+  {
+   "id": "4.3.2",
+   "statement": "Floor-first (lexicographic) reward avoids the pure-min plateau in practice.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No floor-first/lexicographic training reward; scoring profiles are evaluation ordering, not a training reward."
+  },
+  {
+   "id": "4.3.3",
+   "statement": "Above-floor collapse is bounded, if any claim beyond the floor is made (the floor theorem does not forbid it).",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No floor-reward training, hence no above-floor collapse mechanism to bound."
+  },
+  {
+   "id": "5.1.1",
+   "statement": "Sign criterion exact: delta > 0 iff d·h < I·c·b·g, delta < 0 iff reverse; monotone in I, b, c; antitone in d [B].",
+   "theorem": [
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "delta_pos_iff",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "601ce0c8e53ffafc4ff4770f2ba598671c972e8b866d4a0d091b0d8341f211f5"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "delta_neg_iff",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "1d589eb9b8d49e1f86251c68d1f32257679530d43cb180255c763e110caa8e4e"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "delta_mono_integration",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "cc54adf77316a8a2705502bfea7c18fd17a8994825dfde30d2176ae76bda54ee"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "delta_mono_bridge",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "d16371794394649ea3d60a0e59701f915f08a0b7fe87f1598dc4535fd99cd1f4"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "delta_mono_compression",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "d09416e63d65f791b386c1c208c6c77ce26eff18bc62893f64b91533966fb63a"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "delta_anti_dispersion",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "e49baa54f1a18e9713ee7d519d043a4169dbf3358248f4ce3b5e804bacadccda"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "5.1.2",
+   "statement": "Integration threshold I0 = d·h/(c·b·g) exists iff c·b·g > 0; no integration level rescues zero bridge or destroyed compression (c = 0 => delta = −(d·h) for all I, b, g) [B].",
+   "theorem": [
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "integration_threshold_exists",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "76a3c11b269cae61731d2f020772168516d9d471ed568dd06388d1494653ed18"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "no_integration_rescues_zero_bridge",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "ff455ddc61080df7d0c58feaf7d0071757a95a8cdb724b5727b7fb2e71698f9a"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "lossy_destroys_transfer",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "40910076eef3e9317ff42c292b91b6310b5859682b61a2b1ee79ba4de4327861"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "partial",
+   "note": "mapping partial: Forward direction + zero cases exact."
+  },
+  {
+   "id": "5.1.3",
+   "statement": "Bridge/transfer propagation bound: far gain >= alpha^n·d0 − beta·geom(alpha, n), alpha = I·c·b, tight (equality model), including path and composed chain versions [B][T] (counted once).",
+   "theorem": [
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "bridge_propagation",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "3d0d4dad36902f0db620234177679399d8fe2290b199350e228b13b48b54c151"
+    },
+    {
+     "file": "lean/TransferChain.lean",
+     "name": "transfer_decay_geom",
+     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "decl_sha256": "6540682f6a3ba25a5bfe9096a9b85394a5fa6f10a02c2e6c57912a326f51bdc3"
+    },
+    {
+     "file": "lean/TransferChain.lean",
+     "name": "transfer_along_path",
+     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "decl_sha256": "94e1bda8ea14f7f3f7f4b3d3900b33daf7f042e88343eb965d084bb968659ddd"
+    },
+    {
+     "file": "lean/TransferChain.lean",
+     "name": "transfer_bound_tight",
+     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "decl_sha256": "ed722e7bb2094690360e5a1c6662be00c76c45e4f7fd7b34eb2716ec43a11702"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "partial",
+   "note": "mapping mapped_bundle_partial_tightness: Bound + path/composed forms exact."
+  },
+  {
+   "id": "5.1.4",
+   "statement": "Dispersion-reduction operators (lossless compression, bridge strengthening, integration increase, conflict removal, interleaving, gate opening) move effective burden/net benefit by exact formulas in the model; inverted-U regimes exist in the model [G].",
+   "theorem": [
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "compress_lossless_exact",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "a13acac2e25e4c6bc0291a9b8c1e6ed0d0138afb4cc69afdd40835e40028689f"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "bridge_strengthen_exact",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "a92824e45aca184dbe8023d30d4a8f4d75d7a3eb6ca4872d52422a8d1ebd6ebc"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "integration_increase_exact",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "e5660b4137b32ba4baf440a7123c7e9d947100e366c83b0e0fa3e6a0c1974ee1"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "conflict_removal_exact",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "57433f6685f95491d3de3595a0768a6ab37851288b78d4eb965f91c7622acbdb"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "interleave_exact_diff",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "4f506be3df8872886459923d248e8627f57840dc45061b1744a394b3c27cb5a8"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "interleave_inverted_u_concrete",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "73d561a3ca93299b39a93e17c324ebf44cf22ca03e71625116b285bb43133a6a"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "gate_opening_exact_jump",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "a4ff486056999ccf714fbd218ae9f34d1415135e89470cae7881ceb5c0e31965"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "overcompression_harms",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "fe02e590dd4c681d9ac3920e9fdbdeec637b99fb6d64f2a9586e32ac57548953"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "5.1.5",
+   "statement": "Executable bridge simulation matches the abstract equations on its tested grid: 10,080 assertions, 0 failures, rerun byte-identically (I = 0 harm identical at b = 0.1 and 0.9; far node turns negative at distance 6; shortcut bridge b = 0.85 flips it positive) [B]. - **5.2** Real parameters (none measured yet; minimum 200 paired instances per arm/contrast [B])",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting CODE-TEST; no theorem/test binding in product. No bridge simulation in product crates: grep for bridge_strength/far_gain/10080/10_080 found nothing (only the word BRIDGE in a word pool). The 10,080-assertion simulation is isolated outside rust/crates."
+  },
+  {
+   "id": "5.2.1",
+   "statement": "Bridge strengths b_ij are real, signed, distance-graded and causal.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No bridge-strength parameters or causal transfer model in product crates."
+  },
+  {
+   "id": "5.2.2",
+   "statement": "Integration I is measurable, is not mastery renamed, and is trainable.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No integration-I parameter or measurement in product crates."
+  },
+  {
+   "id": "5.2.3",
+   "statement": "Compression c is manipulable with information held constant and shows the predicted inverted-U.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No bridge compression parameter c; READ description economy is a different quantity."
+  },
+  {
+   "id": "5.2.4",
+   "statement": "Dispersion/interference d, h are real, with the presentation-vs-representation split.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No dispersion/interference parameters d,h in product crates."
+  },
+  {
+   "id": "5.2.5",
+   "statement": "The margin I·c·b·g − d·h is positive, with uncertainty, in the claimed training regime.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No I*c*b*g-d*h margin computed anywhere in product crates."
+  },
+  {
+   "id": "5.2.6",
+   "statement": "Far transfer at the claimed distance stays above the floor despite alpha^n decay and leak.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-complexity/src/held_out.rs",
+    "name": "measure_held_out",
+    "sha256": "965fe206a8d7ffe568d0dfeb250cd96671b776eb8529538cad488919537078f7",
+    "decl_sha256": "7227c95186b086e758b373564ce9462b86124339d166087e4ef41ab308a0a3af"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. Held-out family measurement mechanism exists; bridge alpha^n decay/floor claim not modelled."
+  },
+  {
+   "id": "6.1.1",
+   "statement": "util = 0 below tau, util(tau) = 1, no values in (0,1), exploitation strictly increasing above tau; benefit exactly 0 below the gate for any strength (strength 1,000,000 at mastery 4 < tau 5 is worth 0) [B].",
+   "theorem": [
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "util_below_zero",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "333c6a487d36f030c9f341de5f356bf9fbb7a87b5d6c1787eeb81b5ded5338fe"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "util_at_tau",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "2c5ef09e62d823678dfc4a20cb610cdc2e6c181b09f0eb41f488fd59c12b7343"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "util_no_middle",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "a32f18c47ae6d76c7a6af1557fe354767d8b61c8703abcb83bff4145a6bde423"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "util_strict_above",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "d5047867eec96d10ab4ee5669d30560e071627b03b73a08b02df9d3b959f8ae8"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "benefit_below_zero",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "e88e98657d697d84732c3f41151ef1edb7415c2d77fbb85c50a2d41ce5732ce1"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "strong_capability_unused",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "eb8599c857b75b715c29ae306680bf382049264640110c61d2ca85517b15b44b"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "6.1.2",
+   "statement": "Gate is upstream of bridges: below the gate, perfect bridges transfer only burden; above the gate with zero dispersion, transfer is positive [B]. - **6.2** Real gate",
+   "theorem": [
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "gate_upstream_of_bridges",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "a80199fecbffe42524ddf77a38cb982dbd087f86461feb3b459e42103cfea44c"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "gate_open_bridge_helps",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "3acdcc4481ff91833b2ebca8741ab2ee48459affbbdd3997f59dab23ca7e2777"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "6.2.1",
+   "statement": "A real gate tau exists in continuous content error, sigmoid not linear.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No mastery gate tau (sigmoid or otherwise) in product crates; difficulty bands are not a gate."
+  },
+  {
+   "id": "6.2.2",
+   "statement": "Target capabilities are actually above tau in the claimed regime.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-complexity/src/levels.rs",
+    "name": "level_report",
+    "sha256": "9c6d0bf80019ea73487bbbf9dccae706a5c05e0a7e7e654c4017320023daaa0e",
+    "decl_sha256": "ab528af4cbd75465167dd365c7f638e8fefd509558ed3f9f84c5d6ad9409c89e"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. Per-model level reporting exists; no tau to be above."
+  },
+  {
+   "id": "6.2.3",
+   "statement": "Tau location/steepness is stable across seeds and a second model family.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No tau exists in code, so no tau stability mechanism."
+  },
+  {
+   "id": "7.1.1",
+   "statement": "Representation R + alignment makes covered new tasks faster by exact amount and factor; meta-learning gains decay by (1−mu); second-order bridges compose as a1·a2·d0 − (a2·b1 + b2) [G].",
+   "theorem": [
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "timeTo_exact_diff",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "856c846ac561c79ca522d631f1ab4f990f5eec67b962ff169140b854fe905dbf"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "covered_learns_faster",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "5ac8c3a08303b613c1f397f3e86fe105f414767354ca0899a0cc4753f4b31f8b"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "covered_factor_shrink",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "03c5d1bfbd617868601005bfc4aa1c0c32d17bea4daf739c36be2ceb8b1dd178"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "meta_gain_decay",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "bea207bd61ce08f595883e43356a198e3f0f4c14ab218b03e972e2e90b059b06"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "bridge2_exact",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "bd9bc5f3e6b8f7910503f8dae4be59212b6ff2f23d6aee6ddd4e40cb674d8d4b"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "bridge2_bound",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "653210a87001a46200e6466cc379c7cc7c6ead4147dbef26e2dcc7faf0203126"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "7.1.2",
+   "statement": "Depth/scratchpad budget: depth d simulates exactly d steps, scratchpad of t tokens gives exactly d·t layer-steps, width cannot replace depth, fixed finite precision is not universal [P].",
+   "theorem": [
+    {
+     "file": "lean/TransformerProcessor.lean",
+     "name": "depth_d_simulates_d_steps",
+     "sha256": "626984dbeecbf5931e1331d117cc9c13a303447247ef1e8c9f6e78d4d78a56fb",
+     "decl_sha256": "82707b353a529868a2b8526217266ba4381918e4445efcecb68457f229d1d66c"
+    },
+    {
+     "file": "lean/TransformerProcessor.lean",
+     "name": "scratchpad_block_iter",
+     "sha256": "626984dbeecbf5931e1331d117cc9c13a303447247ef1e8c9f6e78d4d78a56fb",
+     "decl_sha256": "f183ee4edd0e18833354623ef2bdeca799b01c7180c6fb80db8d37f6ab79e869"
+    },
+    {
+     "file": "lean/TransformerProcessor.lean",
+     "name": "width_does_not_beat_depth",
+     "sha256": "626984dbeecbf5931e1331d117cc9c13a303447247ef1e8c9f6e78d4d78a56fb",
+     "decl_sha256": "c1a8a1d350b2a6a6a994a47ba15c697d01ac6bc3555433e238bc74e089c956d9"
+    },
+    {
+     "file": "lean/TransformerProcessor.lean",
+     "name": "finite_settings_not_universal",
+     "sha256": "626984dbeecbf5931e1331d117cc9c13a303447247ef1e8c9f6e78d4d78a56fb",
+     "decl_sha256": "b582cc75351684f06cbf568a6be78b88bb5cacced3fee92953430fccb8bcb489"
+    },
+    {
+     "file": "lean/TransformerProcessor.lean",
+     "name": "finite_model_not_universal",
+     "sha256": "626984dbeecbf5931e1331d117cc9c13a303447247ef1e8c9f6e78d4d78a56fb",
+     "decl_sha256": "40715fb40f4719150da92f63a84e853f27fe618d938d580777c15fa5ed3098fa"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "7.1.3",
+   "statement": "Weak-signal/interference structure: no single coordinate and no additive-only model computes XOR, one interaction term does; shared representation forces the same output; a shared parameter moves both circuits by exactly delta, disjoint parameters do not interfere [P].",
+   "theorem": [
+    {
+     "file": "lean/TransformerProcessor.lean",
+     "name": "single_first_coord_cannot_determine_xor",
+     "sha256": "626984dbeecbf5931e1331d117cc9c13a303447247ef1e8c9f6e78d4d78a56fb",
+     "decl_sha256": "335a4a06cc842624f65d644b60f688cb1fa624e52582e4eb3cdb46b22697c522"
+    },
+    {
+     "file": "lean/TransformerProcessor.lean",
+     "name": "single_second_coord_cannot_determine_xor",
+     "sha256": "626984dbeecbf5931e1331d117cc9c13a303447247ef1e8c9f6e78d4d78a56fb",
+     "decl_sha256": "e142a3172c93c95ac1f353c999e81cb875d254b2326ccc28e42a67eba8736bd0"
+    },
+    {
+     "file": "lean/TransformerProcessor.lean",
+     "name": "additive_only_cannot_compute_xor",
+     "sha256": "626984dbeecbf5931e1331d117cc9c13a303447247ef1e8c9f6e78d4d78a56fb",
+     "decl_sha256": "1699f31edd7f139ad92b3b784dce4afe7007bdb2b65ee2c53e52e6af033fed65"
+    },
+    {
+     "file": "lean/TransformerProcessor.lean",
+     "name": "interaction_term_computes_xor",
+     "sha256": "626984dbeecbf5931e1331d117cc9c13a303447247ef1e8c9f6e78d4d78a56fb",
+     "decl_sha256": "2fa2b3691e7c66dd34ea6285df85cedd5412b399daed8946195cd285bbbd7bc6"
+    },
+    {
+     "file": "lean/TransformerProcessor.lean",
+     "name": "bridge_same_representation_same_output",
+     "sha256": "626984dbeecbf5931e1331d117cc9c13a303447247ef1e8c9f6e78d4d78a56fb",
+     "decl_sha256": "a299932ccbac96fbfb46f07dcb8ccdb67fd519ac8dda57f6ec48208bd5adf3b3"
+    },
+    {
+     "file": "lean/TransformerProcessor.lean",
+     "name": "dispersion_shared_parameter_moves_both",
+     "sha256": "626984dbeecbf5931e1331d117cc9c13a303447247ef1e8c9f6e78d4d78a56fb",
+     "decl_sha256": "6ab07cbfd82daa176566d5b2c709d47b6c9f2a5ce8cdd3e33b2bacf86a1a323c"
+    },
+    {
+     "file": "lean/TransformerProcessor.lean",
+     "name": "disjoint_parameters_no_interference",
+     "sha256": "626984dbeecbf5931e1331d117cc9c13a303447247ef1e8c9f6e78d4d78a56fb",
+     "decl_sha256": "84fe3638fb72545536ad52ee9c3f39e701ced95e00c2ad6a449f7be9ffe441ae"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "7.1.4",
+   "statement": "Executable processor and reasoning-vs-memorization simulations match the abstract models on tested instances: 65 + 1,203 assertions, 0 failures [P]. - **7.2** Real representation",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting CODE-TEST; no theorem/test binding in product. No processor/reasoning-vs-memorization simulation in product crates: grep for processor/scratchpad/reasoning_vs found nothing (memorization appears only in distort.rs prose). The 65+1,203-assertion simulation is isolated outside rust/crates."
+  },
+  {
+   "id": "7.2.1",
+   "statement": "A real model's representation actually aligns with the task primitives (circuit reuse = bridge).",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No model-internal representation/circuit access in product crates."
+  },
+  {
+   "id": "7.2.2",
+   "statement": "Learning-time shrink by the claimed amount/ factor is observed for covered new tasks.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No training code; learning-time shrink cannot be produced or measured in product."
+  },
+  {
+   "id": "7.2.3",
+   "statement": "Scratchpad dependence follows the depth-budget ladder.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-complexity/src/thinking_trace.rs",
+    "name": "analyze_trace",
+    "sha256": "e5a3758cc17585cae6ce7df73fce68f9ae38fceb56a979d5432cee6fa1e6b2e2",
+    "decl_sha256": "2698f8aab8aedeefd78eeface8b5e07d39753ac408650373f5ee7b6771e623b9"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. Trace/effort analysis mechanism; no scratchpad depth-budget ladder."
+  },
+  {
+   "id": "7.2.4",
+   "statement": "Zipf/coverage parameters (exponent, per-step error e, rule accuracy r, novel mass w) for the target distribution lie in the regime where reasoning beats memorization.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No Zipf/coverage parameter estimation (exponent, e, r, w) in product crates."
+  },
+  {
+   "id": "7.2.5",
+   "statement": "Representation change during training is not catastrophic and alignment is maintained.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No training/representation-change code in product crates."
+  },
+  {
+   "id": "8.1.1",
+   "statement": "hH: |u| <= epsH, i.e. the covered capability floor is a general-intelligence component. Named unproven premise in every synthesis [T][B][G]. No task-internal experiment closes it.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting IRREDUCIBLE; no theorem/test binding in product. hH is an unproven premise by construction; no code mechanism discharges it."
+  },
+  {
+   "id": "8.1.2",
+   "statement": "Coverage completeness: the nine branches and their composition amount to general intelligence. 100% of covered branches is not all intelligence [G]; no finite branch list proves its own completeness.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-extensions/src/extension.rs",
+    "name": "with_builtins",
+    "sha256": "abf96a821777a0ba44f0f19a35fba5da0a8c5df1b33454f24628a2c36398e6b5",
+    "decl_sha256": "a609d471746d4044828b2a246ca9927e3e82297f9e032dea8961fdcb43e7e873"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting IRREDUCIBLE; no theorem/test binding in product. Branch list exists in code; completeness of that list is irreducible and not code-verifiable."
+  },
+  {
+   "id": "8.1.3",
+   "statement": "The target \"GIcomponent\" itself is stipulated by definition, not derived from the tasks. Changing the definition changes what the score means without changing any theorem. - **8.2** Partial empirical support (supports §8.1, never discharges it)",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting IRREDUCIBLE; no theorem/test binding in product. GI target is stipulated by definition; no code defines or derives it."
+  },
+  {
+   "id": "8.2.1",
+   "statement": "Score predicts preregistered external held-out real performance.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No external held-out criterion or preregistered prediction registry in product crates."
+  },
+  {
+   "id": "8.2.2",
+   "statement": "High score transfers to far/held-out task families beyond the covered branches.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-complexity/src/held_out.rs",
+    "name": "measure_held_out",
+    "sha256": "965fe206a8d7ffe568d0dfeb250cd96671b776eb8529538cad488919537078f7",
+    "decl_sha256": "7227c95186b086e758b373564ce9462b86124339d166087e4ef41ab308a0a3af"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. Held-out/far-family measurement mechanism; transfer result not measured."
+  },
+  {
+   "id": "8.2.3",
+   "statement": "Conclusions are stable over the plausible range of u (sensitivity bound on epsH).",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No u/epsH sensitivity computation in product crates."
+  },
+  {
+   "id": "9.1.1",
+   "statement": "C1–C8 together imply the full conclusion (error bound eps1+eps2+eps3+epsH, floor rises, net benefit positive, learning time shrinks); the bound is tight and each condition is necessary by explicit drop-one gap [G]. (Necessity counted here once, not once per condition.)",
+   "theorem": [
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "master",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "2a5de8b5c8884160bf42d59b068bf04313f4ffa4b2e6f5215c063938684669c7"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "master_tight",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "d774e0acf46faece44066562ef04762c7345f4434a43f8d9aeb727d1242f8dc3"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "necessity_C1",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "e02848d709e32a2540a9e3c1b41bf63ea9cdb311c0ab51e81dc9fb2fa4896871"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "necessity_C2",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "26521ba258eea42ee490aa03e5d577c52a5b9e30d9b037ff90c8719aa78c8acd"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "necessity_C3",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "2b088f6564dbd37dd86dab71bb283b5c8bd63bba889529350d502b42aadf4fe9"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "necessity_C4",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "e4589beb8477dc8970bad64312334f4b3b4e9823034e534128996c40814255a7"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "necessity_C5",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "82dae315ee227404e6815634b146474eb38963c0fe21dd853ecb528d0ad6fe11"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "necessity_C6",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "7fce1868ea24627c144c83742b26b9b9d5821e3acfec1b81ade8e81e35fda437"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "necessity_C7",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "16354833776455c705c40d7156e18e9a8452e6c47093ca6ab724c306c3f1ebc0"
+    },
+    {
+     "file": "lean/GrandProof.lean",
+     "name": "necessity_C8",
+     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "decl_sha256": "af869e5e7802d9a75293e590b93bac71c0c8494a55179c12964e19b0dd6d0363"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "9.1.2",
+   "statement": "Combined floor+bridge statement: min-reward floor s+g forces every covered capability >= s+g AND far gain obeys the bridge bound, in one theorem [B]; composed chain+transfer floor [T] (counted once).",
+   "theorem": [
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "combined_floor_and_bridge",
+     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "decl_sha256": "0fd50e07568faf61742d92fd46c84abe718d6729ec596c33a188422da15a1cd6"
+    },
+    {
+     "file": "lean/TransferChain.lean",
+     "name": "composed_chain_transfer",
+     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "decl_sha256": "31a39b5ff989b5e8bff92c22bccaab71b376cf59d63de58466e3912a5b4b1b16"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "9.1.3",
+   "statement": "Executable grand-proof simulation matches the composed abstract model on tested instances: 109 assertions, 0 failures [G]. - **9.2** Real composition",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting CODE-TEST; no theorem/test binding in product. No grand-proof composed simulation in product crates: grep for grand-proof/109-assertion composed model found no such symbol. Isolated simulation outside rust/crates."
+  },
+  {
+   "id": "9.2.1",
+   "statement": "All conditions hold simultaneously in the same model, regime and run — not each in a different experiment.",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No composition runner holding all C1-C8 conditions in one model/regime/run."
+  },
+  {
+   "id": "9.2.2",
+   "statement": "Result replicates under locked confirmation on a second model family with a leakage audit, before any promotion to headline [B].",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-complexity/src/pcas_lc.rs",
+    "name": "confirm_bound",
+    "sha256": "de9f34b68601ffd82ca896a50f7caad4221ef315b3afe9f4bce7a24a791b8ba1",
+    "decl_sha256": "b521a32c05be3333c8f9023e39dde0f4d1646c1d690da408d0063c739909b99b"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. Locked-confirmation mechanism (context-bound lock, disjoint confirmation seeds); second-family replication not run."
+  },
+  {
+   "id": "9.2.3",
+   "statement": "Model-as-reached-through-provider is stable: identity and score reproduce across runs.",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-cli/src/ui.rs",
+    "name": "call_provider",
+    "sha256": "85d7144b9f5185b066a5fb2fb4c73c5b8e70e9afe7ae9b341178bc9f1dea5f4c",
+    "decl_sha256": "8910a1a2dfe37e576035ce1f646fdd8dd6280bf7c5414d52d78f11747ac4306e"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. Provider channel exists; no identity/stability verification of model-as-reached."
+  },
+  {
+   "id": "DEF-INT",
+   "statement": "Definitions integration: covered floor >= t+G and every component gap <= G => intelligence under all 11 named definitions at t (definitions_master), composed with generalized proof (integrated_master); implication map 7/110 hold, 103 refuted",
+   "theorem": [
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "definitions_master",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "9d4963ca9c7888b453a4eb49da84b9ca45726186ba15b58e3f7fba52ee1e28b8"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "integrated_master",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "c1e23d1392a0905af1432fe06dc523d7bb2a7e31939432daa3fa13e568015498"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "gap_margin_tight",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "169ba487b6f575e2a3dc246b7d5d37abb949d7877fe2059fb38987480bbbbd20"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "floor_height_alone_not_alldefs",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "45b6cf6ec9bd4170c957fc823c359ff5b3b36297e3939d0fdef8aca000a32cf9"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "spearman_chc",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "10da6d7a9051beeecf5a94002a4c3ee0e83b2cf3e5181eaf6941348349002aa8"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "gottfredson_chollet",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "a3aaea7a1f02ecf062e0e7a04c08f80203843236432071a981eaaa113015db0c"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "mohamed_gottfredson",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "38a7329ae65f759f2632550308b19f34f91fa7591516330e43bb654340fbd252"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "mohamed_sternberg",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "1bc4efac061be198351d24b097a93c0e2c38fb1f98239543d3129064f862d0db"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "mohamed_chollet",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "8c788b2d962160bfaec425f63b7b5d6eb2696c4029e6f6ce5fce46d0296cee95"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "mohamed_piaget",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "52ba14fd257f81a98248e7588e00794f049ae29e5b56d0acdaf8818b0f5c972d"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "mohamed_mutualism",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "5c949ceaf9c0dc531923f7bbae73ac7f8775ef658f6b33c12fd662c1bc472221"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "wSpearman_sep",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "5685fbbca831c699ec7dacd03b38334404ca0c4bd12b857b7a6640f210a3d931"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "wCHC_sep",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "f0e43da86628e8e8fe2f96145c442755a697f4e9de87bb4348ee4bde6af5dcb6"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "wGottfredson_sep",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "6585e1c81d6943fab840dc57ba82b38f6ec63f9758fd484c5be4732c2890ed97"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "wSternberg_sep",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "1520138ed5c60581ae5f699d8fbeb9ed1b0bdde04251d4bdfc413f0103cac71f"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "wGardner_sep",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "013ff8f3f65ff4a353f9b34f122762315111d62029c595dfeda5c71217960ce6"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "wPiaget_sep",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "2f4d2180127af683698fa010b28405bb79cb7597c860b2fcd5b359717aae36ef"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "wLegg_sep",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "980f1a172aad4d43d1edb6bf2268648082d682d79c0732e0c154a2cfd7bdc91d"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "wChollet_sep",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "d296e1d65551b0ba1f3e409ee5e3c56fae4ce161a20c71df441e2178602e6be2"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "wRussell_sep",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "745a98aff91e115688991602635a02f39ed80beb5fdb60a89e818a7f4d56be50"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "wMutualism_sep",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "4305c566d85621b8079adcd3a16885ce13852a99cf70c9c0c2d2a33aff1f80ff"
+    },
+    {
+     "file": "lean/DefinitionsIntegrated.lean",
+     "name": "wMohamed_sep",
+     "sha256": "81a1f2561911db836eac69bbb6c62b92ca946cda072bc5def3063dd0b94c4dbc",
+     "decl_sha256": "c347fe0c85291662c3d10cb5259cec52c401ef1dd5c826d464438785afa66e2f"
+    }
+   ],
+   "code": null,
+   "test": null,
+   "status": "proven"
+  },
+  {
+   "id": "D1",
+   "statement": "Social/practical/creative coverage measured (nine branches do not)",
+   "theorem": null,
+   "code": {
+    "file": "crates/engine-complexity/src/manual_tests.rs",
+    "name": "score_manual_suite",
+    "sha256": "74a31b07950f68376121166b8b5d1bab0a7810cb689d142cdab8f0cf067f771e",
+    "decl_sha256": "c10e64bb1987186c7b620c000460f3ffd0bbb69475bc7fc4f9f4f0ebb2c6dc0d"
+   },
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. User-authored manual suites (non-headline) are the only adjacent mechanism; social/practical/creative coverage not measured."
+  },
+  {
+   "id": "D2",
+   "statement": "Goal achievement in interactive environment measured",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. Only a Modality::Interactive label in engine-extensions general.rs; no interactive environment/episode runner."
+  },
+  {
+   "id": "D3",
+   "statement": "Decision under uncertainty with declared performance measure",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No decision-under-uncertainty task family or declared performance measure in product crates."
+  },
+  {
+   "id": "D4",
+   "statement": "Prior-knowledge/experience (Chollet denominator) measured",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No prior-knowledge/experience denominator measurement in product crates."
+  },
+  {
+   "id": "D5",
+   "statement": "Legg-Hutter finite approximation tail bound",
+   "theorem": null,
+   "code": null,
+   "test": null,
+   "status": "unlinked",
+   "note": "sculpting OPEN; no theorem/test binding in product. No Legg-Hutter approximation or tail bound in product crates."
+  }
+ ]
+}
