@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-audit/src/stereotypy.rs` (1183 lines, 51 functions, 8 inline tests at snapshot)
 - **Crate:** `engine-audit`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `4edd5d0cca3f4e5243ef64f198a28f690b1ef967e58d4c21d4b3612bdc867ffc`
+- **Source SHA-256 at classification:** `0d0dac39e6e4d348a2b014682304e3f344b41e87bc5c2872512001eed5741b2c`
 
 ## Canonical Lean file(s)
 

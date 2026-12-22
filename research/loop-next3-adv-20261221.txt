@@ -1,0 +1,17 @@
+    Finished `release` profile [optimized] target(s) in 0.14s
+     Running `target/release/examples/infer_kernel_pred_measure adv 100`
+mode=adv seed=0xad20261221 trials_per_type=100 budget=16 laws=2 truths=5 pool=sim_candidates seed_mixing=splitmix64
+frozen_variant=pred_grammar_full_budget
+member0_row_max_diff_vs_library=0.000e0
+splitmix_first_uniform_range_cell00=0.0031..0.9894
+pool_candidates=212 grammar_hypotheses=59 single_hypotheses=14 reference=45
+law=misspec_heavy_profile single_only_greedy exact 60/500 component 95/500 mean_probes_capped 15.08 heldout_log_loss 1.5021 wall_ms 991
+law=misspec_heavy_profile grammar_greedy exact 131/500 component 149/500 mean_probes_capped 13.71 heldout_log_loss 1.5117 wall_ms 3120
+law=misspec_heavy_profile pred_grammar_full_budget exact 131/500 component 149/500 mean_probes_capped 16.00 heldout_log_loss 1.5176 wall_ms 3876
+law=misspec_permuted_labels single_only_greedy exact 103/500 component 108/500 mean_probes_capped 14.17 heldout_log_loss 0.5845 wall_ms 912
+law=misspec_permuted_labels grammar_greedy exact 174/500 component 176/500 mean_probes_capped 13.51 heldout_log_loss 0.5753 wall_ms 3011
+law=misspec_permuted_labels pred_grammar_full_budget exact 174/500 component 176/500 mean_probes_capped 16.00 heldout_log_loss 0.5718 wall_ms 3792
+pooled_misspec single_only_greedy exact 163/1000 heldout_log_loss 1.0433
+pooled_misspec grammar_greedy exact 305/1000 heldout_log_loss 1.0435
+pooled_misspec pred_grammar_full_budget exact 305/1000 heldout_log_loss 1.0447
+total_wall_s 15.7

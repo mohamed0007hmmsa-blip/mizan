@@ -51,6 +51,25 @@ class RealSavedRepliesTest(unittest.TestCase):
         self.assertLess(r["heldout_logloss_gain"], 0)
         self.assertAlmostEqual(r["selector_test_log_loss"], 1.578, places=2)
         self.assertAlmostEqual(r["base_rate_test_log_loss"], 1.011, places=2)
+        # Improvement variants (2026-12-21): every variant helps
+        # the raw selector, none beats base rate on held-out.
+        # Branch identity is the predictive feature; blending
+        # toward branch base rate improves monotonically, i.e.
+        # the selector predictive adds nothing on this data.
+        v = r["calibration_variants"]
+        self.assertAlmostEqual(
+            v["branch_base_rate_test_log_loss"], 1.003, places=2)
+        self.assertAlmostEqual(v["warm_start_test_log_loss"], 1.600, places=2)
+        self.assertAlmostEqual(
+            v["pattern_mass_merged_warm_test_log_loss"], 1.417, places=2)
+        curve = [v["warm_branch_blend_curve"][str(w)]
+                 for w in (0.0, 0.25, 0.5, 0.75, 1.0)]
+        self.assertEqual(curve, sorted(curve, reverse=True))
+        self.assertGreater(curve[-2], r["base_rate_test_log_loss"])
+        self.assertEqual(v["nested_best_blend"], "0.75")
+        self.assertGreater(
+            v["reverse_split"]["selector_uniform"],
+            v["reverse_split"]["global_base_rate"])
 
 
 if __name__ == "__main__":

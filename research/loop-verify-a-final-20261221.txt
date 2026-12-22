@@ -1,0 +1,37 @@
+    Finished `release` profile [optimized] target(s) in 0.28s
+     Running `target/release/examples/infer_kernel_robust_measure final 200`
+mode=final seed=0xf1a15eed trials_per_type=200 budget=16 laws=5 truths=5 pool=sim_candidates
+frozen_variant=ensemble_v1_grammar_eig beta=0.5 floor=0.1 selection=grammar_eig
+member0_row_max_diff_vs_library=0.000e0
+pool_candidates=212 pool_signatures=78 grammar_hypotheses=59 single_hypotheses=14 reference=45
+law=matched fixed_rotation exact 62/1000 component 63/1000 mean_probes_capped 15.75 heldout_log_loss 0.4257 wall_ms 195
+law=matched single_only_greedy exact 362/1000 component 364/1000 mean_probes_capped 12.61 heldout_log_loss 0.4285 wall_ms 1643
+law=matched grammar_greedy exact 498/1000 component 498/1000 mean_probes_capped 11.84 heldout_log_loss 0.4121 wall_ms 5466
+law=matched grammar_twin_pairs exact 265/1000 component 266/1000 mean_probes_capped 13.91 heldout_log_loss 0.4195 wall_ms 46182
+law=matched ensemble_v1_grammar_eig exact 449/1000 component 449/1000 mean_probes_capped 12.98 heldout_log_loss 0.4408 wall_ms 6186
+law=misspec_exp135 fixed_rotation exact 7/1000 component 7/1000 mean_probes_capped 15.97 heldout_log_loss 0.5991 wall_ms 192
+law=misspec_exp135 single_only_greedy exact 174/1000 component 175/1000 mean_probes_capped 14.97 heldout_log_loss 0.6030 wall_ms 1903
+law=misspec_exp135 grammar_greedy exact 310/1000 component 312/1000 mean_probes_capped 14.19 heldout_log_loss 0.6088 wall_ms 6269
+law=misspec_exp135 grammar_twin_pairs exact 210/1000 component 213/1000 mean_probes_capped 15.05 heldout_log_loss 0.5988 wall_ms 48874
+law=misspec_exp135 ensemble_v1_grammar_eig exact 135/1000 component 135/1000 mean_probes_capped 15.50 heldout_log_loss 0.6278 wall_ms 7100
+law=misspec_step fixed_rotation exact 28/1000 component 28/1000 mean_probes_capped 15.89 heldout_log_loss 0.5170 wall_ms 193
+law=misspec_step single_only_greedy exact 288/1000 component 290/1000 mean_probes_capped 13.62 heldout_log_loss 0.5259 wall_ms 1758
+law=misspec_step grammar_greedy exact 418/1000 component 420/1000 mean_probes_capped 13.12 heldout_log_loss 0.5323 wall_ms 5867
+law=misspec_step grammar_twin_pairs exact 192/1000 component 201/1000 mean_probes_capped 14.91 heldout_log_loss 0.5184 wall_ms 48995
+law=misspec_step ensemble_v1_grammar_eig exact 251/1000 component 251/1000 mean_probes_capped 14.49 heldout_log_loss 0.5495 wall_ms 6727
+law=misspec_saturating fixed_rotation exact 59/1000 component 59/1000 mean_probes_capped 15.76 heldout_log_loss 0.7641 wall_ms 195
+law=misspec_saturating single_only_greedy exact 173/1000 component 185/1000 mean_probes_capped 14.60 heldout_log_loss 0.7559 wall_ms 1868
+law=misspec_saturating grammar_greedy exact 294/1000 component 299/1000 mean_probes_capped 14.09 heldout_log_loss 0.7591 wall_ms 6274
+law=misspec_saturating grammar_twin_pairs exact 256/1000 component 269/1000 mean_probes_capped 14.42 heldout_log_loss 0.7570 wall_ms 47099
+law=misspec_saturating ensemble_v1_grammar_eig exact 170/1000 component 170/1000 mean_probes_capped 15.23 heldout_log_loss 0.7642 wall_ms 7029
+law=misspec_cliff fixed_rotation exact 41/1000 component 41/1000 mean_probes_capped 15.84 heldout_log_loss 0.2506 wall_ms 192
+law=misspec_cliff single_only_greedy exact 379/1000 component 379/1000 mean_probes_capped 12.38 heldout_log_loss 0.2722 wall_ms 1584
+law=misspec_cliff grammar_greedy exact 565/1000 component 565/1000 mean_probes_capped 11.18 heldout_log_loss 0.2582 wall_ms 5081
+law=misspec_cliff grammar_twin_pairs exact 364/1000 component 364/1000 mean_probes_capped 13.27 heldout_log_loss 0.2448 wall_ms 43675
+law=misspec_cliff ensemble_v1_grammar_eig exact 550/1000 component 550/1000 mean_probes_capped 12.39 heldout_log_loss 0.2775 wall_ms 5820
+pooled_misspec fixed_rotation exact 135/4000 heldout_log_loss 0.5327
+pooled_misspec single_only_greedy exact 1014/4000 heldout_log_loss 0.5393
+pooled_misspec grammar_greedy exact 1587/4000 heldout_log_loss 0.5396
+pooled_misspec grammar_twin_pairs exact 1022/4000 heldout_log_loss 0.5297
+pooled_misspec ensemble_v1_grammar_eig exact 1106/4000 heldout_log_loss 0.5548
+total_wall_s 306.4

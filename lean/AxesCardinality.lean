@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   AxesCardinality.lean — orthogonal parameter axes (Mohamed,
   2026-12-18).  Engine: engine/axes.py (script x alphabet x
@@ -36,7 +38,8 @@
   excluded), and anything about general intelligence (hH
   remains empirical, see Identification.lean).
 
-  Standalone Lean 4.36.0, no Mathlib, no imports, no sorry,
+  Standalone Lean 4.36.0, no Mathlib, imports Foundation
+  only (canonical nodup_map_inj), no sorry,
   no native_decide, no empirical axioms. Every theorem:
   #print axioms at the end.
 -/
@@ -123,25 +126,6 @@ theorem prodOptions_ge_pow_two {bounds : List Nat}
 
 /-! ### No-duplicate helpers (core Lean has no flatMap nodup). -/
 
-theorem nodup_map_inj {α β : Type} {f : α → β} {l : List α}
-    (hl : l.Nodup)
-    (hinj : ∀ a ∈ l, ∀ b ∈ l, f a = f b → a = b) :
-    (l.map f).Nodup := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-      rw [List.map_cons, List.nodup_cons]
-      obtain ⟨ha, hl'⟩ := List.nodup_cons.mp hl
-      constructor
-      · intro hmem
-        obtain ⟨b, hb, hfb⟩ := List.mem_map.mp hmem
-        have hba : b = a :=
-          hinj b (List.mem_cons_of_mem a hb) a (by simp) hfb
-        exact ha (hba ▸ hb)
-      · exact ih hl' (fun x hx y hy =>
-          hinj x (List.mem_cons_of_mem a hx) y
-            (List.mem_cons_of_mem a hy))
-
 theorem nodup_append_disjoint {α : Type} {l₁ l₂ : List α}
     (h₁ : l₁.Nodup) (h₂ : l₂.Nodup)
     (hd : ∀ x ∈ l₁, x ∉ l₂) : (l₁ ++ l₂).Nodup := by
@@ -185,7 +169,7 @@ theorem tuples_nodup (bounds : List Nat) : (tuples bounds).Nodup := by
   | cons b bs ih =>
       apply nodup_flatMap_disjoint List.nodup_range
       · intro a _
-        exact nodup_map_inj ih (fun t _ t' _ h => by simpa using h)
+        exact MizanFoundation.nodup_map_inj ih (fun t _ t' _ h => by simpa using h)
       · intro a _ b' _ hab x hx hxb
         obtain ⟨t, _, rfl⟩ := List.mem_map.mp hx
         obtain ⟨t', _, h⟩ := List.mem_map.mp hxb
@@ -204,7 +188,7 @@ theorem task_count_ge_prod {Task : Type} {bounds : List Nat}
     ∃ tasks : List Task, tasks.Nodup
       ∧ tasks.length = prodOptions bounds
       ∧ ∀ t ∈ tasks, ∃ tuple ∈ tuples bounds, taskOf tuple = t := by
-  refine ⟨(tuples bounds).map taskOf, nodup_map_inj (tuples_nodup bounds) hinj,
+  refine ⟨(tuples bounds).map taskOf, MizanFoundation.nodup_map_inj (tuples_nodup bounds) hinj,
     ?_, ?_⟩
   · rw [List.length_map, tuples_length]
   · intro t ht
@@ -236,7 +220,7 @@ theorem unbounded_axis_arbitrarily_many {Task : Type}
       ∧ ∀ t ∈ tasks, ∃ n : Nat, taskOf n = t := by
   intro B
   refine ⟨(List.range (B + 1)).map taskOf, ?_, ?_, ?_⟩
-  · exact nodup_map_inj List.nodup_range
+  · exact MizanFoundation.nodup_map_inj List.nodup_range
       (fun a _ b _ h => hinj h)
   · rw [List.length_map, List.length_range]
   · intro t ht
@@ -349,7 +333,6 @@ end Axes
 #print axioms Axes.sum_const_range
 #print axioms Axes.tuples_length
 #print axioms Axes.prodOptions_ge_pow_two
-#print axioms Axes.nodup_map_inj
 #print axioms Axes.nodup_append_disjoint
 #print axioms Axes.nodup_flatMap_disjoint
 #print axioms Axes.tuples_nodup

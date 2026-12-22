@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/tests/shortcut_gate_adversarial.rs` (372 lines, 8 functions, 6 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/tests/shortcut_gate_adversarial.rs` (394 lines, 9 functions, 7 inline tests at snapshot)
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `7123d11b18e7ceda6a6e2f49a60c891eb5169576cd6c9fd0123952fcfb117b83`
+- **Source SHA-256 at classification:** `739248bba9e137baf35c66a98c8bea1c5397c9e932d29f5225e4db06f46159cc`
 
 ## Canonical Lean file(s)
 

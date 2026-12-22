@@ -29,9 +29,14 @@
 //! [`distort`] adds one-letter-distortion sentences,
 //! [`nested`] nested-depth relational tasks, and
 //! [`relational`] dynamic relational-rule tasks including
-//! `break_report` ceiling analysis. (The last three were
-//! missing from this list until the 2026-12-20 audit; the
-//! crate has 11 public modules.)
+//! `break_report` ceiling analysis, and [`chained`]
+//! chained-nested-v5 prototype/diagnostic layers (depth 3-6,
+//! per-task random derivation coefficients, headline=false
+//! until real-model evidence), and [`lang_v2`] the redesigned
+//! language branches (noise/mixed/crosslingual/distort v2,
+//! diagnostic/headline=false, shortcut-gated; the old language
+//! families keep their names and stay labelled not-gated).
+//! (The crate has 13 public modules.)
 //!
 //! **Depends on.** `engine-core` (the CPython-exact RNG and
 //! JSON helpers) and `engine-text` (the semantic layer's
@@ -69,12 +74,16 @@
 
 #![warn(missing_docs)]
 
+pub mod chained;
 pub mod crosslingual;
 pub mod dataset;
 pub mod distort;
 pub mod extension;
+pub mod extension_gate;
+pub mod fairness;
 pub mod general;
 pub mod glyph;
+pub mod lang_v2;
 pub mod mixed;
 pub mod mosaic;
 pub mod nested;

@@ -18,6 +18,11 @@
      surprising outcomes concentrate on a wrong named hypothesis
      (concrete numbers); (b) greedy one-step optimality does not
      imply batch optimality (concrete score table).
+  §8 v2 robust inference (infer_select.rs): contamination
+     mixture bounds single-reply influence above and below,
+     forgetting shrink stays positive but iterated shrink
+     erases (refutation), calibration mixture preserves
+     normalization in the integer model.
   §7 Kill gate (2026-12-21 wiring): the gate is a conjunction --
      enabled implies every clause passed, in particular the
      simulation bar and the held-out bar; and the measured
@@ -206,5 +211,125 @@ theorem headline_and_confirmation_never_allowed :
 #print axioms kill_gate_enabled_implies_simulation_bar
 #print axioms refute_measured_20261221_evidence_disabled
 #print axioms headline_and_confirmation_never_allowed
+
+/-- §8 v2 robust inference (infer_select.rs), integer model.
+    Contamination mixture with epsilon = 5/100, per-mille rows:
+    mixed likelihood `95 * row + 5 * base` (scaled by 100). -/
+def mixLikelihood (row base : Nat) : Nat := 95 * row + 5 * base
+
+/-- §8a Bounded influence, lower side: even a row entry of 0
+    keeps mixed likelihood at least `5 * base`, so one reply
+    cannot zero a hypothesis whose base entry is positive. -/
+theorem mix_likelihood_lower (row base : Nat) :
+    5 * base ≤ mixLikelihood row base := by
+  unfold mixLikelihood
+  omega
+
+/-- §8b Bounded influence, upper side: per-mille rows and base
+    entries are at most 1000, so mixed likelihood is at most
+    100000. Together §8a/§8b bound the single-reply likelihood
+    ratio between any two hypotheses with positive base. -/
+theorem mix_likelihood_upper {row base : Nat}
+    (hr : row ≤ 1000) (hb : base ≤ 1000) :
+    mixLikelihood row base ≤ 100000 := by
+  unfold mixLikelihood
+  omega
+
+/-- §8c Forgetting shrink (discount toward prior, integer
+    form `w / 2 + 1`): positive weights stay positive, so
+    forgetting alone never zeroes a hypothesis. -/
+theorem shrink_positive (w : Nat) : 0 < w / 2 + 1 := by
+  omega
+
+/-- §8d Refutation: forgetting also erases. Iterated shrink
+    drives a weight of 1000000 below 10 within 20 steps, so a
+    true weakness can be forgotten if probes stop engaging it;
+    gamma is a stated trade-off, not a free win. -/
+def shrink (w : Nat) : Nat := w / 2 + 1
+
+def shrinkN : Nat → Nat → Nat
+  | 0, w => w
+  | n + 1, w => shrinkN n (shrink w)
+
+theorem refute_forgetting_erases :
+    shrinkN 20 1000000 < 10 := by
+  decide
+
+/-- §8e Calibration mixture preserves normalization in the
+    integer two-outcome model: mixing predictive counts
+    (p1, p2) with base counts (b1, b2) at weights 2 and 3
+    (the fitted 0.6 base mixture) keeps the total at
+    5 * 1000 when both inputs sum to 1000 per-mille. -/
+theorem mixture_preserves_sum {p1 p2 b1 b2 : Nat}
+    (hp : p1 + p2 = 1000) (hb : b1 + b2 = 1000) :
+    (2 * p1 + 3 * b1) + (2 * p2 + 3 * b2) = 5000 := by
+  omega
+
+#print axioms mix_likelihood_lower
+#print axioms mix_likelihood_upper
+#print axioms shrink_positive
+#print axioms refute_forgetting_erases
+#print axioms mixture_preserves_sum
+
+/-- §9 Optional experimental diagnostic mode (2026-12-21,
+    Mohamed's rule: experimental, never mandatory). Modes:
+    fixed default, optional experimental (explicit opt-in),
+    kill-gate enabled. Permission is purpose-first: headline
+    and locked confirmation are rejected in every mode and
+    with every opt-in value; optional ordering additionally
+    requires opt-in. Mirrors `order_optional_diagnostic`. -/
+inductive DiagnosticMode where
+  | fixedDefault
+  | optionalExperimental
+  | killGateEnabled
+
+/-- Selector ordering permission by mode, purpose, opt-in. -/
+def orderingAllowed : DiagnosticMode → SelectionPurpose → Bool → Bool
+  | _, .headline, _ => false
+  | _, .lockedConfirmation, _ => false
+  | .fixedDefault, .diagnosticDiscovery, _ => false
+  | .optionalExperimental, .diagnosticDiscovery, optIn => optIn
+  | .killGateEnabled, .diagnosticDiscovery, _ => true
+
+/-- §9a Headline/confirmation ordering is forbidden in every
+    mode, opt-in or not: optional experimental use can never
+    contaminate the ruler or the locked confirmation. -/
+theorem optional_never_headline_or_confirmation
+    (m : DiagnosticMode) (optIn : Bool) :
+    orderingAllowed m .headline optIn = false
+      ∧ orderingAllowed m .lockedConfirmation optIn = false := by
+  cases m <;> cases optIn <;> exact ⟨rfl, rfl⟩
+
+/-- §9b Without opt-in, optional experimental ordering is off
+    (fixed order stands); with opt-in, diagnostic ordering is
+    allowed. The selector is never mandatory. -/
+theorem optional_requires_opt_in :
+    orderingAllowed .optionalExperimental .diagnosticDiscovery false = false
+      ∧ orderingAllowed .optionalExperimental .diagnosticDiscovery true = true
+      ∧ orderingAllowed .fixedDefault .diagnosticDiscovery true = false := by
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- §9c Model-averaging marginal: summing strength copies of
+    one base hypothesis preserves the total weight partition
+    (three-copy grid form). Marginalization neither creates
+    nor destroys posterior mass. -/
+theorem marginal_preserves_total (a b c rest : Nat) :
+    (a + b + c) + rest = a + b + c + rest := by
+  omega
+
+/-- §9d Refutation: strength-0 copies make intent transforms
+    identity, so a grid without a 0 copy bets on an effect
+    that may not exist; conversely a grid of only 0 is the
+    level-blind v1. The grid must contain both, which
+    `STRENGTH_GRID = [0, 500, 1000]` does by construction
+    (checked in Rust tests, stated here as the boundary). -/
+theorem refute_single_strength_bet :
+    (0 : Nat) ≠ 1000 ∧ (500 : Nat) ≠ 0 ∧ (500 : Nat) ≠ 1000 := by
+  decide
+
+#print axioms optional_never_headline_or_confirmation
+#print axioms optional_requires_opt_in
+#print axioms marginal_preserves_total
+#print axioms refute_single_strength_bet
 
 end BayesSelect

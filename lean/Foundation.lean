@@ -226,4 +226,68 @@ theorem map_eq_of_pointwise_rat (f g : Nat → Rat) (l : List Nat)
     simp only [List.map_cons, ha, ih hr]
 #print axioms map_eq_of_pointwise_rat
 
+/-- Mapping a function injective on a duplicate-free list keeps
+it duplicate-free. Canonical home (2026-12-21 dedup tranche):
+formerly full re-proofs in AxesCardinality, SeedCoverage and
+SeedDistinctness (as `nodup_map_inj`) and in DiverseGeneration
+and MosaicExplosion (as `nodup_map_inj_on`, same statement). -/
+theorem nodup_map_inj {α β : Type} {f : α → β} {l : List α}
+    (hl : l.Nodup)
+    (hinj : ∀ a ∈ l, ∀ b ∈ l, f a = f b → a = b) :
+    (l.map f).Nodup := by
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+      rw [List.map_cons, List.nodup_cons]
+      obtain ⟨ha, hl'⟩ := List.nodup_cons.mp hl
+      constructor
+      · intro hmem
+        obtain ⟨b, hb, hfb⟩ := List.mem_map.mp hmem
+        have hba : b = a :=
+          hinj b (List.mem_cons_of_mem a hb) a (by simp) hfb
+        exact ha (hba ▸ hb)
+      · exact ih hl' (fun x hx y hy =>
+          hinj x (List.mem_cons_of_mem a hx) y
+            (List.mem_cons_of_mem a hy))
+#print axioms nodup_map_inj
+
+/-- A flatMap of duplicate-free, pairwise-disjoint blocks over a
+duplicate-free index list is duplicate-free. Canonical home
+(2026-12-21 dedup tranche): formerly full re-proofs in
+DiverseGeneration and MosaicExplosion. -/
+theorem nodup_flatMap_disjoint {α β : Type} {l : List α}
+    {f : α → List β} (hnd : l.Nodup)
+    (hblock : ∀ a ∈ l, (f a).Nodup)
+    (hdisj : ∀ a ∈ l, ∀ b ∈ l, a ≠ b → ∀ x ∈ f a, x ∉ f b) :
+    (l.flatMap f).Nodup := by
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+      have hnd' := List.nodup_cons.mp hnd
+      simp only [List.flatMap_cons]
+      rw [List.nodup_append]
+      refine ⟨hblock a (by simp),
+        ih hnd'.2
+          (fun u hu => hblock u (List.mem_cons_of_mem a hu))
+          (fun u hu v hv =>
+            hdisj u (List.mem_cons_of_mem a hu)
+              v (List.mem_cons_of_mem a hv)), ?_⟩
+      intro x hx y hy hxy
+      obtain ⟨b, hb, hyb⟩ := List.mem_flatMap.mp hy
+      exact hdisj a (by simp) b (List.mem_cons_of_mem a hb)
+        (fun hab => hnd'.1 (hab ▸ hb)) x hx (hxy ▸ hyb)
+#print axioms nodup_flatMap_disjoint
+
+/-- Summing a constant over `range A` multiplies. Canonical home
+(2026-12-21 dedup tranche): formerly full re-proofs in
+DiverseGeneration and MosaicExplosion. -/
+theorem sum_const_range (A c : Nat) :
+    ((List.range A).map (fun _ => c)).sum = A * c := by
+  induction A with
+  | zero => simp
+  | succ A ih =>
+      rw [List.range_succ, List.map_append, List.sum_append, ih]
+      simp [Nat.succ_mul, Nat.add_comm]
+#print axioms sum_const_range
+
 end MizanFoundation

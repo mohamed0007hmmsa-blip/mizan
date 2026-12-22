@@ -110,3 +110,55 @@ theorem zero_of_fifty_not_zero_ability :
 #print axioms nested_pair_unique
 #print axioms six_criteria_distinct
 #print axioms attack_success_not_absolute_superiority
+
+/-- Verdict/content/form in percent (100 = perfect), modelling
+the 2026-12-21 nested incident fix: form caps at 99 when
+content is perfect but the answer is not byte-exact. -/
+structure NestedScore where
+  verdict : Nat
+  content : Nat
+  form : Nat
+
+/-- Registry sanity after the fix: exactly one perfect
+reading, the verdict-100 acceptance class. -/
+def NestedScore.Sane (s : NestedScore) : Prop :=
+  (s.verdict = 100 ↔ s.content = 100 ∧ s.form = 100)
+
+/-- The form cap: perfect content with a form defect reads
+99, never 100. -/
+theorem capped_form_not_perfect (form : Nat) :
+    min form 99 < 100 := by
+  omega
+
+/-- A capped score (content 100, form 99, verdict 0) is sane:
+content-perfect form-defect is not a pass and not 1/1. -/
+theorem incident_shape_sane :
+    NestedScore.Sane ⟨0, 100, 99⟩ := by
+  unfold NestedScore.Sane
+  decide
+
+/-- REFUTATION: content-perfect does not imply verdict pass.
+Countermodel is the incident shape itself (blank lines
+between perfect layers): content 100, verdict 0, sane. -/
+theorem content_perfect_not_verdict :
+    ∃ s : NestedScore, s.Sane ∧ s.content = 100 ∧ s.verdict ≠ 100 := by
+  exact ⟨⟨0, 100, 99⟩, incident_shape_sane, rfl, by decide⟩
+
+/-- REFUTATION: the pre-fix reading (verdict 0, content 100,
+form 100) is not sane — it claimed a second perfect reading
+outside the acceptance class. -/
+theorem pre_fix_reading_not_sane :
+    ¬ NestedScore.Sane ⟨0, 100, 100⟩ := by
+  intro h
+  exact absurd (h.mpr ⟨rfl, rfl⟩) (by decide)
+
+/-- Under sanity, verdict pass is exactly content+form
+perfect; neither direction can drift alone. -/
+theorem sane_verdict_iff_perfect (s : NestedScore) (h : s.Sane) :
+    s.verdict = 100 ↔ s.content = 100 ∧ s.form = 100 := h
+
+#print axioms capped_form_not_perfect
+#print axioms incident_shape_sane
+#print axioms content_perfect_not_verdict
+#print axioms pre_fix_reading_not_sane
+#print axioms sane_verdict_iff_perfect

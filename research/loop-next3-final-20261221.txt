@@ -1,0 +1,33 @@
+   Compiling engine-complexity v0.1.0 (/home/hatch/workspace/symbol-intelligence-2/rust/crates/engine-complexity)
+    Finished `release` profile [optimized] target(s) in 1.51s
+     Running `target/release/examples/infer_kernel_pred_measure final 200`
+mode=final seed=0xf17a12026 trials_per_type=200 budget=16 laws=5 truths=5 pool=sim_candidates seed_mixing=splitmix64
+frozen_variant=pred_grammar_full_budget
+member0_row_max_diff_vs_library=0.000e0
+splitmix_first_uniform_range_cell00=0.0019..0.9919
+pool_candidates=212 grammar_hypotheses=59 single_hypotheses=14 reference=45
+law=matched single_only_greedy exact 360/1000 component 366/1000 mean_probes_capped 12.72 heldout_log_loss 0.4290 wall_ms 1675
+law=matched grammar_greedy exact 495/1000 component 495/1000 mean_probes_capped 11.63 heldout_log_loss 0.4151 wall_ms 5315
+law=matched grammar_twin_pairs exact 275/1000 component 281/1000 mean_probes_capped 14.03 heldout_log_loss 0.4195 wall_ms 46689
+law=matched pred_grammar_full_budget exact 495/1000 component 495/1000 mean_probes_capped 16.00 heldout_log_loss 0.4049 wall_ms 7850
+law=misspec_exp135 single_only_greedy exact 192/1000 component 192/1000 mean_probes_capped 14.48 heldout_log_loss 0.6017 wall_ms 1917
+law=misspec_exp135 grammar_greedy exact 258/1000 component 260/1000 mean_probes_capped 14.58 heldout_log_loss 0.6110 wall_ms 6584
+law=misspec_exp135 grammar_twin_pairs exact 246/1000 component 251/1000 mean_probes_capped 14.85 heldout_log_loss 0.5958 wall_ms 48434
+law=misspec_exp135 pred_grammar_full_budget exact 258/1000 component 260/1000 mean_probes_capped 16.00 heldout_log_loss 0.6106 wall_ms 7693
+law=misspec_step single_only_greedy exact 293/1000 component 295/1000 mean_probes_capped 13.61 heldout_log_loss 0.5265 wall_ms 1774
+law=misspec_step grammar_greedy exact 407/1000 component 408/1000 mean_probes_capped 13.12 heldout_log_loss 0.5308 wall_ms 5885
+law=misspec_step grammar_twin_pairs exact 204/1000 component 211/1000 mean_probes_capped 14.97 heldout_log_loss 0.5178 wall_ms 48958
+law=misspec_step pred_grammar_full_budget exact 407/1000 component 408/1000 mean_probes_capped 16.00 heldout_log_loss 0.5286 wall_ms 7698
+law=misspec_saturating single_only_greedy exact 176/1000 component 183/1000 mean_probes_capped 14.54 heldout_log_loss 0.7574 wall_ms 1887
+law=misspec_saturating grammar_greedy exact 268/1000 component 268/1000 mean_probes_capped 14.26 heldout_log_loss 0.7583 wall_ms 6363
+law=misspec_saturating grammar_twin_pairs exact 253/1000 component 267/1000 mean_probes_capped 14.39 heldout_log_loss 0.7564 wall_ms 46607
+law=misspec_saturating pred_grammar_full_budget exact 268/1000 component 268/1000 mean_probes_capped 16.00 heldout_log_loss 0.7581 wall_ms 7708
+law=misspec_cliff single_only_greedy exact 386/1000 component 386/1000 mean_probes_capped 12.36 heldout_log_loss 0.2712 wall_ms 1622
+law=misspec_cliff grammar_greedy exact 571/1000 component 571/1000 mean_probes_capped 11.04 heldout_log_loss 0.2554 wall_ms 5028
+law=misspec_cliff grammar_twin_pairs exact 371/1000 component 371/1000 mean_probes_capped 13.15 heldout_log_loss 0.2441 wall_ms 43243
+law=misspec_cliff pred_grammar_full_budget exact 571/1000 component 571/1000 mean_probes_capped 16.00 heldout_log_loss 0.2263 wall_ms 7799
+pooled_misspec single_only_greedy exact 1047/4000 heldout_log_loss 0.5392
+pooled_misspec grammar_greedy exact 1504/4000 heldout_log_loss 0.5389
+pooled_misspec grammar_twin_pairs exact 1074/4000 heldout_log_loss 0.5285
+pooled_misspec pred_grammar_full_budget exact 1504/4000 heldout_log_loss 0.5309
+total_wall_s 310.7

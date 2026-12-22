@@ -6,16 +6,17 @@
 - **Segment:** `crates/engine-extensions/src/crosslingual.rs` (847 lines, 27 functions, 9 inline tests at snapshot)
 - **Crate:** `engine-extensions`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `686a0572beb4c02e0bb18ff12d37f0d16ca6ef1121f5005dd7ff8e11e815e117`
+- **Source SHA-256 at classification:** `8540a5a68220620a1c0f9789e7c14c760cbda096e9663fabf619249157ccecda`
 
 ## Canonical Lean file(s)
 
 - [`lean/SymbolLanguage.lean`](../../../../lean/SymbolLanguage.lean)
 - [`lean/MixedLanguage.lean`](../../../../lean/MixedLanguage.lean)
+- [`lean/FairnessArchitecture.lean`](../../../../lean/FairnessArchitecture.lean)
 
 ## Capability covered
 
-Encoding invariance under injective rendering.
+Encoding invariance under injective rendering; certificate re-checks fairness raw prompt (2026-12-21).
 
 ## Explicit gap / refutation boundary
 

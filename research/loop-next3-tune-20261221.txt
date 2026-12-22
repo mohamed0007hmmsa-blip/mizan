@@ -1,0 +1,49 @@
+    Finished `release` profile [optimized] target(s) in 0.01s
+     Running `target/release/examples/infer_kernel_pred_measure tune 80`
+mode=tune seed=0xa11ce2026 trials_per_type=80 budget=16 laws=5 truths=5 pool=sim_candidates seed_mixing=splitmix64
+member0_row_max_diff_vs_library=0.000e0
+splitmix_first_uniform_range_cell00=0.0097..0.9964
+pool_candidates=212 grammar_hypotheses=59 single_hypotheses=14 reference=45
+law=matched single_only_greedy exact 145/400 component 146/400 mean_probes_capped 12.56 heldout_log_loss 0.4277 wall_ms 660
+law=matched grammar_greedy exact 199/400 component 199/400 mean_probes_capped 11.39 heldout_log_loss 0.4150 wall_ms 2090
+law=matched grammar_twin_pairs exact 111/400 component 112/400 mean_probes_capped 13.88 heldout_log_loss 0.4197 wall_ms 18243
+law=matched pred_law_avg_stop exact 199/400 component 199/400 mean_probes_capped 11.39 heldout_log_loss 0.4563 wall_ms 3170
+law=matched pred_grammar_full_budget exact 199/400 component 199/400 mean_probes_capped 16.00 heldout_log_loss 0.4045 wall_ms 0
+law=matched pred_mix_grammar_single_full exact 199/400 component 199/400 mean_probes_capped 16.00 heldout_log_loss 0.4115 wall_ms 0
+law=matched hybrid_twin_grammar_full exact 192/400 component 187/400 mean_probes_capped 16.00 heldout_log_loss 0.4070 wall_ms 11875
+law=misspec_exp135 single_only_greedy exact 73/400 component 73/400 mean_probes_capped 14.53 heldout_log_loss 0.5997 wall_ms 754
+law=misspec_exp135 grammar_greedy exact 97/400 component 98/400 mean_probes_capped 14.69 heldout_log_loss 0.6142 wall_ms 2608
+law=misspec_exp135 grammar_twin_pairs exact 111/400 component 111/400 mean_probes_capped 14.64 heldout_log_loss 0.5940 wall_ms 18994
+law=misspec_exp135 pred_law_avg_stop exact 97/400 component 98/400 mean_probes_capped 14.69 heldout_log_loss 0.6359 wall_ms 3054
+law=misspec_exp135 pred_grammar_full_budget exact 97/400 component 98/400 mean_probes_capped 16.00 heldout_log_loss 0.6128 wall_ms 0
+law=misspec_exp135 pred_mix_grammar_single_full exact 97/400 component 98/400 mean_probes_capped 16.00 heldout_log_loss 0.6234 wall_ms 0
+law=misspec_exp135 hybrid_twin_grammar_full exact 135/400 component 107/400 mean_probes_capped 16.00 heldout_log_loss 0.5988 wall_ms 11742
+law=misspec_step single_only_greedy exact 115/400 component 115/400 mean_probes_capped 13.60 heldout_log_loss 0.5251 wall_ms 712
+law=misspec_step grammar_greedy exact 155/400 component 156/400 mean_probes_capped 13.21 heldout_log_loss 0.5310 wall_ms 2376
+law=misspec_step grammar_twin_pairs exact 89/400 component 94/400 mean_probes_capped 14.89 heldout_log_loss 0.5175 wall_ms 19495
+law=misspec_step pred_law_avg_stop exact 155/400 component 156/400 mean_probes_capped 13.21 heldout_log_loss 0.5541 wall_ms 3103
+law=misspec_step pred_grammar_full_budget exact 155/400 component 156/400 mean_probes_capped 16.00 heldout_log_loss 0.5302 wall_ms 0
+law=misspec_step pred_mix_grammar_single_full exact 155/400 component 156/400 mean_probes_capped 16.00 heldout_log_loss 0.5453 wall_ms 0
+law=misspec_step hybrid_twin_grammar_full exact 162/400 component 150/400 mean_probes_capped 16.00 heldout_log_loss 0.5206 wall_ms 11889
+law=misspec_saturating single_only_greedy exact 69/400 component 75/400 mean_probes_capped 14.43 heldout_log_loss 0.7570 wall_ms 806
+law=misspec_saturating grammar_greedy exact 106/400 component 108/400 mean_probes_capped 14.32 heldout_log_loss 0.7566 wall_ms 2613
+law=misspec_saturating grammar_twin_pairs exact 97/400 component 101/400 mean_probes_capped 14.45 heldout_log_loss 0.7572 wall_ms 19122
+law=misspec_saturating pred_law_avg_stop exact 106/400 component 108/400 mean_probes_capped 14.32 heldout_log_loss 0.7651 wall_ms 3118
+law=misspec_saturating pred_grammar_full_budget exact 106/400 component 108/400 mean_probes_capped 16.00 heldout_log_loss 0.7573 wall_ms 0
+law=misspec_saturating pred_mix_grammar_single_full exact 106/400 component 108/400 mean_probes_capped 16.00 heldout_log_loss 0.7567 wall_ms 0
+law=misspec_saturating hybrid_twin_grammar_full exact 108/400 component 99/400 mean_probes_capped 16.00 heldout_log_loss 0.7576 wall_ms 11939
+law=misspec_cliff single_only_greedy exact 152/400 component 152/400 mean_probes_capped 12.39 heldout_log_loss 0.2723 wall_ms 651
+law=misspec_cliff grammar_greedy exact 227/400 component 227/400 mean_probes_capped 10.96 heldout_log_loss 0.2565 wall_ms 2009
+law=misspec_cliff grammar_twin_pairs exact 149/400 component 149/400 mean_probes_capped 13.12 heldout_log_loss 0.2453 wall_ms 17280
+law=misspec_cliff pred_law_avg_stop exact 227/400 component 227/400 mean_probes_capped 10.96 heldout_log_loss 0.3020 wall_ms 3115
+law=misspec_cliff pred_grammar_full_budget exact 227/400 component 227/400 mean_probes_capped 16.00 heldout_log_loss 0.2268 wall_ms 0
+law=misspec_cliff pred_mix_grammar_single_full exact 227/400 component 227/400 mean_probes_capped 16.00 heldout_log_loss 0.2483 wall_ms 0
+law=misspec_cliff hybrid_twin_grammar_full exact 226/400 component 224/400 mean_probes_capped 16.00 heldout_log_loss 0.2277 wall_ms 11881
+pooled_misspec single_only_greedy exact 409/1600 heldout_log_loss 0.5385
+pooled_misspec grammar_greedy exact 585/1600 heldout_log_loss 0.5396
+pooled_misspec grammar_twin_pairs exact 446/1600 heldout_log_loss 0.5285
+pooled_misspec pred_law_avg_stop exact 585/1600 heldout_log_loss 0.5643
+pooled_misspec pred_grammar_full_budget exact 585/1600 heldout_log_loss 0.5318
+pooled_misspec pred_mix_grammar_single_full exact 585/1600 heldout_log_loss 0.5434
+pooled_misspec hybrid_twin_grammar_full exact 631/1600 heldout_log_loss 0.5262
+total_wall_s 183.3

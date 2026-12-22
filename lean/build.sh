@@ -1,7 +1,9 @@
 #!/bin/sh
 # Build the whole Mizan proof corpus as one linked structure.
 # Foundation first (shared helpers), then every module, Master
-# last (imports all 51 other modules). Fails if any file fails
+# (imports 63 of the 65 other modules), then GeneralizedProof
+# (imports Master) and DefinitionsIntegrated (imports
+# GeneralizedProof) last. Fails if any file fails
 # to compile or any
 # #print axioms output mentions sorryAx.
 set -eu
@@ -44,11 +46,13 @@ compile() {
 compile Foundation.lean
 for f in *.lean; do
   case "$f" in
-    Foundation.lean|Master.lean) ;;
+    Foundation.lean|Master.lean|GeneralizedProof.lean|DefinitionsIntegrated.lean) ;;
     *) compile "$f" ;;
   esac
 done
 compile Master.lean
+compile GeneralizedProof.lean
+compile DefinitionsIntegrated.lean
 WARNS=$(grep -h "warning:" "$OUT"/*.log | wc -l)
 echo "warnings: $WARNS"
 echo "ALL PROOFS COMPILED, ZERO sorryAx"

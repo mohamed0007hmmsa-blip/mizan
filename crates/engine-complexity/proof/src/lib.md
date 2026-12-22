@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/lib.rs` (56 lines, 0 functions, 0 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/lib.rs` (58 lines, 0 functions, 0 inline tests at snapshot)
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `96efb312e8d2dd6bfd6c2996bd9ccc27438dfb328098db4bfed91aec2d488ea7`
+- **Source SHA-256 at classification:** `9094a7b7d17d6ad833279725c0608ccc6b7e2631be6edf2ef233a1b971de979d`
 
 ## Canonical Lean file(s)
 
@@ -14,7 +14,7 @@
 
 ## Capability covered
 
-Crate boundary/responsibility documentation; no independent theorem.
+Crate boundary/responsibility documentation for 20 public modules including bayes_select, infer_select and infer_kernel (all diagnostic-only behind kill gates); no independent theorem.
 
 ## Explicit gap / refutation boundary
 

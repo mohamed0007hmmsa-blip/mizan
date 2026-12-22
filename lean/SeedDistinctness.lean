@@ -151,21 +151,6 @@ theorem grid_index_encoding_injective {α : Type}
 
 /-! ## §3 Impossibility boundary: finite space, pigeonhole. -/
 
-theorem nodup_map_inj {α β : Type} {f : α → β} {l : List α}
-    (hl : l.Nodup) (hinj : ∀ a ∈ l, ∀ b ∈ l, f a = f b → a = b) :
-    (l.map f).Nodup := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-      rw [List.map_cons, List.nodup_cons]
-      obtain ⟨ha, hl'⟩ := List.nodup_cons.mp hl
-      constructor
-      · intro hmem
-        obtain ⟨b, hb, hfb⟩ := List.mem_map.mp hmem
-        exact ha ((hinj b (List.mem_cons_of_mem a hb) a (by simp) hfb) ▸ hb)
-      · exact ih hl' (fun x hx y hy =>
-          hinj x (List.mem_cons_of_mem a hx) y (List.mem_cons_of_mem a hy))
-
 /-- No pairwise-distinct list drawn from a finite space exceeds
 the space: requesting more distinct tasks than the space holds
 must fail (exhaustion), it cannot be satisfied without a

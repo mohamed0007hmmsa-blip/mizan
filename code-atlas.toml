@@ -16,3 +16,5 @@ crate_order = [
 require_proof_cards = true
 proof_links = "cards"
 proof_card_segment = "path"
+premise_registry = "proof-map/premise-registry.json"
+premise_root = "../.."

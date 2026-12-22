@@ -113,10 +113,28 @@ def main() -> int:
                 errors.append(f"{e['source']}: forbidden claim {claim}")
         src = ROOT / e["source"]
         if src.exists():
-            digest = hashlib.sha256(src.read_bytes()).hexdigest()
+            raw = src.read_bytes()
+            digest = hashlib.sha256(raw).hexdigest()
             if digest != e["sha256"]:
                 msg = f"{e['source']}: source changed since classification"
                 (warnings if args.allow_stale_hash else errors).append(msg)
+            # Counts are claims too: a matching hash once let a wrong
+            # function count through (infer_kernel 38 vs 56, found
+            # 2026-12-21). Recompute with the audit_claims.py fn
+            # definition so card numbers cannot drift from source.
+            text = raw.decode("utf-8")
+            actual = {
+                "lines": len(text.splitlines()),
+                "functions": len(re.findall(
+                    r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?"
+                    r"(?:unsafe\s+)?fn\s+\w+", text, re.M)),
+                "tests": text.count("#[test]"),
+            }
+            for key, value in actual.items():
+                if e.get(key) != value:
+                    errors.append(
+                        f"{e['source']}: card {key}={e.get(key)} "
+                        f"but source has {value}")
         for name in e["lean"]:
             if not (ROOT / "lean" / name).exists():
                 errors.append(f"{e['source']}: missing lean/{name}")

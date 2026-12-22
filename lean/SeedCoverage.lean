@@ -144,21 +144,6 @@ theorem sizeFamily_injective : Function.Injective sizeFamily := by
   simp [sizeFamily] at this
   omega
 
-theorem nodup_map_inj {α β : Type} {f : α → β} {l : List α}
-    (hl : l.Nodup) (hinj : ∀ a ∈ l, ∀ b ∈ l, f a = f b → a = b) :
-    (l.map f).Nodup := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-      rw [List.map_cons, List.nodup_cons]
-      obtain ⟨ha, hl'⟩ := List.nodup_cons.mp hl
-      constructor
-      · intro hmem
-        obtain ⟨b, hb, hfb⟩ := List.mem_map.mp hmem
-        exact ha ((hinj b (List.mem_cons_of_mem a hb) a (by simp) hfb) ▸ hb)
-      · exact ih hl' (fun x hx y hy =>
-          hinj x (List.mem_cons_of_mem a hx) y (List.mem_cons_of_mem a hy))
-
 /-- REFUTED in general: a finite-range seed map collides.
 Engine instance: rotating a single custom spec, or any family
 whose pattern space at fixed size is finite. -/

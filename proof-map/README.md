@@ -8,10 +8,11 @@ and how do I re-verify it?*
 
 ## Layout (division / filtering standard)
 
-- Canonical theorem bodies live **once** in `../lean/` (52 files). They are
+- Canonical theorem bodies live **once** in `../lean/` (66 files). They are
   never copied beside code; copies drift and silently become false.
-- Every Rust file (77 files, 106,124 lines, 2,846 functions and 664 inline
-  tests at the 2026-12-20 snapshot) has
+- Every Rust file (90 files, 122,091 lines, 3,295 functions and 737 inline
+  tests at the 2026-12-21 23:16 snapshot, after classifying fairness,
+  chained, extension_gate and lang_v2) has
   one adjacent certificate card mirroring its path:
   `crates/<crate>/proof/<same relative path>.md`.
   Example: `crates/engine-verify/src/scoring.rs` →
@@ -34,10 +35,10 @@ python3 tools/check_proof_map.py --write-cards   # regenerate cards after review
 
 | Level | Segments | Lines | Meaning |
 |---|---:|---:|---|
-| `direct-model` | 6 | 9,950 | Lean closely mirrors named Rust functions; correspondence is by construction + tests, **not extraction** |
-| `partial-model` | 39 | 78,355 | Lean proves governing conditions/bounds; concrete generator/RNG/parsing paths partly tested |
-| `empirical-only` | 22 | 17,356 | Tests/fuzz/equivalence/audit only; no theorem claim |
-| `interface-only` | 10 | 452 | Crate `lib.rs` boundary documentation; child modules carry cards |
+| `direct-model` | 6 | 10,377 | Lean closely mirrors named Rust functions; correspondence is by construction + tests, **not extraction** |
+| `partial-model` | 46 | 89,892 | Lean proves governing conditions/bounds; concrete generator/RNG/parsing paths partly tested |
+| `empirical-only` | 28 | 21,357 | Tests/fuzz/equivalence/audit only; no theorem claim |
+| `interface-only` | 10 | 465 | Crate `lib.rs` boundary documentation; child modules carry cards |
 
 No segment is `executable-proven`. There is no extraction or refinement
 proof that the compiled Rust binary equals a Lean model. Claiming otherwise
@@ -61,13 +62,14 @@ bounded harnesses are rerun; do not cite it as proven.
 
 ## Theory layer
 
-22 Lean files govern what scores *mean* or compose other proofs
+24 Lean files govern what scores *mean* or compose other proofs
 (`Foundation`, `Master`, `RedCounterexamples`, `Bridge`,
 `AuditConditional`, `BundleJoint`, `CappedScores`, `GeneralTheorems`,
 `Identification`, `NecessaryGate`, `Dominance`, `Fluctuation`,
 `MemorizationCollapse`, `FinalTraining`, `GeneralTrainingNecessity`,
 `SymbolLanguage`, `AttackBounds`, `UnboundedEngine`, `EngineVerification`,
-`EvaluationSoundness`, `UniqueAdmission`, `CodeCertificate`). They are
+`EvaluationSoundness`, `UniqueAdmission`, `CodeCertificate`,
+`ConditionalIdentification`, `FairnessArchitecture`). They are
 listed in the manifest as `theory_lean_files`; they are not owned by one
 Rust segment and must not be read as code proofs. In particular no file
 proves performance *is* general intelligence: premise hH is named and shown
@@ -112,7 +114,7 @@ the gate enforces this. Lean mirrors the debt (`RedCounterexamples.lean`
 
 ## Proof-corpus gaps found by audit (2026-12-20)
 
-- `#print axioms` coverage is 2,352 of 2,650 theorems (88.8%); 298 theorems
+- `#print axioms` coverage is 2,605 of 3,145 theorems (82.8%); 540 theorems
   have no axiom print, so the `sorryAx` grep cannot see them. Worst:
   `LetterDistortion` 0/15, `RustCorrespondence` 45/172, `AttackBounds`
   11/42. Closing this needs a generated audit file printing axioms for every
@@ -127,3 +129,19 @@ the gate enforces this. Lean mirrors the debt (`RedCounterexamples.lean`
   definitions. First low-risk split slice: extract `BigInt` + exact
   statistics (~400 lines) from `complexity.rs` behind a re-export, piloting
   directory modules + proof cards without touching mechanism logic.
+
+## Premise registry (2026-12-21 23:16 integration)
+
+`premise-registry.json` binds the 73 sculpting leaves to evidence
+with paths relative to `rust/` (so a clone can verify them):
+110 theorem links into `lean/` (GrandProof 35, DefinitionsIntegrated
+22, BridgeTheory 19, TransformerProcessor 12, TransferChain 9,
+DifficultyLadder 7, ReasoningVsMemorization 6 — integrated into
+`../lean/` this rung with provenance headers, plus GeneralizedProof
+and ExplosionCascade as import dependencies), 23 code links and
+10 test links; the leaf-list source document is copied verbatim as
+`sculpting-source-registry.json`. Gate:
+`python3 tools/check_premise_registry.py --allow-unlinked`
+(143/143 links fresh at integration; without `--allow-unlinked` it
+fails by design on the 42 unlinked leaves). Binding integrity only:
+it does not prove a premise true of a real model, nor Rust = Lean.

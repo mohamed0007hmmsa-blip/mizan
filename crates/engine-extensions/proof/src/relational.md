@@ -3,19 +3,20 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-extensions/src/relational.rs` (3769 lines, 75 functions, 26 inline tests at snapshot)
+- **Segment:** `crates/engine-extensions/src/relational.rs` (3771 lines, 75 functions, 26 inline tests at snapshot)
 - **Crate:** `engine-extensions`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `8c73f575aed2876faa417cf638ca03652b03f7c743e955222e0c6d067d39c20c`
+- **Source SHA-256 at classification:** `ed0ffbb6cc82e317ee202379a41b32f1fa6f061b98c16e5cef9fcc75b93a42ea`
 
 ## Canonical Lean file(s)
 
 - [`lean/RelationalRules.lean`](../../../../lean/RelationalRules.lean)
 - [`lean/ErrorPatternAttack.lean`](../../../../lean/ErrorPatternAttack.lean)
+- [`lean/FairnessArchitecture.lean`](../../../../lean/FairnessArchitecture.lean)
 
 ## Capability covered
 
-Relational certificate, colour/shape interlock, attack separation.
+Relational certificate, colour/shape interlock, attack separation; certificate re-checks fairness raw prompt (2026-12-21).
 
 ## Explicit gap / refutation boundary
 

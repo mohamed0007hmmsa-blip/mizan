@@ -90,6 +90,118 @@ def base_rate_log_loss(train, test, alpha=1.0):
                for r in test) / len(test)
 
 
+def _freq(rows, alpha=1.0):
+    counts = collections.Counter(outcome(r) for r in rows)
+    return [(counts[k] + alpha) / (len(rows) + 6 * alpha) for k in range(6)]
+
+
+def _branch_freq(train, branches, alpha=1.0):
+    return {b: _freq([r for r in train if r["branch"] == b], alpha)
+            for b in branches}
+
+
+def _preq_variant(rows, prior, templates, branch_freq=None, blend=0.0,
+                  gamma=1.0):
+    """Prequential log-loss with optional branch-base blending
+    of the predictive and optional forgetting (power posterior).
+    Blending weight is a declared parameter; choosing it on the
+    test set would be leakage, so variants are reported as a
+    curve and the nested split below picks parameters."""
+    p = list(prior)
+    log_loss = 0.0
+    for r in rows:
+        o = outcome(r)
+        pred = [sum(p[h] * templates[h][k] / 1000.0
+                    for h in range(len(p))) for k in range(6)]
+        if branch_freq is not None and blend > 0:
+            bf = branch_freq[r["branch"]]
+            pred = [(1 - blend) * pred[k] + blend * bf[k]
+                    for k in range(6)]
+        log_loss += -math.log(max(pred[o], 1e-300))
+        p = [p[h] * templates[h][o] / 1000.0 for h in range(len(p))]
+        s = sum(p)
+        p = [x / s for x in p]
+        if gamma < 1.0:
+            p = [x ** gamma for x in p]
+            s = sum(p)
+            p = [x / s for x in p]
+    return log_loss / len(rows), p
+
+
+def _merge_pattern_mass(templates):
+    """Saved rows carry no pattern-match label, so a true
+    PatternMatch reply is recorded as content/form failure.
+    Marginalizing that mass into ContentHigh is the honest
+    observation model for this file (declared variant)."""
+    out = []
+    for row in templates:
+        r = list(row)
+        r[3] += r[4]
+        r[4] = 0
+        out.append(r)
+    return out
+
+
+def calibration_variants(train, test, branches):
+    """Improvement attempts judged on the same held-out split,
+    plus a stronger per-branch base-rate baseline and a
+    reverse split. None of this changes kill clause 2, which
+    compares the unmodified selector against global base rate;
+    it shows where predictive signal actually lives."""
+    uniform = [1.0 / len(TEMPLATES)] * len(TEMPLATES)
+    bf = _branch_freq(train, branches, alpha=1.0)
+    branch_base_ll = sum(
+        -math.log(bf[r["branch"]][outcome(r)]) for r in test) / len(test)
+    _, warm = _preq_variant(train, uniform, TEMPLATES)
+    merged = _merge_pattern_mass(TEMPLATES)
+    _, warm_merged = _preq_variant(train, uniform, merged)
+    variants = {
+        "branch_base_rate_test_log_loss": branch_base_ll,
+        "warm_start_test_log_loss":
+            _preq_variant(test, warm, TEMPLATES)[0],
+        "pattern_mass_merged_uniform_test_log_loss":
+            _preq_variant(test, uniform, merged)[0],
+        "pattern_mass_merged_warm_test_log_loss":
+            _preq_variant(test, warm_merged, merged)[0],
+        "warm_branch_blend_curve": {
+            str(w): _preq_variant(test, warm, TEMPLATES, bf, w)[0]
+            for w in (0.0, 0.25, 0.5, 0.75, 1.0)},
+        "warm_gamma_curve": {
+            str(g): _preq_variant(test, warm, TEMPLATES, gamma=g)[0]
+            for g in (1.0, 0.98, 0.95, 0.9)},
+    }
+    # Nested split inside train (3/branch fit, 3/branch judge)
+    # picks the blend weight without touching test.
+    by_branch = collections.defaultdict(list)
+    for r in train:
+        by_branch[r["branch"]].append(r)
+    sub_train, sub_test = [], []
+    for b in sorted(by_branch):
+        q = len(by_branch[b]) // 2
+        sub_train += by_branch[b][:q]
+        sub_test += by_branch[b][q:]
+    sub_bf = _branch_freq(sub_train, branches, alpha=1.0)
+    _, sub_warm = _preq_variant(sub_train, uniform, TEMPLATES)
+    nested = {str(w): _preq_variant(sub_test, sub_warm, TEMPLATES,
+                                    sub_bf, w)[0]
+              for w in (0.0, 0.25, 0.5, 0.75, 1.0)}
+    variants["nested_blend_curve"] = nested
+    variants["nested_best_blend"] = min(nested, key=nested.get)
+    # Reverse split robustness (train = last half per branch).
+    rev_bf = _branch_freq(test, branches, alpha=1.0)
+    _, rev_warm = _preq_variant(test, uniform, TEMPLATES)
+    variants["reverse_split"] = {
+        "global_base_rate": base_rate_log_loss(test, train),
+        "branch_base_rate": sum(
+            -math.log(rev_bf[r["branch"]][outcome(r)])
+            for r in train) / len(train),
+        "selector_uniform": _preq_variant(train, uniform, TEMPLATES)[0],
+        "selector_warm_branch_blend_0.5":
+            _preq_variant(train, rev_warm, TEMPLATES, rev_bf, 0.5)[0],
+    }
+    return variants
+
+
 def report(path=DEFAULT_RUN):
     rows, scored, provider = load(path)
     by_branch = collections.defaultdict(list)
@@ -125,6 +237,8 @@ def report(path=DEFAULT_RUN):
         "final_posterior_all": all_p,
         "pattern_match_observed": sum(
             1 for r in scored if outcome(r) == 4),
+        "calibration_variants": calibration_variants(
+            train, test, sorted(by_branch)),
     }
 
 

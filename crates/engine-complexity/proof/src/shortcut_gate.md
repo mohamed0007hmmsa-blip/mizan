@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/shortcut_gate.rs` (3191 lines, 100 functions, 18 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/shortcut_gate.rs` (3230 lines, 101 functions, 18 inline tests at snapshot)
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `b96d802fc6ef5065212d228b51842514d92aee00ac5299b3d1009a09ab189c3f`
+- **Source SHA-256 at classification:** `7d5602292f86ca1122455ba0e9d597dfbdec31004fc5a75d6302b79548dcc4ca`
 
 ## Canonical Lean file(s)
 
@@ -16,7 +16,7 @@
 
 ## Capability covered
 
-Audit/admission conditional bounds.
+Audit/admission conditional bounds; uniqueness re-proof at admission (2026-12-21 audit).
 
 ## Explicit gap / refutation boundary
 
