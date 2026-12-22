@@ -88,6 +88,7 @@ def main():
     mono_checks = mono_breaks = profile_cases = 0
     problems = []
     tasks_done = 0
+    gate_skipped = 0
     attempts = 0
     while tasks_done < N_TASKS and attempts < N_TASKS * 4:
         attempts += 1
@@ -105,7 +106,17 @@ def main():
                 "--size", f"{size}x{size}"]
         if content:
             args += ["--content", content]
-        rs_task = run_rust(args)
+        try:
+            rs_task = run_rust(args)
+        except RuntimeError as e:
+            # CLI shortcut/certification gate refuses some seeds
+            # loudly (2026-12-21); that is a skipped seed, not a
+            # Python/Rust divergence. Count it, never hide it.
+            if "shortcut gate rejected" in str(e) or \
+                    "no certified unique-ideal" in str(e):
+                gate_skipped += 1
+                continue
+            raise
         if not rs_task.get("generated", True):
             problems.append(f"gen divergence {family} {size} seed={seed}")
             divergences += 1
@@ -184,7 +195,7 @@ def main():
                 problems.append(
                     f"monotonicity break {family} seed={seed} "
                     f"k{k1}->k{k2}: err {e1}->{e2} score {s1}->{s2}")
-    print(f"tasks={tasks_done} cases={cases} profile_cases={profile_cases}")
+    print(f"tasks={tasks_done} cases={cases} profile_cases={profile_cases} gate_skipped={gate_skipped}")
     print(f"divergences={divergences} false_pass={false_pass} "
           f"invariant_breaks={invariant_breaks}")
     print(f"monotonicity_checks={mono_checks} breaks={mono_breaks}")

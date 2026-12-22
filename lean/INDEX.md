@@ -4,7 +4,7 @@ The corpus is one **linked** Lean 4.36.0 structure (no Mathlib):
 `Foundation.lean` holds the shared helpers once (strict-distinct
 acceptance, rational sums, counting/pigeonhole), sixteen family
 files import it and keep their public names as aliases, and
-`Master.lean` imports 63 of the 65 other modules and composes the strongest
+`Master.lean` imports 63 modules (`Foundation.lean` plus 62 of the 68 family files; `FairnessFix.lean` and the three `*Fortify.lean` files are standalone, `GeneralizedProof.lean` imports Master, and `DefinitionsIntegrated.lean` imports GeneralizedProof) and composes the strongest
 results into one master theorem (`MizanMaster.mizan_master`:
 engine correctness + certified uniqueness + verdict exactness +
 infinite task space + strict distinctness + conditional
@@ -35,25 +35,25 @@ evidence. In particular, **no file proves that engine performance
 *is* general intelligence**: that identification premise (hH) is
 named, bounded, and shown irreducible in `Identification.lean`.
 
-**Totals (recounted 2026-12-21 23:16 Cairo with `./count.sh`, after
-integrating the 110 premise-registry cited theorems from the isolated
-corpora — GrandProof, DifficultyLadder, BridgeTheory, TransferChain,
-TransformerProcessor, ReasoningVsMemorization, DefinitionsIntegrated,
-plus GeneralizedProof and ExplosionCascade as import dependencies,
-each with a provenance header — and wiring FairnessArchitecture):**
-67 files (65 family files + `Foundation.lean` + `Master.lean`, which
-imports 63 of the 65 other modules; GeneralizedProof imports Master
+**Totals (recounted 2026-12-22 with `./count.sh`, after integrating
+the three isolated fortification files `IndependentFortify.lean`,
+`PyRngFortify.lean`, `PySetHashFortify.lean` — 103 theorems, 29 of
+them explicit refutations, axiom print for every one of the 103 —
+which model the decision points of `independent.rs`, `pyrng.rs`,
+`pyset.rs`; model ≠ executed Rust program, correspondence by
+transcribed vectors/source constants + tests, not extraction):**
+70 files (68 family files + `Foundation.lean` + `Master.lean`, which
+imports 63 modules in total — Foundation plus 62 family files;
+FairnessFix and the three fortify files are standalone, compiled by
+build.sh in its loop, GeneralizedProof imports Master
 and DefinitionsIntegrated imports GeneralizedProof, so build.sh
-compiles those two after Master), 3,145 theorems, 63,524 lines,
-2,605 `#print axioms` lines; `./count.sh` reports the tables match
-every family file. Full build this rung: `sh build.sh` exit 0,
-66/66 modules ok, warnings: 5, zero `sorryAx`; a generated audit
-printing axioms for all 110 cited theorems also exits 0 with zero
-`sorryAx` (84 standard trio, 6 propext+Quot.sound, 6 propext only,
-14 no axioms). Some files print axioms only for their main theorems,
+compiles those two after Master), 3,248 theorems, 65,189 lines,
+2,708 `#print axioms` lines; `./count.sh` reports the tables match
+every family file. Earlier dated totals are history in git/report
+files. Some older files print axioms only for their main theorems,
 so for those the no-`sorryAx` check rests on the printed subset plus
-the absence of any `sorry` token in code. This wiring is local and
-not yet uploaded. Earlier dated totals below are history.
+the absence of any `sorry` token in code. This integration is local
+and not yet uploaded.
 
 ## A. Engine correctness — generation, uniqueness, scoring
 
@@ -75,6 +75,12 @@ not yet uploaded. Earlier dated totals below are history.
 | `Leaderboard.lean` | 11 | Track separation is a partition: per-track strict counts sum to the overall count, no Simpson reversal from the reporting layer; overall number alone does not determine the per-track profile (refuted). |
 
 | `FairnessArchitecture.lean` | 36 | Single-source fairness architecture (2026-12-21): verdict defined from the scorer constraint list alone; prompt completeness (stated = scorer members) + constraint invariance under the declared equivalence imply equivalent answers get equal verdicts, the stated-constraint profile determines the verdict (no hidden constraint can move it), and satisfying every stated constraint is exactly passing; each premise shown load-bearing by refutation (hidden/phantom constraint, non-invariant constraint, literal uniqueness under a nontrivial equivalence, unanchored exactly-one-class). Abstract spec model: concrete Rust string derivation, skeleton rendering and gate attacks are tested in `crates/engine-extensions/src/fairness.rs`, not extracted; branch rules semantically determining the ideal stays a named premise. Imported by `Master.lean`. |
+
+| `FairnessFix.lean` | 11 | Fairness-gap fixes (2026-12-22): old acceptance admitted stripped form-block/certificate and ungated headline tasks (refuted); new acceptance rejects missing form block, missing/mismatching certificate, and ungated tasks without headline exclusion, and accepts complete gated or complete ungated-excluded tasks. Abstract model only; Rust link is regression attack tests, not extraction. Standalone, compiled by `build.sh`, not imported by `Master.lean`. |
+
+| `IndependentFortify.lean` | 46 | Fortification of `crates/engine-uniqueness/src/independent.rs` (2026-12-22), standalone: headline gate iff exhaustive/propagation certificate (fuzz/metrics/small independent exhaustion/abstract Lean never qualify), method-string labelling exact, percent rounding half-up spec + bounds + monotonicity, neighbour geometry exact, brute-force domain count `base^cells` with capped count only a lower bound, documented `spec_satisfies` quirks pinned. 14 refutations (rounding is not truncation/banker's, bounds fail without `0 ≤ p ≤ 100`, radius-2 is horizontal only, capped count at cap is not exact). Model ≠ binary; full `spec_satisfies` not mirrored. |
+| `PyRngFortify.lean` | 37 | Fortification of `crates/engine-core/src/pyrng.rs` (2026-12-22), standalone: seed word encoding decode/injectivity/bounds, `getrandbits` bound + exact word consumption + top-word high bits, `_randbelow` rejection bound/consumption, positive-step `randrange` count spec, tempering/twist constants, shuffle is a bijection, pool sample distinctness. 10 refutations (seed writing not injective, negative seed = positive, `_randbelow(1)` not free, truncation count drops last value). Full MT19937 state/`init_by_array` not re-proven; CPython equivalence tested. Model ≠ binary. |
+| `PySetHashFortify.lean` | 20 | Fortification of `crates/engine-core/src/pyset.rs` (2026-12-22), standalone: `py_int_hash` never -1, bounded by 2^61-1, small ints hash to themselves, periodicity/sign symmetry away from corrections; tuple hash never -1; probe indices in-table under `mask = 2^k - 1`. 5 refutations (hash not injective, absolute sign symmetry false at 1, unmasked perturb leaves table). Full set table (insert/delete/resize) not mirrored; iteration order tested vs CPython. Model ≠ binary. |
 
 ## B. Task space — generation families, encodings, distinctness
 

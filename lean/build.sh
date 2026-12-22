@@ -1,7 +1,8 @@
 #!/bin/sh
 # Build the whole Mizan proof corpus as one linked structure.
 # Foundation first (shared helpers), then every module, Master
-# (imports 63 of the 65 other modules), then GeneralizedProof
+# (imports 63 modules: Foundation plus 62 of 68 family files;
+# FairnessFix + 3 *Fortify standalone in the loop), then GeneralizedProof
 # (imports Master) and DefinitionsIntegrated (imports
 # GeneralizedProof) last. Fails if any file fails
 # to compile or any

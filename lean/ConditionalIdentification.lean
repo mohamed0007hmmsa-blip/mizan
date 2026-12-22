@@ -395,7 +395,7 @@ theorem necessity_memorization_bound :
       MeasuredHHRemainder x 0 ∧
       engineScore x - targetScore x = 10 := by
   refine ⟨{ zeroModel with m := 10 }, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    simp [zeroModel, CertifiedUnique, ShortcutMemBound,
+    simp [zeroModel, CertifiedUnique,
       DiversityCancellation, TransferSimilarity,
       MeasuredHHRemainder, engineScore, targetScore, amb, divRes] <;> grind
 

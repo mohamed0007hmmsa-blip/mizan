@@ -816,7 +816,14 @@ pub fn parse_description(text: &str) -> Result<Task, String> {
                         {
                             return Err(format!("bad run in ROW line: {}", py_repr_str(part)));
                         }
-                        (a.parse::<i64>().unwrap(), b.parse::<i64>().unwrap())
+                        (
+                            a.parse::<i64>().map_err(|_| {
+                                format!("bad run in ROW line: {}", py_repr_str(part))
+                            })?,
+                            b.parse::<i64>().map_err(|_| {
+                                format!("bad run in ROW line: {}", py_repr_str(part))
+                            })?,
+                        )
                     }
                     None => {
                         if fields_p[0].is_empty()
@@ -825,7 +832,9 @@ pub fn parse_description(text: &str) -> Result<Task, String> {
                         {
                             return Err(format!("bad run in ROW line: {}", py_repr_str(part)));
                         }
-                        let v = fields_p[0].parse::<i64>().unwrap();
+                        let v = fields_p[0]
+                            .parse::<i64>()
+                            .map_err(|_| format!("bad run in ROW line: {}", py_repr_str(part)))?;
                         (v, v)
                     }
                 };
@@ -1207,6 +1216,9 @@ mod tests {
             "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS #\nCOLORS red\nROW 0: 0 red *\nUNIQUE no\nEND",
             // duplicated alphabet entries
             "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *,*\nCOLORS red\nROW 0: 0 red *\nUNIQUE no\nEND",
+            // ROW x coordinate overflow: clean Err, never panic
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 0: 99999999999999999999 red *\nUNIQUE no\nEND",
+            "SIZE 2 2\nSHAPE line\nMODE constrained\nSYMBOLS *\nCOLORS red\nROW 0: 0-99999999999999999999 red *\nUNIQUE no\nEND",
         ] {
             assert!(parse_description(text).is_err(), "{text:?}");
         }

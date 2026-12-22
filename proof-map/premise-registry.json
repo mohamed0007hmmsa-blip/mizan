@@ -300,7 +300,7 @@
    "code": {
     "file": "crates/engine-cli/src/ui.rs",
     "name": "call_provider",
-    "sha256": "85d7144b9f5185b066a5fb2fb4c73c5b8e70e9afe7ae9b341178bc9f1dea5f4c",
+    "sha256": "c9dedc6bc0d91d496b3eee9038b62a0b20fe4410105b17e1bebcd9c53d1f496c",
     "decl_sha256": "8910a1a2dfe37e576035ce1f646fdd8dd6280bf7c5414d52d78f11747ac4306e"
    },
    "test": null,
@@ -1292,7 +1292,7 @@
    "code": {
     "file": "crates/engine-cli/src/ui.rs",
     "name": "call_provider",
-    "sha256": "85d7144b9f5185b066a5fb2fb4c73c5b8e70e9afe7ae9b341178bc9f1dea5f4c",
+    "sha256": "c9dedc6bc0d91d496b3eee9038b62a0b20fe4410105b17e1bebcd9c53d1f496c",
     "decl_sha256": "8910a1a2dfe37e576035ce1f646fdd8dd6280bf7c5414d52d78f11747ac4306e"
    },
    "test": null,

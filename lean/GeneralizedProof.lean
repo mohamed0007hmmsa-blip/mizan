@@ -140,7 +140,7 @@ theorem open_empirical_not_complete {o : Obligation}
   intro hc; unfold completeModuloIrreducible at hc; omega
 
 /-- Progress is bounded: never above 1000 per-mille. -/
-theorem progress_le_1000 (o : Obligation) (h : 0 < totalLeaves o) :
+theorem progress_le_1000 (o : Obligation) (_h : 0 < totalLeaves o) :
     progressPermille o ≤ 1000 := by
   unfold progressPermille
   apply Nat.div_le_of_le_mul

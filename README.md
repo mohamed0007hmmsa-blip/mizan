@@ -270,7 +270,7 @@ tooling; the engine itself has no Python runtime dependency.
 | Rust engine: ten crates, CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`, `analyze`, `adaptive`, `diagnose`, `escalate`, `attack`, `compare`, `manual`, `trace`, `space`, `attack-rounds`, `ui`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
 | Per-task uniqueness for headline tasks | Implemented | Each headline family presents its declared certificate (forced propagation, exhaustive counting, injective encoding, relational skeleton, semantic construction, mosaic reconstruction, READ semantic acceptance, or a declared equivalence class); unproven tasks stay out of headline measurement. |
 | Python–Rust equivalence | Evidence present in repo | `equivalence*.py` harnesses against `./engine/`; last full match is recorded in `./research/quality-certificate.md`. Run by CI; `equivalence.py` re-verified runnable from the repository root on 2026-12-18 (ALL MATCH). |
-| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` composing all 51 other modules into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
+| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` importing 63 modules (Foundation plus 62 of the 65 family files; FairnessFix standalone, GeneralizedProof and DefinitionsIntegrated compiled after Master) and composing them into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
 | CI + release downloads | CI live; downloads not yet | GitHub Actions runs Rust, equivalence, and Lean jobs; no dependency-audit job is in CI. No Windows, macOS, or Linux archive or checksum is published yet. |
 | Model results | One full 30-task comparison round (2026-12-18, corrected 2026-12-19) plus later diagnostic/partial rounds | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
 | External replication / adoption | None claimed yet | No external users or independent replication are reported; `ROADMAP.md` milestones are goals, not results. |
@@ -741,9 +741,9 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
   symbols + one fresh representative symbol, which decides the
   whole infinite symbol domain — never over the finite palette
   alone (`uniqueness::enforce_uniqueness_expanded`).
-- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 67 files,
-  3,145 theorems, 63,524 lines, one linked structure composed by
-  `lean/Master.lean`, which imports 63 of the 65 other modules,
+- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 70 files,
+  3,248 theorems, 65,189 lines, one linked structure composed by
+  `lean/Master.lean`, which imports 63 modules in total (Foundation plus 62 of the 65 family files),
   index in `lean/INDEX.md`, recountable with `lean/count.sh`), including
   mandatory refutations: e.g. success without general capability
   gets provably harder/costlier as engine complexity and coverage

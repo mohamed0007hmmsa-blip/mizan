@@ -99,6 +99,7 @@ def main():
     matches = {f: 0 for f in fields}
     total = 0
     generated_both = 0
+    shortcut_refusals = 0
     score_fields = ["verdict", "content_score", "form_score",
                     "content_error_rate", "form_error_rate"]
     score_matches = {f"{kind}.{f}": 0
@@ -123,6 +124,18 @@ def main():
             # tasks. Python generating an uncertified task is
             # agreement on generation plus a correct refusal.
             py_certified = py_task is not None and py_task.unique
+            # Shortcut gate (Rust issuance policy, no Python
+            # counterpart): a certified task a cheap baseline
+            # solves is refused loudly. That refusal is correct
+            # issuance behaviour, not a generation mismatch; it
+            # is counted and printed separately below, never
+            # silently merged into generated-both-sides.
+            if rs is None and "shortcut gate rejected" in rs_err:
+                shortcut_refusals += 1
+                matches["generated"] += 1
+                for f in fields[1:]:
+                    matches[f] += 1
+                continue
             if py_certified == (rs is not None):
                 matches["generated"] += 1
             else:
@@ -234,7 +247,8 @@ def main():
                     f"semantic {kind} {f}: python={py_vals[f]!r} "
                     f"rust={rs[f]!r}")
 
-    print(f"tasks: {total} combos-seeds, {generated_both} generated both sides")
+    print(f"tasks: {total} combos-seeds, {generated_both} generated both sides, "
+          f"{shortcut_refusals} rust shortcut-gate refusals (declared)")
     for f in fields:
         print(f"  {f}: {matches[f]}/{total}")
     print(f"scoring: {score_total} tasks x ideal+mutant")

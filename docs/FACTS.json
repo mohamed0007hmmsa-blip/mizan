@@ -22,13 +22,13 @@
   "engine-verify"
  ],
  "rust_files": 90,
- "rust_lines": 122600,
- "rust_functions": 3302,
- "rust_inline_tests": 739,
- "lean_files": 67,
- "lean_lines": 63524,
- "lean_theorems": 3145,
- "lean_print_axioms": 2605,
+ "rust_lines": 122638,
+ "rust_functions": 3304,
+ "rust_inline_tests": 740,
+ "lean_files": 70,
+ "lean_lines": 65189,
+ "lean_theorems": 3248,
+ "lean_print_axioms": 2708,
  "proof_cards": 90,
  "direct_external_dependencies": {
   "proptest": "{ version = \"1\", default-features = false, features = [\"std\", \"handle-panics\"] }"

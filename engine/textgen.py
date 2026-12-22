@@ -298,10 +298,15 @@ def answer_format_sentence(width: int, height: int) -> str:
     same ruler wording.
     """
     return (
-        f"Answer with ONLY the drawing: {height} lines, each line "
-        f"{width} cells separated by commas; each cell is "
-        "colour=symbol, or . for an empty cell. No explanation, "
-        "no other text.")
+        f"ANSWER FORM (exact): answer with ONLY the drawing: {height} lines "
+        f"in top-to-bottom order, each line {width} cells separated by "
+        "commas with no spaces; each cell is colour=symbol, or . for an "
+        "empty cell. No explanation, no other text, no code fence. "
+        "Requested exact form: no blank lines, no leading or trailing "
+        "spaces, no trailing newline. (Declared scoring equivalence: "
+        "blank lines or leading/trailing whitespace alone never change "
+        f"correctness — form defect only.) Skeleton: one line of {width} "
+        f"comma-separated cells, repeated {height} times.")
 
 
 def _prompt_spec(task: Task) -> str:
@@ -585,7 +590,11 @@ def prompt_symbol(task: Task) -> str:
         "followed by a symbol, for example R- or B+. "
         f"Colour letters: {legend}. "
         "An empty cell is .. (two dots). No commas, no spaces, no "
-        "explanation, just the drawing."
+        "explanation, just the drawing. "
+        "Requested exact form: no blank lines, no leading or trailing "
+        "spaces, no trailing newline. (Declared scoring equivalence: "
+        "blank lines or leading/trailing whitespace alone never change "
+        "correctness — form defect only.)"
     )
     body = _COLOR_WORD_RE.sub(
         lambda match: COLOR_CODES[match.group(1)], _prompt_spec(task))

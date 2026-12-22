@@ -60,7 +60,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use crate::battery::{generate_battery, BatteryProfile};
@@ -353,6 +353,17 @@ impl RunState {
                 .unwrap_or_else(|| "null".into())
         )
     }
+}
+
+/// Lock a UI mutex, recovering the guard if a previous holder
+/// panicked while holding it (poisoned mutex). Without this, one
+/// panicking worker thread would brick every later request:
+/// each `lock().unwrap()` would panic in turn. The guarded
+/// state is plain session/run data, so recovering it is safe;
+/// a half-updated run state is still reported as-is, never
+/// silently reset to a fabricated clean state.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 struct App {
@@ -1089,15 +1100,15 @@ fn fetch_models(
 /// reset at every run start, and the id check keeps a late
 /// worker from obeying a newer run's cancel).
 fn cancel_requested(app: &App, run_id: u64) -> bool {
-    app.cancel.load(Ordering::SeqCst) && app.run.lock().unwrap().run_id == run_id
+    app.cancel.load(Ordering::SeqCst) && lock(&app.run).run_id == run_id
 }
 
 fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64) {
-    let run_id = app.run.lock().unwrap().run_id;
-    let session = match app.session.lock().unwrap().clone() {
+    let run_id = lock(&app.run).run_id;
+    let session = match lock(&app.session).clone() {
         Some(s) => s,
         None => {
-            let mut run = app.run.lock().unwrap();
+            let mut run = lock(&app.run);
             run.error = Some("connect a model first".into());
             run.done = true;
             run.running = false;
@@ -1107,7 +1118,7 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
     let mut profile = match BatteryProfile::preset(&preset) {
         Ok(p) => p,
         Err(e) => {
-            let mut run = app.run.lock().unwrap();
+            let mut run = lock(&app.run);
             run.error = Some(e);
             run.done = true;
             run.running = false;
@@ -1124,7 +1135,7 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
     let battery = match generate_battery(&profile) {
         Ok(b) => b,
         Err(e) => {
-            let mut run = app.run.lock().unwrap();
+            let mut run = lock(&app.run);
             run.error = Some(e);
             run.done = true;
             run.running = false;
@@ -1132,7 +1143,7 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
         }
     };
     {
-        let mut run = app.run.lock().unwrap();
+        let mut run = lock(&app.run);
         run.total = battery.entries.len() + relational_count;
     }
     for entry in &battery.entries {
@@ -1177,7 +1188,7 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
         if cancel_requested(&app, run_id) && result.provider_error.as_deref() == Some(CANCELLED) {
             break; // in-flight call killed: task not measured
         }
-        app.run.lock().unwrap().results.push(result);
+        lock(&app.run).results.push(result);
     }
     // Relational-rules share: level follows the preset.
     let level = match preset.as_str() {
@@ -1242,16 +1253,16 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
                     {
                         break;
                     }
-                    app.run.lock().unwrap().results.push(result);
+                    lock(&app.run).results.push(result);
                 }
             }
             Err(e) => {
-                let mut run = app.run.lock().unwrap();
+                let mut run = lock(&app.run);
                 run.error = Some(format!("relational-rules: {e}"));
             }
         }
     }
-    let mut run = app.run.lock().unwrap();
+    let mut run = lock(&app.run);
     // Cancelled only if it actually cut the run short; a cancel
     // landing after the last task completed changes nothing.
     run.cancelled = app.cancel.load(Ordering::SeqCst) && run.results.len() < run.total;
@@ -1260,7 +1271,7 @@ fn run_measurement(app: Arc<App>, preset: String, count: usize, seed_start: u64)
 }
 
 fn status_json(app: &App) -> String {
-    match &*app.session.lock().unwrap() {
+    match &*lock(&app.session) {
         Some(s) => format!(
             "{{\"connected\":true,\"model\":{},\"base_url\":{},\"key_present\":{},\"demo\":{}}}",
             json_str(&s.model),
@@ -1276,7 +1287,7 @@ fn status_json(app: &App) -> String {
 /// recorded synchronously before the worker spawns.
 fn begin_run(app: &App, preset: &str, count: usize, seed_start: u64) -> u64 {
     app.cancel.store(false, Ordering::SeqCst);
-    let mut run = app.run.lock().unwrap();
+    let mut run = lock(&app.run);
     let run_id = run.run_id + 1;
     *run = RunState {
         running: true,
@@ -1296,7 +1307,7 @@ fn begin_run(app: &App, preset: &str, count: usize, seed_start: u64) -> u64 {
 /// clicks and cancel-after-finish are safe and never poison the
 /// next run.
 fn request_cancel(app: &App, run_id: Option<u64>) -> (u16, String) {
-    let mut run = app.run.lock().unwrap();
+    let mut run = lock(&app.run);
     if !run.running {
         return (
             200,
@@ -1323,7 +1334,7 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
     match (method, path) {
         ("GET", "/") => (200, "text/html; charset=utf-8", PAGE.to_string()),
         ("GET", "/api/status") => (200, "application/json", status_json(app)),
-        ("GET", "/api/run/status") => (200, "application/json", app.run.lock().unwrap().to_json()),
+        ("GET", "/api/run/status") => (200, "application/json", lock(&app.run).to_json()),
         ("POST", "/api/connect") => {
             let v = match JsonValue::parse(body) {
                 Ok(v) => v,
@@ -1373,7 +1384,7 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                     err_json("base_url must start with https:// or http://"),
                 );
             }
-            *app.session.lock().unwrap() = Some(Session {
+            *lock(&app.session) = Some(Session {
                 base_url: if demo { "demo".into() } else { base_url },
                 model: if demo { "demo-model".into() } else { model },
                 api_key,
@@ -1435,15 +1446,15 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
             // and cancels any running measurement: the worker holds
             // a session clone, so without this it would keep
             // spending the key after disconnect.
-            if app.run.lock().unwrap().running {
+            if lock(&app.run).running {
                 app.cancel.store(true, Ordering::SeqCst);
-                app.run.lock().unwrap().cancelled = true;
+                lock(&app.run).cancelled = true;
             }
-            *app.session.lock().unwrap() = None;
+            *lock(&app.session) = None;
             (200, "application/json", status_json(app))
         }
         ("POST", "/api/run") => {
-            if app.run.lock().unwrap().running {
+            if lock(&app.run).running {
                 return (
                     409,
                     "application/json",
@@ -2066,6 +2077,21 @@ mod tests {
     }
 
     #[test]
+    fn lock_recovers_from_poisoned_mutex() {
+        // A holder panicking must not brick later locking.
+        let mutex = Arc::new(Mutex::new(41_u32));
+        let holder = Arc::clone(&mutex);
+        let joined = std::thread::spawn(move || {
+            let mut guard = lock(&holder);
+            *guard += 1;
+            panic!("simulated worker panic while holding the lock");
+        })
+        .join();
+        assert!(joined.is_err());
+        assert_eq!(*lock(&mutex), 42);
+    }
+
+    #[test]
     fn run_json_carries_identity_and_nulls_before_any_run() {
         // Before any run: identity is null (no data), never an
         // invented preset/count/seed.
@@ -2112,7 +2138,7 @@ mod tests {
             r#"{"preset":"hard","count":12,"seed_start":424242}"#,
         );
         assert_eq!(code, 200);
-        let j = app.run.lock().unwrap().to_json();
+        let j = lock(&app.run).to_json();
         assert!(j.contains("\"preset\":\"hard\""), "{j}");
         assert!(j.contains("\"requested_count\":12"), "{j}");
         assert!(j.contains("\"seed_start\":424242"), "{j}");
@@ -2617,13 +2643,13 @@ mod tests {
         let (code, _) = request_cancel(&app, Some(999));
         assert_eq!(code, 409);
         assert!(!app.cancel.load(Ordering::SeqCst));
-        assert!(!app.run.lock().unwrap().cancelled);
+        assert!(!lock(&app.run).cancelled);
         // Correct id cancels; status JSON labels it.
         let (code, payload) = request_cancel(&app, Some(id));
         assert_eq!(code, 200);
         assert!(payload.contains("\"cancelled\":true"), "{payload}");
         assert!(app.cancel.load(Ordering::SeqCst));
-        let j = app.run.lock().unwrap().to_json();
+        let j = lock(&app.run).to_json();
         assert!(j.contains("\"run_id\":1"), "{j}");
         assert!(j.contains("\"cancelled\":true"), "{j}");
         // Next run: new id, flag cleared (cancel does not leak
@@ -2646,7 +2672,7 @@ mod tests {
         // worker starts: zero tasks run, run ends done+cancelled,
         // completed 0 of total (no-data, not failures).
         let app = Arc::new(App::new("test-token".into()));
-        *app.session.lock().unwrap() = Some(Session {
+        *lock(&app.session) = Some(Session {
             base_url: "demo".into(),
             model: "demo-model".into(),
             api_key: String::new(),
@@ -2656,7 +2682,7 @@ mod tests {
         let (code, _) = request_cancel(&app, Some(id));
         assert_eq!(code, 200);
         run_measurement(Arc::clone(&app), "easy".into(), 4, 7);
-        let run = app.run.lock().unwrap();
+        let run = lock(&app.run);
         assert!(run.done && !run.running && run.cancelled);
         assert_eq!(run.results.len(), 0);
         assert!(run.total > 0);
@@ -2667,7 +2693,7 @@ mod tests {
         let (code, _, _) = handle(&app, "POST", "/api/disconnect", "{}");
         assert_eq!(code, 200);
         assert!(cancel_requested(&app, id));
-        assert!(app.session.lock().unwrap().is_none());
+        assert!(lock(&app.session).is_none());
     }
 
     #[test]
