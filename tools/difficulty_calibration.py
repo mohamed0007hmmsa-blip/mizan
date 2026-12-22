@@ -135,7 +135,8 @@ def load_scored(path):
 def saved_analysis():
     out = {}
 
-    # Sol all-branches wave 1 (wave 2 = provider 503 rows, excluded as errors)
+    # Sol all-branches both waves (216 scored; 109 provider-error
+    # rows from the failed wave-2 attempt excluded as errors)
     scored, counts = load_scored(os.path.join(ROOT, "runs/sol-all-branches-20261220.jsonl"))
     branches = defaultdict(list)
     for r, v, ce in scored:

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """v2 calibration check on saved replies only (no provider calls).
 
-Same data and split as bayes_calibration_check.py (Sol wave-1,
-108 scored, stratified train 54 / test 54, provider rows
+Same data and split as bayes_calibration_check.py (Sol both
+waves, 216 scored, stratified train 108 / test 108,
+re-measured 2026-12-22, provider rows
 excluded never zero). Differences under test, each declared:
 per-branch posteriors (v1 forced one hypothesis set across
 heterogeneous branches), contamination mixture, forgetting,

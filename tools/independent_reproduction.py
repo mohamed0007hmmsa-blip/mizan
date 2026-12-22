@@ -73,7 +73,25 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # rust/
-BIN = os.path.join(ROOT, "target", "release", "symbol-engine")
+def _find_bin():
+    """Engine binary: $MIZAN_BIN, else release, else debug.
+
+    A fresh checkout that only ran `cargo test`/`cargo build`
+    has no release binary; falling back to debug (and naming
+    the missing binary instead of a traceback) keeps this
+    harness runnable without changing what it measures.
+    """
+    env = os.environ.get("MIZAN_BIN")
+    if env:
+        return env
+    for profile in ("release", "debug"):
+        cand = os.path.join(ROOT, "target", profile, "symbol-engine")
+        if os.path.isfile(cand):
+            return cand
+    return os.path.join(ROOT, "target", "release", "symbol-engine")
+
+
+BIN = _find_bin()
 RUNS = os.path.join(ROOT, "runs")
 sys.path.insert(0, ROOT)  # rust/engine (product copy) for READ
 
@@ -94,6 +112,9 @@ def sha256_file(path):
 
 def cli(args, stdin=None):
     """Run engine CLI; return (ok, parsed_json_or_error_text)."""
+    if not os.path.isfile(BIN):
+        return False, (f"engine binary not found: {BIN} "
+                       "(build it or set MIZAN_BIN)")
     r = subprocess.run([BIN] + args, input=stdin, capture_output=True,
                        text=True, timeout=300)
     if r.returncode != 0:

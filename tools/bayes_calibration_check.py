@@ -2,8 +2,10 @@
 """Held-out calibration check for bayes_select templates.
 
 Uses ONLY saved replies on disk (no provider calls). Default
-input: runs/sol-all-branches-20261220.jsonl -- wave 1 scored
-rows (content_error_rate present) are valid; provider-error
+input: runs/sol-all-branches-20261220.jsonl -- both scored
+waves (216 rows, re-measured 2026-12-22 after wave 2 landed
+in the same file; content_error_rate present) are valid;
+provider-error
 rows (verdict null, error set) are excluded and counted
 separately, never scored as zero.
 

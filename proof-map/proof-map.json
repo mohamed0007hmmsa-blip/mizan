@@ -228,19 +228,19 @@
    "source": "crates/engine-cli/src/ui.rs",
    "card": "crates/engine-cli/proof/src/ui.md",
    "crate": "engine-cli",
-   "lines": 2817,
-   "sha256": "85d7144b9f5185b066a5fb2fb4c73c5b8e70e9afe7ae9b341178bc9f1dea5f4c",
+   "lines": 2843,
+   "sha256": "c9dedc6bc0d91d496b3eee9038b62a0b20fe4410105b17e1bebcd9c53d1f496c",
    "level": "empirical-only",
    "lean": [],
-   "capability": "No Lean capability claimed; per-process UI token, run cancel and page HTML escaping are tested behavior only (2026-12-21)",
+   "capability": "No Lean capability claimed; per-process UI token, run cancel and page HTML escaping are tested behavior only (2026-12-21; mutex-poison recovery added and tested 2026-12-22)",
    "gap": "UI/security/provider behavior requires executable tests/audit; token is a bearer secret in the printed URL, LAN use is plain HTTP, same-user malware is out of scope, escaping pins are source-shape tests not a browser-executed XSS proof, and a provider may still bill a cancelled in-flight request it already received",
    "verify": [
     "cargo test -p engine-cli",
     "sh lean/build.sh",
     "python3 tools/check_proof_map.py"
    ],
-   "functions": 71,
-   "tests": 28
+   "functions": 73,
+   "tests": 29
   },
   {
    "source": "crates/engine-complexity/examples/diversity_measure.rs",
@@ -943,13 +943,14 @@
    "crate": "engine-core",
    "lines": 606,
    "sha256": "2cbb123c5ad95a35ea9afea689fee27d7a9a010b563ffb055c35dc6e342fc21b",
-   "level": "empirical-only",
+   "level": "partial-model",
    "lean": [
     "SeedCoverage.lean",
-    "SeedDistinctness.lean"
+    "SeedDistinctness.lean",
+    "PyRngFortify.lean"
    ],
-   "capability": "Seed coverage/distinctness consequences",
-   "gap": "CPython bit-exact RNG equivalence is tested, not Lean-proven",
+   "capability": "Seed coverage/distinctness consequences; arithmetic layer modelled in PyRngFortify.lean (seed encoding, getrandbits, _randbelow rejection, randrange count, tempering/twist constants, shuffle bijection)",
+   "gap": "Model != executed Rust: full MT19937 state/init_by_array not re-proven in Lean; CPython bit-exact equivalence tested (correspondence vectors), not extracted",
    "verify": [
     "cargo test -p engine-core",
     "sh lean/build.sh",
@@ -964,12 +965,13 @@
    "crate": "engine-core",
    "lines": 494,
    "sha256": "915f9c3f43807f36bc20c6139b20b2397abbcad01e882853443b1dfd3a94346e",
-   "level": "empirical-only",
+   "level": "partial-model",
    "lean": [
-    "SeedDistinctness.lean"
+    "SeedDistinctness.lean",
+    "PySetHashFortify.lean"
    ],
-   "capability": "Distinctness consequences",
-   "gap": "CPython set-order equivalence is tested, not Lean-proven",
+   "capability": "Distinctness consequences; hash/probe layer modelled in PySetHashFortify.lean (py_int_hash never -1 and bounded, tuple hash never -1, probe indices in-table)",
+   "gap": "Model != executed Rust: full set table (insert/delete/resize) not mirrored; CPython set-order equivalence tested, not extracted",
    "verify": [
     "cargo test -p engine-core",
     "sh lean/build.sh",
@@ -1115,7 +1117,8 @@
    "sha256": "12eaa6ecd292954ab823ad1fb2789065b7572508298665bd8af0d677a9a01575",
    "level": "partial-model",
    "lean": [
-    "FairnessArchitecture.lean"
+    "FairnessArchitecture.lean",
+    "FairnessFix.lean"
    ],
    "capability": "Single-source TaskSpec mechanically deriving prompt format block, declared line-whitespace equivalence and fairness certificate; generic gate attacks scorer variants for every registered family",
    "gap": "Concrete string derivation/skeleton rendering and gate attacks tested; branch rules semantically determining the ideal and English unambiguity are named premises, not proven",
@@ -1602,8 +1605,8 @@
    "source": "crates/engine-text/src/textgen.rs",
    "card": "crates/engine-text/proof/src/textgen.md",
    "crate": "engine-text",
-   "lines": 1272,
-   "sha256": "56768a34343019fcf53c8312e28ea157cedf132accd41fc6d2188d970d6caeb8",
+   "lines": 1284,
+   "sha256": "7dd5c4c288d1419556efc759f3f3074b52a0e980e1222e4a516ef73e575be818",
    "level": "partial-model",
    "lean": [
     "EngineVerification.lean",
@@ -1625,13 +1628,14 @@
    "crate": "engine-uniqueness",
    "lines": 1472,
    "sha256": "28b7ffb72412e1f0f589ad9bb527e3daeff0f54b0278e7b9eb2dad6698d2406c",
-   "level": "empirical-only",
+   "level": "partial-model",
    "lean": [
     "Uniqueness.lean",
-    "CodeCertificate.lean"
+    "CodeCertificate.lean",
+    "IndependentFortify.lean"
    ],
-   "capability": "Independent checker concept",
-   "gap": "Differential/fuzz evidence; not itself headline proof",
+   "capability": "Independent checker concept; decision points modelled in IndependentFortify.lean (headline gate iff, method labelling, percent rounding, neighbour geometry, brute-force domain count)",
+   "gap": "Model != executed Rust: full spec_satisfies not mirrored, correspondence by transcribed vectors/source constants + differential/fuzz tests, not extraction; not itself headline proof",
    "verify": [
     "cargo test -p engine-uniqueness",
     "sh lean/build.sh",

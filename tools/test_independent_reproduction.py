@@ -77,7 +77,13 @@ def test_regen_one_current_task_identity():
         "current-retest-battery-20261220.json")}
     r = ir.regen_spatial_task(tasks["sym25"])
     assert r["status"] == "regenerated"
-    assert r["ideal_identical"] and r["prompt_identical"]
+    # Ideal/rules/description must not move. Prompt identity
+    # legitimately broke after 2026-12-20: the fairness reform
+    # appended the exact ANSWER FORM tail (verified 2026-12-22:
+    # the only diff on sym25 is that tail; rules text above it
+    # is byte-identical). Pin the break, never hide it.
+    assert r["ideal_identical"]
+    assert r["prompt_identical"] is False
     assert r["rules_identical"] and r["description_identical"]
     # Semantic inputs are absent from the saved task file: labelled,
     # never guessed.
@@ -147,12 +153,15 @@ def test_tamper_tests_all_detected():
     assert all(t["detected"] for t in tests.values()), tests
 
 
-def test_sol_wave1_saved_shape():
+def test_sol_two_waves_saved_shape():
+    # Re-measured 2026-12-22: wave 2 landed in the same file
+    # (543 rows = 216 scored + 109 provider-error + 218 raw
+    # unscored duplicates); strict 129/216 across both waves.
     rows, bad = ir.load_jsonl("sol-all-branches-20261220.jsonl")
     scored, errors, raw, disagree = ir.dedupe_scored(rows)
-    assert bad == 0 and len(scored) == 108 and errors == 109
-    assert raw == 108 and disagree == []
-    assert sum(1 for r in scored.values() if r["verdict"] == 1) == 60
+    assert bad == 0 and len(scored) == 216 and errors == 109
+    assert raw == 218 and disagree == []
+    assert sum(1 for r in scored.values() if r["verdict"] == 1) == 129
 
 
 

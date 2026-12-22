@@ -33,12 +33,13 @@ def test_level_table_inversions_exact():
     assert t3["strict_inversions"] == 0 and t3["cerr_inversions"] == 0
 
 
-def test_sol_wave1_saved_counts():
+def test_sol_two_waves_saved_counts():
     scored, counts = load_scored(os.path.join(ROOT, "runs/sol-all-branches-20261220.jsonl"))
-    # 108 valid wave-1 tasks; wave-2 provider errors excluded, never zeros
-    assert counts["scored_deduped"] == 108
-    assert counts["provider_error_rows"] >= 108
-    assert sum(1 for _, v, _ in scored if v == 1) == 60
+    # 216 valid tasks (108 per wave, re-measured 2026-12-22);
+    # 109 provider-error rows excluded, never zeros
+    assert counts["scored_deduped"] == 216
+    assert counts["provider_error_rows"] == 109
+    assert sum(1 for _, v, _ in scored if v == 1) == 129
 
 
 def test_noise_ladder_counts():

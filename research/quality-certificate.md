@@ -1,11 +1,12 @@
 # Mizan (ميزان) — Quality Certificate
 
 
-> **Supersession note (updated 2026-12-20):**
+> **Supersession note (updated 2026-12-22):**
 > counts below are the historical 2026-12-18 issuance record.
-> Current Lean corpus: 52 files, 2,637 theorems, 55,824
-> lines, 2,339 `#print axioms` lines (`lean/INDEX.md` is the
-> audited index; `Master.lean` imports all 51 other modules).
+> Current Lean corpus: 70 files, 3,248 theorems, 65,189
+> lines, 2,708 `#print axioms` lines (`lean/INDEX.md` is the
+> audited index; `Master.lean` imports 63 modules in total —
+> Foundation plus 62 of the 65 family files).
 > `RustCorrespondence.lean` is now 172 theorems and models
 > `Violations::validate`, form-map exactness, checked scoring,
 > i64 saturation and degenerate-task verdicts. Proptest is
