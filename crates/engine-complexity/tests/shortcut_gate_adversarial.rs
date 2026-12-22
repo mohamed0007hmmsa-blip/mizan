@@ -370,3 +370,25 @@ fn gate_degenerate_inputs_rejected_not_admitted() {
     // 20261220.md; no assertion here until production is fixed,
     // so this suite stays green on current code.
 }
+
+#[test]
+fn diversity_gate_is_mandatory_even_when_opt_out_requested() {
+    // 2026-12-21 integration: reject_cheap_solved=false must
+    // NOT disable the gate on this issuance path.
+    let batch = generate_diverse_batch(&DiverseBatchOptions {
+        seed: 20261221,
+        count: 12,
+        families: vec!["tiling".to_string()],
+        sizes: vec![25],
+        contents: vec!["single".to_string()],
+        reject_cheap_solved: false,
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(batch.tasks.len(), 12, "stats={:?}", batch.stats);
+    for task in &batch.tasks {
+        let gate = gate_task(task);
+        assert!(gate.admitted, "ungated task issued: {:?}", gate.violations);
+        assert!(gate.violations.is_empty());
+    }
+}

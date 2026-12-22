@@ -313,6 +313,26 @@ pub fn entry_from_jsonl_with_provenance(
             Some(JsonValue::Str(s)) => !s.trim().is_empty(),
             Some(_) => true,
         };
+        // Locked attrition rule + log-data consistency gate
+        // (2026-12-22 fairness fix, gap 5): a provider-failed
+        // row carrying a verdict is the Sol wave-2 shape
+        // (7 rows, 3.76pp swing) and is refused, never counted
+        // as a model zero; one final row per task id, so an id
+        // cannot be both provider-error and scored.
+        let finish = row
+            .get("finish_reason")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if matches!(finish, "failed" | "error" | "provider_error")
+            && (verdict.is_some() || content_error.is_some())
+        {
+            return Err(format!(
+                "{label} line {}: provider-failed row (finish_reason={finish}) \
+                 carries a scored verdict; locked attrition rule: provider \
+                 failure is no-data, never a model zero — refusing to count it",
+                lineno + 1
+            ));
+        }
         if has_error {
             if verdict.is_some() || content_error.is_some() {
                 return Err(format!(
@@ -511,13 +531,20 @@ pub fn entry_from_jsonl_with_provenance(
         );
         overall.add(*verdict, *content_error, *form_error, *economy);
     }
-    // Provider errors only count ids that were never scored,
-    // plus error rows that carried no id at all.
-    let provider_errors = error_ids
-        .iter()
-        .filter(|id| !scored.contains_key(*id))
-        .count()
-        + provider_errors_without_id;
+    // One final row per task id (gap-5 consistency gate): an
+    // id that is both provider-error and scored means the log
+    // and the data disagree (the 59/107 vs 60/108 class);
+    // refuse instead of silently filtering either side.
+    for id in &error_ids {
+        if scored.contains_key(id) {
+            return Err(format!(
+                "{label}: task {id:?} has both a provider-error row and a \
+                 scored row; one final row per id under the locked attrition \
+                 rule — refusing to guess which is final"
+            ));
+        }
+    }
+    let provider_errors = error_ids.len() + provider_errors_without_id;
     Ok(ModelEntry {
         label: label.to_string(),
         note: note.to_string(),
@@ -804,6 +831,12 @@ mod tests {
         // Error + verdict: not a model failure, not dropped — loud.
         let both = "{\"id\":\"b\",\"family\":\"symmetry\",\"verdict\":0,\"content_error_rate\":1,\"error\":\"quota\"}\n";
         assert!(entry_from_jsonl("m", "", both).is_err());
+        // Gap-5: provider-failed row with a verdict (Sol shape)
+        // and an id both error and scored are refused.
+        let failed = "{\"id\":\"b2\",\"family\":\"symmetry\",\"verdict\":0,\"content_error_rate\":1,\"finish_reason\":\"failed\"}\n";
+        assert!(entry_from_jsonl("m", "", failed).is_err());
+        let both_ids = "{\"id\":\"b3\",\"error\":\"quota\"}\n{\"id\":\"b3\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0}\n";
+        assert!(entry_from_jsonl("m", "", both_ids).is_err());
         // Only one of verdict/content_error: loud, not dropped.
         for row in [
             "{\"id\":\"d\",\"family\":\"symmetry\",\"verdict\":1}\n",

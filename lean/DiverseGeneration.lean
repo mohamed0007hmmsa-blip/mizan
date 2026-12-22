@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   DiverseGeneration.lean — diverse constructive generation beyond a
   single anchor (Mohamed, 2026-12-18).
@@ -78,7 +80,8 @@
   general intelligence (hH remains empirical; see
   Identification.lean).
 
-  Standalone Lean 4.36.0, no Mathlib, no imports, no sorry,
+  Standalone Lean 4.36.0, no Mathlib, imports Foundation
+  only (canonical counting helpers), no sorry,
   no native_decide, no empirical axioms. Every theorem:
   #print axioms.
 -/
@@ -90,29 +93,8 @@ exists-unique notation, so it is defined here). -/
 def ExactlyOne {α : Type} (P : α → Prop) : Prop :=
   ∃ x, P x ∧ ∀ y, P y → y = x
 
-/-! ## §0. Counting helpers (proven here, used throughout). -/
-
-/-- Mapping a function injective on a duplicate-free list keeps
-it duplicate-free. -/
-theorem nodup_map_inj_on {α β : Type} {f : α → β} {l : List α}
-    (hnd : l.Nodup)
-    (hinj : ∀ a ∈ l, ∀ b ∈ l, f a = f b → a = b) :
-    (l.map f).Nodup := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-      have hnd' := List.nodup_cons.mp hnd
-      simp only [List.map_cons, List.nodup_cons]
-      constructor
-      · intro hmem
-        obtain ⟨b, hb, hfb⟩ := List.mem_map.mp hmem
-        have hab : a = b :=
-          hinj a (by simp) b (List.mem_cons_of_mem a hb) hfb.symm
-        exact hnd'.1 (hab ▸ hb)
-      · exact ih hnd'.2
-          (fun u hu v hv => hinj u (List.mem_cons_of_mem a hu)
-            v (List.mem_cons_of_mem a hv))
-#print axioms nodup_map_inj_on
+/-! ## §0. Counting helpers (canonical nodup/flatMap/sum helpers
+live in Foundation.lean since the 2026-12-21 dedup tranche). -/
 
 /-- Filtering keeps duplicate-freedom. -/
 theorem nodup_filter {α : Type} (p : α → Bool) {l : List α}
@@ -131,41 +113,6 @@ theorem nodup_filter {α : Type} (p : α → Bool) {l : List α}
           ↓reduceIte]
         exact ih hnd'.2
 #print axioms nodup_filter
-
-/-- A flatMap of duplicate-free, pairwise-disjoint blocks over a
-duplicate-free index list is duplicate-free. -/
-theorem nodup_flatMap_disjoint {α β : Type} {l : List α}
-    {f : α → List β} (hnd : l.Nodup)
-    (hblock : ∀ a ∈ l, (f a).Nodup)
-    (hdisj : ∀ a ∈ l, ∀ b ∈ l, a ≠ b → ∀ x ∈ f a, x ∉ f b) :
-    (l.flatMap f).Nodup := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-      have hnd' := List.nodup_cons.mp hnd
-      simp only [List.flatMap_cons]
-      rw [List.nodup_append]
-      refine ⟨hblock a (by simp),
-        ih hnd'.2
-          (fun u hu => hblock u (List.mem_cons_of_mem a hu))
-          (fun u hu v hv =>
-            hdisj u (List.mem_cons_of_mem a hu)
-              v (List.mem_cons_of_mem a hv)), ?_⟩
-      intro x hx y hy hxy
-      obtain ⟨b, hb, hyb⟩ := List.mem_flatMap.mp hy
-      exact hdisj a (by simp) b (List.mem_cons_of_mem a hb)
-        (fun hab => hnd'.1 (hab ▸ hb)) x hx (hxy ▸ hyb)
-#print axioms nodup_flatMap_disjoint
-
-/-- Summing a constant over `range A` multiplies. -/
-theorem sum_const_range (A c : Nat) :
-    ((List.range A).map (fun _ => c)).sum = A * c := by
-  induction A with
-  | zero => simp
-  | succ A ih =>
-      rw [List.range_succ, List.map_append, List.sum_append, ih]
-      simp [Nat.succ_mul, Nat.add_comm]
-#print axioms sum_const_range
 
 /-- An injective map on lists is injective elementwise. -/
 theorem map_inj_of_inj {α β : Type} {f : α → β}
@@ -418,7 +365,7 @@ theorem allSteps_length (k A : Nat) :
             (fun d => ((allSteps k A).map (d :: ·)).length))
           = (List.range A).map (fun _ => A ^ k) from
         List.map_congr_left (fun d _ => by simp [ih])]
-      rw [sum_const_range, Nat.pow_succ]
+      rw [MizanFoundation.sum_const_range, Nat.pow_succ]
       exact Nat.mul_comm _ _
 #print axioms allSteps_length
 
@@ -429,8 +376,8 @@ theorem allSteps_nodup (k A : Nat) : (allSteps k A).Nodup := by
   | zero => simp [allSteps]
   | succ k ih =>
       simp only [allSteps]
-      refine nodup_flatMap_disjoint List.nodup_range
-        (fun d _ => nodup_map_inj_on ih
+      refine MizanFoundation.nodup_flatMap_disjoint List.nodup_range
+        (fun d _ => MizanFoundation.nodup_map_inj ih
           (fun u _ v _ h => by simpa using h)) ?_
       intro d _ e _ hde x hx hxe
       obtain ⟨u, -, rfl⟩ := List.mem_map.mp hx
@@ -445,7 +392,7 @@ claim about surface variety. -/
 theorem family_witnesses_distinct (x k A : Nat) :
     ((allSteps k A).map (build x)).Nodup ∧
     ((allSteps k A).map (build x)).length = A ^ k :=
-  ⟨nodup_map_inj_on (allSteps_nodup k A)
+  ⟨MizanFoundation.nodup_map_inj (allSteps_nodup k A)
       (fun u _ v _ h => (build_injective_pair h).2),
     by simp [allSteps_length]⟩
 #print axioms family_witnesses_distinct
@@ -463,7 +410,7 @@ theorem template_cover_bound (x k A : Nat)
   have hnd : (((allSteps k A).filter
         (fun ds => decide (build x ds ∈ templates))).map
         (build x)).Nodup :=
-    nodup_map_inj_on
+    MizanFoundation.nodup_map_inj
       (nodup_filter _ (allSteps_nodup k A))
       (fun u _ v _ h => (build_injective_pair h).2)
   have hsub : ∀ y ∈ ((allSteps k A).filter
@@ -539,7 +486,7 @@ theorem diverse_generation_master (m x k A : Nat) :
       specs.Nodup ∧ specs.length = A ^ k ∧
       ∀ spec ∈ specs, ExactlyOne (fun ys => Lawful spec.2.1 spec.2.2 ys) := by
   refine ⟨(allSteps k A).map (fun ds => (generate m x ds).1),
-    nodup_map_inj_on (allSteps_nodup k A)
+    MizanFoundation.nodup_map_inj (allSteps_nodup k A)
       (fun u _ v _ h =>
         (generate_spec_injective h).2.2),
     by simp [allSteps_length], ?_⟩
@@ -605,7 +552,7 @@ theorem taggedFrom_nodup (m : Nat) (cs : List Nat) :
   | cons c cs ih =>
       simp only [taggedFrom]
       rw [List.nodup_append]
-      refine ⟨nodup_map_inj_on List.nodup_range
+      refine ⟨MizanFoundation.nodup_map_inj List.nodup_range
           (fun u _ v _ h => by simpa using h),
         ih (m := m + 1), ?_⟩
       intro p hp q hq hpq
@@ -626,7 +573,7 @@ theorem mechanism_union_at_least_sum {Task : Type}
     ∃ tasks : List Task, tasks.Nodup ∧
       tasks.length = sumCounts counts :=
   ⟨(taggedFrom 0 counts).map encode,
-    nodup_map_inj_on (taggedFrom_nodup 0 counts)
+    MizanFoundation.nodup_map_inj (taggedFrom_nodup 0 counts)
       (fun u _ v _ h => hinj h),
     by simp [taggedFrom_length]⟩
 #print axioms mechanism_union_at_least_sum
@@ -668,7 +615,7 @@ theorem tuplesOf_length (counts : List Nat) :
             (fun a => ((tuplesOf bs).map (a :: ·)).length))
           = (List.range b).map (fun _ => prodCounts bs) from
         List.map_congr_left (fun a _ => by simp [ih])]
-      exact sum_const_range b _
+      exact MizanFoundation.sum_const_range b _
 #print axioms tuplesOf_length
 
 /-- The tuple space is pairwise distinct. -/
@@ -678,8 +625,8 @@ theorem tuplesOf_nodup (counts : List Nat) :
   | nil => simp [tuplesOf]
   | cons b bs ih =>
       simp only [tuplesOf]
-      refine nodup_flatMap_disjoint List.nodup_range
-        (fun a _ => nodup_map_inj_on ih
+      refine MizanFoundation.nodup_flatMap_disjoint List.nodup_range
+        (fun a _ => MizanFoundation.nodup_map_inj ih
           (fun u _ v _ h => by simpa using h)) ?_
       intro a _ c _ hac x hx hxc
       obtain ⟨u, -, rfl⟩ := List.mem_map.mp hx
@@ -722,7 +669,7 @@ theorem axis_product_at_least {Task : Type}
     ∃ tasks : List Task, tasks.Nodup ∧
       tasks.length = prodCounts counts :=
   ⟨(tuplesOf counts).map encode,
-    nodup_map_inj_on (tuplesOf_nodup counts)
+    MizanFoundation.nodup_map_inj (tuplesOf_nodup counts)
       (fun u _ v _ h => hinj h),
     by simp [tuplesOf_length]⟩
 #print axioms axis_product_at_least
@@ -888,7 +835,7 @@ theorem law_choices_multiply_unique {Spec Sol : Type}
       specs.length = prodCounts counts ∧
       ∀ s ∈ specs, ExactlyOne (fun x => Valid s x) := by
   refine ⟨(tuplesOf counts).map encode,
-    nodup_map_inj_on (tuplesOf_nodup counts)
+    MizanFoundation.nodup_map_inj (tuplesOf_nodup counts)
       (fun u _ v _ h => hinj h),
     by simp [tuplesOf_length], ?_⟩
   intro s hs
@@ -914,7 +861,7 @@ theorem shortcut_correct_le_stored {Task Sol : Type}
       ≤ stored.length := by
   have hnd : ((tasks.filter
         (fun t => decide (ans t = ideal t))).map ideal).Nodup :=
-    nodup_map_inj_on
+    MizanFoundation.nodup_map_inj
       (nodup_filter _ htasks)
       (fun a ha b hb h =>
         hideal a (List.mem_filter.mp ha).1

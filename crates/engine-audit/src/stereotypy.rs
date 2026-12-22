@@ -1153,12 +1153,12 @@ mod tests {
             })
             .collect();
         let s = measure_stereotypy(&tasks).to_json();
-        // Fingerprint updated 2026-12-20 (prompt/scorer audit):
+        // Fingerprint updated 2026-12-22 (fairness form block in prompt); previously 2026-12-20 (prompt/scorer audit):
         // mean_prompt_chars rose because the word prompt now
         // states the scored answer format; tasks/ideals same.
         assert_eq!(
             (s.len(), fnv_20261220(&s)),
-            (2375, 9887877238381347385),
+            (2375, 17308685448015933509),
             "{s}"
         );
     }

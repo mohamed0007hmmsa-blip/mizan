@@ -741,9 +741,9 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
   symbols + one fresh representative symbol, which decides the
   whole infinite symbol domain — never over the finite palette
   alone (`uniqueness::enforce_uniqueness_expanded`).
-- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 53 files,
-  2,650 theorems, 56,035 lines, one linked structure composed by
-  `lean/Master.lean`, which imports all 52 other modules,
+- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 67 files,
+  3,145 theorems, 63,524 lines, one linked structure composed by
+  `lean/Master.lean`, which imports 63 of the 65 other modules,
   index in `lean/INDEX.md`, recountable with `lean/count.sh`), including
   mandatory refutations: e.g. success without general capability
   gets provably harder/costlier as engine complexity and coverage

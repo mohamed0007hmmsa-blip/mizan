@@ -1073,6 +1073,32 @@ pub fn verify_answer_lines(task: &Task, lines: &[String], format: &str) -> Write
             py_repr_str(format)
         );
     }
+    // Declared line-whitespace equivalence (2026-12-21): blank
+    // lines and leading/trailing whitespace are a form defect,
+    // never a verdict zero. Normalize before parsing; record
+    // the defect in form after the verdict is decided.
+    let expected_chars = if format == "symbol" {
+        2 * task.width
+    } else {
+        usize::MAX
+    };
+    let normalized: Vec<String> = lines
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| {
+            let t = l.trim();
+            if format == "word"
+                || (l.chars().count() > expected_chars && t.chars().count() == expected_chars)
+            {
+                t.to_string()
+            } else {
+                l.clone()
+            }
+        })
+        .collect();
+    let whitespace_defect =
+        normalized.len() != lines.len() || normalized.iter().zip(lines.iter()).any(|(a, b)| a != b);
+    let lines: &[String] = &normalized;
     let (width, height) = (task.width, task.height);
     let colors = &task.allowed_colors;
     let unconstrained = task.symbol_mode == "unconstrained";
@@ -1126,6 +1152,12 @@ pub fn verify_answer_lines(task: &Task, lines: &[String], format: &str) -> Write
         if result.test_b.is_some() {
             result.test_b = Some(0.0);
         }
+    }
+    if whitespace_defect && result.verdict == 1.0 {
+        result.form_score = result.form_score.min(0.99);
+        result
+            .form_issues
+            .push("blank lines or edge whitespace (form defect only)".to_string());
     }
     // Count agrees with the list, including a uniqueness issue
     // on a cleanly parsed answer (previously count 0 there).

@@ -1,0 +1,967 @@
+{
+ "generated": "2026-12-21 heartbeat 21:46 Cairo, teamD-denominator",
+ "sources": [
+  "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md",
+  "~/workspace/mizan-sculpting-next-20261221/reports/SYNTHESIS.md + rung1-audit/report.md + rung3-diversity/report.md (+results.json)",
+  "~/workspace/mizan-continuous-20261221/teamA-definitions/reports/synthesis.md + lean/DefinitionsIntegrated.lean",
+  "~/workspace/mizan-proof-completion-20261221/reports/synthesis.md",
+  "~/workspace/mizan-proof-completion-20261221/teamA-leaf-plan/leaf-plan.md",
+  "~/workspace/mizan-proof-completion-20261221/teamC-ceiling/reports/ceiling.md",
+  "~/workspace/mizan-proof-completion-20261221/teamD-ladder/LADDER.md"
+ ],
+ "status_enum": [
+  "PROVEN",
+  "CODE-TEST",
+  "SUPPORTED",
+  "KILLED",
+  "OPEN",
+  "IRREDUCIBLE",
+  "UNVERIFIED"
+ ],
+ "discharged_definition": "PROVEN + CODE-TEST only; SUPPORTED/KILLED/OPEN/IRREDUCIBLE never discharged",
+ "leaves": [
+  {
+   "id": "1.1.1",
+   "statement": "Unique ideal + deterministic scorer => reward is maximal iff answer = ideal; judge subjectivity, alternative gaming, verdict ambiguity, learned-reward hacking and compensation channels are dissolved inside the abstract model [G].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 1.1.1 [PROVEN] source-tags [G]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "1.1.2",
+   "statement": "Memorization/guessing are bounded in the abstract no-cheating model [G]. (Bound value not stated in synthesis.) - **1.2** Real issuance (no engine evidence in any synthesis)",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 1.1.2 [PROVEN] source-tags [G]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "1.2.1",
+   "statement": "Only certificate-proven unique tasks enter the headline.",
+   "baseline_class": "EMPIRICAL",
+   "status": "CODE-TEST",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-sculpting-next-20261221/rung1-audit/report.md §1.2.1 (286 tasks, 0 unique=false, cert re-proof 120/120); ~/workspace/mizan-sculpting-next-20261221/rung1-audit/results.json | baseline: ~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 1.2.1 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": "status moved by sculpting-next rung measurement (see evidence)"
+  },
+  {
+   "id": "1.2.2",
+   "statement": "Scorer implementation matches its spec on real outputs.",
+   "baseline_class": "EMPIRICAL",
+   "status": "CODE-TEST",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-sculpting-next-20261221/rung1-audit/report.md §1.2.2 (720+1200 scorer cases, 0 mismatches); ~/workspace/mizan-sculpting-next-20261221/rung1-audit/results.json | baseline: ~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 1.2.2 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": "status moved by sculpting-next rung measurement (see evidence)"
+  },
+  {
+   "id": "1.2.3",
+   "statement": "Printed prompt states the certified rules literally and leaks nothing engine-private.",
+   "baseline_class": "EMPIRICAL",
+   "status": "CODE-TEST",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-sculpting-next-20261221/rung1-audit/report.md §1.2.3 (prompt readback 120/120 byte-identical, 0 leaks); ~/workspace/mizan-sculpting-next-20261221/rung1-audit/results.json | baseline: ~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 1.2.3 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": "status moved by sculpting-next rung measurement (see evidence)"
+  },
+  {
+   "id": "1.3.1",
+   "statement": "eps1 (judging error inside certified scope) is measured and within its preregistered budget.",
+   "baseline_class": "EMPIRICAL",
+   "status": "SUPPORTED",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-sculpting-next-20261221/rung1-audit/report.md §1.3.1 (eps1 0/1560, Wilson upper 0.002456 <= 0.01 budget); ~/workspace/mizan-sculpting-next-20261221/rung1-audit/results.json | baseline: ~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 1.3.1 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": "status moved by sculpting-next rung measurement (see evidence)"
+  },
+  {
+   "id": "2.1.1",
+   "statement": "Surface-trivial deep tasks have a steps lower bound under the no-shortcut premise [G].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 2.1.1 [PROVEN] source-tags [G]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "2.1.2",
+   "statement": "Permutation breaks surface lookup on moved cases while the decoding rule is exactly invariant [P].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 2.1.2 [PROVEN] source-tags [P]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "2.1.3",
+   "statement": "Memorization beats the rule iff novel mass w < 1 − r, exact threshold [P].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 2.1.3 [PROVEN] source-tags [P]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "2.1.4",
+   "statement": "Chain success (1−e)^n decays strictly for 0 < e < 1 (e = 0.1: 10 steps < 1/2, 22 steps < 1/10) [P]. - **2.2** Real shortcut absence (remaining channels named in [G]: leakage, scorer bug, brute force, narrow specialist, optimization failure, provider — leakage/scorer sit in §1, the rest here)",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 2.1.4 [PROVEN] source-tags [G],[P]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "2.2.1",
+   "statement": "Cheap solvers / brute force stay below the shortcut threshold at issued sizes.",
+   "baseline_class": "EMPIRICAL",
+   "status": "KILLED",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-sculpting-next-20261221/rung1-audit/report.md §2.2.1 (cheap solvers 8/120=6.67% > 5%, all tiling 8/20); ~/workspace/mizan-sculpting-next-20261221/rung1-audit/results.json | baseline: ~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 2.2.1 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": "status moved by sculpting-next rung measurement (see evidence)"
+  },
+  {
+   "id": "2.2.2",
+   "statement": "A narrow specialist trained on the task family does not reach headline level on fresh tasks.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 2.2.2 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "2.2.3",
+   "statement": "Permutation collapse separates surface lookup from rule use in real models.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 2.2.3 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "2.2.4",
+   "statement": "eps2 (shortcut advantage) is measured and within budget.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 2.2.4 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "2.2.5",
+   "statement": "Provider/harness channel supplies no hidden shortcut (tools, instructions, identity substitution).",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 2.2.5 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "3.1.1",
+   "statement": "Ladder construction: difficulty d_n = d0 + n·delta unbounded, unique ideal per rung, success p in [1/4, 3/4] gives GRPO variance >= 3/16, variance 0 at p = 0/1 [G].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 3.1.1 [PROVEN] source-tags [G]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "3.1.2",
+   "statement": "Issued task distribution is actually diverse / non-stereotyped.",
+   "baseline_class": "EMPIRICAL",
+   "status": "KILLED",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-sculpting-next-20261221/rung3-diversity/report.md §3.1.2 (surface AUC 0.994 > 0.90, exact duplicates 0); ~/workspace/mizan-sculpting-next-20261221/rung3-diversity/results.json | baseline: ~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 3.1.2 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": "status moved by sculpting-next rung measurement (see evidence)"
+  },
+  {
+   "id": "3.1.3",
+   "statement": "The nine branches cover the claimed capability components without a removable branch or an uncovered component.",
+   "baseline_class": "EMPIRICAL",
+   "status": "KILLED",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-sculpting-next-20261221/rung3-diversity/report.md §3.1.3 (READ removable on 1 model, 2/10 components uncovered); ~/workspace/mizan-sculpting-next-20261221/rung3-diversity/results.json | baseline: ~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 3.1.3 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": "status moved by sculpting-next rung measurement (see evidence)"
+  },
+  {
+   "id": "3.2.1",
+   "statement": "Fresh tasks are not memorized/contaminated.",
+   "baseline_class": "EMPIRICAL",
+   "status": "SUPPORTED",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-sculpting-next-20261221/rung3-diversity/report.md §3.2.1 weak (seen-vs-fresh gap -33.3pp, confounded by ruler fixes; wave overlap 0/108); ~/workspace/mizan-sculpting-next-20261221/rung3-diversity/results.json | baseline: ~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 3.2.1 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": "status moved by sculpting-next rung measurement (see evidence)"
+  },
+  {
+   "id": "3.2.2",
+   "statement": "eps3 (score variation under resampling families/seeds) is within budget.",
+   "baseline_class": "EMPIRICAL",
+   "status": "KILLED",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-sculpting-next-20261221/rung3-diversity/report.md §3.2.2 (stratified sd 0.0348 > 0.03); ~/workspace/mizan-sculpting-next-20261221/rung3-diversity/results.json | baseline: ~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 3.2.2 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": "status moved by sculpting-next rung measurement (see evidence)"
+  },
+  {
+   "id": "3.2.3",
+   "statement": "Difficulty distribution avoids floor/ceiling saturation for target models.",
+   "baseline_class": "EMPIRICAL",
+   "status": "KILLED",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-sculpting-next-20261221/rung3-diversity/report.md §3.2.3 (saturated mass 36/107=33.6% > 25%); ~/workspace/mizan-sculpting-next-20261221/rung3-diversity/results.json | baseline: ~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 3.2.3 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": "status moved by sculpting-next rung measurement (see evidence)"
+  },
+  {
+   "id": "4.1.1",
+   "statement": "Min-task >= s forces both loaded capabilities >= s; a chain of overlapping min-tasks >= s forces every covered capability >= s; floor is tight [T].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 4.1.1 [PROVEN] source-tags [T]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "4.1.2",
+   "statement": "R_min >= s+g forces every covered capability >= s+g, including the per-task gain-floor version [T][B].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 4.1.2 [PROVEN] source-tags [B],[T]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "4.1.3",
+   "statement": "Executable simulations match the abstract floor/collapse equations on tested instances (victim 0.8→0.64 under R_min vs 0.8→0.56 under sum while sum rises 3.40→3.52 [T]; min 0.62→0.65 while A falls 0.95→0.65 [B]). - **4.2** Real loadings",
+   "baseline_class": "PROVEN-BY-CODE-TEST",
+   "status": "CODE-TEST",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 4.1.3 [PROVEN-BY-CODE-TEST] source-tags [B],[T]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "4.2.1",
+   "statement": "Real task loadings are min-like: each loaded capability is necessary.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 4.2.1 [EMPIRICAL] source-tags [T]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "4.2.2",
+   "statement": "The overlap chain is actually connected over the nine branches as declared.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 4.2.2 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "4.2.3",
+   "statement": "Real loadings are not compensatory sum/average in disguise.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 4.2.3 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "4.3.1",
+   "statement": "GRPO obeys the floor premises.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 4.3.1 [EMPIRICAL] source-tags [T]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "4.3.2",
+   "statement": "Floor-first (lexicographic) reward avoids the pure-min plateau in practice.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 4.3.2 [EMPIRICAL] source-tags [B]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "4.3.3",
+   "statement": "Above-floor collapse is bounded, if any claim beyond the floor is made (the floor theorem does not forbid it).",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 4.3.3 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "5.1.1",
+   "statement": "Sign criterion exact: delta > 0 iff d·h < I·c·b·g, delta < 0 iff reverse; monotone in I, b, c; antitone in d [B].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 5.1.1 [PROVEN] source-tags [B]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "5.1.2",
+   "statement": "Integration threshold I0 = d·h/(c·b·g) exists iff c·b·g > 0; no integration level rescues zero bridge or destroyed compression (c = 0 => delta = −(d·h) for all I, b, g) [B].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 5.1.2 [PROVEN] source-tags [B]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "5.1.3",
+   "statement": "Bridge/transfer propagation bound: far gain >= alpha^n·d0 − beta·geom(alpha, n), alpha = I·c·b, tight (equality model), including path and composed chain versions [B][T] (counted once).",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 5.1.3 [PROVEN] source-tags [B],[T]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "5.1.4",
+   "statement": "Dispersion-reduction operators (lossless compression, bridge strengthening, integration increase, conflict removal, interleaving, gate opening) move effective burden/net benefit by exact formulas in the model; inverted-U regimes exist in the model [G].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 5.1.4 [PROVEN] source-tags [G]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "5.1.5",
+   "statement": "Executable bridge simulation matches the abstract equations on its tested grid: 10,080 assertions, 0 failures, rerun byte-identically (I = 0 harm identical at b = 0.1 and 0.9; far node turns negative at distance 6; shortcut bridge b = 0.85 flips it positive) [B]. - **5.2** Real parameters (none measured yet; minimum 200 paired instances per arm/contrast [B])",
+   "baseline_class": "PROVEN-BY-CODE-TEST",
+   "status": "CODE-TEST",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 5.1.5 [PROVEN-BY-CODE-TEST] source-tags [B]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "5.2.1",
+   "statement": "Bridge strengths b_ij are real, signed, distance-graded and causal.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 5.2.1 [EMPIRICAL] source-tags [B]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "5.2.2",
+   "statement": "Integration I is measurable, is not mastery renamed, and is trainable.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 5.2.2 [EMPIRICAL] source-tags [B]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "5.2.3",
+   "statement": "Compression c is manipulable with information held constant and shows the predicted inverted-U.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 5.2.3 [EMPIRICAL] source-tags [B]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "5.2.4",
+   "statement": "Dispersion/interference d, h are real, with the presentation-vs-representation split.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 5.2.4 [EMPIRICAL] source-tags [B]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "5.2.5",
+   "statement": "The margin I·c·b·g − d·h is positive, with uncertainty, in the claimed training regime.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 5.2.5 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "5.2.6",
+   "statement": "Far transfer at the claimed distance stays above the floor despite alpha^n decay and leak.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 5.2.6 [EMPIRICAL] source-tags [B],[T]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "6.1.1",
+   "statement": "util = 0 below tau, util(tau) = 1, no values in (0,1), exploitation strictly increasing above tau; benefit exactly 0 below the gate for any strength (strength 1,000,000 at mastery 4 < tau 5 is worth 0) [B].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 6.1.1 [PROVEN] source-tags [B]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "6.1.2",
+   "statement": "Gate is upstream of bridges: below the gate, perfect bridges transfer only burden; above the gate with zero dispersion, transfer is positive [B]. - **6.2** Real gate",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 6.1.2 [PROVEN] source-tags [B]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "6.2.1",
+   "statement": "A real gate tau exists in continuous content error, sigmoid not linear.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 6.2.1 [EMPIRICAL] source-tags [B]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "6.2.2",
+   "statement": "Target capabilities are actually above tau in the claimed regime.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 6.2.2 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "6.2.3",
+   "statement": "Tau location/steepness is stable across seeds and a second model family.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 6.2.3 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "7.1.1",
+   "statement": "Representation R + alignment makes covered new tasks faster by exact amount and factor; meta-learning gains decay by (1−mu); second-order bridges compose as a1·a2·d0 − (a2·b1 + b2) [G].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 7.1.1 [PROVEN] source-tags [G]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "7.1.2",
+   "statement": "Depth/scratchpad budget: depth d simulates exactly d steps, scratchpad of t tokens gives exactly d·t layer-steps, width cannot replace depth, fixed finite precision is not universal [P].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 7.1.2 [PROVEN] source-tags [P]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "7.1.3",
+   "statement": "Weak-signal/interference structure: no single coordinate and no additive-only model computes XOR, one interaction term does; shared representation forces the same output; a shared parameter moves both circuits by exactly delta, disjoint parameters do not interfere [P].",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 7.1.3 [PROVEN] source-tags [P]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "7.1.4",
+   "statement": "Executable processor and reasoning-vs-memorization simulations match the abstract models on tested instances: 65 + 1,203 assertions, 0 failures [P]. - **7.2** Real representation",
+   "baseline_class": "PROVEN-BY-CODE-TEST",
+   "status": "CODE-TEST",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 7.1.4 [PROVEN-BY-CODE-TEST] source-tags [P]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "7.2.1",
+   "statement": "A real model's representation actually aligns with the task primitives (circuit reuse = bridge).",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 7.2.1 [EMPIRICAL] source-tags [P]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "7.2.2",
+   "statement": "Learning-time shrink by the claimed amount/ factor is observed for covered new tasks.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 7.2.2 [EMPIRICAL] source-tags [G]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "7.2.3",
+   "statement": "Scratchpad dependence follows the depth-budget ladder.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 7.2.3 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "7.2.4",
+   "statement": "Zipf/coverage parameters (exponent, per-step error e, rule accuracy r, novel mass w) for the target distribution lie in the regime where reasoning beats memorization.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 7.2.4 [EMPIRICAL] source-tags [P]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "7.2.5",
+   "statement": "Representation change during training is not catastrophic and alignment is maintained.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 7.2.5 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "8.1.1",
+   "statement": "hH: |u| <= epsH, i.e. the covered capability floor is a general-intelligence component. Named unproven premise in every synthesis [T][B][G]. No task-internal experiment closes it.",
+   "baseline_class": "IRREDUCIBLE",
+   "status": "IRREDUCIBLE",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 8.1.1 [IRREDUCIBLE] source-tags [B],[G],[T]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "8.1.2",
+   "statement": "Coverage completeness: the nine branches and their composition amount to general intelligence. 100% of covered branches is not all intelligence [G]; no finite branch list proves its own completeness.",
+   "baseline_class": "IRREDUCIBLE",
+   "status": "IRREDUCIBLE",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 8.1.2 [IRREDUCIBLE] source-tags [G]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "8.1.3",
+   "statement": "The target \"GIcomponent\" itself is stipulated by definition, not derived from the tasks. Changing the definition changes what the score means without changing any theorem. - **8.2** Partial empirical support (supports §8.1, never discharges it)",
+   "baseline_class": "IRREDUCIBLE",
+   "status": "IRREDUCIBLE",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 8.1.3 [IRREDUCIBLE] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "8.2.1",
+   "statement": "Score predicts preregistered external held-out real performance.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 8.2.1 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "8.2.2",
+   "statement": "High score transfers to far/held-out task families beyond the covered branches.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 8.2.2 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "8.2.3",
+   "statement": "Conclusions are stable over the plausible range of u (sensitivity bound on epsH).",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 8.2.3 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "9.1.1",
+   "statement": "C1–C8 together imply the full conclusion (error bound eps1+eps2+eps3+epsH, floor rises, net benefit positive, learning time shrinks); the bound is tight and each condition is necessary by explicit drop-one gap [G]. (Necessity counted here once, not once per condition.)",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 9.1.1 [PROVEN] source-tags [G]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "9.1.2",
+   "statement": "Combined floor+bridge statement: min-reward floor s+g forces every covered capability >= s+g AND far gain obeys the bridge bound, in one theorem [B]; composed chain+transfer floor [T] (counted once).",
+   "baseline_class": "PROVEN",
+   "status": "PROVEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 9.1.2 [PROVEN] source-tags [B],[T]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "9.1.3",
+   "statement": "Executable grand-proof simulation matches the composed abstract model on tested instances: 109 assertions, 0 failures [G]. - **9.2** Real composition",
+   "baseline_class": "PROVEN-BY-CODE-TEST",
+   "status": "CODE-TEST",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 9.1.3 [PROVEN-BY-CODE-TEST] source-tags [G]; compile corpus: ~/workspace/mizan-generalized-proof-20261221/reports/synthesis.md (64/64 exit 0, zero sorryAx)",
+   "exact_theorem_mapped": false,
+   "note": "exact theorem/test name not mapped leaf-by-leaf in source; class+source-tag only"
+  },
+  {
+   "id": "9.2.1",
+   "statement": "All conditions hold simultaneously in the same model, regime and run — not each in a different experiment.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 9.2.1 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "9.2.2",
+   "statement": "Result replicates under locked confirmation on a second model family with a leakage audit, before any promotion to headline [B].",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 9.2.2 [EMPIRICAL] source-tags [B]",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "9.2.3",
+   "statement": "Model-as-reached-through-provider is stable: identity and score reproduce across runs.",
+   "baseline_class": "EMPIRICAL",
+   "status": "OPEN",
+   "trees": [
+    67,
+    73
+   ],
+   "evidence": "~/workspace/mizan-generalized-proof-20261221/teamB-conditions/conditions.md leaf 9.2.3 [EMPIRICAL] source-tags none",
+   "exact_theorem_mapped": null,
+   "note": ""
+  },
+  {
+   "id": "DEF-INT",
+   "statement": "Definitions integration: covered floor >= t+G and every component gap <= G => intelligence under all 11 named definitions at t (definitions_master), composed with generalized proof (integrated_master); implication map 7/110 hold, 103 refuted",
+   "baseline_class": "PROVEN (new in 73-tree)",
+   "status": "PROVEN",
+   "trees": [
+    73
+   ],
+   "evidence": "~/workspace/mizan-continuous-20261221/teamA-definitions/lean/DefinitionsIntegrated.lean theorems definitions_master, integrated_master, gap_margin_tight, floor_height_alone_not_alldefs; independently recompiled 2026-12-21 exit 0, standard axioms only, log ~/workspace/mizan-heartbeat-20261221-2146/teamD-denominator/definitions_compile.log; recount in ~/workspace/mizan-continuous-20261221/teamA-definitions/reports/synthesis.md",
+   "exact_theorem_mapped": true,
+   "note": "source counts this as the +1 proven composition leaf; no source ID, DEF-INT assigned by this registry"
+  },
+  {
+   "id": "D1",
+   "statement": "Social/practical/creative coverage measured (nine branches do not)",
+   "baseline_class": "EMPIRICAL (new in 73-tree)",
+   "status": "OPEN",
+   "trees": [
+    73
+   ],
+   "evidence": "~/workspace/mizan-continuous-20261221/teamA-definitions/reports/synthesis.md recount section (D1-D5 with design+kill each); separation theorems in ~/workspace/mizan-continuous-20261221/teamA-definitions/lean/DefinitionsIntegrated.lean",
+   "exact_theorem_mapped": null,
+   "note": "source ID from continuous definitions recount; differs from leaf-plan proposed D1-D6 split"
+  },
+  {
+   "id": "D2",
+   "statement": "Goal achievement in interactive environment measured",
+   "baseline_class": "EMPIRICAL (new in 73-tree)",
+   "status": "OPEN",
+   "trees": [
+    73
+   ],
+   "evidence": "~/workspace/mizan-continuous-20261221/teamA-definitions/reports/synthesis.md recount section (D1-D5 with design+kill each); separation theorems in ~/workspace/mizan-continuous-20261221/teamA-definitions/lean/DefinitionsIntegrated.lean",
+   "exact_theorem_mapped": null,
+   "note": "source ID from continuous definitions recount; differs from leaf-plan proposed D1-D6 split"
+  },
+  {
+   "id": "D3",
+   "statement": "Decision under uncertainty with declared performance measure",
+   "baseline_class": "EMPIRICAL (new in 73-tree)",
+   "status": "OPEN",
+   "trees": [
+    73
+   ],
+   "evidence": "~/workspace/mizan-continuous-20261221/teamA-definitions/reports/synthesis.md recount section (D1-D5 with design+kill each); separation theorems in ~/workspace/mizan-continuous-20261221/teamA-definitions/lean/DefinitionsIntegrated.lean",
+   "exact_theorem_mapped": null,
+   "note": "source ID from continuous definitions recount; differs from leaf-plan proposed D1-D6 split"
+  },
+  {
+   "id": "D4",
+   "statement": "Prior-knowledge/experience (Chollet denominator) measured",
+   "baseline_class": "EMPIRICAL (new in 73-tree)",
+   "status": "OPEN",
+   "trees": [
+    73
+   ],
+   "evidence": "~/workspace/mizan-continuous-20261221/teamA-definitions/reports/synthesis.md recount section (D1-D5 with design+kill each); separation theorems in ~/workspace/mizan-continuous-20261221/teamA-definitions/lean/DefinitionsIntegrated.lean",
+   "exact_theorem_mapped": null,
+   "note": "source ID from continuous definitions recount; differs from leaf-plan proposed D1-D6 split"
+  },
+  {
+   "id": "D5",
+   "statement": "Legg-Hutter finite approximation tail bound",
+   "baseline_class": "EMPIRICAL (new in 73-tree)",
+   "status": "OPEN",
+   "trees": [
+    73
+   ],
+   "evidence": "~/workspace/mizan-continuous-20261221/teamA-definitions/reports/synthesis.md recount section (D1-D5 with design+kill each); separation theorems in ~/workspace/mizan-continuous-20261221/teamA-definitions/lean/DefinitionsIntegrated.lean",
+   "exact_theorem_mapped": null,
+   "note": "source ID from continuous definitions recount; differs from leaf-plan proposed D1-D6 split"
+  }
+ ]
+}
