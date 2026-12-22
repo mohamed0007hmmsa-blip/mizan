@@ -70,7 +70,7 @@ jobs:
       - name: Smoke test binary
         if: matrix.target != 'x86_64-apple-darwin'
         shell: bash
-        run: "target/${{ matrix.target }}/release/${{ matrix.binary }}" --help
+        run: ./target/${{ matrix.target }}/release/${{ matrix.binary }} --help
 
       - name: Package
         shell: bash
