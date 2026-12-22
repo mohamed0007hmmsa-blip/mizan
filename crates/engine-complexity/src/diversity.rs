@@ -893,8 +893,8 @@ pub struct GenerationStats {
     /// fraction/filled floor/completeness).
     pub rejected_privilege: usize,
     /// Proven and privileged but solved exactly by a cheap
-    /// shortcut baseline (only counted when
-    /// `DiverseBatchOptions::reject_cheap_solved` is set).
+    /// shortcut baseline (mandatory gate since 2026-12-21;
+    /// `reject_cheap_solved: false` no longer disables it).
     pub rejected_shortcut: usize,
     /// Generator returned an error.
     pub errors: usize,
@@ -1149,13 +1149,16 @@ pub struct DiverseBatchOptions {
     /// content and `adjacency_require` is conditional on the
     /// ideal's adjacency, so no per-task promise is made.
     pub extra_rule_kinds: bool,
-    /// Enforce the anti-shortcut admission gate
-    /// (`crate::shortcut_gate`) at generation: a candidate a
-    /// cheap baseline solves exactly is rejected (counted in
-    /// `rejected_shortcut`) and the stratum retries, so every
-    /// issued task is admitted. Default false, preserving the
-    /// previously measured batch composition; the gate can
-    /// always be run as an audit on an issued batch instead.
+    /// Anti-shortcut admission gate (`crate::shortcut_gate`)
+    /// at generation: a candidate a cheap baseline solves
+    /// exactly is rejected (counted in `rejected_shortcut`)
+    /// and the stratum retries, so every issued task is
+    /// admitted. MANDATORY since 2026-12-21: this field is
+    /// retained for API compatibility but no longer disables
+    /// the gate — `false` is ignored, because an opt-out on a
+    /// headline issuance path is exactly how cheap-solved
+    /// tasks leaked (tiling size-25 single-content: 15/40
+    /// ungated tasks solved by position-copy baselines).
     /// Measured need (2026-12-19, seed 20261218, 120 tasks):
     /// 2 tiling tasks were solved exactly by copying position
     /// pins through the tiling periods.
@@ -1468,7 +1471,7 @@ pub fn generate_diverse_batch(opts: &DiverseBatchOptions) -> Result<DiverseBatch
                 stats.rejected_privilege += 1;
                 continue;
             }
-            if opts.reject_cheap_solved && !crate::shortcut_gate::gate_task(&task).admitted {
+            if !crate::shortcut_gate::gate_task(&task).admitted {
                 stats.rejected_shortcut += 1;
                 continue;
             }

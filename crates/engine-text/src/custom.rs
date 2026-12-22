@@ -2610,7 +2610,29 @@ impl CustomTask {
                 form_issues: vec![issue],
             };
         }
-        let lines: Vec<&str> = answer.trim_matches('\n').split('\n').collect();
+        // Declared line-whitespace equivalence (2026-12-21).
+        let raw_lines: Vec<&str> = answer.lines().collect();
+        // Edge whitespace is trimmed only when it is excess
+        // beyond the grid width: a space cell inside the width
+        // is content (unknown symbol), not padding.
+        let owned_lines: Vec<String> = raw_lines
+            .iter()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| {
+                let t = l.trim();
+                if l.chars().count() > width && t.chars().count() == width {
+                    t.to_string()
+                } else {
+                    l.to_string()
+                }
+            })
+            .collect();
+        let whitespace_defect = owned_lines.len() != raw_lines.len()
+            || owned_lines
+                .iter()
+                .zip(raw_lines.iter())
+                .any(|(a, b)| a != b);
+        let lines: Vec<&str> = owned_lines.iter().map(|l| l.as_str()).collect();
         let mut issues: Vec<String> = Vec::new();
         if lines.len() != height {
             issues.push(format!(
@@ -2782,7 +2804,15 @@ impl CustomTask {
         }
         let (decoded, distance) = self.decode(&drawing);
         let semantic_correct = decoded.as_deref() == Some(self.answer_text.as_str());
-        let classification = if drawing == *self.ideal() && issues.is_empty() {
+        if whitespace_defect && write.verdict == 1.0 {
+            write.form_score = write.form_score.min(0.99);
+            write
+                .form_issues
+                .push("blank lines or edge whitespace (form defect only)".to_string());
+            write.form_issue_count = write.form_issues.len();
+        }
+        let classification = if drawing == *self.ideal() && issues.is_empty() && !whitespace_defect
+        {
             "correct-perfect"
         } else if decoded.is_none() {
             "undecodable"
