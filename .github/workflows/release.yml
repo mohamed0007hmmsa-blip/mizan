@@ -40,16 +40,6 @@ jobs:
             label: windows-x86_64
             archive: zip
             binary: symbol-engine.exe
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            label: macos-arm64
-            archive: tar.gz
-            binary: symbol-engine
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            label: macos-x86_64
-            archive: tar.gz
-            binary: symbol-engine
     steps:
       - uses: actions/checkout@v4
 
@@ -65,10 +55,7 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked -p engine-cli --target ${{ matrix.target }}
 
-      # The macOS x86_64 binary is cross-compiled on an arm64 runner,
-      # so it is packaged without being executed here.
       - name: Smoke test binary
-        if: matrix.target != 'x86_64-apple-darwin'
         shell: bash
         run: ./target/${{ matrix.target }}/release/${{ matrix.binary }} --help || test $? -eq 1
 
