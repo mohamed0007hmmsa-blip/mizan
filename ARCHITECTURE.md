@@ -13,13 +13,13 @@ task is issued only when its solution is *proven* unique.
 The engine is Rust only. Python (`./engine/`, at the repository
 root alongside `crates/`) is internal: the
 reference implementation the Rust port is checked against by the
-equivalence harnesses, never a runtime requirement. Lean proofs
+direct Rust tests, never a runtime requirement. Lean proofs
 live in `./lean/` and stay Lean. The repository root is the
 Cargo workspace root; there is no `rust/` subdirectory.
 
 The engine is a Cargo **workspace of ten crates** with an acyclic
 dependency graph. They are not all small: the current tree has
-90 Rust files in `crates/` and 122,638 lines, and several modules are large split
+102 Rust files in `crates/` and 137,230 lines, and several modules are large split
 candidates tracked by the organization gate.
 Dependencies point one way only: vocabulary at the bottom,
 measurement design at the top, CLI as the composition root. The
@@ -170,66 +170,66 @@ the newer modules — regenerate them before citing as current.
 
 | File | Lines | Responsibility | Depends on |
 |---|---:|---|---|
-| `crates/engine-core/src/blocks.rs` | 665 | `Block`, `Drawing` — one cell = colour + symbol | — |
-| `crates/engine-core/src/program.rs` | 769 | `Rule`, `Task` — the shared task model | — |
+| `crates/engine-core/src/blocks.rs` | 677 | `Block`, `Drawing` — one cell = colour + symbol | — |
+| `crates/engine-core/src/program.rs` | 754 | `Rule`, `Task` — the shared task model | — |
 | `crates/engine-core/src/pyrng.rs` | 606 | bit-exact CPython `random.Random` (MT19937) | — |
 | `crates/engine-core/src/pyset.rs` | 494 | CPython set-table order; `Cell`/`CellSet` | — |
-| `crates/engine-core/src/helpers.rs` | 158 | Python/JSON string helpers (`json_str`, `py_repr_str`, …) | — |
-| `crates/engine-rules/src/rules.rs` | 2903 | the one rule system: checkers, canonical text, feasibility | core |
-| `crates/engine-verify/src/verify.rs` | 1716 | scoring: binary verdict, content/form scores, answer parsing | core, rules |
-| `crates/engine-verify/src/scoring.rs` | 1962 | adjustable relative scoring profiles over the fixed verdict | core, rules |
-| `crates/engine-uniqueness/src/propagate.rs` | 1323 | forced propagation; `prove_unique` | core, rules |
-| `crates/engine-uniqueness/src/independent.rs` | 1472 | independent semantics + full-domain brute force + seeded adversarial fuzz + proof-level labels | core, rules |
-| `crates/engine-uniqueness/src/uniqueness.rs` | 3545 | exhaustive counting + discriminator loop; expanded any-symbol domain for unconstrained mode | core, rules, verify |
-| `crates/engine-text/src/textgen.rs` | 1264 | describe / prompt / prompt_symbol / read_prompt / parse | core, verify |
-| `crates/engine-text/src/semantic.rs` | 3269 | semantic drawing: arithmetic, glyphs (incl. Arabic), words; seed-dependent composition-block placement (seed 0 centred; exact duplication ~58x rarer in expectation, not impossible; semantic ruler changed vs pre-placement) | core, verify, uniqueness |
-| `crates/engine-text/src/custom.rs` | 4620 | any external question with a known answer → drawing task | core, verify, uniqueness |
-| `crates/engine-text/src/compositional.rs` | 3355 | several parts in one grid with spatial relations | core, verify, uniqueness |
-| `crates/engine-text/src/axes.rs` | 4537 | orthogonal parameter axes: script, alphabet, scale, layout, relations | core, verify, uniqueness |
+| `crates/engine-core/src/helpers.rs` | 538 | Python/JSON string helpers plus the canonical float renderers and streaming `sha256_hex` (single definitions, deduplicated 2026-12-24; new helpers have no Lean mirror yet, segment partial-model) | — |
+| `crates/engine-rules/src/rules.rs` | 2893 | the one rule system: checkers, canonical text, feasibility | core |
+| `crates/engine-verify/src/verify.rs` | 1792 | scoring: binary verdict, content/form scores, answer parsing | core, rules |
+| `crates/engine-verify/src/scoring.rs` | 1950 | adjustable relative scoring profiles over the fixed verdict | core, rules |
+| `crates/engine-uniqueness/src/propagate.rs` | 1471 | forced propagation; `prove_unique` | core, rules |
+| `crates/engine-uniqueness/src/independent.rs` | 1467 | independent semantics + full-domain brute force + seeded adversarial fuzz + proof-level labels | core, rules |
+| `crates/engine-uniqueness/src/uniqueness.rs` | 3553 | exhaustive counting + discriminator loop; expanded any-symbol domain for unconstrained mode | core, rules, verify |
+| `crates/engine-text/src/textgen.rs` | 1276 | describe / prompt / prompt_symbol / read_prompt / parse | core, verify |
+| `crates/engine-text/src/semantic.rs` | 3155 | semantic drawing: arithmetic, glyphs (incl. Arabic), words; seed-dependent composition-block placement (seed 0 centred; exact duplication ~58x rarer in expectation, not impossible; semantic ruler changed vs pre-placement) | core, verify, uniqueness |
+| `crates/engine-text/src/custom.rs` | 4578 | any external question with a known answer → drawing task | core, verify, uniqueness |
+| `crates/engine-text/src/compositional.rs` | 3284 | several parts in one grid with spatial relations | core, verify, uniqueness |
+| `crates/engine-text/src/axes.rs` | 4423 | orthogonal parameter axes: script, alphabet, scale, layout, relations | core, verify, uniqueness |
 | `crates/engine-text/src/prompt_ast.rs` | 1191 | prompt AST inverse parser, correspondence + semantic-gap labels, mutation attack | core, uniqueness |
-| `crates/engine-generation/src/drawing.rs` | 4339 | task generators: propagation path + legacy exhaustive path | core, rules, verify, uniqueness, text |
-| `crates/engine-audit/src/audit.rs` | 1272 | nine shortcut baselines, gain | core, rules, verify, text (+ generation in tests) |
-| `crates/engine-audit/src/stereotypy.rs` | 1183 | distribution/stereotypy metrics, log10 state space, thinking-cost proxies | core, rules, text |
-| `crates/engine-complexity/src/complexity.rs` | 6189 | creative-complexity mechanisms, measured parameters | core, verify, uniqueness, text, generation, audit |
-| `crates/engine-complexity/src/held_out.rs` | 1174 | held-out measurement; specification gap as a number | core, verify, generation, audit |
-| `crates/engine-complexity/src/inference.rs` | 795 | reverse-inference tasks (infer the rule / resemblance) | core, rules, verify, text |
-| `crates/engine-complexity/src/levels.rs` | 311 | difficulty ladder (calls `generate_task`) + per-model level | core, verify, generation |
-| `crates/engine-complexity/src/planning.rs` | 1329 | non-spatial planning: text maze, blocksworld-lite | core |
-| `crates/engine-complexity/src/adversarial.rs` | 800 | randomised adversarial suite beside formal proof (criteria + proof levels) | core, uniqueness, text, generation, audit |
-| `crates/engine-complexity/src/diversity.rs` | 2369 | generator diversity metrics: entropy/coverage/concentration, duplicates/rejection, structural similarity, held-out combinations, stratified diverse batches (evidence in `crates/engine-complexity/DIVERSITY.md`; **not** a general diversity claim — K4(i)/K4(iii-a) kills, K4(ii) survived-that-test only, see K1–K7 status below) | core, generation, verify |
-| `crates/engine-extensions/src/extension.rs` | 1807 | extension contract (`TaskExtension`), registry validation, strict-distinct extension batteries (**prompt+ideal pair only** — not the core battery's separate prompt/symbol-prompt/ideal/seed contract) | core |
-| `crates/engine-extensions/src/noise.rs` | 1018 | noisy-channel tasks: obfuscated question, answer re-encoded in the same pattern | core |
-| `crates/engine-extensions/src/dataset.rs` | 712 | built-in question dataset (1638 enumerated distinct entries) + user data files | text (JSON parser) |
-| `crates/engine-extensions/src/mixed.rs` | 907 | mixed-language tasks: per-word Arabic/English/German, separator-glyph patterns | core |
-| `crates/engine-extensions/src/glyph.rs` | 645 | glyph-drawing tasks: letter with symbols only or in a distracting composition | core, text (glyph tables) |
-| `crates/engine-extensions/src/distort.rs` | 1373 | noise-distort-letter tasks: one intruder letter per word, donor/positions unstated | core |
-| `crates/engine-cli/src/lib.rs` | 117 | `engine` facade: re-exports 40 of the 49 public modules of the other crates (syndrome/pcas/dual/unified witness, diversity, shortcut gate, general kernel and READ description/dsl stay owning-crate only) | all |
-| `crates/engine-cli/src/battery.rs` | 3219 | strict-distinct task batteries: presets, profiles, seed encoding; strict mode checks prompt, non-empty symbol prompt, ideal and actual seed separately within one battery (exact equality only), output states `distinctness_guarantee` | via facade |
-| `crates/engine-cli/src/leaderboard.rs` | 979 | leaderboard by capability track from result JSONL; overall only alongside tracks | text (JSON parser), core |
-| `crates/engine-cli/src/main.rs` | 1553 | `symbol-engine` CLI (gen/semantic/custom/compositional/score/battery/extension/leaderboard/analyze/adaptive/diagnose/escalate/attack/compare/manual/trace/space/attack-rounds/ui) | via facade |
+| `crates/engine-generation/src/drawing.rs` | 4333 | task generators: propagation path + legacy exhaustive path | core, rules, verify, uniqueness, text |
+| `crates/engine-audit/src/audit.rs` | 1311 | nine shortcut baselines, gain | core, rules, verify, text (+ generation in tests) |
+| `crates/engine-audit/src/stereotypy.rs` | 1452 | distribution/stereotypy metrics, log10 state space, thinking-cost proxies | core, rules, text |
+| `crates/engine-complexity/src/complexity.rs` | 6165 | creative-complexity mechanisms, measured parameters | core, verify, uniqueness, text, generation, audit |
+| `crates/engine-complexity/src/held_out.rs` | 1150 | held-out measurement; specification gap as a number | core, verify, generation, audit |
+| `crates/engine-complexity/src/inference.rs` | 982 | reverse-inference tasks (infer the rule / resemblance) | core, rules, verify, text |
+| `crates/engine-complexity/src/levels.rs` | 382 | difficulty ladder (calls `generate_task`) + per-model level | core, verify, generation |
+| `crates/engine-complexity/src/planning.rs` | 1499 | non-spatial planning: text maze, blocksworld-lite | core |
+| `crates/engine-complexity/src/adversarial.rs` | 793 | randomised adversarial suite beside formal proof (criteria + proof levels) | core, uniqueness, text, generation, audit |
+| `crates/engine-complexity/src/diversity.rs` | 2283 | generator diversity metrics: entropy/coverage/concentration, duplicates/rejection, structural similarity, held-out combinations, stratified diverse batches (evidence in `crates/engine-complexity/DIVERSITY.md`; **not** a general diversity claim — K4(i)/K4(iii-a) kills, K4(ii) survived-that-test only, see K1–K7 status below) | core, generation, verify |
+| `crates/engine-extensions/src/extension.rs` | 2162 | extension contract (`TaskExtension`), registry validation, strict-distinct extension batteries (**prompt+ideal pair only** — not the core battery's separate prompt/symbol-prompt/ideal/seed contract) | core |
+| `crates/engine-extensions/src/noise.rs` | 1014 | noisy-channel tasks: obfuscated question, answer re-encoded in the same pattern | core |
+| `crates/engine-extensions/src/dataset.rs` | 848 | built-in question dataset (1638 enumerated distinct entries) + user data files | text (JSON parser) |
+| `crates/engine-extensions/src/mixed.rs` | 903 | mixed-language tasks: per-word Arabic/English/German, separator-glyph patterns | core |
+| `crates/engine-extensions/src/glyph.rs` | 641 | glyph-drawing tasks: letter with symbols only or in a distracting composition | core, text (glyph tables) |
+| `crates/engine-extensions/src/distort.rs` | 1599 | noise-distort-letter tasks: one intruder letter per word, donor/positions unstated | core |
+| `crates/engine-cli/src/lib.rs` | 118 | `engine` facade: re-exports 40 of the 49 public modules of the other crates (syndrome/pcas/dual/unified witness, diversity, shortcut gate, general kernel and READ description/dsl stay owning-crate only) | all |
+| `crates/engine-cli/src/battery.rs` | 3588 | strict-distinct task batteries: presets, profiles, seed encoding; strict mode checks prompt, non-empty symbol prompt, ideal and actual seed separately within one battery (exact equality only), output states `distinctness_guarantee` | via facade |
+| `crates/engine-cli/src/leaderboard.rs` | 1005 | leaderboard by capability track from result JSONL; overall only alongside tracks | text (JSON parser), core |
+| `crates/engine-cli/src/main.rs` | 2392 | `symbol-engine` CLI (gen/semantic/custom/compositional/score/battery/extension/leaderboard/analyze/adaptive/diagnose/escalate/attack/compare/manual/trace/space/attack-rounds/ui) | via facade |
 | `crates/engine-verify/src/kani_proofs.rs` | 862 | bounded Kani model-checking harnesses (cfg(kani) only) | core, rules |
 | `crates/engine-text/src/description.rs` | 1167 | taught relative READ description format | core, verify |
-| `crates/engine-text/src/dsl.rs` | 1157 | READ description language v2 (region/boolean/transform DSL) | core, verify |
-| `crates/engine-complexity/src/adaptive.rs` | 591 | adaptive difficulty ladders, ceiling finding | core, verify, generation |
+| `crates/engine-text/src/dsl.rs` | 1171 | READ description language v2 (region/boolean/transform DSL) | core, verify |
+| `crates/engine-complexity/src/adaptive.rs` | 581 | adaptive difficulty ladders, ceiling finding | core, verify, generation |
 | `crates/engine-complexity/src/diagnostic.rs` | 522 | weakness diagnostic (separate from headline) | core, verify, generation |
-| `crates/engine-complexity/src/error_patterns.rs` | 2346 | error-pattern attack, escalation, two-model comparison (Bray-Curtis similarity) | core, verify, generation |
+| `crates/engine-complexity/src/error_patterns.rs` | 2763 | error-pattern attack, escalation, two-model comparison (Bray-Curtis similarity) | core, verify, generation |
 | `crates/engine-complexity/src/manual_tests.rs` | 1285 | manual user tests, always headline:false | core, verify |
 | `crates/engine-complexity/src/thinking_trace.rs` | 2402 | thinking traces + possibility-space checking | core, verify |
 | `crates/engine-complexity/src/syndrome_witness.rs` | 1891 | syndrome-coded witness (fingerprint/index after K1 demotion); `Puzzle` scorer-private (`a`/`b`/`checks` private, redacted in `Debug`), only `PresentedPuzzle` (`n`/`q`/`r`) presentable — interface split, not a cryptographic boundary | core, verify, uniqueness |
 | `crates/engine-complexity/src/dual_witness.rs` | 1318 | dual cycle-regret witness | core, verify, uniqueness |
 | `crates/engine-complexity/src/unified_witness.rs` | 474 | merged syndrome + cycle-regret deviation witness | core, verify, uniqueness |
-| `crates/engine-complexity/src/pcas_lc.rs` | 1926 | locked-hypothesis confirmation mechanism (disjoint confirmation seeds; versioned `LockContext` bound lock rejects post-lock context substitution, legacy path legacy/unbound, no in-repo caller migrated); unvalidated as weakness confirmation — K6a untested, K6b split verdict, K6d killed literal (pre-lock grinding not prevented), only K6c survived | core, verify |
-| `crates/engine-complexity/src/shortcut_gate.rs` | 3174 | anti-shortcut admission gate, variant-drop audit | core, rules, verify, uniqueness, text, generation, audit |
-| `crates/engine-extensions/src/general.rs` | 1328 | general witness-first kernel for future modalities | core |
-| `crates/engine-extensions/src/crosslingual.rs` | 847 | cross-lingual invariance pairs (ar/en/de, shared pair_id) | core, text |
-| `crates/engine-extensions/src/relational.rs` | 3769 | dynamic relational rules + colour law; content/form scored separately | core, text |
-| `crates/engine-extensions/src/nested.rs` | 804 | nested request-in-request-in-plan attack tasks | core, text |
-| `crates/engine-extensions/src/mosaic.rs` | 4386 | mosaic constructive core: eight mechanism families | core, text |
-| `crates/engine-cli/src/analysis.rs` | 1549 | offline replay/measurement analysis of result JSONL | via facade |
-| `crates/engine-cli/src/ui.rs` | 2070 | easy local web UI (127.0.0.1:7878 default) | via facade |
-| `crates/engine-cli/examples/adversarial_dump.rs` | 163 | equivalence/adversarial dump example | via facade |
-| `crates/engine-cli/examples/legacy_dump.rs` | 589 | equivalence dump for the legacy generator | via facade |
-| `crates/engine-cli/examples/axes_dump.rs` | 649 | equivalence dump for axes/complexity/held-out/inference/levels/planning | via facade |
+| `crates/engine-complexity/src/pcas_lc.rs` | 1918 | locked-hypothesis confirmation mechanism (disjoint confirmation seeds; versioned `LockContext` bound lock rejects post-lock context substitution, legacy path legacy/unbound, no in-repo caller migrated); unvalidated as weakness confirmation — K6a untested, K6b split verdict, K6d killed literal (pre-lock grinding not prevented), only K6c survived | core, verify |
+| `crates/engine-complexity/src/shortcut_gate.rs` | 3212 | anti-shortcut admission gate, variant-drop audit | core, rules, verify, uniqueness, text, generation, audit |
+| `crates/engine-extensions/src/general.rs` | 1324 | general witness-first kernel for future modalities | core |
+| `crates/engine-extensions/src/crosslingual.rs` | 839 | cross-lingual invariance pairs (ar/en/de, shared pair_id) | core, text |
+| `crates/engine-extensions/src/relational.rs` | 3778 | dynamic relational rules + colour law; content/form scored separately | core, text |
+| `crates/engine-extensions/src/nested.rs` | 908 | nested request-in-request-in-plan attack tasks | core, text |
+| `crates/engine-extensions/src/mosaic.rs` | 4395 | mosaic constructive core: eight mechanism families | core, text |
+| `crates/engine-cli/src/analysis.rs` | 1728 | offline replay/measurement analysis of result JSONL | via facade |
+| `crates/engine-cli/src/ui.rs` | 3538 | easy local web UI (127.0.0.1:7878 default) | via facade |
+| `crates/engine-cli/examples/adversarial_dump.rs` | 191 | equivalence/adversarial dump example | via facade |
+| `crates/engine-cli/examples/legacy_dump.rs` | 679 | equivalence dump for the legacy generator | via facade |
+| `crates/engine-cli/examples/axes_dump.rs` | 668 | equivalence dump for axes/complexity/held-out/inference/levels/planning | via facade |
 
 **K1–K7 status (syndrome-witness list, updated 2026-12-20).**
 21 clauses: 6 killed outright (K1a, K2a, K4(i), K4(iii-a),
@@ -256,12 +256,12 @@ capabilities (قدرات عامة) is unchanged; hH remains
 unproven. Detail: `research/k1-k7-status-matrix-20261220.md`
 and `research/k-status-matrix-post-fixes-20261220.md`.
 
-The ported families checked by the four equivalence harnesses
+The ported families checked by the four direct Rust tests
 mirror their Python counterparts; Rust-only families have no
 Python counterpart, and seed-for-seed identity holds only
 within a stated engine version (for example
 `engine/blocks.py` → `blocks.rs`, `engine/shortcut_audit.py` →
-`audit.rs`, `random.Random` → `pyrng.rs`). On equivalence batteries, the same seed gives
+`audit.rs`, `random.Random` → `pyrng.rs`). On direct Rust test batteries, the same seed gives
 the same task and byte-identical prompt/description; that is why CPython
 behaviour (RNG stream, set iteration order) is reproduced
 exactly where the Python engine depends on it.
@@ -544,10 +544,10 @@ dependency). Build first, then:
 
 ```sh
 cargo build --all-targets
-python3 equivalence.py         # propagation families + semantic + scoring
-python3 equivalence_new.py     # custom + compositional
-python3 equivalence_legacy.py  # legacy exhaustive generator
-python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/planning
+cargo test --workspace --all-targets
+cargo test --workspace --all-targets
+cargo test --workspace --all-targets
+cargo test --workspace --all-targets
 ```
 
 Each exits nonzero on any mismatch (only embedded wall-clock

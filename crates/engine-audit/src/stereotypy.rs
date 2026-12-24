@@ -24,6 +24,7 @@
 //! Every report is labelled `diagnostic-metric`.
 
 use engine_core::program::{Rule, Task, RULE_KINDS, SHAPE_KINDS};
+use engine_core::{json_f64_prec, summary_f64};
 use std::collections::BTreeMap;
 
 /// Cap on deterministic pairs for similarity metrics, so the
@@ -141,17 +142,32 @@ fn distribution(counts: &BTreeMap<String, usize>) -> Distribution {
     }
 }
 
-fn bump(counts: &mut BTreeMap<String, usize>, key: String) {
-    *counts.entry(key).or_insert(0) += 1;
+fn bump(counts: &mut BTreeMap<String, usize>, key: &str) {
+    // Borrowed key: only a first-seen key is cloned. The owned
+    // signature cloned every key on every bump -- per filled
+    // cell for the colour/symbol usage maps.
+    match counts.get_mut(key) {
+        Some(n) => *n += 1,
+        None => {
+            counts.insert(key.to_string(), 1);
+        }
+    }
 }
 
 /// Prompt skeleton: digit runs collapsed to `#`, so prompts that
 /// differ only in numbers share a skeleton.
+///
+/// Fortify 2026-12-22: the run test was ASCII-only, so a
+/// prompt stating its numbers in Arabic-Indic (`١٢`) or
+/// fullwidth (`１２`) digits kept every number in its
+/// skeleton and skeleton stereotypy was silently undercounted
+/// for exactly the non-English prompts this engine issues.
+/// Any Unicode numeric character (Nd/Nl/No) now joins a run.
 pub fn prompt_skeleton(prompt: &str) -> String {
     let mut out = String::with_capacity(prompt.len());
     let mut in_digits = false;
     for ch in prompt.chars() {
-        if ch.is_ascii_digit() {
+        if ch.is_numeric() {
             if !in_digits {
                 out.push('#');
             }
@@ -160,6 +176,27 @@ pub fn prompt_skeleton(prompt: &str) -> String {
             out.push(ch);
             in_digits = false;
         }
+    }
+    out
+}
+
+/// Injective signature encoding (fortify 2026-12-22): each
+/// part is length-prefixed (`<byte-len>:<part>`), so the
+/// concatenation parses back uniquely whatever delimiters
+/// the parts themselves contain. The old delimiter joins
+/// collided on hand-built values: template fields
+/// `("m", "x|y")` vs `("m|x", "y")` shared one signature,
+/// a rule parameter value containing `;RULE ...` forged a
+/// second rule in the rule-set signature, and ideal cells
+/// `color="a=b", symbol="c"` vs `color="a", symbol="b=c"`
+/// shared one ideal signature -- each silently undercounting
+/// distinctness, the metric this module exists to report.
+fn signature(parts: &[String]) -> String {
+    let mut out = String::new();
+    for part in parts {
+        out.push_str(&part.len().to_string());
+        out.push(':');
+        out.push_str(part);
     }
     out
 }
@@ -178,18 +215,45 @@ fn rule_set_signature(rules: &[Rule]) -> String {
         })
         .collect();
     parts.sort();
-    parts.join(";")
+    signature(&parts)
 }
 
 fn template_signature(task: &Task) -> String {
-    let kinds: Vec<&str> = task.rules.iter().map(|r| r.kind.as_str()).collect();
-    format!(
-        "{}|{}|{}|unique={}",
-        task.symbol_mode,
-        task.shape_kind,
-        kinds.join(","),
-        task.unique
-    )
+    let mut parts: Vec<String> = vec![
+        task.symbol_mode.clone(),
+        task.shape_kind.clone(),
+        task.unique.to_string(),
+    ];
+    parts.extend(task.rules.iter().map(|r| r.kind.clone()));
+    signature(&parts)
+}
+
+/// Ideal-drawing signature: dimensions, stored row shape and
+/// every cell (empty marker, or position+colour+symbol),
+/// length-prefixed per part so corrupt delimiter-bearing
+/// colours/symbols cannot forge another drawing.
+fn ideal_signature(task: &Task) -> String {
+    let mut parts: Vec<String> = vec![
+        task.width.to_string(),
+        task.height.to_string(),
+        task.ideal.width.to_string(),
+        task.ideal.height.to_string(),
+    ];
+    for row in &task.ideal.cells {
+        parts.push(format!("row:{}", row.len()));
+        for cell in row {
+            match cell {
+                None => parts.push(".".to_string()),
+                Some(block) => {
+                    parts.push(block.x.to_string());
+                    parts.push(block.y.to_string());
+                    parts.push(block.color.clone());
+                    parts.push(block.symbol.clone());
+                }
+            }
+        }
+    }
+    signature(&parts)
 }
 
 /// log10 of the full drawing state space for a task:
@@ -287,10 +351,13 @@ pub struct StereotypyReport {
     /// attributes, same-size tasks only (capped pairs).
     pub mean_ideal_jaccard: f64,
     /// Pairs actually compared (denominator of
-    /// `mean_rule_kind_jaccard`).
+    /// `mean_rule_kind_jaccard`): at most [`MAX_PAIRS`]
+    /// spread-sampled pairs, excluding pairs where both
+    /// rule-kind sets are empty (no similarity evidence).
     pub pairs_compared: usize,
     /// Same-size pairs actually compared (denominator of
-    /// `mean_ideal_jaccard`).
+    /// `mean_ideal_jaccard`), excluding pairs where both
+    /// ideals are empty.
     pub ideal_pairs_compared: usize,
     /// Tasks with at least one rule (denominator of the
     /// position-fraction mean/max).
@@ -313,7 +380,8 @@ fn jaccard(a: &std::collections::BTreeSet<String>, b: &std::collections::BTreeSe
         return 1.0;
     }
     let inter = a.intersection(b).count() as f64;
-    let union = a.union(b).count() as f64;
+    // |a union b| = |a| + |b| - |a cap b|: no second merge.
+    let union = (a.len() + b.len()) as f64 - inter;
     inter / union
 }
 
@@ -346,43 +414,38 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
     let (mut n_with_rules, mut n_with_filled, mut n_with_cells) = (0usize, 0usize, 0usize);
 
     for task in tasks {
-        bump(&mut shape, task.shape_kind.clone());
-        bump(&mut size, format!("{}x{}", task.width, task.height));
+        bump(&mut shape, &task.shape_kind);
+        bump(&mut size, &format!("{}x{}", task.width, task.height));
         let mut kinds_present = std::collections::BTreeSet::new();
         for rule in &task.rules {
-            bump(&mut kind_occ, rule.kind.clone());
+            bump(&mut kind_occ, &rule.kind);
             kinds_present.insert(rule.kind.clone());
         }
         for kind in kinds_present {
-            bump(&mut kind_pres, kind);
+            bump(&mut kind_pres, &kind);
         }
         let signature = rule_set_signature(&task.rules);
-        bump(&mut rule_set, signature.clone());
+        bump(&mut rule_set, &signature);
         rule_sets.insert(signature);
         let prompt_text = if task.prompt.is_empty() {
             engine_text::textgen::prompt(task)
         } else {
             task.prompt.clone()
         };
-        bump(&mut skeleton, prompt_skeleton(&prompt_text));
+        bump(&mut skeleton, &prompt_skeleton(&prompt_text));
         prompts.insert(prompt_text.clone());
-        bump(&mut template, template_signature(task));
-        ideals.insert(format!(
-            "{}x{}:{}",
-            task.width,
-            task.height,
-            task.ideal.rows_as_text().join("/")
-        ));
+        bump(&mut template, &template_signature(task));
+        ideals.insert(ideal_signature(task));
         for block in task.ideal.filled_cells() {
-            bump(&mut color_usage, block.color.clone());
-            bump(&mut symbol_usage, block.symbol.clone());
+            bump(&mut color_usage, &block.color);
+            bump(&mut symbol_usage, &block.symbol);
         }
         bump(
             &mut method,
             if task.uniqueness_method.is_empty() {
-                "(none)".to_string()
+                "(none)"
             } else {
-                task.uniqueness_method.clone()
+                &task.uniqueness_method
             },
         );
         width_min = width_min.min(task.width);
@@ -390,9 +453,10 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
         height_min = height_min.min(task.height);
         height_max = height_max.max(task.height);
         let cells = task.width as f64 * task.height as f64;
+        let n_filled = task.ideal.n_filled();
         if cells > 0.0 {
             n_with_cells += 1;
-            fill_sum += task.ideal.n_filled() as f64 / cells;
+            fill_sum += n_filled as f64 / cells;
         }
         rules_sum += task.rules.len() as f64;
         if !task.rules.is_empty() {
@@ -402,11 +466,11 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
             pos_sum += pos;
             pos_max = pos_max.max(pos);
         }
-        prompt_chars_sum += prompt_text.chars().count() as f64;
-        if task.ideal.n_filled() > 0 {
+        let prompt_chars = prompt_text.chars().count() as f64;
+        prompt_chars_sum += prompt_chars;
+        if n_filled > 0 {
             n_with_filled += 1;
-            chars_per_filled_sum +=
-                prompt_text.chars().count() as f64 / task.ideal.n_filled() as f64;
+            chars_per_filled_sum += prompt_chars / n_filled as f64;
         }
         let log10 = log10_state_space(task);
         log10_sum += log10;
@@ -417,6 +481,25 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
     }
 
     // Capped deterministic pairwise similarity.
+    //
+    // Fortify 2026-12-22: the old cap took the first
+    // MAX_PAIRS pairs in lexicographic (i, j) order -- a star
+    // sample in which the earliest tasks are compared against
+    // everything and late-late pairs are never compared. The
+    // mean was a function of battery order, not of the
+    // battery: one special task among 999 identical ones
+    // measured mean rule-kind Jaccard 0.5005 with the special
+    // task first and 0.9990 with it last (true mean 0.9980),
+    // with no flag disclosing the truncation. The sample is
+    // now (a) spread evenly over the whole pair-ordinal space
+    // and (b) taken over tasks sorted by a canonical key, so
+    // the reported mean is a permutation-invariant estimate
+    // of the full pairwise mean; a flag names the sampling
+    // whenever the cap binds. Pairs in which both sets are
+    // empty (two rule-less tasks, two empty ideals) carry no
+    // similarity evidence and leave the denominator, under
+    // the same empty-evidence rule as every other statistic
+    // here; degenerate tasks are flagged separately above.
     let kind_sets: Vec<std::collections::BTreeSet<String>> = tasks
         .iter()
         .map(|t| t.rules.iter().map(|r| r.kind.clone()).collect())
@@ -427,23 +510,104 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
             t.ideal
                 .filled_cells()
                 .iter()
-                .map(|b| format!("{},{},{}:{}", b.x, b.y, b.color, b.symbol))
+                .map(|b| {
+                    signature(&[
+                        b.x.to_string(),
+                        b.y.to_string(),
+                        b.color.clone(),
+                        b.symbol.clone(),
+                    ])
+                })
                 .collect()
         })
         .collect();
+    // Canonical task order: identical tasks are interchangeable,
+    // so sorting makes the sample a function of the multiset.
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by_cached_key(|&i| {
+        // Part counts included: an empty-string kind must not
+        // be able to shift the kind/ideal boundary and tie two
+        // metrically different tasks in the canonical order.
+        let mut parts: Vec<String> = vec![
+            tasks[i].width.to_string(),
+            tasks[i].height.to_string(),
+            kind_sets[i].len().to_string(),
+        ];
+        parts.extend(kind_sets[i].iter().cloned());
+        parts.push(ideal_sets[i].len().to_string());
+        parts.extend(ideal_sets[i].iter().cloned());
+        signature(&parts)
+    });
+    let total_pairs: u128 = if n >= 2 {
+        (n as u128) * ((n - 1) as u128) / 2
+    } else {
+        0
+    };
+    let sampled: u128 = total_pairs.min(MAX_PAIRS as u128);
     let (mut pairs, mut kind_jac_sum, mut ideal_jac_sum, mut ideal_pairs) =
         (0usize, 0.0, 0.0, 0usize);
-    'pairs: for i in 0..n {
-        for j in (i + 1)..n {
-            if pairs >= MAX_PAIRS {
-                break 'pairs;
+    // Multiplicative-step ordinals: a fixed stride over the
+    // ordinal space aliases against structured pair blocks
+    // (the 999 cross pairs of one special task sit at regular
+    // ordinal intervals and a plain stride missed every one,
+    // reporting 1.0000 against a true 0.9980). A step coprime
+    // to the pair count permutes the ordinals deterministically
+    // and hits every block in proportion.
+    let step: u128 = {
+        if total_pairs <= 1 {
+            1
+        } else {
+            let mut s = 2_654_435_761u128 % total_pairs;
+            if s == 0 {
+                s = 1;
             }
+            let gcd = |mut a: u128, mut b: u128| {
+                while b != 0 {
+                    (a, b) = (b, a % b);
+                }
+                a
+            };
+            while gcd(s, total_pairs) != 1 {
+                s += 1;
+                if s >= total_pairs {
+                    s = 1;
+                }
+            }
+            s
+        }
+    };
+    for k in 0..sampled {
+        let ordinal = if sampled == total_pairs {
+            k
+        } else {
+            k * step % total_pairs
+        };
+        // Invert the triangular numbering: row i holds the
+        // pairs (i, i+1..n); pairs before row i number
+        // i*(2n-i-1)/2. Binary-search the row, then the column.
+        let (mut lo, mut hi) = (0u128, (n - 1) as u128);
+        while lo < hi {
+            let mid = (lo + hi).div_ceil(2);
+            if mid * (2 * n as u128 - mid - 1) / 2 <= ordinal {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        let i = lo as usize;
+        let before = lo * (2 * n as u128 - lo - 1) / 2;
+        let j = i + 1 + (ordinal - before) as usize;
+        let (a, b) = (order[i], order[j]);
+        if !(kind_sets[a].is_empty() && kind_sets[b].is_empty()) {
             pairs += 1;
-            kind_jac_sum += jaccard(&kind_sets[i], &kind_sets[j]);
-            if tasks[i].width == tasks[j].width && tasks[i].height == tasks[j].height {
-                ideal_pairs += 1;
-                ideal_jac_sum += jaccard(&ideal_sets[i], &ideal_sets[j]);
-            }
+            kind_jac_sum += jaccard(&kind_sets[a], &kind_sets[b]);
+        }
+        if tasks[a].width == tasks[b].width
+            && tasks[a].height == tasks[b].height
+            && !(ideal_sets[a].is_empty() && ideal_sets[b].is_empty())
+        {
+            ideal_pairs += 1;
+            ideal_jac_sum += jaccard(&ideal_sets[a], &ideal_sets[b]);
         }
     }
 
@@ -479,6 +643,27 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
     if n_empty_ideal > 0 {
         flags.push(format!(
             "degenerate tasks: {n_empty_ideal} of {n} tasks have an empty ideal"
+        ));
+    }
+    // Fortify 2026-12-22: an ideal larger than the task grid
+    // (hand-built dimension disagreement) gave a fill ratio
+    // above 1 with no flag; the value stays honest, the
+    // degeneracy is named.
+    let n_overfilled = tasks
+        .iter()
+        .filter(|t| {
+            let cells = t.width as f64 * t.height as f64;
+            cells > 0.0 && t.ideal.n_filled() as f64 > cells
+        })
+        .count();
+    if n_overfilled > 0 {
+        flags.push(format!(
+            "degenerate tasks: {n_overfilled} of {n} tasks have an ideal larger than the grid (fill ratio above 1)"
+        ));
+    }
+    if total_pairs > MAX_PAIRS as u128 {
+        flags.push(format!(
+            "pairwise similarity sampled: {MAX_PAIRS} of {total_pairs} pairs compared (deterministic spread sample over canonically ordered tasks; the Jaccard means are estimates, denominators named)"
         ));
     }
     if n >= 2 && prompts.len() < n {
@@ -596,17 +781,6 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
     }
 }
 
-/// JSON number rendering at fixed precision: finite values keep
-/// their exact formatted form; non-finite renders `null`, never
-/// bare `NaN`/`inf` (invalid JSON).
-fn json_f64_prec(x: f64, prec: usize) -> String {
-    if x.is_finite() {
-        format!("{x:.prec$}")
-    } else {
-        "null".to_string()
-    }
-}
-
 /// JSON rendering gated on a named denominator: no data (or a
 /// non-finite value) renders `null`, never a measured zero.
 fn json_f64_data(x: f64, prec: usize, has_data: bool) -> String {
@@ -620,8 +794,8 @@ fn json_f64_data(x: f64, prec: usize, has_data: bool) -> String {
 /// Summary rendering gated on a named denominator: no data
 /// renders the explicit `no_data` marker.
 fn summary_f64_data(x: f64, prec: usize, has_data: bool) -> String {
-    if has_data && x.is_finite() {
-        format!("{x:.prec$}")
+    if has_data {
+        summary_f64(x, prec)
     } else {
         "no_data".to_string()
     }
@@ -1127,18 +1301,7 @@ mod tests {
         assert!(!measured.to_json().contains("no_data"));
     }
 
-    fn fnv_20261220(s: &str) -> u64 {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        h
-    }
-    fn bare_nonfinite_20261220(s: &str) -> bool {
-        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
-    }
+    use engine_core::json_has_bare_nonfinite_token as bare_nonfinite_20261220;
 
     #[test]
     fn valid_output_fingerprint_20261220() {
@@ -1157,7 +1320,7 @@ mod tests {
         // mean_prompt_chars rose because the word prompt now
         // states the scored answer format; tasks/ideals same.
         assert_eq!(
-            (s.len(), fnv_20261220(&s)),
+            (s.len(), engine_core::fnv1a(&s)),
             (2375, 17308685448015933509),
             "{s}"
         );
@@ -1179,5 +1342,108 @@ mod tests {
         assert!(s.contains("\"entropy_bits\": null"), "{s}");
         let empty = measure_stereotypy(&[]).to_json();
         assert!(!bare_nonfinite_20261220(&empty), "{empty}");
+    }
+
+    #[test]
+    fn fortify_pair_sampling_signatures_skeleton_20261222() {
+        // Pair-cap order bias: one special task among 999
+        // identical ones measured 0.5005 (special first) vs
+        // 0.9990 (special last) under the lexicographic cap;
+        // the true pairwise mean is 0.9980. The spread sample
+        // over canonically ordered tasks is permutation
+        // invariant and close to the truth, and names itself.
+        let mk = |i: usize, kind: &str| {
+            let mut t = task(&format!("t{i}"), "line", "red", true);
+            t.rules = vec![Rule {
+                kind: kind.into(),
+                params: vec![],
+            }];
+            t.prompt = format!("p{i}");
+            t
+        };
+        let mut star: Vec<Task> = vec![mk(0, "symmetry")];
+        star.extend((1..1000).map(|i| mk(i, "count")));
+        let mut star_rev = star.clone();
+        star_rev.reverse();
+        let fwd = measure_stereotypy(&star);
+        let rev = measure_stereotypy(&star_rev);
+        assert_eq!(fwd.pairs_compared, MAX_PAIRS);
+        assert!(
+            (fwd.mean_rule_kind_jaccard - rev.mean_rule_kind_jaccard).abs() < 1e-12,
+            "{} vs {}",
+            fwd.mean_rule_kind_jaccard,
+            rev.mean_rule_kind_jaccard
+        );
+        assert!(
+            (fwd.mean_rule_kind_jaccard - 0.9980).abs() < 0.01,
+            "{}",
+            fwd.mean_rule_kind_jaccard
+        );
+        assert!(
+            fwd.flags.iter().any(|f| f.contains("sampled")),
+            "{:?}",
+            fwd.flags
+        );
+        // Signature collisions on delimiter-bearing hand-built
+        // values: template fields, ideal colour/symbol.
+        let mut a = task("a", "line", "red", true);
+        a.shape_kind = "x|y".into();
+        a.symbol_mode = "m".into();
+        let mut b = task("b", "line", "red", true);
+        b.shape_kind = "y".into();
+        b.symbol_mode = "m|x".into();
+        assert_eq!(measure_stereotypy(&[a, b]).template.distinct, 2);
+        let mk_ideal = |color: &str, symbol: &str| {
+            let mut t = task("x", "line", "red", true);
+            t.ideal = Drawing {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    vec![
+                        Some(Block {
+                            x: 0,
+                            y: 0,
+                            color: color.into(),
+                            symbol: symbol.into(),
+                        }),
+                        None,
+                    ],
+                    vec![None, None],
+                ],
+            };
+            t
+        };
+        assert_eq!(
+            measure_stereotypy(&[mk_ideal("a=b", "c"), mk_ideal("a", "b=c")])
+                .distinct_ideal_fraction,
+            1.0
+        );
+        // Non-ASCII digits collapse in the skeleton.
+        assert_eq!(prompt_skeleton("grid ١٢x٣٤"), "grid #x#");
+        assert_eq!(prompt_skeleton("grid １２x３４"), "grid #x#");
+        assert_eq!(prompt_skeleton("grid 12x34"), "grid #x#");
+        // Fill ratio above 1 is flagged, value stays honest.
+        let mut big = task("big", "line", "red", true);
+        big.ideal =
+            Drawing::from_cells(4, 4, (0..16).map(|i| Block::new(i % 4, i / 4, "red", "*")));
+        let r = measure_stereotypy(&[big]);
+        assert_eq!(r.mean_fill_ratio, 4.0);
+        assert!(
+            r.flags.iter().any(|f| f.contains("larger than the grid")),
+            "{:?}",
+            r.flags
+        );
+        // Empty-empty pairs carry no similarity evidence.
+        let mut e1 = task("e1", "line", "red", true);
+        e1.rules.clear();
+        e1.ideal = Drawing::empty(2, 2);
+        let mut e2 = task("e2", "line", "red", true);
+        e2.rules.clear();
+        e2.ideal = Drawing::empty(2, 2);
+        let r = measure_stereotypy(&[e1, e2]);
+        assert_eq!(r.pairs_compared, 0);
+        assert!(r.mean_rule_kind_jaccard.is_nan());
+        assert_eq!(r.ideal_pairs_compared, 0);
+        assert!(r.mean_ideal_jaccard.is_nan());
     }
 }

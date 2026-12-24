@@ -3,23 +3,23 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-audit/src/stereotypy.rs` (1183 lines, 51 functions, 8 inline tests at snapshot)
+- **Segment:** `crates/engine-audit/src/stereotypy.rs` (1449 lines, 51 functions, 9 inline tests at snapshot)
 - **Crate:** `engine-audit`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `0d0dac39e6e4d348a2b014682304e3f344b41e87bc5c2872512001eed5741b2c`
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Source SHA-256 at classification:** `cb4c2118885669abc5cc276bb77714b9d94679b2e7f8536b30cde10640259777`
 
 ## Canonical Lean file(s)
 
+- [`lean/DatasetStereotypyFortify.lean`](../../../../lean/DatasetStereotypyFortify.lean)
 - [`lean/DiverseGeneration.lean`](../../../../lean/DiverseGeneration.lean)
-- [`lean/MeasurementAnalysis.lean`](../../../../lean/MeasurementAnalysis.lean)
 
 ## Capability covered
 
-Diversity metrics and counting bounds.
+Stereotypy signature/sampling fortification.
 
 ## Explicit gap / refutation boundary
 
-Surface stereotypy/difficulty empirical; classifier kill stands.
+Model ≠ executed Rust; correspondence by fuzz/vectors/tests, not extraction. Residuals in fortify reports 2026-12-22..
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

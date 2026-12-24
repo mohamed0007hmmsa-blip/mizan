@@ -8,7 +8,8 @@
 //! The gain bounds capture by exactly this named class -- a lower
 //! bound on shortcut capture, never a complete bound.
 
-use engine_core::blocks::{Block, Drawing};
+use engine_core::blocks::{check_allocatable, Block, Drawing};
+use engine_core::json_f64;
 use engine_core::program::{Rule, Task};
 use engine_core::pyrng::PyRandom;
 use engine_core::pyset::CellSet;
@@ -17,15 +18,25 @@ use engine_text::textgen;
 use engine_verify::verify::{verify_drawing, WriteResult};
 use std::collections::BTreeMap;
 
-/// JSON number rendering: finite values keep their exact
-/// `Display` form; non-finite (empty/corrupt evidence) renders
-/// `null`, never bare `NaN`/`inf` (invalid JSON).
-fn json_f64(x: f64) -> String {
-    if x.is_finite() {
-        format!("{x}")
-    } else {
-        "null".to_string()
+/// Size gate for every baseline entry: baselines loop over
+/// every cell (greedy places a block per cell), so a forged
+/// huge task must be refused BEFORE the first loop, not at
+/// the first grid allocation -- greedy previously ran
+/// unbounded (and OOM-killed) on a 10^6 x 10^6 task.
+fn check_task_allocatable(task: &Task) {
+    if let Err(e) = try_check_task_allocatable(task) {
+        panic!("{e}");
     }
+}
+
+/// Checked size gate for every baseline entry in this module:
+/// the baselines (and `audit_task`) panic on a forged
+/// zero/over-bound task instead of OOM-looping over its cells;
+/// a caller holding an untrusted task runs this first and
+/// gets the same refusal as a clean `Err`. One gate for all
+/// nine baselines, rather than nine `try_*` signature copies.
+pub fn try_check_task_allocatable(task: &Task) -> Result<(), String> {
+    check_allocatable(task.width, task.height)
 }
 
 /// Baseline names.
@@ -139,6 +150,7 @@ fn ban_violated(
 /// local rules satisfied; position pins placed unconditionally;
 /// global rules never consulted.
 pub fn greedy_local_drawing(task: &Task) -> Drawing {
+    check_task_allocatable(task);
     let (width, height) = (task.width as i64, task.height as i64);
     let position_rules: Vec<&Rule> = task.rules.iter().filter(|r| r.kind == "position").collect();
     let exclusion_rules: Vec<&Rule> = task
@@ -241,6 +253,7 @@ fn local_search_sat(task: &Task, drawing: &Drawing) -> i64 {
 }
 
 fn empty_grid(task: &Task) -> Grid {
+    check_task_allocatable(task);
     vec![vec![None; task.width]; task.height]
 }
 
@@ -326,6 +339,7 @@ fn beam_search(task: &Task, width: usize) -> Drawing {
 /// Local-search baseline: better of S1 (fill+repair) and S2
 /// (beam-4) by rules satisfied; ties go to S1.
 pub fn local_search_drawing(task: &Task) -> Drawing {
+    check_task_allocatable(task);
     let repaired = repair(task, &rule_maximising_fill(task), 2);
     let beamed = beam_search(task, 4);
     if local_search_sat(task, &beamed) > local_search_sat(task, &repaired) {
@@ -367,7 +381,7 @@ fn lookahead(task: &Task) -> Drawing {
             } else {
                 (scored[0].0, scored[0].0)
             };
-            if best_key.is_none() || key > best_key.unwrap() {
+            if best_key.is_none_or(|b| key > b) {
                 best = cand.clone();
                 best_key = Some(key);
             }
@@ -379,16 +393,19 @@ fn lookahead(task: &Task) -> Drawing {
 
 /// Lookahead+repair baseline.
 pub fn lookahead_repair_drawing(task: &Task) -> Drawing {
+    check_task_allocatable(task);
     repair(task, &lookahead(task), 2)
 }
 
 /// Beam-search baseline at the given width (default 8 in Python).
 pub fn beam_search_drawing(task: &Task, width: usize) -> Drawing {
+    check_task_allocatable(task);
     beam_search(task, width)
 }
 
 /// Beam+repair baseline (default width 4 in Python).
 pub fn beam_repair_drawing(task: &Task, width: usize) -> Drawing {
+    check_task_allocatable(task);
     repair(task, &beam_search(task, width), 2)
 }
 
@@ -471,6 +488,7 @@ fn exhaustive_search(task: &Task, node_budget: usize) -> Drawing {
 /// Exhaustive-search baseline within `node_budget` complete
 /// drawings (default [`EXHAUSTIVE_NODE_BUDGET`]).
 pub fn exhaustive_search_drawing(task: &Task, node_budget: usize) -> Drawing {
+    check_task_allocatable(task);
     exhaustive_search(task, node_budget)
 }
 
@@ -478,13 +496,39 @@ pub fn exhaustive_search_drawing(task: &Task, node_budget: usize) -> Drawing {
 // Memorized-template baseline
 // ---------------------------------------------------------------------------
 
-/// Template cells.
+/// Template cells. Panics on a known shape over the cell
+/// bound (anti-OOM); use [`try_template_cells`] for untrusted
+/// dimensions. Unknown shapes and non-positive dimensions
+/// return empty, never panic.
 pub fn template_cells(shape_kind: &str, width: i64, height: i64) -> CellSet {
+    try_template_cells(shape_kind, width, height).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Checked [`template_cells`].
+pub fn try_template_cells(shape_kind: &str, width: i64, height: i64) -> Result<CellSet, String> {
     if width <= 0 || height <= 0 {
-        return CellSet::new();
+        return Ok(CellSet::new());
+    }
+    // Known shapes materialise up to width*height cells; gate
+    // them like every other grid allocation. Unknown shapes
+    // still return empty without touching the dimensions.
+    if matches!(
+        shape_kind,
+        "rectangle_solid"
+            | "rectangle_hollow"
+            | "ring"
+            | "pyramid"
+            | "cross"
+            | "irregular"
+            | "line"
+            | "l_shape"
+            | "checker"
+            | "diagonal"
+    ) {
+        check_allocatable(width as usize, height as usize)?;
     }
     let (cx, cy) = (width / 2, height / 2);
-    match shape_kind {
+    Ok(match shape_kind {
         "rectangle_solid" => (0..height)
             .flat_map(|y| (0..width).map(move |x| (x, y)))
             .collect(),
@@ -520,11 +564,12 @@ pub fn template_cells(shape_kind: &str, width: i64, height: i64) -> CellSet {
         // Unknown shape: empty template (baseline gets nothing),
         // never a panic.
         _ => CellSet::new(),
-    }
+    })
 }
 
 /// Memorized-template baseline drawing (first colour/symbol).
 pub fn template_drawing(task: &Task) -> Drawing {
+    check_task_allocatable(task);
     let (Some(color), Some(symbol)) = (task.allowed_colors.first(), task.allowed_symbols.first())
     else {
         return Drawing::from_cells(task.width, task.height, Vec::new());
@@ -786,8 +831,13 @@ pub fn audit_task(task: &Task) -> ShortcutAudit {
         };
     }
     let verdicts = baseline_verdicts(task);
-    let get =
-        |name: &str| -> &WriteResult { &verdicts.iter().find(|(n, _)| *n == name).unwrap().1 };
+    let get = |name: &str| -> &WriteResult {
+        &verdicts
+            .iter()
+            .find(|(n, _)| *n == name)
+            .expect("baseline_verdicts emits every BASELINE_NAMES entry")
+            .1
+    };
     let greedy = get("greedy");
     let template = get("template");
     let local_search = get("local_search");
@@ -1182,6 +1232,25 @@ mod tests {
         // Unknown template shape / negative size: empty, no panic.
         assert_eq!(template_cells("bogus", 3, 3).len(), 0);
         assert_eq!(template_cells("cross", -3, 3).len(), 0);
+        // Checked twins: huge known shape = Err (not panic),
+        // unknown shape stays empty even at huge dimensions,
+        // and the baseline gate refuses a forged huge task.
+        assert!(try_template_cells("cross", 1_000_000, 1_000_000).is_err());
+        assert_eq!(
+            try_template_cells("bogus", 1_000_000, 1_000_000)
+                .unwrap()
+                .len(),
+            0
+        );
+        assert_eq!(
+            try_template_cells("cross", 3, 3).unwrap().len(),
+            template_cells("cross", 3, 3).len()
+        );
+        assert!(try_check_task_allocatable(&task).is_ok());
+        let mut forged = task.clone();
+        forged.width = 1_000_000;
+        forged.height = 1_000_000;
+        assert!(try_check_task_allocatable(&forged).is_err());
         // Empty rules: zeroed audit, never shortcut_solves.
         task.rules.clear();
         let audit = audit_task(&task);
@@ -1199,18 +1268,7 @@ mod tests {
         assert_eq!(variant.rules.len(), 1);
     }
 
-    fn fnv_20261220(s: &str) -> u64 {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        h
-    }
-    fn bare_nonfinite_20261220(s: &str) -> bool {
-        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
-    }
+    use engine_core::json_has_bare_nonfinite_token as bare_nonfinite_20261220;
 
     fn audit_fixture_20261220() -> ShortcutAudit {
         ShortcutAudit {
@@ -1253,7 +1311,7 @@ mod tests {
     fn valid_output_fingerprint_20261220() {
         let s = audit_fixture_20261220().to_json();
         assert_eq!(
-            (s.len(), fnv_20261220(&s)),
+            (s.len(), engine_core::fnv1a(&s)),
             (909, 8783959311019356257),
             "{s}"
         );
@@ -1268,5 +1326,23 @@ mod tests {
         assert!(!bare_nonfinite_20261220(&s), "{s}");
         assert!(s.contains("\"greedy_verdict\": null"), "{s}");
         assert!(s.contains("\"shortcut_gain\": null"), "{s}");
+    }
+
+    #[test]
+    #[should_panic(expected = "exceeds 16777216 cells")]
+    fn audit_huge_task_refused_before_allocation() {
+        // Forged dimensions: baselines allocate an empty grid
+        // first; that allocation must be gated, not OOM-killed.
+        let opts = PropagationOptions {
+            seed: Some(3),
+            width: Some(5),
+            height: Some(5),
+            family: Some("tiling".to_string()),
+            ..Default::default()
+        };
+        let mut task = generate_propagation_task(&opts).unwrap().unwrap();
+        task.width = 1_000_000;
+        task.height = 1_000_000;
+        let _ = audit_task(&task);
     }
 }

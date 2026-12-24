@@ -96,10 +96,10 @@ The Rust engine must remain equivalent to the reference behavior it
 replaces. If your change touches generation, scoring, parsing, or any
 task semantics:
 
-- Run the Python–Rust equivalence checks (`equivalence*.py`, against
+- Run the Rust direct tests checks (`equivalence*.py`, against
   the Python reference in `./engine/`) and report the actual output in
   your pull request. CI (`.github/workflows/ci.yml`) has three
-  jobs — Rust gates, the equivalence batteries, and the Lean
+  jobs — Rust gates, the direct Rust test batteries, and the Lean
   corpus (`sh lean/build.sh`) — but a green badge is not a
   substitute for reporting the actual output of the checks
   your change touches. There is no dependency-audit job in CI
@@ -108,7 +108,7 @@ task semantics:
 - Any intentional behavioral difference must be named explicitly, with
   the reason and the evidence that the new behavior is correct. Silent
   divergence is treated as a bug.
-- Python is internal only (equivalence checks and measurement drivers);
+- Python is internal only (direct Rust tests and measurement drivers);
   it must never become a runtime requirement of the engine.
 
 ## One file, one owner

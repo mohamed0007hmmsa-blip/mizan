@@ -1,6 +1,6 @@
 //! Shortcut audit: nine no-global-planning baselines and their gain.
 //!
-//! **Responsibility.** The shortcut audit (`audit`: nine baselines that solve without global planning -- template, local, greedy, ... -- their scores, and the gain a task gives them; shortcut gain is a lower bound over exactly that named class, never a claim about all shortcuts) and `stereotypy` (distribution/collapse metrics over a battery: entropy, duplicates, pairwise similarity).
+//! **Responsibility.** The shortcut audit (`audit`: nine baselines that solve without global planning -- template, local, greedy, ... -- their scores, and the gain a task gives them; shortcut gain is a lower bound over exactly that named class, never a claim about all shortcuts) and `stereotypy` (distribution/collapse metrics over a battery: entropy, duplicates, pairwise similarity), `cluster` (cluster-robust ICC/DEFF/n_eff/cluster-t correction by family; diagnostic-only, headline gate closed), `cluster_branch` (per-branch rho/DEFF/n_eff/SE beside the uniform pooled correction, Satterthwaite combined interval; diagnostic-only, headline gate closed), `manski` (Manski partial-identification attrition bounds on the strict rate beside leaderboard attrition counts; identification-only, width = missing share, no sampling claim, diagnostic-only, headline gate closed), `tost` (TOST equivalence reporting for paired twin/surface differences: three-way EquivalentWithin/Different/Inconclusive verdict at a prespecified margin, replacing naive non-significance; diagnostic-only, headline gate closed), and `eb_pooling` (empirical-Bayes partial pooling of branch rates toward a fitted Beta prior; diagnostic-only, headline gate closed, Bernoulli-only cells refused), `eprocess` (anytime-valid e-processes/e-BH for peeked sequential reporting; diagnostic-only until a per-stream factor premise is discharged, headline gate closed by default), `gtheory` (generalizability-theory variance components over models x branches x seeds: G_random/Phi_random/G_fixed beside alpha, D-study call-allocation table, unbalanced designs refused typed; diagnostic-only, headline gate closed).
 //!
 //! **Depends on.** `engine-core`, `engine-rules`, `engine-verify`, `engine-text` (plus dev-dependency `engine-generation` for tests). `engine-core` for the model/`CellSet`; `engine-rules` and `engine-verify` to run baselines through the real checker/scorer; `engine-text` (`textgen`) because some baselines read the task description like a model would.
 //!
@@ -23,4 +23,15 @@
 #![warn(missing_docs)]
 
 pub mod audit;
+pub mod cluster;
+pub mod cluster_branch;
+pub mod dif_twin;
+pub mod eb_pooling;
+pub mod eprocess;
+pub mod gtheory;
+pub mod identifiability;
+pub mod manski;
+pub mod premise_sims;
 pub mod stereotypy;
+pub mod tier_b_mirrors;
+pub mod tost;

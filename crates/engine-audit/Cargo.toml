@@ -21,4 +21,5 @@ engine-text = { workspace = true }
 # dependency graph stays acyclic (generation does not depend on
 # audit, and audit's library code never calls generation).
 [dev-dependencies]
+engine-core = { workspace = true, features = ["test-support"] }
 engine-generation = { workspace = true }

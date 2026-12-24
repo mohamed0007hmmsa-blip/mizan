@@ -52,7 +52,7 @@ source.
 
 Today Mizan runs from a clone and therefore needs Git and Rust
 1.87 or newer. Python is not needed to run the engine; it is used
-by some examples, internal equivalence checks, Code Atlas and
+by some examples, internal direct Rust tests, Code Atlas and
 proof-counting tooling, and research scripts. Provider calls from
 the UI use the system `curl` program for HTTPS; the engine
 runtime itself links only the Rust standard library (the UI
@@ -102,7 +102,7 @@ A no-programming download remains a goal, not a current claim.
 - **External evidence:** no independent reproduction or external
   adoption is claimed yet. Difficulty calibration, ranking
   stability, and transfer still need accumulated external evidence.
-- **CI:** GitHub Actions runs Rust, Python–Rust equivalence, and
+- **CI:** GitHub Actions runs Rust, Rust direct tests, and
   Lean jobs. A green run proves repeatability on that commit, not
   measurement validity. Check the Actions page for the exact commit
   you are reading.
@@ -125,10 +125,10 @@ the engine's own generalized algorithm to the code itself:
   first-class dimension, duplication/compression candidates, and
   derived change impact per dimension — with deviation from the
   declared architecture, stable numeric line/token identity, and
-  compression accepted only through tests + equivalence + Lean
+  compression accepted only through tests + Lean
   spec preservation. Its abstract laws and refutations are proven
   beside the tool in `tools/code-atlas/CodeAtlasProofs.lean`
-  (58 theorems; not counted in the measurement proof corpus).
+  (123 theorems; not counted in the measurement proof corpus).
   It is generalized by a simple `code-atlas.toml` config to any
   Rust + Lean 4 project and was measured inertly on external
   verification/critical-cryptography repositories (reports under
@@ -149,8 +149,7 @@ the engine's own generalized algorithm to the code itself:
   (`tools/publish_corrections.py`, `docs/AUTO_UPLOAD.md`): a
   finished improvement is uploaded only with an evidence packet
   (proven/tested/measured/refuted basis, labelled assumptions),
-  a frozen full gate including the Lean build and equivalence
-  batteries, file-by-file remote comparison and readback, and CI
+  a frozen full gate including the Lean build and direct Rust tests, file-by-file remote comparison and readback, and CI
   success on the exact pushed commit. Assumptions are never
   uploaded as results.
 
@@ -222,7 +221,7 @@ output:
 A real measurement replaces the ideal rows with the model's
 reply; the verdict is 1 only for a fully correct reply.
 
-The Rust gates (Lean, equivalence, proof-map, organization, and
+The Rust gates (Lean, proof-map, organization, and
 Code Atlas checks are additional gates listed in CONTRIBUTING):
 
 ```sh
@@ -234,7 +233,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
 
 **CI status:** GitHub Actions runs three jobs — Rust,
-Python–Rust equivalence, and Lean — on pushes to `main`, pull
+Rust direct tests, and Lean — on pushes to `main`, pull
 requests, and manual dispatch. There is no dependency-audit job in
 CI; `cargo audit` is a local check (see `docs/SECURITY-SCAN.md`).
 No downloadable Windows, macOS, or Linux archive or checksum is
@@ -260,7 +259,7 @@ Minimum Rust version to build and run the engine: 1.87
 The full property-test suite can require a newer Rust because
 the test-only proptest dependency currently requires 1.88.
 `python3` is used for the score-input wrapping above,
-equivalence harnesses, Code Atlas, proof counting, and research
+direct Rust tests, Code Atlas, proof counting, and research
 tooling; the engine itself has no Python runtime dependency.
 
 ## Status: what is implemented, what is evidence, what is not yet external
@@ -269,9 +268,9 @@ tooling; the engine itself has no Python runtime dependency.
 |---|---|---|
 | Rust engine: ten crates, CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`, `analyze`, `adaptive`, `diagnose`, `escalate`, `attack`, `compare`, `manual`, `trace`, `space`, `attack-rounds`, `ui`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
 | Per-task uniqueness for headline tasks | Implemented | Each headline family presents its declared certificate (forced propagation, exhaustive counting, injective encoding, relational skeleton, semantic construction, mosaic reconstruction, READ semantic acceptance, or a declared equivalence class); unproven tasks stay out of headline measurement. |
-| Python–Rust equivalence | Evidence present in repo | `equivalence*.py` harnesses against `./engine/`; last full match is recorded in `./research/quality-certificate.md`. Run by CI; `equivalence.py` re-verified runnable from the repository root on 2026-12-18 (ALL MATCH). |
-| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` importing 63 modules (Foundation plus 62 of the 65 family files; FairnessFix standalone, GeneralizedProof and DefinitionsIntegrated compiled after Master) and composing them into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
-| CI + release downloads | CI live; downloads not yet | GitHub Actions runs Rust, equivalence, and Lean jobs; no dependency-audit job is in CI. No Windows, macOS, or Linux archive or checksum is published yet. |
+| Rust direct tests | Implemented | Workspace unit/property/fuzz/adversarial tests run by CI directly on Rust; Python reference removed 2026-12-22, historical equivalence in research certificate. |
+| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` importing 63 modules (Foundation plus 62 of the 107 family files; FairnessFix standalone, GeneralizedProof and DefinitionsIntegrated compiled after Master) and composing them into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
+| CI + release downloads | CI live; downloads not yet | GitHub Actions runs Rust, Rust-direct, and Lean jobs; no dependency-audit job is in CI. No Windows, macOS, or Linux archive or checksum is published yet. |
 | Model results | One full 30-task comparison round (2026-12-18, corrected 2026-12-19) plus later diagnostic/partial rounds | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
 | External replication / adoption | None claimed yet | No external users or independent replication are reported; `ROADMAP.md` milestones are goals, not results. |
 | Generated code maps (`docs/`) | Older maps dated 2026-12-18, stale; Code Atlas views dated 2026-12-20 | The Dec-18 maps (`python3 tools/gen_code_map.py`, `cargo arc`, `cargo atlas`) predate relational/mosaic/nested/crosslingual, syndrome/manual/thinking-trace, and UI/analysis. The newer Code Atlas views are separate; see `docs/CODE_ATLAS.md` for their measured scope and limits. |
@@ -691,37 +690,20 @@ symbol-engine extension hunt --name relational-rules --seed 42 --flaw plan
 symbol-engine extension break --name relational-rules --count 5 --seed-start 7000 --outcomes 11100
 ```
 
-## Equivalence harness
+## Direct Rust testing (Python reference removed 2026-12-22)
 
-Four Python scripts compare this workspace against the Python engine
-field by field and exit nonzero on any mismatch. Build first
-(`cargo build`, plus the examples where noted):
+The Python reference engine and its equivalence harnesses were removed
+by decision: the Rust engine is tested directly (unit, property/fuzz
+and adversarial tests in the workspace) and Lean proofs address the
+Rust engine's model/correspondence directly. Historical equivalence
+results remain in `research/quality-certificate.md` as history, not a
+current gate. `pyrng`/`PySet` remain only for seed compatibility of
+already-issued tasks.
 
 ```sh
-python3 equivalence.py         # propagation families + semantic + scoring
-python3 equivalence_new.py     # custom + compositional
-cargo build -p engine-cli --example legacy_dump && python3 equivalence_legacy.py
-python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/planning
+cargo test --workspace --all-targets
+sh lean/build.sh
 ```
-
-- `equivalence.py` — 81 propagation tasks (symmetry/tiling/pyramid/
-  irregular single, symmetry/tiling/pyramid multi,
-  symmetry_tiling/symmetry_irregular; sizes 13/25/33; seeds
-  1/42/2026) comparing ideal_rows, rules, prompt, prompt_symbol,
-  description, unique, plus scoring of the ideal answer and a
-  1-cell mutant, plus semantic cases.
-- `equivalence_new.py` — ≥20 custom specs (number/word/letter/
-  free-text/multi-part/Arabic/mixed/punctuation/explicit-grid/
-  symbols/leak-allowed, plus rejection cases) and ≥30 compositional
-  seeds, including verdicts for ideal and mutant answers.
-- `equivalence_legacy.py` — the legacy exhaustive generator
-  (`generate_task`/`generate_full_task`/`generate_tasks`): shape
-  kinds, rule-kind sets, symbol modes, palettes, budgets, degenerate
-  sizes and error messages. Only `uniqueness_detail`'s embedded
-  wall-clock seconds are normalised; node counts must match exactly.
-- `equivalence_axes.py` — axes, complexity, held-out, inference,
-  levels and planning via `crates/engine-cli/examples/axes_dump.rs`, deep equality
-  per category.
 
 ## Proof status and honest limits
 
@@ -741,9 +723,9 @@ python3 equivalence_axes.py    # axes/complexity/held-out/inference/levels/plann
   symbols + one fresh representative symbol, which decides the
   whole infinite symbol domain — never over the finite palette
   alone (`uniqueness::enforce_uniqueness_expanded`).
-- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 70 files,
-  3,248 theorems, 65,189 lines, one linked structure composed by
-  `lean/Master.lean`, which imports 63 modules in total (Foundation plus 62 of the 65 family files),
+- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 119 files,
+  4,771 theorems, 93,741 lines, one linked structure composed by
+  `lean/Master.lean`, which imports 63 modules in total (Foundation plus 62 of the 115 family files; the rest are standalone fortification/empirical/direct-model files compiled by `lean/build.sh`),
   index in `lean/INDEX.md`, recountable with `lean/count.sh`), including
   mandatory refutations: e.g. success without general capability
   gets provably harder/costlier as engine complexity and coverage
@@ -785,11 +767,10 @@ Mizan's evidence layers, full detail in
   in the certificate/matrix are historical, not current-code
   proof),
   proptest suites (36,864 configured cases/run, dev-dependency only),
-  differential fuzz vs the Python oracle (4,160 cases, 0
-  divergence/false-pass), boundary attacks (0 false pass).
+  boundary attacks (0 false pass).
 - **Gates** — `cargo fmt --check`, `clippy -D warnings`,
-  `cargo test`, rustdoc `-D warnings`, equivalence batteries:
-  all exit 0 / ALL MATCH at certification time.
+  `cargo test`, rustdoc `-D warnings`, direct Rust test batteries:
+  all exit 0 at certification time.
 
 ## Unified deviation witness, manual tests and thinking traces
 

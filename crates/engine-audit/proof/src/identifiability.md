@@ -1,0 +1,42 @@
+# Proof certificate card — `crates/engine-audit/src/identifiability.rs`
+
+> Adjacent index card, generated from `proof-map/proof-map.json`.
+> Canonical proofs live once in `lean/`; do not copy theorem bodies here.
+
+- **Segment:** `crates/engine-audit/src/identifiability.rs` (404 lines, 21 functions, 8 inline tests at snapshot)
+- **Crate:** `engine-audit`
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
+- **Source SHA-256 at classification:** `c1de166873a1dc3ff37ee2466c4391567f74700d1986ef40d8e39968885d248f`
+
+## Canonical Lean file(s)
+
+- [`lean/Identifiability.lean`](../../../../lean/Identifiability.lean)
+- [`lean/IdentifiabilityDirect.lean`](../../../../lean/IdentifiabilityDirect.lean)
+
+## Capability covered
+
+Direct Lean mirror of every public item (IdentifiabilityDirect.lean, 14 theorems) plus abstract theory (Identifiability.lean, 47 theorems): det3/contrast_weights/recover_exact/observe, l_impossible precedence and proportional_k scan, l_noise_amplification, Le Cam/hybrid/Fano bounds incl. u128 saturation; adjugate contrast identity proved for all matrices; differential vs executed Rust 587/587 rows shared with helpers (team4-direct REPORT).
+
+## Explicit gap / refutation boundary
+
+Model != executed Rust: correspondence differential-tested, not extracted; Int model vs i64/i128 Rust agrees absent i128 overflow (entries near i64::MAX) and the i64::MIN/-1 division pair; abstract linear-loading model only, no real branch loading matrix/anchor/noise bound measured, no sculpting leaf discharged, det=0 not impossibility.
+
+This card does **not** prove that the compiled Rust binary equals the Lean
+model. Correspondence evidence is the named model plus executable tests,
+equivalence/fuzz checks, and re-verification at admission boundaries.
+
+## Re-verify
+
+```sh
+  cargo test -p engine-audit identifiability
+  python3 tools/check_premise_registry.py --allow-unlinked
+  python3 tools/check_proof_map.py
+  python3 tools/check_organization.py
+```
+
+If the source hash changes, `check_proof_map.py` fails. Re-read the segment,
+reclassify it honestly, update the manifest hash/lines, then regenerate:
+
+```sh
+python3 tools/check_proof_map.py --write-cards
+```
