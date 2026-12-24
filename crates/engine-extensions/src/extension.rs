@@ -56,7 +56,7 @@
 //! `lean/SeedDistinctness.lean`; preservation under extension is
 //! proven in `lean/NoiseChannel.lean`).
 
-use engine_core::json_str;
+use engine_core::{fmt_f64, json_str};
 use std::collections::HashSet;
 
 /// Parameters for one extension task: ordered `key=value` pairs.
@@ -252,19 +252,6 @@ impl ExtensionScore {
     }
 }
 
-/// JSON number for an f64 (integral values print without `.0`).
-pub(crate) fn fmt_f64(x: f64) -> String {
-    // Audit 2026-12-20: NaN/inf printed as bare tokens, which
-    // is not JSON. Non-finite values serialize as null.
-    if !x.is_finite() {
-        "null".to_string()
-    } else if x == x.trunc() && x.abs() < 1e15 {
-        format!("{}", x as i64)
-    } else {
-        format!("{x}")
-    }
-}
-
 /// Declared acceptance equivalence (fairness fix 2026-12-21,
 /// Mohamed's question; Sol nested-attack-13/-19): prompts never
 /// forbade blank lines or leading/trailing whitespace, yet the
@@ -278,7 +265,7 @@ pub(crate) fn fmt_f64(x: f64) -> String {
 /// each line and drops blank lines; two answers are equivalent
 /// iff their normalizations are byte-identical, so the unique
 /// ideal stays unique as one declared equivalence class
-/// (lean/WhitespaceEquivalence.lean).
+/// (lean/WhitespaceTranslationValidation.lean).
 pub fn normalize_line_whitespace(text: &str) -> String {
     text.lines()
         .map(|line| line.trim())
@@ -1949,22 +1936,20 @@ mod tests {
         // the label prevents reading them as shortcut-gated).
         // Prompt and ideal bytes are unchanged.
         let registry = Registry::with_builtins();
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut stream: Vec<u8> = Vec::new();
         for name in registry.names() {
             let task = registry.generate_task(name, 7, &Vec::new()).unwrap();
-            for b in task
-                .prompt
-                .bytes()
-                .chain([0xff])
-                .chain(task.ideal.bytes())
-                .chain([0xfe])
-                .chain(task.to_json().bytes())
-                .chain([0xfd])
-            {
-                h ^= u64::from(b);
-                h = h.wrapping_mul(0x0000_0100_0000_01b3);
-            }
+            stream.extend(
+                task.prompt
+                    .bytes()
+                    .chain([0xff])
+                    .chain(task.ideal.bytes())
+                    .chain([0xfe])
+                    .chain(task.to_json().bytes())
+                    .chain([0xfd]),
+            );
         }
+        let h = engine_core::fnv1a_of(stream);
         // 2026-12-21 fairness architecture: issued prompts now
         // carry the spec-rendered answer-form block and tasks
         // carry a fairness certificate; fingerprint updated

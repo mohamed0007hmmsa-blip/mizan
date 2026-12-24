@@ -793,11 +793,7 @@ mod tests {
     }
 
     fn fingerprint(prompt: &str, ideal: &str) -> String {
-        let mut h: u64 = 0xcbf29ce484222325;
-        for b in prompt.bytes().chain([0xff]).chain(ideal.bytes()) {
-            h ^= u64::from(b);
-            h = h.wrapping_mul(0x100000001b3);
-        }
+        let h = engine_core::fnv1a_of(prompt.bytes().chain([0xff]).chain(ideal.bytes()));
         format!("{h:016x}")
     }
 

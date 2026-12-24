@@ -150,17 +150,12 @@ impl Artifact {
 
 /// Deterministic FNV-1a fingerprint over length-separated parts.
 pub fn fingerprint_parts(parts: &[&[u8]]) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for part in parts {
-        for byte in (part.len() as u64).to_le_bytes() {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        for byte in *part {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
+    let hash = engine_core::fnv1a_of(parts.iter().flat_map(|part| {
+        (part.len() as u64)
+            .to_le_bytes()
+            .into_iter()
+            .chain(part.iter().copied())
+    }));
     format!("fnv1a64:{hash:016x}")
 }
 

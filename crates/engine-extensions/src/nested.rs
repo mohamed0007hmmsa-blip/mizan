@@ -854,14 +854,7 @@ mod tests {
         // FNV-1a fingerprints recorded before the unknown-
         // symbol scoring fix: prompts, ideals and seeds of
         // the sample are byte-identical after it.
-        fn fnv(text: &str) -> u64 {
-            let mut hash = 0xcbf29ce484222325u64;
-            for byte in text.bytes() {
-                hash ^= byte as u64;
-                hash = hash.wrapping_mul(0x100000001b3);
-            }
-            hash
-        }
+        use engine_core::fnv1a as fnv;
         let ext = NestedAttack;
         let sample: [(u64, &str, &str, u64, u64); 5] = [
             (

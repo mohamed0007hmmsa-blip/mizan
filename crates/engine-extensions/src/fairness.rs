@@ -386,14 +386,10 @@ impl FairnessCertificate {
 }
 
 fn fingerprint(parts: &[&str]) -> String {
-    // FNV-1a, same family as the crate's other fingerprints.
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for part in parts {
-        for b in part.bytes().chain([0xff]) {
-            h ^= u64::from(b);
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
+    // FNV-1a over each part plus a 0xff separator byte; the
+    // stream is the scheme (lean/FairnessDirect.lean), the loop
+    // is engine-core's canonical one.
+    let h = engine_core::fnv1a_of(parts.iter().flat_map(|p| p.bytes().chain([0xff])));
     format!("{h:016x}")
 }
 

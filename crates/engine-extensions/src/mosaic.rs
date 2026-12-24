@@ -723,9 +723,44 @@ fn finish_recipe(seed: u64, recipe: &mut Recipe) {
 
 // ---------- forced reconstruction (the certificate) ----------
 
+/// `(a * b) mod m` without overflow for any `a`, `b` and
+/// `m >= 1`: coefficients in a (forged or hand-written) recipe
+/// are unbounded `usize`, and the plain product panicked in
+/// debug / wrapped in release even for recipes
+/// [`validate_recipe`] accepts (team4 safety fuzz 2026-12-24).
+/// Reducing first is exact: `(a*b) mod m` depends only on
+/// `a mod m` and `b mod m`, and the reduced product fits u128.
+fn mul_mod(a: usize, b: usize, m: usize) -> usize {
+    ((a % m) as u128 * (b % m) as u128 % m as u128) as usize
+}
+
+/// `(a + b) mod m` without overflow; see [`mul_mod`].
+fn add_mod(a: usize, b: usize, m: usize) -> usize {
+    ((a % m) as u128 + (b % m) as u128) as usize % m
+}
+
 /// Base layer: (glyph, class) per cell, a pure function of the
 /// payload. This is the mechanism's constructive law.
+///
+/// Panics with the typed validation message on a malformed
+/// recipe; external/forged recipes must go through
+/// [`try_base_layer`] (or [`validate_recipe`] first).
 pub fn base_layer(recipe: &Recipe) -> Vec<Vec<(char, usize)>> {
+    try_base_layer(recipe).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Checked [`base_layer`]: a malformed recipe (empty/ragged
+/// payload, empty palette/phrase, size outside `1..=MAX_SIZE`,
+/// class count disagreeing with the payload, ...) is a typed
+/// `Err`, never a panic. Huge-but-well-formed coefficients are
+/// accepted and computed exactly via modular reduction.
+pub fn try_base_layer(recipe: &Recipe) -> Result<Vec<Vec<(char, usize)>>, String> {
+    validate_recipe(recipe)?;
+    Ok(base_layer_validated(recipe))
+}
+
+/// [`base_layer`] body; caller must have validated the recipe.
+fn base_layer_validated(recipe: &Recipe) -> Vec<Vec<(char, usize)>> {
     let n = recipe.size;
     let mut layer = vec![vec![('.', 0usize); n]; n];
     match &recipe.payload {
@@ -739,12 +774,16 @@ pub fn base_layer(recipe: &Recipe) -> Vec<Vec<(char, usize)>> {
             let (ph, pw) = (motif.len(), motif[0].len());
             for (r, row) in layer.iter_mut().enumerate() {
                 for (c, cell) in row.iter_mut().enumerate() {
-                    let (tr, tc) = ((r + off_r) / ph, (c + off_c) / pw);
-                    let mut mc = (c + off_c) % pw;
+                    // u128: offsets are unbounded in a forged recipe.
+                    let (tr, tc) = (
+                        (r as u128 + *off_r as u128) / ph as u128,
+                        (c as u128 + *off_c as u128) / pw as u128,
+                    );
+                    let mut mc = add_mod(c, *off_c, pw);
                     if *flip_alternate && (tr + tc) % 2 == 1 {
                         mc = pw - 1 - mc;
                     }
-                    let class = motif[(r + off_r) % ph][mc];
+                    let class = motif[add_mod(r, *off_r, ph)][mc];
                     *cell = (glyphs[class], class);
                 }
             }
@@ -754,7 +793,7 @@ pub fn base_layer(recipe: &Recipe) -> Vec<Vec<(char, usize)>> {
             for (r, row) in layer.iter_mut().enumerate() {
                 for (c, cell) in row.iter_mut().enumerate() {
                     let (cr, cc) = canonical_orbit(r, c, n);
-                    let class = (a * cr + b * cc + d) % k;
+                    let class = add_mod(add_mod(mul_mod(*a, cr, k), mul_mod(*b, cc, k), k), *d, k);
                     *cell = (glyphs[class], class);
                 }
             }
@@ -768,7 +807,7 @@ pub fn base_layer(recipe: &Recipe) -> Vec<Vec<(char, usize)>> {
             let bg = bg_glyphs.len();
             for (r, row) in layer.iter_mut().enumerate() {
                 for (c, cell) in row.iter_mut().enumerate() {
-                    let class = (bg_a * r + bg_b * c) % bg;
+                    let class = add_mod(mul_mod(*bg_a, r, bg), mul_mod(*bg_b, c, bg), bg);
                     *cell = (bg_glyphs[class], class);
                 }
             }
@@ -810,9 +849,9 @@ pub fn base_layer(recipe: &Recipe) -> Vec<Vec<(char, usize)>> {
             for (r, row) in layer.iter_mut().enumerate() {
                 for (c, cell) in row.iter_mut().enumerate() {
                     let mut best = 0usize;
-                    let mut best_dist = usize::MAX;
+                    let mut best_dist = u128::MAX;
                     for (index, (sr, sc, _)) in seeds.iter().enumerate() {
-                        let dist = r.abs_diff(*sr) + c.abs_diff(*sc);
+                        let dist = r.abs_diff(*sr) as u128 + c.abs_diff(*sc) as u128;
                         if dist < best_dist {
                             best_dist = dist;
                             best = index;
@@ -832,12 +871,15 @@ pub fn base_layer(recipe: &Recipe) -> Vec<Vec<(char, usize)>> {
         } => {
             for (r, row) in layer.iter_mut().enumerate() {
                 let letters: Vec<char> = words[r % words.len()].chars().collect();
-                let shift = shift_a * r + shift_b;
                 for (c, cell) in row.iter_mut().enumerate() {
-                    let glyph = if (c + sep_offset).is_multiple_of(*sep_every) {
+                    let glyph = if add_mod(c, *sep_offset, *sep_every) == 0 {
                         sep_glyphs[(r + c) % sep_glyphs.len()]
                     } else {
-                        letters[(c + shift) % letters.len()]
+                        letters[add_mod(
+                            add_mod(c, mul_mod(*shift_a, r, letters.len()), letters.len()),
+                            *shift_b,
+                            letters.len(),
+                        )]
                     };
                     let class = (glyph as usize + r) % recipe.classes;
                     *cell = (glyph, class);
@@ -855,10 +897,12 @@ pub fn base_layer(recipe: &Recipe) -> Vec<Vec<(char, usize)>> {
             let side = bitmap.len();
             for (r, row) in layer.iter_mut().enumerate() {
                 for (c, cell) in row.iter_mut().enumerate() {
-                    let (lr, lc) = ((r + off_r) % spacing, (c + off_c) % spacing);
+                    let (lr, lc) = (add_mod(r, *off_r, *spacing), add_mod(c, *off_c, *spacing));
                     let stamped = lr < side && lc < side && bitmap[lr].as_bytes()[lc] == b'#';
                     *cell = if stamped {
-                        let parity = ((r + off_r) / spacing + (c + off_c) / spacing) % 2;
+                        let parity = (((r as u128 + *off_r as u128) / *spacing as u128
+                            + (c as u128 + *off_c as u128) / *spacing as u128)
+                            % 2) as usize;
                         (glyph_on[parity], 2 + parity)
                     } else {
                         let parity = (r + c) % 2;
@@ -874,13 +918,17 @@ pub fn base_layer(recipe: &Recipe) -> Vec<Vec<(char, usize)>> {
         } => {
             for (r, row) in layer.iter_mut().enumerate() {
                 for (c, cell) in row.iter_mut().enumerate() {
-                    let class = (coeff[0] * r * r
-                        + coeff[1] * c * c
-                        + coeff[2] * r * c
-                        + coeff[3] * r
-                        + coeff[4] * c
-                        + coeff[5])
-                        % modulus;
+                    let m = *modulus;
+                    let class = [
+                        mul_mod(mul_mod(coeff[0], r, m), r, m),
+                        mul_mod(mul_mod(coeff[1], c, m), c, m),
+                        mul_mod(mul_mod(coeff[2], r, m), c, m),
+                        mul_mod(coeff[3], r, m),
+                        mul_mod(coeff[4], c, m),
+                        coeff[5] % m,
+                    ]
+                    .into_iter()
+                    .fold(0usize, |acc, term| add_mod(acc, term, m));
                     *cell = (glyphs[class], class);
                 }
             }
@@ -921,8 +969,24 @@ fn canonical_orbit(r: usize, c: usize, n: usize) -> (usize, usize) {
 /// the overlay class in reading order, then the colour law.
 /// Pure and deterministic; this function *is* the uniqueness
 /// proof obligation discharged by construction.
+///
+/// Panics with the typed validation message on a malformed
+/// recipe; external/forged recipes must go through
+/// [`try_reconstruct`].
 pub fn reconstruct(recipe: &Recipe) -> Vec<Vec<String>> {
-    let base = base_layer(recipe);
+    try_reconstruct(recipe).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Checked [`reconstruct`]: malformed recipe is a typed `Err`,
+/// never a panic (see [`try_base_layer`]).
+pub fn try_reconstruct(recipe: &Recipe) -> Result<Vec<Vec<String>>, String> {
+    validate_recipe(recipe)?;
+    Ok(reconstruct_validated(recipe))
+}
+
+/// [`reconstruct`] body; caller must have validated the recipe.
+fn reconstruct_validated(recipe: &Recipe) -> Vec<Vec<String>> {
+    let base = base_layer_validated(recipe);
     let letters: Vec<char> = recipe
         .phrase
         .chars()
@@ -943,8 +1007,15 @@ pub fn reconstruct(recipe: &Recipe) -> Vec<Vec<String>> {
                     } else {
                         *glyph
                     };
-                    let colour = recipe.palette
-                        [(recipe.colour_a * r + recipe.colour_b * c + class) % palette_len];
+                    let colour = recipe.palette[add_mod(
+                        add_mod(
+                            mul_mod(recipe.colour_a, r, palette_len),
+                            mul_mod(recipe.colour_b, c, palette_len),
+                            palette_len,
+                        ),
+                        *class,
+                        palette_len,
+                    )];
                     format!("{colour}{shown}")
                 })
                 .collect()
@@ -954,9 +1025,13 @@ pub fn reconstruct(recipe: &Recipe) -> Vec<Vec<String>> {
 
 /// Does `grid` satisfy every stated rule of `recipe`? Cellwise
 /// check against the forced reconstruction (audit helper; the
-/// generation path never searches with it).
+/// generation path never searches with it). A malformed recipe
+/// satisfies nothing: `false`, never a panic.
 pub fn satisfies(recipe: &Recipe, grid: &[Vec<String>]) -> bool {
-    grid == reconstruct(recipe).as_slice()
+    match try_reconstruct(recipe) {
+        Ok(expected) => grid == expected.as_slice(),
+        Err(_) => false,
+    }
 }
 
 // ---------- independent certificate verification ----------
@@ -1152,13 +1227,13 @@ fn independent_class_glyph(recipe: &Recipe, r: usize, c: usize) -> (usize, char)
             flip_alternate,
         } => {
             let (ph, pw) = (motif.len(), motif[0].len());
-            let tile_r = (r + off_r) / ph;
-            let tile_c = (c + off_c) / pw;
-            let mut mc = (c + off_c) % pw;
+            let tile_r = (r as u128 + *off_r as u128) / ph as u128;
+            let tile_c = (c as u128 + *off_c as u128) / pw as u128;
+            let mut mc = add_mod(c, *off_c, pw);
             if *flip_alternate && (tile_r + tile_c) % 2 == 1 {
                 mc = pw - 1 - mc;
             }
-            let class = motif[(r + off_r) % ph][mc];
+            let class = motif[add_mod(r, *off_r, ph)][mc];
             (class, glyphs[class])
         }
         Payload::Symmetry { glyphs, a, b, d } => {
@@ -1168,7 +1243,8 @@ fn independent_class_glyph(recipe: &Recipe, r: usize, c: usize) -> (usize, char)
             let fr = r.min(n - 1 - r);
             let fc = c.min(n - 1 - c);
             let (cr, cc) = (fr.min(fc), fr.max(fc));
-            let class = (a * cr + b * cc + d) % glyphs.len();
+            let k = glyphs.len();
+            let class = add_mod(add_mod(mul_mod(*a, cr, k), mul_mod(*b, cc, k), k), *d, k);
             (class, glyphs[class])
         }
         Payload::Path {
@@ -1178,7 +1254,7 @@ fn independent_class_glyph(recipe: &Recipe, r: usize, c: usize) -> (usize, char)
             threads,
         } => {
             let bg = bg_glyphs.len();
-            let mut class = (bg_a * r + bg_b * c) % bg;
+            let mut class = add_mod(mul_mod(*bg_a, r, bg), mul_mod(*bg_b, c, bg), bg);
             let mut glyph = bg_glyphs[class];
             for (index, (sr, sc, steps, word)) in threads.iter().enumerate() {
                 let letters: Vec<char> = word.chars().collect();
@@ -1207,7 +1283,9 @@ fn independent_class_glyph(recipe: &Recipe, r: usize, c: usize) -> (usize, char)
             let (index, (_, _, glyph)) = seeds
                 .iter()
                 .enumerate()
-                .min_by_key(|(index, (sr, sc, _))| (r.abs_diff(*sr) + c.abs_diff(*sc), *index))
+                .min_by_key(|(index, (sr, sc, _))| {
+                    (r.abs_diff(*sr) as u128 + c.abs_diff(*sc) as u128, *index)
+                })
                 .unwrap();
             (index, *glyph)
         }
@@ -1219,11 +1297,15 @@ fn independent_class_glyph(recipe: &Recipe, r: usize, c: usize) -> (usize, char)
             sep_every,
             sep_offset,
         } => {
-            let glyph = if (c + sep_offset).is_multiple_of(*sep_every) {
+            let glyph = if add_mod(c, *sep_offset, *sep_every) == 0 {
                 sep_glyphs[(r + c) % sep_glyphs.len()]
             } else {
                 let letters: Vec<char> = words[r % words.len()].chars().collect();
-                letters[(c + shift_a * r + shift_b) % letters.len()]
+                letters[add_mod(
+                    add_mod(c, mul_mod(*shift_a, r, letters.len()), letters.len()),
+                    *shift_b,
+                    letters.len(),
+                )]
             };
             ((glyph as usize + r) % recipe.classes, glyph)
         }
@@ -1236,12 +1318,14 @@ fn independent_class_glyph(recipe: &Recipe, r: usize, c: usize) -> (usize, char)
             glyph_off,
         } => {
             let side = bitmap.len();
-            let (lr, lc) = ((r + off_r) % spacing, (c + off_c) % spacing);
+            let (lr, lc) = (add_mod(r, *off_r, *spacing), add_mod(c, *off_c, *spacing));
             let stamped = lr < side
                 && lc < bitmap[lr].chars().count()
                 && bitmap[lr].chars().nth(lc) == Some('#');
             if stamped {
-                let parity = ((r + off_r) / spacing + (c + off_c) / spacing) % 2;
+                let parity = (((r as u128 + *off_r as u128) / *spacing as u128
+                    + (c as u128 + *off_c as u128) / *spacing as u128)
+                    % 2) as usize;
                 (2 + parity, glyph_on[parity])
             } else {
                 let parity = (r + c) % 2;
@@ -1253,10 +1337,25 @@ fn independent_class_glyph(recipe: &Recipe, r: usize, c: usize) -> (usize, char)
             coeff,
             modulus,
         } => {
-            let class = ((coeff[0] * r + coeff[2] * c + coeff[3]) * r
-                + (coeff[1] * c + coeff[4]) * c
-                + coeff[5])
-                % modulus;
+            // Horner form, each step reduced mod m (exact, no overflow).
+            let m = *modulus;
+            let class = add_mod(
+                add_mod(
+                    mul_mod(
+                        add_mod(
+                            add_mod(mul_mod(coeff[0], r, m), mul_mod(coeff[2], c, m), m),
+                            coeff[3],
+                            m,
+                        ),
+                        r,
+                        m,
+                    ),
+                    mul_mod(add_mod(mul_mod(coeff[1], c, m), coeff[4], m), c, m),
+                    m,
+                ),
+                coeff[5],
+                m,
+            );
             (class, glyphs[class])
         }
         Payload::Nested { glyphs, twist } => {
@@ -1309,9 +1408,16 @@ pub fn independent_grid(recipe: &Recipe) -> Result<Vec<Vec<String>>, String> {
                     } else {
                         base_glyph
                     };
-                    let colour =
-                        recipe.palette[(recipe.colour_a * r + recipe.colour_b * c + class)
-                            % recipe.palette.len()];
+                    let palette_len = recipe.palette.len();
+                    let colour = recipe.palette[add_mod(
+                        add_mod(
+                            mul_mod(recipe.colour_a, r, palette_len),
+                            mul_mod(recipe.colour_b, c, palette_len),
+                            palette_len,
+                        ),
+                        class,
+                        palette_len,
+                    )];
                     format!("{colour}{glyph}")
                 })
                 .collect()
@@ -1786,7 +1892,22 @@ fn glyph_list(glyphs: &[char]) -> String {
 /// The numbered rules stating the full recipe: mechanism law,
 /// weave law and colour law interlocked. A solver given only
 /// these rules can reconstruct exactly one grid.
+/// Stated rules for `recipe`. Panics with the typed validation
+/// message on a malformed recipe; external/forged recipes must
+/// go through [`try_describe_recipe`].
 pub fn describe_recipe(recipe: &Recipe) -> Vec<String> {
+    try_describe_recipe(recipe).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Checked [`describe_recipe`]: malformed recipe is a typed
+/// `Err`, never a panic (see [`try_base_layer`]).
+pub fn try_describe_recipe(recipe: &Recipe) -> Result<Vec<String>, String> {
+    validate_recipe(recipe)?;
+    Ok(describe_recipe_validated(recipe))
+}
+
+/// [`describe_recipe`] body; caller must have validated.
+fn describe_recipe_validated(recipe: &Recipe) -> Vec<String> {
     let n = recipe.size;
     let mut rules = vec![format!(
         "Grid {n}x{n}; rows and columns count from 0. Every cell holds one token: colour letter + glyph. First compute each cell's class and base glyph by the mechanism law, then apply the weave law, then the colour law. Exactly one grid satisfies all laws together."
@@ -3254,7 +3375,13 @@ pub fn generate_diverse_batch(
     } else {
         count
     };
-    let mut tasks: Vec<ExtensionTask> = Vec::with_capacity(count);
+    // Checked reserve (same class as battery count fuzz
+    // 2026-12-23): with_capacity(huge count) aborted instead of
+    // erroring; unallocatable counts are a loud error.
+    let mut tasks: Vec<ExtensionTask> = Vec::new();
+    tasks
+        .try_reserve_exact(count)
+        .map_err(|e| format!("batch count {count} cannot be allocated: {e}"))?;
     let mut seen: HashSet<String> = HashSet::new();
     let mut seen_canonical: HashSet<String> = HashSet::new();
     let mut mechanism_counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -3263,7 +3390,9 @@ pub fn generate_diverse_batch(
         if tasks.len() >= count {
             break;
         }
-        let seed = seed_start + attempt as u64;
+        // wrapping: seed_start near u64::MAX must not panic;
+        // wrapped seeds are deduplicated by the seen sets below.
+        let seed = seed_start.wrapping_add(attempt as u64);
         let task = Mosaic.generate(seed, params)?;
         let mechanism = task.meta("mechanism").unwrap_or("").to_string();
         if mechanism_counts.get(&mechanism).copied().unwrap_or(0) >= mechanism_cap {
@@ -3298,6 +3427,276 @@ mod tests {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
+    }
+
+    #[test]
+    fn diverse_batch_huge_count_is_loud_error_not_abort() {
+        // Same allocation class as the battery count fuzz
+        // 2026-12-23: with_capacity(huge) aborted the process.
+        let err = generate_diverse_batch(1, usize::MAX, &params(&[])).unwrap_err();
+        assert!(err.contains("cannot be allocated"), "{err}");
+    }
+
+    #[test]
+    fn forged_recipe_is_typed_error_never_panic() {
+        // Team4 safety fuzz 2026-12-24: base_layer / reconstruct /
+        // satisfies / describe_recipe panicked (index, div-by-zero,
+        // overflow) on forged pub-field recipes, and huge
+        // coefficients overflow-panicked even when validate_recipe
+        // accepted the recipe (independent_grid included).
+        fn recipe(payload: Payload, classes: usize) -> Recipe {
+            Recipe {
+                mechanism: "forged".into(),
+                size: 4,
+                level: 1,
+                classes,
+                palette: vec!['R', 'B'],
+                colour_a: 1,
+                colour_b: 1,
+                phrase: "abc".into(),
+                overlay_class: 0,
+                payload,
+            }
+        }
+        let m = usize::MAX;
+        let malformed = [
+            recipe(
+                Payload::Tiling {
+                    motif: vec![],
+                    glyphs: vec!['#'],
+                    off_r: 0,
+                    off_c: 0,
+                    flip_alternate: false,
+                },
+                1,
+            ),
+            recipe(
+                Payload::Tiling {
+                    motif: vec![vec![0, 1], vec![0]],
+                    glyphs: vec!['#', '+'],
+                    off_r: 0,
+                    off_c: 0,
+                    flip_alternate: true,
+                },
+                2,
+            ),
+            recipe(
+                Payload::Symmetry {
+                    glyphs: vec![],
+                    a: 1,
+                    b: 1,
+                    d: 0,
+                },
+                0,
+            ),
+            recipe(
+                Payload::Path {
+                    bg_glyphs: vec![],
+                    bg_a: 1,
+                    bg_b: 1,
+                    threads: vec![],
+                },
+                0,
+            ),
+            recipe(
+                Payload::Path {
+                    bg_glyphs: vec!['.'],
+                    bg_a: 0,
+                    bg_b: 0,
+                    threads: vec![(0, 0, "E".into(), "".into())],
+                },
+                2,
+            ),
+            recipe(Payload::Region { seeds: vec![] }, 0),
+            recipe(
+                Payload::WordWeave {
+                    words: vec![],
+                    shift_a: 1,
+                    shift_b: 0,
+                    sep_glyphs: vec!['#'],
+                    sep_every: 2,
+                    sep_offset: 0,
+                },
+                2,
+            ),
+            recipe(
+                Payload::WordWeave {
+                    words: vec!["abc".into()],
+                    shift_a: 1,
+                    shift_b: 0,
+                    sep_glyphs: vec![],
+                    sep_every: 0,
+                    sep_offset: 0,
+                },
+                2,
+            ),
+            recipe(
+                Payload::Stamp {
+                    bitmap: vec!["###".into(), "#".into()],
+                    spacing: 3,
+                    off_r: 0,
+                    off_c: 0,
+                    glyph_on: ['#', '+'],
+                    glyph_off: ['.', ','],
+                },
+                4,
+            ),
+            recipe(
+                Payload::Arithmetic {
+                    glyphs: vec!['#'],
+                    coeff: [1; 6],
+                    modulus: 0,
+                },
+                1,
+            ),
+            recipe(
+                Payload::Nested {
+                    glyphs: vec![],
+                    twist: 2,
+                },
+                0,
+            ),
+        ];
+        for bad in &malformed {
+            assert!(validate_recipe(bad).is_err());
+            assert!(try_base_layer(bad).is_err());
+            assert!(try_reconstruct(bad).is_err());
+            assert!(try_describe_recipe(bad).is_err());
+            assert!(independent_grid(bad).is_err());
+            assert!(!satisfies(bad, &[]));
+        }
+        // Recipe-level forgeries on a well-formed payload.
+        let mut bad = recipe(
+            Payload::Symmetry {
+                glyphs: vec!['#', '+'],
+                a: 1,
+                b: 1,
+                d: 0,
+            },
+            2,
+        );
+        bad.palette = vec![];
+        assert!(try_reconstruct(&bad).is_err() && !satisfies(&bad, &[]));
+        bad.palette = vec!['R', 'B'];
+        bad.phrase = "   ".into();
+        assert!(try_reconstruct(&bad).is_err() && !satisfies(&bad, &[]));
+        bad.phrase = "abc".into();
+        bad.size = MAX_SIZE + 1;
+        assert!(try_reconstruct(&bad).is_err() && !satisfies(&bad, &[]));
+
+        // Huge coefficients: validate_recipe accepts, so every
+        // path must compute exactly (modular reduction), and the
+        // two implementations must still agree cell for cell.
+        let huge = [
+            recipe(
+                Payload::Symmetry {
+                    glyphs: vec!['#', '+'],
+                    a: m,
+                    b: m,
+                    d: m,
+                },
+                2,
+            ),
+            recipe(
+                Payload::Tiling {
+                    motif: vec![vec![0, 1], vec![1, 0]],
+                    glyphs: vec!['#', '+'],
+                    off_r: m,
+                    off_c: m,
+                    flip_alternate: true,
+                },
+                2,
+            ),
+            recipe(
+                Payload::Path {
+                    bg_glyphs: vec!['.', ','],
+                    bg_a: m,
+                    bg_b: m,
+                    threads: vec![],
+                },
+                2,
+            ),
+            recipe(
+                Payload::WordWeave {
+                    words: vec!["abc".into()],
+                    shift_a: m,
+                    shift_b: m,
+                    sep_glyphs: vec!['#'],
+                    sep_every: 2,
+                    sep_offset: m,
+                },
+                2,
+            ),
+            recipe(
+                Payload::Stamp {
+                    bitmap: vec!["#.".into(), ".#".into()],
+                    spacing: 3,
+                    off_r: m,
+                    off_c: m,
+                    glyph_on: ['#', '+'],
+                    glyph_off: ['.', ','],
+                },
+                4,
+            ),
+            recipe(
+                Payload::Arithmetic {
+                    glyphs: vec!['#', '+'],
+                    coeff: [m; 6],
+                    modulus: 2,
+                },
+                2,
+            ),
+            recipe(
+                Payload::Nested {
+                    glyphs: vec!['#', '+'],
+                    twist: m,
+                },
+                2,
+            ),
+        ];
+        for good in &huge {
+            assert!(validate_recipe(good).is_ok(), "{:?}", good.payload);
+            let grid = try_reconstruct(good).unwrap();
+            assert_eq!(grid, independent_grid(good).unwrap());
+            assert_eq!(grid, reconstruct(good));
+            assert!(satisfies(good, &grid));
+            assert!(!try_describe_recipe(good).unwrap().is_empty());
+            assert_eq!(try_base_layer(good).unwrap().len(), good.size);
+        }
+        // Huge colour law on a well-formed payload.
+        let mut good = recipe(
+            Payload::Symmetry {
+                glyphs: vec!['#', '+'],
+                a: 1,
+                b: 1,
+                d: 0,
+            },
+            2,
+        );
+        good.colour_a = m;
+        good.colour_b = m;
+        assert_eq!(
+            try_reconstruct(&good).unwrap(),
+            independent_grid(&good).unwrap()
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "malformed recipe")]
+    fn reconstruct_wrapper_panics_loudly_on_forged_recipe() {
+        let bad = Recipe {
+            mechanism: "forged".into(),
+            size: 4,
+            level: 1,
+            classes: 0,
+            palette: vec!['R'],
+            colour_a: 1,
+            colour_b: 1,
+            phrase: "abc".into(),
+            overlay_class: 0,
+            payload: Payload::Region { seeds: vec![] },
+        };
+        let _ = reconstruct(&bad);
     }
 
     /// AUDIT ONLY (tests): exact cellwise singleton check.
@@ -4345,14 +4744,7 @@ mod tests {
         // FNV-1a fingerprints recorded before the unknown-
         // symbol scoring fix: prompts, ideals and seeds of
         // the sample are byte-identical after it.
-        fn fnv(text: &str) -> u64 {
-            let mut hash = 0xcbf29ce484222325u64;
-            for byte in text.bytes() {
-                hash ^= byte as u64;
-                hash = hash.wrapping_mul(0x100000001b3);
-            }
-            hash
-        }
+        use engine_core::fnv1a as fnv;
         let sample: [(u64, u64, u64); 5] = [
             (0, 0x586a5fb5678a4e8c, 0x4065bc230211aaa3),
             (1, 0x44f19b1e835e6aca, 0x8fb919ae835e0f62),
