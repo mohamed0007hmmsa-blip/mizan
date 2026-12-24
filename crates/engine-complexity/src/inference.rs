@@ -48,27 +48,110 @@ pub const SHAPE_LABELS: [(&str, &str, &[&str]); 10] = [
     ("diagonal", "diagonal", &["diagonal line"]),
 ];
 
-const RULE_FORMAT_HINT: &str = concat!(
-    "Answer with one rule per line, in this exact form: ",
-    "RULE count target=symbol value=* n=4 op==; ",
-    "RULE percentage target=symbol value=# p=40 op==; ",
-    "RULE mixed target=color value1=red n1=3 value2=blue p2=50; ",
-    "RULE equal_division target=color values=red,blue each=4; ",
-    "RULE adjacency_ban first=symbol:* second=symbol:# direction=any radius=1; ",
-    "RULE adjacency_require first=symbol:# second=symbol:* direction=any radius=1; ",
-    "RULE position x=1 y=2 color=red symbol=*; ",
-    "RULE symmetry axis=vertical; ",
-    "RULE tiling period_x=2 period_y=2; ",
-    "RULE exclusion x0=0 y0=0 x1=1 y1=1; ",
-    "RULE construction shape=pyramid apex_x=2 apex_y=0 rows=3. ",
-    "Omit the parts a rule does not have. ",
-    "Value domains: op is one of ==, >=, <=; target is color ",
-    "or symbol; axis is vertical, horizontal or both; ",
-    "direction is any, left or right; adjacency first/second ",
-    "are color:<name> or symbol:<symbol>; construction shape ",
-    "is pyramid. Coordinates: x counts columns from 0 at the ",
-    "left and y counts rows from 0 at the top."
-);
+/// One example per rule kind, with fallbacks. Examples are
+/// chosen at issuance so no example equals an ideal rule of
+/// this item: a concrete example that coincides with the
+/// ideal (symmetry axis=vertical, tiling 2x2, ...) is a
+/// copyable answer, not a format hint (2026-12-22 fortify
+/// fuzz). The count/percentage examples also previously
+/// taught `op==`, which does not parse: canonical text is
+/// `op===` (the `=` separator plus the `==` operator).
+const RULE_EXAMPLES: &[&[&str]] = &[
+    &[
+        "RULE count target=symbol value=* n=4 op===",
+        "RULE count target=symbol value=* n=7 op===",
+        "RULE count target=color value=red n=3 op=>=",
+        "RULE count target=<target> value=<value> n=<n> op=<op>",
+    ],
+    &[
+        "RULE percentage target=symbol value=# p=40 op===",
+        "RULE percentage target=symbol value=# p=65 op===",
+        "RULE percentage target=color value=blue p=25 op=<=",
+        "RULE percentage target=<target> value=<value> p=<p> op=<op>",
+    ],
+    &[
+        "RULE mixed target=color value1=red n1=3 value2=blue p2=50",
+        "RULE mixed target=color value1=red n1=2 value2=blue p2=25",
+        "RULE mixed target=symbol value1=* n1=5 value2=# p2=20",
+        "RULE mixed target=<target> value1=<v1> n1=<n1> value2=<v2> p2=<p2>",
+    ],
+    &[
+        "RULE equal_division target=color values=red,blue each=4",
+        "RULE equal_division target=color values=red,blue each=3",
+        "RULE equal_division target=symbol values=*,# each=2",
+        "RULE equal_division target=<target> values=<v1,v2> each=<n>",
+    ],
+    &[
+        "RULE adjacency_ban first=symbol:* second=symbol:# direction=any radius=1",
+        "RULE adjacency_ban first=symbol:# second=symbol:* direction=any radius=1",
+        "RULE adjacency_ban first=color:red second=color:blue direction=left radius=1",
+        "RULE adjacency_ban first=<kind:value> second=<kind:value> direction=<dir> radius=<r>",
+    ],
+    &[
+        "RULE adjacency_require first=symbol:# second=symbol:* direction=any radius=1",
+        "RULE adjacency_require first=symbol:* second=symbol:# direction=any radius=1",
+        "RULE adjacency_require first=color:blue second=color:red direction=right radius=1",
+        "RULE adjacency_require first=<kind:value> second=<kind:value> direction=<dir> radius=<r>",
+    ],
+    &[
+        "RULE position x=1 y=2 color=red symbol=*",
+        "RULE position x=3 y=1 color=blue symbol=#",
+        "RULE position x=0 y=4 color=green symbol=+",
+        "RULE position x=<x> y=<y> color=<color> symbol=<symbol>",
+    ],
+    &[
+        "RULE symmetry axis=vertical",
+        "RULE symmetry axis=horizontal",
+        "RULE symmetry axis=both",
+        "RULE symmetry axis=<axis>",
+    ],
+    &[
+        "RULE tiling period_x=2 period_y=2",
+        "RULE tiling period_x=3 period_y=2",
+        "RULE tiling period_x=2 period_y=3",
+        "RULE tiling period_x=<px> period_y=<py>",
+    ],
+    &[
+        "RULE exclusion x0=0 y0=0 x1=1 y1=1",
+        "RULE exclusion x0=0 y0=0 x1=2 y1=1",
+        "RULE exclusion x0=1 y0=1 x1=2 y1=2",
+        "RULE exclusion x0=<x0> y0=<y0> x1=<x1> y1=<y1>",
+    ],
+    &[
+        "RULE construction shape=pyramid apex_x=2 apex_y=0 rows=3",
+        "RULE construction shape=pyramid apex_x=3 apex_y=0 rows=4",
+        "RULE construction shape=pyramid apex_x=1 apex_y=0 rows=2",
+        "RULE construction shape=<shape> apex_x=<x> apex_y=<y> rows=<n>",
+    ],
+];
+
+/// Format hint whose concrete examples never equal any of
+/// `ideals` (the placeholder fallback cannot equal a
+/// canonical rule). Every concrete example parses as a
+/// canonical rule; pinned by test.
+fn rule_format_hint(ideals: &[String]) -> String {
+    let examples: Vec<&str> = RULE_EXAMPLES
+        .iter()
+        .map(|variants| {
+            variants
+                .iter()
+                .copied()
+                .find(|ex| !ideals.iter().any(|ideal| ideal == ex))
+                .unwrap_or(variants[variants.len() - 1])
+        })
+        .collect();
+    format!(
+        "Answer with one rule per line, in this exact form: {}. \
+         Omit the parts a rule does not have. \
+         Value domains: op is one of ==, >=, <=; target is color \
+         or symbol; axis is vertical, horizontal or both; \
+         direction is any, left or right; adjacency first/second \
+         are color:<name> or symbol:<symbol>; construction shape \
+         is pyramid. Coordinates: x counts columns from 0 at the \
+         left and y counts rows from 0 at the top.",
+        examples.join("; ")
+    )
+}
 
 /// Legend for the drawing text embedded in rule/resemblance
 /// prompts (`format_drawing` rows: comma-joined `color=symbol`
@@ -91,16 +174,35 @@ pub fn normalise_label(text: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    while text.ends_with('.') {
-        text.pop();
-    }
-    for article in ["a ", "an ", "the "] {
-        if let Some(rest) = text.strip_prefix(article) {
-            text = rest.to_string();
-            break;
+    // Iterate to a fixed point: stripping a trailing full
+    // stop can expose a trailing space ("cross ." -> "cross ")
+    // and stripping one article can expose another
+    // ("the the cross"). The single pass was not idempotent
+    // and scored "the cross ." 0 (2026-12-22 fortify fuzz:
+    // 1793/20000 generated labels). Each iteration that
+    // changes the text shortens it, so this terminates, and
+    // the result is idempotent by construction.
+    loop {
+        let before = text.clone();
+        while text.ends_with('.') {
+            text.pop();
+        }
+        text = text.trim_end().to_string();
+        for article in ["a ", "an ", "the "] {
+            if let Some(rest) = text.strip_prefix(article) {
+                text = rest.to_string();
+                break;
+            }
+        }
+        // An article alone ("the.", "a the .") is no label.
+        if ["a", "an", "the"].contains(&text.as_str()) {
+            text = String::new();
+        }
+        text = text.trim().to_string();
+        if text == before {
+            return text;
         }
     }
-    text
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -244,28 +346,32 @@ fn make_inference_task_inner(
         // remains identifiable only from the drawing itself --
         // that underdetermination is the reverse-inference
         // measurement, stated as a limit in the research note.
+        let ideal = describe_rule(rule);
+        let hint = rule_format_hint(std::slice::from_ref(&ideal));
         let prompt = format!(
             "The drawing below was made by following a set of \
              rules. State the one generating rule this item asks \
-             for.\n\n{DRAWING_LEGEND}\n\n{drawing_text}\n\n{RULE_FORMAT_HINT}"
+             for.\n\n{DRAWING_LEGEND}\n\n{drawing_text}\n\n{hint}"
         );
         return Ok(InferenceTask {
             kind: kind.to_string(),
             prompt,
-            ideal_answer: describe_rule(rule),
-            source_rule_ids: vec![describe_rule(rule)],
+            ideal_answer: ideal.clone(),
+            source_rule_ids: vec![ideal],
             aliases: Vec::new(),
         });
     }
     if kind == "resemblance" {
-        let (label, aliases) = match shape_label_for(task) {
-            Ok(pair) => pair,
-            Err(e) => match explicit_label {
-                Some((label, aliases)) if !label.trim().is_empty() => {
-                    (label.to_string(), aliases.to_vec())
-                }
-                _ => return Err(e),
-            },
+        // An explicit label wins over the recorded shape_kind:
+        // silently ignoring a caller-supplied label minted an
+        // item whose ideal was not the label asked for
+        // (2026-12-22 fortify fuzz). Empty explicit label
+        // falls back to the recorded family.
+        let (label, aliases) = match explicit_label {
+            Some((label, aliases)) if !label.trim().is_empty() => {
+                (label.trim().to_string(), aliases.to_vec())
+            }
+            _ => shape_label_for(task)?,
         };
         let prompt = format!(
             "What does this shape resemble / what is it? \
@@ -295,21 +401,51 @@ fn make_inference_task_inner(
     }
     let mut ideal_lines: Vec<String> = rules.iter().map(describe_rule).collect();
     ideal_lines.sort();
+    // A duplicated generating rule is one rule to state, not
+    // two: the multiset ideal scored stating it once 0 with a
+    // "duplicated" issue naming the wrong side
+    // (2026-12-22 fortify fuzz).
+    ideal_lines.dedup();
     // TASK/SEED are engine-private bookkeeping and must never
     // reach the model; a canonical description carries them as
     // its first lines (60 of 60 sampled general-rule prompts,
-    // 2026-12-20 audit). Strip exactly those lines; the rest of
-    // the text and the ideal are unchanged.
-    let description = engine_text::textgen::strip_task_seed_lines(description);
+    // 2026-12-20 audit). A canonical description ALSO carries
+    // every generating rule as a verbatim `RULE ...` line, so
+    // the unstripped prompt contained the whole ideal answer
+    // and the item measured copying, not inference
+    // (2026-12-22 fortify fuzz). Strip TASK/SEED lines, every
+    // `RULE ` line, and any line containing an ideal line;
+    // the remaining text (SIZE/SHAPE/ROW/...) is the evidence.
+    let stripped = engine_text::textgen::strip_task_seed_lines(description);
+    let kept: Vec<&str> = stripped
+        .lines()
+        .filter(|line| {
+            let t = line.trim();
+            !t.starts_with("RULE ")
+                && !ideal_lines
+                    .iter()
+                    .any(|ideal| line.contains(ideal.as_str()))
+        })
+        .collect();
+    if kept.iter().all(|line| line.trim().is_empty()) {
+        return Err(
+            "task description carries no evidence text once TASK/SEED/RULE \
+             lines are stripped: a general-rule item needs the text the \
+             symbols/shapes appear in"
+                .to_string(),
+        );
+    }
+    let description = kept.join("\n") + "\n";
+    let hint = rule_format_hint(&ideal_lines);
     let prompt = format!(
         "What is the GENERAL RULE behind the symbols/shapes in this \
-         text? State every rule.\n\n{description}\n{RULE_FORMAT_HINT}"
+         text? State every rule.\n\n{description}\n{hint}"
     );
     Ok(InferenceTask {
         kind: kind.to_string(),
         prompt,
         ideal_answer: ideal_lines.join("\n"),
-        source_rule_ids: rules.iter().map(describe_rule).collect(),
+        source_rule_ids: ideal_lines,
         aliases: Vec::new(),
     })
 }
@@ -319,7 +455,15 @@ fn make_inference_task_inner(
 pub fn make_inference_tasks(task: &Task) -> Result<Vec<InferenceTask>, String> {
     let mut items = Vec::new();
     for i in 0..task.rules.len() {
-        items.push(make_inference_task(task, "rule", i as i64)?);
+        let item = make_inference_task(task, "rule", i as i64)?;
+        // Duplicated generating rules mint one item, not two
+        // identical items double-counted in a battery.
+        if !items
+            .iter()
+            .any(|prev: &InferenceTask| prev.ideal_answer == item.ideal_answer)
+        {
+            items.push(item);
+        }
     }
     items.push(make_inference_task(task, "resemblance", 0)?);
     items.push(make_inference_task(task, "general_rule", 0)?);
@@ -431,6 +575,9 @@ fn verify_general_rule_answer(ideal_answer: &str, model_answer: &str) -> Inferen
         }
     }
     ideal_identities.sort();
+    // Same dedup as issuance: a duplicated ideal line is one
+    // rule to state (hand-built items included).
+    ideal_identities.dedup();
     let mut sorted_model = model_identities.clone();
     sorted_model.sort();
     if sorted_model == ideal_identities && issues.is_empty() {
@@ -467,7 +614,7 @@ fn verify_general_rule_answer(ideal_answer: &str, model_answer: &str) -> Inferen
             issues.push(format!(
                 "duplicated rule line(s): {} line(s) for {} ideal rule(s)",
                 lines.len(),
-                ideal_lines.len()
+                ideal_identities.len()
             ));
         }
     }
@@ -724,35 +871,72 @@ mod tests {
     }
 
     #[test]
-    fn prompt_ideal_fingerprint_unchanged_by_scoring_fix() {
-        fn fnv(s: &str, h: &mut u64) {
-            for b in s.bytes() {
-                *h ^= b as u64;
-                *h = h.wrapping_mul(0x100000001b3);
-            }
-            *h ^= 0xff;
-            *h = h.wrapping_mul(0x100000001b3);
-        }
-        let mut h: u64 = 0xcbf29ce484222325;
+    fn prompt_ideal_fingerprint_20261222_fortify() {
+        // Fingerprint intentionally changed 2026-12-22: general
+        // prompt no longer leaks RULE lines, hint examples parse
+        // and never equal the ideal. Was 0x013c31c0a15234e6.
+        let mut parts: Vec<String> = Vec::new();
         for item in make_inference_tasks(&fixture_task()).unwrap() {
-            fnv(&item.prompt, &mut h);
-            fnv(&item.ideal_answer, &mut h);
+            parts.push(item.prompt);
+            parts.push(item.ideal_answer);
         }
-        assert_eq!(h, 0x013c31c0a15234e6);
+        let h = engine_core::fnv1a_of(parts.iter().flat_map(|s| s.bytes().chain([0xff])));
+        assert_eq!(h, 0xaa6c_5a67_7f9a_f38f);
     }
 
-    fn fnv_20261220(s: &str) -> u64 {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    #[test]
+    fn fortify_20261222_no_leak_parseable_hint_normalise_dedup() {
+        let task = fixture_task();
+        // General prompt: no ideal line, evidence retained.
+        let general = make_inference_task(&task, "general_rule", 0).unwrap();
+        for line in general.ideal_answer.lines() {
+            assert!(!general.prompt.contains(line), "leak {line}");
         }
-        h
+        assert!(general.prompt.contains("ROW ") || general.prompt.contains("SIZE "));
+        // Every concrete hint example parses; placeholder is last.
+        for variants in RULE_EXAMPLES {
+            for ex in &variants[..variants.len() - 1] {
+                assert!(parse_rule_text(ex).is_ok(), "example {ex}");
+            }
+            assert!(variants[variants.len() - 1].contains('<'));
+            // Hint never contains an ideal equal to any variant.
+            for ex in variants.iter() {
+                let hint = rule_format_hint(&[ex.to_string()]);
+                assert!(!hint.contains(ex), "hint leaks {ex}");
+            }
+        }
+        // Normalise fixed point on the fuzz counterexamples.
+        for v in [
+            "cross .",
+            "the cross .",
+            "cross. .",
+            "the the cross",
+            "a an cross",
+        ] {
+            assert_eq!(normalise_label(v), "cross", "{v:?}");
+            assert_eq!(normalise_label(&normalise_label(v)), "cross");
+        }
+        // Explicit label wins over recorded shape_kind.
+        let item = make_inference_task_with_label(
+            &task,
+            "resemblance",
+            0,
+            " pyramid ",
+            &["triangle".to_string()],
+        )
+        .unwrap();
+        assert_eq!(item.ideal_answer, "pyramid");
+        // Duplicated generating rule: one item, stated once = 1.
+        let mut dup = fixture_task();
+        dup.rules = vec![dup.rules[1].clone(), dup.rules[1].clone()];
+        dup.description = engine_text::textgen::describe(&dup);
+        assert_eq!(make_inference_tasks(&dup).unwrap().len(), 3);
+        let g = make_inference_task(&dup, "general_rule", 0).unwrap();
+        assert_eq!(g.ideal_answer.lines().count(), 1);
+        assert_eq!(verify_inference(&g, &g.ideal_answer).unwrap().result, 1.0);
     }
-    fn bare_nonfinite_20261220(s: &str) -> bool {
-        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
-    }
+
+    use engine_core::json_has_bare_nonfinite_token as bare_nonfinite_20261220;
 
     #[test]
     fn valid_output_fingerprint_20261220() {
@@ -774,7 +958,7 @@ mod tests {
             .to_json()
         );
         assert_eq!(
-            (s.len(), fnv_20261220(&s)),
+            (s.len(), engine_core::fnv1a(&s)),
             (147, 13357090251053711667),
             "{s}"
         );

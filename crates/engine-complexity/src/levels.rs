@@ -38,6 +38,15 @@ pub const BAND_SPECS: [(usize, usize, usize); 6] = [
 /// 5x5, 3 up to 6x6, 4 up to 7x7, 5 for anything larger.
 /// (Python `difficulty_band` is duck-typed on width/height.)
 pub fn difficulty_band(width: usize, height: usize) -> usize {
+    // A zero dimension is a corrupt grid, not the easiest
+    // band: cells = 0 previously read as band 0, so
+    // difficulty_band(0, 100) claimed the 3x3 band
+    // (2026-12-22 fortify fuzz). Fail closed to the top
+    // band, as overflow-sized dims already do;
+    // level_report additionally filters zero dims out.
+    if width == 0 || height == 0 {
+        return BAND_MAX_CELLS.len();
+    }
     // Saturating: hand-built overflow-sized dims land in the top
     // band instead of panicking (2026-12-20 adversarial audit).
     let cells = width.saturating_mul(height);
@@ -115,15 +124,21 @@ impl LevelReport {
 /// [`level_report`], kept separate so the counting is testable
 /// without tasks. Pairs whose band is outside the ladder
 /// `0..=5` are corrupt evidence and are skipped entirely --
-/// they never claim a level (2026-12-20 adversarial audit);
-/// only a verdict of exactly 1.0 counts as solved, so NaN and
-/// infinite verdicts never solve.
+/// they never claim a level (2026-12-20 adversarial audit).
+/// A non-finite or out-of-`[0, 1]` verdict is likewise
+/// corrupt evidence and is skipped entirely: it previously
+/// inflated `attempted` (a NaN verdict counted as an
+/// attempt that failed), unlike a corrupt band, which was
+/// skipped (2026-12-22 fortify fuzz: 3164/5000 generated
+/// pair lists). Only a verdict of exactly 1.0 counts as
+/// solved.
 pub fn level_from_bands(model: &str, pairs: &[(i64, f64)]) -> LevelReport {
     let mut per_band: BTreeMap<i64, [usize; 2]> = BTreeMap::new();
-    for &(band, verdict) in pairs
-        .iter()
-        .filter(|&&(band, _)| (0..=BAND_MAX_CELLS.len() as i64).contains(&band))
-    {
+    for &(band, verdict) in pairs.iter().filter(|&&(band, verdict)| {
+        (0..=BAND_MAX_CELLS.len() as i64).contains(&band)
+            && verdict.is_finite()
+            && (0.0..=1.0).contains(&verdict)
+    }) {
         let entry = per_band.entry(band).or_insert([0, 0]);
         entry[0] += if verdict == 1.0 { 1 } else { 0 };
         entry[1] += 1;
@@ -181,9 +196,23 @@ where
         None => PyRandom::new(fresh_seed()),
     };
     let mut tasks = Vec::new();
-    for &(width, height, n_rules) in &BAND_SPECS[..n as usize] {
+    for (band, &(width, height, n_rules)) in BAND_SPECS[..n as usize].iter().enumerate() {
         let task_seed = rng.randrange(1 << 31) as u64;
-        tasks.push(generate(task_seed, width, height, n_rules)?);
+        let task = generate(task_seed, width, height, n_rules)?;
+        // The ladder's meaning is band = grid size; a generator
+        // returning different dims (50x50 for band 0) was
+        // silently laddered and would later claim its true
+        // band as if measured on the ladder
+        // (2026-12-22 fortify fuzz). Reject mismatched dims.
+        // Rule count is not checked: generate_task may return
+        // exactly n_rules PLUS structural rules.
+        if task.width != width || task.height != height {
+            return Err(format!(
+                "ladder band {band}: generator returned {}x{} task, expected {width}x{height}",
+                task.width, task.height
+            ));
+        }
+        tasks.push(task);
     }
     Ok(tasks)
 }
@@ -294,6 +323,45 @@ mod tests {
     }
 
     #[test]
+    fn fortify_20261222_zero_dims_corrupt_verdict_ladder_dims() {
+        assert_eq!(difficulty_band(0, 0), 5);
+        assert_eq!(difficulty_band(0, 100), 5);
+        assert_eq!(difficulty_band(100, 0), 5);
+        // Corrupt verdicts skipped entirely, not attempted.
+        let report = level_from_bands(
+            "m",
+            &[
+                (2, f64::NAN),
+                (3, f64::INFINITY),
+                (1, 2.0),
+                (1, -1.0),
+                (0, 0.5),
+            ],
+        );
+        assert_eq!(
+            (report.attempted, report.solves, report.level),
+            (1, 0, None)
+        );
+        // Ladder rejects a generator returning wrong dims.
+        use engine_core::blocks::{Block, Drawing};
+        let wrong = ladder_tasks_with(Some(42), 1, |_s, _w, _h, _n| {
+            Ok(Task::new(
+                "stub",
+                0,
+                50,
+                50,
+                "cross",
+                "constrained",
+                vec!["*".into()],
+                vec!["red".into()],
+                vec![],
+                Drawing::from_cells(50, 50, [Block::new(0, 0, "red", "*")]),
+            ))
+        });
+        assert!(wrong.is_err());
+    }
+
+    #[test]
     fn corrupt_bands_and_dims_never_claim_a_level() {
         // Bands outside the ladder 0..=5 are corrupt evidence:
         // skipped, never a level 999 / -5 claim.
@@ -303,7 +371,10 @@ mod tests {
         );
         assert_eq!(report.level, None);
         assert_eq!(report.solves, 0);
-        assert_eq!(report.attempted, 2);
+        // Corrupt verdicts are skipped entirely, like corrupt
+        // bands (2026-12-22 fortify): NaN/inf no longer count
+        // as attempted. Was 2 before the fix.
+        assert_eq!(report.attempted, 0);
         // Overflow-sized grids saturate to the top band, no panic.
         assert_eq!(difficulty_band(usize::MAX, usize::MAX), 5);
         assert_eq!(difficulty_band(usize::MAX, 2), 5);

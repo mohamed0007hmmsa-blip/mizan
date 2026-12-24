@@ -78,6 +78,7 @@
 //! is the informative one and is reported beside it.
 
 use crate::bayes_select::{KillGateEvidence, Outcome, SelectError, SelectionPurpose};
+use engine_core::{argmax_f64, softmax_from_log_weights};
 use std::collections::{HashMap, HashSet};
 
 /// Outcome alphabet size (same six deviation outcomes as v1/v2).
@@ -359,20 +360,12 @@ impl KernelPosterior {
 
     /// Normalized probabilities.
     pub fn probabilities(&self) -> Vec<f64> {
-        let max = self.log_w.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        let raw: Vec<f64> = self.log_w.iter().map(|l| (l - max).exp()).collect();
-        let sum: f64 = raw.iter().sum();
-        raw.iter().map(|r| r / sum).collect()
+        softmax_from_log_weights(&self.log_w)
     }
 
     /// Index of the most probable hypothesis.
     pub fn argmax(&self) -> usize {
-        let p = self.probabilities();
-        p.iter()
-            .enumerate()
-            .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
-            .map(|(i, _)| i)
-            .unwrap_or(0)
+        argmax_f64(&self.probabilities())
     }
 
     fn mixed(&self, row: &[f64; OUTCOMES], outcome: usize) -> f64 {

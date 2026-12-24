@@ -343,11 +343,7 @@ fn validate(h: &Hypothesis) -> Result<(), ConfirmError> {
 /// Deterministic hash: FNV-1a 64 over the canonical encoding,
 /// then a SplitMix64 avalanche finalizer. Not cryptographic.
 fn hash_canonical(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in bytes {
-        hash ^= *b as u64;
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
+    let hash = engine_core::fnv1a_of(bytes.iter().copied());
     let mut z = hash.wrapping_add(0x9e37_79b9_7f4a_7c15);
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
@@ -1118,7 +1114,7 @@ pub fn confirm_bound(
 mod tests {
     use super::*;
 
-    fn hypothesis() -> Hypothesis {
+    pub(super) fn hypothesis() -> Hypothesis {
         Hypothesis {
             pattern_descriptor: "symbol-permutation collapse at n>=16".into(),
             threshold_bp: 8000,
@@ -1127,9 +1123,11 @@ mod tests {
             discovery_seeds: vec![1, 2, 3, 1000],
         }
     }
-    fn trials(locked: &LockedHypothesis, successes: usize) -> Vec<Trial> {
-        locked
-            .confirmation_seeds()
+    pub(super) fn trials_from_seeds(
+        seeds: impl IntoIterator<Item = u64>,
+        successes: usize,
+    ) -> Vec<Trial> {
+        seeds
             .into_iter()
             .enumerate()
             .map(|(i, seed)| Trial {
@@ -1137,6 +1135,10 @@ mod tests {
                 pattern_present: i < successes,
             })
             .collect()
+    }
+
+    fn trials(locked: &LockedHypothesis, successes: usize) -> Vec<Trial> {
+        trials_from_seeds(locked.confirmation_seeds(), successes)
     }
 
     #[test]
@@ -1538,11 +1540,7 @@ mod audit_tests {
             locked.fingerprint_hex()
         ));
         assert_eq!(fp.len(), 2824);
-        let mut hash: u64 = 0xcbf29ce484222325;
-        for b in fp.bytes() {
-            hash ^= b as u64;
-            hash = hash.wrapping_mul(0x100000001b3);
-        }
+        let hash = engine_core::fnv1a(&fp);
         assert_eq!(hash, 0x0415_8963_47e4_dbae);
     }
 }
@@ -1553,15 +1551,7 @@ mod context_binding_tests {
 
     type ContextMutation = (&'static str, Box<dyn Fn(&mut LockContext)>);
 
-    fn hypothesis() -> Hypothesis {
-        Hypothesis {
-            pattern_descriptor: "symbol-permutation collapse at n>=16".into(),
-            threshold_bp: 8000,
-            direction: Direction::AtLeast,
-            budget: 20,
-            discovery_seeds: vec![1, 2, 3, 1000],
-        }
-    }
+    use super::tests::hypothesis;
 
     fn context() -> LockContext {
         LockContext {
@@ -1596,16 +1586,10 @@ mod context_binding_tests {
         }
     }
 
+    use super::tests::trials_from_seeds;
+
     fn bound_trials(locked: &LockedBoundHypothesis, successes: usize) -> Vec<Trial> {
-        locked
-            .confirmation_seeds()
-            .into_iter()
-            .enumerate()
-            .map(|(i, seed)| Trial {
-                seed,
-                pattern_present: i < successes,
-            })
-            .collect()
+        trials_from_seeds(locked.confirmation_seeds(), successes)
     }
 
     #[test]

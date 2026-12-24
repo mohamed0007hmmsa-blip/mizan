@@ -48,44 +48,82 @@ fn grid_ok(grid: &[Vec<char>]) -> bool {
 // Text maze
 // ---------------------------------------------------------------------------
 
+/// Largest maze size [`try_carve_maze`] accepts. The rendered
+/// grid is (2n+1)^2 cells, so n = 512 is ~1.05M cells -- the
+/// house grid-cell scale (`MAX_GRID_CELLS` = 1_000_000 in
+/// engine-text) and ~39x the largest generator band (13).
+/// Before this bound (2026-12-24 audit) only overflow of 2n+1
+/// was rejected: n = 0 and n > (usize::MAX - 1) / 2 panicked on
+/// asserts, and any merely-huge n (e.g. 1_000_000) passed the
+/// asserts and aborted the process trying to allocate a
+/// (2n+1)^2 char grid -- an uncatchable alloc failure, worse
+/// than a panic. Forged/degenerate sizes are now a typed `Err`.
+pub const MAX_MAZE_N: usize = 512;
+
 /// Recursive-backtracker maze on n x n cells, rendered as a
-/// (2n+1) x (2n+1) char grid.
-pub fn carve_maze(n: usize, rng: &mut PyRandom) -> Vec<Vec<char>> {
-    assert!(n >= 1, "maze size n must be at least 1, got {n}");
-    let h = 2 * n + 1;
-    let w = 2 * n + 1;
-    let mut grid = vec![vec!['#'; w]; h];
+/// (2n+1) x (2n+1) char grid. Typed path: `n` outside
+/// `1..=MAX_MAZE_N` is an `Err`, never a panic or alloc abort,
+/// and the RNG is not advanced on the error path. Valid sizes
+/// produce byte-identical grids (and consume the RNG in the
+/// same order) as the pre-bound implementation.
+pub fn try_carve_maze(n: usize, rng: &mut PyRandom) -> Result<Vec<Vec<char>>, String> {
+    if n == 0 || n > MAX_MAZE_N {
+        return Err(format!("maze size n must be in 1..={MAX_MAZE_N}, got {n}"));
+    }
+    // Checked even though the bound above makes overflow
+    // unreachable: the arithmetic must stay safe if the bound
+    // is ever raised.
+    let side = n
+        .checked_mul(2)
+        .and_then(|v| v.checked_add(1))
+        .ok_or_else(|| format!("maze size n too large, got {n}"))?;
+    let mut grid = vec![vec!['#'; side]; side];
     let mut visited = vec![vec![false; n]; n];
     let mut stack: Vec<(usize, usize)> = vec![(0, 0)];
     visited[0][0] = true;
     grid[1][1] = ' ';
     while let Some(&(cy, cx)) = stack.last() {
-        let mut neighbours: Vec<(usize, usize, i64, i64)> = Vec::new();
-        for (dy, dx) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
-            let ny = cy as i64 + dy;
-            let nx = cx as i64 + dx;
-            if ny >= 0
-                && ny < n as i64
-                && nx >= 0
-                && nx < n as i64
-                && !visited[ny as usize][nx as usize]
-            {
-                neighbours.push((ny as usize, nx as usize, dy, dx));
+        // Neighbour order U, D, L, R fixes the RNG choice list,
+        // hence the carved grid, exactly as before.
+        let mut neighbours: Vec<(usize, usize)> = Vec::new();
+        for (ny, nx) in [
+            (cy.checked_sub(1), Some(cx)),
+            (cy.checked_add(1), Some(cx)),
+            (Some(cy), cx.checked_sub(1)),
+            (Some(cy), cx.checked_add(1)),
+        ] {
+            if let (Some(ny), Some(nx)) = (ny, nx) {
+                if ny < n && nx < n && !visited[ny][nx] {
+                    neighbours.push((ny, nx));
+                }
             }
         }
         if neighbours.is_empty() {
             stack.pop();
             continue;
         }
-        let (ny, nx, dy, dx) = *rng.choice(&neighbours);
+        let (ny, nx) = *rng.choice(&neighbours);
         visited[ny][nx] = true;
-        grid[(2 * cy as i64 + 1 + dy) as usize][(2 * cx as i64 + 1 + dx) as usize] = ' ';
+        // Wall cell midway between the two cell centres
+        // (2cy+1, 2cx+1) and (2ny+1, 2nx+1).
+        grid[cy + ny + 1][cx + nx + 1] = ' ';
         grid[2 * ny + 1][2 * nx + 1] = ' ';
         stack.push((ny, nx));
     }
     grid[1][1] = 'S';
-    grid[2 * n - 1][2 * n - 1] = 'G';
-    grid
+    grid[side - 2][side - 2] = 'G';
+    Ok(grid)
+}
+
+/// Loud wrapper over [`try_carve_maze`] for callers with
+/// generated (in-bound) sizes; panics with the typed message
+/// on a degenerate size. Callers holding a forged/external
+/// size must use [`try_carve_maze`].
+pub fn carve_maze(n: usize, rng: &mut PyRandom) -> Vec<Vec<char>> {
+    match try_carve_maze(n, rng) {
+        Ok(grid) => grid,
+        Err(e) => panic!("{e}"),
+    }
 }
 
 /// BFS predecessor map: cell -> (previous cell, move taken).
@@ -103,6 +141,12 @@ pub fn bfs_shortest(
     let h = grid.len();
     let w = grid[0].len();
     if start.0 >= h || start.1 >= w || goal.0 >= h || goal.1 >= w {
+        return None;
+    }
+    // Fortify 2026-12-22: a wall start/goal is corrupt, not a
+    // zero-length success (start == goal on '#' returned Some([]),
+    // and a wall start expanded into free cells).
+    if grid[start.0][start.1] == '#' || grid[goal.0][goal.1] == '#' {
         return None;
     }
     let mut prev: PrevMap = HashMap::new();
@@ -185,6 +229,9 @@ pub fn simulate_maze(
     let h = grid.len();
     let w = grid[0].len();
     if start.0 >= h || start.1 >= w || goal.0 >= h || goal.1 >= w {
+        return (false, 0, true);
+    }
+    if grid[start.0][start.1] == '#' || grid[goal.0][goal.1] == '#' {
         return (false, 0, true);
     }
     let (mut y, mut x) = (start.0 as i64, start.1 as i64);
@@ -271,9 +318,25 @@ pub fn state_key(stacks: &[Vec<String>]) -> Vec<Vec<String>> {
     stacks.iter().filter(|s| !s.is_empty()).cloned().collect()
 }
 
+/// Fortify 2026-12-22: block names must be distinct and none may
+/// be "table" (the destination keyword). With duplicates a move
+/// text does not determine which block moves (first match won
+/// silently); a block named "table" can never be a destination.
+fn bw_state_valid(stacks: &[Vec<String>]) -> bool {
+    let mut seen: HashSet<&str> = HashSet::new();
+    stacks
+        .iter()
+        .flatten()
+        .all(|b| b != "table" && seen.insert(b.as_str()))
+}
+
 /// All legal moves: (block, destination) where destination is
-/// a block name or "table", in Python's order.
+/// a block name or "table", in Python's order. Invalid states
+/// (duplicate names / a block named "table") have no legal moves.
 pub fn bw_legal_moves(stacks: &[Vec<String>]) -> Vec<(String, String)> {
+    if !bw_state_valid(stacks) {
+        return Vec::new();
+    }
     let tops: Vec<String> = stacks
         .iter()
         .filter(|s| !s.is_empty())
@@ -293,6 +356,9 @@ pub fn bw_legal_moves(stacks: &[Vec<String>]) -> Vec<(String, String)> {
 
 /// Blocksworld apply.
 pub fn bw_apply(stacks: &[Vec<String>], mv: &(String, String)) -> Option<Stacks> {
+    if !bw_state_valid(stacks) {
+        return None;
+    }
     let (block, dest) = mv;
     let mut stacks: Stacks = stacks.to_vec();
     let src = stacks
@@ -314,44 +380,312 @@ pub fn bw_apply(stacks: &[Vec<String>], mv: &(String, String)) -> Option<Stacks>
     Some(stacks.into_iter().filter(|s| !s.is_empty()).collect())
 }
 
-/// Blocksworld bfs.
-pub fn bw_bfs(start: &[Vec<String>], goal: &[Vec<String>]) -> Option<Vec<(String, String)>> {
+/// Largest block count [`try_bw_bfs`] will search. A state is
+/// a permutation of the blocks cut into ordered stacks, so
+/// the state space is n! * 2^(n-1): 5 blocks 1_920 states,
+/// 8 blocks 5_160_960, 9 blocks 92_897_280, 10 blocks
+/// 1_857_945_600, 12 blocks 980_995_276_800 -- so an
+/// unbounded forged state (2026-12-24 audit: 9/12 blocks, or
+/// 8 blocks with 10_000-byte names cloned into every state
+/// key) hangs or aborts on allocation instead of returning.
+/// The bound matches the only generators/scorers: `make_bw_task`
+/// generates 3..=8 blocks and `score_planning` fails closed
+/// above 8. Identity/mismatch/invalid inputs of any size are
+/// still answered without searching (see [`try_bw_bfs`]).
+pub const MAX_BW_BLOCKS: usize = 8;
+
+/// Hard visited-state budget for [`try_bw_bfs`]: exactly the
+/// full state count for [`MAX_BW_BLOCKS`] blocks
+/// (8! * 2^7). With the block bound the budget is
+/// unreachable; it is defence in depth so raising the block
+/// bound cannot silently reintroduce the explosion -- the
+/// search returns a typed `Err` instead.
+pub const MAX_BW_BFS_STATES: usize = 5_160_960;
+
+/// Blocksworld BFS, typed path. `Ok(Some(plan))` is a shortest
+/// plan, `Ok(None)` means invalid (duplicate/"table" names) or
+/// mismatched block sets or genuinely unreachable, and `Err`
+/// means the search itself is refused: more than
+/// [`MAX_BW_BLOCKS`] blocks would have to be searched, or the
+/// visited-state budget was hit. Inputs that need no search --
+/// start already equals goal, mismatched sets, invalid names
+/// -- keep their previous answers at any size. Valid searches
+/// return byte-identical plans to the pre-bound implementation
+/// (same move order: tops in stack order, "table" before other
+/// tops; states are u64-encoded ids internally only, so a
+/// long block name is copied once, not once per state).
+pub fn try_bw_bfs(
+    start: &[Vec<String>],
+    goal: &[Vec<String>],
+) -> Result<Option<Vec<(String, String)>>, String> {
+    // Invalid states, or start/goal holding different block sets,
+    // are unreachable by construction; reject before searching
+    // (the search would otherwise exhaust the whole state space).
+    if !bw_state_valid(start) || !bw_state_valid(goal) {
+        return Ok(None);
+    }
+    let mut start_blocks: Vec<&String> = start.iter().flatten().collect();
+    let mut goal_blocks: Vec<&String> = goal.iter().flatten().collect();
+    start_blocks.sort();
+    goal_blocks.sort();
+    if start_blocks != goal_blocks {
+        return Ok(None);
+    }
     let goal_key = state_key(goal);
     let start_key = state_key(start);
     if start_key == goal_key {
-        return Some(Vec::new());
+        return Ok(Some(Vec::new()));
     }
-    let mut prev: HashMap<Vec<Vec<String>>, Option<Vec<Vec<String>>>> = HashMap::new();
-    let mut move_used: HashMap<Vec<Vec<String>>, (String, String)> = HashMap::new();
-    let mut q: VecDeque<Vec<Vec<String>>> = VecDeque::new();
-    prev.insert(start_key.clone(), None);
-    q.push_back(start_key.clone());
-    while let Some(key) = q.pop_front() {
-        let stacks: Stacks = key.clone();
-        for mv in bw_legal_moves(&stacks) {
-            let nxt = match bw_apply(&stacks, &mv) {
-                Some(n) => n,
-                None => continue,
-            };
-            let nk = state_key(&nxt);
-            if !prev.contains_key(&nk) {
-                prev.insert(nk.clone(), Some(key.clone()));
-                move_used.insert(nk.clone(), mv);
-                if nk == goal_key {
+    let n_blocks = start_blocks.len();
+    if n_blocks > MAX_BW_BLOCKS {
+        return Err(format!(
+            "blocksworld BFS supports at most {MAX_BW_BLOCKS} blocks \
+             (permutation-and-stacks state space), got {n_blocks}"
+        ));
+    }
+    // Intern names to ids (start flatten order), then encode
+    // each state in one u64: at most 2*8-1 = 15 symbols (block
+    // ids 0..8 plus a stack separator), 4 bits each, length in
+    // the top 4 bits. The previous Vec<Vec<String>> keys
+    // cloned every name into every state: 8 blocks with
+    // 10_000-byte names, and even plain reversed-singleton
+    // 8-block states, ran past a 20-30 s timeout in release
+    // (2026-12-24 audit) -- a hang inside the existing bound,
+    // reachable from score_planning. With u64 states a name is
+    // copied once (for the plan) and the full 5_160_960-state
+    // space is bounded, small, and fast to hash.
+    let mut names: Vec<&str> = Vec::with_capacity(n_blocks);
+    let mut id_of: HashMap<&str, u8> = HashMap::with_capacity(n_blocks);
+    for stack in &start_key {
+        for block in stack {
+            id_of.insert(block.as_str(), names.len() as u8);
+            names.push(block.as_str());
+        }
+    }
+    const SEP: u8 = 8;
+    // Stacks as fixed arrays; +1 slot because a table move
+    // appends a stack before the emptied source is dropped.
+    type BwStacks = [[u8; MAX_BW_BLOCKS]; MAX_BW_BLOCKS + 1];
+    type BwLens = [usize; MAX_BW_BLOCKS + 1];
+    fn encode(stacks: &BwStacks, lens: &BwLens, n_stacks: usize) -> u64 {
+        let (mut key, mut pos) = (0u64, 0u64);
+        for i in 0..n_stacks {
+            if i > 0 {
+                key |= (SEP as u64) << (4 * pos);
+                pos += 1;
+            }
+            for &b in &stacks[i][..lens[i]] {
+                key |= (b as u64) << (4 * pos);
+                pos += 1;
+            }
+        }
+        key | (pos << 60)
+    }
+    fn decode(state: u64) -> (BwStacks, BwLens, usize) {
+        let n_syms = (state >> 60) as usize;
+        let mut stacks: BwStacks = [[0; MAX_BW_BLOCKS]; MAX_BW_BLOCKS + 1];
+        let mut lens: BwLens = [0; MAX_BW_BLOCKS + 1];
+        let mut n_stacks = 1usize;
+        for pos in 0..n_syms {
+            let sym = ((state >> (4 * pos)) & 0xf) as u8;
+            if sym == SEP {
+                n_stacks += 1;
+            } else {
+                stacks[n_stacks - 1][lens[n_stacks - 1]] = sym;
+                lens[n_stacks - 1] += 1;
+            }
+        }
+        (stacks, lens, n_stacks)
+    }
+    /// `bw_apply` on ids: pop the block's stack, append a new
+    /// stack at the end for "table" (`dest == None`) or push
+    /// onto the destination stack, drop the emptied source
+    /// keeping the relative order of the rest. `None` only if
+    /// the block/destination is not a top (cannot happen for
+    /// moves generated from the state's own tops; defensive,
+    /// never a panic).
+    fn apply(
+        stacks: &BwStacks,
+        lens: &BwLens,
+        n_stacks: usize,
+        block: u8,
+        dest: Option<u8>,
+    ) -> Option<(BwStacks, BwLens, usize)> {
+        let src = (0..n_stacks).find(|&i| stacks[i][lens[i] - 1] == block)?;
+        let (mut nxt, mut nxt_lens, mut nxt_stacks) = (*stacks, *lens, n_stacks);
+        nxt_lens[src] -= 1;
+        match dest {
+            None => {
+                nxt[nxt_stacks][0] = block;
+                nxt_lens[nxt_stacks] = 1;
+                nxt_stacks += 1;
+            }
+            Some(other) => {
+                let dst = (0..n_stacks).find(|&i| i != src && stacks[i][lens[i] - 1] == other)?;
+                nxt[dst][nxt_lens[dst]] = block;
+                nxt_lens[dst] += 1;
+            }
+        }
+        if nxt_lens[src] == 0 {
+            for i in src..nxt_stacks - 1 {
+                nxt[i] = nxt[i + 1];
+                nxt_lens[i] = nxt_lens[i + 1];
+            }
+            nxt_stacks -= 1;
+        }
+        Some((nxt, nxt_lens, nxt_stacks))
+    }
+    let encode_key = |key: &[Vec<String>]| -> u64 {
+        let mut stacks: BwStacks = [[0; MAX_BW_BLOCKS]; MAX_BW_BLOCKS + 1];
+        let mut lens: BwLens = [0; MAX_BW_BLOCKS + 1];
+        for (i, stack) in key.iter().enumerate() {
+            lens[i] = stack.len();
+            for (j, block) in stack.iter().enumerate() {
+                stacks[i][j] = id_of[block.as_str()];
+            }
+        }
+        encode(&stacks, &lens, key.len())
+    };
+    let start_state = encode_key(&start_key);
+    let goal_state = encode_key(&goal_key);
+    // state -> parent state (u64::MAX for the start; not a
+    // valid encoding). The move is re-derived from the
+    // parent/child pair during reconstruction, so the map
+    // value is one u64. A multiply-xorshift hasher replaces
+    // SipHash: keys are already well-mixed encodings, and
+    // this map is the hot loop of the whole search.
+    #[derive(Default)]
+    struct BwHasher(u64);
+    impl std::hash::Hasher for BwHasher {
+        fn finish(&self) -> u64 {
+            self.0 ^ (self.0 >> 33)
+        }
+        fn write(&mut self, bytes: &[u8]) {
+            for &b in bytes {
+                self.write_u64(b as u64);
+            }
+        }
+        fn write_u64(&mut self, i: u64) {
+            self.0 = (i ^ (i >> 33)).wrapping_mul(0xff51_afd7_ed55_8ccd);
+        }
+    }
+    type BwPrev = HashMap<u64, u64, std::hash::BuildHasherDefault<BwHasher>>;
+    let mut prev: BwPrev = HashMap::default();
+    // Reserve this size's full bounded state count up front
+    // (n! * 2^(n-1), capped by the budget): no rehashing
+    // mid-search, peak memory is the declared bound, and
+    // small searches do not allocate the 8-block table.
+    let state_bound = (1..=n_blocks).product::<usize>() * (1usize << n_blocks.saturating_sub(1));
+    prev.reserve(state_bound.min(MAX_BW_BFS_STATES));
+    let mut q: Vec<u64> = Vec::with_capacity(state_bound.min(MAX_BW_BFS_STATES));
+    q.push(start_state);
+    let mut head = 0usize;
+    prev.insert(start_state, u64::MAX);
+    let mut visited = 1usize;
+    while head < q.len() {
+        let state = q[head];
+        head += 1;
+        let (stacks, lens, n_stacks) = decode(state);
+        // Tops in stack order, exactly `bw_legal_moves` order.
+        let mut tops = [0u8; MAX_BW_BLOCKS];
+        for i in 0..n_stacks {
+            tops[i] = stacks[i][lens[i] - 1];
+        }
+        for &block in &tops[..n_stacks] {
+            // "table" first, then every other top in order.
+            let dests = std::iter::once(None).chain(
+                tops[..n_stacks]
+                    .iter()
+                    .filter(|&&other| other != block)
+                    .map(|&other| Some(other)),
+            );
+            for dest in dests {
+                let Some((nxt, nxt_lens, nxt_stacks)) =
+                    apply(&stacks, &lens, n_stacks, block, dest)
+                else {
+                    continue;
+                };
+                let nxt_state = encode(&nxt, &nxt_lens, nxt_stacks);
+                match prev.entry(nxt_state) {
+                    std::collections::hash_map::Entry::Occupied(_) => continue,
+                    std::collections::hash_map::Entry::Vacant(slot) => {
+                        if visited >= MAX_BW_BFS_STATES {
+                            return Err(format!(
+                                "blocksworld BFS state budget exceeded \
+                                 ({MAX_BW_BFS_STATES} states)"
+                            ));
+                        }
+                        slot.insert(state);
+                        visited += 1;
+                    }
+                }
+                if nxt_state == goal_state {
+                    // Reconstruct, re-deriving each move as the
+                    // first legal move (in generation order)
+                    // taking the parent to the child -- the
+                    // same move discovery used, so the plan is
+                    // byte-identical to the previous BFS.
                     let mut plan: Vec<(String, String)> = Vec::new();
-                    let mut cur = nk;
-                    while cur != start_key {
-                        plan.push(move_used[&cur].clone());
-                        cur = prev[&cur].clone().unwrap();
+                    let mut cur = nxt_state;
+                    while cur != start_state {
+                        let parent = match prev.get(&cur) {
+                            Some(&parent) if parent != u64::MAX => parent,
+                            _ => return Err("internal: blocksworld BFS path broken".to_string()),
+                        };
+                        let (ps, pl, pn) = decode(parent);
+                        let mut ptops = [0u8; MAX_BW_BLOCKS];
+                        for i in 0..pn {
+                            ptops[i] = ps[i][pl[i] - 1];
+                        }
+                        let mut step = None;
+                        'search: for &b in &ptops[..pn] {
+                            let pdests = std::iter::once(None).chain(
+                                ptops[..pn]
+                                    .iter()
+                                    .filter(|&&other| other != b)
+                                    .map(|&other| Some(other)),
+                            );
+                            for d in pdests {
+                                if let Some((ns, nl, nn)) = apply(&ps, &pl, pn, b, d) {
+                                    if encode(&ns, &nl, nn) == cur {
+                                        step = Some((b, d));
+                                        break 'search;
+                                    }
+                                }
+                            }
+                        }
+                        let (b, d) = match step {
+                            Some(step) => step,
+                            None => return Err("internal: blocksworld BFS path broken".to_string()),
+                        };
+                        plan.push((
+                            names[b as usize].to_string(),
+                            match d {
+                                None => "table".to_string(),
+                                Some(other) => names[other as usize].to_string(),
+                            },
+                        ));
+                        cur = parent;
                     }
                     plan.reverse();
-                    return Some(plan);
+                    return Ok(Some(plan));
                 }
-                q.push_back(nk);
+                q.push(nxt_state);
             }
         }
     }
-    None
+    Ok(None)
+}
+
+/// Loud wrapper over [`try_bw_bfs`] for callers with generated
+/// (in-bound) states; panics with the typed message when the
+/// search is refused. Callers holding forged/external states
+/// must use [`try_bw_bfs`].
+pub fn bw_bfs(start: &[Vec<String>], goal: &[Vec<String>]) -> Option<Vec<(String, String)>> {
+    match try_bw_bfs(start, goal) {
+        Ok(plan) => plan,
+        Err(e) => panic!("{e}"),
+    }
 }
 
 /// Parse "move X onto/on/to Y|table" lines (Python `_MOVE_RE`,
@@ -371,16 +705,14 @@ pub fn parse_bw_moves(answer: &str) -> Vec<(String, String)> {
 /// unknown symbols, suffixes like `tablex`) escapes counting.
 fn parse_bw_move_spans(answer: &str) -> Vec<(String, String, usize, usize)> {
     let chars: Vec<char> = answer.chars().collect();
-    let lower: Vec<char> = answer.to_lowercase().chars().collect();
-    // Note: to_lowercase can change char count for exotic
-    // input; planning answers are ASCII, and Python's
-    // IGNORECASE on ASCII is the same. Fall back to the
-    // original chars if lengths differ.
-    let hay: &[char] = if lower.len() == chars.len() {
-        &lower
-    } else {
-        &chars
-    };
+    // Fortify 2026-12-22: ASCII-only lowering is count-preserving.
+    // Unicode to_lowercase can change char count (e.g. 'İ' -> two
+    // chars), which previously disabled case-insensitive matching
+    // for the WHOLE answer, so "MOVE A ONTO B İ" parsed no moves.
+    // Move syntax is ASCII; non-ASCII content is form-invalid in
+    // the scorer regardless.
+    let lower: Vec<char> = chars.iter().map(|c| c.to_ascii_lowercase()).collect();
+    let hay: &[char] = &lower;
     let is_ws = |c: char| c.is_whitespace();
     let mut moves = Vec::new();
     let mut i = 0usize;
@@ -646,24 +978,41 @@ impl PlanningTask {
     }
 }
 
-/// Make a maze task.
-pub fn make_maze_task(
+/// Make a maze task. Typed path: `n` outside
+/// `2..=MAX_MAZE_N` is an `Err`, never a panic or alloc abort
+/// (2026-12-24 audit: n = 0/1 hit an assert, huge n panicked
+/// inside `carve_maze` or aborted allocating its grid, and
+/// `2 * n - 1` overflowed for n near usize::MAX). Valid sizes
+/// produce byte-identical tasks as before.
+pub fn try_make_maze_task(
     task_id: &str,
     n: usize,
     band: &str,
     rng: &mut PyRandom,
     seed: i64,
-) -> PlanningTask {
+) -> Result<PlanningTask, String> {
     // n == 1 puts start and goal on the same cell: the
     // reference solution would be empty and score 0 against
     // itself (2026-12-20 audit). The generator bands use 5/9.
-    assert!(n >= 2, "maze task size n must be at least 2, got {n}");
-    let grid = carve_maze(n, rng);
+    if n < 2 {
+        return Err(format!("maze task size n must be at least 2, got {n}"));
+    }
+    if n > MAX_MAZE_N {
+        return Err(format!(
+            "maze task size n must be at most {MAX_MAZE_N}, got {n}"
+        ));
+    }
+    let grid = try_carve_maze(n, rng)?;
     let start = (1, 1);
-    let goal = (2 * n - 1, 2 * n - 1);
-    let path = bfs_shortest(&grid, start, goal).expect("maze has no path (generator bug)");
+    let goal_coord = n
+        .checked_mul(2)
+        .and_then(|v| v.checked_sub(1))
+        .ok_or_else(|| format!("maze task size n too large, got {n}"))?;
+    let goal = (goal_coord, goal_coord);
+    let path = bfs_shortest(&grid, start, goal)
+        .ok_or_else(|| "maze has no path (generator bug)".to_string())?;
     let reference_moves: Vec<String> = path.iter().map(|c| c.to_string()).collect();
-    PlanningTask {
+    Ok(PlanningTask {
         task_id: task_id.to_string(),
         kind: "maze".to_string(),
         band: band.to_string(),
@@ -679,6 +1028,23 @@ pub fn make_maze_task(
             goal,
             optimal_length: path.len(),
         },
+    })
+}
+
+/// Loud wrapper over [`try_make_maze_task`] for callers with
+/// generated (in-bound) sizes; panics with the typed message
+/// on a degenerate size. Callers holding a forged/external
+/// size must use [`try_make_maze_task`].
+pub fn make_maze_task(
+    task_id: &str,
+    n: usize,
+    band: &str,
+    rng: &mut PyRandom,
+    seed: i64,
+) -> PlanningTask {
+    match try_make_maze_task(task_id, n, band, rng, seed) {
+        Ok(task) => task,
+        Err(e) => panic!("{e}"),
     }
 }
 
@@ -691,10 +1057,16 @@ pub fn make_bw_task(
     seed: i64,
 ) -> Result<PlanningTask, String> {
     // Block names are single letters A-Z; beyond 26 the naming
-    // arithmetic produced punctuation/duplicate names.
-    if n_blocks > 26 {
+    // arithmetic produced punctuation/duplicate names. Fortify
+    // 2026-12-22: the binding bound is lower -- generation runs
+    // BFS over permutation-and-stacks states (n! * 2^(n-1):
+    // 5 blocks: 1_920 states, 8: 5_160_960, 9: 92_897_280,
+    // 26: astronomically many), so sizes
+    // above 8 effectively never finished; and below 3 blocks no
+    // plan of length >= 3 exists, so 200 attempts always failed.
+    if !(3..=8).contains(&n_blocks) {
         return Err(format!(
-            "blocksworld supports at most 26 blocks (A-Z), got {n_blocks}"
+            "blocksworld supports 3..=8 blocks (BFS state space), got {n_blocks}"
         ));
     }
     let blocks: Vec<String> = (0..n_blocks)
@@ -706,7 +1078,9 @@ pub fn make_bw_task(
         if state_key(&start) == state_key(&goal) {
             continue;
         }
-        if let Some(plan) = bw_bfs(&start, &goal) {
+        // In-bound by the 3..=8 check above; a typed refusal
+        // would be an internal bug, propagated not panicked.
+        if let Some(plan) = try_bw_bfs(&start, &goal)? {
             if plan.len() >= 3 {
                 let reference_moves: Vec<String> = plan.iter().map(fmt_bw_move).collect();
                 return Ok(PlanningTask {
@@ -775,7 +1149,11 @@ impl PlanningTaskGenerator {
                     Expected::Maze { grid, .. } => {
                         format!("maze|{size}|{}", grid.join("\n"))
                     }
-                    _ => unreachable!(),
+                    // `make_maze_task` always builds a Maze
+                    // expectation; a mismatch is an internal
+                    // bug surfaced as typed `Err` (this fn
+                    // already returns `Result`), not a panic.
+                    _ => return Err("internal: maze task without maze expectation".to_string()),
                 };
                 (t, key)
             } else {
@@ -784,7 +1162,10 @@ impl PlanningTaskGenerator {
                     Expected::Blocksworld { start, goal, .. } => {
                         format!("blocksworld|{size}|{start:?}|{goal:?}")
                     }
-                    _ => unreachable!(),
+                    _ => {
+                        return Err("internal: blocksworld task without blocksworld expectation"
+                            .to_string())
+                    }
                 };
                 (t, key)
             };
@@ -872,7 +1253,10 @@ pub fn score_planning(answer: &str, task: &PlanningTask) -> PlanningScore {
         (
             "maze",
             Expected::Maze {
-                grid, start, goal, ..
+                grid,
+                start,
+                goal,
+                optimal_length: expected_optimal,
             },
         ) => {
             let moves = parse_maze_moves(answer);
@@ -880,13 +1264,46 @@ pub fn score_planning(answer: &str, task: &PlanningTask) -> PlanningScore {
                 return zero(true, moves.len());
             }
             let grid_chars: Vec<Vec<char>> = grid.iter().map(|r| r.chars().collect()).collect();
+            // Fortify 2026-12-22: never trust the stored optimum.
+            // An inflated optimal_length capped a longer-than-
+            // optimal plan to 100; a zeroed one zeroed the true
+            // reference; start == goal with claimed optimal 5
+            // scored an empty answer 100. Recompute and require
+            // both stored copies to agree with BFS.
+            match bfs_shortest(&grid_chars, *start, *goal) {
+                Some(path)
+                    if path.len() == task.optimal_length && path.len() == *expected_optimal => {}
+                _ => return zero(true, moves.len()),
+            }
             let (reached, steps, illegal) = simulate_maze(&grid_chars, *start, *goal, &moves);
             (reached, steps, illegal, moves.len())
         }
-        ("blocksworld", Expected::Blocksworld { start, goal, .. }) => {
+        (
+            "blocksworld",
+            Expected::Blocksworld {
+                start,
+                goal,
+                optimal_length: expected_optimal,
+            },
+        ) => {
             let moves = parse_bw_moves(answer);
             if !bw_answer_form_ok(answer) {
                 return zero(true, moves.len());
+            }
+            // Same recomputation as maze. Fail closed above 8
+            // blocks: BFS recomputation state space explodes and
+            // make_bw_task cannot generate such tasks.
+            let n_blocks: usize = start.iter().map(|s| s.len()).sum();
+            if n_blocks > 8 {
+                return zero(true, moves.len());
+            }
+            // Typed path: a refused search (forged oversize
+            // goal names/states) fails closed as zero, never a
+            // panic or an unbounded search in the scorer.
+            match try_bw_bfs(start, goal) {
+                Ok(Some(plan))
+                    if plan.len() == task.optimal_length && plan.len() == *expected_optimal => {}
+                _ => return zero(true, moves.len()),
             }
             let goal_key = state_key(goal);
             let mut stacks: Stacks = start.clone();
@@ -920,9 +1337,14 @@ pub fn score_planning(answer: &str, task: &PlanningTask) -> PlanningScore {
         };
     }
     let actual = steps;
-    // Degenerate already-at-goal record: empty plan is optimal.
+    // Degenerate already-at-goal record: empty plan is optimal
+    // only when the (now recomputed) optimum is really 0.
     let score = if actual == 0 {
-        100.0
+        if task.optimal_length == 0 {
+            100.0
+        } else {
+            0.0
+        }
     } else {
         100.0 * task.optimal_length as f64 / actual as f64
     };
@@ -992,9 +1414,26 @@ pub fn spearman(rank_a: &[(String, f64)], rank_b: &[(String, f64)]) -> Option<f6
     };
     let ra = ranks(rank_a);
     let rb = ranks(rank_b);
+    // Fortify 2026-12-22: Spearman is Pearson correlation of the
+    // average ranks. The classic 1 - 6*d2/(n(n^2-1)) shortcut is
+    // equal only WITHOUT ties: with ties it returned -0.8 for a
+    // perfectly anti-monotone pair (true -1) and a spurious 0.5
+    // when one side was all-tied (undefined). Zero rank variance
+    // on either side is undefined -> None. (Diverges from the
+    // Python original exactly in the tied cases it got wrong.)
     let n = models.len() as f64;
-    let d2: f64 = models.iter().map(|m| (ra[m] - rb[m]).powi(2)).sum();
-    Some(py_round(1.0 - 6.0 * d2 / (n * (n * n - 1.0)), 4))
+    let mean_a: f64 = models.iter().map(|m| ra[m]).sum::<f64>() / n;
+    let mean_b: f64 = models.iter().map(|m| rb[m]).sum::<f64>() / n;
+    let cov: f64 = models
+        .iter()
+        .map(|m| (ra[m] - mean_a) * (rb[m] - mean_b))
+        .sum();
+    let var_a: f64 = models.iter().map(|m| (ra[m] - mean_a).powi(2)).sum();
+    let var_b: f64 = models.iter().map(|m| (rb[m] - mean_b).powi(2)).sum();
+    if var_a == 0.0 || var_b == 0.0 {
+        return None;
+    }
+    Some(py_round(cov / (var_a * var_b).sqrt(), 4))
 }
 
 #[cfg(test)]
@@ -1055,9 +1494,10 @@ mod tests {
             .collect();
         assert_eq!(spearman(&a, &a), Some(1.0));
         let rev: Vec<(String, f64)> = a.iter().map(|(m, v)| (m.clone(), 100.0 - v)).collect();
-        // Ties in both, reversed: not exactly -1 with the
-        // d2 formula; Python gives -0.8 for this shape.
-        assert_eq!(spearman(&a, &rev), Some(-0.8));
+        // Ties in both, reversed: Pearson-on-average-ranks is
+        // exactly -1 (fortify 2026-12-22; the d2 shortcut and
+        // the Python original gave -0.8 here).
+        assert_eq!(spearman(&a, &rev), Some(-1.0));
         assert_eq!(spearman(&a[..2], &a[..2]), None);
     }
 
@@ -1238,39 +1678,103 @@ mod tests {
         // 0..20 x 3 bands, recorded before the 2026-12-20
         // scoring fix: prompts, ideals and seeds are unchanged;
         // only scoring tightened.
-        fn fnv(s: &str, h: &mut u64) {
-            for b in s.bytes() {
-                *h ^= b as u64;
-                *h = h.wrapping_mul(0x100000001b3);
-            }
-            *h ^= 0xff;
-            *h = h.wrapping_mul(0x100000001b3);
-        }
-        let mut h: u64 = 0xcbf29ce484222325;
+        let mut parts: Vec<String> = Vec::new();
         for seed in 0..20i64 {
             let mut gen = PlanningTaskGenerator::new(seed);
             for band in ["small", "medium", "large"] {
                 let task = gen.next_task(band).unwrap();
-                fnv(&task.prompt, &mut h);
-                fnv(&task.reference_solution, &mut h);
-                fnv(&task.task_id, &mut h);
+                parts.push(task.prompt);
+                parts.push(task.reference_solution);
+                parts.push(task.task_id);
             }
         }
+        let h = engine_core::fnv1a_of(parts.iter().flat_map(|s| s.bytes().chain([0xff])));
         assert_eq!(h, 0xedb7272518c20ab5);
     }
 
-    fn fnv_20261220(s: &str) -> u64 {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    #[test]
+    fn fortify_20261222_regressions() {
+        // Wall start/goal: no zero-length success, no expansion.
+        let wall = vec![vec!['#']];
+        assert_eq!(bfs_shortest(&wall, (0, 0), (0, 0)), None);
+        assert_eq!(simulate_maze(&wall, (0, 0), (0, 0), &[]), (false, 0, true));
+        let grid = vec![vec!['#', ' '], vec![' ', 'G']];
+        assert_eq!(bfs_shortest(&grid, (0, 0), (1, 1)), None);
+        // Stored optimum is recomputed, never trusted.
+        let mut gen = PlanningTaskGenerator::new(7);
+        let task = gen.next_task("small").unwrap();
+        let mut inflated = task.clone();
+        inflated.optimal_length += 2;
+        assert_eq!(
+            score_planning(&task.reference_solution, &inflated).score,
+            0.0
+        );
+        let mut zeroed = task.clone();
+        zeroed.optimal_length = 0;
+        assert_eq!(score_planning(&task.reference_solution, &zeroed).score, 0.0);
+        // Empty answer on start == goal with claimed optimal 5.
+        let degen = PlanningTask {
+            task_id: "d".into(),
+            kind: "maze".into(),
+            band: "small".into(),
+            size: 5,
+            prompt: String::new(),
+            reference_solution: String::new(),
+            reference_moves: vec![],
+            optimal_length: 5,
+            expected: Expected::Maze {
+                grid: vec!["S".into()],
+                start: (0, 0),
+                goal: (0, 0),
+                optimal_length: 5,
+            },
+            seed: 0,
+        };
+        assert_eq!(score_planning("", &degen).score, 0.0);
+        assert_eq!(score_planning(",,,", &degen).score, 0.0);
+        // Genuine degenerate (optimal really 0) still scores 100.
+        let mut genuine = degen.clone();
+        genuine.optimal_length = 0;
+        if let Expected::Maze { optimal_length, .. } = &mut genuine.expected {
+            *optimal_length = 0;
         }
-        h
+        assert_eq!(score_planning("", &genuine).score, 100.0);
+        // Duplicate / "table" block names are invalid states.
+        let dup = vec![vec!["A".to_string()], vec!["A".to_string()]];
+        assert!(bw_legal_moves(&dup).is_empty());
+        assert_eq!(bw_apply(&dup, &("A".into(), "table".into())), None);
+        assert_eq!(bw_bfs(&dup, &dup), None);
+        let tbl = vec![vec!["table".to_string()], vec!["A".to_string()]];
+        assert_eq!(bw_apply(&tbl, &("A".into(), "table".into())), None);
+        // Mismatched block sets rejected without search.
+        let a = vec![vec!["A".to_string()]];
+        let b = vec![vec!["B".to_string()]];
+        assert_eq!(bw_bfs(&a, &b), None);
+        // Unicode lowercase expansion no longer kills parsing.
+        assert_eq!(
+            parse_bw_moves("MOVE A ONTO B \u{130}"),
+            vec![("A".to_string(), "B".to_string())]
+        );
+        // Blocksworld generation bounds are the feasible ones.
+        for nb in [0usize, 1, 2, 9, 26] {
+            assert!(make_bw_task(
+                "x",
+                nb,
+                "large",
+                &mut engine_core::pyrng::PyRandom::seed_i128(5),
+                5
+            )
+            .is_err());
+        }
+        // Spearman: all-tied side is undefined, not 0.5.
+        let tied: Vec<(String, f64)> =
+            vec![("a".into(), 1.0), ("b".into(), 1.0), ("c".into(), 1.0)];
+        let ok: Vec<(String, f64)> = vec![("a".into(), 1.0), ("b".into(), 2.0), ("c".into(), 3.0)];
+        assert_eq!(spearman(&tied, &ok), None);
+        assert_eq!(spearman(&ok, &ok), Some(1.0));
     }
-    fn bare_nonfinite_20261220(s: &str) -> bool {
-        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
-    }
+
+    use engine_core::json_has_bare_nonfinite_token as bare_nonfinite_20261220;
 
     #[test]
     fn valid_output_fingerprint_20261220() {
@@ -1305,11 +1809,90 @@ mod tests {
             .to_json()
         );
         assert_eq!(
-            (s.len(), fnv_20261220(&s)),
+            (s.len(), engine_core::fnv1a(&s)),
             (320, 9400899640665534044),
             "{s}"
         );
     }
+    #[test]
+    fn degenerate_maze_sizes_are_typed_errors_never_panics() {
+        // 2026-12-24 audit: carve_maze(0) and n > (MAX-1)/2
+        // panicked on asserts; merely-huge n (513..=1_000_000
+        // and beyond) passed the asserts and aborted allocating
+        // a (2n+1)^2 grid. All are typed Err now, RNG untouched.
+        for n in [
+            0usize,
+            MAX_MAZE_N + 1,
+            1_000,
+            1_000_000,
+            1usize << 62,
+            usize::MAX - 1,
+            usize::MAX,
+        ] {
+            let mut rng = engine_core::pyrng::PyRandom::seed_i128(9);
+            let mut fresh = engine_core::pyrng::PyRandom::seed_i128(9);
+            assert!(try_carve_maze(n, &mut rng).is_err(), "carve n={n}");
+            assert_eq!(rng.random(), fresh.random(), "RNG advanced on Err n={n}");
+        }
+        for n in [0usize, 1, MAX_MAZE_N + 1, 1_000_000, usize::MAX] {
+            assert!(
+                try_make_maze_task(
+                    "t",
+                    n,
+                    "small",
+                    &mut engine_core::pyrng::PyRandom::seed_i128(9),
+                    9
+                )
+                .is_err(),
+                "make n={n}"
+            );
+        }
+        // Boundary size still carves, at the declared dims.
+        let grid =
+            try_carve_maze(MAX_MAZE_N, &mut engine_core::pyrng::PyRandom::seed_i128(9)).unwrap();
+        assert_eq!(grid.len(), 2 * MAX_MAZE_N + 1);
+        assert!(grid.iter().all(|row| row.len() == 2 * MAX_MAZE_N + 1));
+        assert_eq!(grid[1][1], 'S');
+        assert_eq!(grid[2 * MAX_MAZE_N - 1][2 * MAX_MAZE_N - 1], 'G');
+    }
+
+    #[test]
+    fn try_maze_paths_match_loud_wrappers_on_valid_sizes() {
+        for n in 1..=13usize {
+            for seed in [0i128, 7, 42] {
+                let typed =
+                    try_carve_maze(n, &mut engine_core::pyrng::PyRandom::seed_i128(seed)).unwrap();
+                let wrapped = carve_maze(n, &mut engine_core::pyrng::PyRandom::seed_i128(seed));
+                assert_eq!(typed, wrapped, "carve n={n} seed={seed}");
+            }
+        }
+        for n in 2..=13usize {
+            let typed = try_make_maze_task(
+                "t",
+                n,
+                "small",
+                &mut engine_core::pyrng::PyRandom::seed_i128(7),
+                7,
+            )
+            .unwrap();
+            let wrapped = make_maze_task(
+                "t",
+                n,
+                "small",
+                &mut engine_core::pyrng::PyRandom::seed_i128(7),
+                7,
+            );
+            assert_eq!(typed.to_json(), wrapped.to_json(), "make n={n}");
+            assert_eq!(typed.prompt, wrapped.prompt, "make prompt n={n}");
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "1..=512")]
+    fn carve_maze_zero_rejected_loudly() {
+        let _ = carve_maze(0, &mut engine_core::pyrng::PyRandom::seed_i128(3));
+    }
+
     #[test]
     fn nonfinite_json_renders_null_20261220() {
         for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
@@ -1325,5 +1908,103 @@ mod tests {
             assert!(!bare_nonfinite_20261220(&s), "{s}");
             assert!(s.contains("\"score\": null"), "{s}");
         }
+    }
+
+    #[test]
+    fn bw_bfs_oversize_search_is_typed_err_never_hang() {
+        // 2026-12-24 audit: the public bw_bfs had no bound, so
+        // a forged 9/12-block search (7.1M / 28.1B ordered
+        // partitions) hung or aborted on allocation; only the
+        // callers were bounded. Search-needing oversize inputs
+        // are typed Err now, at any size, before searching.
+        let singletons = |n: usize| -> Stacks { (0..n).map(|i| vec![format!("B{i}")]).collect() };
+        for n in [MAX_BW_BLOCKS + 1, 12, 100, 1_000] {
+            let start = singletons(n);
+            let mut goal = start.clone();
+            goal.reverse();
+            let err = try_bw_bfs(&start, &goal).unwrap_err();
+            assert!(err.contains("at most 8 blocks"), "n={n}: {err}");
+            // No-search answers keep their previous values at
+            // any size: identity is Some([]), mismatch/invalid
+            // are None -- none of them starts a search.
+            assert_eq!(try_bw_bfs(&start, &start).unwrap(), Some(Vec::new()));
+            let mut mismatched = start.clone();
+            mismatched[0] = vec!["ZZ".to_string()];
+            assert_eq!(try_bw_bfs(&start, &mismatched).unwrap(), None);
+            let mut dup = start.clone();
+            dup[1] = dup[0].clone();
+            assert_eq!(try_bw_bfs(&dup, &dup).unwrap(), None);
+        }
+        // Budget constant is exactly the 8-block state count:
+        // a permutation of the blocks (8!) cut into stacks at
+        // any subset of the 7 gaps (2^7).
+        let factorial: usize = (1..=MAX_BW_BLOCKS).product();
+        assert_eq!(factorial * (1 << (MAX_BW_BLOCKS - 1)), MAX_BW_BFS_STATES);
+    }
+
+    #[test]
+    #[should_panic(expected = "at most 8 blocks")]
+    fn bw_bfs_oversize_rejected_loudly() {
+        let start: Stacks = (0..9).map(|i| vec![format!("B{i}")]).collect();
+        let mut goal = start.clone();
+        goal.reverse();
+        let _ = bw_bfs(&start, &goal);
+    }
+
+    #[test]
+    fn try_bw_bfs_matches_wrapper_and_long_names_do_not_amplify() {
+        // Valid searches: typed == wrapper, and renaming every
+        // block to a 10_000-byte name changes only the names in
+        // the plan (interning), never its structure or length.
+        let mut rng = engine_core::pyrng::PyRandom::seed_i128(42);
+        // Random pairs to 7 blocks (8-block worst case is the
+        // full 5_160_960-state space, too slow for a unit test
+        // in debug; structured 8-block cases below cover it).
+        for n in 3..=7usize {
+            let blocks: Vec<String> = (0..n)
+                .map(|i| ((b'A' + i as u8) as char).to_string())
+                .collect();
+            for _ in 0..if n == 7 { 3 } else { 10 } {
+                let start = random_partition(&blocks, &mut rng);
+                let goal = random_partition(&blocks, &mut rng);
+                let typed = try_bw_bfs(&start, &goal).unwrap();
+                assert_eq!(typed, bw_bfs(&start, &goal), "n={n}");
+                let rename = |stacks: &Stacks| -> Stacks {
+                    stacks
+                        .iter()
+                        .map(|s| {
+                            s.iter()
+                                .map(|b| format!("{b}{}", "x".repeat(10_000)))
+                                .collect()
+                        })
+                        .collect()
+                };
+                let long = try_bw_bfs(&rename(&start), &rename(&goal))
+                    .unwrap()
+                    .map(|plan| {
+                        plan.iter()
+                            .map(|(b, d)| {
+                                (
+                                    b.chars().next().unwrap().to_string(),
+                                    if d == "table" {
+                                        d.clone()
+                                    } else {
+                                        d.chars().next().unwrap().to_string()
+                                    },
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                    });
+                assert_eq!(long, typed, "long names n={n}");
+            }
+        }
+        // Structured 8-block: reversed tower, plain and with
+        // 10_000-byte names, same plan structure.
+        let tower: Stacks = vec![(0..8).map(|i| format!("B{i}")).collect()];
+        let mut rev = tower.clone();
+        rev[0].reverse();
+        let typed = try_bw_bfs(&tower, &rev).unwrap();
+        assert_eq!(typed, bw_bfs(&tower, &rev));
+        assert_eq!(typed.as_ref().map(|plan| plan.len()), Some(8));
     }
 }

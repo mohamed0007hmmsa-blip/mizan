@@ -48,6 +48,7 @@ use crate::bayes_select::{
     template_likelihood, Hypothesis, KillGateEvidence, Outcome, Posterior, SelectError,
     SelectionPurpose, MAX_HYPOTHESES,
 };
+use engine_core::{argmax_f64, entropy_nats, softmax_from_log_weights};
 use std::collections::HashMap;
 
 /// Outcome alphabet size (same six deviation outcomes as v1).
@@ -308,25 +309,17 @@ impl RobustPosterior {
 
     /// Normalized probabilities.
     pub fn probabilities(&self) -> Vec<f64> {
-        let max = self.log_w.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        let raw: Vec<f64> = self.log_w.iter().map(|l| (l - max).exp()).collect();
-        let sum: f64 = raw.iter().sum();
-        raw.iter().map(|r| r / sum).collect()
+        softmax_from_log_weights(&self.log_w)
     }
 
     /// Shannon entropy in nats.
     pub fn entropy(&self) -> f64 {
-        entropy_of(&self.probabilities())
+        entropy_nats(&self.probabilities())
     }
 
     /// Index of the most probable hypothesis.
     pub fn argmax(&self) -> usize {
-        let p = self.probabilities();
-        p.iter()
-            .enumerate()
-            .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
-            .map(|(i, _)| i)
-            .unwrap_or(0)
+        argmax_f64(&self.probabilities())
     }
 
     fn mixed(&self, row: &[f64; OUTCOMES], outcome: usize) -> f64 {
@@ -392,14 +385,10 @@ impl RobustPosterior {
             let post: Vec<f64> = (0..p.len())
                 .map(|h| p[h] * self.mixed(&rows[h], o) / p_o)
                 .collect();
-            expected_post_entropy += p_o * entropy_of(&post);
+            expected_post_entropy += p_o * entropy_nats(&post);
         }
         (self.entropy() - expected_post_entropy).max(0.0)
     }
-}
-
-fn entropy_of(p: &[f64]) -> f64 {
-    p.iter().filter(|x| **x > 0.0).map(|x| -x * x.ln()).sum()
 }
 
 /// A v2 selection decision with its logged propensity.

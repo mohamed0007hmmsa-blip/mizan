@@ -61,6 +61,7 @@
 use engine_audit::audit::{greedy_local_drawing, relabel_task, template_drawing};
 use engine_core::blocks::{is_valid_token, Block, Drawing, MAX_DRAWING_CELLS};
 use engine_core::program::{Rule, Task};
+use engine_core::summary_f64;
 use engine_rules::rules::{check_rules, validate_rule_params};
 use engine_uniqueness::propagate::prove_unique;
 use engine_uniqueness::uniqueness::verify_task_certificate;
@@ -1025,17 +1026,6 @@ pub struct BatchGateReport {
     pub max_best_rules_share: f64,
     /// Per-task gate outcomes, input order.
     pub task_gates: Vec<TaskGate>,
-}
-
-/// Summary number rendering at fixed precision: finite values
-/// keep their exact formatted form; non-finite renders the
-/// explicit `no_data` marker, never bare `NaN`/`inf`.
-fn summary_f64(x: f64, prec: usize) -> String {
-    if x.is_finite() {
-        format!("{x:.prec$}")
-    } else {
-        "no_data".to_string()
-    }
 }
 
 impl BatchGateReport {
@@ -3147,18 +3137,7 @@ mod tests {
         );
     }
 
-    fn fnv_20261220(s: &str) -> u64 {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        h
-    }
-    fn bare_nonfinite_20261220(s: &str) -> bool {
-        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
-    }
+    use engine_core::json_has_bare_nonfinite_token as bare_nonfinite_20261220;
 
     fn gate_fixture_20261220() -> BatchGateReport {
         BatchGateReport {
@@ -3207,7 +3186,7 @@ mod tests {
             variant_fixture_20261220().summary()
         );
         assert_eq!(
-            (s.len(), fnv_20261220(&s)),
+            (s.len(), engine_core::fnv1a(&s)),
             (466, 16075477119474224061),
             "{s}"
         );
