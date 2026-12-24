@@ -926,6 +926,39 @@ pub fn propagate(domains: &mut [Vec<i64>], constraints: &[Constraint]) -> bool {
             return false;
         }
     }
+    // Arc consistency for one binary constraint: keep only
+    // values with a supporting partner. Both sides are
+    // filtered from clones of the pre-pass domains and
+    // assigned in a-then-b order, exactly as the inline
+    // version did (matters when a == b).
+    fn arc(
+        domains: &mut [Vec<i64>],
+        a: usize,
+        b: usize,
+        pair_ok: impl Fn(i64, i64) -> bool,
+    ) -> bool {
+        let (da, db) = (domains[a].clone(), domains[b].clone());
+        let na: Vec<i64> = da
+            .iter()
+            .copied()
+            .filter(|x| db.iter().any(|y| pair_ok(*x, *y)))
+            .collect();
+        let nb: Vec<i64> = db
+            .iter()
+            .copied()
+            .filter(|y| da.iter().any(|x| pair_ok(*x, *y)))
+            .collect();
+        let mut changed = false;
+        if na.len() != da.len() {
+            domains[a] = na;
+            changed = true;
+        }
+        if nb.len() != db.len() {
+            domains[b] = nb;
+            changed = true;
+        }
+        changed
+    }
     loop {
         let mut changed = false;
         for c in constraints {
@@ -945,46 +978,27 @@ pub fn propagate(domains: &mut [Vec<i64>], constraints: &[Constraint]) -> bool {
                     domains[*var].retain(|v| v.rem_euclid(2) == *value);
                     changed |= domains[*var].len() != before;
                 }
-                Constraint::Eq { .. }
-                | Constraint::Ne { .. }
-                | Constraint::Lt { .. }
-                | Constraint::Le { .. }
-                | Constraint::Diff { .. } => {
-                    let (a, b) = match c {
-                        Constraint::Eq { a, b }
-                        | Constraint::Ne { a, b }
-                        | Constraint::Lt { a, b }
-                        | Constraint::Le { a, b }
-                        | Constraint::Diff { a, b, .. } => (*a, *b),
-                        _ => unreachable!(),
-                    };
-                    let (da, db) = (domains[a].clone(), domains[b].clone());
-                    let pair_ok = |x: i64, y: i64| match c {
-                        Constraint::Eq { .. } => x == y,
-                        Constraint::Ne { .. } => x != y,
-                        Constraint::Lt { .. } => x < y,
-                        Constraint::Le { .. } => x <= y,
-                        Constraint::Diff { value, .. } => y as i128 - x as i128 == *value as i128,
-                        _ => unreachable!(),
-                    };
-                    let na: Vec<i64> = da
-                        .iter()
-                        .copied()
-                        .filter(|x| db.iter().any(|y| pair_ok(*x, *y)))
-                        .collect();
-                    let nb: Vec<i64> = db
-                        .iter()
-                        .copied()
-                        .filter(|y| da.iter().any(|x| pair_ok(*x, *y)))
-                        .collect();
-                    if na.len() != da.len() {
-                        domains[a] = na;
-                        changed = true;
-                    }
-                    if nb.len() != db.len() {
-                        domains[b] = nb;
-                        changed = true;
-                    }
+                // One arm per binary kind, each handing its
+                // predicate to `arc`: the match is exhaustive
+                // by construction, so there is no unreachable
+                // arm to panic on if a kind is ever added --
+                // the compiler refuses until it is handled.
+                Constraint::Eq { a, b } => {
+                    changed |= arc(domains, *a, *b, |x, y| x == y);
+                }
+                Constraint::Ne { a, b } => {
+                    changed |= arc(domains, *a, *b, |x, y| x != y);
+                }
+                Constraint::Lt { a, b } => {
+                    changed |= arc(domains, *a, *b, |x, y| x < y);
+                }
+                Constraint::Le { a, b } => {
+                    changed |= arc(domains, *a, *b, |x, y| x <= y);
+                }
+                Constraint::Diff { a, b, value } => {
+                    changed |= arc(domains, *a, *b, |x, y| {
+                        y as i128 - x as i128 == *value as i128
+                    });
                 }
                 Constraint::AllDifferent { vars } => {
                     let singles: Vec<(usize, i64)> = vars

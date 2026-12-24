@@ -133,9 +133,15 @@ impl Block {
     }
 }
 
-/// Zero/huge dimension gate for the allocating constructors,
-/// with the same messages [`Drawing::try_new`] uses for zero.
-fn check_allocatable(width: usize, height: usize) -> Result<(), String> {
+/// Zero/huge dimension gate for code about to allocate a
+/// `width` x `height` grid, with the same messages
+/// [`Drawing::try_new`] uses for zero. Callers that allocate a
+/// grid from untrusted dimensions (answer parsers, audit
+/// baselines) must run this BEFORE allocating: above
+/// [`MAX_DRAWING_CELLS`] the allocation itself is the failure
+/// (capacity-overflow panic / OOM kill), so the bound the rest
+/// of the engine already refuses above is decided here first.
+pub fn check_allocatable(width: usize, height: usize) -> Result<(), String> {
     if width == 0 {
         return Err(format!("width must be a positive integer, got {width}"));
     }
@@ -277,17 +283,25 @@ impl Drawing {
         Self::try_from_cells(width, height, filled).unwrap_or_else(|e| panic!("{e}"))
     }
 
-    /// The block at `(x, y)`, or `None` if that cell is empty.
-    /// Panics outside the grid (Python raises `ValueError`).
-    pub fn at(&self, x: usize, y: usize) -> Option<&Block> {
+    /// Checked [`Drawing::at`]: outside the grid (including a
+    /// hand-built drawing whose `cells` shape disagrees with
+    /// `width`/`height`) is a clean `Err`, never a panic.
+    pub fn try_at(&self, x: usize, y: usize) -> Result<Option<&Block>, String> {
         // `get`, not indexing: a hand-constructed drawing whose
         // `cells` shape disagrees with `width`/`height` (public
-        // fields) panics with the documented message, not an
+        // fields) errors with the documented message, not an
         // index-out-of-bounds inside the grid.
         match self.cells.get(y).and_then(|row| row.get(x)) {
-            Some(cell) if x < self.width && y < self.height => cell.as_ref(),
-            _ => panic!("cell ({x}, {y}) is outside the grid"),
+            Some(cell) if x < self.width && y < self.height => Ok(cell.as_ref()),
+            _ => Err(format!("cell ({x}, {y}) is outside the grid")),
         }
+    }
+
+    /// The block at `(x, y)`, or `None` if that cell is empty.
+    /// Panics outside the grid (Python raises `ValueError`);
+    /// use [`Drawing::try_at`] for untrusted coordinates.
+    pub fn at(&self, x: usize, y: usize) -> Option<&Block> {
+        self.try_at(x, y).unwrap_or_else(|e| panic!("{e}"))
     }
 
     /// All filled blocks, in row-major order (y, then x).
@@ -307,49 +321,55 @@ impl Drawing {
     pub fn n_filled(&self) -> usize {
         self.cells
             .iter()
-            .flat_map(|row| row.iter())
-            .filter(|cell| cell.is_some())
-            .count()
+            .map(|row| row.iter().filter(|cell| cell.is_some()).count())
+            .sum()
     }
 
-    /// Cell counts by colour.
+    /// Cell counts by colour. Scans the grid directly:
+    /// materialising `filled_cells()` (a Vec of references) to
+    /// count one value allocated per call on hot paths
+    /// (private-rule pinning counts every symbol).
     pub fn count_by_color(&self, color: &str) -> usize {
-        self.filled_cells()
+        self.cells
             .iter()
-            .filter(|b| b.color == color)
+            .flat_map(|row| row.iter())
+            .filter(|cell| cell.as_ref().is_some_and(|b| b.color == color))
             .count()
     }
 
-    /// Cell counts by symbol.
+    /// Cell counts by symbol (see [`Drawing::count_by_color`]).
     pub fn count_by_symbol(&self, symbol: &str) -> usize {
-        self.filled_cells()
+        self.cells
             .iter()
-            .filter(|b| b.symbol == symbol)
+            .flat_map(|row| row.iter())
+            .filter(|cell| cell.as_ref().is_some_and(|b| b.symbol == symbol))
             .count()
     }
 
-    /// Colours used.
+    /// Colours used, sorted. Only distinct values are cloned
+    /// (previously every filled cell's colour was cloned, then
+    /// sorted and deduped).
     pub fn colors_used(&self) -> Vec<String> {
-        let mut used: Vec<String> = self
-            .filled_cells()
+        self.cells
             .iter()
-            .map(|b| b.color.clone())
-            .collect();
-        used.sort();
-        used.dedup();
-        used
+            .flat_map(|row| row.iter())
+            .filter_map(|cell| cell.as_ref().map(|b| b.color.as_str()))
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .map(str::to_string)
+            .collect()
     }
 
-    /// Symbols used.
+    /// Symbols used, sorted (see [`Drawing::colors_used`]).
     pub fn symbols_used(&self) -> Vec<String> {
-        let mut used: Vec<String> = self
-            .filled_cells()
+        self.cells
             .iter()
-            .map(|b| b.symbol.clone())
-            .collect();
-        used.sort();
-        used.dedup();
-        used
+            .flat_map(|row| row.iter())
+            .filter_map(|cell| cell.as_ref().map(|b| b.symbol.as_str()))
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .map(str::to_string)
+            .collect()
     }
 
     /// True iff the drawing mirrors itself across `axis`:
@@ -661,5 +681,20 @@ mod tests {
             cells: vec![vec![None]],
         };
         let _ = short.at(2, 0);
+    }
+
+    #[test]
+    fn try_at_checked_twin() {
+        let short = Drawing {
+            width: 3,
+            height: 1,
+            cells: vec![vec![None]],
+        };
+        assert_eq!(short.try_at(0, 0), Ok(None));
+        assert_eq!(
+            short.try_at(2, 0),
+            Err("cell (2, 0) is outside the grid".to_string())
+        );
+        assert!(Drawing::empty(2, 2).try_at(5, 0).is_err());
     }
 }

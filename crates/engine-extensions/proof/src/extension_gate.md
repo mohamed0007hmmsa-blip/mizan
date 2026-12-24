@@ -13,10 +13,11 @@
 - [`lean/UniqueAdmission.lean`](../../../../lean/UniqueAdmission.lean)
 - [`lean/NecessaryGate.lean`](../../../../lean/NecessaryGate.lean)
 - [`lean/AuditConditional.lean`](../../../../lean/AuditConditional.lean)
+- [`lean/GateDirect.lean`](../../../../lean/GateDirect.lean)
 
 ## Capability covered
 
-Mandatory anti-shortcut admission gate for nine gated branches (five grid + four language v2): prompt-only named baselines, fail-closed on unparseable prompt, no opt-out; old language branches explicitly not-gated.
+Mandatory anti-shortcut admission gate for nine gated branches (five grid + four language v2): prompt-only named baselines, fail-closed on unparseable prompt, no opt-out; old language branches explicitly not-gated. Direct-decision note (2026-12-23): registry/decision (9 branches, 86 baseline names, fail-closed unparseable 9/9, not-gated 5/5) modelled in lean/GateDirect.lean and differentially matched; stays partial-model because answer generators are outside the model.
 
 ## Explicit gap / refutation boundary
 

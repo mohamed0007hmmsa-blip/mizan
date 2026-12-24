@@ -3,23 +3,24 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-core/src/blocks.rs` (665 lines, 30 functions, 6 inline tests at snapshot)
+- **Segment:** `crates/engine-core/src/blocks.rs` (700 lines, 32 functions, 7 inline tests at snapshot)
 - **Crate:** `engine-core`
-- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `8fc896762438a48fa9fae55b80c44cc6641008d6478a00fffb72ff24eb038aaf`
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
+- **Source SHA-256 at classification:** `4d72c7cf354f03f11a0afe4cb47c32a8ab6783675c751a179588f8825a05655d`
 
 ## Canonical Lean file(s)
 
 - [`lean/Foundation.lean`](../../../../lean/Foundation.lean)
 - [`lean/SymbolLanguage.lean`](../../../../lean/SymbolLanguage.lean)
+- [`lean/BlocksDirect.lean`](../../../../lean/BlocksDirect.lean)
 
 ## Capability covered
 
-Cell/block vocabulary model.
+Direct step-for-step model in BlocksDirect.lean (palettes, token validity, saturating neighbours, Block/Drawing constructors with validation order and exact errors, corrupt hand-built drawings, symmetry, rows/JSON); py_repr_str/json_str parameters instantiated by HelpersDirect.
 
 ## Explicit gap / refutation boundary
 
-Rust struct/layout/string behavior not extracted.
+Model != executed Rust: correspondence differentially tested (3,579 rows shared with pyset, exhaustive single-codepoint token closure), not extracted; allocation behaviour below the enforced cap not modelled.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

@@ -3,22 +3,24 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-extensions/src/dataset.rs` (712 lines, 15 functions, 4 inline tests at snapshot)
+- **Segment:** `crates/engine-extensions/src/dataset.rs` (848 lines, 17 functions, 5 inline tests at snapshot)
 - **Crate:** `engine-extensions`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `fc7264206818126587f2fd3d51da7ccf1520093da6387447f5b7488de6c5be3b`
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
+- **Source SHA-256 at classification:** `f2753e30405936d11f6edb823a12e778e9cce51cb183c210a4c5b535945f944f`
 
 ## Canonical Lean file(s)
 
+- [`lean/DatasetDirect.lean`](../../../../lean/DatasetDirect.lean)
+- [`lean/DatasetStereotypyFortify.lean`](../../../../lean/DatasetStereotypyFortify.lean)
 - [`lean/MixedLanguage.lean`](../../../../lean/MixedLanguage.lean)
 
 ## Capability covered
 
-Dataset distinctness boundary.
+Direct mirror of built-in trilingual dataset enumeration (1638 entries, distinct canonical pairs), rendering, forbidden-format-char gate and user-dataset validation order with exact error strings (lean/DatasetDirect.lean).
 
 ## Explicit gap / refutation boundary
 
-Dataset content correctness is data audit, not theorem.
+Model != executed Rust; correspondence differential-tested (15,508 rows, 0 diffs, team3 next16), not extracted. JsonValue::parse (custom.rs) and file IO are declared parameters; executed Rust = Lean still 0/102..
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

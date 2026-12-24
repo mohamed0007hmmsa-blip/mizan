@@ -3,23 +3,25 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-core/src/pyrng.rs` (606 lines, 28 functions, 6 inline tests at snapshot)
+- **Segment:** `crates/engine-core/src/pyrng.rs` (642 lines, 30 functions, 6 inline tests at snapshot)
 - **Crate:** `engine-core`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `2cbb123c5ad95a35ea9afea689fee27d7a9a010b563ffb055c35dc6e342fc21b`
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
+- **Source SHA-256 at classification:** `b602cb3049e05f8e966bc309db1799b8f48b18e231807c2e53b9798c7524990f`
 
 ## Canonical Lean file(s)
 
 - [`lean/SeedCoverage.lean`](../../../../lean/SeedCoverage.lean)
 - [`lean/SeedDistinctness.lean`](../../../../lean/SeedDistinctness.lean)
+- [`lean/PyRngFortify.lean`](../../../../lean/PyRngFortify.lean)
+- [`lean/PyRngDirect.lean`](../../../../lean/PyRngDirect.lean)
 
 ## Capability covered
 
-Seed coverage/distinctness consequences.
+Direct Lean mirror of full MT19937 state/init_by_array/twist/temper and every draw method (PyRngDirect.lean, 36 theorems, 6 refutations); seed coverage/distinctness consequences in SeedCoverage/SeedDistinctness; arithmetic layer in PyRngFortify.lean. Differential vs executed Rust: team-3 2026-12-23 report.
 
 ## Explicit gap / refutation boundary
 
-CPython bit-exact RNG equivalence is tested, not Lean-proven.
+Model != executed Rust: correspondence differential-tested, not extracted; uniform float rounding, panic paths, rejection termination probability unmodelled (declared in PyRngDirect.lean).
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

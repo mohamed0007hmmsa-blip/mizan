@@ -3,22 +3,24 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-extensions/src/mixed.rs` (907 lines, 28 functions, 7 inline tests at snapshot)
+- **Segment:** `crates/engine-extensions/src/mixed.rs` (903 lines, 28 functions, 7 inline tests at snapshot)
 - **Crate:** `engine-extensions`
-- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `ae8298e1382c37da172a973badf464f24554691e439b261b66d96f1ef9816b89`
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
+- **Source SHA-256 at classification:** `7b8d7296188301832cbd94cae2bafaec10e838be09cafb7e0f0dbed0682baaae`
 
 ## Canonical Lean file(s)
 
+- [`lean/MixedDirect.lean`](../../../../lean/MixedDirect.lean)
 - [`lean/MixedLanguage.lean`](../../../../lean/MixedLanguage.lean)
+- [`lean/PyRngDirect.lean`](../../../../lean/PyRngDirect.lean)
 
 ## Capability covered
 
-Separator decoding and injectivity premises.
+Mixed-language direct mirror (next14 team4): option parsing in Rust validation order, answer-avoiding separator pool shuffled via PyRngDirect, separator_at/encode/decode/stripped/rule text, language plan with two-language guarantee, seed%pool_size selection over supplied entries, exact prompt/metadata, certificate conjunction, exact-verdict Rat scoring with boundary-ink rule; differential 1808 checks 0 failures.
 
 ## Explicit gap / refutation boundary
 
-Dataset/language semantics empirical.
+Model != executed Rust (differential-tested, not extracted; executed Rust = Lean 0/101): built-in dataset/user-file loading supplied (dataset.rs; pool 1638 differential-checked), fairness prefix/JSON/registry gate and line-whitespace equivalence, Unicode whitespace tables are named boundaries; translation equivalence and answer correctness empirical/asserted, not proven; no GI claim.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

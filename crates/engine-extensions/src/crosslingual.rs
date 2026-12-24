@@ -191,17 +191,13 @@ struct Selected {
 /// triple), and different questions differ with overwhelming
 /// probability. Engine-private bookkeeping, never prompted.
 fn pair_id(questions: &[String; 3], ideal: &str) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    let mut absorb = |text: &str| {
-        for byte in text.bytes().chain(std::iter::once(0u8)) {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    };
-    for question in questions {
-        absorb(question);
-    }
-    absorb(ideal);
+    let hash = engine_core::fnv1a_of(
+        questions
+            .iter()
+            .map(String::as_str)
+            .chain([ideal])
+            .flat_map(|text| text.bytes().chain([0u8])),
+    );
     format!("xl-{hash:016x}")
 }
 
@@ -775,11 +771,7 @@ mod tests {
     }
 
     fn fingerprint(prompt: &str, ideal: &str) -> String {
-        let mut h: u64 = 0xcbf29ce484222325;
-        for b in prompt.bytes().chain([0xff]).chain(ideal.bytes()) {
-            h ^= u64::from(b);
-            h = h.wrapping_mul(0x100000001b3);
-        }
+        let h = engine_core::fnv1a_of(prompt.bytes().chain([0xff]).chain(ideal.bytes()));
         format!("{h:016x}")
     }
 

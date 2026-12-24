@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-extensions/src/extension.rs` (2177 lines, 94 functions, 12 inline tests at snapshot)
+- **Segment:** `crates/engine-extensions/src/extension.rs` (2162 lines, 93 functions, 12 inline tests at snapshot)
 - **Crate:** `engine-extensions`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `abf96a821777a0ba44f0f19a35fba5da0a8c5df1b33454f24628a2c36398e6b5`
+- **Source SHA-256 at classification:** `e06e6ca61cd2053ea6a76fc69dac91f8b519a19c8a787b1ad6edc512ebcd67d4`
 
 ## Canonical Lean file(s)
 
@@ -14,14 +14,15 @@
 - [`lean/UniqueAdmission.lean`](../../../../lean/UniqueAdmission.lean)
 - [`lean/NoiseChannel.lean`](../../../../lean/NoiseChannel.lean)
 - [`lean/FairnessArchitecture.lean`](../../../../lean/FairnessArchitecture.lean)
+- [`lean/WhitespaceTranslationValidation.lean`](../../../../lean/WhitespaceTranslationValidation.lean)
 
 ## Capability covered
 
-Extension admission/kernel conditions; registry fairness certificate + declared line-whitespace equivalence and mandatory shortcut gate at issuance (2026-12-21).
+Extension admission/kernel conditions; registry fairness certificate + declared line-whitespace equivalence and mandatory shortcut gate at issuance (2026-12-21); whitespace-equivalence segment (lines 282-343, 62 lines) translation-validated at model level: Rust-model step machine = declarative spec for all inputs given std lines/trim models (WhitespaceTranslationValidation.lean, 19 theorems).
 
 ## Explicit gap / refutation boundary
 
-Extension self-claims require actual-task re-verification; fairness gate proves spec/prompt/ideal/scorer correspondence on attacked variants, not semantic determination of the ideal.
+Extension self-claims require actual-task re-verification; fairness gate proves spec/prompt/ideal/scorer correspondence on attacked variants, not semantic determination of the ideal; executed Rust = Lean still 0/93 files, one segment model-level only, score_with_equivalence float logic unproven.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

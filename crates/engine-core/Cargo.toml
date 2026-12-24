@@ -11,5 +11,10 @@ repository.workspace = true
 homepage.workspace = true
 keywords.workspace = true
 
+[features]
+# Exposes test-only helpers (json_has_bare_nonfinite_token) to
+# dependent crates' tests; never enabled in production builds.
+test-support = []
+
 [dependencies]
 

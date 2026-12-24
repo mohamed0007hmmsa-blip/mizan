@@ -269,9 +269,23 @@ impl PyRandom {
 
     /// Python `sample(range(n), k)`: the chosen indices, in
     /// CPython's exact order (pool method for small n, selected-set
-    /// method for large n).
+    /// method for large n). Panics on `k > n` or an
+    /// unmaterialisable size; use [`PyRandom::try_sample_indices`]
+    /// for untrusted `n`/`k`.
     pub fn sample_indices(&mut self, n: usize, k: usize) -> Vec<usize> {
-        assert!(k <= n, "Sample larger than population or is negative");
+        self.try_sample_indices(n, k)
+            .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// Checked [`PyRandom::sample_indices`]: `k > n` and
+    /// population/sample sizes too large to materialise are
+    /// clean `Err`s (same messages), decided by `try_reserve`
+    /// before allocating -- never an allocator abort or panic.
+    /// Draw sequence on success is identical.
+    pub fn try_sample_indices(&mut self, n: usize, k: usize) -> Result<Vec<usize>, String> {
+        if k > n {
+            return Err("Sample larger than population or is negative".to_string());
+        }
         let mut setsize = 21usize;
         if k > 5 {
             // setsize += 4 ** ceil(log(k * 3, 4)); saturating so
@@ -288,27 +302,27 @@ impl PyRandom {
         }
         if n <= setsize {
             // try_reserve: an unallocatable population is a clean
-            // panic with a message, not an allocator abort.
+            // Err with a message, not an allocator abort.
             let mut pool: Vec<usize> = Vec::new();
             pool.try_reserve_exact(n)
-                .unwrap_or_else(|_| panic!("sample population {n} too large to materialise"));
+                .map_err(|_| format!("sample population {n} too large to materialise"))?;
             pool.extend(0..n);
             let mut result = Vec::new();
             result
                 .try_reserve_exact(k)
-                .unwrap_or_else(|_| panic!("sample size {k} too large to materialise"));
+                .map_err(|_| format!("sample size {k} too large to materialise"))?;
             for _ in 0..k {
                 let j = self.randbelow(pool.len() as u64) as usize;
                 result.push(pool[j]);
                 pool[j] = pool[pool.len() - 1];
                 pool.pop();
             }
-            result
+            Ok(result)
         } else {
             let mut selected: Vec<usize> = Vec::new();
             selected
                 .try_reserve_exact(k)
-                .unwrap_or_else(|_| panic!("sample size {k} too large to materialise"));
+                .map_err(|_| format!("sample size {k} too large to materialise"))?;
             // Membership only (never iterated), so hash order
             // cannot leak into the result: the draw sequence and
             // result order are exactly CPython's, as with the
@@ -317,7 +331,7 @@ impl PyRandom {
             // CPython's selected set is O(k), and so is this.
             let mut seen: std::collections::HashSet<usize> = std::collections::HashSet::new();
             seen.try_reserve(k)
-                .unwrap_or_else(|_| panic!("sample size {k} too large to materialise"));
+                .map_err(|_| format!("sample size {k} too large to materialise"))?;
             for _ in 0..k {
                 let mut j = self.randbelow(n as u64) as usize;
                 while !seen.insert(j) {
@@ -325,7 +339,7 @@ impl PyRandom {
                 }
                 selected.push(j);
             }
-            selected
+            Ok(selected)
         }
     }
 
@@ -335,6 +349,15 @@ impl PyRandom {
             .into_iter()
             .map(|i| population[i].clone())
             .collect()
+    }
+
+    /// Checked [`PyRandom::sample`].
+    pub fn try_sample<T: Clone>(&mut self, population: &[T], k: usize) -> Result<Vec<T>, String> {
+        Ok(self
+            .try_sample_indices(population.len(), k)?
+            .into_iter()
+            .map(|i| population[i].clone())
+            .collect())
     }
 }
 
@@ -563,6 +586,19 @@ mod tests {
         let r =
             std::panic::catch_unwind(|| PyRandom::new(1).sample_indices(usize::MAX, usize::MAX));
         assert!(r.is_err());
+        // Checked twin: same draws, absurd sizes = Err.
+        assert_eq!(
+            PyRandom::new(42).try_sample_indices(20, 5),
+            Ok(vec![3, 0, 8, 7, 16])
+        );
+        assert_eq!(
+            PyRandom::new(1).try_sample_indices(3, 4),
+            Err("Sample larger than population or is negative".to_string())
+        );
+        assert!(PyRandom::new(1)
+            .try_sample_indices(usize::MAX, usize::MAX)
+            .is_err());
+        assert!(PyRandom::new(1).try_sample(&[10, 20, 30], 4).is_err());
         assert_eq!(PyRandom::new(1).sample_indices(usize::MAX, 1).len(), 1);
     }
 

@@ -16,7 +16,7 @@
 //! value is comma-separated, e.g. `red,blue,green`.
 
 use crate::blocks::{is_valid_token, Drawing};
-use crate::{json_str, py_repr_str};
+use crate::{json_f64, json_str, py_repr_str, py_repr_tuple};
 
 /// General rule kinds (see `engine/program.py` module docstring for
 /// each kind's meaning; semantics live in the `engine-rules` crate).
@@ -71,11 +71,18 @@ fn rule_params_table(kind: &str) -> Option<&'static [&'static str]> {
     })
 }
 
+/// Checked [`rule_param_order`]: an unknown kind is a clean
+/// `Err` (same message), never a panic.
+pub fn try_rule_param_order(kind: &str) -> Result<&'static [&'static str], String> {
+    rule_params_table(kind).ok_or_else(|| format!("unknown rule kind {}", py_repr_str(kind)))
+}
+
 /// The canonical spelling order of a kind's parameters (the order
 /// the text engine writes them in). Storage is sorted; spelling
-/// follows this order. Panics on an unknown kind (Python raises).
+/// follows this order. Panics on an unknown kind (Python raises);
+/// use [`try_rule_param_order`] for untrusted kind tags.
 pub fn rule_param_order(kind: &str) -> &'static [&'static str] {
-    rule_params_table(kind).unwrap_or_else(|| panic!("unknown rule kind {}", py_repr_str(kind)))
+    try_rule_param_order(kind).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// Checked [`rule_params`]: Python `ValueError` becomes `Err` with
@@ -135,17 +142,6 @@ pub fn rule_params(kind: &str, values: &[(&str, &str)]) -> Vec<(String, String)>
     try_rule_params(kind, values).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// Python `repr()` of a tuple of strings: `('target', 'value')`,
-/// with the one-element trailing comma `('axis',)`.
-fn py_repr_tuple(items: &[&str]) -> String {
-    let inner: Vec<String> = items.iter().map(|s| py_repr_str(s)).collect();
-    if inner.len() == 1 {
-        format!("({},)", inner[0])
-    } else {
-        format!("({})", inner.join(", "))
-    }
-}
-
 /// The one canonical ordering of rules, used by the task model and
 /// by both engines: by kind, then by parameters.
 pub fn rule_sort_key(rule: &Rule) -> (String, Vec<(String, String)>) {
@@ -201,19 +197,39 @@ impl Rule {
     /// the way Python call sites write
     /// `Rule("count", rule_params("count", target=..., ...))`.
     pub fn from_pairs(kind: &str, values: &[(&str, &str)]) -> Rule {
+        // Original composition kept (no new panic site): the
+        // two halves are the existing fail-loud wrappers, in
+        // the same order with the same messages as
+        // `try_from_pairs` below.
         Rule::new(kind, rule_params(kind, values))
     }
 
-    /// The value of one parameter. Panics if absent (Python raises
-    /// `KeyError`).
-    pub fn get(&self, key: &str) -> &str {
-        self.get_opt(key).unwrap_or_else(|| {
-            panic!(
+    /// Checked [`Rule::from_pairs`]: unknown kind or malformed
+    /// parameters are a clean `Err` with the same message,
+    /// never a panic. (This composition previously had no
+    /// checked twin, unlike its two halves.)
+    pub fn try_from_pairs(kind: &str, values: &[(&str, &str)]) -> Result<Rule, String> {
+        Rule::try_new(kind, try_rule_params(kind, values)?)
+    }
+
+    /// Checked [`Rule::get`]: an absent parameter (hand-built
+    /// rule bypassing [`Rule::try_new`]) is a clean `Err` with
+    /// the same message, never a panic.
+    pub fn try_get(&self, key: &str) -> Result<&str, String> {
+        self.get_opt(key).ok_or_else(|| {
+            format!(
                 "rule {} has no parameter {}",
                 py_repr_str(&self.kind),
                 py_repr_str(key)
             )
         })
+    }
+
+    /// The value of one parameter. Panics if absent (Python raises
+    /// `KeyError`); use [`Rule::try_get`] / [`Rule::get_opt`] for
+    /// hand-built rules.
+    pub fn get(&self, key: &str) -> &str {
+        self.try_get(key).unwrap_or_else(|e| panic!("{e}"))
     }
 
     /// Optional value by key. A hand-built rule with a duplicated
@@ -536,11 +552,7 @@ impl Task {
             // A hand-mutated NaN/infinite fraction must not emit
             // invalid JSON (`NaN` is not JSON); null says "no
             // value" honestly instead of inventing a number.
-            if self.position_rule_fraction.is_finite() {
-                self.position_rule_fraction.to_string()
-            } else {
-                "null".to_string()
-            },
+            json_f64(self.position_rule_fraction),
             self.global_only_unique
         )
     }
@@ -552,10 +564,55 @@ mod tests {
     use crate::blocks::Block;
 
     #[test]
+    fn try_from_pairs_checked_twin() {
+        let ok = Rule::try_from_pairs(
+            "count",
+            &[
+                ("target", "color"),
+                ("value", "red"),
+                ("n", "2"),
+                ("op", "=="),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            ok,
+            Rule::from_pairs(
+                "count",
+                &[
+                    ("target", "color"),
+                    ("value", "red"),
+                    ("n", "2"),
+                    ("op", "==")
+                ]
+            )
+        );
+        assert!(Rule::try_from_pairs("bogus", &[]).is_err());
+        assert!(Rule::try_from_pairs("count", &[("target", "color")]).is_err());
+    }
+
+    #[test]
     fn rule_params_validation() {
         assert_eq!(RULE_KINDS.len(), 11);
         assert_eq!(SHAPE_KINDS.len(), 10);
         assert_eq!(rule_param_order("count"), ["target", "value", "n", "op"]);
+        assert_eq!(
+            try_rule_param_order("count"),
+            Ok(["target", "value", "n", "op"].as_slice())
+        );
+        assert_eq!(
+            try_rule_param_order("bogus"),
+            Err("unknown rule kind 'bogus'".to_string())
+        );
+        let hand = Rule {
+            kind: "count".to_string(),
+            params: vec![("n".to_string(), "3".to_string())],
+        };
+        assert_eq!(hand.try_get("n"), Ok("3"));
+        assert_eq!(
+            hand.try_get("op"),
+            Err("rule 'count' has no parameter 'op'".to_string())
+        );
         let params = rule_params(
             "count",
             &[

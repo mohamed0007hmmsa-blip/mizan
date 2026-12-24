@@ -3,22 +3,23 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-core/src/helpers.rs` (158 lines, 7 functions, 2 inline tests at snapshot)
+- **Segment:** `crates/engine-core/src/helpers.rs` (800 lines, 39 functions, 8 inline tests at snapshot)
 - **Crate:** `engine-core`
-- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `94292ae3bd0daf3fde42fd1bc72a611792b304ba7d7bfda40db9962716a850d9`
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
+- **Source SHA-256 at classification:** `c39f811e5d228c3ad7d9f5a17a5c47f542ba5b35a5543bf736b783671726e34c`
 
 ## Canonical Lean file(s)
 
 - [`lean/RustCorrespondence.lean`](../../../../lean/RustCorrespondence.lean)
+- [`lean/HelpersDirect.lean`](../../../../lean/HelpersDirect.lean)
 
 ## Capability covered
 
-String helper boundary named in correspondence model.
+Direct Lean mirror of every public helper (HelpersDirect.lean, 54 theorems): json_escape/json_str, py_repr_str/list/tuple, fnv1a/fnv1a_of, py_splitlines, rule_int_param (lookup+parse), finite_opt, json_opt_f64, json_f64_prec/json_opt_f64_prec, summary_f64/summary_f64_signed, fmt_f64 decision, full streaming sha256_hex (schedule/rounds/padding/wrapping bit length/hex), splitmix64_next, sentinel_token, argmax_f64 tie/NaN-panic decisions, softmax/entropy structure; differential vs executed Rust 587/587 rows shared with identifiability (team4-direct REPORT).
 
 ## Explicit gap / refutation boundary
 
-Exact Rust string mechanics tested, not proven.
+Model != executed Rust: correspondence differential-tested, not extracted; finite f64 Display/{:.prec$} formatting and exp/ln are parameters matched differentially (formatPrecRat exact for rationals equal to the f64), panic message text unmodelled, signed-zero of f64 entropy sum outside term model (differential-found -0.000000), py_repr_str != CPython for non-printable Unicode (declared in source).
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

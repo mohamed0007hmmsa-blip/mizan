@@ -57,6 +57,7 @@
 //! ([`MAX_DECODE_SUBSETS`]) and refuses larger instances
 //! instead of running unbounded.
 
+use engine_core::splitmix64_next;
 use engine_text::custom::JsonValue;
 
 /// Largest supported number of variables (the `a_ij` matrix is
@@ -205,11 +206,7 @@ impl SplitMix64 {
         }
     }
     fn next_u64(&mut self) -> u64 {
-        self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
+        splitmix64_next(&mut self.state)
     }
     /// Uniform in `0..bound` (Lemire; rejection keeps it exact,
     /// no modulo bias).

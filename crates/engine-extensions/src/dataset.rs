@@ -389,6 +389,53 @@ pub fn distinct_count(entries: &[DatasetEntry]) -> usize {
     seen.len()
 }
 
+/// Characters that must never appear in a user question,
+/// answer or form label (fortify 2026-12-22): C0/C1/DEL
+/// control characters, zero-width and bidi-format characters,
+/// the byte-order mark and the soft hyphen. They are invisible
+/// or reorder the printed text, so a question carrying one
+/// does not print as the text that is scored, an answer
+/// carrying one demands reproducing an invisible character,
+/// and two visually identical questions could carry different
+/// answers past the exact-text ambiguity check. Rejecting
+/// them is a fairness gate, not a language restriction:
+/// ordinary combining marks (Arabic diacritics, accents) stay
+/// legal, so canonically-equivalent spellings (NFC vs NFD)
+/// remain distinct exact texts -- a declared residual, since
+/// the prompt bytes the model receives do differ.
+fn has_forbidden_format_char(text: &str) -> bool {
+    text.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                // Unicode format characters (category Cf) and
+                // invisible fillers/joiners.
+                '\u{00ad}' // soft hyphen
+                    | '\u{034f}' // combining grapheme joiner
+                    | '\u{0600}'..='\u{0605}' // Arabic format marks
+                    | '\u{061c}' // Arabic letter mark
+                    | '\u{06dd}' | '\u{070f}' | '\u{0890}' | '\u{0891}' | '\u{08e2}'
+                    | '\u{115f}' | '\u{1160}' // Hangul fillers
+                    | '\u{17b4}' | '\u{17b5}' // Khmer inherent aq/aa
+                    | '\u{180e}' // Mongolian vowel separator
+                    | '\u{200b}'..='\u{200f}' // zero-width + LRM/RLM
+                    | '\u{202a}'..='\u{202e}' // bidi embedding/override
+                    | '\u{2060}'..='\u{2064}' // word joiner + invisible operators
+                    | '\u{2066}'..='\u{206f}' // bidi isolates + deprecated formats
+                    | '\u{2800}' // braille blank
+                    | '\u{feff}' // BOM / zero-width no-break space
+                    | '\u{ffa0}' // halfwidth Hangul filler
+                    | '\u{fff9}'..='\u{fffb}' // interlinear annotation anchors
+                    | '\u{110bd}' | '\u{110cd}'
+                    | '\u{13430}'..='\u{13438}'
+                    | '\u{1bca0}'..='\u{1bca3}' // shorthand format controls
+                    | '\u{1d173}'..='\u{1d17a}' // musical begin/end marks
+                    | '\u{e0001}' // language tag
+                    | '\u{e0020}'..='\u{e007f}' // tag characters
+            )
+    })
+}
+
 /// Parse a user question file. Accepted shapes (documented):
 /// a JSON array of `{"question": "...", "answer": "..."}` with
 /// optional `"form"`, or `{"items": [...]}` wrapping the same.
@@ -499,9 +546,25 @@ pub fn parse_user_dataset(text: &str) -> Result<Vec<DatasetEntry>, String> {
                 "user dataset entry {i}: question whitespace would be silently collapsed by rendering; use single spaces"
             ));
         }
-        if answer.trim() != answer {
+        // Fortify 2026-12-22: the answer is separator-encoded
+        // by the same split_whitespace word join as the
+        // question, so internal answer whitespace runs (double
+        // space, tab, newline, NBSP) silently collapsed in the
+        // ideal while the stored plain answer kept them: the
+        // decoded ideal no longer equalled the known answer,
+        // and "a b" / "a  b" / "a\tb" shared one encoded ideal
+        // under three distinct plain answers. Same rule as the
+        // question; this also subsumes the old edge-whitespace
+        // check.
+        let rendered_answer = answer.split_whitespace().collect::<Vec<_>>().join(" ");
+        if rendered_answer != answer {
             return Err(format!(
-                "user dataset entry {i}: answer has leading/trailing whitespace"
+                "user dataset entry {i}: answer whitespace would be silently collapsed by encoding; use single spaces"
+            ));
+        }
+        if has_forbidden_format_char(question) || has_forbidden_format_char(answer) {
+            return Err(format!(
+                "user dataset entry {i}: question/answer contains a control, zero-width or bidi-format character"
             ));
         }
         if !seen.insert((question.to_string(), answer.to_string())) {
@@ -523,13 +586,25 @@ pub fn parse_user_dataset(text: &str) -> Result<Vec<DatasetEntry>, String> {
         }
         // A non-string or blank form used to fall back silently
         // to "custom", mislabelling the measurement branch.
+        // Fortify 2026-12-22: a padded/control-bearing form
+        // (" geo ", "geo\t") was stored verbatim, so one branch
+        // silently split into several labels and form filtering
+        // missed entries. The label must be exactly itself:
+        // no edge or internal whitespace, no format characters.
         let form = match item.get("form") {
             None => "custom".to_string(),
             Some(v) => match v.as_str() {
-                Some(form) if !form.trim().is_empty() && form.len() <= 128 => form.to_string(),
+                Some(form)
+                    if !form.is_empty()
+                        && form.len() <= 128
+                        && !form.chars().any(|c| c.is_whitespace())
+                        && !has_forbidden_format_char(form) =>
+                {
+                    form.to_string()
+                }
                 _ => {
                     return Err(format!(
-                        "user dataset entry {i}: \"form\" must be a non-empty string of at most 128 bytes"
+                        "user dataset entry {i}: \"form\" must be a non-empty string of at most 128 bytes with no whitespace or format characters"
                     ))
                 }
             },
@@ -550,16 +625,34 @@ pub fn parse_user_dataset(text: &str) -> Result<Vec<DatasetEntry>, String> {
 }
 
 /// Load and parse a user question file from disk.
+///
+/// Fortify 2026-12-22: the old metadata pre-check followed by
+/// an unbounded `read_to_string` allocated without limit
+/// whenever the metadata length lied or raced -- a character
+/// device such as `/dev/zero` (metadata length 0, endless
+/// bytes), a file growing between check and read, or a
+/// symlink swapped in between. The read itself is now capped
+/// at the bound plus one byte, so allocation is bounded by
+/// construction and an oversized source is the same loud
+/// error as an oversized file. (A FIFO with no writer still
+/// blocks in `open`; that is the caller's path choice, and
+/// no allocation happens while it blocks.)
 pub fn load_user_dataset(path: &str) -> Result<Vec<DatasetEntry>, String> {
-    if let Ok(meta) = std::fs::metadata(path) {
-        if meta.len() > 64 * 1024 * 1024 {
-            return Err(format!(
-                "user dataset {path:?} exceeds the 67108864-byte bound"
-            ));
-        }
-    }
-    let text = std::fs::read_to_string(path)
+    use std::io::Read;
+    const MAX_DATASET_BYTES: u64 = 64 * 1024 * 1024;
+    let file =
+        std::fs::File::open(path).map_err(|e| format!("cannot read user dataset {path:?}: {e}"))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_DATASET_BYTES + 1)
+        .read_to_end(&mut bytes)
         .map_err(|e| format!("cannot read user dataset {path:?}: {e}"))?;
+    if bytes.len() as u64 > MAX_DATASET_BYTES {
+        return Err(format!(
+            "user dataset {path:?} exceeds the {MAX_DATASET_BYTES}-byte bound"
+        ));
+    }
+    let text = String::from_utf8(bytes)
+        .map_err(|e| format!("user dataset {path:?} is not valid UTF-8: {e}"))?;
     parse_user_dataset(&text)
 }
 
@@ -645,9 +738,8 @@ mod tests {
         // Fingerprint of the valid built-in set recorded before
         // this audit's fix; enumeration must stay byte-identical.
         let entries = builtin_dataset();
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for entry in &entries {
-            for b in entry
+        let h = engine_core::fnv1a_of(entries.iter().flat_map(|entry| {
+            entry
                 .form
                 .bytes()
                 .chain([0xff])
@@ -655,11 +747,8 @@ mod tests {
                 .chain([0xfe])
                 .chain(entry.answer.bytes())
                 .chain([0xfd])
-            {
-                h ^= u64::from(b);
-                h = h.wrapping_mul(0x0000_0100_0000_01b3);
-            }
-        }
+                .collect::<Vec<_>>()
+        }));
         assert_eq!(entries.len(), 1638);
         assert_eq!(format!("{h:016x}"), "7ff7546539fdc345");
 
@@ -708,5 +797,52 @@ mod tests {
         assert_eq!(ok[0].canonical_question(), "ما عاصمة فرنسا؟");
         assert_eq!(ok[0].answer, "باريس");
         assert_eq!(ok[0].form, "custom");
+    }
+
+    #[test]
+    fn fortify_answer_whitespace_format_chars_and_form_label_20261222() {
+        // Answer whitespace the separator encoding would
+        // silently collapse (double space, tab, newline, CR,
+        // NBSP): rejected exactly like question whitespace.
+        for bad in [
+            r#"[{"question":"q","answer":"a  b"}]"#,
+            "[{\"question\":\"q\",\"answer\":\"a\\tb\"}]",
+            "[{\"question\":\"q\",\"answer\":\"a\\nb\"}]",
+            "[{\"question\":\"q\",\"answer\":\"a\\rb\"}]",
+            "[{\"question\":\"q\",\"answer\":\"a\\u00a0b\"}]",
+        ] {
+            assert!(parse_user_dataset(bad).is_err(), "{bad}");
+        }
+        // Control / zero-width / bidi-format / BOM characters
+        // in question or answer: invisible or print-reordering.
+        for bad in [
+            "[{\"question\":\"cap\\u200bital?\",\"answer\":\"Paris\"}]",
+            "[{\"question\":\"cap\\u202eital?\",\"answer\":\"Paris\"}]",
+            "[{\"question\":\"cap\\u0000ital?\",\"answer\":\"Paris\"}]",
+            "[{\"question\":\"\\ufeffcapital?\",\"answer\":\"Paris\"}]",
+            "[{\"question\":\"q\",\"answer\":\"Par\\u200bis\"}]",
+            // Visually identical questions, different answers.
+            "[{\"question\":\"capital?\",\"answer\":\"Paris\"},{\"question\":\"cap\\u200bital?\",\"answer\":\"London\"}]",
+        ] {
+            assert!(parse_user_dataset(bad).is_err(), "{bad}");
+        }
+        // Padded / whitespace- / control-bearing form labels
+        // split one branch into several; rejected.
+        for bad in [
+            r#"[{"question":"q","answer":"a","form":" geo "}]"#,
+            "[{\"question\":\"q\",\"answer\":\"a\",\"form\":\"geo\\tx\"}]",
+            "[{\"question\":\"q\",\"answer\":\"a\",\"form\":\"geo\\n\"}]",
+            "[{\"question\":\"q\",\"answer\":\"a\",\"form\":\"a\\u0000b\"}]",
+        ] {
+            assert!(parse_user_dataset(bad).is_err(), "{bad}");
+        }
+        // Valid entries unchanged: single-space multiword
+        // answer, Arabic with combining marks, exact form.
+        let ok = parse_user_dataset(
+            "[{\"question\":\"ما عاصمة فرنسا؟\",\"answer\":\"مدينة باريس\",\"form\":\"geo\"}]",
+        )
+        .unwrap();
+        assert_eq!(ok[0].answer, "مدينة باريس");
+        assert_eq!(ok[0].form, "geo");
     }
 }

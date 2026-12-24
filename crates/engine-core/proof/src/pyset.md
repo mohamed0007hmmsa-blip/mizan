@@ -3,22 +3,24 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-core/src/pyset.rs` (494 lines, 29 functions, 3 inline tests at snapshot)
+- **Segment:** `crates/engine-core/src/pyset.rs` (499 lines, 29 functions, 3 inline tests at snapshot)
 - **Crate:** `engine-core`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `915f9c3f43807f36bc20c6139b20b2397abbcad01e882853443b1dfd3a94346e`
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
+- **Source SHA-256 at classification:** `3a3872f410fa96b4eaa0c922b94eb688eb4f8d22dbb2a361ff2bbc914f849f1f`
 
 ## Canonical Lean file(s)
 
 - [`lean/SeedDistinctness.lean`](../../../../lean/SeedDistinctness.lean)
+- [`lean/PySetHashFortify.lean`](../../../../lean/PySetHashFortify.lean)
+- [`lean/PySetDirect.lean`](../../../../lean/PySetDirect.lean)
 
 ## Capability covered
 
-Distinctness consequences.
+Direct step-for-step model in PySetDirect.lean (int/tuple hash, full set table probe/resize/discard/copy/merge/union/difference/intersection, table-order iteration, panic paths as none).
 
 ## Explicit gap / refutation boundary
 
-CPython set-order equivalence is tested, not Lean-proven.
+Model != executed Rust: correspondence differentially tested (random op sequences, i64 + cell keys, 3,000-key churn), not extracted; CPython equivalence separately tested, not extracted; used>50000 resize branch modelled, not differentially exercised.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

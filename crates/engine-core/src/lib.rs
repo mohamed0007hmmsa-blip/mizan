@@ -22,7 +22,7 @@
 #![warn(missing_docs)]
 
 pub mod blocks;
-/// String helpers; only the five root re-exports below are
+/// String helpers; only the root re-exports below are
 /// public (audit 2026-12-20: the duplicate
 /// `engine_core::helpers::*` path was tightened away; the
 /// functions themselves are unchanged at the crate root).
@@ -31,4 +31,14 @@ pub mod program;
 pub mod pyrng;
 pub mod pyset;
 
-pub use helpers::{json_escape, json_str, py_repr_str, py_repr_str_list, py_splitlines};
+/// Test-support only (see `helpers::json_has_bare_nonfinite_token`);
+/// absent from production builds.
+#[cfg(any(test, feature = "test-support"))]
+pub use helpers::json_has_bare_nonfinite_token;
+pub use helpers::{
+    argmax_f64, entropy_nats, finite_opt, fmt_f64, fnv1a, fnv1a_of, json_escape, json_f64,
+    json_f64_prec, json_opt_f64, json_opt_f64_prec, json_str, mean_f64, py_repr_str,
+    py_repr_str_list, py_repr_tuple, py_splitlines, rule_int_param, sample_var_f64, sentinel_token,
+    sha256_hex, softmax_from_log_weights, splitmix64_next, summary_f64, summary_f64_signed,
+    try_argmax_f64, try_rule_int_param, under_thousand, valid_json_number,
+};

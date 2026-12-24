@@ -308,10 +308,15 @@ impl<T: PyHashKey> PySet<T> {
 
     fn presize_size(minsize: usize) -> usize {
         // Checked doubling: `size *= 2` wrapped (release) /
-        // panicked (debug) for a minsize near usize::MAX. Such
-        // sizes are unreachable without an already-huge table,
-        // but the failure must be a clean message, not a wrap
-        // into a small table that corrupts the set invariants.
+        // panicked (debug) for a minsize near usize::MAX. This
+        // panic is a proven-invariant alarm, not input-reachable:
+        // every caller derives `minsize` from `self.used`
+        // (private field, `used <= table.len()`, and the table
+        // is an allocated `Vec`, so `used` is bounded by memory
+        // actually held -- doubling past `usize::MAX` would need
+        // a table of >2^62 slots). No public constructor takes a
+        // size. Kept loud so a broken invariant can never wrap
+        // into a small table that corrupts the set.
         let mut size = 8usize;
         while size <= minsize {
             size = size

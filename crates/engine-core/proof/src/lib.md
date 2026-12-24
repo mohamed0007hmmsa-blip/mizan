@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-core/src/lib.rs` (34 lines, 0 functions, 0 inline tests at snapshot)
+- **Segment:** `crates/engine-core/src/lib.rs` (44 lines, 0 functions, 0 inline tests at snapshot)
 - **Crate:** `engine-core`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `d0fb9c158225c63acc60116dc5b58c867f6e0a033ff101d0646350efc5531fb9`
+- **Source SHA-256 at classification:** `f459f4a829c752a764f3a0ee46e6cb302e0103c74740fd0288e74d53df3d5bc5`
 
 ## Canonical Lean file(s)
 
