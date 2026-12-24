@@ -72,6 +72,7 @@
 
 use engine_core::blocks::{COLORS, SYMBOLS};
 use engine_core::program::{Task, RULE_KINDS, SHAPE_KINDS};
+use engine_core::{finite_opt, summary_f64, summary_f64_signed};
 use engine_generation::drawing::{
     generate_propagation_task, PropagationOptions, MIN_FILLED_CELLS, PROPAGATION_FAMILIES,
 };
@@ -176,25 +177,6 @@ pub struct Distribution {
     pub universe_size: Option<usize>,
 }
 
-/// Summary number rendering at fixed precision: finite values
-/// keep their exact formatted form; non-finite (empty/corrupt
-/// evidence) renders the explicit `no_data` marker, never bare
-/// `NaN`/`inf`.
-fn summary_f64(x: f64, prec: usize) -> String {
-    if x.is_finite() {
-        format!("{x:.prec$}")
-    } else {
-        "no_data".to_string()
-    }
-}
-fn summary_f64_signed(x: f64, prec: usize) -> String {
-    if x.is_finite() {
-        format!("{x:+.prec$}")
-    } else {
-        "no_data".to_string()
-    }
-}
-
 impl Distribution {
     /// Observed distinct categories.
     pub fn observed(&self) -> usize {
@@ -204,43 +186,23 @@ impl Distribution {
     /// Derived statistics as `Option`: `None` iff `no_data`,
     /// so new callers cannot read an empty statistic as 0/1.
     pub fn entropy_bits_opt(&self) -> Option<f64> {
-        if self.no_data || !self.entropy_bits.is_finite() {
-            None
-        } else {
-            Some(self.entropy_bits)
-        }
+        finite_opt(!(self.no_data), self.entropy_bits)
     }
     /// See [`Distribution::entropy_bits_opt`].
     pub fn normalized_entropy_opt(&self) -> Option<f64> {
-        if self.no_data || !self.normalized_entropy.is_finite() {
-            None
-        } else {
-            Some(self.normalized_entropy)
-        }
+        finite_opt(!(self.no_data), self.normalized_entropy)
     }
     /// See [`Distribution::entropy_bits_opt`].
     pub fn effective_categories_opt(&self) -> Option<f64> {
-        if self.no_data || !self.effective_categories.is_finite() {
-            None
-        } else {
-            Some(self.effective_categories)
-        }
+        finite_opt(!(self.no_data), self.effective_categories)
     }
     /// See [`Distribution::entropy_bits_opt`].
     pub fn hhi_opt(&self) -> Option<f64> {
-        if self.no_data || !self.hhi.is_finite() {
-            None
-        } else {
-            Some(self.hhi)
-        }
+        finite_opt(!(self.no_data), self.hhi)
     }
     /// See [`Distribution::entropy_bits_opt`].
     pub fn max_share_opt(&self) -> Option<f64> {
-        if self.no_data || !self.max_share.is_finite() {
-            None
-        } else {
-            Some(self.max_share)
-        }
+        finite_opt(!(self.no_data), self.max_share)
     }
 
     /// One-line summary: `H=..b eff=.. hhi=.. max=.. cov=..`,
@@ -560,58 +522,34 @@ pub struct DiversityReport {
 impl DiversityReport {
     /// `duplicate_rate` as `Option`: `None` iff `no_data`.
     pub fn duplicate_rate_opt(&self) -> Option<f64> {
-        if self.no_data || !self.duplicate_rate.is_finite() {
-            None
-        } else {
-            Some(self.duplicate_rate)
-        }
+        finite_opt(!(self.no_data), self.duplicate_rate)
     }
 
     /// `proven_unique_rate` as `Option`: `None` iff `no_data`.
     pub fn proven_unique_rate_opt(&self) -> Option<f64> {
-        if self.no_data || !self.proven_unique_rate.is_finite() {
-            None
-        } else {
-            Some(self.proven_unique_rate)
-        }
+        finite_opt(!(self.no_data), self.proven_unique_rate)
     }
 
     /// `mean_pairwise_similarity` as `Option`: `None` when no
     /// pair was compared.
     pub fn mean_pairwise_similarity_opt(&self) -> Option<f64> {
-        if self.pairs_compared == 0 || !self.mean_pairwise_similarity.is_finite() {
-            None
-        } else {
-            Some(self.mean_pairwise_similarity)
-        }
+        finite_opt(!(self.pairs_compared == 0), self.mean_pairwise_similarity)
     }
 
     /// `max_pairwise_similarity` as `Option`: `None` when no
     /// pair was compared.
     pub fn max_pairwise_similarity_opt(&self) -> Option<f64> {
-        if self.pairs_compared == 0 || !self.max_pairwise_similarity.is_finite() {
-            None
-        } else {
-            Some(self.max_pairwise_similarity)
-        }
+        finite_opt(!(self.pairs_compared == 0), self.max_pairwise_similarity)
     }
     /// `frac_pairs_over_0_8` as `Option`: `None` when no pair
     /// was compared.
     pub fn frac_pairs_over_0_8_opt(&self) -> Option<f64> {
-        if self.pairs_compared == 0 || !self.frac_pairs_over_0_8.is_finite() {
-            None
-        } else {
-            Some(self.frac_pairs_over_0_8)
-        }
+        finite_opt(!(self.pairs_compared == 0), self.frac_pairs_over_0_8)
     }
     /// `frac_pairs_over_0_9` as `Option`: `None` when no pair
     /// was compared.
     pub fn frac_pairs_over_0_9_opt(&self) -> Option<f64> {
-        if self.pairs_compared == 0 || !self.frac_pairs_over_0_9.is_finite() {
-            None
-        } else {
-            Some(self.frac_pairs_over_0_9)
-        }
+        finite_opt(!(self.pairs_compared == 0), self.frac_pairs_over_0_9)
     }
     /// `mean_filled_fraction` as `Option`: `None` iff it is
     /// `NaN` (empty batch, or no task with a non-zero grid).
@@ -625,11 +563,7 @@ impl DiversityReport {
     /// `mean_position_rule_fraction` as `Option`: `None` iff
     /// `no_data`.
     pub fn mean_position_rule_fraction_opt(&self) -> Option<f64> {
-        if self.no_data || !self.mean_position_rule_fraction.is_finite() {
-            None
-        } else {
-            Some(self.mean_position_rule_fraction)
-        }
+        finite_opt(!(self.no_data), self.mean_position_rule_fraction)
     }
 
     /// Multi-line human summary, one dimension per line. An
@@ -977,14 +911,7 @@ impl GenerationStats {
 /// Deterministic FNV-1a hash, for held-out partitioning and
 /// seed derivation. Reporting/partitioning only, never a
 /// security boundary.
-pub fn fnv1a(text: &str) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.bytes() {
-        hash ^= byte as u64;
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    hash
-}
+pub use engine_core::fnv1a;
 
 /// True iff `combo` falls in the reserved held-out partition
 /// (`hash(combo) % modulus == residue`). A modulus of 0 or 1
@@ -1052,11 +979,7 @@ impl HeldOutComboReport {
 
     /// `leakage_rate` as `Option`: `None` iff `no_data`.
     pub fn leakage_rate_opt(&self) -> Option<f64> {
-        if self.no_data || !self.leakage_rate.is_finite() {
-            None
-        } else {
-            Some(self.leakage_rate)
-        }
+        finite_opt(!(self.no_data), self.leakage_rate)
     }
 
     /// One-line summary; an empty held-out side summarises as
@@ -1852,11 +1775,7 @@ mod tests {
         assert_eq!(report.pairs_compared, 6);
         assert!(report.duplicate_rate.is_finite());
         assert!(report.mean_pairwise_similarity_opt().is_some());
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        for byte in report.summary().bytes() {
-            hash ^= byte as u64;
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
+        let hash = engine_core::fnv1a(&report.summary());
         assert_eq!(hash, 0x5c99_861b_8285_7364, "{}", report.summary());
     }
 
@@ -2234,18 +2153,7 @@ mod tests {
         assert_eq!(report.leakage_rate_opt(), Some(0.0));
     }
 
-    fn fnv_20261220(s: &str) -> u64 {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        h
-    }
-    fn bare_nonfinite_20261220(s: &str) -> bool {
-        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
-    }
+    use engine_core::json_has_bare_nonfinite_token as bare_nonfinite_20261220;
 
     fn dist_fixture_20261220() -> Distribution {
         Distribution {
@@ -2314,7 +2222,7 @@ mod tests {
         ]
         .join("\n");
         assert_eq!(
-            (s.len(), fnv_20261220(&s)),
+            (s.len(), engine_core::fnv1a(&s)),
             (1457, 5852296993188518226),
             "{s}"
         );

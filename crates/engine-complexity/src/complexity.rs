@@ -27,11 +27,12 @@ use engine_audit::audit::audit_task;
 use engine_core::blocks::{is_valid_token, Block, Drawing, COLORS, SYMBOLS};
 use engine_core::program::{Rule, Task};
 use engine_core::pyrng::PyRandom;
+use engine_core::{json_f64, json_opt_f64, sentinel_token, under_thousand};
 use engine_generation::drawing::{generate_propagation_task, PropagationOptions};
 use engine_text::semantic::{
-    arabic_glyphs, decode_semantic, generate_arithmetic_task, generate_glyph_task,
-    generate_word_task, glyph_rows, leak_check, SemanticOptions, SemanticResult, SemanticTask,
-    ARABIC_GLYPH_TABLE,
+    answer_has_dot_ink, arabic_glyphs, decode_semantic, generate_arithmetic_task,
+    generate_glyph_task, generate_word_task, leak_check, SemanticOptions, SemanticResult,
+    SemanticTask, ARABIC_GLYPH_TABLE,
 };
 use engine_text::textgen;
 use engine_uniqueness::propagate::prove_unique;
@@ -467,23 +468,6 @@ pub fn exact_pvariance(vals: &[f64]) -> f64 {
 // MechanismParams
 // ---------------------------------------------------------------------------
 
-/// JSON number rendering: finite values keep their exact
-/// `Display` form; non-finite (empty/corrupt evidence) renders
-/// `null`, never bare `NaN`/`inf` (invalid JSON).
-fn json_f64(x: f64) -> String {
-    if x.is_finite() {
-        format!("{x}")
-    } else {
-        "null".to_string()
-    }
-}
-fn json_opt_f64(v: Option<f64>) -> String {
-    match v {
-        Some(x) => json_f64(x),
-        None => "null".to_string(),
-    }
-}
-
 /// One `extra` value (Python dict of heterogeneous objects).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ParamValue {
@@ -880,9 +864,19 @@ pub fn permute_task(task: &Task, seed: i64) -> Result<PermutationVariant, String
             symbols.iter().cloned().zip(ps).collect(),
         ));
     }
-    if !used_colors.is_empty() && colors.len() >= 2 {
+    // A duplicate-only palette has no distinct swap partner:
+    // skip the swap attempt instead of panicking on find().unwrap().
+    let swap_partner = if !used_colors.is_empty() && colors.len() >= 2 {
         let first = used_colors.iter().next().unwrap().clone();
-        let other = colors.iter().find(|c| **c != first).unwrap().clone();
+        colors
+            .iter()
+            .find(|c| **c != first)
+            .cloned()
+            .map(|other| (first, other))
+    } else {
+        None
+    };
+    if let Some((first, other)) = swap_partner {
         let cmap: LabelMap = colors
             .iter()
             .map(|c| {
@@ -1136,16 +1130,6 @@ fn rebuilt_internal_token(plain: &str) -> Option<String> {
     engine_text::axes::internal_token(plain).ok()
 }
 
-/// Valid sentinel token distinct from every reserved token.
-fn sentinel_token<'a>(base: &str, reserved: impl Iterator<Item = &'a str>) -> String {
-    let reserved: Vec<&str> = reserved.collect();
-    let mut sentinel = base.to_string();
-    while reserved.contains(&sentinel.as_str()) {
-        sentinel.push('x');
-    }
-    sentinel
-}
-
 /// Effective internal body token: the configured token when
 /// valid, otherwise the token generation would have stored
 /// for the plain body symbol, otherwise a sentinel distinct
@@ -1252,6 +1236,12 @@ fn validate_semantic_tokens(sem: &SemanticTask) -> Result<(), String> {
                 engine_core::py_repr_str(token)
             ));
         }
+    }
+    if sem.ideal().filled_cells().is_empty() {
+        // Hand-mutated empty ideal: bbox() panicked in
+        // compose_semantic/nested_semantic (next11 team5
+        // reproduced exit 101 both). Clean typed error.
+        return Err("semantic ideal has no filled cells".to_string());
     }
     for b in sem.ideal().filled_cells() {
         if !is_valid_token(&b.color) || !is_valid_token(&b.symbol) {
@@ -1460,13 +1450,16 @@ fn parse_plain_grid(
         // token of their own take the same explicit issue.
         let mut issues: Vec<String> = Vec::new();
         for b in drawing.filled_cells() {
-            let dot_flagged = dot.is_some_and(|d| d.flag_drawing_cells && b.symbol == d.internal);
-            if dot_flagged {
+            let dot_plain = dot
+                .as_ref()
+                .filter(|d| d.flag_drawing_cells && b.symbol == d.internal)
+                .map(|d| &d.plain);
+            if let Some(plain) = dot_plain {
                 issues.push(format!(
                     "line {} cell {}: symbol {} not allowed",
                     b.y,
                     b.x,
-                    engine_core::py_repr_str(&dot.unwrap().plain)
+                    engine_core::py_repr_str(plain)
                 ));
             } else if let Some((plain, _, _)) = entries
                 .iter()
@@ -1511,7 +1504,17 @@ fn parse_plain_grid(
     }
     let text = match answer {
         PlainAnswer::Text(t) => t.clone(),
-        PlainAnswer::Drawing(_) => unreachable!(),
+        // The Drawing branch above returns for every drawing
+        // answer, so this arm is unreachable today. It is a
+        // fail-safe form issue (verdict 0, content counted
+        // from the drawing as given), not a panic and never
+        // a clean pass, if that branch ever changes.
+        PlainAnswer::Drawing(drawing) => {
+            return (
+                drawing.clone(),
+                vec!["drawing answer reached the text parser".to_string()],
+            );
+        }
     };
     let lines: Vec<String> = text
         .trim_matches('\n')
@@ -1611,17 +1614,19 @@ fn parse_plain_grid(
 }
 
 fn bbox(drawing: &Drawing) -> (usize, usize, usize, usize) {
+    // Empty drawing: degenerate (0,0,0,0), never panic.
+    // Callers on semantic tasks reject empty ideals earlier
+    // in validate_semantic_tokens (next11 team5).
     let cells = drawing.filled_cells();
-    (
-        cells
-            .iter()
-            .map(|b| b.x)
-            .min()
-            .expect("bbox of empty drawing"),
-        cells.iter().map(|b| b.y).min().unwrap(),
-        cells.iter().map(|b| b.x).max().unwrap(),
-        cells.iter().map(|b| b.y).max().unwrap(),
-    )
+    match (
+        cells.iter().map(|b| b.x).min(),
+        cells.iter().map(|b| b.y).min(),
+        cells.iter().map(|b| b.x).max(),
+        cells.iter().map(|b| b.y).max(),
+    ) {
+        (Some(x0), Some(y0), Some(x1), Some(y1)) => (x0, y0, x1, y1),
+        _ => (0, 0, 0, 0),
+    }
 }
 
 /// Semantic private rules (engine/semantic.py `_private_rules`:
@@ -1780,17 +1785,6 @@ fn semantic_plain_maps(sem: &SemanticTask) -> SymbolMaps {
     (plain_to_internal, internal_to_plain)
 }
 
-/// Whether the composed answer actually contains dot ink
-/// ('o' cells in the canonical glyphs). Mirrors the private
-/// check in `engine-text` semantic prompts (2026-12-20 fix).
-fn answer_has_dot_ink(answer_text: &str) -> bool {
-    answer_text.chars().any(|ch| {
-        glyph_rows(&ch.to_string())
-            .map(|rows| rows.iter().any(|row| row.contains('o')))
-            .unwrap_or(false)
-    })
-}
-
 /// Dot-symbol wording for a composed/nested prompt, given the
 /// body/dot plain symbols of the drawing being described.
 /// Returns `(sym_text, dot_sentence)`: a distinct dot symbol is
@@ -1877,23 +1871,6 @@ fn spell_number(n: usize) -> String {
     const TENS: [&str; 10] = [
         "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
     ];
-    fn under_thousand(n: usize, ones: &[&str; 20], tens: &[&str; 10]) -> String {
-        let mut parts: Vec<String> = Vec::new();
-        if n >= 100 {
-            parts.push(format!("{} hundred", ones[n / 100]));
-        }
-        let rest = n % 100;
-        if rest >= 20 {
-            if rest.is_multiple_of(10) {
-                parts.push(tens[rest / 10].to_string());
-            } else {
-                parts.push(format!("{}-{}", tens[rest / 10], ones[rest % 10]));
-            }
-        } else if rest > 0 {
-            parts.push(ones[rest].to_string());
-        }
-        parts.join(" ")
-    }
     if n < 20 {
         return ONES[n].to_string();
     }
@@ -5908,18 +5885,7 @@ mod tests {
         assert!(result.semantic.form_issues.is_empty());
     }
 
-    fn fnv_20261220(s: &str) -> u64 {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        h
-    }
-    fn bare_nonfinite_20261220(s: &str) -> bool {
-        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
-    }
+    use engine_core::json_has_bare_nonfinite_token as bare_nonfinite_20261220;
 
     fn valid_outputs_20261220() -> String {
         let task = propagation("tiling", 3, 5);
@@ -6056,7 +6022,7 @@ mod tests {
     fn valid_output_fingerprint_20261220() {
         let s = valid_outputs_20261220();
         assert_eq!(
-            (s.len(), fnv_20261220(&s)),
+            (s.len(), engine_core::fnv1a(&s)),
             (4448, 4784308779113019092),
             "{s}"
         );
@@ -6185,5 +6151,16 @@ mod tests {
             assert!(!bare_nonfinite_20261220(s), "{s}");
             assert!(s.contains("null"), "{s}");
         }
+    }
+
+    #[test]
+    fn empty_semantic_ideal_is_typed_error_not_panic() {
+        // next11 team5: hand-mutated empty ideal panicked in
+        // bbox() via compose_semantic and nested_semantic.
+        let mut sem = arithmetic();
+        sem.task.ideal = engine_core::blocks::Drawing::empty(sem.task.width, sem.task.height);
+        assert!(compose_semantic(&sem, "mirror", (1, 1), false).is_err());
+        assert!(nested_semantic(&sem, &[], None, false).is_err());
+        assert_eq!(bbox(&sem.task.ideal), (0, 0, 0, 0));
     }
 }

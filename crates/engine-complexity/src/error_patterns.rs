@@ -53,25 +53,8 @@
 
 use crate::adaptive::Track;
 use crate::diagnostic::Axis;
-use engine_core::json_str;
+use engine_core::{json_f64_prec, json_opt_f64_prec, json_str};
 use std::collections::{BTreeMap, BTreeSet};
-
-/// JSON number rendering at fixed precision: finite values keep
-/// their exact formatted form; non-finite (empty/corrupt
-/// evidence) renders `null`, never bare `NaN`/`inf`.
-fn json_f64_prec(x: f64, prec: usize) -> String {
-    if x.is_finite() {
-        format!("{x:.prec$}")
-    } else {
-        "null".to_string()
-    }
-}
-fn json_opt_f64_prec(v: Option<f64>, prec: usize) -> String {
-    match v {
-        Some(x) => json_f64_prec(x, prec),
-        None => "null".to_string(),
-    }
-}
 
 /// What kind of error a scored reply exhibited. `None` is a
 /// strict pass. The taxonomy is deliberately about the *reply*,
@@ -398,13 +381,46 @@ pub struct EscalationParams {
 pub fn escalation_params(level: u64) -> EscalationParams {
     EscalationParams {
         level,
-        size: 5 + level.saturating_mul(2),
-        rule_count: 4 + level.saturating_mul(3),
-        nesting_depth: 1 + level / 4,
-        length_scale: 1 + level,
+        // Saturating throughout (fuzz 2026-12-23): level=u64::MAX
+        // panicked on level*3 and would also overflow the plain
+        // additions after saturating_mul; every field saturates.
+        size: 5u64.saturating_add(level.saturating_mul(2)),
+        rule_count: 4u64.saturating_add(level.saturating_mul(3)),
+        nesting_depth: 1u64.saturating_add(level / 4),
+        length_scale: 1u64.saturating_add(level),
         coupling: (level / 5).min(4),
         deviations: level / 2,
-        noise_dose_pct: (level * 3).min(90),
+        noise_dose_pct: level.saturating_mul(3).min(90),
+    }
+}
+
+/// Escalation inputs must not overflow the exponential level
+/// climb downstream: the highest level a replay can reach is
+/// bounded by start + 2^(passes+1); refuse inputs whose bound
+/// leaves the safe range, loudly. (Fuzz 2026-12-23: start =
+/// u64::MAX panicked the CLI and killed the UI handler thread.
+/// One shared guard here replaces the duplicated CLI/UI copies.)
+pub fn escalation_input_guard(start: u64, budget: usize, outcomes: &str) -> Result<(), String> {
+    if budget > 100_000 {
+        return Err(format!(
+            "escalate: --budget {budget} exceeds the 100000 limit"
+        ));
+    }
+    if outcomes.len() > 100_000 {
+        return Err("escalate: --outcomes exceeds the 100000 limit".into());
+    }
+    let passes = outcomes.bytes().filter(|b| *b == b'1').count() as u32;
+    if passes > 40 {
+        return Err(
+            "escalate: more than 40 passes would overflow the exponential level climb".into(),
+        );
+    }
+    let climb = 1u64.checked_shl(passes + 1).unwrap_or(u64::MAX);
+    match start.checked_add(climb) {
+        Some(top) if top <= u64::MAX / 3 => Ok(()),
+        _ => Err(format!(
+            "escalate: --start {start} with {passes} passes overflows the level arithmetic"
+        )),
     }
 }
 
@@ -1119,6 +1135,21 @@ mod tests {
         // Past the old 21-level ladder everything keeps growing.
         assert!(escalation_params(10_000).size > escalation_params(20).size);
         assert!(escalation_params(10_000).rule_count > 30_000);
+        // Fuzz 2026-12-23 root fix: level=u64::MAX panicked on
+        // level*3 (and the plain additions); all fields saturate.
+        let top = escalation_params(u64::MAX);
+        assert_eq!(top.noise_dose_pct, 90);
+        assert_eq!(top.size, u64::MAX);
+        assert_eq!(top.rule_count, u64::MAX);
+        assert_eq!(top.length_scale, u64::MAX);
+        assert_eq!(top.coupling, 4);
+        // Shared input guard (deduplicated from CLI/UI copies):
+        // extreme start/budget/passes are loud errors, ordinary
+        // inputs pass unchanged.
+        assert!(escalation_input_guard(0, 32, "111").is_ok());
+        assert!(escalation_input_guard(u64::MAX, 32, "111").is_err());
+        assert!(escalation_input_guard(0, 100_001, "").is_err());
+        assert!(escalation_input_guard(0, 32, &"1".repeat(41)).is_err());
     }
 
     #[test]
@@ -2625,18 +2656,7 @@ mod similarity_tests {
         );
     }
 
-    fn fnv_20261220(s: &str) -> u64 {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        h
-    }
-    fn bare_nonfinite_20261220(s: &str) -> bool {
-        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
-    }
+    use engine_core::json_has_bare_nonfinite_token as bare_nonfinite_20261220;
 
     #[test]
     fn valid_output_fingerprint_20261220() {
@@ -2689,7 +2709,7 @@ mod similarity_tests {
         ]
         .join("\n");
         assert_eq!(
-            (s.len(), fnv_20261220(&s)),
+            (s.len(), engine_core::fnv1a(&s)),
             (4228, 14801669720484111779),
             "{s}"
         );

@@ -36,6 +36,7 @@ use engine_audit::audit::family_audit_gain;
 use engine_core::blocks::Drawing;
 use engine_core::program::Task;
 use engine_core::pyrng::PyRandom;
+use engine_core::{json_f64, json_opt_f64};
 use engine_generation::drawing::{fresh_seed, generate_task, GenerateOptions};
 use engine_verify::verify::verify_drawing;
 use std::cmp::Ordering;
@@ -404,23 +405,6 @@ pub struct HeldOutMeasurement {
     pub held_out_scores: Vec<f64>,
     /// Errors found.
     pub errors: Vec<String>,
-}
-
-/// JSON number rendering: finite values keep their exact
-/// `Display` form; non-finite renders `null`, never bare
-/// `NaN`/`inf` (invalid JSON).
-fn json_f64(x: f64) -> String {
-    if x.is_finite() {
-        format!("{x}")
-    } else {
-        "null".to_string()
-    }
-}
-fn json_opt_f64(v: Option<f64>) -> String {
-    match v {
-        Some(x) => json_f64(x),
-        None => "null".to_string(),
-    }
 }
 
 impl HeldOutMeasurement {
@@ -1071,18 +1055,7 @@ mod tests {
         assert!(measure_held_out(|t| Ok(t.ideal.clone()), &dup, &held2).is_err());
     }
 
-    fn fnv_20261220(s: &str) -> u64 {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        h
-    }
-    fn bare_nonfinite_20261220(s: &str) -> bool {
-        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-            .any(|t| t == "NaN" || t == "inf" || t == "-inf")
-    }
+    use engine_core::json_has_bare_nonfinite_token as bare_nonfinite_20261220;
 
     fn held_fixture_20261220() -> HeldOutMeasurement {
         HeldOutMeasurement {
@@ -1128,7 +1101,7 @@ mod tests {
             .to_json()
         );
         assert_eq!(
-            (s.len(), fnv_20261220(&s)),
+            (s.len(), engine_core::fnv1a(&s)),
             (796, 7148874010806059046),
             "{s}"
         );
