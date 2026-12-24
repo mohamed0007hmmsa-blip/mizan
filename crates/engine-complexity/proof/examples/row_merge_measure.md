@@ -3,22 +3,22 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/examples/row_merge_measure.rs` (875 lines, 27 functions, 0 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/examples/row_merge_measure.rs` (926 lines, 28 functions, 1 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `e895c11ba6943cb98c45fba220ea50dcfa707029ef5572123a5caeeaabab1175`
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Source SHA-256 at classification:** `679c709eb96c154ab65f749b43989a706893daa9ca40ba7e1536bfeaf3ce9838`
 
 ## Canonical Lean file(s)
 
-- None. This segment makes no Lean theorem claim.
+- [`lean/EmpiricalMeasure.lean`](../../../../lean/EmpiricalMeasure.lean)
 
 ## Capability covered
 
-Exact row-merging verification harness: in-example row-literal (bit-identical full row matrix) and row-canonical (sufficient-statistic key) variants compared against raw and library selection on identical pools, identical chosen id and score within 1e-12 asserted in every pool and trial, with witness/tie/feasibility cases.
+Governing laws of its pure helpers in lean/EmpiricalMeasure.lean with Rust empirical_laws correspondence tests and fuzz round 2 fixes; the measurement/dump output itself remains empirical.
 
 ## Explicit gap / refutation boundary
 
-Abstract merging theorem lives on the infer_kernel card (RowMerge.lean); this harness, its replicated EIG arithmetic and wall timings are empirical and machine/load dependent; canonical key is sufficient not necessary (saturation collisions merge only under row-literal); header notes the signature scheme now measures the integrated library canonical path.
+Example output may contain private task data and is not headline evidence; f64 arithmetic, wall timings, downstream library behaviour and simulation outcomes are empirical, not proven.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

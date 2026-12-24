@@ -3,20 +3,21 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/shortcut_gate.rs` (3230 lines, 101 functions, 18 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/shortcut_gate.rs` (3209 lines, 98 functions, 18 inline tests at snapshot)
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `7d5602292f86ca1122455ba0e9d597dfbdec31004fc5a75d6302b79548dcc4ca`
+- **Source SHA-256 at classification:** `255773f891442376035c1c1e69c7dbe324e5160348095ffb504cad7adabaf237`
 
 ## Canonical Lean file(s)
 
 - [`lean/AuditConditional.lean`](../../../../lean/AuditConditional.lean)
 - [`lean/NecessaryGate.lean`](../../../../lean/NecessaryGate.lean)
 - [`lean/UniqueAdmission.lean`](../../../../lean/UniqueAdmission.lean)
+- [`lean/GateDirect.lean`](../../../../lean/GateDirect.lean)
 
 ## Capability covered
 
-Audit/admission conditional bounds; uniqueness re-proof at admission (2026-12-21 audit).
+Audit/admission conditional bounds; uniqueness re-proof at admission (2026-12-21 audit). Direct-decision note (2026-12-23): gate_task decision/assembly, best-baseline tie-to-last, no-rule quota=no-data and gate_batch aggregation are step-for-step modelled in lean/GateDirect.lean and differentially matched vs executed Rust (364 tasks, 2 accepted, 55 batches, team-B harness 4,386/4,386); stays partial-model because the 13 drawing generators/gateable and prove_unique search are outside the model, f64 compared as exact fractions, NaN batch-mean poisoning documented (0 cases in sample).
 
 ## Explicit gap / refutation boundary
 

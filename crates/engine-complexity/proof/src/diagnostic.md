@@ -5,21 +5,22 @@
 
 - **Segment:** `crates/engine-complexity/src/diagnostic.rs` (522 lines, 15 functions, 7 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `fdc72a32097bea60dafdb3ed04ef1f1916ae488c073db1464b91c67f274a1f37`
 
 ## Canonical Lean file(s)
 
 - [`lean/AdaptiveDifficulty.lean`](../../../../lean/AdaptiveDifficulty.lean)
 - [`lean/ErrorPatternAttack.lean`](../../../../lean/ErrorPatternAttack.lean)
+- [`lean/DiagnosticDirect.lean`](../../../../lean/DiagnosticDirect.lean)
 
 ## Capability covered
 
-Weakness targeting/confirmation conditions.
+Direct step-for-step model in DiagnosticDirect.lean (Axis parse/name, classify thresholds, weakness_profile grouping/corrupt filtering/contradictory-bracket/targeting/stable weakest-first sort, parse_observations validation order+exact errors, profile_json diagnostic-only flags); Track/level_params from AdaptiveDirect, json_str from HelpersDirect.
 
 ## Explicit gap / refutation boundary
 
-Diagnostic validity/sample size empirical.
+Model != executed Rust: correspondence differentially tested, not extracted; error-rate means exact rationals vs Rust f64 mean (declared rounding boundary at 4-decimal ties), classify/sort rate comparisons exact-rational vs f64 quotient (divergence needs ~1e15 trials).
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

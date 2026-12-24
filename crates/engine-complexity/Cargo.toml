@@ -19,3 +19,6 @@ engine-uniqueness = { workspace = true }
 engine-text = { workspace = true }
 engine-generation = { workspace = true }
 engine-audit = { workspace = true }
+
+[dev-dependencies]
+engine-core = { workspace = true, features = ["test-support"] }

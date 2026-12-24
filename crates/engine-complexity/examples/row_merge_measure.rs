@@ -404,7 +404,10 @@ fn library_select(
 }
 
 fn median_ms(mut times: Vec<f64>) -> f64 {
-    times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    if times.is_empty() {
+        return f64::NAN;
+    }
+    times.sort_by(|a, b| a.total_cmp(b));
     times[times.len() / 2]
 }
 
@@ -765,6 +768,12 @@ fn exactness_trials(
 }
 
 fn main() {
+    // No arguments: a stray argument used to be ignored while
+    // the full measurement ran (fuzz 2026-12-23).
+    if std::env::args_os().len() > 1 {
+        eprintln!("usage: row_merge_measure  (no arguments; fixed seeded measurement)");
+        std::process::exit(2);
+    }
     let atoms10 = standard_atoms();
     let hyps10 = grammar_hypotheses(&atoms10);
     println!(
@@ -872,4 +881,46 @@ fn main() {
     bench("atoms44_sigdup54_pool8000", &hyps44, &pool, &cfg, 3);
 
     println!("ALL ASSERTIONS PASSED");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // Correspondence for lean/EmpiricalMeasure.lean.
+    #[test]
+    fn empirical_laws_canonical_key_and_median() {
+        // Canonical key: first occurrence wins, unreferenced
+        // atoms and later duplicates do not enter the key;
+        // equal keys for candidates differing only there.
+        let referenced = vec![true, true, false];
+        let a = cand(1, vec![(0, 0.5), (2, 9.0), (0, 7.0)]);
+        let b = cand(2, vec![(0, 0.5), (2, 1.0)]);
+        // Totals differ (17 vs 1.5) so keys differ by total;
+        // with equal totals the keys coincide.
+        let c = cand(3, vec![(0, 0.5), (2, 16.0)]);
+        let (mut ka, mut kb, mut kc) = (Vec::new(), Vec::new(), Vec::new());
+        canonical_key_into(&a, &referenced, &mut ka);
+        canonical_key_into(&b, &referenced, &mut kb);
+        canonical_key_into(&c, &referenced, &mut kc);
+        assert_ne!(ka, kb);
+        assert_eq!(ka, kc);
+        // rows_bit_eq is reflexive and length-sensitive.
+        let rows = vec![[0.5; OUTCOMES]];
+        assert!(rows_bit_eq(&rows, &rows));
+        assert!(!rows_bit_eq(&rows, &[]));
+        // Penalized score: eig minus weighted cost/risk.
+        let cfg = KernelConfig {
+            lambda_cost: 0.3,
+            mu_shortcut: 0.7,
+            ..KernelConfig::default()
+        };
+        let mut cand1 = cand(1, vec![]);
+        cand1.cost = 1.0;
+        cand1.shortcut_risk = 1.0;
+        assert!((penalized(&cfg, &cand1, 2.0) - 1.0).abs() < 1e-12);
+        assert!(median_ms(vec![]).is_nan());
+        assert_eq!(median_ms(vec![2.0, 1.0]), 2.0);
+        // normalized_base sums to 1.
+        assert!((normalized_base().iter().sum::<f64>() - 1.0).abs() < 1e-12);
+    }
 }

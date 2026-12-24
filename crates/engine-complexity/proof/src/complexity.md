@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/complexity.rs` (6189 lines, 140 functions, 16 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/complexity.rs` (6166 lines, 134 functions, 17 inline tests at snapshot)
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `68d25e15e9648e0357dc8e99efb15103a52efc20a84a5953aa33835e60d603fd`
+- **Source SHA-256 at classification:** `33214a010f9ef02ad3e20a943f68e0e6a35ef59fd861496645d7b30d333f63ec`
 
 ## Canonical Lean file(s)
 
@@ -15,7 +15,7 @@
 
 ## Capability covered
 
-Complexity mechanism bounds/refutations.
+Complexity mechanism bounds/refutations; next11 team5: hand-mutated empty semantic ideal reproduced panic in bbox via compose/nested, now typed Err in validate_semantic_tokens + degenerate bbox, regression test.
 
 ## Explicit gap / refutation boundary
 

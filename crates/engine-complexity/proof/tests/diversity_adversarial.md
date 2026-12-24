@@ -5,20 +5,20 @@
 
 - **Segment:** `crates/engine-complexity/tests/diversity_adversarial.rs` (788 lines, 14 functions, 10 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `a75a81bc31ed24f9b3ff5acc7aa1974316bca8f6fd392e48cfeae9fd58b36157`
 
 ## Canonical Lean file(s)
 
-- None. This segment makes no Lean theorem claim.
+- [`lean/AdversarialGateFortify2.lean`](../../../../lean/AdversarialGateFortify2.lean)
 
 ## Capability covered
 
-Executable regression/property evidence.
+Governing gate/diversity laws model-proven in Lean (gate admission/rejection, opt-out cannot disable gate, batch accounting partitions, variant re-prove-or-report, Jaccard/HHI bounds, no-data Option discipline; 8 refutations across the file); adversarial tests sample the executed Rust.
 
 ## Explicit gap / refutation boundary
 
-Tests sample behavior; they do not prove whole program.
+Executed Rust not proven equal to the Lean model; tests sample behavior, they do not prove the whole program.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

@@ -3,22 +3,23 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/adaptive.rs` (591 lines, 24 functions, 9 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/adaptive.rs` (581 lines, 23 functions, 9 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `c8ff0bb3125a03f950499a21f14393f04880bed8065aae83c45708f444b552b8`
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
+- **Source SHA-256 at classification:** `ac8d3cb1035783c8582938dd49625672fcad1e93dfdbcbfcd0ed9047a3470a1d`
 
 ## Canonical Lean file(s)
 
 - [`lean/AdaptiveDifficulty.lean`](../../../../lean/AdaptiveDifficulty.lean)
+- [`lean/AdaptiveDirect.lean`](../../../../lean/AdaptiveDirect.lean)
 
 ## Capability covered
 
-Staircase bracket/uncertainty shrinkage.
+Direct step-for-step model in AdaptiveDirect.lean (Track parse/name/ALL, level_params formulas+clamp, LevelParams/AdaptiveState/ladder JSON, consistent/uncertainty/stop-reason precedence/next-level midpoint, record inward-only saturating counters, replay past-stop errors, corrupt hand-built states); json_str instantiated by HelpersDirect.
 
 ## Explicit gap / refutation boundary
 
-Model response/difficulty calibration empirical.
+Model != executed Rust: correspondence differentially tested (see team3-direct REPORT), not extracted; Rust {:?} debug formatting exact for ASCII, non-ASCII printability boundary declared in AdaptiveDirect header.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

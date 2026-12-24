@@ -3,23 +3,23 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/planning.rs` (1329 lines, 45 functions, 12 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/planning.rs` (2010 lines, 59 functions, 19 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `c1b74d7b32b64a58e67ba7b17cc2b80dec18ce585a1352abeca99ba39562405a`
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Source SHA-256 at classification:** `e205d026cff03ef30080c3bf8467fb3ca96bbd0231e1af83dc3fba5a0eb18dfe`
 
 ## Canonical Lean file(s)
 
+- [`lean/PlanningFortify.lean`](../../../../lean/PlanningFortify.lean)
 - [`lean/NestedAttack.lean`](../../../../lean/NestedAttack.lean)
-- [`lean/ErrorPatternAttack.lean`](../../../../lean/ErrorPatternAttack.lean)
 
 ## Capability covered
 
-Attack/diagnostic separation only.
+Planning score/BFS/blocksworld fortification model; fuzz-fixed stored-optimum/wall/Spearman/duplicate bugs; try_carve_maze/try_make_maze_task typed Err on degenerate/huge n (MAX_MAZE_N=512), fuzz 0 panics typed paths; next14 try_bw_bfs typed Err oversize (MAX_BW_BLOCKS=8, state budget 5160960), u64-encoded states, valid fingerprint byte-identical, typed fuzz 31 calls 0 panics.
 
 ## Explicit gap / refutation boundary
 
-Planning families need dedicated Lean model.
+Model ≠ executed Rust; correspondence by fuzz/vectors/tests, not extraction. Residuals in fortify reports 2026-12-22. In-bound forged 8-block search bounded ~14s/250MB observed..
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

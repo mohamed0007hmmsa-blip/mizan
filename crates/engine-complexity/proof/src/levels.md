@@ -3,23 +3,24 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/levels.rs` (311 lines, 13 functions, 5 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/levels.rs` (382 lines, 14 functions, 6 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `9c6d0bf80019ea73487bbbf9dccae706a5c05e0a7e7e654c4017320023daaa0e`
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
+- **Source SHA-256 at classification:** `e72eadeebbb2f4217df3b1758709759da27e0c162f7bed8eca40741ed5a1c60e`
 
 ## Canonical Lean file(s)
 
+- [`lean/InferenceLevelsFortify.lean`](../../../../lean/InferenceLevelsFortify.lean)
 - [`lean/AdaptiveDifficulty.lean`](../../../../lean/AdaptiveDifficulty.lean)
-- [`lean/SeedDistinctness.lean`](../../../../lean/SeedDistinctness.lean)
+- [`lean/LevelsDirect.lean`](../../../../lean/LevelsDirect.lean)
 
 ## Capability covered
 
-Ladder bracket/distinctness conditions.
+Direct step-for-step model in LevelsDirect.lean (band caps/specs, difficulty_band zero-dim fail-closed + saturating cells, level_from_bands corrupt band/verdict skipping, level_report zero-grid filter, LevelReport JSON, ladder_tasks_with clamp/seed derivation via PyRngDirect/error propagation/dims check); verdict f64 modelled by complete decision class.
 
 ## Explicit gap / refutation boundary
 
-Difficulty calibration empirical.
+Model != executed Rust: correspondence differentially tested, not extracted; generate_task/fresh_seed internals are the generator/entropy parameters (drawing.rs stays partial), randrange fuel exhaustion unreachable at modelled fuel.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

@@ -67,8 +67,8 @@ use crate::battery::{generate_battery, BatteryProfile};
 use crate::custom::JsonValue;
 use crate::diagnostic::profile_json;
 use crate::error_patterns::{
-    attack_report_json, attack_rounds_json, full_comparison_json, parse_attack_rounds,
-    parse_pattern_observations, EscalationState,
+    attack_report_json, attack_rounds_json, escalation_input_guard, full_comparison_json,
+    parse_attack_rounds, parse_pattern_observations, EscalationState,
 };
 use crate::extension::Registry;
 use crate::json_str;
@@ -373,6 +373,8 @@ struct App {
     token: String,
     /// Cancel request for the current run; reset at run start.
     cancel: Arc<AtomicBool>,
+    /// Live connection handlers (slow-loris bound).
+    active: std::sync::atomic::AtomicUsize,
 }
 
 impl App {
@@ -382,6 +384,7 @@ impl App {
             run: Mutex::new(RunState::default()),
             token,
             cancel: Arc::new(AtomicBool::new(false)),
+            active: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 }
@@ -433,10 +436,16 @@ fn token_matches(given: &str, expected: &str) -> bool {
 /// because status/transcript leak the model and the run.
 fn request_authorized(head: &str, path: &str, query: &str, token: &str) -> bool {
     if path == "/" {
-        return query
+        // Exactly one t parameter: a duplicated t (wrong then
+        // right) was accepted by any() (fuzz round 2).
+        let mut seen = query
             .split('&')
             .filter_map(|kv| kv.split_once('='))
-            .any(|(k, v)| k == "t" && token_matches(v, token));
+            .filter(|(k, _)| *k == "t");
+        return match (seen.next(), seen.next()) {
+            (Some((_, v)), None) => token_matches(v, token),
+            _ => false,
+        };
     }
     header_value(head, "x-mizan-token").is_some_and(|v| token_matches(v, token))
 }
@@ -966,6 +975,9 @@ fn validate_provider_url(url: &str) -> Result<(), String> {
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))
         .ok_or("provider URL must start with https:// or http://")?;
+    if url.chars().any(|c| c.is_control() || c == ' ' || c == '\\') {
+        return Err("provider URL must not contain whitespace, control or backslash".into());
+    }
     if rest.contains('#') || rest.contains('?') {
         return Err("provider URL must not contain query or fragment".into());
     }
@@ -973,11 +985,139 @@ fn validate_provider_url(url: &str) -> Result<(), String> {
     if authority.is_empty() || authority.contains('@') {
         return Err("provider URL host is missing or carries userinfo".into());
     }
+    // Port, when present, must be a real port: `:99999` and
+    // `:abc` were stored happily and only failed inside curl.
+    // Digits only: `+443` parsed as a port here but is not a
+    // URL port spelling (fuzz round 2, 2026-12-23).
+    if let Some(port) = authority_port(authority) {
+        let ok = !port.is_empty()
+            && port.bytes().all(|b| b.is_ascii_digit())
+            && port.parse::<u32>().is_ok_and(|n| n <= 65535);
+        if !ok {
+            return Err(format!("provider URL port {port:?} is not a valid port"));
+        }
+    }
     let host = authority_host(authority);
-    if host == "169.254.169.254" || host.eq_ignore_ascii_case("metadata.google.internal") {
+    if host.is_empty() {
+        return Err("provider URL host is missing".into());
+    }
+    // Authority shape (fuzz round 2): a second colon in a
+    // non-bracket authority (`example.com:443:443`), a
+    // percent-encoded or non-ASCII host (IDNA dot mapping
+    // turned 169。254。169。254 into a metadata spelling
+    // downstream), and empty DNS labels were all stored.
+    // Punycode (xn--) remains available for real IDN hosts.
+    if !authority.starts_with('[') && authority.matches(':').count() > 1 {
+        return Err("provider URL authority is malformed".into());
+    }
+    // Bracketed authority must be exactly [host] or
+    // [host]:port — `[::1]junk` was stored (prior fuzz round).
+    if let Some(rest) = authority.strip_prefix('[') {
+        match rest.split_once(']') {
+            Some((_, "")) => {}
+            Some((_, after)) if after.starts_with(':') => {}
+            _ => return Err("provider URL authority is malformed".into()),
+        }
+    }
+    if !host.is_ascii() || host.contains('%') {
+        return Err("provider URL host must be ASCII (use punycode) without %".into());
+    }
+    if host
+        .trim_end_matches('.')
+        .split('.')
+        .any(|label| label.is_empty())
+    {
+        return Err("provider URL host has an empty label".into());
+    }
+    if is_metadata_host(host) {
         return Err("provider URL targets a cloud metadata endpoint".into());
     }
     Ok(())
+}
+
+/// Port part of an authority (`host:port`, `[v6]:port`), if any.
+fn authority_port(authority: &str) -> Option<&str> {
+    if let Some(rest) = authority.strip_prefix('[') {
+        let (_, after) = rest.split_once(']')?;
+        return after.strip_prefix(':');
+    }
+    authority.rsplit_once(':').map(|(_, port)| port)
+}
+
+/// Cloud-metadata / link-local host in any spelling curl would
+/// resolve (fuzz 2026-12-23): the exact-string check was
+/// bypassed by the decimal form 2852039166 (= 169.254.169.254),
+/// a trailing dot on the metadata name, and the IPv4-mapped
+/// IPv6 form [::ffff:169.254.169.254]. Local-model endpoints
+/// (loopback, LAN) stay allowed by design.
+fn is_metadata_host(host: &str) -> bool {
+    let h = host.trim_end_matches('.').to_ascii_lowercase();
+    if h == "metadata.google.internal" || h == "metadata" {
+        return true;
+    }
+    if let Some(v4) = decode_ipv4(&h) {
+        return v4[0] == 169 && v4[1] == 254;
+    }
+    // Zone id (`fe80::1%25eth0`, `fe80::1%eth0`): strip it
+    // before parsing or the link-local check never fires
+    // (fuzz round 2, 2026-12-23).
+    let h = h.split('%').next().unwrap_or(&h).to_string();
+    if let Ok(ip) = h.parse::<std::net::Ipv6Addr>() {
+        if let Some(v4) = ip.to_ipv4_mapped() {
+            let o = v4.octets();
+            return o[0] == 169 && o[1] == 254;
+        }
+        // IPv4-compatible ::a.b.c.d / ::a9fe:a9fe: embedded
+        // link-local v4 in the low 32 bits (fuzz round 2).
+        let seg = ip.segments();
+        if seg[..6].iter().all(|x| *x == 0) {
+            return seg[6] == 0xa9fe;
+        }
+        // fe80::/10 link-local.
+        return (seg[0] & 0xffc0) == 0xfe80;
+    }
+    false
+}
+
+/// Decode an IPv4 host in inet_aton spellings: dotted parts or
+/// one number, each decimal, octal (leading 0) or hex (0x).
+/// `None` when the host is not a numeric IPv4 form at all.
+fn decode_ipv4(host: &str) -> Option<[u8; 4]> {
+    fn part(text: &str) -> Option<u64> {
+        if text.is_empty() {
+            return None;
+        }
+        let (digits, radix) = if let Some(hex) = text.strip_prefix("0x") {
+            (hex, 16)
+        } else if text.len() > 1 && text.starts_with('0') {
+            (text, 8)
+        } else {
+            (text, 10)
+        };
+        if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+            return None;
+        }
+        u64::from_str_radix(digits, radix).ok()
+    }
+    let parts: Vec<&str> = host.split('.').collect();
+    if parts.len() > 4 {
+        return None;
+    }
+    let mut nums = Vec::new();
+    for p in &parts {
+        nums.push(part(p)?);
+    }
+    // inet_aton: the last part fills the remaining bytes.
+    let last_bits = 8 * (5 - nums.len()) as u32;
+    if nums[..nums.len() - 1].iter().any(|n| *n > 255) || *nums.last()? >= (1u64 << last_bits) {
+        return None;
+    }
+    let mut addr: u32 = 0;
+    for (i, n) in nums[..nums.len() - 1].iter().enumerate() {
+        addr |= (*n as u32) << (24 - 8 * i);
+    }
+    addr |= *nums.last()? as u32;
+    Some(addr.to_be_bytes())
 }
 
 /// Generic provider HTTP via curl stdin config; key never in argv.
@@ -992,6 +1132,9 @@ fn provider_http(
     cancel: Option<&AtomicBool>,
 ) -> Result<String, String> {
     validate_provider_url(url)?;
+    if api_key.chars().any(char::is_control) {
+        return Err("api key contains control characters".into());
+    }
     let mut config = String::from("silent\nshow-error\nmax-time = 120\n");
     config.push_str(&format!("url = {}\n", json_str(url)));
     config.push_str(&format!("request = {}\n", json_str(method)));
@@ -1035,8 +1178,10 @@ fn provider_http(
     let drain = |pipe: Option<Box<dyn Read + Send>>| {
         std::thread::spawn(move || {
             let mut buf = Vec::new();
-            if let Some(mut r) = pipe {
-                let _ = r.read_to_end(&mut buf);
+            if let Some(r) = pipe {
+                // Cap the drain: stdout is bounded by curl's
+                // --max-filesize, stderr was not bounded at all.
+                let _ = r.take(16 * 1024 * 1024).read_to_end(&mut buf);
             }
             buf
         })
@@ -1285,9 +1430,34 @@ fn status_json(app: &App) -> String {
 
 /// Start a run state: fresh id, cancel flag cleared, identity
 /// recorded synchronously before the worker spawns.
+#[cfg(test)]
 fn begin_run(app: &App, preset: &str, count: usize, seed_start: u64) -> u64 {
-    app.cancel.store(false, Ordering::SeqCst);
     let mut run = lock(&app.run);
+    begin_run_locked(app, &mut run, preset, count, seed_start)
+}
+
+/// Atomic check-and-set for POST /api/run: two concurrent
+/// requests both passed the old separate `running` check and
+/// both spawned workers (fuzz 2026-12-23). `None` = a run is
+/// already in progress (409). `begin_run` above stays the
+/// unconditional form the worker/tests use to model the next
+/// run after the previous one finished.
+fn try_begin_run(app: &App, preset: &str, count: usize, seed_start: u64) -> Option<u64> {
+    let mut run = lock(&app.run);
+    if run.running {
+        return None;
+    }
+    Some(begin_run_locked(app, &mut run, preset, count, seed_start))
+}
+
+fn begin_run_locked(
+    app: &App,
+    run: &mut RunState,
+    preset: &str,
+    count: usize,
+    seed_start: u64,
+) -> u64 {
+    app.cancel.store(false, Ordering::SeqCst);
     let run_id = run.run_id + 1;
     *run = RunState {
         running: true,
@@ -1330,6 +1500,40 @@ fn request_cancel(app: &App, run_id: Option<u64>) -> (u16, String) {
     )
 }
 
+/// Typed field access for API bodies (fuzz 2026-12-23): a
+/// wrong-typed field (`"count": -5`, `"count": "2"`,
+/// `"run_id": "1"`, `"start": "5"`) was silently replaced by a
+/// default, so the UI ran/cancelled something other than what
+/// was asked. Present-but-wrong-type is now a loud 400; absent
+/// keeps the documented default.
+fn field_str<'a>(v: &'a JsonValue, key: &str) -> Result<Option<&'a str>, String> {
+    match v.get(key) {
+        None => Ok(None),
+        Some(JsonValue::Str(s)) => Ok(Some(s)),
+        Some(_) => Err(format!("field {key:?} must be a string")),
+    }
+}
+fn field_bool(v: &JsonValue, key: &str) -> Result<Option<bool>, String> {
+    match v.get(key) {
+        None => Ok(None),
+        Some(JsonValue::Bool(b)) => Ok(Some(*b)),
+        Some(_) => Err(format!("field {key:?} must be a boolean")),
+    }
+}
+fn field_u64(v: &JsonValue, key: &str) -> Result<Option<u64>, String> {
+    match v.get(key) {
+        None => Ok(None),
+        Some(JsonValue::Int(s)) => s
+            .parse::<u64>()
+            .map(Some)
+            .map_err(|_| format!("field {key:?} must be a non-negative integer")),
+        Some(_) => Err(format!("field {key:?} must be a non-negative integer")),
+    }
+}
+fn parse_body(body: &str) -> Result<JsonValue, String> {
+    JsonValue::parse(body).map_err(|e| format!("invalid JSON: {e}"))
+}
+
 fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'static str, String) {
     match (method, path) {
         ("GET", "/") => (200, "text/html; charset=utf-8", PAGE.to_string()),
@@ -1340,31 +1544,36 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                 Ok(v) => v,
                 Err(e) => return (400, "application/json", err_json(&e)),
             };
-            let demo = matches!(v.get("demo"), Some(JsonValue::Bool(true)));
-            let base_url = v
-                .get("base_url")
-                .and_then(|x| x.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            let model = v
-                .get("model")
-                .and_then(|x| x.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            let api_key = v
-                .get("api_key")
-                .and_then(|x| x.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            let site_url = v
-                .get("site_url")
-                .and_then(|x| x.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
+            let (demo, base_url, model, api_key, site_url) = match (
+                field_bool(&v, "demo"),
+                field_str(&v, "base_url"),
+                field_str(&v, "model"),
+                field_str(&v, "api_key"),
+                field_str(&v, "site_url"),
+            ) {
+                (Ok(d), Ok(b), Ok(m), Ok(k), Ok(s)) => (
+                    d.unwrap_or(false),
+                    b.unwrap_or("").trim().to_string(),
+                    m.unwrap_or("").trim().to_string(),
+                    k.unwrap_or("").trim().to_string(),
+                    s.unwrap_or("").trim().to_string(),
+                ),
+                (Err(e), ..)
+                | (_, Err(e), ..)
+                | (_, _, Err(e), ..)
+                | (_, _, _, Err(e), ..)
+                | (_, _, _, _, Err(e)) => {
+                    return (400, "application/json", err_json(&e));
+                }
+            };
+            // Validate the raw URL before guessing: guessing a
+            // known provider domain silently dropped a query,
+            // fragment or bad port from the typed URL.
+            if !demo && base_url.contains("://") {
+                if let Err(e) = validate_provider_url(&base_url) {
+                    return (400, "application/json", err_json(&e));
+                }
+            }
             let base_url = if base_url.is_empty() {
                 detect_provider(&api_key, &site_url).1
             } else {
@@ -1377,17 +1586,26 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                     err_json("base_url and model are required (key optional for local models)"),
                 );
             }
-            if !demo && !(base_url.starts_with("https://") || base_url.starts_with("http://")) {
-                return (
-                    400,
-                    "application/json",
-                    err_json("base_url must start with https:// or http://"),
-                );
+            if !demo {
+                // Validate at connect, not first spend: userinfo,
+                // query/fragment, bad ports and metadata hosts
+                // were stored happily (fuzz 2026-12-23).
+                if let Err(e) = validate_provider_url(&base_url) {
+                    return (400, "application/json", err_json(&e));
+                }
+                if model.chars().any(char::is_control) || api_key.chars().any(char::is_control) {
+                    return (
+                        400,
+                        "application/json",
+                        err_json("model and api_key must not contain control characters"),
+                    );
+                }
             }
             *lock(&app.session) = Some(Session {
                 base_url: if demo { "demo".into() } else { base_url },
                 model: if demo { "demo-model".into() } else { model },
-                api_key,
+                // Demo never spends a key; do not retain one.
+                api_key: if demo { String::new() } else { api_key },
                 demo,
             });
             (200, "application/json", status_json(app))
@@ -1397,8 +1615,12 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                 Ok(v) => v,
                 Err(e) => return (400, "application/json", err_json(&e)),
             };
-            let key = v.get("api_key").and_then(|x| x.as_str()).unwrap_or("");
-            let site = v.get("site_url").and_then(|x| x.as_str()).unwrap_or("");
+            let (key, site) = match (field_str(&v, "api_key"), field_str(&v, "site_url")) {
+                (Ok(k), Ok(s)) => (k.unwrap_or(""), s.unwrap_or("")),
+                (Err(e), _) | (_, Err(e)) => {
+                    return (400, "application/json", err_json(&e));
+                }
+            };
             (200, "application/json", detect_json(key, site))
         }
         ("POST", "/api/models") => {
@@ -1406,28 +1628,31 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                 Ok(v) => v,
                 Err(e) => return (400, "application/json", err_json(&e)),
             };
-            let key = v
-                .get("api_key")
-                .and_then(|x| x.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            let site = v
-                .get("site_url")
-                .and_then(|x| x.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            let mut base = v
-                .get("base_url")
-                .and_then(|x| x.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
+            let (key, site, mut base, filter, search) = match (
+                field_str(&v, "api_key"),
+                field_str(&v, "site_url"),
+                field_str(&v, "base_url"),
+                field_str(&v, "filter"),
+                field_str(&v, "search"),
+            ) {
+                (Ok(k), Ok(s), Ok(b), Ok(f), Ok(q)) => (
+                    k.unwrap_or("").trim().to_string(),
+                    s.unwrap_or("").trim().to_string(),
+                    b.unwrap_or("").trim().to_string(),
+                    f.unwrap_or("all"),
+                    q.unwrap_or(""),
+                ),
+                (Err(e), ..)
+                | (_, Err(e), ..)
+                | (_, _, Err(e), ..)
+                | (_, _, _, Err(e), ..)
+                | (_, _, _, _, Err(e)) => {
+                    return (400, "application/json", err_json(&e));
+                }
+            };
             if base.is_empty() {
                 base = detect_provider(&key, &site).1;
             }
-            let filter = v.get("filter").and_then(|x| x.as_str()).unwrap_or("all");
             if !["free", "paid", "all"].contains(&filter) {
                 return (
                     400,
@@ -1435,7 +1660,6 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                     err_json("filter must be free, paid, or all"),
                 );
             }
-            let search = v.get("search").and_then(|x| x.as_str()).unwrap_or("");
             match fetch_models(&base, &key, filter, search) {
                 Ok(j) => (200, "application/json", j),
                 Err(e) => (502, "application/json", err_json(&e)),
@@ -1454,37 +1678,48 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
             (200, "application/json", status_json(app))
         }
         ("POST", "/api/run") => {
-            if lock(&app.run).running {
-                return (
-                    409,
-                    "application/json",
-                    err_json("a run is already in progress"),
-                );
-            }
-            let v = match JsonValue::parse(body) {
+            let v = match parse_body(body) {
                 Ok(v) => v,
-                Err(e) => {
-                    return (
-                        400,
-                        "application/json",
-                        err_json(&format!("invalid JSON: {e}")),
-                    )
+                Err(e) => return (400, "application/json", err_json(&e)),
+            };
+            let (preset, count, seed_start) = match (
+                field_str(&v, "preset"),
+                field_u64(&v, "count"),
+                field_u64(&v, "seed_start"),
+            ) {
+                (Ok(p), Ok(c), Ok(s)) => (
+                    p.unwrap_or("easy").to_string(),
+                    c.unwrap_or(12),
+                    s.unwrap_or(1),
+                ),
+                (Err(e), ..) | (_, Err(e), ..) | (_, _, Err(e)) => {
+                    return (400, "application/json", err_json(&e));
                 }
             };
-            let preset = v
-                .get("preset")
-                .and_then(|x| x.as_str())
-                .unwrap_or("easy")
-                .to_string();
-            let count = match v.get("count") {
-                Some(JsonValue::Int(s)) => s.parse().unwrap_or(12),
-                _ => 12,
+            // Validate before consuming a run id: a bogus preset
+            // or out-of-range count used to start a run that
+            // then errored, and count was silently clamped.
+            if let Err(e) = BatteryProfile::preset(&preset) {
+                return (400, "application/json", err_json(&e));
+            }
+            if !(1..=200).contains(&count) {
+                return (
+                    400,
+                    "application/json",
+                    err_json(&format!("count {count} outside 1..=200")),
+                );
+            }
+            let count = count as usize;
+            let run_id = match try_begin_run(app, &preset, count, seed_start) {
+                Some(id) => id,
+                None => {
+                    return (
+                        409,
+                        "application/json",
+                        err_json("a run is already in progress"),
+                    );
+                }
             };
-            let seed_start = match v.get("seed_start") {
-                Some(JsonValue::Int(s)) => s.parse().unwrap_or(1),
-                _ => 1,
-            };
-            let run_id = begin_run(app, &preset, count, seed_start);
             let app2 = Arc::clone(app);
             std::thread::spawn(move || run_measurement(app2, preset, count, seed_start));
             (
@@ -1508,25 +1743,41 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
                     }
                 }
             };
-            let run_id = match v.get("run_id") {
-                Some(JsonValue::Int(s)) => s.parse::<u64>().ok(),
-                _ => None,
+            // A wrong-typed run_id ("1", 1.5) used to read as
+            // "no id" and cancel whatever run was current,
+            // defeating the stale-page guard.
+            let run_id = match field_u64(&v, "run_id") {
+                Ok(id) => id,
+                Err(e) => return (400, "application/json", err_json(&e)),
             };
             let (code, payload) = request_cancel(app, run_id);
             (code, "application/json", payload)
         }
         ("POST", "/api/escalate") => {
             // Open-ended ceiling escalation past 100% (Rust engine).
-            let v = JsonValue::parse(body).unwrap_or(JsonValue::Null);
-            let start = match v.get("start") {
-                Some(JsonValue::Int(s)) => s.parse().unwrap_or(0),
-                _ => 0,
+            let v = match parse_body(body) {
+                Ok(v) => v,
+                Err(e) => return (400, "application/json", err_json(&e)),
             };
-            let budget = match v.get("budget") {
-                Some(JsonValue::Int(s)) => s.parse().unwrap_or(32),
-                _ => 32,
+            let (start, budget, outcomes) = match (
+                field_u64(&v, "start"),
+                field_u64(&v, "budget"),
+                field_str(&v, "outcomes"),
+            ) {
+                (Ok(s), Ok(b), Ok(o)) => (s.unwrap_or(0), b.unwrap_or(32), o.unwrap_or("")),
+                (Err(e), ..) | (_, Err(e), ..) | (_, _, Err(e)) => {
+                    return (400, "application/json", err_json(&e));
+                }
             };
-            let outcomes = v.get("outcomes").and_then(|x| x.as_str()).unwrap_or("");
+            let budget = match usize::try_from(budget) {
+                Ok(b) => b,
+                Err(_) => {
+                    return (400, "application/json", err_json("budget too large"));
+                }
+            };
+            if let Err(e) = escalation_input_guard(start, budget, outcomes) {
+                return (400, "application/json", err_json(&e));
+            }
             match EscalationState::new(start, budget)
                 .and_then(|mut st| st.replay(outcomes).map(|p| (p, st)))
             {
@@ -1548,9 +1799,23 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
         }
         ("POST", "/api/attack") => {
             // Error-pattern attack design + attack rounds to 0%.
-            let v = JsonValue::parse(body).unwrap_or(JsonValue::Null);
-            let obs = v.get("observations").and_then(|x| x.as_str()).unwrap_or("");
-            let rounds = v.get("rounds").and_then(|x| x.as_str()).unwrap_or("");
+            let v = match parse_body(body) {
+                Ok(v) => v,
+                Err(e) => return (400, "application/json", err_json(&e)),
+            };
+            let (obs, rounds) = match (field_str(&v, "observations"), field_str(&v, "rounds")) {
+                (Ok(o), Ok(r)) => (o.unwrap_or(""), r.unwrap_or("")),
+                (Err(e), _) | (_, Err(e)) => {
+                    return (400, "application/json", err_json(&e));
+                }
+            };
+            if obs.len() > 1_000_000 || rounds.len() > 1_000_000 {
+                return (
+                    400,
+                    "application/json",
+                    err_json("observations/rounds exceed the 1000000 limit"),
+                );
+            }
             let mut parts: Vec<String> = Vec::new();
             if !obs.trim().is_empty() {
                 match parse_pattern_observations(obs) {
@@ -1577,10 +1842,27 @@ fn handle(app: &Arc<App>, method: &str, path: &str, body: &str) -> (u16, &'stati
         }
         ("POST", "/api/compare") => {
             // Two models, same tasks: error-pattern comparison.
-            let v = JsonValue::parse(body).unwrap_or(JsonValue::Null);
-            let a = v.get("a").and_then(|x| x.as_str()).unwrap_or("");
-            let b = v.get("b").and_then(|x| x.as_str()).unwrap_or("");
-            let allow = matches!(v.get("allow_intersection"), Some(JsonValue::Bool(true)));
+            let v = match parse_body(body) {
+                Ok(v) => v,
+                Err(e) => return (400, "application/json", err_json(&e)),
+            };
+            let (a, b, allow) = match (
+                field_str(&v, "a"),
+                field_str(&v, "b"),
+                field_bool(&v, "allow_intersection"),
+            ) {
+                (Ok(a), Ok(b), Ok(al)) => (a.unwrap_or(""), b.unwrap_or(""), al.unwrap_or(false)),
+                (Err(e), ..) | (_, Err(e), ..) | (_, _, Err(e)) => {
+                    return (400, "application/json", err_json(&e));
+                }
+            };
+            if a.len() > 1_000_000 || b.len() > 1_000_000 {
+                return (
+                    400,
+                    "application/json",
+                    err_json("observations exceed the 1000000 limit"),
+                );
+            }
             let parsed = parse_pattern_observations(a)
                 .and_then(|ra| parse_pattern_observations(b).map(|rb| (ra, rb)));
             match parsed.and_then(|(ra, rb)| full_comparison_json(&ra, &rb, allow)) {
@@ -1646,6 +1928,11 @@ fn authority_host(authority: &str) -> &str {
         .or_else(|| authority.strip_prefix("https://"))
         .unwrap_or(authority);
     let a = a.split('/').next().unwrap_or(a);
+    // Userinfo is not the host: `http://127.0.0.1:7878@evil`
+    // has host `evil`, but the old parse read the loopback
+    // userinfo as the host and allowed the origin (fuzz
+    // 2026-12-23). The host follows the last '@'.
+    let a = a.rsplit('@').next().unwrap_or(a);
     if let Some(rest) = a.strip_prefix('[') {
         return rest.split(']').next().unwrap_or(rest);
     }
@@ -1667,25 +1954,31 @@ fn authority_host(authority: &str) -> &str {
 /// in depth; the token is the actual authorization.
 fn request_allowed(head: &str) -> bool {
     fn is_loopback(host: &str) -> bool {
-        host.eq_ignore_ascii_case("localhost")
+        // Trailing-dot localhost. is the same host (fuzz
+        // round 2: it was fail-closed rejected).
+        host.trim_end_matches('.').eq_ignore_ascii_case("localhost")
             || host
                 .parse::<std::net::IpAddr>()
                 .is_ok_and(|ip| ip.is_loopback())
     }
     fn is_local_host(host: &str) -> bool {
-        host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok()
+        host.trim_end_matches('.').eq_ignore_ascii_case("localhost")
+            || host.parse::<std::net::IpAddr>().is_ok()
     }
     let host = header_value(head, "host");
     if let Some(origin) = header_value(head, "origin") {
-        let origin_authority = origin
+        // Scheme is case-insensitive; HTTP://127.0.0.1 was
+        // fail-closed rejected (fuzz round 2).
+        let lower = origin.to_ascii_lowercase();
+        let origin_authority = lower
             .strip_prefix("http://")
-            .or_else(|| origin.strip_prefix("https://"))
+            .or_else(|| lower.strip_prefix("https://"))
             .unwrap_or(origin)
             .split('/')
             .next()
             .unwrap_or("");
         let same_authority = host.is_some_and(|h| h.eq_ignore_ascii_case(origin_authority));
-        if !same_authority && !is_loopback(authority_host(origin)) {
+        if !same_authority && !is_loopback(authority_host(origin_authority)) {
             return false;
         }
     }
@@ -1698,79 +1991,283 @@ fn request_allowed(head: &str) -> bool {
 }
 
 fn serve_conn(app: Arc<App>, mut stream: TcpStream) {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    // Strict HTTP parsing (fuzz 2026-12-23): garbage/negative/
+    // overflowing Content-Length read as 0 and the request
+    // executed with an empty body; duplicate Host/Origin/
+    // Content-Length headers were first-wins; a truncated body
+    // was handled anyway; LF-only or slow-drip requests held a
+    // thread until the 30s per-read timeout, repeatedly.
+    // Now: 64 KiB head cap, one overall 30s deadline for
+    // head+body, exactly-one checks on sensitive headers,
+    // digits-only Content-Length, incomplete body = 400, and
+    // every rejection gets a response (no silent drop).
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
     let mut buf = Vec::new();
     let mut chunk = [0u8; 8192];
     let header_end;
     loop {
-        match stream.read(&mut chunk) {
-            Ok(0) => return,
-            Ok(n) => {
-                buf.extend_from_slice(&chunk[..n]);
-                if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                    header_end = pos + 4;
-                    break;
-                }
-                if buf.len() > 1_000_000 {
-                    return;
-                }
-            }
-            Err(_) => return,
+        if let Some(pos) = find_head_end(&buf) {
+            header_end = pos;
+            break;
+        }
+        if buf.len() > 65_536 {
+            respond(
+                &mut stream,
+                431,
+                "application/json",
+                &err_json("request head too large"),
+            );
+            drain_client(&mut stream);
+            return;
+        }
+        if !read_more(&mut stream, &mut buf, &mut chunk, deadline) {
+            return;
         }
     }
     let head = String::from_utf8_lossy(&buf[..header_end]).to_string();
-    let mut parts = head.split_whitespace();
-    let method = parts.next().unwrap_or("").to_string();
-    let target = parts.next().unwrap_or("/");
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let path = path.to_string();
-    let query = query.to_string();
-    let content_length: usize = head
-        .lines()
-        .find_map(|l| {
-            let (k, v) = l.split_once(':')?;
-            if k.trim().eq_ignore_ascii_case("content-length") {
-                v.trim().parse().ok()
-            } else {
-                None
-            }
-        })
-        .unwrap_or(0);
-    if content_length > MAX_BODY_BYTES {
-        let payload = err_json("request body too large");
-        let resp = format!(
-            "HTTP/1.1 413 Payload Too Large\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{payload}",
-            payload.len()
+    let mut lines = head.lines();
+    let request_line = lines.next().unwrap_or("");
+    let mut parts = request_line.split(' ');
+    let (method, target, version) = (parts.next(), parts.next(), parts.next());
+    let is_http11 = version == Some("HTTP/1.1");
+    let (method, target) = match (method, target, version, parts.next()) {
+        (Some(m), Some(t), Some(v), None)
+            if !m.is_empty()
+                && m.chars().all(|c| c.is_ascii_uppercase())
+                && t.starts_with('/')
+                && (v == "HTTP/1.1" || v == "HTTP/1.0") =>
+        {
+            (m.to_string(), t.to_string())
+        }
+        _ => {
+            respond(
+                &mut stream,
+                400,
+                "application/json",
+                &err_json("malformed request line"),
+            );
+            return;
+        }
+    };
+    // Strict header lines (fuzz round 2, 2026-12-23): a line
+    // with no colon, a space before the colon, obs-fold
+    // continuation, or control/NUL bytes was silently ignored
+    // or trimmed into a real header — smuggling shapes a
+    // proxy and this server could read differently.
+    for line in head.lines().skip(1).filter(|l| !l.is_empty()) {
+        let malformed = line.starts_with([' ', '\t'])
+            || line.chars().any(|c| (c as u32) < 0x20 && c != '\t')
+            || match line.split_once(':') {
+                Some((k, _)) => {
+                    k.is_empty()
+                        || !k.chars().all(|c| {
+                            c.is_ascii_alphanumeric()
+                                || matches!(
+                                    c,
+                                    '-' | '_'
+                                        | '!'
+                                        | '#'
+                                        | '$'
+                                        | '%'
+                                        | '&'
+                                        | '\''
+                                        | '*'
+                                        | '+'
+                                        | '.'
+                                        | '^'
+                                        | '`'
+                                        | '|'
+                                        | '~'
+                                )
+                        })
+                }
+                None => true,
+            };
+        if malformed {
+            respond(
+                &mut stream,
+                400,
+                "application/json",
+                &err_json("malformed header line"),
+            );
+            return;
+        }
+    }
+    // Sensitive headers must appear at most once; a second
+    // Host/Origin/token/Content-Length is a smuggling shape,
+    // never first-wins.
+    for name in [
+        "host",
+        "origin",
+        "x-mizan-token",
+        "content-length",
+        "transfer-encoding",
+    ] {
+        if header_values(&head, name).len() > 1 {
+            respond(
+                &mut stream,
+                400,
+                "application/json",
+                &err_json(&format!("duplicate {name} header")),
+            );
+            return;
+        }
+    }
+    if is_http11 && header_value(&head, "host").is_none() {
+        respond(
+            &mut stream,
+            400,
+            "application/json",
+            &err_json("HTTP/1.1 request without Host"),
         );
-        let _ = stream.write_all(resp.as_bytes());
+        return;
+    }
+    if header_value(&head, "transfer-encoding").is_some() {
+        respond(
+            &mut stream,
+            400,
+            "application/json",
+            &err_json("transfer-encoding is not supported; send Content-Length"),
+        );
+        return;
+    }
+    let content_length: usize = match header_value(&head, "content-length") {
+        None => 0,
+        Some(v) if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => {
+            match v.parse::<usize>() {
+                Ok(n) => n,
+                Err(_) => {
+                    respond(
+                        &mut stream,
+                        413,
+                        "application/json",
+                        &err_json("request body too large"),
+                    );
+                    return;
+                }
+            }
+        }
+        Some(_) => {
+            respond(
+                &mut stream,
+                400,
+                "application/json",
+                &err_json("bad Content-Length"),
+            );
+            return;
+        }
+    };
+    if content_length > MAX_BODY_BYTES {
+        respond(
+            &mut stream,
+            413,
+            "application/json",
+            &err_json("request body too large"),
+        );
+        drain_client(&mut stream);
         return;
     }
     while buf.len() < header_end + content_length {
-        match stream.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(n) => buf.extend_from_slice(&chunk[..n]),
-            Err(_) => break,
+        if !read_more(&mut stream, &mut buf, &mut chunk, deadline) {
+            respond(
+                &mut stream,
+                400,
+                "application/json",
+                &err_json("incomplete request body"),
+            );
+            return;
         }
     }
-    let body_end = (header_end + content_length).min(buf.len());
-    let body = String::from_utf8_lossy(&buf[header_end..body_end]).to_string();
+    let body = String::from_utf8_lossy(&buf[header_end..header_end + content_length]).to_string();
+    let (path, query) = target.split_once('?').unwrap_or((target.as_str(), ""));
     let (code, ctype, payload) = if !request_allowed(&head) {
         (403, "application/json", err_json("forbidden origin/host"))
-    } else if !request_authorized(&head, &path, &query, &app.token) {
+    } else if !request_authorized(&head, path, query, &app.token) {
         (
             403,
             "application/json",
             err_json("missing or wrong UI token; open the URL printed by the program"),
         )
     } else {
-        handle(&app, &method, &path, &body)
+        handle(&app, &method, path, &body)
     };
+    respond(&mut stream, code, ctype, &payload);
+}
+
+/// End of the request head (`\r\n\r\n`, or bare `\n\n` so an
+/// LF-only client gets an answer instead of a 30s hang).
+fn find_head_end(buf: &[u8]) -> Option<usize> {
+    // Earliest terminator wins: preferring CRLFCRLF cut an
+    // LF-terminated head at a CRLFCRLF inside the body
+    // (parser differential, prior fuzz round).
+    let crlf = buf.windows(4).position(|w| w == b"\r\n\r\n").map(|p| p + 4);
+    let lf = buf.windows(2).position(|w| w == b"\n\n").map(|p| p + 2);
+    match (crlf, lf) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// One read bounded by the overall connection deadline.
+/// False = EOF, error, or deadline exceeded.
+fn read_more(
+    stream: &mut TcpStream,
+    buf: &mut Vec<u8>,
+    chunk: &mut [u8],
+    deadline: std::time::Instant,
+) -> bool {
+    let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+    if remaining.is_zero() {
+        return false;
+    }
+    let _ = stream.set_read_timeout(Some(remaining));
+    match stream.read(chunk) {
+        Ok(0) | Err(_) => false,
+        Ok(n) => {
+            buf.extend_from_slice(&chunk[..n]);
+            true
+        }
+    }
+}
+
+fn header_values<'a>(head: &'a str, name: &str) -> Vec<&'a str> {
+    head.lines()
+        .filter_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            if k.trim().eq_ignore_ascii_case(name) {
+                Some(v.trim())
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// Drain what the client already sent so closing the socket
+/// does not RST an error response away before it is read.
+fn drain_client(stream: &mut TcpStream) {
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+    let mut sink = [0u8; 8192];
+    let mut drained = 0usize;
+    while drained < 2_000_000 {
+        match stream.read(&mut sink) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => drained += n,
+        }
+    }
+}
+
+fn respond(stream: &mut TcpStream, code: u16, ctype: &str, payload: &str) {
     let reason = match code {
         200 => "OK",
         400 => "Bad Request",
-        404 => "Not Found",
         403 => "Forbidden",
+        404 => "Not Found",
         409 => "Conflict",
+        413 => "Payload Too Large",
+        431 => "Request Header Fields Too Large",
+        503 => "Service Unavailable",
         502 => "Bad Gateway",
         _ => "Error",
     };
@@ -1785,15 +2282,20 @@ fn serve_conn(app: Arc<App>, mut stream: TcpStream) {
 pub fn cmd_ui(args: &[String]) -> Result<String, String> {
     let mut host = "127.0.0.1".to_string();
     let mut port: u16 = 7878;
+    let mut seen: Vec<&str> = Vec::new();
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--host" if i + 1 < args.len() => {
-                host = args[i + 1].clone();
-                i += 2;
-            }
-            "--port" if i + 1 < args.len() => {
-                port = args[i + 1].parse().map_err(|_| "bad --port".to_string())?;
+            flag @ ("--host" | "--port") if i + 1 < args.len() => {
+                if seen.contains(&flag) {
+                    return Err(format!("duplicate ui argument {flag}"));
+                }
+                seen.push(flag);
+                if flag == "--host" {
+                    host = args[i + 1].clone();
+                } else {
+                    port = args[i + 1].parse().map_err(|_| "bad --port".to_string())?;
+                }
                 i += 2;
             }
             other => {
@@ -1808,16 +2310,40 @@ pub fn cmd_ui(args: &[String]) -> Result<String, String> {
     }
     let listener = TcpListener::bind((host.as_str(), port))
         .map_err(|e| format!("cannot bind {host}:{port}: {e}"))?;
+    // --port 0 binds an ephemeral port; the printed/opened URL
+    // must carry the real one, not 0 (fuzz 2026-12-23). An
+    // IPv6 host needs brackets in the URL.
+    let port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
     let token = generate_token();
-    let url = format!("http://{host}:{port}/?t={token}");
+    let url_host = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]")
+    } else {
+        host.clone()
+    };
+    let url = format!("http://{url_host}:{port}/?t={token}");
     println!("Mizan UI: {url}  (Ctrl-C to stop; the API key stays in memory only; the token in this URL is the UI password for this run — do not share it)");
     open_browser(&url);
     let app = Arc::new(App::new(token));
     for stream in listener.incoming() {
         match stream {
-            Ok(s) => {
+            Ok(mut s) => {
+                // Bound handler threads: excess connections get
+                // an immediate 503 instead of a thread each.
+                if app.active.fetch_add(1, Ordering::SeqCst) >= 64 {
+                    app.active.fetch_sub(1, Ordering::SeqCst);
+                    respond(
+                        &mut s,
+                        503,
+                        "application/json",
+                        &err_json("too many connections"),
+                    );
+                    continue;
+                }
                 let app = Arc::clone(&app);
-                std::thread::spawn(move || serve_conn(app, s));
+                std::thread::spawn(move || {
+                    serve_conn(Arc::clone(&app), s);
+                    app.active.fetch_sub(1, Ordering::SeqCst);
+                });
             }
             Err(_) => continue,
         }
@@ -2322,14 +2848,7 @@ mod tests {
         assert!(!j.contains("inf"), "{j}");
     }
 
-    fn fnv1a(text: &str) -> u64 {
-        let mut hash = 0xcbf2_9ce4_8422_2325u64;
-        for byte in text.bytes() {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        hash
-    }
+    use engine_core::fnv1a;
 
     fn row(
         family: &str,
@@ -2839,5 +3358,181 @@ mod tests {
             );
         }
         assert!(PAGE.contains("أخطاء مزود: 0"));
+    }
+
+    #[test]
+    fn fuzz_provider_url_metadata_spellings_and_origin_userinfo() {
+        for bad in [
+            "https://2852039166/latest/meta-data",
+            "https://0xa9fea9fe/latest",
+            "https://169.254.169.254./latest",
+            "https://metadata.google.internal./",
+            "https://[::ffff:169.254.169.254]/",
+            "https://[fe80::1]/",
+            "https://:8080/v1",
+            "https://api.openai.com:99999/v1",
+            "https://api.openai.com:abc/v1",
+            "https://api.openai.com /v1",
+        ] {
+            assert!(validate_provider_url(bad).is_err(), "{bad}");
+        }
+        for good in [
+            "https://api.openai.com/v1",
+            "http://127.0.0.1:11434/v1",
+            "http://localhost:11434/v1",
+            "https://192.168.1.5:8080/v1",
+        ] {
+            assert!(validate_provider_url(good).is_ok(), "{good}");
+        }
+        // Origin userinfo trick: host is evil.example.
+        assert!(!request_allowed(
+            "POST /api/run HTTP/1.1\r\nHost: 127.0.0.1:7878\r\nOrigin: http://127.0.0.1:7878@evil.example\r\n\r\n"
+        ));
+    }
+
+    #[test]
+    fn fuzz_api_type_confusion_is_loud_not_defaulted() {
+        let app = Arc::new(App::new("test-token".into()));
+        // Demo connect, then wrong-typed run fields must 400 and
+        // must not start a run.
+        let (code, _, _) = handle(&app, "POST", "/api/connect", "{\"demo\":true}");
+        assert_eq!(code, 200);
+        for body in [
+            "{\"preset\":\"easy\",\"count\":-5}",
+            "{\"preset\":\"easy\",\"count\":2.5}",
+            "{\"preset\":\"easy\",\"count\":\"2\"}",
+            "{\"preset\":\"easy\",\"count\":0}",
+            "{\"preset\":\"easy\",\"count\":201}",
+            "{\"preset\":\"bogus\",\"count\":1}",
+            "{\"preset\":42,\"count\":1}",
+            "{\"preset\":\"easy\",\"count\":1,\"seed_start\":-1}",
+        ] {
+            let (code, _, out) = handle(&app, "POST", "/api/run", body);
+            assert_eq!(code, 400, "{body} -> {out}");
+            assert!(!lock(&app.run).running, "{body} started a run");
+        }
+        // Wrong-typed run_id must not cancel the current run.
+        let run_id = begin_run(&app, "easy", 12, 7);
+        let (code, _, _) = handle(&app, "POST", "/api/run/cancel", "{\"run_id\":\"1\"}");
+        assert_eq!(code, 400);
+        assert!(!app.cancel.load(Ordering::SeqCst));
+        let (code, _, _) = handle(
+            &app,
+            "POST",
+            "/api/run/cancel",
+            &format!("{{\"run_id\":{run_id}}}"),
+        );
+        assert_eq!(code, 200);
+        assert!(app.cancel.load(Ordering::SeqCst));
+        // Second begin while running is refused atomically.
+        assert!(try_begin_run(&app, "easy", 12, 7).is_none());
+        // Escalate garbage / wrong types / overflow: 400, no panic.
+        for body in [
+            "{oops",
+            "{\"start\":\"5\"}",
+            "{\"start\":18446744073709551615,\"outcomes\":\"111\"}",
+            "{\"budget\":18446744073709551615,\"outcomes\":\"111\"}",
+        ] {
+            let (code, _, out) = handle(&app, "POST", "/api/escalate", body);
+            assert_eq!(code, 400, "{body} -> {out}");
+        }
+        // Connect rejects metadata/userinfo/query bases and
+        // demo retains no key.
+        for body in [
+            "{\"base_url\":\"https://2852039166/latest\",\"model\":\"m\"}",
+            "{\"base_url\":\"https://user:pass@api.openai.com/v1\",\"model\":\"m\"}",
+            "{\"base_url\":\"https://api.openai.com/v1?x=1\",\"model\":\"m\"}",
+            "{\"base_url\":\"https://api.openai.com/v1\",\"model\":\"m\",\"api_key\":\"k\\nInjected: 1\"}",
+        ] {
+            let (code, _, out) = handle(&app, "POST", "/api/connect", body);
+            assert_eq!(code, 400, "{body} -> {out}");
+        }
+        let (code, _, _) = handle(
+            &app,
+            "POST",
+            "/api/connect",
+            "{\"demo\":true,\"api_key\":\"SECRET-DEMO\"}",
+        );
+        assert_eq!(code, 200);
+        assert!(status_json(&app).contains("\"key_present\":false"));
+    }
+
+    #[test]
+    fn fuzz_round2_metadata_spellings_headers_and_token() {
+        for bad in [
+            "http://[fe80::1%25eth0]/v1",
+            "http://[::169.254.169.254]/v1",
+            "http://[::a9fe:a9fe]/v1",
+            "http://%31%36%39.254.169.254/v1",
+            "http://169\u{3002}254\u{3002}169\u{3002}254/v1",
+            "https://example.com:+443/v1",
+            "https://example.com:443:443/v1",
+            "https://example..com/v1",
+            "http://[::1]junk/v1",
+            "http://[::ffff:169.254.169.254%25eth0]/v1",
+        ] {
+            assert!(validate_provider_url(bad).is_err(), "{bad}");
+        }
+        for good in [
+            "https://example.com:0443/v1",
+            "https://example.com./v1",
+            "http://[::1]:11434/v1",
+            "http://127.0.0.1:11434/v1",
+        ] {
+            assert!(validate_provider_url(good).is_ok(), "{good}");
+        }
+        // localhost. and uppercase scheme are the same local
+        // origin, not an attacker origin.
+        assert!(request_allowed(
+            "POST /api/run HTTP/1.1\r\nHost: localhost.:7878\r\nOrigin: HTTP://localhost.:7878\r\n\r\n"
+        ));
+        // Exactly one t parameter.
+        assert!(request_authorized("", "/", "t=abc", "abc"));
+        assert!(!request_authorized("", "/", "t=wrong&t=abc", "abc"));
+        assert!(!request_authorized("", "/", "t=abc&t=abc", "abc"));
+        assert!(!request_authorized("", "/", "t=", "abc"));
+        // Earliest head terminator wins (LF head, CRLFCRLF
+        // inside the body must not be the cut point).
+        let buf = b"GET / HTTP/1.1\nHost: x\n\nbody\r\n\r\nmore";
+        assert_eq!(find_head_end(buf), Some(24));
+        assert_eq!(find_head_end(b"GET / HTTP/1.1\r\n\r\nx"), Some(18));
+        assert_eq!(find_head_end(b"no terminator"), None);
+    }
+
+    #[test]
+    fn empirical_laws_token_authority_metadata() {
+        // Correspondence for lean/EmpiricalCliUi.lean.
+        assert!(token_matches("abc", "abc"));
+        assert!(!token_matches("abd", "abc"));
+        assert!(!token_matches("ab", "abc"));
+        assert!(!token_matches("", ""));
+        assert_eq!(authority_host("http://user@127.0.0.1:7878/x"), "127.0.0.1");
+        assert_eq!(authority_host("[::1]:7878"), "::1");
+        assert_eq!(authority_host("example.com:443"), "example.com");
+        assert_eq!(authority_port("example.com:443"), Some("443"));
+        assert_eq!(authority_port("[::1]:7878"), Some("7878"));
+        assert_eq!(authority_port("example.com"), None);
+        for h in [
+            "169.254.169.254",
+            "2852039166",
+            "0xa9fea9fe",
+            "metadata",
+            "fe80::1",
+        ] {
+            assert!(is_metadata_host(h), "{h}");
+        }
+        for h in ["127.0.0.1", "8.8.8.8", "example.com", "::1"] {
+            assert!(!is_metadata_host(h), "{h}");
+        }
+        assert_eq!(decode_ipv4("169.254.169.254"), Some([169, 254, 169, 254]));
+        assert_eq!(decode_ipv4("2852039166"), Some([169, 254, 169, 254]));
+        assert_eq!(decode_ipv4("example.com"), None);
+        assert_eq!(decode_ipv4("999.1.1.1"), None);
+        // Model search rank order: exact < prefix < substring.
+        assert_eq!(model_search_rank("gpt-x", "gpt-x"), Some(0));
+        assert_eq!(model_search_rank("gpt-x", "gpt"), Some(1));
+        assert_eq!(model_search_rank("gpt-x", "pt-"), Some(3));
+        assert_eq!(model_search_rank("gpt-x", "zzz"), None);
+        assert_eq!(model_search_rank("gpt-x", ""), Some(3));
     }
 }

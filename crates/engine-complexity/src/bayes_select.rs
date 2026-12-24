@@ -51,6 +51,8 @@
 //! boundary, like scoring); exactness is checked against a
 //! rational oracle in tests for small cases.
 
+use engine_core::{argmax_f64, entropy_nats, softmax_from_log_weights};
+
 /// Maximum hypotheses (keeps selection O(H * O * C) trivial).
 pub const MAX_HYPOTHESES: usize = 64;
 /// Maximum deviation outcomes in the alphabet.
@@ -281,25 +283,17 @@ impl Posterior {
 
     /// Normalized probabilities (sum to 1 up to float error).
     pub fn probabilities(&self) -> Vec<f64> {
-        let max = self.log_w.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        let raw: Vec<f64> = self.log_w.iter().map(|l| (l - max).exp()).collect();
-        let sum: f64 = raw.iter().sum();
-        raw.iter().map(|r| r / sum).collect()
+        softmax_from_log_weights(&self.log_w)
     }
 
     /// Shannon entropy in nats.
     pub fn entropy(&self) -> f64 {
-        entropy_of(&self.probabilities())
+        entropy_nats(&self.probabilities())
     }
 
     /// Index of the most probable hypothesis.
     pub fn argmax(&self) -> usize {
-        let p = self.probabilities();
-        p.iter()
-            .enumerate()
-            .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
-            .map(|(i, _)| i)
-            .unwrap_or(0)
+        argmax_f64(&self.probabilities())
     }
 
     fn validate_likelihood(&self, likelihood: &[Vec<u32>]) -> Result<usize, SelectError> {
@@ -412,14 +406,10 @@ impl Posterior {
             let post: Vec<f64> = (0..p.len())
                 .map(|h| p[h] * candidate.likelihood[h][o] as f64 / 1000.0 / p_o)
                 .collect();
-            expected_post_entropy += p_o * entropy_of(&post);
+            expected_post_entropy += p_o * entropy_nats(&post);
         }
         Ok((self.entropy() - expected_post_entropy).max(0.0))
     }
-}
-
-fn entropy_of(p: &[f64]) -> f64 {
-    p.iter().filter(|x| **x > 0.0).map(|x| -x * x.ln()).sum()
 }
 
 /// Selection constraints: hard feasibility first, then score.
@@ -1466,7 +1456,10 @@ pub fn simulate_intent_policies(
                 let argmax = marginal
                     .iter()
                     .enumerate()
-                    .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+                    .max_by(|a, b| {
+                        a.1.partial_cmp(b.1)
+                            .expect("posterior marginals are finite (no NaN)")
+                    })
                     .map(|(i, _)| i)
                     .unwrap_or(0);
                 if located_at.is_none() && argmax == current && marginal[current] >= 0.5 {

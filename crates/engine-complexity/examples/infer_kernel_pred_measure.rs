@@ -777,8 +777,24 @@ fn slot_names(mode: &str) -> Vec<&'static str> {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let mode = args.get(1).map(|s| s.as_str()).unwrap_or("final");
+    // Strict arguments (fuzz 2026-12-23): unparseable trials
+    // silently fell back to the default; extra args were ignored.
+    let args: Vec<String> = match std::env::args_os()
+        .skip(1)
+        .map(|a| a.into_string())
+        .collect::<Result<Vec<_>, _>>()
+    {
+        Ok(a) => a,
+        Err(_) => {
+            eprintln!("infer_kernel_pred_measure: argument is not valid UTF-8");
+            std::process::exit(2);
+        }
+    };
+    if args.len() > 2 {
+        eprintln!("usage: infer_kernel_pred_measure [tune|final|adv] [trials]");
+        std::process::exit(2);
+    }
+    let mode = args.first().map(|s| s.as_str()).unwrap_or("final");
     let (seed, default_trials, laws): (u64, usize, &[Law]) = match mode {
         "tune" => (TUNE_SEED, 80, &LAWS),
         "final" => (FINAL_SEED, 200, &LAWS),
@@ -788,10 +804,20 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let trials_per_type: usize = args
-        .get(2)
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(default_trials);
+    let trials_per_type: usize = match args.get(1) {
+        None => default_trials,
+        Some(s) => match s.parse::<usize>() {
+            // trials 0 divided by zero in every mean
+            // (NaN table) (fuzz round 2, 2026-12-23).
+            Ok(n) if (1..=100_000).contains(&n) => n,
+            _ => {
+                eprintln!(
+                    "infer_kernel_pred_measure: trials must be an integer in 1..=100000, got {s:?}"
+                );
+                std::process::exit(2);
+            }
+        },
+    };
     println!(
         "mode={mode} seed={seed:#x} trials_per_type={trials_per_type} budget={BUDGET} laws={} truths=5 pool=sim_candidates seed_mixing=splitmix64",
         laws.len()
@@ -983,4 +1009,46 @@ fn main() {
         );
     }
     println!("total_wall_s {:.1}", t0.elapsed().as_secs_f64());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // Correspondence for lean/EmpiricalMeasure.lean.
+    #[test]
+    fn empirical_laws_rows_seeds_rng() {
+        // finish_row: a probability row (non-negative, sums
+        // to 1) for strict in [0,1] and positive profile.
+        for strict in [0.0, 0.25, 0.9, 1.0] {
+            let row = finish_row(strict, [0.3, 0.15, 0.35, 0.05, 0.15]);
+            assert!(row.iter().all(|v| *v >= 0.0 && v.is_finite()));
+            assert!((row.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+        }
+        // trial_seed never 0 (xorshift fixed point) and is
+        // deterministic; distinct trials give distinct seeds
+        // on this grid (splitmix64 is a bijection on u64).
+        let mut seen = std::collections::HashSet::new();
+        for t in 0..1000 {
+            let sd = trial_seed(FINAL_SEED, 1, 2, t);
+            assert_ne!(sd, 0);
+            assert_eq!(sd, trial_seed(FINAL_SEED, 1, 2, t));
+            assert!(seen.insert(sd));
+        }
+        // Rng uniforms in [0,1); sample lands in range.
+        let mut rng = Rng(0x1234_5678);
+        for _ in 0..1000 {
+            let u = rng.next_f64();
+            assert!((0.0..1.0).contains(&u));
+        }
+        let row = finish_row(0.5, [0.2; 5]);
+        for _ in 0..100 {
+            assert!(rng.sample(&row) < OUTCOMES);
+        }
+        // Seed bases for tune/final/adv are pairwise distinct.
+        assert_ne!(TUNE_SEED, FINAL_SEED);
+        assert_ne!(TUNE_SEED, ADV_SEED);
+        assert_ne!(FINAL_SEED, ADV_SEED);
+        // BASE is a distribution up to float error.
+        assert!((BASE.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+    }
 }

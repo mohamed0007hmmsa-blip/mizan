@@ -3,22 +3,23 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/examples/infer_kernel_measure.rs` (117 lines, 1 functions, 0 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/examples/infer_kernel_measure.rs` (173 lines, 2 functions, 1 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `1939d09609c0b4ca2acd1221efdfb3a84e9d5f9533767731e281ddf400e3d365`
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
+- **Source SHA-256 at classification:** `cf45a76fd5b76d959c02c6c8f90a12fbfcebc15d7d034592cac803aecddaf8df`
 
 ## Canonical Lean file(s)
 
-- None. This segment makes no Lean theorem claim.
+- [`lean/EmpiricalMeasure.lean`](../../../../lean/EmpiricalMeasure.lean)
+- [`lean/InferKernelMeasureDirect.lean`](../../../../lean/InferKernelMeasureDirect.lean)
 
 ## Capability covered
 
-Reproducible v3 simulation and exact-compression speed measurement.
+Direct Lean mirror of argument decision (defaults 200/16, caps 100000/10000, optional exact speed third arg, zero/over-cap/bad/extra rejected), misspecified order [false,true] ([] in speed mode), supplied-row output assembly, 54-signature speed-pool candidate construction and pool plan [10000,100000,1000000] with uncompressed baseline only <=100000 (InferKernelMeasureDirect.lean 41 theorems/10 refutations, next15 team4); differential vs executed binary 14 cases (12 arg rejections + valid normal/speed small runs) all matched exit/output shape; EmpiricalMeasure.lean governing laws retained.
 
 ## Explicit gap / refutation boundary
 
-Synthetic agents only; wall timings machine/load dependent, evaluation-count ratios exact.
+Model != executed Rust (differential-tested, not extracted; executed Rust = Lean 0/101): infer_kernel internals (simulate_composite, standard_atoms, grammar_hypotheses, mdl_prior, KernelPosterior::new, select_kernel) downstream/supplied, Rust usize parse syntax/overflow, f64 arithmetic/formatting and wall timings differential-checked not modelled, simulation/speedup outcomes empirical not headline; binding 28/73.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

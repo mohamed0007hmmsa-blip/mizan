@@ -3,23 +3,23 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/inference.rs` (795 lines, 25 functions, 8 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/inference.rs` (979 lines, 24 functions, 9 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `4c532e10396f5c8479d8ae71cd03ddca9580af5f66ac5feb427bd4abf10b222b`
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Source SHA-256 at classification:** `3d5f8b9c7e9f41037bcfe3e9c7b45a7db131c39494043172de64ffc91292a60d`
 
 ## Canonical Lean file(s)
 
+- [`lean/InferenceLevelsFortify.lean`](../../../../lean/InferenceLevelsFortify.lean)
 - [`lean/Identification.lean`](../../../../lean/Identification.lean)
-- [`lean/SymbolLanguage.lean`](../../../../lean/SymbolLanguage.lean)
 
 ## Capability covered
 
-Reverse-inference identification conditions.
+Inference strip/hint/normalise fortification; ideal-leak fixed.
 
 ## Explicit gap / refutation boundary
 
-Concrete inference families/prompt leakage tested.
+Model ≠ executed Rust; correspondence by fuzz/vectors/tests, not extraction. Residuals in fortify reports 2026-12-22..
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

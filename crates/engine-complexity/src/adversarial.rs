@@ -769,15 +769,7 @@ mod tests {
         // Model-facing prompts: no TASK/SEED/task_id (the suite
         // report naming task ids/seeds is operator-facing, not
         // a prompt). Fingerprint recorded before the fix.
-        fn fnv(s: &str, h: &mut u64) {
-            for b in s.bytes() {
-                *h ^= b as u64;
-                *h = h.wrapping_mul(0x100000001b3);
-            }
-            *h ^= 0xff;
-            *h = h.wrapping_mul(0x100000001b3);
-        }
-        let mut h: u64 = 0xcbf29ce484222325;
+        let mut parts: Vec<String> = Vec::new();
         for task in small_battery(7, 4).unwrap() {
             assert!(!task.prompt.contains("TASK "));
             assert!(!task.prompt.contains("SEED "));
@@ -792,9 +784,10 @@ mod tests {
                     engine_text::textgen::answer_format_sentence(task.width, task.height)
                 ))
                 .unwrap_or(&task.prompt);
-            fnv(spec, &mut h);
-            fnv(&task.task_id, &mut h);
+            parts.push(spec.to_string());
+            parts.push(task.task_id.clone());
         }
+        let h = engine_core::fnv1a_of(parts.iter().flat_map(|s| s.bytes().chain([0xff])));
         assert_eq!(h, 0x2a303229f3357e21);
     }
 }

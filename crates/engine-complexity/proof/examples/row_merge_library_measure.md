@@ -3,22 +3,22 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/examples/row_merge_library_measure.rs` (262 lines, 6 functions, 0 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/examples/row_merge_library_measure.rs` (291 lines, 7 functions, 1 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `00966f619ffe8376c7464c63c93cbf62917789a873834f568a86eb925e6857da`
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Source SHA-256 at classification:** `7762306efec9caba078494cd83f9dd99e52f9181cb3fd73138e17e3b6b30f8ff`
 
 ## Canonical Lean file(s)
 
-- None. This segment makes no Lean theorem claim.
+- [`lean/EmpiricalMeasure.lean`](../../../../lean/EmpiricalMeasure.lean)
 
 ## Capability covered
 
-Library canonical-key row merging measurement: adversarial all-distinct and near-identical overhead, row-collapse speedups at 10/44 atoms, twin-pair quadratic pair-count reduction, exact chosen id/pair asserted against uncompressed selection.
+Governing laws of its pure helpers in lean/EmpiricalMeasure.lean with Rust empirical_laws correspondence tests and fuzz round 2 fixes; the measurement/dump output itself remains empirical.
 
 ## Explicit gap / refutation boundary
 
-Wall timings machine/load dependent; class and pair counts exact; synthetic pools only, no real-model claim.
+Example output may contain private task data and is not headline evidence; f64 arithmetic, wall timings, downstream library behaviour and simulation outcomes are empirical, not proven.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

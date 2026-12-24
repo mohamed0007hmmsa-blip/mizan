@@ -797,9 +797,12 @@ fn run_trial(
 }
 
 fn argmax(p: &[f64]) -> usize {
+    // total_cmp: a NaN entry must not panic the measurement
+    // (fuzz round 2); empty still reads as index 0 by the
+    // caller's convention.
     p.iter()
         .enumerate()
-        .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+        .max_by(|a, b| a.1.total_cmp(b.1))
         .map(|(i, _)| i)
         .unwrap_or(0)
 }
@@ -880,8 +883,24 @@ fn print_results(strategies: &[Strategy], results: &[Vec<Acc>]) {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let mode = args.get(1).map(|s| s.as_str()).unwrap_or("final");
+    // Strict arguments (fuzz 2026-12-23): unparseable trials
+    // silently fell back to the default; extra args were ignored.
+    let args: Vec<String> = match std::env::args_os()
+        .skip(1)
+        .map(|a| a.into_string())
+        .collect::<Result<Vec<_>, _>>()
+    {
+        Ok(a) => a,
+        Err(_) => {
+            eprintln!("infer_kernel_robust_measure: argument is not valid UTF-8");
+            std::process::exit(2);
+        }
+    };
+    if args.len() > 2 {
+        eprintln!("usage: infer_kernel_robust_measure [tune|final] [trials]");
+        std::process::exit(2);
+    }
+    let mode = args.first().map(|s| s.as_str()).unwrap_or("final");
     let (seed, default_trials, strategies): (u64, usize, Vec<Strategy>) = match mode {
         "tune" => (
             TUNE_SEED,
@@ -913,10 +932,20 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let trials_per_type: usize = args
-        .get(2)
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(default_trials);
+    let trials_per_type: usize = match args.get(1) {
+        None => default_trials,
+        Some(s) => {
+            match s.parse::<usize>() {
+                // trials 0 divided by zero in every mean
+                // (NaN table) (fuzz round 2, 2026-12-23).
+                Ok(n) if (1..=100_000).contains(&n) => n,
+                _ => {
+                    eprintln!("infer_kernel_robust_measure: trials must be an integer in 1..=100000, got {s:?}");
+                    std::process::exit(2);
+                }
+            }
+        }
+    };
     println!(
         "mode={mode} seed={seed:#x} trials_per_type={trials_per_type} budget={BUDGET} \
          laws={} truths=5 pool=sim_candidates",
@@ -968,4 +997,37 @@ fn main() {
     let results = run_suite(&suite, seed, trials_per_type, &strategies);
     print_results(&strategies, &results);
     println!("total_wall_s {:.1}", t0.elapsed().as_secs_f64());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // Correspondence for lean/EmpiricalMeasure.lean.
+    #[test]
+    fn empirical_laws_rows_weights_argmax() {
+        for strict in [0.0, 0.5, 1.0] {
+            let row = finish_row(strict, [0.3, 0.15, 0.35, 0.05, 0.15]);
+            assert!(row.iter().all(|v| *v >= 0.0 && v.is_finite()));
+            assert!((row.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+        }
+        // Floored ensemble weights: sum to 1, each at least
+        // floor/members (no member ever fully excluded).
+        let prior = vec![0.25, 0.25, 0.25, 0.25];
+        let ens = Ensemble::new(FROZEN, &prior);
+        let w = ens.weights_use();
+        assert_eq!(w.len(), MEMBERS.len());
+        assert!((w.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+        assert!(w
+            .iter()
+            .all(|x| *x >= FROZEN.floor / MEMBERS.len() as f64 - 1e-15));
+        let probs = ens.probabilities();
+        assert!((probs.iter().sum::<f64>() - 1.0).abs() < 1e-9);
+        // argmax: first maximum wins ties in max_by last-max
+        // semantics is NOT assumed; only value maximality and
+        // NaN totality are pinned.
+        assert_eq!(argmax(&[0.1, 0.9, 0.2]), 1);
+        assert_eq!(argmax(&[]), 0);
+        let _ = argmax(&[f64::NAN, 0.5]);
+        assert_ne!(TUNE_SEED, FINAL_SEED);
+    }
 }

@@ -34,6 +34,9 @@ fn parse_args(args: &[String]) -> Result<(usize, u64), String> {
     if count == 0 {
         return Err(format!("count must be positive\n{USAGE}"));
     }
+    if count > 100_000 {
+        return Err(format!("count must be <= 100000\n{USAGE}"));
+    }
     let seed = match args.get(1) {
         None => 20261218,
         Some(a) => a
@@ -50,8 +53,9 @@ fn parse_args(args: &[String]) -> Result<(usize, u64), String> {
 /// read through their `*_opt` accessors, not the raw `f64`s.
 fn fmt_opt(value: Option<f64>, prec: usize, width: usize) -> String {
     match value {
-        Some(v) => format!("{v:>width$.prec$}"),
-        None => format!("{:>width$}", "no_data"),
+        Some(v) if v.is_finite() => format!("{v:>width$.prec$}"),
+        // Non-finite is no data, never bare NaN (fuzz round 2).
+        _ => format!("{:>width$}", "no_data"),
     }
 }
 
@@ -202,7 +206,18 @@ fn largest_jump_lines(variants: &VariantReport) -> Vec<String> {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // args_os: env::args panics on a non-UTF-8 argument.
+    let args: Vec<String> = match std::env::args_os()
+        .skip(1)
+        .map(|a| a.into_string())
+        .collect::<Result<Vec<_>, _>>()
+    {
+        Ok(a) => a,
+        Err(_) => {
+            eprintln!("shortcut_gate_measure: argument is not valid UTF-8");
+            std::process::exit(2);
+        }
+    };
     let (count, seed) = match parse_args(&args) {
         Ok(v) => v,
         Err(e) => {
@@ -457,5 +472,23 @@ mod tests {
         ] {
             assert!(parse_args(&args(&v)).is_err(), "accepted {v:?}");
         }
+    }
+
+    #[test]
+    fn empirical_laws_parse_args_and_fmt_opt() {
+        // Correspondence for lean/EmpiricalExamples.lean.
+        assert_eq!(parse_args(&[]).unwrap(), (120, 20261218));
+        assert_eq!(parse_args(&["5".into(), "7".into()]).unwrap(), (5, 7));
+        for bad in [
+            vec!["0".to_string()],
+            vec!["100001".to_string()],
+            vec!["x".to_string()],
+            vec!["5".to_string(), "7".to_string(), "9".to_string()],
+        ] {
+            assert!(parse_args(&bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(fmt_opt(None, 4, 0), "no_data");
+        assert_eq!(fmt_opt(Some(f64::NAN), 4, 0), "no_data");
+        assert_eq!(fmt_opt(Some(0.5), 4, 0), "0.5000");
     }
 }

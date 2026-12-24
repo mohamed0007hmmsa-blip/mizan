@@ -52,7 +52,12 @@ fn posterior(hyps: &[ProgramHypothesis]) -> KernelPosterior {
 }
 
 fn median_ms(mut times: Vec<f64>) -> f64 {
-    times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    // Total: empty reads NaN (no data) and NaN entries sort
+    // by total_cmp instead of panicking (fuzz round 2).
+    if times.is_empty() {
+        return f64::NAN;
+    }
+    times.sort_by(|a, b| a.total_cmp(b));
     times[times.len() / 2]
 }
 
@@ -168,6 +173,12 @@ fn bench_twin(name: &str, hyps: &[ProgramHypothesis], pool: &[KernelCandidate], 
 }
 
 fn main() {
+    // No arguments: a stray argument used to be ignored while
+    // the full measurement ran (fuzz 2026-12-23).
+    if std::env::args_os().len() > 1 {
+        eprintln!("usage: row_merge_library_measure  (no arguments; fixed seeded measurement)");
+        std::process::exit(2);
+    }
     let atoms = standard_atoms();
     let hyps = grammar_hypotheses(&atoms);
     assert_eq!(hyps.len(), 59);
@@ -259,4 +270,22 @@ fn main() {
     }
 
     println!("ALL ASSERTIONS PASSED");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // Correspondence for lean/EmpiricalMeasure.lean: upper
+    // median is an element of the input, between min and
+    // max; pair count over r representatives is r*(r-1)/2.
+    #[test]
+    fn empirical_laws_median_and_pairs() {
+        assert!(median_ms(vec![]).is_nan());
+        assert_eq!(median_ms(vec![3.0, 1.0, 2.0]), 2.0);
+        assert_eq!(median_ms(vec![1.0, 4.0]), 4.0);
+        for r in 0..50usize {
+            let pairs = if r < 2 { 0 } else { r * (r - 1) / 2 };
+            assert_eq!(2 * pairs, r * r.saturating_sub(1));
+        }
+    }
 }

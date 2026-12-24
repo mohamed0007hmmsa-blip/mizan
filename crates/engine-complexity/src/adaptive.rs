@@ -574,18 +574,8 @@ mod tests {
 
     #[test]
     fn ladder_fingerprint_unchanged() {
-        fn fnv(s: &str, h: &mut u64) {
-            for b in s.bytes() {
-                *h ^= b as u64;
-                *h = h.wrapping_mul(0x100000001b3);
-            }
-            *h ^= 0xff;
-            *h = h.wrapping_mul(0x100000001b3);
-        }
-        let mut h: u64 = 0xcbf29ce484222325;
-        for t in Track::ALL {
-            fnv(&ladder_json(t), &mut h);
-        }
+        let parts: Vec<String> = Track::ALL.iter().map(|&t| ladder_json(t)).collect();
+        let h = engine_core::fnv1a_of(parts.iter().flat_map(|s| s.bytes().chain([0xff])));
         assert_eq!(h, 0x6df44aecd78a2422);
     }
 }

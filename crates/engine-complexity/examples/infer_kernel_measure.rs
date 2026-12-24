@@ -11,10 +11,50 @@ use engine_complexity::infer_kernel::{
 use std::time::Instant;
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let trials: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(200);
-    let budget: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(16);
-    let speed_only = args.get(3).map(|s| s == "speed").unwrap_or(false);
+    // Strict arguments (fuzz 2026-12-23): an unparseable or
+    // extra argument silently fell back to the default
+    // trials/budget and ran a different measurement.
+    let args: Vec<String> = match std::env::args_os()
+        .skip(1)
+        .map(|a| a.into_string())
+        .collect::<Result<Vec<_>, _>>()
+    {
+        Ok(a) => a,
+        Err(_) => {
+            eprintln!("infer_kernel_measure: argument is not valid UTF-8");
+            std::process::exit(2);
+        }
+    };
+    let parse_usize = |i: usize, what: &str, default: usize, max: usize| -> usize {
+        match args.get(i) {
+            None => default,
+            Some(s) => match s.parse::<usize>() {
+                // trials/budget 0 printed NaN means as a
+                // measurement (fuzz round 2, 2026-12-23).
+                Ok(n) if (1..=max).contains(&n) => n,
+                _ => {
+                    eprintln!(
+                        "infer_kernel_measure: {what} must be an integer in 1..={max}, got {s:?}"
+                    );
+                    std::process::exit(2);
+                }
+            },
+        }
+    };
+    let trials: usize = parse_usize(0, "trials", 200, 100_000);
+    let budget: usize = parse_usize(1, "budget", 16, 10_000);
+    let speed_only = match args.get(2).map(|s| s.as_str()) {
+        None => false,
+        Some("speed") => true,
+        Some(other) => {
+            eprintln!("infer_kernel_measure: unknown argument {other:?} (expected speed)");
+            std::process::exit(2);
+        }
+    };
+    if args.len() > 3 {
+        eprintln!("usage: infer_kernel_measure [trials] [budget] [speed]");
+        std::process::exit(2);
+    }
     for misspecified in if speed_only {
         vec![]
     } else {
@@ -113,5 +153,21 @@ fn main() {
                 pool[compressed.candidate_index].id
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Correspondence for lean/EmpiricalMeasure.lean: the
+    // speed pool cycles 54 signatures (9 branches x 6
+    // levels); signature of candidate i is i % 54, so a pool
+    // of n has min(n, 54) distinct signatures.
+    #[test]
+    fn signature_cycle_law() {
+        for n in [0usize, 1, 53, 54, 55, 10_000] {
+            let distinct: std::collections::HashSet<usize> = (0..n).map(|i| i % 54).collect();
+            assert_eq!(distinct.len(), n.min(54));
+        }
+        assert_eq!(54, 9 * 6);
     }
 }

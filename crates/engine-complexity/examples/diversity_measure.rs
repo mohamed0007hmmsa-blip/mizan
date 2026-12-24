@@ -24,8 +24,10 @@ use engine_uniqueness::propagate::prove_unique;
 /// a numeric 0/NaN dressed as a measurement.
 fn fmt_rate(value: Option<f64>) -> String {
     match value {
-        Some(v) => format!("{v:.4}"),
-        None => "no_data".to_string(),
+        // A non-finite rate is no data, never a bare NaN/inf
+        // dressed as a measurement (fuzz round 2).
+        Some(v) if v.is_finite() => format!("{v:.4}"),
+        _ => "no_data".to_string(),
     }
 }
 
@@ -245,5 +247,21 @@ fn main() {
                 println!("{family} {content} {size}x{size}: issued={ok}/20 none={none} err={err}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // Correspondence for lean/EmpiricalExamples.lean:
+    // no-data discipline (None/non-finite -> no_data marker,
+    // never numeric zero/NaN).
+    #[test]
+    fn fmt_rate_no_data_discipline() {
+        assert_eq!(fmt_rate(None), "no_data");
+        assert_eq!(fmt_rate(Some(f64::NAN)), "no_data");
+        assert_eq!(fmt_rate(Some(f64::INFINITY)), "no_data");
+        assert_eq!(fmt_rate(Some(0.0)), "0.0000");
+        assert_eq!(fmt_rate(Some(0.5)), "0.5000");
     }
 }
