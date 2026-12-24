@@ -646,4 +646,23 @@ mod tests {
         assert_eq!(mutant(&[]), "");
         assert_eq!(mutant(&["".into()]), "");
     }
+
+    #[test]
+    fn empirical_laws_mutant_and_json_arrays() {
+        // Correspondence for lean/EmpiricalExamples.lean:
+        // mutant changes exactly the first cell (or nothing
+        // on empty), preserves row count and other rows;
+        // mutant is an involution on non-empty first rows
+        // whose first cell is '.' or '#'.
+        let rows = vec![".#".to_string(), "..".to_string()];
+        let m = mutant(&rows);
+        assert_ne!(m, rows.join("\n"));
+        assert_eq!(
+            mutant(&m.lines().map(|l| l.to_string()).collect::<Vec<_>>()),
+            rows.join("\n")
+        );
+        assert_eq!(arr_str(&[]), "[]");
+        assert_eq!(arr_json(&[]), "[]");
+        assert_eq!(bbox_json((1, 2, 3, 4)), "[1, 2, 3, 4]");
+    }
 }

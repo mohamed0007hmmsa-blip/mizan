@@ -936,14 +936,7 @@ mod tests {
         assert!(render_markdown(&[e]).contains("—"));
     }
 
-    fn fnv1a(text: &str) -> u64 {
-        let mut hash = 0xcbf2_9ce4_8422_2325u64;
-        for byte in text.bytes() {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        hash
-    }
+    use engine_core::fnv1a;
 
     #[test]
     fn valid_data_render_fingerprint() {

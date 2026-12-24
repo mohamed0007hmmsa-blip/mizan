@@ -42,7 +42,21 @@
 //! * labels whose scored task-id sets differ carry an explicit
 //!   comparability warning with per-label denominators.
 //!
-//! Sections per label: strict rate with a Wilson 95% interval,
+//! Sections per label: strict rate with Wilson, Hoeffding and
+//! empirical-Bernstein 95% intervals (the latter two
+//! distribution-free, coverage conditional on the declared
+//! premise at `COVERAGE_ALPHA`), an anytime-valid e-process
+//! section beside those intervals (strict-verdict stream in
+//! supplied row order, per-family streams, e-BH across
+//! families; diagnostic-only with the headline gate closed,
+//! because no replayed stream's factor premise is discharged
+//! here — see `eprocess_json`), a cluster-robust section
+//! beside it (families as clusters: ANOVA ICC, Kish DEFF,
+//! effective n, task-weighted sandwich SE and cluster-t
+//! interval vs the naive per-task width; diagnostic-only
+//! with the headline gate closed, because replayed rows do
+//! not discharge the cluster premises — see
+//! `cluster_robust_json`),
 //! repeatability across attempts of the same `id`, descriptive
 //! difficulty bands by family/track/level, a noise-dose curve
 //! grouped by (density, level) with trapezoidal area, a
@@ -52,6 +66,11 @@
 //! both `language` and `pair_id` are present (an explicit
 //! `no_data` status otherwise).
 
+use engine_audit::cluster::{cluster_report, ClusterCount, ClusterPremise, CLUSTER_ALPHA};
+use engine_audit::cluster_branch::{branch_cluster_report, BranchInput};
+use engine_audit::eprocess::{
+    e_bh, EProcess, PremiseStatus, EBH_ALPHA, EPROCESS_ALPHA, STRICT_DESIGN_P1, STRICT_NULL_P0,
+};
 use engine_text::custom::JsonValue;
 use std::collections::BTreeMap;
 
@@ -85,6 +104,67 @@ pub fn wilson_interval(passes: usize, n: usize) -> Option<(f64, f64)> {
         }
     };
     Some((snap(centre - half), snap(centre + half)))
+}
+
+/// Alpha for the distribution-free coverage intervals below
+/// (95% nominal). The coverage statement is CONDITIONAL and
+/// the premise is declared wherever the intervals are emitted:
+/// coverage >= 1 - alpha holds only for independent scores in
+/// [0, 1] with a fixed, non-adaptive n and statistic, and the
+/// exponential tail bound itself is a declared premise (core
+/// Lean has no exp/log; see `lean/CoverageIntervals.lean`,
+/// `conditional_coverage`). Dependence or data-chosen
+/// statistics destroy coverage (proved counterexamples there:
+/// coverage exactly 0 under perfect dependence), so these
+/// intervals must never be read as unconditional guarantees
+/// for a battery whose tasks are not independent draws.
+pub const COVERAGE_ALPHA: f64 = 0.05;
+
+/// Hoeffding 95% interval for `passes / n`: half-width
+/// `sqrt(ln(2/alpha) / (2n))`, clamped to [0, 1]. `None`
+/// when `n == 0` or `passes > n` (no data / impossible
+/// counts, as in `wilson_interval`).
+pub fn hoeffding_interval(passes: usize, n: usize) -> Option<(f64, f64)> {
+    if n == 0 || passes > n {
+        return None;
+    }
+    let half = hoeffding_half_width(n);
+    let p = passes as f64 / n as f64;
+    Some(((p - half).clamp(0.0, 1.0), (p + half).clamp(0.0, 1.0)))
+}
+
+/// Hoeffding half-width at `COVERAGE_ALPHA`; `n >= 1`.
+pub fn hoeffding_half_width(n: usize) -> f64 {
+    ((2.0 / COVERAGE_ALPHA).ln() / (2.0 * n as f64)).sqrt()
+}
+
+/// Empirical-Bernstein (Maurer–Pontil) 95% interval for
+/// `passes / n`: half-width
+/// `sqrt(2 * v * ln(2/alpha) / n) + 7 * ln(2/alpha) / (3(n-1))`
+/// with Bernoulli sample variance `v = phat(1-phat) * n/(n-1)`,
+/// clamped to [0, 1]. The penalty term is not optional:
+/// dropping it shrinks the interval and coverage does not
+/// transfer (Lean `eb_penalty_monotone` + dependence
+/// refutation). Unlike a Wald interval the half-width at
+/// `phat = 0` is the positive penalty, never 0. `None` when
+/// `n < 2` (sample variance undefined) or `passes > n`.
+pub fn empirical_bernstein_interval(passes: usize, n: usize) -> Option<(f64, f64)> {
+    if n < 2 || passes > n {
+        return None;
+    }
+    let half = empirical_bernstein_half_width(passes, n);
+    let p = passes as f64 / n as f64;
+    Some(((p - half).clamp(0.0, 1.0), (p + half).clamp(0.0, 1.0)))
+}
+
+/// Empirical-Bernstein half-width at `COVERAGE_ALPHA`;
+/// requires `n >= 2` and `passes <= n`.
+pub fn empirical_bernstein_half_width(passes: usize, n: usize) -> f64 {
+    let n_f = n as f64;
+    let p = passes as f64 / n_f;
+    let v = p * (1.0 - p) * n_f / (n_f - 1.0);
+    let l = (2.0 / COVERAGE_ALPHA).ln();
+    (2.0 * v * l / n_f).sqrt() + 7.0 * l / (3.0 * (n_f - 1.0))
 }
 
 /// Descriptive difficulty band for an observed pass rate:
@@ -523,14 +603,47 @@ fn wilson_json(passes: usize, n: usize) -> String {
     }
 }
 
+fn coverage_json(passes: usize, n: usize) -> String {
+    // Distribution-free intervals beside Wilson. Coverage is
+    // conditional on the declared premise (see COVERAGE_ALPHA
+    // and the report-level `coverage_intervals` metadata);
+    // `null` is no data, never a zero-width interval.
+    let one = |iv: Option<(f64, f64)>, half: f64| match iv {
+        Some((low, high)) => format!(
+            "{{\"low\":{},\"high\":{},\"half_width\":{},\"alpha\":{}}}",
+            fmt_num(low),
+            fmt_num(high),
+            fmt_num(half),
+            fmt_num(COVERAGE_ALPHA)
+        ),
+        None => "null".to_string(),
+    };
+    format!(
+        "\"hoeffding95\":{},\"empirical_bernstein95\":{}",
+        one(
+            hoeffding_interval(passes, n),
+            if n >= 1 { hoeffding_half_width(n) } else { 0.0 }
+        ),
+        one(
+            empirical_bernstein_interval(passes, n),
+            if n >= 2 && passes <= n {
+                empirical_bernstein_half_width(passes, n)
+            } else {
+                0.0
+            }
+        )
+    )
+}
+
 fn rate_json(passes: usize, n: usize) -> String {
     let rate = (n > 0).then(|| passes as f64 / n as f64);
     format!(
-        "{{\"n\":{},\"passes\":{},\"rate\":{},\"wilson95\":{}}}",
+        "{{\"n\":{},\"passes\":{},\"rate\":{},\"wilson95\":{},{}}}",
         n,
         passes,
         opt_num(rate),
-        wilson_json(passes, n)
+        wilson_json(passes, n),
+        coverage_json(passes, n)
     )
 }
 
@@ -679,13 +792,14 @@ fn bands_json(rows: &[Row], key: impl Fn(&Row) -> String) -> String {
             counts[slot] += 1;
         }
         entries.push(format!(
-            "{{\"key\":{},\"n\":{},\"passes\":{},\"rate\":{},\"band\":{},\"wilson95\":{}}}",
+            "{{\"key\":{},\"n\":{},\"passes\":{},\"rate\":{},\"band\":{},\"wilson95\":{},{}}}",
             engine_core::json_str(name),
             n,
             p,
             fmt_num(rate),
             engine_core::json_str(band),
-            wilson_json(p, n)
+            wilson_json(p, n),
+            coverage_json(p, n)
         ));
     }
     format!(
@@ -738,13 +852,14 @@ fn noise_dose_json(rows: &[Row]) -> String {
             }
             previous = density_value.map(|d| (d, rate)).or(previous);
             points.push(format!(
-                "{{\"density\":{},\"level\":{},\"n\":{},\"passes\":{},\"rate\":{},\"wilson95\":{},\"area_segment_from_previous\":{},\"cumulative_area\":{}}}",
+                "{{\"density\":{},\"level\":{},\"n\":{},\"passes\":{},\"rate\":{},\"wilson95\":{},{},\"area_segment_from_previous\":{},\"cumulative_area\":{}}}",
                 value_json(&Some(density.clone())),
                 value_json(&Some(level.clone())),
                 n,
                 p,
                 fmt_num(rate),
                 wilson_json(p, n),
+                coverage_json(p, n),
                 opt_num(segment),
                 if density_value.is_some() {
                     fmt_num(cumulative)
@@ -1001,11 +1116,345 @@ fn cross_lingual_json(rows: &[Row]) -> String {
     )
 }
 
+/// Anytime-valid e-process reporting beside the intervals.
+///
+/// One stream per label (strict verdicts in supplied,
+/// deduplicated row order) and one per family (that
+/// family's rows in supplied order), each a Bernoulli
+/// likelihood-ratio process against the declared null
+/// `p <= STRICT_NULL_P0` with design alternative
+/// `STRICT_DESIGN_P1` (factors 1.4 / 0.6). The ever-crossed
+/// test and anytime p-value are valid under any
+/// peeking/stopping rule (Ville); e-BH across family
+/// streams controls FDR under arbitrary dependence,
+/// using final (stopped-at-end-of-supplied-rows) values,
+/// never maxima.
+///
+/// Gating is honest and closed: every stream here carries
+/// `PremiseStatus::DeclaredUndischarged`. The rows alone do
+/// not discharge the per-stream factor premise
+/// (`E[factor | past] <= 1` under the null, given the
+/// task-generation process, stream order and stopping
+/// rule), so `headline_eligible` is always `false` in this
+/// report and the section is `diagnostic_only`. A future
+/// headline use must discharge the premise per stream
+/// first; a large E alone never gates anything. The
+/// strict rate and its intervals are unchanged.
+fn eprocess_stream(rows: &[&Row]) -> EProcess {
+    let mut e = EProcess::strict_verdict();
+    for row in rows {
+        // Bernoulli process + bool outcome cannot refuse.
+        let fed = e.update_bernoulli(row.strict());
+        debug_assert!(fed);
+    }
+    e
+}
+
+fn eprocess_stream_json(e: &EProcess) -> String {
+    let report = e.report(PremiseStatus::DeclaredUndischarged);
+    // e_value renders null on overflow; log_e beside it
+    // always carries the magnitude. Empty stream: E = 1
+    // by definition (no evidence), n = 0 names it.
+    format!(
+        "{{\"n\":{},\"passes\":{},\"log_e\":{},\"e_value\":{},\"max_log_e\":{},\"anytime_p\":{},\"alpha\":{},\"rejected\":{},\"premise_status\":{},\"headline_eligible\":{}}}",
+        report.n,
+        report.passes,
+        fmt_num(report.log_value),
+        fmt_num(report.value),
+        fmt_num(report.max_log_value),
+        fmt_num(report.anytime_p),
+        fmt_num(report.alpha),
+        report.rejected,
+        engine_core::json_str(report.premise.as_str()),
+        report.headline_eligible
+    )
+}
+
+fn eprocess_json(rows: &[Row]) -> String {
+    let all: Vec<&Row> = rows.iter().collect();
+    let overall = eprocess_stream(&all);
+    let families = group_rows(rows, |r| r.family.clone());
+    let family_processes: Vec<EProcess> =
+        families.iter().map(|(_, g)| eprocess_stream(g)).collect();
+    // e-BH inputs are final e-values. A final value that
+    // overflowed f64 is capped at the largest finite f64
+    // for ranking only (log_e in the entry is exact); the
+    // cap can only matter when E is astronomically past
+    // every threshold, never near a boundary.
+    let evals: Vec<f64> = family_processes
+        .iter()
+        .map(|e| e.value().min(f64::MAX))
+        .collect();
+    let rejected = e_bh(&evals, EBH_ALPHA).unwrap_or_else(|| vec![false; evals.len()]);
+    let family_entries: Vec<String> = families
+        .iter()
+        .zip(&family_processes)
+        .zip(&rejected)
+        .map(|(((name, _), e), &rej)| {
+            format!(
+                "{{\"family\":{},\"stream\":{},\"e_bh_rejected\":{}}}",
+                engine_core::json_str(name),
+                eprocess_stream_json(e),
+                rej
+            )
+        })
+        .collect();
+    let rejected_families: Vec<String> = families
+        .iter()
+        .zip(&rejected)
+        .filter(|(_, &rej)| rej)
+        .map(|((name, _), _)| engine_core::json_str(name))
+        .collect();
+    format!(
+        "{{\"status\":\"diagnostic_only\",\"headline_gate\":\"closed_until_premise_discharged_per_stream\",\"null\":\"per-task strict-pass probability <= {} conditional on the past\",\"design_p1\":{},\"factor_success\":{},\"factor_failure\":{},\"stream_order\":\"supplied deduplicated row order\",\"premise_per_stream\":\"E[factor | past] <= 1 under the declared null given task generation, order and stopping rule; declared here, not discharged by replayed rows\",\"overall\":{},\"by_family\":[{}],\"e_bh_across_families\":{{\"alpha\":{},\"k\":{},\"rejected_families\":[{}],\"inputs\":\"final e-values (never maxima, never peeked p-values); FDR <= alpha under arbitrary dependence if each null stream premise holds\"}}}}",
+        fmt_num(STRICT_NULL_P0),
+        fmt_num(STRICT_DESIGN_P1),
+        // Snap float dust (0.6000000000000001) in the
+        // declared factors; the process itself uses the
+        // exact ratios in log space.
+        fmt_num((STRICT_DESIGN_P1 / STRICT_NULL_P0 * 1e12).round() / 1e12),
+        fmt_num(((1.0 - STRICT_DESIGN_P1) / (1.0 - STRICT_NULL_P0) * 1e12).round() / 1e12),
+        eprocess_stream_json(&overall),
+        family_entries.join(","),
+        fmt_num(EBH_ALPHA),
+        families.len(),
+        rejected_families.join(",")
+    )
+}
+
+/// Cluster-robust correction beside the strict intervals
+/// and the e-process section: families are the clusters
+/// (tasks in one family share rule/skeleton, so outcomes
+/// within a family are plausibly correlated and per-task
+/// intervals overstate precision by about DEFF). Reports
+/// the ANOVA ICC estimate from these rows (raw and clamped),
+/// Kish DEFF, effective n, the task-weighted sandwich SE,
+/// and the cluster-t interval with its width ratio vs the
+/// naive per-task Wald width.
+///
+/// Gating is honest and closed, same pattern as
+/// `eprocess_json`: premise `DeclaredUndischarged`, because
+/// replayed rows do not discharge the cluster premises
+/// (family is the right unit, clusters independent, no
+/// global shock — provider/day/format — shared across
+/// families, which clustering does not fix; refuted in
+/// `lean/ClusterRobust.lean`). `headline_eligible` is
+/// always `false` here and the headline ruler is unchanged.
+/// Estimand is task-weighted; the unweighted cluster mean
+/// is shown only to expose informative cluster size.
+fn cluster_robust_json(rows: &[Row]) -> String {
+    let families = group_rows(rows, |r| r.family.clone());
+    let counts: Vec<ClusterCount> = families
+        .iter()
+        .map(|(_, g)| ClusterCount {
+            passes: passes(g),
+            n: g.len(),
+        })
+        .collect();
+    let report = cluster_report(&counts, ClusterPremise::DeclaredUndischarged);
+    let by_family: Vec<String> = families
+        .iter()
+        .map(|(name, g)| {
+            format!(
+                "{{\"family\":{},\"n\":{},\"passes\":{},\"rate\":{}}}",
+                engine_core::json_str(name),
+                g.len(),
+                passes(g),
+                opt_num(Some(passes(g) as f64 / g.len() as f64))
+            )
+        })
+        .collect();
+    match report {
+        None => format!(
+            "{{\"status\":\"no_data\",\"headline_gate\":\"closed_until_cluster_premise_discharged\",\"cluster_unit\":\"family\",\"clusters\":0,\"n\":0,\"icc\":null,\"deff\":null,\"n_eff\":null,\"cluster_t95\":null,\"premise_status\":\"declared_undischarged\",\"headline_eligible\":false,\"by_family\":[{}]}}",
+            by_family.join(",")
+        ),
+        Some(r) => {
+            let interval = match r.cluster_t_interval {
+                Some((low, high)) => format!(
+                    "{{\"low\":{},\"high\":{},\"df\":{},\"t_crit\":{},\"alpha\":{}}}",
+                    fmt_num(low),
+                    fmt_num(high),
+                    r.clusters - 1,
+                    opt_num(r.t_crit),
+                    fmt_num(CLUSTER_ALPHA)
+                ),
+                None => "null".to_string(),
+            };
+            format!(
+                "{{\"status\":\"diagnostic_only\",\"headline_gate\":\"closed_until_cluster_premise_discharged\",\"cluster_unit\":\"family\",\"estimand\":\"task_weighted_strict_rate\",\"premise\":\"families are the right cluster unit, clusters independent, no global shock (provider/day/format) shared across families; declared here, not discharged by replayed rows (lean/ClusterRobust.lean)\",\"clusters\":{},\"n\":{},\"passes\":{},\"rate\":{},\"unweighted_cluster_mean\":{},\"cluster_size\":{{\"min\":{},\"max\":{},\"mean\":{}}},\"icc\":{},\"icc_clamped\":{},\"m0\":{},\"deff\":{},\"n_eff\":{},\"naive_se\":{},\"cluster_se\":{},\"cluster_t95\":{},\"width_ratio_vs_naive\":{},\"few_clusters\":{},\"premise_status\":{},\"headline_eligible\":{},\"by_family\":[{}]}}",
+                r.clusters,
+                r.n,
+                r.passes,
+                fmt_num(r.rate),
+                fmt_num(r.unweighted_cluster_mean),
+                r.cluster_size_min,
+                r.cluster_size_max,
+                fmt_num(r.cluster_size_mean),
+                opt_num(r.icc),
+                opt_num(r.icc_clamped),
+                opt_num(r.m0),
+                opt_num(r.deff),
+                opt_num(r.n_eff),
+                fmt_num(r.naive_se),
+                opt_num(r.cluster_se),
+                interval,
+                opt_num(r.width_ratio),
+                r.few_clusters,
+                engine_core::json_str(r.premise.as_str()),
+                r.headline_eligible,
+                by_family.join(",")
+            )
+        }
+    }
+}
+
+/// Per-branch cluster correction beside the uniform pooled
+/// one: branch = track, clusters = families within the
+/// track, each branch with its own rho/DEFF/n_eff/SE.
+/// Measured binary rho was concentrated in one branch
+/// (crosslingual 0.5562 vs pooled 0.0674 at mu = 0.5715,
+/// one mu point), so a uniform rho understates that
+/// branch's DEFF >4x at m = 12 while the pooled sandwich
+/// SE stays consistent — the differential fields
+/// (`rho_spread`, `se_ratio_vs_uniform`, uniform rho/DEFF)
+/// show both facts instead of hiding either. A track with
+/// one family has unidentified rho/SE: combined fields are
+/// null (no data), never repaired by assuming rho = 0.
+/// Same closed gate: `DeclaredUndischarged`, headline
+/// eligible always false, headline ruler unchanged.
+fn cluster_by_branch_json(rows: &[Row]) -> String {
+    let tracks = group_rows(rows, |r| r.track.clone());
+    let owned: Vec<(String, Vec<ClusterCount>)> = tracks
+        .iter()
+        .map(|(name, g)| {
+            let mut fams: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
+            for r in g {
+                fams.entry(r.family.as_str()).or_default().push(r);
+            }
+            let counts = fams
+                .values()
+                .map(|fg| ClusterCount {
+                    passes: passes(fg),
+                    n: fg.len(),
+                })
+                .collect();
+            (name.clone(), counts)
+        })
+        .collect();
+    let inputs: Vec<BranchInput> = owned
+        .iter()
+        .map(|(name, counts)| BranchInput {
+            name,
+            clusters: counts,
+        })
+        .collect();
+    let report = branch_cluster_report(&inputs, ClusterPremise::DeclaredUndischarged);
+    match report {
+        None => "{\"status\":\"no_data\",\"headline_gate\":\"closed_until_cluster_premise_discharged\",\"branch_unit\":\"track\",\"cluster_unit\":\"family_within_track\",\"branches\":[],\"combined_se\":null,\"combined_t95\":null,\"headline_eligible\":false}".to_string(),
+        Some(r) => {
+            let branches: Vec<String> = r
+                .branches
+                .iter()
+                .map(|b| {
+                    format!(
+                        "{{\"branch\":{},\"weight\":{},\"clusters\":{},\"n\":{},\"passes\":{},\"rate\":{},\"icc\":{},\"icc_clamped\":{},\"deff\":{},\"n_eff\":{},\"cluster_se\":{},\"few_clusters\":{}}}",
+                        engine_core::json_str(&b.name),
+                        fmt_num(b.weight),
+                        b.report.clusters,
+                        b.report.n,
+                        b.report.passes,
+                        fmt_num(b.report.rate),
+                        opt_num(b.report.icc),
+                        opt_num(b.report.icc_clamped),
+                        opt_num(b.report.deff),
+                        opt_num(b.report.n_eff),
+                        opt_num(b.report.cluster_se),
+                        b.report.few_clusters
+                    )
+                })
+                .collect();
+            let interval = match r.combined_interval {
+                Some((low, high)) => format!(
+                    "{{\"low\":{},\"high\":{},\"df\":{},\"satterthwaite_df\":{},\"t_crit\":{},\"alpha\":{}}}",
+                    fmt_num(low),
+                    fmt_num(high),
+                    r.df_used.map(|d| d.to_string()).unwrap_or_else(|| "null".to_string()),
+                    opt_num(r.satterthwaite_df),
+                    opt_num(r.t_crit),
+                    fmt_num(CLUSTER_ALPHA)
+                ),
+                None => "null".to_string(),
+            };
+            format!(
+                "{{\"status\":\"diagnostic_only\",\"headline_gate\":\"closed_until_cluster_premise_discharged\",\"branch_unit\":\"track\",\"cluster_unit\":\"family_within_track\",\"estimand\":\"task_weighted_strict_rate\",\"premise\":\"branches independent, families the right cluster unit within branch, no global shock across branches/families; declared here, not discharged by replayed rows (lean/ClusterBranch.lean)\",\"branches\":[{}],\"clusters\":{},\"n\":{},\"passes\":{},\"rate\":{},\"naive_se\":{},\"combined_se\":{},\"combined_t95\":{},\"deff_combined\":{},\"n_eff_combined\":{},\"uniform_icc\":{},\"uniform_deff\":{},\"uniform_n_eff\":{},\"rho_spread\":{},\"rho_max_branch\":{},\"rho_max\":{},\"se_ratio_vs_uniform\":{},\"branches_undefined_se\":{},\"branches_undefined_rho\":{},\"premise_status\":{},\"headline_eligible\":{}}}",
+                branches.join(","),
+                r.clusters,
+                r.n,
+                r.passes,
+                fmt_num(r.rate),
+                fmt_num(r.naive_se),
+                opt_num(r.combined_se),
+                interval,
+                opt_num(r.deff_combined),
+                opt_num(r.n_eff_combined),
+                opt_num(r.uniform.icc),
+                opt_num(r.uniform.deff),
+                opt_num(r.uniform.n_eff),
+                opt_num(r.rho_spread),
+                r.rho_max_branch
+                    .as_deref()
+                    .map(engine_core::json_str)
+                    .unwrap_or_else(|| "null".to_string()),
+                opt_num(r.rho_max),
+                opt_num(r.se_ratio_vs_uniform),
+                r.branches_undefined_se,
+                r.branches_undefined_rho,
+                engine_core::json_str(r.premise.as_str()),
+                r.headline_eligible
+            )
+        }
+    }
+}
+
+/// e-BH across labels' overall streams (arbitrary
+/// dependence between labels is exactly what e-BH
+/// licenses). Same closed headline gate as `eprocess_json`.
+fn eprocess_e_bh_across_labels_json(analyses: &[LabelAnalysis]) -> String {
+    let processes: Vec<EProcess> = analyses
+        .iter()
+        .map(|a| eprocess_stream(&a.rows.iter().collect::<Vec<_>>()))
+        .collect();
+    let evals: Vec<f64> = processes.iter().map(|e| e.value().min(f64::MAX)).collect();
+    let rejected = e_bh(&evals, EBH_ALPHA).unwrap_or_else(|| vec![false; evals.len()]);
+    let entries: Vec<String> = analyses
+        .iter()
+        .zip(&processes)
+        .zip(&rejected)
+        .map(|((a, e), &rej)| {
+            format!(
+                "{{\"label\":{},\"log_e\":{},\"e_value\":{},\"anytime_p\":{},\"e_bh_rejected\":{},\"headline_eligible\":false}}",
+                engine_core::json_str(&a.label),
+                fmt_num(e.log_value()),
+                fmt_num(e.value()),
+                fmt_num(e.anytime_p()),
+                rej
+            )
+        })
+        .collect();
+    format!(
+        "{{\"status\":\"diagnostic_only\",\"headline_gate\":\"closed_until_premise_discharged_per_stream\",\"alpha\":{},\"k\":{},\"entries\":[{}]}}",
+        fmt_num(EBH_ALPHA),
+        analyses.len(),
+        entries.join(",")
+    )
+}
+
 fn label_json(a: &LabelAnalysis) -> String {
     let rows = &a.rows;
     let collect = |f: fn(&Row) -> Option<f64>| -> Vec<f64> { rows.iter().filter_map(f).collect() };
     format!(
-        "{{\"label\":{},\"rows\":{{\"total\":{},\"scored_raw\":{},\"scored\":{},\"duplicates_collapsed\":{},\"partial\":{},\"error\":{},\"unscored\":{},\"partial_or_error\":{}}},\"strict\":{},\"content_perfect\":{},\"content_error_rate\":{},\"form_error_rate\":{},\"economy\":{},\"repeatability\":{},\"difficulty_bands\":{{\"by_family\":{},\"by_track\":{},\"by_level\":{}}},\"noise_dose_curve\":{},\"read_pareto_frontier\":{},\"cross_lingual_invariance\":{}}}",
+        "{{\"label\":{},\"rows\":{{\"total\":{},\"scored_raw\":{},\"scored\":{},\"duplicates_collapsed\":{},\"partial\":{},\"error\":{},\"unscored\":{},\"partial_or_error\":{}}},\"strict\":{},\"eprocess\":{},\"cluster_robust\":{},\"cluster_by_branch\":{},\"content_perfect\":{},\"content_error_rate\":{},\"form_error_rate\":{},\"economy\":{},\"repeatability\":{},\"difficulty_bands\":{{\"by_family\":{},\"by_track\":{},\"by_level\":{}}},\"noise_dose_curve\":{},\"read_pareto_frontier\":{},\"cross_lingual_invariance\":{}}}",
         engine_core::json_str(&a.label),
         a.total_rows,
         a.scored_rows_raw,
@@ -1016,6 +1465,9 @@ fn label_json(a: &LabelAnalysis) -> String {
         a.unscored_rows,
         a.partial_or_error_rows,
         rate_json(a.strict_passes(), a.scored_rows),
+        eprocess_json(rows),
+        cluster_robust_json(rows),
+        cluster_by_branch_json(rows),
         rows.iter()
             .filter(|r| r.content_error_rate == Some(0.0))
             .count(),
@@ -1099,9 +1551,15 @@ pub fn render_json(analyses: &[LabelAnalysis]) -> String {
         )
     };
     format!(
-        "{{\"analysis\":{{\"kind\":\"offline_replay_report\",\"provider_neutral\":true,\"descriptive_only\":true,\"headline_ruler_changed\":false,\"strict_definition\":\"verdict == 1\",\"wilson_z\":{},\"difficulty_bands\":{{\"easy\":\">=0.8\",\"medium\":\">=0.5\",\"hard\":\">=0.2\",\"extreme\":\"<0.2\"}}}},\"comparability\":{},\"labels\":{{{}}}}}",
+        "{{\"analysis\":{{\"kind\":\"offline_replay_report\",\"provider_neutral\":true,\"descriptive_only\":true,\"headline_ruler_changed\":false,\"strict_definition\":\"verdict == 1\",\"wilson_z\":{},\"coverage_alpha\":{},\"coverage_intervals\":{{\"methods\":[\"hoeffding95\",\"empirical_bernstein95\"],\"conditional_premise\":\"coverage >= 1-alpha only under independent scores in [0,1] with fixed non-adaptive n and statistic; the exponential tail bound is a declared premise (lean/CoverageIntervals.lean conditional_coverage), not proved in core Lean; dependence or adaptive selection destroys coverage (proved counterexamples, coverage exactly 0)\"}},\"eprocess\":{{\"methods\":[\"bernoulli_e_process\",\"e_bh\"],\"alpha\":{},\"e_bh_alpha\":{},\"status\":\"diagnostic_only\",\"headline_gate\":\"closed_until_premise_discharged_per_stream\",\"premise_per_stream\":\"anytime validity and e-BH FDR hold only if E[factor | past] <= 1 under the declared null for that stream (task generation, order, stopping rule); replayed rows declare but do not discharge this premise, so no e-value here gates a headline claim (lean/EProcess.lean)\"}},\"cluster_robust\":{{\"methods\":[\"anova_icc\",\"kish_deff\",\"effective_n\",\"cluster_t\"],\"cluster_unit\":\"family\",\"alpha\":{},\"status\":\"diagnostic_only\",\"headline_gate\":\"closed_until_cluster_premise_discharged\",\"premise\":\"ICC/DEFF/n_eff and the cluster-t interval describe these rows grouped by family; coverage needs families as the right unit, independent clusters and no global shock across families, declared not discharged by replay, so nothing here gates a headline claim (lean/ClusterRobust.lean)\"}},\"cluster_by_branch\":{{\"methods\":[\"per_branch_anova_icc\",\"per_branch_kish_deff\",\"satterthwaite_combined_t\"],\"branch_unit\":\"track\",\"cluster_unit\":\"family_within_track\",\"alpha\":{},\"status\":\"diagnostic_only\",\"headline_gate\":\"closed_until_cluster_premise_discharged\",\"premise\":\"per-branch rho/DEFF/n_eff beside the uniform pooled correction; combined variance assumes branch independence, declared not discharged by replay, so nothing here gates a headline claim (lean/ClusterBranch.lean)\"}},\"difficulty_bands\":{{\"easy\":\">=0.8\",\"medium\":\">=0.5\",\"hard\":\">=0.2\",\"extreme\":\"<0.2\"}}}},\"comparability\":{},\"eprocess_e_bh_across_labels\":{},\"labels\":{{{}}}}}",
         fmt_num(WILSON_Z_95),
+        fmt_num(COVERAGE_ALPHA),
+        fmt_num(EPROCESS_ALPHA),
+        fmt_num(EBH_ALPHA),
+        fmt_num(CLUSTER_ALPHA),
+        fmt_num(CLUSTER_ALPHA),
         comparability,
+        eprocess_e_bh_across_labels_json(analyses),
         labels.join(",")
     )
 }
@@ -1124,6 +1582,87 @@ mod tests {
         assert!(low > 0.72 && low < 0.73 && high == 1.0, "{low} {high}");
         let (low, high) = wilson_interval(0, 10).unwrap();
         assert!(low == 0.0 && high > 0.27 && high < 0.28, "{low} {high}");
+    }
+
+    #[test]
+    fn coverage_intervals_known_values_and_none_cases() {
+        assert_eq!(hoeffding_interval(0, 0), None);
+        assert_eq!(hoeffding_interval(3, 2), None);
+        assert_eq!(empirical_bernstein_interval(0, 0), None);
+        assert_eq!(empirical_bernstein_interval(1, 1), None);
+        assert_eq!(empirical_bernstein_interval(3, 2), None);
+        // Anchors from exact-coverage fuzz (fuzz_exact_coverage.py).
+        assert!((hoeffding_half_width(100) - 0.135_810_151_574).abs() < 1e-9);
+        assert!((hoeffding_half_width(176) - 0.102_370_753_521).abs() < 1e-9);
+        assert!((hoeffding_half_width(384) - 0.069_305_327_760).abs() < 1e-9);
+        assert!((empirical_bernstein_half_width(50, 100) - 0.223_437_624_825).abs() < 1e-9);
+        assert!((empirical_bernstein_half_width(0, 100) - 0.086_943_286_797).abs() < 1e-9);
+        assert!((empirical_bernstein_half_width(96, 384) - 0.082_572_069_802).abs() < 1e-9);
+        // Boundary: EB half-width at phat=0 is the positive
+        // penalty, never 0 (the Wald boundary failure).
+        let (low, high) = empirical_bernstein_interval(0, 100).unwrap();
+        assert!(low == 0.0 && high > 0.08, "{low} {high}");
+        let (low, high) = hoeffding_interval(100, 100).unwrap();
+        assert!(high == 1.0 && low > 0.86 && low < 0.87, "{low} {high}");
+    }
+
+    #[test]
+    fn coverage_intervals_refute_dependence_example() {
+        // Perfect dependence, nominal n=100, mu=1/2: realised
+        // mean 0 or 1. Both intervals exclude mu, coverage 0 —
+        // independence is load-bearing (Lean
+        // refute_dependence_not_95). This test pins that the
+        // reporter does not silently widen to hide it.
+        for passes in [0usize, 100] {
+            let (lo, hi) = hoeffding_interval(passes, 100).unwrap();
+            assert!(hi < 0.5 || lo > 0.5, "hoeffding {passes}: {lo} {hi}");
+            let (lo, hi) = empirical_bernstein_interval(passes, 100).unwrap();
+            assert!(hi < 0.5 || lo > 0.5, "eb {passes}: {lo} {hi}");
+        }
+    }
+
+    #[test]
+    fn coverage_intervals_invariant_sweep() {
+        // Deterministic LCG sweep: interval inside [0,1],
+        // contains the rate, Hoeffding half-width decreasing.
+        let mut state: u64 = 0x2026_1223;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 33) as usize
+        };
+        for _ in 0..20_000 {
+            let n = 2 + next() % 4999;
+            let passes = next() % (n + 1);
+            let rate = passes as f64 / n as f64;
+            for (lo, hi) in [
+                hoeffding_interval(passes, n).unwrap(),
+                empirical_bernstein_interval(passes, n).unwrap(),
+            ] {
+                assert!(
+                    0.0 <= lo && lo <= rate && rate <= hi && hi <= 1.0,
+                    "n={n} passes={passes} [{lo},{hi}] rate={rate}"
+                );
+            }
+            assert!(hoeffding_half_width(n + 1) < hoeffding_half_width(n));
+            assert!(empirical_bernstein_half_width(0, n) > 0.0);
+        }
+    }
+
+    #[test]
+    fn coverage_intervals_emitted_with_declared_premise() {
+        let a = analyse(SAMPLE);
+        let json = render_json(&[a]);
+        assert!(json.contains("\"hoeffding95\":{\"low\":"), "{json}");
+        assert!(
+            json.contains("\"empirical_bernstein95\":{\"low\":"),
+            "{json}"
+        );
+        assert!(json.contains("\"coverage_alpha\":0.05"), "{json}");
+        // Conditional premise declared in the output itself.
+        assert!(json.contains("declared premise"), "{json}");
+        assert!(json.contains("independent"), "{json}");
     }
 
     #[test]
@@ -1348,13 +1887,257 @@ mod tests {
     }
 
     #[test]
+    fn eprocess_reported_beside_intervals_diagnostic_gate_closed() {
+        // 30 strict passes in one family: E = 1.4^30 huge,
+        // ever-crossed, yet headline gate stays closed
+        // (premise declared, not discharged by replay).
+        let mut text = String::new();
+        for i in 0..30 {
+            text.push_str(&format!(
+                "{{\"id\":\"t{i}\",\"family\":\"symmetry\",\"verdict\":1,\"content_error_rate\":0}}\n"
+            ));
+        }
+        for i in 0..30 {
+            text.push_str(&format!(
+                "{{\"id\":\"u{i}\",\"family\":\"tiling\",\"verdict\":0,\"content_error_rate\":1}}\n"
+            ));
+        }
+        let json = render_json(&[analyse(&text)]);
+        assert!(json.contains("\"wilson95\":{\"low\":"), "{json}");
+        assert!(
+            json.contains("\"eprocess\":{\"status\":\"diagnostic_only\""),
+            "{json}"
+        );
+        assert!(
+            json.contains("\"headline_gate\":\"closed_until_premise_discharged_per_stream\""),
+            "{json}"
+        );
+        assert!(
+            json.contains("\"premise_status\":\"declared_undischarged\""),
+            "{json}"
+        );
+        assert!(json.contains("\"headline_eligible\":false"), "{json}");
+        assert!(
+            !json.contains("\"headline_eligible\":true"),
+            "no replayed stream may gate headline: {json}"
+        );
+        assert!(json.contains("\"rejected\":true"), "{json}");
+        assert!(json.contains("\"factor_success\":1.4"), "{json}");
+        assert!(json.contains("\"factor_failure\":0.6,"), "{json}");
+        assert!(json.contains("E[factor | past] <= 1"), "{json}");
+        // e-BH across the two families: symmetry final E is
+        // astronomically past K/alpha = 40, tiling E ~ 0.
+        assert!(
+            json.contains("\"e_bh_across_families\":{\"alpha\":0.05,\"k\":2,\"rejected_families\":[\"symmetry\"],"),
+            "{json}"
+        );
+        assert!(json.contains("\"eprocess_e_bh_across_labels\""), "{json}");
+        // Headline ruler untouched.
+        assert!(json.contains("\"headline_ruler_changed\":false"), "{json}");
+    }
+
+    #[test]
+    fn eprocess_empty_and_weak_streams_are_no_evidence_not_zero() {
+        let json = render_json(&[analyse("\n")]);
+        // Empty stream: E = 1 by definition, n = 0, anytime
+        // p = 1, not rejected, gate closed.
+        assert!(
+            json.contains(
+                "\"overall\":{\"n\":0,\"passes\":0,\"log_e\":0,\"e_value\":1,\"max_log_e\":0,\"anytime_p\":1,\"alpha\":0.05,\"rejected\":false"
+            ),
+            "{json}"
+        );
+        assert!(json.contains("\"k\":0,\"rejected_families\":[]"), "{json}");
+        // All-fail stream: E shrinks, never rejects.
+        let weak = analyse(
+            "{\"id\":\"a\",\"family\":\"f\",\"verdict\":0,\"content_error_rate\":1}\n{\"id\":\"b\",\"family\":\"f\",\"verdict\":0,\"content_error_rate\":1}\n",
+        );
+        let json = render_json(&[weak]);
+        assert!(json.contains("\"anytime_p\":1"), "{json}");
+        assert!(!json.contains("\"rejected\":true"), "{json}");
+    }
+
+    #[test]
+    fn eprocess_stream_order_matters_for_max_not_final() {
+        // Same passes/n, different order: final log_e equal,
+        // max_log_e (hence anytime p) differs. Reporting
+        // must not pretend order-free anytime validity.
+        let early = analyse(
+            "{\"id\":\"a\",\"verdict\":1,\"content_error_rate\":0}\n{\"id\":\"b\",\"verdict\":1,\"content_error_rate\":0}\n{\"id\":\"c\",\"verdict\":0,\"content_error_rate\":1}\n{\"id\":\"d\",\"verdict\":0,\"content_error_rate\":1}\n",
+        );
+        let late = analyse(
+            "{\"id\":\"a\",\"verdict\":0,\"content_error_rate\":1}\n{\"id\":\"b\",\"verdict\":0,\"content_error_rate\":1}\n{\"id\":\"c\",\"verdict\":1,\"content_error_rate\":0}\n{\"id\":\"d\",\"verdict\":1,\"content_error_rate\":0}\n",
+        );
+        let e_early = eprocess_stream(&early.rows.iter().collect::<Vec<_>>());
+        let e_late = eprocess_stream(&late.rows.iter().collect::<Vec<_>>());
+        assert!((e_early.log_value() - e_late.log_value()).abs() < 1e-12);
+        assert!(e_early.max_log_value() > e_late.max_log_value());
+        assert!(e_early.anytime_p() < e_late.anytime_p());
+    }
+
+    #[test]
+    fn cluster_robust_reported_beside_intervals_diagnostic_gate_closed() {
+        // Perfect within-family correlation: 10 families
+        // all-pass, 10 all-fail, 12 each. ICC=1, DEFF=12,
+        // n_eff=20 of N=240; gate still closed.
+        let mut text = String::new();
+        for f in 0..20 {
+            for i in 0..12 {
+                text.push_str(&format!(
+                    "{{\"id\":\"f{f}t{i}\",\"family\":\"fam{f}\",\"verdict\":{},\"content_error_rate\":0}}\n",
+                    usize::from(f < 10)
+                ));
+            }
+        }
+        let json = render_json(&[analyse(&text)]);
+        assert!(
+            json.contains("\"cluster_robust\":{\"status\":\"diagnostic_only\""),
+            "{json}"
+        );
+        assert!(
+            json.contains("\"headline_gate\":\"closed_until_cluster_premise_discharged\""),
+            "{json}"
+        );
+        assert!(
+            json.contains("\"clusters\":20,\"n\":240,\"passes\":120"),
+            "{json}"
+        );
+        assert!(json.contains("\"icc\":1,\"icc_clamped\":1"), "{json}");
+        assert!(json.contains("\"deff\":12,\"n_eff\":20"), "{json}");
+        assert!(json.contains("\"few_clusters\":false"), "{json}");
+        assert!(
+            !json.contains("\"headline_eligible\":true"),
+            "no replayed cluster report may gate headline: {json}"
+        );
+        assert!(json.contains("\"headline_ruler_changed\":false"), "{json}");
+        // Top-level metadata declares the premise.
+        assert!(json.contains("\"cluster_robust\":{\"methods\":["), "{json}");
+    }
+
+    #[test]
+    fn cluster_robust_no_data_and_single_family_are_explicit() {
+        let json = render_json(&[analyse("\n")]);
+        assert!(
+            json.contains(
+                "\"cluster_robust\":{\"status\":\"no_data\",\"headline_gate\":\"closed_until_cluster_premise_discharged\",\"cluster_unit\":\"family\",\"clusters\":0,\"n\":0,\"icc\":null,\"deff\":null,\"n_eff\":null,\"cluster_t95\":null"
+            ),
+            "{json}"
+        );
+        // One family: rate defined, ICC/DEFF/n_eff/interval
+        // null (no between-family information), few=true.
+        let one = analyse(
+            "{\"id\":\"a\",\"family\":\"f\",\"verdict\":1,\"content_error_rate\":0}\n{\"id\":\"b\",\"family\":\"f\",\"verdict\":0,\"content_error_rate\":1}\n",
+        );
+        let json = render_json(&[one]);
+        assert!(
+            json.contains("\"clusters\":1,\"n\":2,\"passes\":1"),
+            "{json}"
+        );
+        assert!(json.contains("\"icc\":null,\"icc_clamped\":null"), "{json}");
+        assert!(json.contains("\"deff\":null,\"n_eff\":null"), "{json}");
+        assert!(json.contains("\"cluster_t95\":null"), "{json}");
+        assert!(json.contains("\"few_clusters\":true"), "{json}");
+    }
+
+    #[test]
+    fn cluster_robust_informative_size_keeps_task_weighted_rate() {
+        // Family A 8/10, family B 4/20: task rate 0.4,
+        // unweighted cluster mean 0.5; estimand stays 0.4.
+        let mut text = String::new();
+        for i in 0..10 {
+            text.push_str(&format!(
+                "{{\"id\":\"a{i}\",\"family\":\"A\",\"verdict\":{},\"content_error_rate\":0}}\n",
+                usize::from(i < 8)
+            ));
+        }
+        for i in 0..20 {
+            text.push_str(&format!(
+                "{{\"id\":\"b{i}\",\"family\":\"B\",\"verdict\":{},\"content_error_rate\":0}}\n",
+                usize::from(i < 4)
+            ));
+        }
+        let json = render_json(&[analyse(&text)]);
+        assert!(
+            json.contains("\"estimand\":\"task_weighted_strict_rate\""),
+            "{json}"
+        );
+        assert!(
+            json.contains("\"rate\":0.4,\"unweighted_cluster_mean\":0.5"),
+            "{json}"
+        );
+    }
+
+    #[test]
+    fn cluster_by_branch_concentrated_rho_beside_uniform_gate_closed() {
+        // Track hot: 10 families all-pass + 10 all-fail
+        // (rho = 1). Track flat: 20 families exactly half
+        // (rho < 0). Per-branch rho must show the
+        // concentration the uniform pooled rho dilutes;
+        // gate stays closed, ruler unchanged.
+        let mut text = String::new();
+        for f in 0..20 {
+            for i in 0..12 {
+                text.push_str(&format!(
+                    "{{\"id\":\"h{f}t{i}\",\"family\":\"hotfam{f}\",\"track\":\"hot\",\"verdict\":{},\"content_error_rate\":0}}\n",
+                    usize::from(f < 10)
+                ));
+                text.push_str(&format!(
+                    "{{\"id\":\"g{f}t{i}\",\"family\":\"flatfam{f}\",\"track\":\"flat\",\"verdict\":{},\"content_error_rate\":0}}\n",
+                    usize::from(i < 6)
+                ));
+            }
+        }
+        let json = render_json(&[analyse(&text)]);
+        assert!(
+            json.contains("\"cluster_by_branch\":{\"status\":\"diagnostic_only\""),
+            "{json}"
+        );
+        assert!(json.contains("\"branch\":\"hot\""), "{json}");
+        assert!(
+            json.contains("\"rho_max_branch\":\"hot\",\"rho_max\":1"),
+            "{json}"
+        );
+        assert!(json.contains("\"branches_undefined_se\":0"), "{json}");
+        assert!(
+            !json.contains("\"headline_eligible\":true"),
+            "no replayed per-branch report may gate headline: {json}"
+        );
+        assert!(json.contains("\"headline_ruler_changed\":false"), "{json}");
+        assert!(
+            json.contains("\"cluster_by_branch\":{\"methods\":["),
+            "{json}"
+        );
+    }
+
+    #[test]
+    fn cluster_by_branch_single_family_track_is_no_data_combined() {
+        // One track, one family: rho/SE unidentified, so
+        // combined fields are null, never rho = 0 assumed.
+        let one = analyse(
+            "{\"id\":\"a\",\"family\":\"f\",\"track\":\"t\",\"verdict\":1,\"content_error_rate\":0}\n{\"id\":\"b\",\"family\":\"f\",\"track\":\"t\",\"verdict\":0,\"content_error_rate\":1}\n",
+        );
+        let json = render_json(&[one]);
+        assert!(json.contains("\"branches_undefined_se\":1"), "{json}");
+        assert!(json.contains("\"combined_se\":null"), "{json}");
+        assert!(json.contains("\"combined_t95\":null"), "{json}");
+        // Empty input: explicit no_data section.
+        let json = render_json(&[analyse("\n")]);
+        assert!(
+            json.contains("\"cluster_by_branch\":{\"status\":\"no_data\""),
+            "{json}"
+        );
+    }
+
+    #[test]
     fn empty_and_invalid_inputs() {
         let a = analyse("\n\n");
         assert_eq!(a.scored_rows, 0);
         assert_eq!(a.strict_rate(), None);
         let json = render_json(&[a]);
         assert!(
-            json.contains("\"strict\":{\"n\":0,\"passes\":0,\"rate\":null,\"wilson95\":null}"),
+            json.contains(
+                "\"strict\":{\"n\":0,\"passes\":0,\"rate\":null,\"wilson95\":null,\"hoeffding95\":null,\"empirical_bernstein95\":null}"
+            ),
             "{json}"
         );
         assert!(analyze_jsonl("m", "not json\n").is_err());
@@ -1446,14 +2229,7 @@ mod tests {
         assert!(json.contains("\"provider_neutral\":true"), "{json}");
     }
 
-    fn fnv1a(text: &str) -> u64 {
-        let mut hash = 0xcbf2_9ce4_8422_2325u64;
-        for byte in text.bytes() {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        hash
-    }
+    use engine_core::fnv1a;
 
     const VALID_SET: &str = "\
 {\"id\":\"a\",\"family\":\"symmetry\",\"level\":1,\"density\":0.1,\"language\":\"ar\",\"pair_id\":\"p1\",\"attempt\":1,\"verdict\":1,\"content_error_rate\":0,\"form_error_rate\":0}
@@ -1467,12 +2243,24 @@ mod tests {
     #[test]
     fn valid_data_render_fingerprint() {
         // Fixed synthetic valid set: JSON bytes must not move
-        // when no-data handling changes.
+        // when no-data handling changes. Updated 2026-12-23
+        // for the deliberate coverage-interval fields
+        // (hoeffding95 / empirical_bernstein95 + premise
+        // metadata); len 4123 -> 6442. Updated 2026-12-24
+        // for the deliberate e-process fields (per-label
+        // eprocess section, e-BH across families/labels,
+        // premise/gate metadata); len 6442 -> 8647. Updated
+        // 2026-12-24 (next5 team2) for the deliberate
+        // cluster-robust fields (per-label cluster_robust
+        // section + premise/gate metadata); len 8647 -> 10105.
+        // Updated 2026-12-24 (next8 team2) for the deliberate
+        // per-branch cluster fields (per-label cluster_by_branch
+        // section + premise/gate metadata); len 10105 -> 11789.
         let rendered = render_json(&[analyse(VALID_SET)]);
-        assert_eq!(rendered.len(), 4123, "fingerprint len {}", rendered.len());
+        assert_eq!(rendered.len(), 11789, "fingerprint len {}", rendered.len());
         assert_eq!(
             fnv1a(&rendered),
-            0xcee7_6395_fd8a_0b28,
+            0x85d4_ee9b_8354_92ce,
             "fingerprint {:016x}",
             fnv1a(&rendered)
         );

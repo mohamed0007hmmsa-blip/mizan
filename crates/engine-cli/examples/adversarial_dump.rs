@@ -47,11 +47,28 @@ fn parse_args(args: &[String]) -> Result<(u64, usize, usize), String> {
     if battery == 0 {
         return Err(format!("battery must be positive\n{USAGE}"));
     }
+    // Absurd budgets hung instead of erroring (fuzz 2026-12-23).
+    if fuzz_cases > 1_000_000 || battery > 10_000 {
+        return Err(format!(
+            "fuzz_cases <= 1000000 and battery <= 10000\n{USAGE}"
+        ));
+    }
     Ok((seed, fuzz_cases, battery))
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // args_os: env::args panics on a non-UTF-8 argument.
+    let args: Vec<String> = match std::env::args_os()
+        .skip(1)
+        .map(|a| a.into_string())
+        .collect::<Result<Vec<_>, _>>()
+    {
+        Ok(a) => a,
+        Err(_) => {
+            eprintln!("adversarial_dump: argument is not valid UTF-8");
+            std::process::exit(2);
+        }
+    };
     let (seed, fuzz_cases, battery) = match parse_args(&args) {
         Ok(v) => v,
         Err(e) => {
@@ -159,5 +176,16 @@ mod tests {
         ] {
             assert!(parse_args(&args(&v)).is_err(), "accepted {v:?}");
         }
+    }
+
+    #[test]
+    fn empirical_laws_parse_args_caps() {
+        // Correspondence for lean/EmpiricalExamples.lean:
+        // accepted iff battery in 1..=10000 and fuzz_cases
+        // <= 1000000 (seed unbounded u64).
+        assert!(parse_args(&args(&["1", "1000000", "10000"])).is_ok());
+        assert!(parse_args(&args(&["1", "1000001", "12"])).is_err());
+        assert!(parse_args(&args(&["1", "0", "10001"])).is_err());
+        assert!(parse_args(&args(&["18446744073709551615", "0", "1"])).is_ok());
     }
 }

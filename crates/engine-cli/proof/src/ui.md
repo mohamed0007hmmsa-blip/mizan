@@ -3,22 +3,22 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-cli/src/ui.rs` (2843 lines, 73 functions, 29 inline tests at snapshot)
+- **Segment:** `crates/engine-cli/src/ui.rs` (3538 lines, 91 functions, 33 inline tests at snapshot)
 - **Crate:** `engine-cli`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `c9dedc6bc0d91d496b3eee9038b62a0b20fe4410105b17e1bebcd9c53d1f496c`
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Source SHA-256 at classification:** `525f0d59793be10e220ba5e345e512cfbec7e725a7c4782ad6890da09a63d93d`
 
 ## Canonical Lean file(s)
 
-- None. This segment makes no Lean theorem claim.
+- [`lean/EmpiricalCliUi.lean`](../../../../lean/EmpiricalCliUi.lean)
 
 ## Capability covered
 
-No Lean capability claimed; per-process UI token, run cancel and page HTML escaping are tested behavior only (2026-12-21; mutex-poison recovery added and tested 2026-12-22).
+UI governing laws in lean/EmpiricalCliUi.lean (token comparison, authority/userinfo parsing, metadata-host gate, run-count/cancel guards, header/body caps, scoring bounds) with Rust empirical_laws/fuzz_round2 correspondence tests; fuzz round 2 fixed metadata spellings (zone-id, v4-compatible, percent/non-ASCII host), malformed header lines, duplicate token parameter.
 
 ## Explicit gap / refutation boundary
 
-UI/security/provider behavior requires executable tests/audit; token is a bearer secret in the printed URL, LAN use is plain HTTP, same-user malware is out of scope, escaping pins are source-shape tests not a browser-executed XSS proof, and a provider may still bill a cancelled in-flight request it already received.
+Model is the pure gate layer only; HTTP transport, curl/provider behaviour (a cancelled in-flight request may still bill), DNS rebinding via public hostname, token-in-URL and plain-HTTP LAN limits remain empirical/declared.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

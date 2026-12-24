@@ -30,6 +30,7 @@
 use engine::drawing::{generate_full_task, generate_tasks, GenerateOptions};
 use engine::json_str;
 use engine::program::Task;
+use engine_core::valid_json_number;
 use std::io::Read;
 
 // --- minimal JSON value + parser (std only) -------------------------------
@@ -130,7 +131,9 @@ impl<'a> Parser<'a> {
         c
     }
     fn ws(&mut self) {
-        while matches!(self.peek(), Some(c) if c.is_whitespace()) {
+        // JSON whitespace only (space/tab/LF/CR): NBSP and
+        // other Unicode spaces were accepted (fuzz round 2).
+        while matches!(self.peek(), Some(' ' | '\t' | '\n' | '\r')) {
             self.pos += 1;
         }
     }
@@ -225,9 +228,15 @@ impl<'a> Parser<'a> {
             self.pos += 1;
         }
         let text: String = self.chars[start..self.pos].iter().collect();
-        text.parse::<f64>()
-            .map(Json::Num)
-            .map_err(|_| format!("bad number {text:?}"))
+        // Strict JSON number grammar + finite: 01, 1., -.5,
+        // +5 and 1e999 (inf) were accepted (fuzz round 2).
+        if !valid_json_number(&text) {
+            return Err(format!("bad number {text:?}"));
+        }
+        match text.parse::<f64>() {
+            Ok(n) if n.is_finite() => Ok(Json::Num(n)),
+            _ => Err(format!("bad number {text:?}")),
+        }
     }
     fn hex4(&mut self) -> Result<u32, String> {
         let hex: String = (0..4).filter_map(|_| self.bump()).collect();
@@ -276,6 +285,11 @@ impl<'a> Parser<'a> {
                     }
                     other => return Err(format!("bad escape {other:?}")),
                 },
+                // Raw control characters are not JSON strings
+                // (fuzz round 2).
+                Some(c) if (c as u32) < 0x20 => {
+                    return Err("control character in string".into());
+                }
                 Some(c) => out.push(c),
             }
         }
@@ -446,6 +460,10 @@ fn run_spec(spec: &Json) -> String {
             },
             None => return err("spec \"tasks\" requires \"n\"".into()),
         };
+        // n = 1000000 hung generating tasks (fuzz 2026-12-23).
+        if !(0..=10_000).contains(&n) {
+            return err(format!("spec \"n\" {n} outside 0..=10000"));
+        }
         let seed = match opt(tasks_spec, "seed", "a non-negative integer", |v| v.as_u64()) {
             Ok(seed) => seed,
             Err(e) => return err(e),
@@ -509,8 +527,17 @@ fn main() {
         std::process::exit(2);
     }
     let mut input = String::new();
-    if let Err(e) = std::io::stdin().read_to_string(&mut input) {
+    // Capped stdin: unbounded read exhausted memory on a stray
+    // huge input before any spec was parsed (fuzz 2026-12-23).
+    if let Err(e) = std::io::stdin()
+        .take(16 * 1024 * 1024 + 1)
+        .read_to_string(&mut input)
+    {
         eprintln!("legacy_dump: reading stdin failed: {e}");
+        std::process::exit(1);
+    }
+    if input.len() > 16 * 1024 * 1024 {
+        eprintln!("legacy_dump: stdin exceeds the 16777216 byte limit");
         std::process::exit(1);
     }
     for line in input.lines() {
@@ -555,6 +582,10 @@ mod tests {
             "{\"tasks\":{\"n\":1},\"seed\":5}",
             "not json",
             "{\"seed\":5",
+            "{\"seed\":01}",
+            "{\"seed\":+5}",
+            "{\"seed\":1e999}",
+            "{\"seed\":\u{a0}5}",
         ] {
             assert!(rejected(line), "accepted malformed spec: {line}");
         }
@@ -585,5 +616,22 @@ mod tests {
         let opts = options_from(&Parser::new("{\"seed\":5,\"width\":5}").value().unwrap()).unwrap();
         assert_eq!(opts.seed, Some(5));
         assert_eq!(opts.width, Some(5));
+    }
+
+    #[test]
+    fn empirical_laws_number_grammar_and_int_casts() {
+        // Correspondence for lean/EmpiricalExamples.lean.
+        assert!(valid_json_number("0"));
+        assert!(valid_json_number("-12.5e-3"));
+        for bad in ["", "-", "01", "1.", ".5", "+5", "1e", "--1"] {
+            assert!(!valid_json_number(bad), "{bad:?}");
+        }
+        // as_i64/as_u64: integral finite in range only; the
+        // old cast truncated 5.9 and saturated infinities.
+        assert_eq!(Json::Num(5.0).as_i64(), Some(5));
+        assert_eq!(Json::Num(5.9).as_i64(), None);
+        assert_eq!(Json::Num(f64::INFINITY).as_i64(), None);
+        assert_eq!(Json::Num(-1.0).as_u64(), None);
+        assert_eq!(Json::Num(7.0).as_u64(), Some(7));
     }
 }

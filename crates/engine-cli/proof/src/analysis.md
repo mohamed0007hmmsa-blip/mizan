@@ -3,23 +3,27 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-cli/src/analysis.rs` (1549 lines, 55 functions, 19 inline tests at snapshot)
+- **Segment:** `crates/engine-cli/src/analysis.rs` (2337 lines, 77 functions, 31 inline tests at snapshot)
 - **Crate:** `engine-cli`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `d6e4a96eb173d75459b966f5954596c9c956371c39470c1c2294a36bc7034ae9`
+- **Source SHA-256 at classification:** `df052c48661e3df3ef417503f2cccc27ba4e6be8d46211d458b5bc4437e21a90`
 
 ## Canonical Lean file(s)
 
 - [`lean/MeasurementAnalysis.lean`](../../../../lean/MeasurementAnalysis.lean)
 - [`lean/Fluctuation.lean`](../../../../lean/Fluctuation.lean)
+- [`lean/CoverageIntervals.lean`](../../../../lean/CoverageIntervals.lean)
+- [`lean/EProcess.lean`](../../../../lean/EProcess.lean)
+- [`lean/ClusterRobust.lean`](../../../../lean/ClusterRobust.lean)
+- [`lean/ClusterBranch.lean`](../../../../lean/ClusterBranch.lean)
 
 ## Capability covered
 
-Wilson/Pareto/bands/fluctuation models.
+Wilson/Hoeffding/empirical-Bernstein intervals (coverage conditional on declared tail+independence premise)/anytime-valid e-process + e-BH reporting beside intervals (diagnostic-only, headline gate closed until per-stream premise discharged)/Pareto/bands/fluctuation models; per-branch cluster rho/DEFF/n_eff/SE beside uniform pooled correction (cluster_by_branch, diagnostic-only, headline gate closed, next8 team2).
 
 ## Explicit gap / refutation boundary
 
-Descriptive analysis, not construct validity.
+Descriptive analysis, not construct validity; interval coverage conditional on declared premise, dependence/adaptive refuted; e-values conditional on per-stream factor premise declared not discharged in replay, so no headline gating.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

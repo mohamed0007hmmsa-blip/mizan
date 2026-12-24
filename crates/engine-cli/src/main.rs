@@ -155,8 +155,8 @@ use engine::dataset::{builtin_dataset, distinct_count, load_user_dataset};
 use engine::diagnostic::{parse_observations, profile_json};
 use engine::drawing::{generate_propagation_task, PropagationOptions};
 use engine::error_patterns::{
-    attack_report_json, attack_rounds_json, full_comparison_json, parse_attack_rounds,
-    parse_pattern_observations, EscalationState,
+    attack_report_json, attack_rounds_json, escalation_input_guard, full_comparison_json,
+    parse_attack_rounds, parse_pattern_observations, EscalationState,
 };
 use engine::extension::{ExtensionParams, Registry};
 use engine::json_str;
@@ -170,15 +170,37 @@ use engine::thinking_trace::{space_from_json, trace_from_json};
 use engine::uniqueness::verify_task_certificate;
 use engine::verify::verify_answer;
 use engine_complexity::shortcut_gate::{fill_baseline_violations, gate_task};
+use engine_core::{fmt_f64, valid_json_number};
 use std::io::Read;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // `std::env::args` panics on a non-UTF-8 argument (fuzz
+    // 2026-12-23); collect via args_os and refuse loudly.
+    let mut args: Vec<String> = Vec::new();
+    for (i, arg) in std::env::args_os().skip(1).enumerate() {
+        match arg.into_string() {
+            Ok(a) => args.push(a),
+            Err(_) => {
+                eprintln!("error: argument {} is not valid UTF-8", i + 1);
+                return ExitCode::FAILURE;
+            }
+        }
+    }
     match run(&args) {
         Ok(out) => {
-            println!("{out}");
-            ExitCode::SUCCESS
+            // Broken pipe (piping to `head`) is a clean exit,
+            // not a println! panic (prior fuzz round).
+            use std::io::Write as _;
+            let mut stdout = std::io::stdout().lock();
+            match writeln!(stdout, "{out}") {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("error: writing stdout: {e}");
+                    ExitCode::FAILURE
+                }
+            }
         }
         Err(e) => {
             eprintln!("error: {e}");
@@ -192,7 +214,7 @@ fn run(args: &[String]) -> Result<String, String> {
         Some("gen") => cmd_gen(&args[1..]),
         Some("semantic") => cmd_semantic(&args[1..]),
         Some("score") => cmd_score(&args[1..]),
-        Some("custom") => cmd_custom(),
+        Some("custom") => cmd_custom(&args[1..]),
         Some("compositional") => cmd_compositional(&args[1..]),
         Some("battery") => cmd_battery(&args[1..]),
         Some("extension") => cmd_extension(&args[1..]),
@@ -203,9 +225,9 @@ fn run(args: &[String]) -> Result<String, String> {
         Some("escalate") => cmd_escalate(&args[1..]),
         Some("attack") => cmd_attack(&args[1..]),
         Some("compare") => cmd_compare(&args[1..]),
-        Some("manual") => cmd_manual(),
-        Some("trace") => cmd_trace(),
-        Some("space") => cmd_space(),
+        Some("manual") => cmd_manual(&args[1..]),
+        Some("trace") => cmd_trace(&args[1..]),
+        Some("space") => cmd_space(&args[1..]),
         Some("attack-rounds") => cmd_attack_rounds(&args[1..]),
         Some("ui") => engine::ui::cmd_ui(&args[1..]),
         // Double-clicking the downloaded binary (no arguments)
@@ -220,16 +242,36 @@ fn run(args: &[String]) -> Result<String, String> {
 }
 
 fn cmd_adaptive(args: &[String]) -> Result<String, String> {
+    validate_args(
+        "adaptive",
+        args,
+        &["--track", "--budget", "--outcomes"],
+        &["--ladder"],
+        &[],
+    )?;
     let track = Track::parse(&flag(args, "--track").unwrap_or_else(|| "spatial".into()))?;
+    // Parse budget/outcomes before the ladder shortcut: a junk
+    // --budget beside --ladder was silently ignored.
+    let budget: usize = cap_usize(
+        "adaptive",
+        "--budget",
+        flag(args, "--budget")
+            .map(|v| v.parse().map_err(|_| "bad --budget".to_string()))
+            .transpose()?
+            .unwrap_or(32),
+        100_000,
+    )?;
+    let outcomes = flag(args, "--outcomes").unwrap_or_default();
+    if outcomes.len() > 100_000 {
+        return Err("adaptive: --outcomes exceeds the 100000 limit".into());
+    }
     if args.iter().any(|a| a == "--ladder") {
+        if flag(args, "--budget").is_some() || flag(args, "--outcomes").is_some() {
+            return Err("adaptive: --ladder takes only --track".into());
+        }
         return Ok(ladder_json(track));
     }
-    let budget: usize = flag(args, "--budget")
-        .map(|v| v.parse().map_err(|_| "bad --budget".to_string()))
-        .transpose()?
-        .unwrap_or(32);
     let mut state = AdaptiveState::new(track, budget)?;
-    let outcomes = flag(args, "--outcomes").unwrap_or_default();
     let probed = state.replay(&outcomes)?;
     let probed_json = probed
         .iter()
@@ -244,6 +286,7 @@ fn cmd_adaptive(args: &[String]) -> Result<String, String> {
 }
 
 fn cmd_diagnose(args: &[String]) -> Result<String, String> {
+    validate_args("diagnose", args, &["--observations"], &[], &[])?;
     let text = flag(args, "--observations")
         .ok_or("diagnose requires --observations track:axis:level:outcome,...")?;
     let rows = parse_observations(&text)?;
@@ -251,6 +294,13 @@ fn cmd_diagnose(args: &[String]) -> Result<String, String> {
 }
 
 fn cmd_escalate(args: &[String]) -> Result<String, String> {
+    validate_args(
+        "escalate",
+        args,
+        &["--start", "--budget", "--outcomes"],
+        &[],
+        &[],
+    )?;
     // Open-ended ceiling escalation: 100% only raises a lower
     // bound; the engine keeps climbing exponentially until a
     // failure brackets the ceiling or the budget ends.
@@ -262,8 +312,9 @@ fn cmd_escalate(args: &[String]) -> Result<String, String> {
         .map(|v| v.parse().map_err(|_| "bad --budget".to_string()))
         .transpose()?
         .unwrap_or(32);
-    let mut state = EscalationState::new(start, budget)?;
     let outcomes = flag(args, "--outcomes").unwrap_or_default();
+    escalation_input_guard(start, budget, &outcomes)?;
+    let mut state = EscalationState::new(start, budget)?;
     let probed = state.replay(&outcomes)?;
     let probed_json = probed
         .iter()
@@ -278,38 +329,59 @@ fn cmd_escalate(args: &[String]) -> Result<String, String> {
 }
 
 fn cmd_attack(args: &[String]) -> Result<String, String> {
+    validate_args("attack", args, &["--observations", "--away"], &[], &[])?;
     // Error-pattern attack design: collect systematic patterns,
     // plan same-family targeted probes (confirm + away-from-
     // pattern + strength escalation). Diagnostic only.
     let text = flag(args, "--observations").ok_or(
         "attack requires --observations task:track:family:axis:level:seed:outcome:kind,...",
     )?;
-    let away: usize = flag(args, "--away")
-        .map(|v| v.parse().map_err(|_| "bad --away".to_string()))
-        .transpose()?
-        .unwrap_or(3);
+    let away: usize = cap_usize(
+        "attack",
+        "--away",
+        flag(args, "--away")
+            .map(|v| v.parse().map_err(|_| "bad --away".to_string()))
+            .transpose()?
+            .unwrap_or(3),
+        100_000,
+    )?;
+    if text.len() > 1_000_000 {
+        return Err("attack: --observations exceeds the 1000000 limit".into());
+    }
     let rows = parse_pattern_observations(&text)?;
     Ok(attack_report_json(&rows, away))
 }
 
 fn cmd_compare(args: &[String]) -> Result<String, String> {
+    validate_args(
+        "compare",
+        args,
+        &["--a", "--b"],
+        &["--allow-intersection"],
+        &[],
+    )?;
     // Two models, same tasks: exact error-pattern comparison.
     let a_text = flag(args, "--a").ok_or("compare requires --a OBS --b OBS")?;
     let b_text = flag(args, "--b").ok_or("compare requires --a OBS --b OBS")?;
+    if a_text.len() > 1_000_000 || b_text.len() > 1_000_000 {
+        return Err("compare: observations exceed the 1000000 limit".into());
+    }
     let a = parse_pattern_observations(&a_text)?;
     let b = parse_pattern_observations(&b_text)?;
     let allow = args.iter().any(|x| x == "--allow-intersection");
     full_comparison_json(&a, &b, allow)
 }
 
-fn cmd_manual() -> Result<String, String> {
+fn cmd_manual(args: &[String]) -> Result<String, String> {
+    validate_args("manual", args, &[], &[], &[])?;
     // User-authored test, separate criteria, never headline.
     let input = read_stdin()?;
     let value = JsonValue::parse(&input).map_err(|e| format!("invalid JSON: {e}"))?;
     manual_from_json(&value)
 }
 
-fn cmd_trace() -> Result<String, String> {
+fn cmd_trace(args: &[String]) -> Result<String, String> {
+    validate_args("trace", args, &[], &[], &[])?;
     // Thinking-pattern tracking: premise DAG, first error,
     // cascade, shortest effective path, effort/tokens, diff,
     // temporal error patterns. Diagnostic, never headline.
@@ -318,7 +390,8 @@ fn cmd_trace() -> Result<String, String> {
     trace_from_json(&value)
 }
 
-fn cmd_space() -> Result<String, String> {
+fn cmd_space(args: &[String]) -> Result<String, String> {
+    validate_args("space", args, &[], &[], &[])?;
     // Generalized possibility space, any modality: check_no_ideal
     // (executable verifiers, no ideal), brute_force (enumerate),
     // proven_ideal (no-good cut uniqueness), generate (witness
@@ -329,6 +402,7 @@ fn cmd_space() -> Result<String, String> {
 }
 
 fn cmd_attack_rounds(args: &[String]) -> Result<String, String> {
+    validate_args("attack-rounds", args, &["--rounds", "--start"], &[], &[])?;
     // Escalate rounds until a confirmed 0% round; higher
     // surviving rounds = higher attack score.
     let text =
@@ -342,6 +416,15 @@ fn cmd_attack_rounds(args: &[String]) -> Result<String, String> {
 }
 
 fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
+    // Duplicate --format was first-wins silent (fuzz round 2,
+    // 2026-12-23): the rendered format could differ from the
+    // last one the operator typed.
+    if args.iter().filter(|a| *a == "--format").count() > 1 {
+        return Err("duplicate --format".into());
+    }
+    if args.iter().filter(|a| *a == "--require-provenance").count() > 1 {
+        return Err("duplicate --require-provenance".into());
+    }
     let format = flag(args, "--format").unwrap_or_else(|| "md".to_string());
     if format != "md" && format != "json" {
         return Err(format!("bad --format {format:?} (expected md|json)"));
@@ -365,6 +448,9 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
                 if label.trim().is_empty() {
                     return Err("--note label must not be empty".into());
                 }
+                if label.chars().any(char::is_control) || text.chars().any(char::is_control) {
+                    return Err("--note label/text must not contain control characters".into());
+                }
                 if notes.iter().any(|(l, _)| l == label) {
                     return Err(format!("duplicate --note for label {label:?}"));
                 }
@@ -385,6 +471,24 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
                         "bad leaderboard input {spec:?} (expected LABEL=results.jsonl)"
                     ));
                 }
+                if label.chars().any(char::is_control) {
+                    return Err(format!(
+                        "leaderboard label {label:?} contains control characters"
+                    ));
+                }
+                // Labels render verbatim into the markdown
+                // report; metacharacters inject structure
+                // (prior fuzz round). Note text stays free.
+                if label
+                    .chars()
+                    .any(|c| matches!(c, '|' | '`' | '<' | '>' | '[' | ']'))
+                    || label.trim_start().starts_with('#')
+                {
+                    return Err(format!(
+                        "leaderboard label {label:?} contains markdown metacharacters"
+                    ));
+                }
+                let label = label.trim();
                 // Duplicate labels would merge two result files
                 // under one model name (analyze already refuses).
                 if inputs.iter().any(|(l, _)| l == label) {
@@ -407,7 +511,7 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
     }
     let mut entries = Vec::new();
     for (label, path) in &inputs {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+        let text = read_file_capped(path)?;
         let note = notes
             .iter()
             .find(|(l, _)| l == label)
@@ -441,12 +545,25 @@ fn cmd_analyze(args: &[String]) -> Result<String, String> {
         let (label, path) = spec
             .split_once('=')
             .ok_or("analyze inputs are LABEL=results.jsonl")?;
-        if label.is_empty() || path.is_empty() {
+        if label.trim().is_empty() || path.is_empty() {
             return Err(format!(
                 "bad analyze input {spec:?} (expected LABEL=results.jsonl)"
             ));
         }
-        let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+        if label.chars().any(char::is_control) {
+            return Err(format!(
+                "analyze label {label:?} contains control characters"
+            ));
+        }
+        // `A` and ` A` are the same label, not two inputs
+        // (prior fuzz round).
+        let label = label.trim();
+        // Duplicate labels merged two files under one model
+        // name (leaderboard already refused; analyze did not).
+        if inputs.iter().any(|(l, _)| l == label) {
+            return Err(format!("duplicate analyze label {label:?}"));
+        }
+        let text = read_file_capped(path)?;
         inputs.push((label.to_string(), text));
     }
     let analyses = engine::analysis::analyze_inputs(&inputs)?;
@@ -455,6 +572,110 @@ fn cmd_analyze(args: &[String]) -> Result<String, String> {
 
 fn flag(args: &[String], name: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == name).map(|w| w[1].clone())
+}
+
+/// Strict argument shape for one subcommand (fuzz 2026-12-23):
+/// unknown flags, positional junk, duplicated flags and a
+/// trailing value-flag with no value were all silently ignored
+/// or defaulted, so a mistyped command ran a different
+/// measurement than requested. Every subcommand now declares
+/// its flags; anything else is a loud error before any work.
+/// `repeatable` flags (only `--param`) may occur more than once.
+fn validate_args(
+    cmd: &str,
+    args: &[String],
+    value_flags: &[&str],
+    bool_flags: &[&str],
+    repeatable: &[&str],
+) -> Result<(), String> {
+    let mut seen: Vec<&str> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        if bool_flags.contains(&a) {
+            if seen.contains(&a) {
+                return Err(format!("{cmd}: duplicate flag {a}"));
+            }
+            seen.push(a);
+            i += 1;
+        } else if value_flags.contains(&a) || repeatable.contains(&a) {
+            if !repeatable.contains(&a) && seen.contains(&a) {
+                return Err(format!("{cmd}: duplicate flag {a}"));
+            }
+            seen.push(a);
+            if i + 1 >= args.len() {
+                return Err(format!("{cmd}: {a} needs a value"));
+            }
+            i += 2;
+        } else {
+            return Err(format!("{cmd}: unknown argument {a:?}"));
+        }
+    }
+    Ok(())
+}
+
+/// Loud upper bound for count-like inputs: an absurd count
+/// (battery --count 999999999) aborted the process on a
+/// 576 GB allocation attempt instead of erroring (fuzz
+/// 2026-12-23). Bounds are generous versus every real battery
+/// (hundreds of tasks) and only refuse work no run can finish.
+fn cap_usize(cmd: &str, name: &str, value: usize, max: usize) -> Result<usize, String> {
+    if value > max {
+        Err(format!("{cmd}: {name} {value} exceeds the {max} limit"))
+    } else {
+        Ok(value)
+    }
+}
+
+const MAX_STDIN_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_ANSWERS: usize = 1_000;
+const MAX_ANSWER_CHARS: usize = 1_000_000;
+
+fn check_answers(cmd: &str, answers: &[String]) -> Result<(), String> {
+    if answers.len() > MAX_ANSWERS {
+        return Err(format!(
+            "{cmd}: {} answers exceeds the {MAX_ANSWERS} limit",
+            answers.len()
+        ));
+    }
+    let total: usize = answers.iter().map(|a| a.chars().count()).sum();
+    if total > 4 * MAX_ANSWER_CHARS {
+        return Err(format!(
+            "{cmd}: answers total {total} chars exceeds the {} limit",
+            4 * MAX_ANSWER_CHARS
+        ));
+    }
+    if let Some(a) = answers
+        .iter()
+        .find(|a| a.chars().count() > MAX_ANSWER_CHARS)
+    {
+        return Err(format!(
+            "{cmd}: an answer of {} chars exceeds the {MAX_ANSWER_CHARS} limit",
+            a.chars().count()
+        ));
+    }
+    Ok(())
+}
+
+/// Read a whole file with a size cap (results/profile/seen-set
+/// files): unbounded reads let a stray huge file exhaust memory.
+fn read_file_capped(path: &str) -> Result<String, String> {
+    // Cap the read itself, not only the metadata: /dev/zero
+    // reports length 0 and then streams forever, and a file
+    // can grow between stat and read (fuzz round 2,
+    // 2026-12-23: leaderboard A=/dev/zero hung unbounded).
+    let file = std::fs::File::open(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    let mut text = String::new();
+    std::io::Read::take(&mut &file, MAX_FILE_BYTES + 1)
+        .read_to_string(&mut text)
+        .map_err(|e| format!("cannot read {path}: {e}"))?;
+    if text.len() as u64 > MAX_FILE_BYTES {
+        return Err(format!(
+            "file {path} exceeds the {MAX_FILE_BYTES} byte limit"
+        ));
+    }
+    Ok(text)
 }
 
 /// No-exceptions certificate admission at CLI measurement
@@ -502,6 +723,13 @@ fn admit_core_task(task: &engine::program::Task, context: &str) -> Result<(), St
 }
 
 fn cmd_gen(args: &[String]) -> Result<String, String> {
+    validate_args(
+        "gen",
+        args,
+        &["--seed", "--family", "--size", "--content", "--deviations"],
+        &[],
+        &[],
+    )?;
     let seed: u64 = flag(args, "--seed")
         .ok_or("--seed required")?
         .parse()
@@ -569,9 +797,32 @@ fn cmd_gen(args: &[String]) -> Result<String, String> {
 }
 
 fn cmd_battery(args: &[String]) -> Result<String, String> {
+    validate_args(
+        "battery",
+        args,
+        &[
+            "--preset",
+            "--profile",
+            "--count",
+            "--seed-start",
+            "--seed-encoding",
+            "--max-attempts-per-slot",
+        ],
+        &["--strict-distinct", "--allow-collisions"],
+        &[],
+    )?;
+    if flag(args, "--preset").is_some() && flag(args, "--profile").is_some() {
+        return Err("battery: --preset and --profile are mutually exclusive".into());
+    }
+    if args.iter().any(|a| a == "--strict-distinct")
+        && args.iter().any(|a| a == "--allow-collisions")
+    {
+        return Err(
+            "battery: --strict-distinct and --allow-collisions are mutually exclusive".into(),
+        );
+    }
     let mut profile = if let Some(path) = flag(args, "--profile") {
-        let text = std::fs::read_to_string(&path)
-            .map_err(|e| format!("cannot read profile {path:?}: {e}"))?;
+        let text = read_file_capped(&path)?;
         BatteryProfile::from_json(&text)?
     } else if let Some(name) = flag(args, "--preset") {
         BatteryProfile::preset(&name)?
@@ -598,6 +849,13 @@ fn cmd_battery(args: &[String]) -> Result<String, String> {
             .parse()
             .map_err(|_| "bad --max-attempts-per-slot".to_string())?;
     }
+    cap_usize("battery", "count", profile.count, 10_000)?;
+    cap_usize(
+        "battery",
+        "max_attempts_per_slot",
+        profile.max_attempts_per_slot,
+        1_000_000,
+    )?;
     let battery = generate_battery(&profile)?;
     Ok(battery.to_json(&profile))
 }
@@ -611,6 +869,12 @@ fn extension_params(args: &[String]) -> Result<ExtensionParams, String> {
             let (key, value) = pair
                 .split_once('=')
                 .ok_or_else(|| format!("bad --param {pair:?} (expected k=v)"))?;
+            if key.is_empty() {
+                return Err(format!("bad --param {pair:?} (empty key)"));
+            }
+            if params.iter().any(|(k, _)| k == key) {
+                return Err(format!("duplicate --param key {key:?}"));
+            }
             params.push((key.to_string(), value.to_string()));
             i += 2;
         } else {
@@ -643,6 +907,7 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
     let rest = if args.is_empty() { &[][..] } else { &args[1..] };
     match sub {
         "dataset" => {
+            validate_args("extension dataset", rest, &["--data-file"], &[], &[])?;
             let builtin = builtin_dataset();
             let mut forms: Vec<(String, usize)> = Vec::new();
             for entry in &builtin {
@@ -675,6 +940,7 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
             ))
         }
         "list" => {
+            validate_args("extension list", rest, &[], &[], &[])?;
             let entries: Vec<String> = registry
                 .names()
                 .iter()
@@ -693,6 +959,7 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
             Ok(format!("{{\"extensions\": [{}]}}", entries.join(", ")))
         }
         "validate" => {
+            validate_args("extension validate", rest, &["--name", "--seed-start"], &[], &[])?;
             let name = flag(rest, "--name").ok_or("--name required")?;
             let seed_start: u64 = flag(rest, "--seed-start")
                 .unwrap_or_else(|| "1000".to_string())
@@ -701,6 +968,7 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
             Ok(registry.validate(&name, seed_start, 8)?.to_json())
         }
         "gen" => {
+            validate_args("extension gen", rest, &["--name", "--seed"], &[], &["--param"])?;
             let name = flag(rest, "--name").ok_or("--name required")?;
             let seed: u64 = flag(rest, "--seed")
                 .ok_or("--seed required")?
@@ -713,11 +981,23 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                 .to_json())
         }
         "battery" => {
+            validate_args(
+                "extension battery",
+                rest,
+                &["--name", "--count", "--seed-start", "--seen-set-file"],
+                &["--headline"],
+                &["--param"],
+            )?;
             let name = flag(rest, "--name").ok_or("--name required")?;
-            let count: usize = flag(rest, "--count")
-                .unwrap_or_else(|| "10".to_string())
-                .parse()
-                .map_err(|_| "bad --count".to_string())?;
+            let count: usize = cap_usize(
+                "extension battery",
+                "--count",
+                flag(rest, "--count")
+                    .unwrap_or_else(|| "10".to_string())
+                    .parse()
+                    .map_err(|_| "bad --count".to_string())?,
+                10_000,
+            )?;
             // Gap-3 headline protocol for extension batteries:
             // --headline requires an explicit secret large
             // --seed-start (>= 2^63), a gated branch, and a
@@ -747,6 +1027,11 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                 }
                 let seen_path = flag(rest, "--seen-set-file")
                     .ok_or("headline battery requires --seen-set-file")?;
+                if std::fs::metadata(&seen_path).is_ok_and(|m| m.len() > MAX_FILE_BYTES) {
+                    return Err(format!(
+                        "seen-set file {seen_path:?} exceeds the {MAX_FILE_BYTES} byte limit"
+                    ));
+                }
                 let prior: std::collections::HashSet<String> =
                     match std::fs::read_to_string(&seen_path) {
                         Ok(text) => text
@@ -818,6 +1103,7 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
             ))
         }
         "score" => {
+            validate_args("extension score", rest, &["--name", "--seed"], &[], &["--param"])?;
             let name = flag(rest, "--name").ok_or("--name required")?;
             let seed: u64 = flag(rest, "--seed")
                 .ok_or("--seed required")?
@@ -836,6 +1122,13 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
             score_certified_extension_task(&registry, &name, &task, answer)
         }
         "hunt" => {
+            validate_args(
+                "extension hunt",
+                rest,
+                &["--name", "--seed-start", "--budget", "--outcomes", "--flaw"],
+                &[],
+                &["--param"],
+            )?;
             // Adversarial weakness hunting (relational-rules):
             // manual seed/budget/params, auto escalation and
             // flaw targeting; emits the next certified task.
@@ -847,10 +1140,15 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                 .unwrap_or_else(|| "1".to_string())
                 .parse()
                 .map_err(|_| "bad --seed-start".to_string())?;
-            let budget: usize = flag(rest, "--budget")
-                .unwrap_or_else(|| "20".to_string())
-                .parse()
-                .map_err(|_| "bad --budget".to_string())?;
+            let budget: usize = cap_usize(
+                "extension hunt",
+                "--budget",
+                flag(rest, "--budget")
+                    .unwrap_or_else(|| "20".to_string())
+                    .parse()
+                    .map_err(|_| "bad --budget".to_string())?,
+                1_000_000,
+            )?;
             let outcomes = flag(rest, "--outcomes").unwrap_or_default();
             let flaw = flag(rest, "--flaw").unwrap_or_else(|| "unknown".to_string());
             let plan = engine::relational::hunt_plan(
@@ -877,6 +1175,20 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
             ))
         }
         "break" => {
+            validate_args(
+                "extension break",
+                rest,
+                &[
+                    "--name",
+                    "--count",
+                    "--level-lo",
+                    "--level-hi",
+                    "--seed-start",
+                    "--outcomes",
+                ],
+                &[],
+                &["--param"],
+            )?;
             // Inference-breaking test: 50 questions, zero
             // target, smallest breaking threshold, score from
             // threshold. Manual count/range/mode/seed; auto
@@ -902,6 +1214,18 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                 .unwrap_or_else(|| "1".to_string())
                 .parse()
                 .map_err(|_| "bad --seed-start".to_string())?;
+            // count 0 / lo > hi silently emitted an empty
+            // battery; a huge count hung generating tasks.
+            if count == 0 || count > 10_000 {
+                return Err(format!(
+                    "extension break: --count {count} outside 1..=10000"
+                ));
+            }
+            if lo > hi || hi > 100_000 {
+                return Err(format!(
+                    "extension break: level range {lo}..={hi} is empty or over the 100000 limit"
+                ));
+            }
             let allocation = engine::relational::break_allocation(count, lo, hi);
             let outcomes = flag(rest, "--outcomes").unwrap_or_default();
             if outcomes.is_empty() {
@@ -970,6 +1294,13 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
 }
 
 fn cmd_semantic(args: &[String]) -> Result<String, String> {
+    validate_args(
+        "semantic",
+        args,
+        &["--kind", "--a", "--b", "--op", "--ch", "--word"],
+        &[],
+        &[],
+    )?;
     let kind = flag(args, "--kind").ok_or("--kind required")?;
     let opts = SemanticOptions::default();
     let sem = match kind.as_str() {
@@ -983,14 +1314,22 @@ fn cmd_semantic(args: &[String]) -> Result<String, String> {
                 .parse()
                 .map_err(|_| "bad --b".to_string())?;
             let op = flag(args, "--op").unwrap_or_else(|| "+".to_string());
+            // Overflow is checked in the generator itself
+            // (root fix, fuzz 2026-12-23); no duplicate guard.
             generate_arithmetic_task(a, b, &op, &opts)?
         }
         "glyph" => {
             let ch = flag(args, "--ch").ok_or("--ch required")?;
+            if ch.chars().count() > 8 {
+                return Err("glyph --ch takes a single character".into());
+            }
             generate_glyph_task(&ch, &opts)?
         }
         "word" => {
             let word = flag(args, "--word").ok_or("--word required")?;
+            if word.chars().count() > 1_000 {
+                return Err("word --word exceeds the 1000 character limit".into());
+            }
             generate_word_task(&word, &opts)?
         }
         other => return Err(format!("unknown semantic kind {other:?}")),
@@ -1019,21 +1358,8 @@ fn cmd_semantic(args: &[String]) -> Result<String, String> {
 fn cmd_score(args: &[String]) -> Result<String, String> {
     // Reject unknown flags loudly: a mistyped profile flag must
     // never silently fall back to the default measurement.
-    let mut i = 0;
-    while i < args.len() {
-        if args[i] == "--profile" && i + 1 < args.len() {
-            i += 2;
-        } else {
-            return Err(format!(
-                "unknown score argument {:?} (expected --profile profile.json)",
-                args[i]
-            ));
-        }
-    }
-    let mut input = String::new();
-    std::io::stdin()
-        .read_to_string(&mut input)
-        .map_err(|e| e.to_string())?;
+    validate_args("score", args, &["--profile"], &[], &[])?;
+    let input = read_stdin()?;
     let value = Json::parse(&input)?;
     let task_json = value
         .get("task")
@@ -1049,8 +1375,7 @@ fn cmd_score(args: &[String]) -> Result<String, String> {
     // Profile precedence: --profile file, then stdin "profile"
     // object, then the default profile (historical behaviour).
     let profile = if let Some(path) = flag(args, "--profile") {
-        let text = std::fs::read_to_string(&path)
-            .map_err(|e| format!("cannot read profile {path:?}: {e}"))?;
+        let text = read_file_capped(&path)?;
         ScoringProfile::from_json(&text)
             .map_err(|e| format!("invalid scoring profile {path:?}: {e}"))?
     } else if let Some(profile_json) = value.get("profile") {
@@ -1094,8 +1419,17 @@ fn cmd_score(args: &[String]) -> Result<String, String> {
 }
 
 fn read_stdin() -> Result<String, String> {
+    // Capped: an unbounded stdin read let a stray huge input
+    // exhaust memory before any parser saw it (fuzz 2026-12-23).
     let mut input = String::new();
-    std::io::Read::read_to_string(&mut std::io::stdin(), &mut input).map_err(|e| e.to_string())?;
+    std::io::Read::take(&mut std::io::stdin(), MAX_STDIN_BYTES + 1)
+        .read_to_string(&mut input)
+        .map_err(|e| e.to_string())?;
+    if input.len() as u64 > MAX_STDIN_BYTES {
+        return Err(format!(
+            "stdin input exceeds the {MAX_STDIN_BYTES} byte limit"
+        ));
+    }
     Ok(input)
 }
 
@@ -1104,7 +1438,8 @@ fn rows_json(rows: &[String]) -> String {
     format!("[{}]", inner.join(", "))
 }
 
-fn cmd_custom() -> Result<String, String> {
+fn cmd_custom(args: &[String]) -> Result<String, String> {
+    validate_args("custom", args, &[], &[], &[])?;
     let input = read_stdin()?;
     let value = JsonValue::parse(&input).map_err(|e| format!("invalid JSON: {e}"))?;
     // Wrapper {"spec": ..., "answers": [...]} vs a bare spec
@@ -1130,6 +1465,9 @@ fn cmd_custom() -> Result<String, String> {
             }
             _ => (value, None),
         };
+    if let Some(list) = &answers {
+        check_answers("custom", list)?;
+    }
     let task = generate_custom_task(&spec, true, 2).map_err(|e| e.to_string())?;
     admit_certificate_task(&task.task, "custom")?;
     admit_partial_shortcut_gate(&task.task, "custom")?;
@@ -1176,6 +1514,13 @@ fn cmd_custom() -> Result<String, String> {
 }
 
 fn cmd_compositional(args: &[String]) -> Result<String, String> {
+    validate_args(
+        "compositional",
+        args,
+        &["--seed"],
+        &["--answers-stdin"],
+        &[],
+    )?;
     let seed: u64 = flag(args, "--seed")
         .ok_or("--seed required")?
         .parse()
@@ -1201,6 +1546,9 @@ fn cmd_compositional(args: &[String]) -> Result<String, String> {
     } else {
         None
     };
+    if let Some(list) = &answers {
+        check_answers("compositional", list)?;
+    }
     let opt_str = |v: &Option<String>| match v {
         Some(s) => json_str(s),
         None => "null".to_string(),
@@ -1262,22 +1610,6 @@ fn cmd_compositional(args: &[String]) -> Result<String, String> {
         json_str("partial:4-prompt-visible-fill-baselines-admitted;rule-reading-baselines-not-applicable-private-constraints"),
         verdicts
     ))
-}
-
-/// JSON number for an f64 (Rust Display is shortest-round-trip;
-/// integral values print without `.0`, which JSON reads identically).
-/// Non-finite values render `null` (no data): a bare NaN/inf
-/// token is invalid JSON. Empty-evidence reports upstream now
-/// carry NaN, so every score field routed through here stays
-/// parseable and reads as no-data, never as a real score.
-fn fmt_f64(x: f64) -> String {
-    if !x.is_finite() {
-        "null".to_string()
-    } else if x == x.trunc() && x.abs() < 1e15 {
-        format!("{}", x as i64)
-    } else {
-        format!("{x}")
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1345,7 +1677,10 @@ impl Json {
     }
 
     fn skip_ws(chars: &[char], pos: &mut usize) {
-        while *pos < chars.len() && chars[*pos].is_whitespace() {
+        // JSON whitespace is exactly space/tab/LF/CR; Unicode
+        // whitespace (NBSP, VT, FF) was silently accepted
+        // (fuzz round 2, 2026-12-23).
+        while *pos < chars.len() && matches!(chars[*pos], ' ' | '\t' | '\n' | '\r') {
             *pos += 1;
         }
     }
@@ -1361,6 +1696,11 @@ impl Json {
             Some('{') => {
                 *pos += 1;
                 let mut pairs = Vec::new();
+                // HashSet, not a linear scan per key: 50k keys
+                // inside the 16 MiB stdin cap took >20 s
+                // quadratic (fuzz round 2, 2026-12-23).
+                let mut seen_keys: std::collections::HashSet<String> =
+                    std::collections::HashSet::new();
                 Self::skip_ws(chars, pos);
                 if chars.get(*pos) == Some(&'}') {
                     *pos += 1;
@@ -1377,6 +1717,12 @@ impl Json {
                     }
                     *pos += 1;
                     let value = Self::parse_value_depth(chars, pos, depth + 1)?;
+                    // Duplicate keys: first-wins silently scored
+                    // a different task/profile than the sender's
+                    // last value (fuzz 2026-12-23).
+                    if !seen_keys.insert(key.clone()) {
+                        return Err(format!("duplicate key {key:?} in JSON input"));
+                    }
                     pairs.push((key, value));
                     Self::skip_ws(chars, pos);
                     match chars.get(*pos) {
@@ -1423,6 +1769,17 @@ impl Json {
                     *pos += 1;
                 }
                 let text: String = chars[start..*pos].iter().collect();
+                // Strict JSON number grammar: the loose scan
+                // accepted 01, 1., -.5, 1-2 shapes f64 parsing
+                // then half-accepted (fuzz 2026-12-23).
+                if !valid_json_number(&text) {
+                    return Err(format!("bad number {text:?}"));
+                }
+                // Note: 1e999 parses to +inf and re-serialises
+                // as null (pinned by
+                // fmt_f64_never_emits_bare_nonfinite_json_tokens);
+                // the profile parser then rejects the null
+                // weight loudly, so no silent score change.
                 text.parse::<f64>()
                     .map(Json::Num)
                     .map_err(|_| format!("bad number {text:?}"))
@@ -1469,41 +1826,51 @@ impl Json {
                         Some('r') => out.push('\r'),
                         Some('t') => out.push('\t'),
                         Some('u') => {
-                            let hex: String = chars
-                                .get(*pos + 1..*pos + 5)
-                                .unwrap_or(&[])
-                                .iter()
-                                .collect();
-                            let code = u32::from_str_radix(&hex, 16)
-                                .map_err(|_| "bad \\u escape".to_string())?;
+                            // Exactly 4 hex digits and a valid
+                            // surrogate pairing: short escapes and
+                            // lone surrogates were silently
+                            // rewritten to U+FFFD or a wrong
+                            // character (fuzz 2026-12-23).
+                            let hex4 = |chars: &[char], at: usize| -> Result<u32, String> {
+                                let hex: String =
+                                    chars.get(at..at + 4).unwrap_or(&[]).iter().collect();
+                                if hex.len() != 4 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+                                    return Err("bad \\u escape".to_string());
+                                }
+                                u32::from_str_radix(&hex, 16)
+                                    .map_err(|_| "bad \\u escape".to_string())
+                            };
+                            let code = hex4(chars, *pos + 1)?;
                             *pos += 4;
                             if (0xD800..0xDC00).contains(&code) {
-                                // Surrogate pair.
                                 if chars.get(*pos + 1) == Some(&'\\')
                                     && chars.get(*pos + 2) == Some(&'u')
                                 {
-                                    let hex2: String = chars
-                                        .get(*pos + 3..*pos + 7)
-                                        .unwrap_or(&[])
-                                        .iter()
-                                        .collect();
-                                    let low = u32::from_str_radix(&hex2, 16)
-                                        .map_err(|_| "bad \\u escape".to_string())?;
+                                    let low = hex4(chars, *pos + 3)?;
+                                    if !(0xDC00..0xE000).contains(&low) {
+                                        return Err("bad low surrogate in JSON string".into());
+                                    }
                                     *pos += 6;
-                                    let c = 0x10000
-                                        + ((code - 0xD800) << 10)
-                                        + (low.wrapping_sub(0xDC00) & 0x3FF);
-                                    out.push(char::from_u32(c).unwrap_or('\u{FFFD}'));
+                                    let c = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                                    out.push(
+                                        char::from_u32(c)
+                                            .ok_or("bad surrogate pair in JSON string")?,
+                                    );
                                 } else {
-                                    out.push('\u{FFFD}');
+                                    return Err("lone high surrogate in JSON string".into());
                                 }
+                            } else if (0xDC00..0xE000).contains(&code) {
+                                return Err("lone low surrogate in JSON string".into());
                             } else {
-                                out.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
+                                out.push(char::from_u32(code).ok_or("bad \\u escape")?);
                             }
                         }
                         _ => return Err("bad escape in JSON string".into()),
                     }
                     *pos += 1;
+                }
+                Some(c) if (*c as u32) < 0x20 => {
+                    return Err("control character in JSON string".into());
                 }
                 Some(c) => {
                     out.push(*c);
@@ -1720,5 +2087,263 @@ mod tests {
         .expect("break report succeeds");
         assert!(!out.contains("NaN") && !out.contains("inf"), "{out}");
         assert!(out.contains("\"threshold_score\":"), "{out}");
+    }
+
+    #[test]
+    fn fuzz_strict_args_caps_and_json_are_loud() {
+        // Unknown/duplicate/trailing flags and positional junk
+        // used to be silently ignored or defaulted (2026-12-23).
+        for bad in [
+            vec!["gen", "--seed", "1", "--family", "tiling", "--bogus"],
+            vec!["gen", "--seed", "1", "--seed", "2", "--family", "tiling"],
+            vec!["gen", "--seed", "1", "--family", "tiling", "--size"],
+            vec!["gen", "junk", "--seed", "1", "--family", "tiling"],
+            vec![
+                "semantic",
+                "--kind",
+                "arithmetic",
+                "--a",
+                "1",
+                "--b",
+                "2",
+                "--bogus",
+            ],
+            vec!["compositional", "--seed", "7", "--bogus"],
+            vec!["battery", "--preset", "easy", "--count", "1", "--bogus"],
+            vec!["battery", "--preset", "easy", "--count"],
+            vec![
+                "battery",
+                "--preset",
+                "easy",
+                "--count",
+                "1",
+                "--strict-distinct",
+                "--allow-collisions",
+            ],
+            vec!["adaptive", "--track"],
+            vec!["adaptive", "--track", "spatial", "--bogus"],
+            vec!["escalate", "--bogus"],
+            vec!["diagnose", "--observations", "spatial:size:4:1", "--bogus"],
+            vec!["attack-rounds", "--rounds", "0:10:5", "--bogus"],
+            vec!["extension", "list", "junk"],
+            vec![
+                "extension",
+                "gen",
+                "--name",
+                "noise-channel",
+                "--seed",
+                "7",
+                "--bogus",
+            ],
+            vec![
+                "extension",
+                "gen",
+                "--name",
+                "noise-channel",
+                "--seed",
+                "7",
+                "--param",
+                "=v",
+            ],
+            vec![
+                "extension",
+                "gen",
+                "--name",
+                "noise-channel",
+                "--seed",
+                "7",
+                "--param",
+                "style=a",
+                "--param",
+                "style=b",
+            ],
+            vec!["custom", "--bogus"],
+            vec!["manual", "--bogus"],
+            vec!["trace", "--bogus"],
+            vec!["space", "--bogus"],
+            vec!["score", "--profile", "a.json", "--profile", "b.json"],
+            // Caps: absurd counts aborted/hung instead of erroring.
+            vec!["battery", "--preset", "easy", "--count", "999999999"],
+            vec![
+                "extension",
+                "battery",
+                "--name",
+                "noise-channel",
+                "--count",
+                "999999999",
+            ],
+            vec![
+                "extension",
+                "break",
+                "--name",
+                "relational-rules",
+                "--count",
+                "0",
+            ],
+            vec![
+                "extension",
+                "break",
+                "--name",
+                "relational-rules",
+                "--count",
+                "2",
+                "--level-lo",
+                "5",
+                "--level-hi",
+                "1",
+            ],
+            vec![
+                "escalate",
+                "--start",
+                "18446744073709551615",
+                "--outcomes",
+                "111",
+            ],
+            vec!["analyze", "A=/tmp/x.jsonl", "A=/tmp/y.jsonl"],
+            vec!["analyze", " =/tmp/x.jsonl"],
+        ] {
+            assert!(run(&args(&bad)).is_err(), "args: {bad:?}");
+        }
+        // Arithmetic extremes panicked in the generator.
+        for bad in [
+            vec![
+                "semantic",
+                "--kind",
+                "arithmetic",
+                "--a",
+                "9223372036854775807",
+                "--b",
+                "9223372036854775807",
+                "--op",
+                "+",
+            ],
+            vec![
+                "semantic",
+                "--kind",
+                "arithmetic",
+                "--a",
+                "9223372036854775807",
+                "--b",
+                "0",
+                "--op",
+                "+",
+            ],
+            vec![
+                "semantic",
+                "--kind",
+                "arithmetic",
+                "--a",
+                "-9223372036854775808",
+                "--b",
+                "-1",
+                "--op",
+                "*",
+            ],
+        ] {
+            assert!(run(&args(&bad)).is_err(), "args: {bad:?}");
+        }
+        // Strict JSON: duplicates, control chars, lone
+        // surrogates, loose numbers.
+        for bad in [
+            "{\"a\":1,\"a\":2}",
+            "{\"a\":\"x\ny\"}",
+            "{\"a\":\"\\ud800\"}",
+            "{\"a\":\"\\ud800\\u0041\"}",
+            "{\"a\":\"\\u12\"}",
+            "{\"a\":01}",
+            "{\"a\":1.}",
+            "{\"a\":-.5}",
+        ] {
+            assert!(Json::parse(bad).is_err(), "json: {bad:?}");
+        }
+        assert!(Json::parse("{\"a\":1.5e3}").is_ok());
+        assert!(Json::parse("{\"a\":\"\\ud83d\\ude42\"}").is_ok());
+    }
+
+    #[test]
+    fn fuzz_round2_capped_read_dup_format_and_json_are_loud() {
+        // Duplicate leaderboard flags were first-wins silent.
+        for bad in [
+            vec![
+                "leaderboard",
+                "--format",
+                "json",
+                "--format",
+                "md",
+                "A=/tmp/x",
+            ],
+            vec![
+                "leaderboard",
+                "--require-provenance",
+                "--require-provenance",
+                "A=/tmp/x",
+            ],
+            vec!["leaderboard", "A|B=/tmp/x"],
+            vec!["leaderboard", "[x](http://evil.example)=/tmp/x"],
+            vec!["analyze", " A =/tmp/x", "A=/tmp/y"],
+        ] {
+            assert!(run(&args(&bad)).is_err(), "args: {bad:?}");
+        }
+        // JSON: Unicode whitespace is not JSON whitespace.
+        for bad in ["{\"a\":\u{a0}1}", "{\"a\":\u{b}1}"] {
+            assert!(Json::parse(bad).is_err(), "json: {bad:?}");
+        }
+        // Many distinct keys parse (duplicate check is not
+        // quadratic); a late duplicate still rejects.
+        let mut many = String::from("{");
+        for i in 0..20_000 {
+            if i > 0 {
+                many.push(',');
+            }
+            many.push_str(&format!("\"k{i}\":0"));
+        }
+        many.push('}');
+        assert!(Json::parse(&many).is_ok());
+        let dup = format!("{},\"k0\":1}}", &many[..many.len() - 1]);
+        assert!(Json::parse(&dup).is_err());
+        // Capped read: /dev/zero reports length 0 in metadata
+        // but streams forever; the read itself is capped.
+        #[cfg(unix)]
+        assert!(read_file_capped("/dev/zero").is_err());
+    }
+
+    #[test]
+    fn empirical_laws_validate_args_and_caps() {
+        // Correspondence for lean/EmpiricalCliUi.lean: accepted
+        // argv consumes exactly its declared flags; caps are
+        // iff value <= max; answer caps are monotone.
+        let a = args(&["--seed", "1", "--ladder"]);
+        assert!(validate_args("t", &a, &["--seed"], &["--ladder"], &[]).is_ok());
+        for bad in [
+            vec!["--seed"],
+            vec!["--seed", "1", "--seed", "2"],
+            vec!["--ladder", "--ladder"],
+            vec!["junk"],
+            vec!["--unknown", "1"],
+        ] {
+            assert!(
+                validate_args("t", &args(&bad), &["--seed"], &["--ladder"], &[]).is_err(),
+                "{bad:?}"
+            );
+        }
+        // Repeatable flag may repeat; non-repeatable may not.
+        let rep = args(&["--param", "a=1", "--param", "b=2"]);
+        assert!(validate_args("t", &rep, &[], &[], &["--param"]).is_ok());
+        for v in [0usize, 1, 10, 10_000, 10_001, usize::MAX] {
+            assert_eq!(cap_usize("t", "--n", v, 10_000).is_ok(), v <= 10_000);
+        }
+        assert!(check_answers("t", &["x".to_string()]).is_ok());
+        assert!(check_answers("t", &vec!["x".to_string(); MAX_ANSWERS + 1]).is_err());
+        assert!(valid_json_number("0"));
+        assert!(valid_json_number("-0.5e+10"));
+        for bad in ["", "-", "01", "1.", ".5", "+1", "1e", "1e+", "--1", "1..2"] {
+            assert!(!valid_json_number(bad), "{bad:?}");
+        }
+        // fmt_f64: non-finite is null (no data), never a bare
+        // NaN/inf token; finite integral prints as integer.
+        assert_eq!(fmt_f64(f64::NAN), "null");
+        assert_eq!(fmt_f64(f64::INFINITY), "null");
+        assert_eq!(fmt_f64(3.0), "3");
+        assert_eq!(fmt_f64(-0.0), "0");
     }
 }
