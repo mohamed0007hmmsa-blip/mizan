@@ -5,20 +5,21 @@
 
 - **Segment:** `crates/engine-verify/src/kani_proofs.rs` (862 lines, 20 functions, 0 inline tests at snapshot)
 - **Crate:** `engine-verify`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `de72ff730bc48d1d583c2bedb676ce04a639fdf40b29221dfd2e381a26a42228`
 
 ## Canonical Lean file(s)
 
 - [`lean/RustCorrespondence.lean`](../../../../lean/RustCorrespondence.lean)
+- [`lean/ScoringFortify2.lean`](../../../../lean/ScoringFortify2.lean)
 
 ## Capability covered
 
-Bounded harness statements beside Lean scoring model.
+Governing scoring laws model-proven in Lean (validate consistency contract, exact-ideal characterisation, penalty non-negativity/monotonicity, NON_IDEAL_CAP reservation, closeness verdict dominance, saturating cast; 6 refutations) beside the bounded Kani harness statements.
 
 ## Explicit gap / refutation boundary
 
-Kani harnesses edited 2026-12-20 and not rerun in this audit; do not cite as proven.
+Executed Rust not proven equal to the Lean model; Kani harnesses not rerun in this audit and not cited as proven; f64 rounding/overflow, JSON parsing and Kani/CBMC execution not modelled.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

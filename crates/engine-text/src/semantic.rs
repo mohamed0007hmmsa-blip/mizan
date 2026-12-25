@@ -22,10 +22,10 @@
 //! DEFERRED: `engine/custom.py` custom-question tasks (being built
 //! in parallel in Python) are not ported yet; see README.
 
+use crate::custom::{semantic_private_rules, spell_number};
 use engine_core::blocks::{is_valid_token, Block, Drawing};
-use engine_core::program::{Rule, Task};
-use engine_core::py_repr_str;
-use engine_core::pyset::CellSet;
+use engine_core::program::Task;
+use engine_core::{py_repr_str, sentinel_token};
 use engine_uniqueness::propagate::prove_unique;
 use engine_verify::verify::{verify_drawing, WriteResult};
 use std::time::Instant;
@@ -441,6 +441,14 @@ pub fn arabic_glyphs() -> Vec<&'static str> {
     ARABIC_GLYPH_TABLE.iter().map(|(ch, _)| *ch).collect()
 }
 
+/// True iff `ch` starts an Arabic glyph key. One definition
+/// (copies lived in `custom` and `compositional`), reading the
+/// table directly instead of allocating `arabic_glyphs()` --
+/// a fresh Vec -- on every character tested.
+pub(crate) fn is_arabic_char(ch: char) -> bool {
+    ARABIC_GLYPH_TABLE.iter().any(|(c, _)| c.starts_with(ch))
+}
+
 /// All glyph characters in Python `GLYPHS` order (digits, Latin,
 /// Arabic -- dict merge order).
 pub fn glyph_chars() -> Vec<&'static str> {
@@ -692,101 +700,6 @@ fn render_text_drawing_at(
     Ok((drawing, (ox, oy, ox + cw - 1, oy + ch - 1)))
 }
 
-fn exclusion_cover(filled: &CellSet, width: i64, height: i64) -> Vec<Rule> {
-    // Same merged-column cover as drawing::prop_exclusion_cover_rules
-    // (kept local to mirror semantic.py's own _exclusion_cover).
-    let mut comp: Vec<Vec<(i64, i64)>> = Vec::new();
-    for x in 0..width {
-        let mut intervals: Vec<(i64, i64)> = Vec::new();
-        for y in 0..height {
-            if filled.contains(&(x, y)) {
-                continue;
-            }
-            if let Some(last) = intervals.last_mut() {
-                if y == last.1 + 1 {
-                    last.1 = y;
-                    continue;
-                }
-            }
-            intervals.push((y, y));
-        }
-        comp.push(intervals);
-    }
-    let mut rules = Vec::new();
-    let mut x = 0i64;
-    while x < width {
-        let mut x1 = x;
-        while x1 + 1 < width && comp[(x1 + 1) as usize] == comp[x as usize] {
-            x1 += 1;
-        }
-        for &(y0, y1) in &comp[x as usize] {
-            rules.push(Rule::from_pairs(
-                "exclusion",
-                &[
-                    ("x0", &x.to_string()),
-                    ("y0", &y0.to_string()),
-                    ("x1", &x1.to_string()),
-                    ("y1", &y1.to_string()),
-                ],
-            ));
-        }
-        x = x1 + 1;
-    }
-    rules
-}
-
-fn private_rules(ideal: &Drawing, color: &str) -> Vec<Rule> {
-    let filled: CellSet = ideal
-        .filled_cells()
-        .iter()
-        .map(|b| (b.x as i64, b.y as i64))
-        .collect();
-    let mut rules = exclusion_cover(&filled, ideal.width as i64, ideal.height as i64);
-    rules.push(Rule::from_pairs(
-        "equal_division",
-        &[
-            ("target", "color"),
-            ("values", color),
-            ("each", &ideal.n_filled().to_string()),
-        ],
-    ));
-    for sym in ideal.symbols_used() {
-        rules.push(Rule::from_pairs(
-            "count",
-            &[
-                ("target", "symbol"),
-                ("value", &sym),
-                ("n", &ideal.count_by_symbol(&sym).to_string()),
-                ("op", "=="),
-            ],
-        ));
-    }
-    let used = ideal.symbols_used();
-    if used.len() > 1 {
-        // Python min(used, key=count_by_symbol): first minimum wins.
-        let mut minority = used[0].clone();
-        for sym in &used[1..] {
-            if ideal.count_by_symbol(sym) < ideal.count_by_symbol(&minority) {
-                minority = sym.clone();
-            }
-        }
-        for b in ideal.filled_cells() {
-            if b.symbol == minority {
-                rules.push(Rule::from_pairs(
-                    "position",
-                    &[
-                        ("x", &b.x.to_string()),
-                        ("y", &b.y.to_string()),
-                        ("color", &b.color.clone()),
-                        ("symbol", &b.symbol.clone()),
-                    ],
-                ));
-            }
-        }
-    }
-    rules
-}
-
 /// Semantic diagnostics alongside the engine WriteResult.
 #[derive(Clone, Debug)]
 pub struct SemanticResult {
@@ -830,16 +743,6 @@ impl SemanticResult {
             self.write.to_json()
         )
     }
-}
-
-/// Valid sentinel token distinct from every reserved token.
-fn sentinel_token<'a>(base: &str, reserved: impl Iterator<Item = &'a str>) -> String {
-    let reserved: Vec<&str> = reserved.collect();
-    let mut sentinel = base.to_string();
-    while reserved.contains(&sentinel.as_str()) {
-        sentinel.push('x');
-    }
-    sentinel
 }
 
 /// One semantic drawing task: engine Task + semantic spec.
@@ -1329,7 +1232,7 @@ pub fn plain_rows(sem: &SemanticTask) -> Vec<String> {
                         } else if internal_dot.as_deref() == Some(b.symbol.as_str())
                             && sem.dot_symbol.is_some()
                         {
-                            sem.dot_symbol.clone().unwrap()
+                            sem.dot_symbol.clone().unwrap_or_else(|| b.symbol.clone())
                         } else {
                             b.symbol.clone()
                         }
@@ -1428,85 +1331,11 @@ impl Default for SemanticOptions {
     }
 }
 
-/// Spell a non-negative integer in English words. Prompt
-/// conventions (scale, spacing, glyph-cell size) are spelled out
-/// rather than written as digits on purpose: a new standalone
-/// digit in the prompt could coincide with an arithmetic answer
-/// and trip `leak_check`, which would reject (and in a battery,
-/// reseed) tasks that were previously accepted -- changing task
-/// selection, which a prompt-only fix must not do.
-fn spell_number(n: usize) -> String {
-    const ONES: [&str; 20] = [
-        "zero",
-        "one",
-        "two",
-        "three",
-        "four",
-        "five",
-        "six",
-        "seven",
-        "eight",
-        "nine",
-        "ten",
-        "eleven",
-        "twelve",
-        "thirteen",
-        "fourteen",
-        "fifteen",
-        "sixteen",
-        "seventeen",
-        "eighteen",
-        "nineteen",
-    ];
-    const TENS: [&str; 10] = [
-        "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
-    ];
-    fn under_thousand(n: usize, ones: &[&str; 20], tens: &[&str; 10]) -> String {
-        let mut parts: Vec<String> = Vec::new();
-        if n >= 100 {
-            parts.push(format!("{} hundred", ones[n / 100]));
-        }
-        let rest = n % 100;
-        if rest >= 20 {
-            if rest.is_multiple_of(10) {
-                parts.push(tens[rest / 10].to_string());
-            } else {
-                parts.push(format!("{}-{}", tens[rest / 10], ones[rest % 10]));
-            }
-        } else if rest > 0 {
-            parts.push(ones[rest].to_string());
-        }
-        parts.join(" ")
-    }
-    if n < 20 {
-        return ONES[n].to_string();
-    }
-    let mut parts: Vec<String> = Vec::new();
-    let mut rest = n;
-    for (value, name) in [
-        (1_000_000_000usize, "billion"),
-        (1_000_000, "million"),
-        (1_000, "thousand"),
-    ] {
-        if rest >= value {
-            parts.push(format!(
-                "{} {name}",
-                under_thousand(rest / value, &ONES, &TENS)
-            ));
-            rest %= value;
-        }
-    }
-    if rest > 0 {
-        parts.push(under_thousand(rest, &ONES, &TENS));
-    }
-    parts.join(" ")
-}
-
 /// Whether the composed answer actually contains dot ink ('o'
 /// cells in the canonical glyphs). The prompt may promise a dot
 /// symbol only when this is true (semantic audit 2026-12-20:
 /// 380 of 476 sampled glyph tasks promised one with no dot ink).
-fn answer_has_dot_ink(answer_text: &str) -> bool {
+pub fn answer_has_dot_ink(answer_text: &str) -> bool {
     answer_text.chars().any(|ch| {
         glyph_rows(&ch.to_string())
             .map(|rows| rows.iter().any(|row| row.contains('o')))
@@ -1674,7 +1503,7 @@ fn build_semantic_task(
             py_repr_str(&answer_text)
         ));
     }
-    let rules = private_rules(&ideal, color);
+    let rules = semantic_private_rules(&ideal, color);
     let mut symbol_set: Vec<String> = vec![internal_symbol.clone()];
     if let Some(d) = &internal_dot {
         if !symbol_set.contains(d) {
@@ -1861,9 +1690,18 @@ fn fit_grid(
     padding: usize,
 ) -> Result<(usize, usize), String> {
     let (_, cw, ch) = compose_text(text, scale, 1)?;
+    let pad2 = padding
+        .checked_mul(2)
+        .ok_or_else(|| "padding too large".to_string())?;
     Ok((
-        width.unwrap_or(cw + 2 * padding),
-        height.unwrap_or(ch + 2 * padding),
+        match width {
+            Some(w) => w,
+            None => cw.checked_add(pad2).ok_or("grid width overflow")?,
+        },
+        match height {
+            Some(h) => h,
+            None => ch.checked_add(pad2).ok_or("grid height overflow")?,
+        },
     ))
 }
 
@@ -1875,12 +1713,16 @@ pub fn generate_arithmetic_task(
     op: &str,
     opts: &SemanticOptions,
 ) -> Result<SemanticTask, String> {
+    // Checked at the root (fuzz 2026-12-23): plain a+b/a-b/a*b
+    // panicked on i64 extremes (MAX+MAX, MIN*-1) for library
+    // callers; overflow is a loud error, never a panic or wrap.
     let result = match op {
-        "+" => a + b,
-        "-" => a - b,
-        "*" => a * b,
+        "+" => a.checked_add(b),
+        "-" => a.checked_sub(b),
+        "*" => a.checked_mul(b),
         _ => return Err(format!("unsupported op {} (use +, -, *)", py_repr_str(op))),
-    };
+    }
+    .ok_or_else(|| format!("arithmetic {a} {op} {b} overflows i64"))?;
     if result < 0 {
         return Err(
             "negative results need a minus glyph task; choose operands with a non-negative result"
@@ -1892,8 +1734,10 @@ pub fn generate_arithmetic_task(
     let (w, h) = fit_grid(&answer, scale, opts.width, opts.height, opts.padding)?;
     let mut cand_set: Vec<String> = Vec::new();
     for d in -12..=12i64 {
-        if result + d >= 0 {
-            let s = (result + d).to_string();
+        // checked: result near i64::MAX (even MAX+0) used to panic
+        // here via result+12; out-of-range candidates are skipped.
+        if let Some(cand) = result.checked_add(d).filter(|c| *c >= 0) {
+            let s = cand.to_string();
             if !cand_set.contains(&s) {
                 cand_set.push(s);
             }
@@ -2022,6 +1866,38 @@ mod tests {
         assert_eq!(sem.answer_text, "105");
         assert!(leak_check(&sem).is_empty());
         assert!(!sem.prompt().contains("105"));
+    }
+
+    #[test]
+    fn arithmetic_i64_extremes_are_loud_errors_not_panics() {
+        // Fuzz 2026-12-23 root fix: MAX+MAX, MIN*-1 panicked in
+        // the generator; even MAX+0 panicked via the result+12
+        // candidate band. Overflow errors; MAX+0 now generates
+        // with the band truncated at i64::MAX.
+        let opts = fast_opts();
+        for (a, b, op) in [
+            (i64::MAX, i64::MAX, "+"),
+            (i64::MIN, -1, "*"),
+            (i64::MIN, 1, "-"),
+            (i64::MAX, -1, "-"),
+        ] {
+            let err = generate_arithmetic_task(a, b, op, &opts).unwrap_err();
+            assert!(err.contains("overflows i64"), "{a} {op} {b}: {err}");
+        }
+        // Result i64::MAX-1: the +12 candidate band crosses
+        // i64::MAX and must truncate, not panic. (MAX+0 itself
+        // is rejected by the leak check -- the prompt would
+        // contain the answer -- also a loud error, not a panic.)
+        let sem = generate_arithmetic_task(i64::MAX / 2, 2, "*", &opts).unwrap();
+        assert_eq!(sem.answer_text, (i64::MAX - 1).to_string());
+        assert!(sem.candidates.contains(&i64::MAX.to_string()));
+        assert!(generate_arithmetic_task(i64::MAX, 0, "+", &opts).is_err());
+        // Huge padding is a loud error, not an overflow panic.
+        let bad = SemanticOptions {
+            padding: usize::MAX,
+            ..fast_opts()
+        };
+        assert!(generate_arithmetic_task(1, 2, "+", &bad).is_err());
     }
 
     #[test]

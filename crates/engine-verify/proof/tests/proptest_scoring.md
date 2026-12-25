@@ -5,20 +5,20 @@
 
 - **Segment:** `crates/engine-verify/tests/proptest_scoring.rs` (1318 lines, 26 functions, 14 inline tests at snapshot)
 - **Crate:** `engine-verify`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `f132f1ae9047f536e9992c088600cc65322705c78f75ccd9cead1e0d4c0146b6`
 
 ## Canonical Lean file(s)
 
-- None. This segment makes no Lean theorem claim.
+- [`lean/ScoringFortify2.lean`](../../../../lean/ScoringFortify2.lean)
 
 ## Capability covered
 
-Executable regression/property evidence.
+Governing scoring laws model-proven in Lean (validate consistency contract, exact-ideal characterisation, penalty non-negativity/monotonicity, NON_IDEAL_CAP reservation, closeness verdict dominance, saturating cast; 6 refutations); property tests sample the executed Rust against them.
 
 ## Explicit gap / refutation boundary
 
-Tests sample behavior; they do not prove whole program.
+Executed Rust not proven equal to the Lean model; f64 rounding/overflow and JSON parsing not modelled; property tests sample, they do not prove the whole program.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

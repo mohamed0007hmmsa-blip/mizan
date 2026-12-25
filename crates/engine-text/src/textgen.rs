@@ -377,20 +377,12 @@ pub fn describe(task: &Task) -> String {
     lines.join("\n") + "\n"
 }
 
-/// Remove TASK/SEED bookkeeping lines from a canonical description.
+/// Remove TASK/SEED bookkeeping lines from a canonical
+/// description. One definition, in `engine-verify` (the READ
+/// comparison there strips both sides); this was a second,
+/// identical copy before 2026-12-23.
 pub fn strip_task_seed_lines(text: &str) -> String {
-    let kept_owned: Vec<String> = engine_core::py_splitlines(text)
-        .into_iter()
-        .filter(|ln| {
-            let t = ln.trim();
-            !(t.starts_with("TASK ") || t.starts_with("SEED "))
-        })
-        .collect();
-    if kept_owned.is_empty() {
-        String::new()
-    } else {
-        kept_owned.join("\n") + "\n"
-    }
+    engine_verify::verify::strip_task_seed_lines(text)
 }
 
 fn rule_sentence(rule: &Rule) -> String {
@@ -667,7 +659,9 @@ fn replace_color_words(text: &str) -> String {
         }
         match matched {
             Some(name) => {
-                out.push_str(color_code(name).unwrap());
+                if let Some(code) = color_code(name) {
+                    out.push_str(code);
+                }
                 i += name.chars().count();
             }
             None => {
@@ -689,7 +683,7 @@ pub fn prompt_symbol(task: &Task) -> String {
     }
     let legend: Vec<String> = legend_colors
         .iter()
-        .map(|c| format!("{}={}", color_code(c).unwrap(), c))
+        .filter_map(|c| color_code(c).map(|code| format!("{code}={c}")))
         .collect();
     let head = format!(
         "You are solving a drawing task. No internet, no tools, no search. \

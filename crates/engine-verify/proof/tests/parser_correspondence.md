@@ -5,20 +5,20 @@
 
 - **Segment:** `crates/engine-verify/tests/parser_correspondence.rs` (686 lines, 21 functions, 11 inline tests at snapshot)
 - **Crate:** `engine-verify`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `67c4c150cebc8acbaf5a71a19de240508fe4527a2ce6bb35fb9f331f36ece9b9`
 
 ## Canonical Lean file(s)
 
-- None. This segment makes no Lean theorem claim.
+- [`lean/ParserCorrespondenceFortify2.lean`](../../../../lean/ParserCorrespondenceFortify2.lean)
 
 ## Capability covered
 
-Executable regression/property evidence.
+Governing parser laws model-proven in Lean (token/cell parser shape exactness under adversarial counts, vocab closure, wrong-count issue, format/parse round-trip; 6 refutations); correspondence tests sample the executed Rust.
 
 ## Explicit gap / refutation boundary
 
-Tests sample behavior; they do not prove whole program.
+Executed Rust not proven equal to the Lean model; string mechanics are the stated boundary; tests sample behavior, they do not prove the whole program.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

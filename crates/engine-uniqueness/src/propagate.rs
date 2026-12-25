@@ -16,7 +16,19 @@
 //! (weak arc consistency -- never forces a cell filled), count,
 //! equal_division, adjacency_ban, adjacency_require. NOT
 //! propagated: percentage, mixed (documented incompleteness, safe
-//! by construction). Singleton-consistency probing runs on grids
+//! by construction).
+//!
+//! Completeness scope, declared (2026-12-23): propagation
+//! completeness is claimed ONLY for definite-Horn / forced-cell
+//! encodings (every clause at most one positive literal), where
+//! forced cells are exactly the derived cells and the derivation
+//! is the certificate (`lean/PropagatorCompleteness.lean`).
+//! Outside Horn propagation is sound but incomplete -- a unique
+//! solution can exist with nothing derivable -- and this general
+//! propagator likewise stalls on some unique tasks
+//! (`lean/Propagation.lean` R1). "Stalled" never means "not
+//! unique". See [`declare_clause_encoding_scope`].
+//! Singleton-consistency probing runs on grids
 //! of at most [`PROBE_MAX_CELLS`] cells, bounded by
 //! [`PROBE_BUDGET`] probe fixpoints.
 //!
@@ -29,11 +41,61 @@
 use engine_core::blocks::{Block, Drawing};
 use engine_core::program::Rule;
 use engine_rules::rules::{
-    cells_in_direction, pyramid_cells, try_check_rule, validate_rule_params,
+    cells_in_direction, try_check_rule, try_pyramid_cells, validate_rule_params,
 };
 
 /// Probing runs only on grids up to this many cells.
 pub const PROBE_MAX_CELLS: usize = 25;
+
+/// Largest grid [`propagate`] will set up domains for
+/// (1024x1024; the house grid cap in the text families is
+/// 1,000,000 cells and issued drawing tasks are far smaller).
+/// The previous admission (16,777,216 cells, no other bound)
+/// let a 4096x4096 grid with one no-op rule cost ~4s / ~900MiB
+/// of domain setup, and alphabet/rule/parameter sizes were
+/// unbounded (2026-12-24 audit, mirroring the `count_solutions`
+/// setup bounds). Above any `MAX_PROPAGATE_*` bound the result
+/// is a typed refusal: status "stalled", `refusal = Some(..)`,
+/// no assignment -- unproven, never a verdict, decided before
+/// any setup work.
+pub const MAX_PROPAGATE_CELLS: usize = 1_048_576;
+/// Largest alphabet pair count (`colors.len() * symbols.len()`)
+/// [`propagate`] accepts (issued tasks use at most 8x8=64; the
+/// house gate pair bound, as in `count_solutions`). Setup dedup
+/// is quadratic in each alphabet and every token is cloned per
+/// pair: a 50,000-symbol alphabet on a 2x2 grid cost ~10s
+/// before the first propagation step (2026-12-24 audit).
+pub const MAX_PROPAGATE_ALPHABET_PAIRS: usize = 4096;
+/// Largest rule count [`propagate`] accepts. Private-constraint
+/// certification legitimately carries up to ~2 rules per cell
+/// (exclusion cover + position pins) on a 1,000,000-cell grid,
+/// so this sits above that; the per-kind work estimate below
+/// prices what each rule actually materialises.
+pub const MAX_PROPAGATE_RULES: usize = 4_194_304;
+/// Largest total rule-parameter bytes [`propagate`] accepts
+/// (private rules on a 1,000,000-cell grid carry ~30MB; one
+/// forged `equal_division` values list must not dwarf that).
+pub const MAX_PROPAGATE_RULE_PARAM_BYTES: usize = 67_108_864;
+/// Largest domain-mask word count (`cells * ceil((pairs+1)/64)`)
+/// [`propagate`] accepts: domains are one mask allocation per
+/// cell, so cells and palette size multiply (1,000,000 cells x
+/// a 64x64 palette cost ~1.3s / ~530MiB of setup alone).
+pub const MAX_PROPAGATE_DOMAIN_WORDS: u128 = 16_777_216;
+/// Deterministic work budget for one [`propagate`] call, in
+/// estimated units: the preflight setup estimate (dedup, token
+/// cloning, domains, per-kind compiled structures) plus a
+/// per-rule scan charge on every fixpoint round and probing
+/// trial. There is no node budget here to price any of this --
+/// 2,000 adjacency rules on a 64x64 grid cost ~22s / ~820MiB
+/// of compiled neighbour lists, and 20,000 count rules on a
+/// 100x100 grid ~8s of fixpoint scanning (2026-12-24 audit).
+/// The budget is a function of the inputs alone (never wall
+/// time), sits ~4x above the largest legitimate shape
+/// (1,000,000 cells, ~500,000 private rules), and exhausting
+/// it is the same typed refusal as an over-bound setup:
+/// "stalled", never a verdict. In-bound inputs run the
+/// unchanged algorithm and produce identical results.
+pub const MAX_PROPAGATE_WORK: u128 = 268_435_456;
 
 /// Maximum probe fixpoints per `propagate` call. Exhausting it
 /// means "stalled", never a guess.
@@ -58,6 +120,14 @@ pub struct PropagationResult {
     pub cells_forced: usize,
     /// Total cells.
     pub cells_total: usize,
+    /// Typed refusal reason when the input was rejected
+    /// before setup (above a declared `MAX_PROPAGATE_*`
+    /// bound) or the deterministic work budget ran out:
+    /// status is "stalled" and there is no assignment, so a
+    /// refusal can never read as a verdict. `None` when
+    /// propagation actually ran to a fixpoint (proven,
+    /// stalled, or contradiction on the merits).
+    pub refusal: Option<String>,
 }
 
 impl PropagationResult {
@@ -72,15 +142,23 @@ impl PropagationResult {
             Some(d) => d.to_json(),
             None => "null".to_string(),
         };
+        // The refusal key appears only when present, so the
+        // JSON of every in-bound result is byte-identical to
+        // the Python-shaped original.
+        let refusal = match &self.refusal {
+            Some(reason) => format!(", \"refusal\": {}", engine_core::json_str(reason)),
+            None => String::new(),
+        };
         format!(
             "{{\"status\": {}, \"assignment\": {}, \"steps\": [{}], \
-             \"n_steps\": {}, \"cells_forced\": {}, \"cells_total\": {}}}",
+             \"n_steps\": {}, \"cells_forced\": {}, \"cells_total\": {}{}}}",
             engine_core::json_str(&self.status),
             assignment,
             steps.join(", "),
             self.n_steps,
             self.cells_forced,
-            self.cells_total
+            self.cells_total,
+            refusal
         )
     }
 }
@@ -253,6 +331,12 @@ struct Propagator {
     steps: Vec<String>,
     collect_steps: bool,
     compiled: Vec<Compiled>,
+    /// Deterministic work units charged so far (setup estimate
+    /// seed + fixpoint/probe scan charges).
+    work: u128,
+    /// Set when the work budget ran out; the result is then a
+    /// typed refusal, not a contradiction.
+    refusal: Option<String>,
 }
 
 impl Propagator {
@@ -262,6 +346,7 @@ impl Propagator {
         height: usize,
         colors: &[String],
         symbols: &[String],
+        setup_work: u128,
     ) -> Propagator {
         // Alphabets are sets: duplicate entries must not create
         // duplicate tokens (distinct bits, same drawing value).
@@ -301,9 +386,24 @@ impl Propagator {
             steps: Vec::new(),
             collect_steps: true,
             compiled: Vec::new(),
+            work: setup_work,
+            refusal: None,
         };
         prop.compiled = rules.iter().map(|r| prop.compile(r)).collect();
         prop
+    }
+
+    /// Charge deterministic work units; false (and a typed
+    /// refusal recorded) once the budget is exhausted.
+    fn charge(&mut self, units: u128) -> bool {
+        self.work = self.work.saturating_add(units);
+        if self.work > MAX_PROPAGATE_WORK && self.refusal.is_none() {
+            self.refusal = Some(format!(
+                "propagation work budget of {MAX_PROPAGATE_WORK} units exhausted; \
+                 setup and fixpoint scanning are not otherwise priced"
+            ));
+        }
+        self.refusal.is_none()
     }
 
     fn idx(&self, x: i64, y: i64) -> usize {
@@ -349,6 +449,10 @@ impl Propagator {
             return Ok(false);
         }
         let count = new.popcount();
+        // Each restriction allocates a mask and (usually) a
+        // certificate step string; charge both so step volume
+        // is priced by the same budget.
+        self.charge(self.words as u128 + 16);
         self.domains[idx] = new;
         if self.collect_steps {
             let (x, y) = self.xy(idx);
@@ -468,8 +572,19 @@ impl Propagator {
                     && apex_y.saturating_add(rows - 1) < self.height as i64
                     && apex_x.saturating_sub(rows - 1) >= 0
                     && apex_x.saturating_add(rows - 1) < self.width as i64;
+                // Checked twin: `propagate` gates
+                // width*height <= MAX_PROPAGATE_CELLS and a
+                // fitting pyramid has rows <= height and
+                // rows <= width, so rows^2 <= width*height
+                // and this cannot error today. If it ever
+                // did, Unsatisfiable (the corrupt-rule
+                // refusal above) is fail-safe: it can never
+                // certify uniqueness.
                 let pyramid = if fits {
-                    pyramid_cells(apex_x, apex_y, rows)
+                    match try_pyramid_cells(apex_x, apex_y, rows) {
+                        Ok(cells) => cells,
+                        Err(e) => return Compiled::Unsatisfiable { label: e },
+                    }
                 } else {
                     Vec::new()
                 };
@@ -503,7 +618,6 @@ impl Propagator {
                     vec![axis]
                 };
                 let mut pairs = Vec::new();
-                let mut seen: Vec<(usize, usize)> = Vec::new();
                 for y in 0..self.height as i64 {
                     for x in 0..self.width as i64 {
                         for ax in &axes {
@@ -518,9 +632,13 @@ impl Propagator {
                                 y
                             };
                             let (a, b) = (self.idx(x, y), self.idx(mx, my));
-                            if a != b && !seen.contains(&(b, a)) {
+                            // Mirror is an involution and cells are
+                            // visited in idx order, so each unordered
+                            // pair is first met as (min, max): a < b
+                            // emits the same pairs in the same order
+                            // as the old seen-Vec scan, in O(cells).
+                            if a < b {
                                 pairs.push((a, b));
-                                seen.push((a, b));
                             }
                         }
                     }
@@ -533,7 +651,14 @@ impl Propagator {
             "tiling" => {
                 let (px, py) = (int("period_x"), int("period_y"));
                 let mut pairs = Vec::new();
-                let mut seen: Vec<(usize, usize)> = Vec::new();
+                // Duplicate (a, b) pairs are impossible unless a
+                // period is 0: a fixes the source cell, and the three
+                // offsets (px,0), (0,py), (px,py) are pairwise distinct
+                // iff px != 0 and py != 0. Only the degenerate case
+                // needs a seen-set; the common case is a plain push.
+                let mut seen: std::collections::HashSet<(usize, usize)> =
+                    std::collections::HashSet::new();
+                let dedup = px == 0 || py == 0;
                 for y in 0..self.height as i64 {
                     for x in 0..self.width as i64 {
                         for (ox, oy) in [(px, 0), (0, py), (px, py)] {
@@ -546,9 +671,8 @@ impl Propagator {
                                 && ny < self.height as i64
                             {
                                 let (a, b) = (self.idx(x, y), self.idx(nx, ny));
-                                if !seen.contains(&(a, b)) {
+                                if !dedup || seen.insert((a, b)) {
                                     pairs.push((a, b));
-                                    seen.push((a, b));
                                 }
                             }
                         }
@@ -906,13 +1030,50 @@ impl Propagator {
         }
     }
 
+    /// Estimated scan cost of one `prop_one` call, charged
+    /// before it runs so a single rule cannot overshoot the
+    /// budget by more than its own (already charged) scan.
+    fn scan_cost(&self, entry: &Compiled) -> u128 {
+        let cells = self.n_cells as u128;
+        let words = self.words as u128;
+        let tokens = self.tokens.len() as u128;
+        match entry {
+            Compiled::Position { .. } => words + 16,
+            Compiled::Exclusion { cells: cs, .. } | Compiled::Construction { cells: cs, .. } => {
+                cs.len() as u128 * (words + 4)
+            }
+            Compiled::Symmetry { pairs, .. } => pairs.len() as u128 * (words * 2 + 4),
+            // Per pair, every filled bit of each end is tested
+            // against the other end's mask.
+            Compiled::Tiling { pairs, .. } => {
+                pairs.len() as u128 * (tokens * words * 2 + words + 4)
+            }
+            Compiled::Count { .. } => cells * (words * 2 + 16),
+            Compiled::EqualDivision { masks, .. } => {
+                (masks.len() as u128 + 1) * cells * (words + 4) + masks.len() as u128 * words
+            }
+            // Per cell: domain clone, neighbour scan, and (ban)
+            // every first-mask bit tested against neighbours.
+            Compiled::Adjacency { neighbours, .. } => {
+                let nb: u128 = neighbours.iter().map(|v| v.len() as u128).sum();
+                cells * (words * 4 + 64 + tokens * words / 8) + nb * 4
+            }
+            Compiled::Nop | Compiled::Unsatisfiable { .. } => 1,
+        }
+    }
+
     /// Iterate all propagators until no domain changes. Returns
-    /// "proven" (all singleton) or "stalled".
+    /// "proven" (all singleton) or "stalled". Exhausting the
+    /// work budget is an `Err` here; callers distinguish it
+    /// from a contradiction via `self.refusal`.
     fn fixpoint(&mut self) -> Result<&'static str, Contradiction> {
         loop {
             let mut changed = false;
             for i in 0..self.compiled.len() {
                 let entry = self.compiled[i].clone();
+                if !self.charge(self.scan_cost(&entry)) {
+                    return Err(Contradiction("work budget exhausted".to_string()));
+                }
                 changed |= self.prop_one(&entry)?;
             }
             if !changed {
@@ -960,7 +1121,147 @@ fn result_from(prop: &Propagator, status: &str) -> PropagationResult {
         n_steps: prop.steps.len(),
         cells_forced: prop.cells_forced(),
         cells_total: prop.n_cells,
+        refusal: prop.refusal.clone(),
     }
+}
+
+/// Preflight setup bounds + work estimate, decided before any
+/// setup work (see `MAX_PROPAGATE_*`). Returns the typed
+/// refusal, or the setup work units to seed the budget with.
+/// The estimate itself is linear in the rule/parameter/alphabet
+/// sizes the caller already allocated; every quadratic or
+/// multiplicative term setup would pay is charged, per rule
+/// kind, mirroring `Propagator::compile`.
+fn setup_estimate(
+    rules: &[Rule],
+    width: usize,
+    height: usize,
+    colors: &[String],
+    symbols: &[String],
+) -> Result<u128, String> {
+    let cells = width.checked_mul(height);
+    if cells.is_none_or(|n| n > MAX_PROPAGATE_CELLS) {
+        return Err(format!(
+            "propagation grid {width}x{height} exceeds {MAX_PROPAGATE_CELLS} cells; \
+             domain setup is not otherwise priced"
+        ));
+    }
+    let cells = cells.unwrap_or(0) as u128;
+    let pairs = colors.len().checked_mul(symbols.len());
+    if pairs.is_none_or(|n| n > MAX_PROPAGATE_ALPHABET_PAIRS) {
+        return Err(format!(
+            "propagation alphabet pairs {}x{} exceed {MAX_PROPAGATE_ALPHABET_PAIRS}",
+            colors.len(),
+            symbols.len()
+        ));
+    }
+    if rules.len() > MAX_PROPAGATE_RULES {
+        return Err(format!(
+            "propagation rule list of {} exceeds {MAX_PROPAGATE_RULES} rules",
+            rules.len()
+        ));
+    }
+    let param_bytes: usize = rules
+        .iter()
+        .flat_map(|r| r.params.iter())
+        .map(|(k, v)| k.len() + v.len())
+        .fold(0usize, usize::saturating_add);
+    if param_bytes > MAX_PROPAGATE_RULE_PARAM_BYTES {
+        return Err(format!(
+            "propagation rule parameters of {param_bytes} bytes exceed \
+             {MAX_PROPAGATE_RULE_PARAM_BYTES}"
+        ));
+    }
+    let tokens = pairs.unwrap_or(0) as u128 + 1;
+    let words = tokens.div_ceil(64);
+    if cells * words > MAX_PROPAGATE_DOMAIN_WORDS {
+        return Err(format!(
+            "propagation domains of {cells} cells x {words} mask words exceed \
+             {MAX_PROPAGATE_DOMAIN_WORDS} domain words"
+        ));
+    }
+    // Setup work: quadratic alphabet dedup, token string
+    // cloning (each colour cloned per symbol and vice versa),
+    // one domain mask allocation per cell, parameter scanning.
+    let color_bytes: u128 = colors.iter().map(|c| c.len() as u128).sum();
+    let symbol_bytes: u128 = symbols.iter().map(|c| c.len() as u128).sum();
+    let mut work: u128 = (colors.len() as u128).pow(2)
+        + (symbols.len() as u128).pow(2)
+        + (color_bytes * symbols.len() as u128 + symbol_bytes * colors.len() as u128) / 8
+        + cells * (words + 8)
+        + param_bytes as u128 / 8;
+    let int = |rule: &Rule, key: &str| -> i64 { rule.get(key).parse::<i64>().unwrap_or(0) };
+    for rule in rules {
+        work += 64;
+        if validate_rule_params(rule).is_err() {
+            continue; // compiles to Unsatisfiable, materialises nothing
+        }
+        work += match rule.kind.as_str() {
+            // Token membership + bit lookup scan the token list.
+            "position" => tokens * 2,
+            "exclusion" => {
+                let xs =
+                    (int(rule, "x1").min(width as i64 - 1) - int(rule, "x0").max(0) + 1).max(0);
+                let ys =
+                    (int(rule, "y1").min(height as i64 - 1) - int(rule, "y0").max(0) + 1).max(0);
+                xs as u128 * ys as u128 * 8
+            }
+            "construction" => {
+                let (apex_x, apex_y, rows) =
+                    (int(rule, "apex_x"), int(rule, "apex_y"), int(rule, "rows"));
+                let fits = rows > 0
+                    && apex_y >= 0
+                    && apex_y.saturating_add(rows - 1) < height as i64
+                    && apex_x.saturating_sub(rows - 1) >= 0
+                    && apex_x.saturating_add(rows - 1) < width as i64;
+                if fits && rule.get("shape") == "pyramid" {
+                    (rows as u128).pow(2) * 8
+                } else {
+                    0
+                }
+            }
+            "symmetry" => cells * 16,
+            "tiling" => cells * 24,
+            // One neighbour Vec allocation per cell.
+            "adjacency_ban" | "adjacency_require" => cells * 64 + tokens * 2,
+            // A target mask scans every token and ORs a mask
+            // per matching token (one symbol row / colour
+            // column of the token table).
+            "count" => {
+                let matches = if rule.get("target") == "color" {
+                    symbols.len()
+                } else {
+                    colors.len()
+                } as u128;
+                tokens + matches * words * 2
+            }
+            "equal_division" => {
+                let values = rule.get("values").matches(',').count() as u128 + 1;
+                let matches = if rule.get("target") == "color" {
+                    symbols.len()
+                } else {
+                    colors.len()
+                } as u128;
+                values * (tokens + matches * words * 2 + 17)
+            }
+            _ => 0,
+        };
+        if work > MAX_PROPAGATE_WORK {
+            return Err(format!(
+                "propagation setup estimate exceeds the work budget of \
+                 {MAX_PROPAGATE_WORK} units; compiled rule structures are \
+                 not otherwise priced"
+            ));
+        }
+    }
+    if work > MAX_PROPAGATE_WORK {
+        return Err(format!(
+            "propagation setup estimate exceeds the work budget of \
+             {MAX_PROPAGATE_WORK} units; domain and alphabet setup are \
+             not otherwise priced"
+        ));
+    }
+    Ok(work)
 }
 
 /// Deterministic fixpoint propagation over per-cell domains.
@@ -968,6 +1269,8 @@ fn result_from(prop: &Propagator, status: &str) -> PropagationResult {
 /// docs). `probe=false` skips singleton-consistency probing.
 /// Degenerate inputs (zero size, empty alphabets/rules) return
 /// "contradiction"; corrupt rules compile to unsatisfiable.
+/// Over-bound setups and work-budget exhaustion return
+/// "stalled" with a typed `refusal` (see `MAX_PROPAGATE_*`).
 pub fn propagate(
     rules: &[Rule],
     width: usize,
@@ -978,24 +1281,30 @@ pub fn propagate(
 ) -> PropagationResult {
     // Degenerate inputs are a contradiction, never "proven" and
     // never a panic (was: panic on zero size / empty alphabets).
-    let degenerate = |status: &str| PropagationResult {
+    let degenerate = |status: &str, refusal: Option<String>| PropagationResult {
         status: status.to_string(),
         assignment: None,
         steps: Vec::new(),
         n_steps: 0,
         cells_forced: 0,
         cells_total: width.saturating_mul(height),
+        refusal,
     };
     if width == 0 || height == 0 || colors.is_empty() || symbols.is_empty() || rules.is_empty() {
-        return degenerate("contradiction");
+        return degenerate("contradiction", None);
     }
-    match width.checked_mul(height) {
-        Some(n) if n <= 16_777_216 => {}
-        _ => return degenerate("stalled"),
-    }
-    let mut prop = Propagator::new(rules, width, height, colors, symbols);
+    // Declared setup bounds, decided before any setup work:
+    // nothing else prices domain/compiled-structure setup or
+    // fixpoint scanning (see MAX_PROPAGATE_*). A refusal is
+    // "stalled" plus a typed reason -- never a verdict.
+    let setup_work = match setup_estimate(rules, width, height, colors, symbols) {
+        Ok(work) => work,
+        Err(reason) => return degenerate("stalled", Some(reason)),
+    };
+    let mut prop = Propagator::new(rules, width, height, colors, symbols, setup_work);
     let status = match prop.fixpoint() {
         Ok(status) => status,
+        Err(_) if prop.refusal.is_some() => return result_from(&prop, "stalled"),
         Err(_) => return result_from(&prop, "contradiction"),
     };
     if status == "proven" {
@@ -1009,6 +1318,7 @@ pub fn propagate(
         // ideal satisfies every rule, never reach this.)
         return match probe_fixpoint(&mut prop) {
             Ok(status) => result_from(&prop, status),
+            Err(_) if prop.refusal.is_some() => result_from(&prop, "stalled"),
             Err(_) => result_from(&prop, "contradiction"),
         };
     }
@@ -1052,6 +1362,11 @@ fn probe_fixpoint(prop: &mut Propagator) -> Result<&'static str, Contradiction> 
                     continue;
                 }
                 probes += 1;
+                // The trial domain clone is per-probe setup;
+                // the trial fixpoint charges its own scans.
+                if !prop.charge(prop.n_cells as u128 * (prop.words as u128 + 8)) {
+                    return Err(Contradiction("work budget exhausted".to_string()));
+                }
                 let mut trial = prop.domains.clone();
                 trial[idx] = bit.clone();
                 // Silent fixpoint on a scratch copy.
@@ -1110,6 +1425,7 @@ pub fn prove_unique(
             n_steps: 0,
             cells_forced: 0,
             cells_total: width.saturating_mul(height),
+            refusal: None,
         };
     }
     let result = propagate(rules, width, height, colors, symbols, probe);
@@ -1133,15 +1449,143 @@ pub fn prove_unique(
             n_steps: result.n_steps,
             cells_forced: result.cells_forced,
             cells_total: result.cells_total,
+            refusal: result.refusal,
         };
     }
     result
+}
+
+// ---------------------------------------------------------------------------
+// Declared completeness scope (2026-12-23; lean/PropagatorCompleteness.lean)
+// ---------------------------------------------------------------------------
+
+/// Completeness scope of a propagation certificate, declared so no
+/// caller can read more into a result than is proved. Completeness
+/// (forced cells = derived cells, derivation = certificate, no
+/// branching needed) is claimed ONLY for definite-Horn / forced-cell
+/// encodings: every clause has at most one positive literal. Outside
+/// that class propagation is sound but incomplete -- two cells with
+/// clauses `[(x0|x1), (!x0|x1), (x0|!x1)]` have the unique solution
+/// (true, true) yet unit propagation derives nothing, and this
+/// module's general drawing propagator likewise stalls on some
+/// unique tasks (`lean/Propagation.lean`, refutation R1;
+/// percentage/mixed rules are not propagated at all). A "stalled"
+/// result therefore NEVER means "not unique", in either scope:
+/// uniqueness beyond Horn rests on the construction certificate or
+/// exhaustive search, different evidence, not a derivation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompletenessScope {
+    /// Every clause has at most one positive literal: propagation
+    /// completeness is proved (least model; forced = derived).
+    HornForcedCell,
+    /// Some clause has two or more positive literals (or the
+    /// encoding is empty): soundness only, no completeness claim.
+    OutsideHorn,
+}
+
+impl CompletenessScope {
+    /// True iff propagation completeness is claimed in this scope.
+    pub fn completeness_claimed(self) -> bool {
+        matches!(self, CompletenessScope::HornForcedCell)
+    }
+
+    /// The kind of uniqueness evidence a certificate in this scope
+    /// may carry, named so the two are never conflated.
+    pub fn certificate_kind(self) -> &'static str {
+        match self {
+            CompletenessScope::HornForcedCell => "horn-derivation",
+            CompletenessScope::OutsideHorn => {
+                "construction-or-exhaustive (not propagation-complete)"
+            }
+        }
+    }
+
+    /// Whether a stalled propagation proves non-uniqueness. Never:
+    /// incompleteness outside Horn and the general propagator's
+    /// documented stalls both refute that reading.
+    pub fn stalled_means_nonunique(self) -> bool {
+        false
+    }
+}
+
+/// One-line boundary statement for certificate detail strings.
+pub const COMPLETENESS_SCOPE_BOUNDARY: &str = "propagation completeness \
+    claimed only for Horn/forced-cell encodings; outside Horn sound \
+    but incomplete, stalled never means non-unique \
+    (lean/PropagatorCompleteness.lean)";
+
+/// Declare the completeness scope of a clause encoding given as
+/// `(positive_literals, negative_literals)` per clause. Horn iff the
+/// encoding is non-empty and every clause has at most one positive
+/// literal; an empty encoding claims nothing (conservative). This
+/// classifies an encoding a family presents as clauses; it does not
+/// assert that arbitrary drawing rule kinds encode as Horn clauses.
+pub fn declare_clause_encoding_scope(clause_sign_counts: &[(usize, usize)]) -> CompletenessScope {
+    if !clause_sign_counts.is_empty() && clause_sign_counts.iter().all(|&(pos, _)| pos <= 1) {
+        CompletenessScope::HornForcedCell
+    } else {
+        CompletenessScope::OutsideHorn
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use engine_core::program::Rule;
+
+    mod scope_tests {
+        use super::*;
+
+        #[test]
+        fn horn_scope_claims_completeness_outside_does_not() {
+            // Forced-cell shapes: facts, body->head, goal clauses.
+            let horn = declare_clause_encoding_scope(&[(1, 0), (1, 2), (0, 3)]);
+            assert_eq!(horn, CompletenessScope::HornForcedCell);
+            assert!(horn.completeness_claimed());
+            assert_eq!(horn.certificate_kind(), "horn-derivation");
+            // The Lean counterexample: unique solution (true, true),
+            // one non-Horn clause, propagation derives nothing.
+            let counter = declare_clause_encoding_scope(&[(2, 0), (1, 1), (1, 1)]);
+            assert_eq!(counter, CompletenessScope::OutsideHorn);
+            assert!(!counter.completeness_claimed());
+            // Empty encoding claims nothing; stalled never refutes
+            // uniqueness in either scope.
+            assert_eq!(
+                declare_clause_encoding_scope(&[]),
+                CompletenessScope::OutsideHorn
+            );
+            assert!(!horn.stalled_means_nonunique());
+            assert!(!counter.stalled_means_nonunique());
+            assert!(COMPLETENESS_SCOPE_BOUNDARY.contains("only for Horn"));
+        }
+
+        #[test]
+        fn scope_classifier_fuzz_matches_spec() {
+            // Deterministic LCG fuzz: 20,000 random encodings checked
+            // against the spec (non-empty and every pos <= 1 iff Horn).
+            let mut state: u64 = 0x2026_1223_5eed_u64;
+            let mut next = move || {
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                (state >> 33) as usize
+            };
+            for _ in 0..20_000 {
+                let n = next() % 9;
+                let clauses: Vec<(usize, usize)> =
+                    (0..n).map(|_| (next() % 4, next() % 4)).collect();
+                let expect_horn = !clauses.is_empty() && clauses.iter().all(|&(p, _)| p <= 1);
+                let scope = declare_clause_encoding_scope(&clauses);
+                assert_eq!(
+                    scope == CompletenessScope::HornForcedCell,
+                    expect_horn,
+                    "clauses={clauses:?}"
+                );
+                assert_eq!(scope.completeness_claimed(), expect_horn);
+                assert!(!scope.stalled_means_nonunique());
+            }
+        }
+    }
 
     fn alphabets() -> (Vec<String>, Vec<String>) {
         (
@@ -1258,6 +1702,165 @@ mod tests {
         let result = prove_unique(&rules, &wrong, 3, 1, &colors, &symbols, true);
         assert_eq!(result.status, "stalled");
         assert!(result.assignment.is_none());
+    }
+
+    #[test]
+    fn setup_bounds_are_typed_refusals() {
+        // Regression (next16 safety): propagate priced nothing
+        // -- 4096x4096 cells with one no-op rule cost ~4s /
+        // ~900MiB of domain setup, a 50,000-symbol alphabet on
+        // 2x2 ~10s of quadratic dedup, 2,000 adjacency rules on
+        // 64x64 ~22s / ~820MiB of compiled neighbour lists, and
+        // 20,000 count rules on 100x100 ~8s of fixpoint
+        // scanning. Above the declared MAX_PROPAGATE_* bounds
+        // (or the deterministic work budget) the answer is a
+        // typed refusal: "stalled", no assignment, reason
+        // named, decided before setup; in-bound behaviour is
+        // the fingerprint-verified unchanged path.
+        let (colors, symbols) = alphabets();
+        let nop = vec![Rule::from_pairs(
+            "percentage",
+            &[
+                ("target", "color"),
+                ("value", "red"),
+                ("p", "50"),
+                ("op", "=="),
+            ],
+        )];
+        // Oversize grid.
+        let out = propagate(&nop, MAX_PROPAGATE_CELLS + 1, 1, &colors, &symbols, false);
+        assert_eq!(out.status, "stalled");
+        assert!(out.assignment.is_none());
+        assert!(out.refusal.as_deref().is_some_and(|r| r.contains("cells")));
+        // Oversize alphabet (pairs bound), small grid.
+        let big_symbols: Vec<String> = (0..=MAX_PROPAGATE_ALPHABET_PAIRS)
+            .map(|i| format!("s{i}"))
+            .collect();
+        let out = propagate(&nop, 2, 2, &colors[..1], &big_symbols, false);
+        assert_eq!(out.status, "stalled");
+        assert!(out.refusal.as_deref().is_some_and(|r| r.contains("pairs")));
+        // Domain-words interaction: in-bound cells and pairs,
+        // multiplicative domain masks.
+        let colors64: Vec<String> = (0..64).map(|i| format!("c{i}")).collect();
+        let symbols64: Vec<String> = (0..64).map(|i| format!("s{i}")).collect();
+        let out = propagate(&nop, 1000, 1000, &colors64, &symbols64, false);
+        assert_eq!(out.status, "stalled");
+        assert!(out
+            .refusal
+            .as_deref()
+            .is_some_and(|r| r.contains("domain words")));
+        // Compiled-structure work: adjacency rules each
+        // materialise one neighbour Vec per cell.
+        let many_adjacency: Vec<Rule> = (0..5_000)
+            .map(|_| {
+                Rule::from_pairs(
+                    "adjacency_ban",
+                    &[
+                        ("first", "color:red"),
+                        ("second", "color:blue"),
+                        ("direction", "any"),
+                        ("radius", "1"),
+                    ],
+                )
+            })
+            .collect();
+        let out = propagate(&many_adjacency, 64, 64, &colors, &symbols, false);
+        assert_eq!(out.status, "stalled");
+        assert!(out
+            .refusal
+            .as_deref()
+            .is_some_and(|r| r.contains("work budget")));
+        // Equal-division compile work: values x tokens masks.
+        let values = "c0".to_string() + &",c0".repeat(50_000);
+        let equaldiv = vec![Rule::from_pairs(
+            "equal_division",
+            &[
+                ("target", "color"),
+                ("values", values.as_str()),
+                ("each", "1"),
+            ],
+        )];
+        let out = propagate(&equaldiv, 2, 2, &colors64, &symbols64, false);
+        assert_eq!(out.status, "stalled");
+        assert!(out
+            .refusal
+            .as_deref()
+            .is_some_and(|r| r.contains("work budget")));
+        // Fixpoint scan work: one tiling rule over a 4096-pair
+        // palette tests every filled bit of every pair; the
+        // scan charge refuses it before the first round.
+        let tiling = vec![Rule::from_pairs(
+            "tiling",
+            &[("period_x", "1"), ("period_y", "1")],
+        )];
+        let out = propagate(&tiling, 64, 64, &colors64, &symbols64, false);
+        assert_eq!(out.status, "stalled");
+        assert!(out
+            .refusal
+            .as_deref()
+            .is_some_and(|r| r.contains("work budget")));
+        // Oversize rule-parameter bytes (one huge values list).
+        let huge_values = "r".repeat(MAX_PROPAGATE_RULE_PARAM_BYTES + 1);
+        let huge_rule = vec![Rule {
+            kind: "equal_division".into(),
+            params: vec![
+                ("target".into(), "color".into()),
+                ("values".into(), huge_values),
+                ("each".into(), "1".into()),
+            ],
+        }];
+        let out = propagate(&huge_rule, 2, 2, &colors, &symbols, false);
+        assert_eq!(out.status, "stalled");
+        assert!(out.refusal.as_deref().is_some_and(|r| r.contains("bytes")));
+        // prove_unique surfaces the same refusal, never proven.
+        let ideal = Drawing::from_cells(MAX_PROPAGATE_CELLS + 1, 1, [Block::new(0, 0, "red", "*")]);
+        let out = prove_unique(
+            &nop,
+            &ideal,
+            MAX_PROPAGATE_CELLS + 1,
+            1,
+            &colors,
+            &symbols,
+            false,
+        );
+        assert_eq!(out.status, "stalled");
+        assert!(out.refusal.is_some());
+        // Refusal JSON carries the typed reason.
+        assert!(out.to_json().contains("\"refusal\":"));
+    }
+
+    #[test]
+    fn in_bound_result_fingerprint_unchanged() {
+        // Exact pre-patch JSON (captured 2026-12-24): in-bound
+        // results carry no refusal and serialise identically.
+        let (colors, symbols) = alphabets();
+        let rules = vec![
+            Rule::from_pairs(
+                "position",
+                &[("x", "0"), ("y", "0"), ("color", "red"), ("symbol", "*")],
+            ),
+            Rule::from_pairs(
+                "exclusion",
+                &[("x0", "1"), ("y0", "0"), ("x1", "1"), ("y1", "0")],
+            ),
+        ];
+        let ideal = Drawing::from_cells(2, 1, [Block::new(0, 0, "red", "*")]);
+        let out = prove_unique(&rules, &ideal, 2, 1, &colors, &symbols, true);
+        assert_eq!(out.status, "proven");
+        assert!(out.refusal.is_none());
+        assert_eq!(
+            out.to_json(),
+            "{\"status\": \"proven\", \"assignment\": {\"width\": 2, \"height\": 1, \
+             \"cells\": [{\"x\": 0, \"y\": 0, \"color\": \"red\", \"symbol\": \"*\"}]}, \
+             \"steps\": [\"position (0,0)=red:*: cell (0,0) restricted to 1 value(s)\", \
+             \"exclusion (1,0)-(1,0): cell (1,0) restricted to 1 value(s)\"], \
+             \"n_steps\": 2, \"cells_forced\": 2, \"cells_total\": 2}"
+        );
+        // Degenerate inputs keep their pre-patch channel:
+        // contradiction, no refusal.
+        let out = propagate(&[], 1, 1, &colors, &symbols, false);
+        assert_eq!(out.status, "contradiction");
+        assert!(out.refusal.is_none());
     }
 
     #[test]

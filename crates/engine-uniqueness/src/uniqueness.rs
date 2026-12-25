@@ -49,19 +49,19 @@
 //! Python exceptions become `Err(String)` with the same
 //! message where Python raises (`check_uniqueness` on an ideal
 //! violating its own rules; the internal AssertionErrors for a
-//! broken counter / freedom witness). Unknown rule kinds panic
-//! with Python's `UnknownRuleKind` message, matching
-//! [`engine_rules::rules::check_rule`].
+//! broken counter / freedom witness). Inside
+//! [`count_solutions`] an unknown rule kind (or an over-bound
+//! pyramid) is the degenerate unproven outcome, never a panic
+//! and never a silently skipped constraint.
 
 use crate::propagate::prove_unique;
 use engine_core::blocks::{Block, Drawing};
 use engine_core::program::{Rule, Task};
-use engine_core::py_repr_str;
+use engine_core::rule_int_param as int_param;
 use engine_rules::rules::{
-    check_rule, percent_to_count, pyramid_cells, rule_identity, try_check_rule,
-    validate_rule_params,
+    percent_to_count, rule_identity, try_check_rule, try_pyramid_cells, validate_rule_params,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 /// Minimum task strength: at least this many rules.
@@ -79,6 +79,43 @@ pub const DEFAULT_NODE_BUDGET: u64 = 100000;
 /// Default value of the accepted-but-ignored `time_budget_s`
 /// parameter (call compatibility); never cuts a search.
 pub const DEFAULT_TIME_BUDGET_S: f64 = 10.0;
+
+/// Largest grid [`count_solutions`] will set up a search for
+/// (256x256; issued tasks are at most 7x7 and the largest
+/// complexity grids 41x41). The node budget bounds only the
+/// search, NOT the setup: symmetry classes, per-class domains
+/// and six neighbour lists per cell are materialised before
+/// the first node, so a 1024x1024 grid cost ~26s of setup at
+/// node_budget=1 and the previous 16_777_216-cell admission
+/// extrapolated past 400s / multiple GiB (2026-12-24 audit).
+/// Above this bound the count is refused typed
+/// (`refusal = Some(..)`, count 0, `exhausted = false`):
+/// unproven, never a verdict, decided before any setup.
+pub const MAX_COUNT_CELLS: usize = 65_536;
+/// Largest alphabet pair count (`alphabet.len() *
+/// colors.len()`) [`count_solutions`] accepts (issued tasks
+/// use at most 8x8=64; the house gate pair bound). Setup
+/// dedup/mention scans are quadratic in palette size: a
+/// 50_000-symbol alphabet on a 2x2 grid cost ~11.6s before
+/// the first node (2026-12-24 audit).
+pub const MAX_COUNT_ALPHABET_PAIRS: usize = 4096;
+/// Largest rule count [`count_solutions`] accepts; setup and
+/// every search node scan the rule list, so an unbounded
+/// forged rule list is time amplification the node budget
+/// does not price. Issued tasks carry dozens of rules.
+pub const MAX_COUNT_RULES: usize = 4096;
+/// Largest total rule-parameter bytes [`count_solutions`]
+/// accepts; one `equal_division` values list with a million
+/// entries makes the mentioned-value scan quadratic before
+/// the first node. Legitimate lists name palette values.
+pub const MAX_COUNT_RULE_PARAM_BYTES: usize = 262_144;
+/// Largest stored-solution cell count
+/// (`min(cap, node_budget + 1) * cells`) [`count_solutions`]
+/// accepts: every stored solution is a full drawing, and at
+/// most one solution is found per search node, so this
+/// bounds solution memory without refusing the internal
+/// density probe (cap 1e9, node budget 800, small grids).
+pub const MAX_COUNT_SOLUTION_CELLS: u128 = 16_777_216;
 
 /// Density-probe budgets for ranking discriminator candidates
 /// (see the Python module comment): cap effectively infinite,
@@ -227,16 +264,6 @@ pub fn expanded_alphabet(alphabet: &[String], rules: &[Rule]) -> Vec<String> {
     out
 }
 
-fn int_param(rule: &Rule, key: &str) -> i64 {
-    let raw = rule.get(key);
-    raw.parse::<i64>().unwrap_or_else(|_| {
-        panic!(
-            "invalid literal for int() with base 10: {}",
-            py_repr_str(raw)
-        )
-    })
-}
-
 /// Python `side.partition(":")`: (before, after); no colon
 /// gives (side, "").
 fn partition_side(side: &str) -> (&str, &str) {
@@ -246,12 +273,17 @@ fn partition_side(side: &str) -> (&str, &str) {
     }
 }
 
-/// Python `_rect_cells`: row-major rectangle cells.
-fn rect_cells(rect: (i64, i64, i64, i64)) -> Vec<(i64, i64)> {
+/// Python `_rect_cells`: row-major rectangle cells, clamped
+/// to the grid (as in engine-rules). Both callers discard
+/// out-of-grid cells, so clamping changes no result; without
+/// it a forged exclusion rectangle (x1=y1=100000) tried to
+/// materialise 10^10 cells and OOM-killed the process
+/// instead of returning the degenerate/count outcome.
+fn rect_cells(rect: (i64, i64, i64, i64), width: i64, height: i64) -> Vec<(i64, i64)> {
     let (x0, y0, x1, y1) = rect;
     let mut out = Vec::new();
-    for y in y0..=y1 {
-        for x in x0..=x1 {
+    for y in y0.max(0)..=y1.min(height - 1) {
+        for x in x0.max(0)..=x1.min(width - 1) {
             out.push((x, y));
         }
     }
@@ -280,6 +312,13 @@ pub struct CountOutcome {
     pub seconds: f64,
     /// Whether the budget was exhausted.
     pub exhausted: bool,
+    /// Typed refusal reason when the input was rejected
+    /// before searching (degenerate or above a declared
+    /// `MAX_COUNT_*` bound): count is 0 and `exhausted` is
+    /// false, so a refusal can never read as a verdict.
+    /// `None` when the search actually ran (including a
+    /// budget- or cap-stopped search).
+    pub refusal: Option<String>,
 }
 
 /// Result of [`check_uniqueness`] / [`enforce_uniqueness`].
@@ -918,11 +957,14 @@ impl Counter {
         }
         if i == self.order.len() {
             let drawing = self.build();
-            if self
-                .rules
-                .iter()
-                .all(|rule| check_rule(rule, &drawing).satisfied)
-            {
+            // Checked form, not the panicking wrapper: an
+            // `Err` (gate/checker drift) counts as NOT
+            // satisfied, so it can never certify a solution.
+            if self.rules.iter().all(|rule| {
+                try_check_rule(rule, &drawing)
+                    .map(|r| r.satisfied)
+                    .unwrap_or(false)
+            }) {
                 self.solutions.push(drawing);
             }
             return;
@@ -973,28 +1015,77 @@ pub fn count_solutions(
     // Previously width=0 panicked (division), an empty palette
     // "counted" the empty drawing as the unique solution, and
     // bogus rule parameters panicked at the leaf checker.
-    let degenerate = |t0: Instant| CountOutcome {
+    let degenerate = |t0: Instant, reason: String| CountOutcome {
         count: 0,
         solutions: Vec::new(),
         nodes: 0,
         seconds: t0.elapsed().as_secs_f64(),
         exhausted: false,
+        refusal: Some(reason),
     };
-    if width == 0
-        || height == 0
-        || alphabet.is_empty()
-        || colors.is_empty()
-        || cap == 0
-        || width
-            .checked_mul(height)
-            .map(|n| n > 16_777_216)
-            .unwrap_or(true)
+    // Declared setup bounds, decided before any setup work:
+    // the node budget prices search nodes only, while setup
+    // materialises per-cell/per-class structures and scans
+    // palettes and rules quadratically (see MAX_COUNT_*).
+    // A refusal is the existing degenerate channel plus a
+    // typed reason -- count 0, not exhausted, never a verdict.
+    let cells = width.checked_mul(height);
+    let param_bytes: usize = rules
+        .iter()
+        .flat_map(|r| r.params.iter())
+        .map(|(k, v)| k.len() + v.len())
+        .sum();
+    let refusal = if cells.is_none_or(|n| n > MAX_COUNT_CELLS) {
+        Some(format!(
+            "count grid {width}x{height} exceeds {MAX_COUNT_CELLS} cells; \
+             setup is not priced by the node budget"
+        ))
+    } else if alphabet
+        .len()
+        .checked_mul(colors.len())
+        .is_none_or(|n| n > MAX_COUNT_ALPHABET_PAIRS)
     {
-        return degenerate(t0);
+        Some(format!(
+            "count alphabet pairs {}x{} exceed {MAX_COUNT_ALPHABET_PAIRS}",
+            alphabet.len(),
+            colors.len()
+        ))
+    } else if rules.len() > MAX_COUNT_RULES {
+        Some(format!(
+            "count rule list of {} exceeds {MAX_COUNT_RULES} rules",
+            rules.len()
+        ))
+    } else if param_bytes > MAX_COUNT_RULE_PARAM_BYTES {
+        Some(format!(
+            "count rule parameters of {param_bytes} bytes exceed \
+             {MAX_COUNT_RULE_PARAM_BYTES}"
+        ))
+    } else if (cap as u128).min(node_budget as u128 + 1) * cells.unwrap_or(0) as u128
+        > MAX_COUNT_SOLUTION_CELLS
+    {
+        Some(format!(
+            "count cap {cap} on {} cells could store more than \
+             {MAX_COUNT_SOLUTION_CELLS} solution cells",
+            cells.unwrap_or(0)
+        ))
+    } else {
+        None
+    };
+    if let Some(reason) = refusal {
+        return degenerate(t0, reason);
+    }
+    if width == 0 || height == 0 || alphabet.is_empty() || colors.is_empty() || cap == 0 {
+        return degenerate(
+            t0,
+            "degenerate count input (zero dimension, empty palette, or cap 0)".to_string(),
+        );
     }
     for rule in rules {
         if validate_rule_params(rule).is_err() {
-            return degenerate(t0);
+            return degenerate(
+                t0,
+                format!("rule kind {:?} has invalid parameters", rule.kind),
+            );
         }
     }
     let alphabet_owned = dedup(alphabet);
@@ -1099,6 +1190,7 @@ pub fn count_solutions(
                     nodes: 0,
                     seconds: t0.elapsed().as_secs_f64(),
                     exhausted: true,
+                    refusal: None,
                 };
             }
             let Some(&ci) = cell_class.get(&pos) else {
@@ -1108,6 +1200,7 @@ pub fn count_solutions(
                     nodes: 0,
                     seconds: t0.elapsed().as_secs_f64(),
                     exhausted: true,
+                    refusal: None,
                 };
             };
             if let Some(existing) = fixed.get(&ci) {
@@ -1118,17 +1211,22 @@ pub fn count_solutions(
                         nodes: 0,
                         seconds: t0.elapsed().as_secs_f64(),
                         exhausted: true,
+                        refusal: None,
                     };
                 }
             }
             fixed.insert(ci, Some(want));
         } else if rule.kind == "exclusion" {
-            for pos in rect_cells((
-                int_param(rule, "x0"),
-                int_param(rule, "y0"),
-                int_param(rule, "x1"),
-                int_param(rule, "y1"),
-            )) {
+            for pos in rect_cells(
+                (
+                    int_param(rule, "x0"),
+                    int_param(rule, "y0"),
+                    int_param(rule, "x1"),
+                    int_param(rule, "y1"),
+                ),
+                width as i64,
+                height as i64,
+            ) {
                 let Some(&ci) = cell_class.get(&pos) else {
                     continue;
                 };
@@ -1140,6 +1238,7 @@ pub fn count_solutions(
                             nodes: 0,
                             seconds: t0.elapsed().as_secs_f64(),
                             exhausted: true,
+                            refusal: None,
                         };
                     }
                 }
@@ -1150,11 +1249,28 @@ pub fn count_solutions(
     let mut pyramid: Vec<(i64, i64)> = Vec::new();
     for rule in rules {
         if rule.kind == "construction" {
-            for cell in pyramid_cells(
+            // Checked twin, not the panicking wrapper: a
+            // construction rule with a huge `rows` passes
+            // `validate_rule_params` (canonical ints only) but
+            // its pyramid is above the engine cell bound.
+            // That is degenerate/unproven, never a panic and
+            // never a verdict (regression: rows=100000 used
+            // to panic here, breaking this function's
+            // degenerate-never-panic contract).
+            let cells = match try_pyramid_cells(
                 int_param(rule, "apex_x"),
                 int_param(rule, "apex_y"),
                 int_param(rule, "rows"),
             ) {
+                Ok(cells) => cells,
+                Err(_) => {
+                    return degenerate(
+                        t0,
+                        "construction pyramid above the engine cell bound".to_string(),
+                    )
+                }
+            };
+            for cell in cells {
                 if !pyramid.contains(&cell) {
                     pyramid.push(cell);
                 }
@@ -1181,6 +1297,7 @@ pub fn count_solutions(
             nodes: 0,
             seconds: t0.elapsed().as_secs_f64(),
             exhausted: true,
+            refusal: None,
         };
     }
 
@@ -1241,17 +1358,24 @@ pub fn count_solutions(
     let n_cells = width * height;
     let cell_idx = |x: i64, y: i64| -> usize { (y as usize) * width + x as usize };
 
+    // First-seen order is part of the encoding; the set/map only
+    // replace the O(pairs^2) `contains` scan and the linear
+    // `position()` lookup per class-domain entry.
     let mut all_pairs: Vec<(String, String)> = Vec::new();
+    let mut seen_pairs: BTreeSet<&(String, String)> = BTreeSet::new();
     for dom in &class_domain {
         for pair in dom.iter().flatten() {
-            if !all_pairs.contains(pair) {
+            if seen_pairs.insert(pair) {
                 all_pairs.push(pair.clone());
             }
         }
     }
-    let pair_to_id = |pair: &(String, String)| -> i64 {
-        all_pairs.iter().position(|p| p == pair).unwrap() as i64
-    };
+    let pair_ids: BTreeMap<&(String, String), i64> = all_pairs
+        .iter()
+        .enumerate()
+        .map(|(i, pair)| (pair, i as i64))
+        .collect();
+    let pair_to_id = |pair: &(String, String)| -> i64 { pair_ids[pair] };
     let val_color: Vec<String> = all_pairs.iter().map(|p| p.0.clone()).collect();
     let val_symbol: Vec<String> = all_pairs.iter().map(|p| p.1.clone()).collect();
     let class_domain_ids: Vec<Vec<i64>> = class_domain
@@ -1278,19 +1402,29 @@ pub fn count_solutions(
             let mut per_cell: Vec<Vec<usize>> = Vec::new();
             for y in 0..height as i64 {
                 for x in 0..width as i64 {
+                    // Direction/radius are literals and bounds
+                    // were checked positive at entry, so this
+                    // cannot error today; if it ever does, the
+                    // degenerate outcome is the typed refusal,
+                    // not a panic.
+                    let neighbours = match engine_rules::rules::cells_in_direction(
+                        width as i64,
+                        height as i64,
+                        x,
+                        y,
+                        radius,
+                        direction,
+                    ) {
+                        Ok(neighbours) => neighbours,
+                        Err(_) => {
+                            return degenerate(t0, "neighbour construction failed".to_string())
+                        }
+                    };
                     per_cell.push(
-                        engine_rules::rules::cells_in_direction(
-                            width as i64,
-                            height as i64,
-                            x,
-                            y,
-                            radius,
-                            direction,
-                        )
-                        .unwrap_or_else(|e| panic!("{e}"))
-                        .into_iter()
-                        .map(|(nx, ny)| cell_idx(nx, ny))
-                        .collect(),
+                        neighbours
+                            .into_iter()
+                            .map(|(nx, ny)| cell_idx(nx, ny))
+                            .collect(),
                     );
                 }
             }
@@ -1306,7 +1440,13 @@ pub fn count_solutions(
         for y in 0..height as i64 {
             for x in 0..width as i64 {
                 for (ox, oy) in [(px, 0), (0, py), (px, py)] {
-                    let (nx, ny) = (x + ox, y + oy);
+                    // Checked: a forged period near i64::MAX
+                    // has no in-grid partner, it does not
+                    // overflow-panic (partial_ok already
+                    // checks the same arithmetic).
+                    let Some((nx, ny)) = x.checked_add(ox).zip(y.checked_add(oy)) else {
+                        continue;
+                    };
                     if nx >= 0 && nx < width as i64 && ny >= 0 && ny < height as i64 {
                         let (a, b) = (cell_idx(x, y), cell_idx(nx, ny));
                         if !tile_idx[a].contains(&b) {
@@ -1325,22 +1465,18 @@ pub fn count_solutions(
     let mut class_check_idx: Vec<Vec<usize>> = Vec::new();
     let mut class_changed_idx: Vec<Vec<usize>> = Vec::new();
     for idxs in &class_cells_idx {
+        // Collect then sort+dedup: the old `contains` scan made
+        // building each check set quadratic in its size; the
+        // stored order was the sorted order either way.
         let mut check_set: Vec<usize> = idxs.clone();
         for &idx in idxs {
             for per_cell in neigh_by_dr.values() {
-                for &nb in &per_cell[idx] {
-                    if !check_set.contains(&nb) {
-                        check_set.push(nb);
-                    }
-                }
+                check_set.extend_from_slice(&per_cell[idx]);
             }
-            for &partner in &tile_idx[idx] {
-                if !check_set.contains(&partner) {
-                    check_set.push(partner);
-                }
-            }
+            check_set.extend_from_slice(&tile_idx[idx]);
         }
-        check_set.sort();
+        check_set.sort_unstable();
+        check_set.dedup();
         class_check_idx.push(check_set);
         let mut changed = idxs.clone();
         changed.sort();
@@ -1443,12 +1579,16 @@ pub fn count_solutions(
                 });
             }
             "exclusion" => {
-                let mut cells: Vec<usize> = rect_cells((
-                    int_param(rule, "x0"),
-                    int_param(rule, "y0"),
-                    int_param(rule, "x1"),
-                    int_param(rule, "y1"),
-                ))
+                let mut cells: Vec<usize> = rect_cells(
+                    (
+                        int_param(rule, "x0"),
+                        int_param(rule, "y0"),
+                        int_param(rule, "x1"),
+                        int_param(rule, "y1"),
+                    ),
+                    width as i64,
+                    height as i64,
+                )
                 .into_iter()
                 .filter(|&(x, y)| x >= 0 && x < width as i64 && y >= 0 && y < height as i64)
                 .map(|(x, y)| cell_idx(x, y))
@@ -1458,22 +1598,43 @@ pub fn count_solutions(
                 compiled.push(Compiled::Exclusion { cells });
             }
             "construction" => {
-                let mut cells: Vec<usize> = pyramid_cells(
+                // Checked twin; over-bound pyramid is the
+                // degenerate outcome (see the static-filter
+                // site above), never the wrapper's panic.
+                let pyramid = match try_pyramid_cells(
                     int_param(rule, "apex_x"),
                     int_param(rule, "apex_y"),
                     int_param(rule, "rows"),
-                )
-                .into_iter()
-                .filter(|&(x, y)| x >= 0 && x < width as i64 && y >= 0 && y < height as i64)
-                .map(|(x, y)| cell_idx(x, y))
-                .collect();
+                ) {
+                    Ok(cells) => cells,
+                    Err(_) => {
+                        return degenerate(
+                            t0,
+                            "construction pyramid above the engine cell bound".to_string(),
+                        )
+                    }
+                };
+                let mut cells: Vec<usize> = pyramid
+                    .into_iter()
+                    .filter(|&(x, y)| x >= 0 && x < width as i64 && y >= 0 && y < height as i64)
+                    .map(|(x, y)| cell_idx(x, y))
+                    .collect();
                 cells.sort();
                 cells.dedup();
                 compiled.push(Compiled::Construction { cells });
             }
             "symmetry" => compiled.push(Compiled::Symmetry),
             "tiling" => compiled.push(Compiled::Tiling),
-            other => panic!("unknown rule kind {}", py_repr_str(other)),
+            // Entry gate above returns the degenerate outcome
+            // for any rule failing `validate_rule_params`
+            // (unknown kind included) before compilation, so
+            // this arm is unreachable through the gate. It is
+            // the same degenerate refusal, not a panic and
+            // never a skip: skipping an unknown rule would
+            // under-count constraints and could certify a
+            // non-unique task as unique, while degenerate is
+            // unproven and certifies nothing.
+            _other => return degenerate(t0, "rule kind has no counter encoding".to_string()),
         }
     }
 
@@ -1557,6 +1718,7 @@ pub fn count_solutions(
             nodes: counter.nodes,
             seconds: t0.elapsed().as_secs_f64(),
             exhausted,
+            refusal: None,
         };
     }
     let counter = std::thread::scope(|scope| {
@@ -1566,17 +1728,24 @@ pub fn count_solutions(
                 counter.search(0);
                 counter
             }) {
-            Ok(handle) => handle
-                .join()
-                .unwrap_or_else(|e| std::panic::resume_unwind(e)),
-            Err(_) => {
-                // Spawn failed before moving: cannot recover the
-                // counter; this path is unreachable in practice
-                // (512MB is virtual reservation only).
-                panic!("could not spawn counter thread");
-            }
+            Ok(handle) => Some(
+                handle
+                    .join()
+                    .unwrap_or_else(|e| std::panic::resume_unwind(e)),
+            ),
+            // Spawn failed (OS resource): the counter is lost
+            // with the un-run closure, and running the deep
+            // search inline risks a stack-overflow abort, which
+            // is strictly worse. Report through the existing
+            // degenerate channel below (count 0, NOT exhausted:
+            // an unproven lower bound, never a verdict) instead
+            // of panicking.
+            Err(_) => None,
         }
     });
+    let Some(counter) = counter else {
+        return degenerate(t0, "deep-search thread spawn failed".to_string());
+    };
     let exhausted = !counter.budget_hit && counter.solutions.len() < cap;
     CountOutcome {
         count: counter.solutions.len(),
@@ -1586,6 +1755,7 @@ pub fn count_solutions(
         // Exact only when the search ran to completion: hitting
         // the cap means the count is a LOWER BOUND.
         exhausted,
+        refusal: None,
     }
 }
 
@@ -1621,12 +1791,14 @@ pub fn count_solutions_default(
 /// rules). Python `_freedom_orbit`.
 fn freedom_orbit(cell: (i64, i64), ideal: &Drawing, rules: &[Rule]) -> Vec<(i64, i64)> {
     let (width, height) = (ideal.width as i64, ideal.height as i64);
-    let filled: Vec<(i64, i64)> = ideal
+    let filled: std::collections::HashSet<(i64, i64)> = ideal
         .filled_cells()
         .iter()
         .map(|b| (b.x as i64, b.y as i64))
         .collect();
     let mut orbit: Vec<(i64, i64)> = vec![cell];
+    let mut in_orbit: std::collections::HashSet<(i64, i64)> =
+        std::collections::HashSet::from([cell]);
     let mut stack: Vec<(i64, i64)> = vec![cell];
     while let Some((x, y)) = stack.pop() {
         let mut linked: Vec<(i64, i64)> = Vec::new();
@@ -1647,8 +1819,24 @@ fn freedom_orbit(cell: (i64, i64), ideal: &Drawing, rules: &[Rule]) -> Vec<(i64,
                 }
             } else if rule.kind == "tiling" {
                 let (px, py) = (int_param(rule, "period_x"), int_param(rule, "period_y"));
-                for (ox, oy) in [(px, 0), (0, py), (px, py), (-px, 0), (0, -py), (-px, -py)] {
-                    let (nx, ny) = (x + ox, y + oy);
+                // Checked negation/addition: a forged period
+                // at i64::MIN/MAX has no in-grid partner, it
+                // does not overflow-panic.
+                let offsets = [
+                    (Some(px), Some(0)),
+                    (Some(0), Some(py)),
+                    (Some(px), Some(py)),
+                    (px.checked_neg(), Some(0)),
+                    (Some(0), py.checked_neg()),
+                    (px.checked_neg(), py.checked_neg()),
+                ];
+                for (ox, oy) in offsets {
+                    let Some((nx, ny)) = ox
+                        .and_then(|ox| x.checked_add(ox))
+                        .zip(oy.and_then(|oy| y.checked_add(oy)))
+                    else {
+                        continue;
+                    };
                     if nx >= 0 && nx < width && ny >= 0 && ny < height && filled.contains(&(nx, ny))
                     {
                         linked.push((nx, ny));
@@ -1657,7 +1845,7 @@ fn freedom_orbit(cell: (i64, i64), ideal: &Drawing, rules: &[Rule]) -> Vec<(i64,
             }
         }
         for nxt in linked {
-            if !orbit.contains(&nxt) {
+            if in_orbit.insert(nxt) {
                 orbit.push(nxt);
                 stack.push(nxt);
             }
@@ -1795,7 +1983,12 @@ fn mapped_ideal(
 /// rule set (mirrors `engine/drawing.py`
 /// `_uniqueness_attemptable` bounds).
 fn enumeration_feasible(rules: &[Rule], width: usize, height: usize) -> bool {
-    let n_cells = width * height;
+    // Checked: a forged huge grid must read as "not feasible",
+    // never overflow-panic (debug) or wrap to a small cell
+    // count that looks enumerable (release).
+    let Some(n_cells) = width.checked_mul(height) else {
+        return false;
+    };
     if n_cells <= 25 {
         return true;
     }
@@ -1948,11 +2141,14 @@ pub fn check_uniqueness(
         let mut report = UniquenessReport::new(
             false,
             "unproven",
-            format!(
-                "exhaustive check unproven: budget hit after {} nodes in \
-                 {:.2}s (cap {cap} solutions, found {})",
-                outcome.nodes, outcome.seconds, outcome.count
-            ),
+            match &outcome.refusal {
+                Some(reason) => format!("exhaustive check unproven: refused: {reason}"),
+                None => format!(
+                    "exhaustive check unproven: budget hit after {} nodes in \
+                     {:.2}s (cap {cap} solutions, found {})",
+                    outcome.nodes, outcome.seconds, outcome.count
+                ),
+            },
         );
         report.nodes = outcome.nodes;
         report.seconds = outcome.seconds;
@@ -2227,7 +2423,7 @@ pub fn verify_task_certificate(task: &Task) -> Result<UniquenessReport, String> 
             true,
             &task.uniqueness_method,
             format!(
-                "certificate re-verified by forced propagation in {} steps",
+                "certificate re-verified by forced propagation in {} steps (scope: completeness claimed only for Horn/forced-cell encodings; stalled never means non-unique)",
                 result.n_steps
             ),
         );
@@ -2274,7 +2470,12 @@ pub fn filter_confirmed(tasks: &[Task]) -> Vec<&Task> {
 // ---------------------------------------------------------------------------
 
 fn rule_holds(rule: &Rule, drawing: &Drawing) -> bool {
-    check_rule(rule, drawing).satisfied
+    // Checked form: an invalid rule does not hold (the
+    // candidate is rejected by callers), never a panic and
+    // never a silent pass.
+    try_check_rule(rule, drawing)
+        .map(|r| r.satisfied)
+        .unwrap_or(false)
 }
 
 /// Python `_combinations_sorted`: combinations of the sorted
@@ -2611,7 +2812,7 @@ fn discriminator_candidates(
 
     // Rank 4 -- exclusion of a cell the other fills but the
     // ideal leaves empty.
-    let ideal_filled: Vec<(usize, usize)> =
+    let ideal_filled: std::collections::HashSet<(usize, usize)> =
         ideal.filled_cells().iter().map(|b| (b.x, b.y)).collect();
     for block in other.filled_cells() {
         let pos = (block.x, block.y);
@@ -2968,7 +3169,7 @@ fn enforce_uniqueness_impl(
                 *rank,
                 outcome.nodes,
             );
-            if best_key.is_none() || key < best_key.unwrap() {
+            if best_key.is_none_or(|b| key < b) {
                 best_key = Some(key);
                 best = Some(cand.clone());
                 if outcome.exhausted && outcome.count <= 1 {
@@ -3208,6 +3409,163 @@ mod tests {
         // Node budget binds: 1 node cannot exhaust.
         let starved = count_solutions(&rules, 2, 1, &alphabet, &colors, 10, 1, 10.0, None);
         assert!(!starved.exhausted);
+    }
+
+    #[test]
+    fn count_solutions_huge_pyramid_is_degenerate_not_panic() {
+        // Regression (next9 safety): rows=100000 passes
+        // validate_rule_params (canonical ints, shape=pyramid)
+        // but the pyramid is above the engine cell bound.
+        // This used to panic through the pyramid_cells
+        // wrapper, breaking the degenerate-never-panic
+        // contract; it must be count 0, not exhausted.
+        let rules = vec![Rule::from_pairs(
+            "construction",
+            &[
+                ("shape", "pyramid"),
+                ("apex_x", "0"),
+                ("apex_y", "0"),
+                ("rows", "100000"),
+            ],
+        )];
+        let out = count_solutions(
+            &rules,
+            3,
+            3,
+            &strings(&["*"]),
+            &strings(&["red"]),
+            2,
+            100_000,
+            10.0,
+            None,
+        );
+        assert_eq!(out.count, 0);
+        assert!(!out.exhausted);
+        assert!(out.solutions.is_empty());
+    }
+
+    #[test]
+    fn count_solutions_huge_exclusion_rect_is_clamped() {
+        // Regression (next9 safety fuzz): an exclusion rect
+        // far larger than the grid used to materialise every
+        // rect cell (OOM). Clamped to the grid, every cell is
+        // excluded, so exactly the empty drawing satisfies it.
+        let rules = vec![Rule::from_pairs(
+            "exclusion",
+            &[("x0", "0"), ("y0", "0"), ("x1", "100000"), ("y1", "100000")],
+        )];
+        let out = count_solutions(
+            &rules,
+            2,
+            2,
+            &strings(&["*"]),
+            &strings(&["red"]),
+            2,
+            100_000,
+            10.0,
+            None,
+        );
+        assert_eq!(out.count, 1);
+        assert!(out.exhausted);
+    }
+
+    #[test]
+    fn count_solutions_setup_bounds_are_typed_refusals() {
+        // Regression (next15 safety): setup (symmetry classes,
+        // per-class domains, six neighbour lists per cell,
+        // quadratic palette/rule scans) runs before the first
+        // search node, so the node budget never priced it:
+        // 1024x1024 at node_budget=1 cost ~26s of setup, a
+        // 50_000-symbol alphabet on 2x2 ~11.6s. Above the
+        // declared MAX_COUNT_* bounds the answer is a typed
+        // refusal (count 0, not exhausted, reason named),
+        // decided before setup; in-bound behaviour is the
+        // fingerprint-verified unchanged path.
+        let alpha = strings(&["*"]);
+        let colors = strings(&["red"]);
+        // Oversize grid: refused even at node_budget=1.
+        let out = count_solutions(
+            &[],
+            MAX_COUNT_CELLS + 1,
+            1,
+            &alpha,
+            &colors,
+            2,
+            1,
+            10.0,
+            None,
+        );
+        assert_eq!(out.count, 0);
+        assert!(!out.exhausted);
+        assert!(out.solutions.is_empty());
+        assert!(out.refusal.as_deref().is_some_and(|r| r.contains("cells")));
+        // Oversize alphabet (pairs bound), small grid.
+        let big_alpha: Vec<String> = (0..=MAX_COUNT_ALPHABET_PAIRS)
+            .map(|i| format!("s{i}"))
+            .collect();
+        let out = count_solutions(&[], 2, 2, &big_alpha, &colors, 2, 100_000, 10.0, None);
+        assert_eq!(out.count, 0);
+        assert!(!out.exhausted);
+        assert!(out.refusal.as_deref().is_some_and(|r| r.contains("pairs")));
+        // Oversize rule list.
+        let many_rules: Vec<Rule> = (0..=MAX_COUNT_RULES)
+            .map(|_| {
+                Rule::from_pairs(
+                    "count",
+                    &[
+                        ("target", "color"),
+                        ("value", "red"),
+                        ("n", "1"),
+                        ("op", "=="),
+                    ],
+                )
+            })
+            .collect();
+        let out = count_solutions(&many_rules, 2, 2, &alpha, &colors, 2, 100_000, 10.0, None);
+        assert_eq!(out.count, 0);
+        assert!(!out.exhausted);
+        assert!(out.refusal.as_deref().is_some_and(|r| r.contains("rules")));
+        // Oversize rule-parameter bytes (one huge values list).
+        let huge_values = "red,".repeat(MAX_COUNT_RULE_PARAM_BYTES / 4 + 1);
+        let huge_rule = vec![Rule::from_pairs(
+            "equal_division",
+            &[
+                ("target", "color"),
+                ("values", huge_values.as_str()),
+                ("each", "1"),
+            ],
+        )];
+        let out = count_solutions(&huge_rule, 2, 2, &alpha, &colors, 2, 100_000, 10.0, None);
+        assert_eq!(out.count, 0);
+        assert!(!out.exhausted);
+        assert!(out.refusal.as_deref().is_some_and(|r| r.contains("bytes")));
+        // Stored-solution bound: huge cap with a huge budget
+        // on a 2x2 grid could store unbounded drawings.
+        let out = count_solutions(&[], 2, 2, &alpha, &colors, usize::MAX, u64::MAX, 10.0, None);
+        assert_eq!(out.count, 0);
+        assert!(!out.exhausted);
+        assert!(out.refusal.as_deref().is_some_and(|r| r.contains("cap")));
+        // The internal density-probe shape (cap 1e9, node
+        // budget 800, small grid) is NOT refused: at most one
+        // solution per node bounds storage.
+        let out = count_solutions(
+            &[],
+            2,
+            2,
+            &alpha,
+            &colors,
+            SCORE_CAP,
+            SCORE_NODE_BUDGET,
+            10.0,
+            None,
+        );
+        assert!(out.refusal.is_none());
+        assert_eq!(out.count, 16);
+        assert!(out.exhausted);
+        // Ordinary in-bound count carries no refusal.
+        let out = count_solutions(&[], 3, 3, &alpha, &colors, 2, 100_000, 10.0, None);
+        assert!(out.refusal.is_none());
+        assert_eq!(out.count, 2);
     }
 
     #[test]
@@ -3541,5 +3899,13 @@ mod tests {
             .collect();
         let fresh = fresh_novel_symbol(&taken, &[]);
         assert!(!taken.contains(&fresh));
+    }
+
+    #[test]
+    fn enumeration_feasible_huge_grid_is_false_not_overflow() {
+        assert!(!enumeration_feasible(&[], usize::MAX, 2));
+        assert!(!enumeration_feasible(&[], usize::MAX, usize::MAX));
+        assert!(enumeration_feasible(&[], 5, 5));
+        assert!(!enumeration_feasible(&[], 100, 100));
     }
 }

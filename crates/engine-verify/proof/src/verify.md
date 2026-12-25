@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-verify/src/verify.rs` (1748 lines, 48 functions, 10 inline tests at snapshot)
+- **Segment:** `crates/engine-verify/src/verify.rs` (1894 lines, 57 functions, 14 inline tests at snapshot)
 - **Crate:** `engine-verify`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `6294c837a748d0d4985d4a406e93e7125c4b7b330b621d6cc852081d62baf8a0`
+- **Source SHA-256 at classification:** `bdfd151cf3b0cc73ff2473b0177accc90178b713f0d2d6a6b131bf584944ec0a`
 
 ## Canonical Lean file(s)
 

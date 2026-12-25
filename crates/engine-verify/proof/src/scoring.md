@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-verify/src/scoring.rs` (1962 lines, 54 functions, 19 inline tests at snapshot)
+- **Segment:** `crates/engine-verify/src/scoring.rs` (1962 lines, 55 functions, 19 inline tests at snapshot)
 - **Crate:** `engine-verify`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `3627f1bac87abcbf00079247d7576167b26d2ea0a5dc37bfcd8bef7952e966f3`
+- **Source SHA-256 at classification:** `05ad76a64a1f97efe914a396c565999870c31786a848261836d47a8640ac4880`
 
 ## Canonical Lean file(s)
 
@@ -16,7 +16,7 @@
 
 ## Capability covered
 
-Fixed verdict and configurable relative scoring.
+Fixed verdict and configurable relative scoring; try_rule/form_violation_count checked Option twins (rocket-fortify team2, panic wrappers unchanged).
 
 ## Explicit gap / refutation boundary
 

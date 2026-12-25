@@ -3,20 +3,21 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-uniqueness/src/uniqueness.rs` (3545 lines, 55 functions, 7 inline tests at snapshot)
+- **Segment:** `crates/engine-uniqueness/src/uniqueness.rs` (3911 lines, 58 functions, 11 inline tests at snapshot)
 - **Crate:** `engine-uniqueness`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `eed0a05d50dcb91ecd680da3c0668dfa247e366b8dd357f07d32e032bc88bedd`
+- **Source SHA-256 at classification:** `2f4861928f893ee1c5732e4a76743fb6b1ad0bb7d3a827cec2c90582a04d529b`
 
 ## Canonical Lean file(s)
 
 - [`lean/Uniqueness.lean`](../../../../lean/Uniqueness.lean)
 - [`lean/UniqueAdmission.lean`](../../../../lean/UniqueAdmission.lean)
 - [`lean/CodeCertificate.lean`](../../../../lean/CodeCertificate.lean)
+- [`lean/GateDirect.lean`](../../../../lean/GateDirect.lean)
 
 ## Capability covered
 
-Exactly-one checker and admission gate models.
+Exactly-one checker and admission gate models. Direct-decision note (2026-12-23): certificate admission 12 ordered stages modelled in lean/GateDirect.lean, differentially matched (19 certificate mutations, 3 accepted/16 rejected at expected stage); stays partial-model because prove_unique/check_uniqueness search and spec_satisfies are outside the model.
 
 ## Explicit gap / refutation boundary
 

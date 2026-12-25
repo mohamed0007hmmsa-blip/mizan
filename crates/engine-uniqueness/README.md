@@ -2,7 +2,7 @@
 
 Uniqueness proofs: forced propagation and exhaustive solution counting.
 
-**Responsibility.** Proving a task has exactly one solution: deterministic forced propagation (`propagate::prove_unique`, scales to any size) and the exhaustive counter with discriminator loop (`uniqueness::check_uniqueness`/`enforce_uniqueness`, legacy path). Core drawing headline tasks are issued only with a proof from here; other families carry their own specialized certificate checkers.
+**Responsibility.** Proving a task has exactly one solution: deterministic forced propagation (`propagate::prove_unique`; no size cap in the code, but it can stall without proving -- completeness is claimed only for Horn/forced-cell encodings, see `lean/PropagatorCompleteness.lean` and `propagate::declare_clause_encoding_scope`; outside Horn propagation is sound but incomplete and "stalled" never means "not unique") and the exhaustive counter with discriminator loop (`uniqueness::check_uniqueness`/`enforce_uniqueness`, legacy path). Core drawing headline tasks are issued only with a proof from here; other families carry their own specialized certificate checkers.
 
 **Modules.** `propagate`, `uniqueness`.
 
