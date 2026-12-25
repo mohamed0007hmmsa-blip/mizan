@@ -166,22 +166,13 @@ theorem breadth_cost_unbounded (c B : Rat) (hc : 0 < c) :
   the effective space: k families × P permutations = k·P variants,
   same table bound M. -/
 
-/-- PROVEN counting lemma: a duplicate-free list contained in
-    another list is no longer than it. -/
-theorem nodup_subset_length_le {α : Type} [DecidableEq α]
-    (succ seen : List α) (hnd : succ.Nodup)
-    (hsub : ∀ t ∈ succ, t ∈ seen) :
-    succ.length ≤ seen.length :=
-  MizanFoundation.nodup_subset_length_le succ seen hnd hsub
-#print axioms nodup_subset_length_le
-
 /-- PROVEN: memorizer with table size M succeeds on at most M
     distinct fresh tasks, regardless of task-space size. -/
 theorem memorizer_success_bound {α : Type} [DecidableEq α]
     (succ seen : List α) (hnd : succ.Nodup)
     (hsub : ∀ t ∈ succ, t ∈ seen) :
     succ.length ≤ seen.length :=
-  nodup_subset_length_le succ seen hnd hsub
+  MizanFoundation.nodup_subset_length_le succ seen hnd hsub
 #print axioms memorizer_success_bound
 
 /-- PROVEN: if table size M < task-space size N (distinct tasks),
@@ -199,7 +190,7 @@ theorem freshness_beyond_memory {α : Type} [DecidableEq α]
       by_cases ht' : t ∈ seen
       · exact ht'
       · exact absurd ⟨t, ht, ht'⟩ h
-    have := nodup_subset_length_le tasks seen hnd hsub
+    have := MizanFoundation.nodup_subset_length_le tasks seen hnd hsub
     omega
 #print axioms freshness_beyond_memory
 
@@ -236,7 +227,7 @@ theorem bounded_candidate_bound {α : Type} [DecidableEq α]
     (solved candidates : List α) (hnd : solved.Nodup)
     (hsub : ∀ t ∈ solved, t ∈ candidates) :
     solved.length ≤ candidates.length :=
-  nodup_subset_length_le solved candidates hnd hsub
+  MizanFoundation.nodup_subset_length_le solved candidates hnd hsub
 #print axioms bounded_candidate_bound
 
 /-! ## §4. Indirect GI strength, combined.

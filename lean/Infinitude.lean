@@ -62,22 +62,6 @@ structure CTask where
   cells : List Bool
 deriving DecidableEq, Repr
 
-/-- Counting lemma: a duplicate-free list contained in another
-    list is no longer than it. -/
-theorem nodup_subset_length_le {α : Type} [DecidableEq α]
-    (succ seen : List α) (hnd : succ.Nodup)
-    (hsub : ∀ t ∈ succ, t ∈ seen) :
-    succ.length ≤ seen.length :=
-  MizanFoundation.nodup_subset_length_le succ seen hnd hsub
-#print axioms nodup_subset_length_le
-
-/-- Mapping an injective function preserves duplicate-freedom. -/
-theorem nodup_map_of_injective {α β : Type} (f : α → β)
-    (hf : Function.Injective f) :
-    ∀ l : List α, l.Nodup → (l.map f).Nodup :=
-  MizanFoundation.nodup_map_of_injective f hf
-#print axioms nodup_map_of_injective
-
 /-- Appending duplicate-free disjoint lists stays
     duplicate-free. -/
 theorem nodup_append_of_disjoint {α : Type} [DecidableEq α] :
@@ -138,9 +122,9 @@ theorem task_space_infinite (tasks : List CTask) :
       · exact hn
       · exact absurd ⟨n, hn⟩ h
     have hnd : ((List.range (tasks.length + 1)).map family).Nodup :=
-      nodup_map_of_injective family family_injective _
+      MizanFoundation.nodup_map_of_injective family family_injective _
         List.nodup_range
-    have hle := nodup_subset_length_le _ tasks hnd hsub
+    have hle := MizanFoundation.nodup_subset_length_le _ tasks hnd hsub
     simp only [List.length_map, List.length_range] at hle
     omega
 #print axioms task_space_infinite
@@ -167,9 +151,9 @@ theorem allBool_nodup : ∀ n : Nat, (allBool n).Nodup
   | 0 => by simp [allBool]
   | n + 1 => by
       apply nodup_append_of_disjoint
-      · exact nodup_map_of_injective _
+      · exact MizanFoundation.nodup_map_of_injective _
           (fun a b h => by simpa using h) _ (allBool_nodup n)
-      · exact nodup_map_of_injective _
+      · exact MizanFoundation.nodup_map_of_injective _
           (fun a b h => by simpa using h) _ (allBool_nodup n)
       · intro x hx hx'
         obtain ⟨bs, _, rfl⟩ := List.mem_map.mp hx
@@ -202,7 +186,7 @@ theorem counting_bound (B : Nat) :
     ∃ tasks : List CTask, tasks.Nodup ∧ tasks.length = 2 ^ B
       ∧ ∀ t ∈ tasks, t.width = B ∧ t.height = 1 := by
   refine ⟨(allBool B).map taskOfBool,
-    nodup_map_of_injective _ taskOfBool_injective _
+    MizanFoundation.nodup_map_of_injective _ taskOfBool_injective _
       (allBool_nodup B), ?_, ?_⟩
   · simp [allBool_length]
   · intro t ht
@@ -223,7 +207,7 @@ theorem family_counting_bound (B : Nat) :
     ∃ tasks : List CTask, tasks.Nodup ∧ tasks.length = B + 1
       ∧ ∀ t ∈ tasks, t.width ≤ B + 1 := by
   refine ⟨(List.range (B + 1)).map family,
-    nodup_map_of_injective _ family_injective _
+    MizanFoundation.nodup_map_of_injective _ family_injective _
       List.nodup_range, by simp, ?_⟩
   intro t ht
   obtain ⟨n, hn, rfl⟩ := List.mem_map.mp ht
@@ -311,13 +295,13 @@ theorem finite_range_seed_map_collides (seedMap : Nat → CTask)
       · exact hne
       · exact absurd ⟨a, b, hne, hab⟩ h
     have hnd : ((List.range (tasks.length + 1)).map seedMap).Nodup :=
-      nodup_map_of_injective seedMap hinj _ List.nodup_range
+      MizanFoundation.nodup_map_of_injective seedMap hinj _ List.nodup_range
     have hsub : ∀ t ∈ (List.range (tasks.length + 1)).map seedMap,
         t ∈ tasks := by
       intro t ht
       obtain ⟨n, _, rfl⟩ := List.mem_map.mp ht
       exact hrange n
-    have hle := nodup_subset_length_le _ tasks hnd hsub
+    have hle := MizanFoundation.nodup_subset_length_le _ tasks hnd hsub
     simp only [List.length_map, List.length_range] at hle
     omega
 #print axioms finite_range_seed_map_collides
