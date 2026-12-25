@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Mizan Code Atlas: a multidimensional relation map of this codebase.
 
-Why this ships with the project: the engine is large (90 Rust files,
-~123k lines; 67 Lean files, ~64k lines) and hard to hold in one head,
+Why this ships with the project: the engine is large (102 Rust files,
+137,230 lines; 123 Lean files, 93,741 lines) and hard to hold in one head,
 human or model. The atlas applies the same generalized pattern
 machinery as the measurement engine to the code itself:
 
@@ -72,6 +72,7 @@ approximate name-convention edges, never exact proof links.
 
 import argparse
 import fnmatch
+import html
 import hashlib
 import json
 import math
@@ -82,14 +83,13 @@ import sys
 import time
 import tomllib
 from collections import Counter, defaultdict, deque
-from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT_DEFAULT = Path(__file__).resolve().parent / "code-atlas" / "out"
 # Bump whenever graph semantics change. The cache fingerprint also
 # hashes this file, so an algorithm edit cannot reuse a stale graph.
-ATLAS_SCHEMA_VERSION = 6
+ATLAS_SCHEMA_VERSION = 9  # v9: union/macro_rules/abbrev/class/instance extraction, cap flags
 
 # Declared crate layering: a crate may depend only on crates listed
 # before it. Deviation = a declared dependency that violates this.
@@ -103,7 +103,7 @@ DEFAULT_CONFIG = {
     "name": "",
     "rust": ["**/*.rs"],
     "lean": ["**/*.lean"],
-    "proof_cards": ["**/proof/**/*.md"],
+    "proof_cards": ["**/proof/**/*.md", "**/proof/*.md"],
     "exclude": ["target/**", ".git/**", ".lake/**",
                 "node_modules/**", "**/target/**", "**/.lake/**"],
     # Declared layering defaults to this project's order; it only
@@ -189,7 +189,7 @@ def load_config(root, config=None):
                 isinstance(v, str) for v in value):
             raise ValueError(
                 f"code-atlas config: {key} must be a list of strings")
-        cfg[key] = value
+        cfg[key] = list(value) if isinstance(value, list) else value
     if cfg["proof_links"] not in ("cards", "stem", "both"):
         raise ValueError("code-atlas config: proof_links must be "
                          "cards|stem|both")
@@ -199,10 +199,41 @@ def load_config(root, config=None):
     if cfg["extraction_links"] not in ("infer", "off"):
         raise ValueError("code-atlas config: extraction_links must "
                          "be infer|off")
+    if len(set(cfg["proof_link_pairs"])) != \
+            len(cfg["proof_link_pairs"]):
+        raise ValueError("code-atlas config: proof_link_pairs "
+                         "entries must be unique (a duplicate would "
+                         "double-count one declared link)")
     for pair in cfg["proof_link_pairs"]:
         if pair.count(" -> ") != 1:
             raise ValueError("code-atlas config: proof_link_pairs "
                              "entries must be 'rust.rs -> Lean.lean'")
+        rust_rel, lean_rel = (part.strip() for part in pair.split(" -> "))
+        if not rust_rel.endswith(".rs") or len(rust_rel) <= 3 \
+                or not lean_rel.endswith(".lean") \
+                or len(lean_rel) <= 5 \
+                or rust_rel.startswith("/") \
+                or lean_rel.startswith("/") \
+                or ".." in rust_rel.split("/") \
+                or ".." in lean_rel.split("/"):
+            raise ValueError("code-atlas config: proof_link_pairs "
+                             "entries must be root-relative "
+                             "'rust.rs -> Lean.lean' paths")
+    # Patterns are root-relative scope declarations.  An absolute or
+    # parent-escaping pattern would silently measure files outside
+    # the declared root (or crash in glob); reject it at load time.
+    for key in ("rust", "lean", "proof_cards", "exclude"):
+        for pattern in cfg[key]:
+            parts = pattern.split("/")
+            if (not pattern or pattern.startswith("/")
+                    or "\\" in pattern or ".." in parts):
+                raise ValueError(
+                    f"code-atlas config: {key} pattern must be a "
+                    f"non-empty root-relative glob: {pattern!r}")
+    if (len(set(cfg["crate_order"])) != len(cfg["crate_order"])
+            or any(not c for c in cfg["crate_order"])):
+        raise ValueError("code-atlas config: crate_order entries "
+                         "must be unique and non-empty")
     cfg["_source"] = source
     return cfg
 
@@ -218,24 +249,66 @@ def _excluded(rel, cfg):
 def _glob_files(root, patterns, cfg):
     """Sorted unique files matching config globs, minus excludes."""
     root = Path(root)
+    if not root.is_dir():
+        raise ValueError(
+            f"code-atlas: root is not an existing directory: {root}")
     found = {}
+    resolved_root = root.resolve()
+    resolved_dirs = {}
     for pattern in patterns:
         for path in root.glob(pattern):
             if path.is_file():
-                rel = str(path.relative_to(root))
+                parent = str(path.parent)
+                if parent not in resolved_dirs:
+                    resolved_dirs[parent] = path.parent.resolve()
+                resolved = (path.resolve() if path.is_symlink()
+                            else resolved_dirs[parent] / path.name)
+                if not resolved.is_relative_to(resolved_root):
+                    raise ValueError(
+                        "code-atlas: glob matched a file outside "
+                        f"the root (symlink?): {path}")
+                path_str = str(path)
+                root_str = str(root)
+                if path_str.startswith(root_str + "/"):
+                    rel = path_str[len(root_str) + 1:]
+                else:
+                    rel = str(path.relative_to(root))
                 if not _excluded(rel, cfg):
                     found[rel] = path
     return [found[rel] for rel in sorted(found)]
 
 
 def _manifest_package(manifest_path):
+    """Package name from a Cargo.toml; malformed manifests fail
+    loudly.  Inventing the directory name for an unparseable
+    manifest silently changes crate identity and every layering /
+    deviation denominator that depends on it."""
+    text, lossy = _decode_lossy(Path(manifest_path).read_bytes())
+    if lossy:
+        raise ValueError(
+            f"code-atlas: manifest is not valid UTF-8: "
+            f"{manifest_path}")
     try:
-        data = tomllib.loads(
-            Path(manifest_path).read_text(errors="replace"))
-    except tomllib.TOMLDecodeError:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(
+            f"code-atlas: unparseable Cargo manifest "
+            f"{manifest_path}: {exc}") from exc
+    package = data.get("package")
+    if package is None:
         return Path(manifest_path).parent.name
-    return ((data.get("package") or {}).get("name")
-            or Path(manifest_path).parent.name)
+    if not isinstance(package, dict):
+        raise ValueError(
+            f"code-atlas: [package] is not a table in "
+            f"{manifest_path}")
+    name = package.get("name")
+    if name is None:
+        return Path(manifest_path).parent.name
+    if not isinstance(name, str) or not name:
+        raise ValueError(
+            f"code-atlas: package name is not a non-empty string "
+            f"in {manifest_path}")
+    return name
 
 
 def _manifest_index(root, cfg):
@@ -259,13 +332,157 @@ def _crate_for_rel(rel, manifest_index):
     return rel.split("/")[0] if "/" in rel else "root"
 
 
+# Item/theorem extraction is a declared regex model, not a parser:
+# anchored declarations plus same-line forms after { ; or an
+# attribute (impl/mod bodies, #[cfg(..)] pub fn, @[simp] theorem).
+# Lines that look declaration-like but match nothing are counted
+# in stats.extraction_misses so the denominator stays visible
+# (Team F C22; feature matrix in ATLAS_QUALIFICATION.md).
+_RUST_QUALIFIERS = (
+    r"(?:pub(?:\([^)]*\))?\s+)?"
+    r"(?:(?:const|async|unsafe)\s+)*"
+    r"(?:extern\s+\"[^\"]*\"\s+)?")
+# `static mut Y` must extract Y, not "mut" (Team4 C22: the old
+# pattern silently minted an item named mut).  The optional mut
+# after the kind is harmless for other kinds: `fn mut`/`struct mut`
+# are not valid Rust and `mut` is never a declaration name.
 ITEM = re.compile(
-    r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?"
-    r"(fn|struct|enum|trait|impl|mod|const|static|type)\s+"
-    r"([A-Za-z_][A-Za-z0-9_]*)")
+    r"^\ufeff?\s*(?:#\[[^\]]*\]\s*)?" + _RUST_QUALIFIERS +
+    r"(fn|struct|enum|trait|impl|mod|const|static|type|union)\s+"
+    r"(?:mut\s+)?([^\W\d]\w*)")
+# Same-line form: declaration after an opening brace/semicolon on
+# a comment/string-stripped line (never on raw text, so a string
+# literal containing "{ pub fn" cannot mint an item).
+ITEM_INLINE = re.compile(
+    r"[{;]\s*(?:#\[[^\]]*\]\s*)?" + _RUST_QUALIFIERS +
+    r"(fn|struct|enum|trait|mod|const|static|type|union)\s+"
+    r"(?:mut\s+)?([^\W\d]\w*)")
+# macro_rules! name { ... } — the ! separates kind from name, so
+# it cannot share the ITEM shape.
+MACRO_RULES = re.compile(
+    r"^\ufeff?\s*(?:#\[[^\]]*\]\s*)?(macro_rules)!\s*([^\W\d]\w*)")
+MACRO_RULES_INLINE = re.compile(
+    r"[{;]\s*(?:#\[[^\]]*\]\s*)?(macro_rules)!\s*([^\W\d]\w*)")
+_LEAN_MODIFIERS = (
+    r"(?:(?:private|protected|noncomputable|partial|unsafe|scoped"
+    r"|local)\s+)*")
+_LEAN_KINDS = (r"(theorem|lemma|def|structure|inductive|abbrev"
+               r"|class|instance)")
 THEOREM = re.compile(
-    r"^\s*(theorem|lemma|def|structure|inductive)\s+"
-    r"([A-Za-z_][A-Za-z0-9_.']*)")
+    r"^\ufeff?\s*(?:@\[[^\]]*\]\s*)?" + _LEAN_MODIFIERS +
+    _LEAN_KINDS + r"\s+([^\s:(\[{=}\]),;]+)")
+THEOREM_INLINE = re.compile(
+    r"[{;]\s*(?:@\[[^\]]*\]\s*)?" + _LEAN_MODIFIERS +
+    _LEAN_KINDS + r"\s+([^\s:(\[{=}\]),;]+)")
+_DECL_KEYWORD = {
+    "rust": re.compile(
+        r"\b(fn|struct|enum|trait|impl|mod|const|static|type|union"
+        r"|macro_rules)\b"),
+    "lean": re.compile(
+        r"\b(theorem|lemma|def|structure|inductive|abbrev|class"
+        r"|instance)\b"),
+}
+
+
+# A keyword can never be an unquoted declaration name in either
+# language; extracting one (fuzz: `static fn`, `theorem def` on
+# invalid/hostile lines) mints a bogus item.  Rejecting it makes
+# the line a declared extraction miss instead (Team4 fuzz).
+_KEYWORD_NAMES = {
+    "rust": frozenset(
+        "fn struct enum trait impl mod const static type union "
+        "macro_rules mut pub async unsafe extern crate use where "
+        "for in loop while match if else return break continue "
+        "move ref self Self super dyn box".split()),
+    "lean": frozenset(
+        "theorem lemma def structure inductive abbrev class "
+        "instance private protected noncomputable partial unsafe "
+        "scoped local namespace section end variable open mutual "
+        "where deriving".split()),
+}
+
+
+def _valid_item(lang, groups):
+    return groups if groups[1] not in _KEYWORD_NAMES[lang] else None
+
+
+
+def _inline_items(lang, line):
+    """[(position, (kind, name))] inline declarations, position order.
+
+    Same-line forms after { or ; on comment/string-stripped text,
+    keyword names rejected.  Position order is the registry spec
+    ("order preserved"); pattern order is not (round 7)."""
+    strip = (_strip_rust_comments_and_strings if lang == "rust"
+             else _strip_lean_comments_and_strings)
+    clean = strip(line)
+    patterns = [ITEM_INLINE, MACRO_RULES_INLINE] if lang == "rust" \
+        else [THEOREM_INLINE]
+    out = []
+    for pattern in patterns:
+        for match in pattern.finditer(clean):
+            if _valid_item(lang, match.groups()):
+                out.append((match.start(), match.groups()))
+    out.sort(key=lambda pair: pair[0])
+    return out
+
+
+def _item_match(lang, line):
+    """(kind, name) for a declaration line, or None.
+
+    Anchored form first; same-line form only on stripped text.
+    The strip functions are defined below; resolved at call time.
+    """
+    pattern = ITEM if lang == "rust" else THEOREM
+    match = pattern.match(line)
+    if match and _valid_item(lang, match.groups()):
+        return match.groups()
+    if lang == "rust":
+        match = MACRO_RULES.match(line)
+        if match and _valid_item(lang, match.groups()):
+            return match.groups()
+    if not _DECL_KEYWORD[lang].search(line):
+        return None
+    # First valid inline declaration by position: item and macro
+    # forms compete on position, not pattern order (round 7 audit:
+    # "{ macro_rules! m {} ; fn f() {}" returned fn, and a
+    # keyword-named first match hid a later valid declaration).
+    candidates = _inline_items(lang, line)
+    return candidates[0][1] if candidates else None
+
+
+def _items_match(lang, line):
+    """All (kind, name) declarations on one line, deduplicated.
+
+    A line can carry two declarations (`impl S { pub fn m() }`,
+    `pub mod inner { pub fn f() }`); returning only the first
+    silently shrank the item denominator.
+    """
+    found = []
+    first = _item_match(lang, line)
+    if first:
+        found.append(first)
+    if _DECL_KEYWORD[lang].search(line):
+        for _pos, groups in _inline_items(lang, line):
+            if groups not in found:
+                found.append(groups)
+    return found
+
+
+_DECL_LIKE = {
+    "rust": re.compile(
+        r"\b(fn|struct|enum|trait|impl|mod|const|static|type|union"
+        r"|macro_rules)(\s+[^\W\d]|\s*!|\s*$)"),
+    "lean": re.compile(
+        r"\b(theorem|lemma|def|structure|inductive|abbrev|class"
+        r"|instance)(\s+\S|\s*$)"),
+}
+
+
+def _decl_like(lang, line):
+    strip = (_strip_rust_comments_and_strings if lang == "rust"
+             else _strip_lean_comments_and_strings)
+    return bool(_DECL_LIKE[lang].search(strip(line)))
 USE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?use\s+([^;]+);")
 CALL = re.compile(
     r"(?<![\w.])([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)"
@@ -299,14 +516,62 @@ DIMENSIONS = {
 }
 
 
-@lru_cache(maxsize=None)
+def _key(*parts):
+    """Length-prefixed tuple encoding: injective for any strings.
+
+    Plain f"{a}:{b}" / f"{a}::{b}" concatenation is not injective
+    (("a", "1:x") vs ("a:1", "x")), so two different units could
+    share one node ID and silently merge in the graph."""
+    return "".join(f"{len(part)}:{part}" for part in parts)
+
+
+_NID_REGISTRY = {}
+_NID_CACHE = {}
+
+
 def nid(kind, key):
     """Stable numeric identity: kind + 64-bit hash prefix of the key.
 
     Equal IDs do not prove equal code without injectivity; the ID is
-    an address for search/impact, not a certificate.
+    an address for search/impact, not a certificate.  A truncated-ID
+    collision between two different keys is detected against the
+    full SHA-256 digest and fails loudly instead of silently
+    merging two units into one node (the registry is the runtime
+    half of the Lean truncated_hash_collides refutation).
     """
-    return kind + ":" + hashlib.sha256(key.encode()).hexdigest()[:16]
+    if not isinstance(kind, str) or not kind or ":" in kind \
+            or not isinstance(key, str):
+        raise ValueError("nid: kind must be a non-empty string "
+                         "without ':' and key a string")
+    cache_key = (kind, key)
+    cached = _NID_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    digest = hashlib.sha256(key.encode()).hexdigest()
+    node_id = kind + ":" + digest[:16]
+    previous = _NID_REGISTRY.setdefault(node_id, digest)
+    if previous != digest:
+        raise ValueError(
+            f"code-atlas: truncated ID collision on {node_id}: two "
+            "different keys share the 64-bit prefix; refusing to "
+            "merge distinct units silently")
+    _NID_CACHE[cache_key] = node_id
+    return node_id
+
+
+def _decode_lossy(raw):
+    """(text, replacement_count) for source bytes.
+
+    Invalid UTF-8 is declared-lossy, never silent: the count is
+    surfaced in stats/node fields so a denominator shrunk by
+    replacement characters is visible.  A genuine U+FFFD in a
+    valid file counts 0 (strict decode succeeds first).
+    """
+    try:
+        return raw.decode("utf-8"), 0
+    except UnicodeDecodeError:
+        text = raw.decode("utf-8", errors="replace")
+        return text, text.count("\ufffd")
 
 
 def is_local_symbol(symbol):
@@ -347,55 +612,23 @@ def target_root(document_path, indexed_paths):
 def symbol_node_id(symbol, document_path, multi_def=frozenset(),
                    indexed_paths=frozenset()):
     if is_local_symbol(symbol):
-        return nid("symbol", f"{document_path}::{symbol}")
+        return nid("symbol", _key("scoped", document_path, symbol))
     if symbol in multi_def:
         scope = target_root(document_path, indexed_paths)
-        return nid("symbol", f"{scope}::{symbol}")
-    return nid("symbol", symbol)
+        return nid("symbol", _key("scoped", scope, symbol))
+    return nid("symbol", _key("global", symbol))
 
 
 def parse_cargo_dependencies(manifest_text, workspace_deps=None):
-    """Declared path/workspace dependencies with their Cargo kind.
+    """[(dep_name, dep_package, kind)] from the detailed parser.
 
-    Returns [(dep_name, dep_dir, kind)] where kind is "normal",
-    "dev", "build", or "target:<kind>" for target-specific tables.
-    The manifest is parsed as TOML, so multiline tables, renamed
-    packages (`package = "..."`), and non-`../` paths are read as
-    Cargo reads them rather than by substring regex.  Only path and
-    workspace-inherited dependencies are returned: those are the
-    workspace-internal edges the atlas models.  A dev dependency is
-    never silently counted as normal (measured false positive).
-    """
-    workspace_deps = workspace_deps or {}
-    try:
-        data = tomllib.loads(manifest_text)
-    except tomllib.TOMLDecodeError:
-        return []
-    deps = []
-
-    def record(table, kind):
-        if not isinstance(table, dict):
-            return
-        for label, spec in table.items():
-            if not isinstance(spec, dict):
-                continue
-            dep = None
-            if "path" in spec:
-                dep = Path(str(spec["path"])).name
-            elif spec.get("workspace") is True:
-                dep = workspace_deps.get(label, label)
-            if dep:
-                deps.append((label, dep, kind))
-
-    record(data.get("dependencies"), "normal")
-    record(data.get("dev-dependencies"), "dev")
-    record(data.get("build-dependencies"), "build")
-    for target in (data.get("target") or {}).values():
-        if isinstance(target, dict):
-            record(target.get("dependencies"), "target:normal")
-            record(target.get("dev-dependencies"), "target:dev")
-            record(target.get("build-dependencies"), "target:build")
-    return deps
+    One parser only: the previous second implementation reported a
+    renamed dependency's directory name where the detailed parser
+    reported its package name, so the two disagreed exactly on
+    renamed dependencies."""
+    return [(d["label"], d["dep"], d["kind"])
+            for d in parse_cargo_dependencies_detailed(
+                manifest_text, workspace_deps)]
 
 
 def parse_cargo_dependencies_detailed(manifest_text,
@@ -411,8 +644,10 @@ def parse_cargo_dependencies_detailed(manifest_text,
     workspace_deps = workspace_deps or {}
     try:
         data = tomllib.loads(manifest_text)
-    except tomllib.TOMLDecodeError:
-        return []
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(
+            f"code-atlas: unparseable Cargo manifest text: {exc}"
+        ) from exc
     deps = []
 
     def record(table, kind):
@@ -422,9 +657,20 @@ def parse_cargo_dependencies_detailed(manifest_text,
             if not isinstance(spec, dict):
                 continue
             if "path" in spec:
+                if not isinstance(spec["path"], str) or \
+                        not spec["path"]:
+                    raise ValueError(
+                        "code-atlas: dependency path is not a "
+                        f"non-empty string for {label!r}")
+                package = spec.get("package")
+                if package is not None and \
+                        not isinstance(package, str):
+                    raise ValueError(
+                        "code-atlas: dependency package is not a "
+                        f"string for {label!r}")
                 deps.append({"label": label,
-                             "dep": spec.get("package") or label,
-                             "path": str(spec["path"]),
+                             "dep": package or label,
+                             "path": spec["path"],
                              "kind": kind})
             elif spec.get("workspace") is True:
                 # A workspace-inherited dependency is internal only
@@ -443,10 +689,20 @@ def parse_cargo_dependencies_detailed(manifest_text,
                 deps.append({"label": label, "dep": dep,
                              "path": None, "kind": kind})
 
+    for table_name in ("dependencies", "dev-dependencies",
+                       "build-dependencies"):
+        table = data.get(table_name)
+        if table is not None and not isinstance(table, dict):
+            raise ValueError(
+                f"code-atlas: [{table_name}] is not a table")
     record(data.get("dependencies"), "normal")
     record(data.get("dev-dependencies"), "dev")
     record(data.get("build-dependencies"), "build")
-    for target in (data.get("target") or {}).values():
+    target_table = data.get("target")
+    if target_table is not None and \
+            not isinstance(target_table, dict):
+        raise ValueError("code-atlas: [target] is not a table")
+    for target in (target_table or {}).values():
         if isinstance(target, dict):
             record(target.get("dependencies"), "target:normal")
             record(target.get("dev-dependencies"), "target:dev")
@@ -465,12 +721,27 @@ def _workspace_dependency_map(root, cfg=None):
     index = _manifest_index(root, cfg)
     out = {}
     for manifest in _glob_files(root, ["**/Cargo.toml"], cfg):
+        text, lossy = _decode_lossy(manifest.read_bytes())
+        if lossy:
+            raise ValueError(
+                f"code-atlas: manifest is not valid UTF-8: "
+                f"{manifest}")
         try:
-            data = tomllib.loads(manifest.read_text(errors="replace"))
-        except tomllib.TOMLDecodeError:
-            continue
-        table = ((data.get("workspace", {}) or {})
-                 .get("dependencies", {}) or {})
+            data = tomllib.loads(text)
+        except tomllib.TOMLDecodeError as exc:
+            raise ValueError(
+                f"code-atlas: unparseable Cargo manifest "
+                f"{manifest}: {exc}") from exc
+        workspace = data.get("workspace") or {}
+        if not isinstance(workspace, dict):
+            raise ValueError(
+                f"code-atlas: [workspace] is not a table in "
+                f"{manifest}")
+        table = workspace.get("dependencies") or {}
+        if not isinstance(table, dict):
+            raise ValueError(
+                "code-atlas: [workspace.dependencies] is not a "
+                f"table in {manifest}")
         manifest_dir = manifest.parent
         for label, spec in table.items():
             if isinstance(spec, dict) and "path" in spec:
@@ -480,11 +751,20 @@ def _workspace_dependency_map(root, cfg=None):
                         root.resolve()))
                 except ValueError:
                     target_rel = None
+                if not isinstance(spec["path"], str):
+                    raise ValueError(
+                        "code-atlas: workspace dependency path is "
+                        f"not a string for {label!r} in {manifest}")
                 if target_rel in index:
                     out[label] = index[target_rel][0]
                 else:
-                    out[label] = spec.get("package") or Path(
-                        str(spec["path"])).name
+                    package = spec.get("package")
+                    if package is not None and \
+                            not isinstance(package, str):
+                        raise ValueError(
+                            "code-atlas: workspace dependency "
+                            f"package is not a string for {label!r}")
+                    out[label] = package or Path(spec["path"]).name
     return out
 
 
@@ -497,39 +777,67 @@ _PROOF_NEGATION = re.compile(
     re.IGNORECASE)
 
 
+def _exact_name_mentions(line, lean_names):
+    """Lean names occurring as whole file-name tokens in `line`.
+
+    Substring matching is wrong here: a card declaring MyFoo.lean
+    also substring-matches Foo.lean, which manufactured an exact
+    proof link to a file the card never declared."""
+    found = set()
+    for name in lean_names:
+        start = 0
+        while True:
+            idx = line.find(name, start)
+            if idx < 0:
+                break
+            before = line[idx - 1] if idx else ""
+            after = line[idx + len(name):idx + len(name) + 1]
+            if (not (before and (before.isalnum() or before in "_-."))
+                    and not (after and (after.isalnum()
+                                        or after in "_-"))):
+                found.add(name)
+                break
+            start = idx + 1
+    return found
+
+
 def parse_proof_links(card_text, lean_names):
     """Intended proof-card -> Lean links vs mere mentions.
 
     A Lean file is an intended link only when the card declares it:
-    listed under a "Canonical Lean file(s)" heading, or named on an
-    explicit Proof:/Lean: label line without negation. Any other
-    occurrence (contrast, comparison, prose) is a mention, recorded
-    separately and never an impact edge. Substring mention matching
-    was measured at precision 0.750 on planted cards; declaration
-    parsing is the semantic fix. Returns (intended, mentions) as
-    sets of Lean file names.
-    """
+    the target of a markdown link or a backticked list item under a
+    "Canonical Lean file(s)" heading, or named (as a whole file-name
+    token) on an explicit Proof:/Lean: label line without negation.
+    Any other occurrence (contrast, comparison, prose, a name that
+    is merely a substring of a longer file name) is a mention,
+    recorded separately and never an impact edge. Returns
+    (intended, mentions) as sets of Lean file names."""
     intended, mentioned = set(), set()
     in_canonical = False
     for line in card_text.splitlines():
         heading = re.match(r"^#{1,6}\s+(.*)", line)
         if heading:
-            in_canonical = "canonical" in heading.group(1).lower() \
-                and "lean" in heading.group(1).lower()
+            title = heading.group(1).lower()
+            in_canonical = "canonical" in title \
+                and "lean" in title \
+                and not _PROOF_NEGATION.search(title)
             continue
-        names_here = {name for name in lean_names if name in line}
+        names_here = _exact_name_mentions(line, lean_names)
         mentioned |= names_here
-        if not names_here:
+        if not names_here or _PROOF_NEGATION.search(line):
             continue
-        if _PROOF_NEGATION.search(line):
-            continue
-        if in_canonical and (
-                MARKDOWN_LEAN_LINK.search(line)
-                or re.match(r"^\s*[-*]\s+`(?:lean/)?"
-                            r"[A-Za-z0-9_.-]+\.lean`", line)):
-            # Canonical section prose is still prose; only a link or
-            # a listed declaration is a proof link.
-            intended |= names_here
+        if in_canonical:
+            declared = set()
+            for target in MARKDOWN_LEAN_LINK.findall(line):
+                base = target.rsplit("/", 1)[-1]
+                if base in lean_names:
+                    declared.add(base)
+            item = re.match(
+                r"^\s*[-*]\s+`(?:[^`]*?/)?([A-Za-z0-9_.-]+\.lean)`",
+                line)
+            if item and item.group(1) in lean_names:
+                declared.add(item.group(1))
+            intended |= declared
         elif _PROOF_LABEL.match(line):
             intended |= names_here
     return intended, mentioned - intended
@@ -622,7 +930,19 @@ def _strip_rust_comments_and_strings(text):
             else:
                 out.append(text[i])
                 i += 1
-        elif text[i] == "'" and i + 2 < n and text[i + 2] == "'":
+        elif text[i] == "'" and i + 3 < n and text[i + 1] == "\\" \
+                and text[i + 3] == "'" and text[i + 2] != "\n":
+            # Escape char literal ('\\'', '\\\\', '\\n'): blank all
+            # four characters; the 3-char rule below left a stray
+            # quote (round 7 audit).
+            out.append("    ")
+            i += 4
+        elif text[i] == "'" and i + 2 < n and text[i + 2] == "'" \
+                and text[i + 1] != "\n":
+            # A raw newline between quotes is not a valid char
+            # literal; blanking it would shift every later line
+            # number, breaking the strip invariant (metamorphic
+            # fuzz, Team4 round 2: 2/2000 hostile texts).
             out.append("   ")
             i += 3
         else:
@@ -740,9 +1060,13 @@ def _clone_candidates(lines_index, window=5, top=50):
             "window_lines": window,
             "example": occurrences[0],
             "examples": occurrences[:5],
+            "examples_shown": min(5, len(occurrences)),
+            "examples_total": len(occurrences),
+            "examples_cap": 5,
             "saved_lines": (len(occurrences) - 1) * window,
         })
-    candidates.sort(key=lambda c: (-c["saved_lines"], c["example"]))
+    candidates.sort(key=lambda c: (
+        -c["saved_lines"], c["example"], c["text"]))
     return candidates[:top]
 
 
@@ -752,14 +1076,22 @@ def _clone_candidates(lines_index, window=5, top=50):
 # the atlas needs are interpreted; unknown fields are skipped.
 
 def _varint(buf, pos):
+    """One protobuf varint: at most 10 bytes (64-bit), never past
+    the buffer.  Unbounded continuation bytes otherwise build an
+    arbitrarily large int from a corrupt/hostile index."""
     result = shift = 0
-    while True:
+    for _ in range(10):
+        if pos >= len(buf):
+            raise ValueError("truncated protobuf varint")
         byte = buf[pos]
         pos += 1
         result |= (byte & 0x7F) << shift
         if not byte & 0x80:
+            if result >= 1 << 64:
+                raise ValueError("protobuf varint exceeds 64 bits")
             return result, pos
         shift += 7
+    raise ValueError("protobuf varint longer than 10 bytes")
 
 
 def _fields(buf):
@@ -768,16 +1100,24 @@ def _fields(buf):
     while pos < len(buf):
         key, pos = _varint(buf, pos)
         number, wire = key >> 3, key & 7
+        if number == 0:
+            raise ValueError("protobuf field number 0")
         if wire == 0:
             value, pos = _varint(buf, pos)
         elif wire == 2:
             length, pos = _varint(buf, pos)
+            if pos + length > len(buf):
+                raise ValueError("truncated protobuf length field")
             value = buf[pos:pos + length]
             pos += length
         elif wire == 5:
+            if pos + 4 > len(buf):
+                raise ValueError("truncated protobuf 32-bit field")
             value = buf[pos:pos + 4]
             pos += 4
         elif wire == 1:
+            if pos + 8 > len(buf):
+                raise ValueError("truncated protobuf 64-bit field")
             value = buf[pos:pos + 8]
             pos += 8
         else:
@@ -808,20 +1148,50 @@ def parse_scip(data):
     symbols {symbol: {display_name, kind, enclosing, relationships}}.
     """
     documents = []
+    metadata = {"tool_name": None, "tool_version": None,
+                "tool_arguments": []}
     for number, _wire, value in _fields(data):
+        if number == 1:  # Index.metadata
+            if _wire != 2:
+                raise ValueError("SCIP metadata field wire type")
+            for mnum, mwire, mval in _fields(value):
+                if mnum == 2:  # Metadata.tool_info
+                    if mwire != 2:
+                        raise ValueError(
+                            "SCIP tool_info field wire type")
+                    for tnum, twire, tval in _fields(mval):
+                        if twire != 2:
+                            raise ValueError(
+                                "SCIP tool_info value wire type")
+                        text = tval.decode("utf-8", "replace")
+                        if tnum == 1:
+                            metadata["tool_name"] = text
+                        elif tnum == 2:
+                            metadata["tool_version"] = text
+                        elif tnum == 3:
+                            metadata["tool_arguments"].append(text)
+            continue
         if number != 2:  # Index.documents
             continue
+        if _wire != 2:
+            raise ValueError("SCIP documents field is not a message")
         doc = {"path": "", "occurrences": [], "symbols": {}}
         for fnum, _w, fval in _fields(value):
+            if fnum in (1, 2, 3) and _w != 2:
+                raise ValueError("SCIP document field wire type")
             if fnum == 1:  # Document.relative_path
-                doc["path"] = fval.decode("utf-8", "replace")
+                doc["path"] = fval.decode("utf-8")
             elif fnum == 2:  # Document.occurrences
                 occ = {"range": [], "symbol": "", "roles": 0}
                 for onum, owire, oval in _fields(fval):
+                    if onum in (1, 2) and owire != 2:
+                        raise ValueError("SCIP occurrence wire type")
+                    if onum == 3 and owire != 0:
+                        raise ValueError("SCIP roles wire type")
                     if onum == 1 and owire == 2:
                         occ["range"] = _packed_ints(oval)
                     elif onum == 2:
-                        occ["symbol"] = oval.decode("utf-8", "replace")
+                        occ["symbol"] = oval.decode("utf-8")
                     elif onum == 3:
                         occ["roles"] = oval
                 if occ["symbol"]:
@@ -831,14 +1201,24 @@ def parse_scip(data):
                         "relationships": []}
                 symbol = ""
                 for snum, _sw, sval in _fields(fval):
+                    if snum in (1, 4, 6, 8) and _sw != 2:
+                        raise ValueError("SCIP symbol wire type")
+                    if snum == 5 and _sw != 0:
+                        raise ValueError("SCIP symbol kind wire type")
                     if snum == 1:
-                        symbol = sval.decode("utf-8", "replace")
+                        symbol = sval.decode("utf-8")
                     elif snum == 4:  # relationships
                         rel = {"symbol": "", "is_reference": False,
                                "is_implementation": False,
                                "is_type_definition": False,
                                "is_definition": False}
                         for rnum, _rw, rval in _fields(sval):
+                            if rnum == 1 and _rw != 2:
+                                raise ValueError(
+                                    "SCIP relationship wire type")
+                            if rnum in (2, 3, 4, 5) and _rw != 0:
+                                raise ValueError(
+                                    "SCIP relationship flag wire type")
                             if rnum == 1:
                                 rel["symbol"] = rval.decode(
                                     "utf-8", "replace")
@@ -862,7 +1242,43 @@ def parse_scip(data):
                 if symbol:
                     doc["symbols"][symbol] = info
         documents.append(doc)
+    _ = metadata  # producer identity via parse_scip_metadata
     return documents
+
+
+def parse_scip_metadata(data):
+    """Producer name/version declared inside a SCIP index.
+
+    Labelling only: the producer is TCB for compiler-precision
+    edges, so its identity is recorded in stats; absence is
+    reported as None, never invented.
+    """
+    for number, _wire, value in _fields(data):
+        if number != 1:
+            continue
+        if _wire != 2:
+            raise ValueError("SCIP metadata field wire type")
+        out = {"tool_name": None, "tool_version": None,
+               "tool_arguments": []}
+        for mnum, mwire, mval in _fields(value):
+            if mnum != 2:
+                continue
+            if mwire != 2:
+                raise ValueError("SCIP tool_info field wire type")
+            for tnum, twire, tval in _fields(mval):
+                if twire != 2:
+                    raise ValueError(
+                        "SCIP tool_info value wire type")
+                text = tval.decode("utf-8", "replace")
+                if tnum == 1:
+                    out["tool_name"] = text
+                elif tnum == 2:
+                    out["tool_version"] = text
+                elif tnum == 3:
+                    out["tool_arguments"].append(text)
+        return out
+    return {"tool_name": None, "tool_version": None,
+            "tool_arguments": []}
 
 
 def run_scip(root, out_path):
@@ -894,12 +1310,23 @@ def premise_stats(root, cfg):
     if not rel:
         return {}
     import importlib.util
+    checker = (Path(__file__).resolve().parent
+               / "check_premise_registry.py")
+    if not checker.is_file():
+        raise ValueError(
+            f"code-atlas: premise checker not found: {checker}")
+    registry_path = Path(rel)
+    if not registry_path.is_absolute():
+        registry_path = Path(root) / rel
+    if not registry_path.is_file():
+        raise ValueError(
+            "code-atlas: declared premise registry not found: "
+            f"{rel}")
     spec = importlib.util.spec_from_file_location(
-        "check_premise_registry",
-        Path(__file__).resolve().parent / "check_premise_registry.py")
+        "check_premise_registry", checker)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    data = json.loads((Path(root) / rel).read_text())
+    data = json.loads(registry_path.read_text())
     proot = (Path(root) / cfg.get("premise_root", ".")).resolve()
     _errors, _warnings, summary = mod.check_registry(
         data, proot, allow_unlinked=True)
@@ -912,13 +1339,23 @@ def build(root=ROOT, scip_path=None, config=None):
     layout-agnostic defaults), a dict, or a config file path.
     """
     root = Path(root)
+    if not root.is_dir():
+        raise ValueError(
+            f"code-atlas: root is not an existing directory: {root}")
+    if scip_path is not None and not Path(scip_path).is_file():
+        # A declared SCIP index that is missing must never silently
+        # downgrade compiler precision to approximate.
+        raise ValueError(
+            f"code-atlas: declared SCIP index not found: {scip_path}")
     cfg = load_config(root, config)
     nodes, edges, lines_index = {}, [], []
+    lossy_utf8 = {}
     rust_files = _glob_files(root, cfg["rust"], cfg)
     lean_files = _glob_files(root, cfg["lean"], cfg)
     manifest_index = _manifest_index(root, cfg)
     item_by_name = defaultdict(list)
     item_index = defaultdict(list)
+    extraction_misses = []
     rust_rels = {str(p.relative_to(root)) for p in rust_files}
     file_text = {}
 
@@ -931,29 +1368,58 @@ def build(root=ROOT, scip_path=None, config=None):
     for lang, files in [("rust", rust_files), ("lean", lean_files)]:
         for path in files:
             rel = str(path.relative_to(root))
-            text = path.read_text(errors="replace")
+            raw = path.read_bytes()
+            text, lossy = _decode_lossy(raw)
+            if lossy:
+                lossy_utf8[rel] = lossy
             file_text[rel] = text
             lines = text.splitlines()
+            # Extraction runs on comment/string-stripped text, as
+            # definition_search already did: raw lines minted items
+            # from multi-line block-comment interiors (29 false
+            # Lean items in the product tree, round 7 audit) and
+            # missed same-line comment-then-declaration forms.
+            strip = (_strip_rust_comments_and_strings
+                     if lang == "rust"
+                     else _strip_lean_comments_and_strings)
+            clean_lines = strip(text).splitlines()
             fid = nid("file", rel)
             crate = (_crate_for_rel(rel, manifest_index)
                      if lang == "rust" else "lean")
             nodes[fid] = {
                 "id": fid, "kind": "file", "lang": lang,
                 "name": path.name, "path": rel, "crate": crate,
-                "lines": len(lines), "bytes": len(text.encode()),
-                "sha256": hashlib.sha256(
-                    path.read_bytes()).hexdigest()}
+                "lines": len(lines), "bytes": len(raw),
+                "utf8_lossy_replacements": lossy,
+                "sha256": hashlib.sha256(raw).hexdigest()}
             for i, line in enumerate(lines, 1):
                 lines_index.append({
-                    "id": nid("line", f"{rel}:{i}:{line}"),
+                    "id": nid("line", _key(rel, str(i), line)),
                     "path": rel, "line": i,
                     "hash": hashlib.sha256(line.encode()).hexdigest()[:16],
                     "tokens": [nid("tok", t) for t in TOKEN.findall(line)],
-                    "text": line[:240]})
-                match = (ITEM if lang == "rust" else THEOREM).match(line)
-                if match:
-                    kind, name = match.groups()
-                    iid = nid("item", f"{rel}:{i}:{kind}:{name}")
+                    "text": line[:240],
+                    "text_chars": len(line),
+                    "text_truncated": len(line) > 240})
+                clean = (clean_lines[i - 1]
+                         if i - 1 < len(clean_lines) else "")
+                found_items = _items_match(lang, clean)
+                if not found_items \
+                        and _DECL_KEYWORD[lang].search(clean) \
+                        and _decl_like(lang, clean):
+                    # Declaration-like line (keyword + name on
+                    # comment/string-stripped text) the regex model
+                    # did not extract: declared, counted, never
+                    # silent.  Keywords in comments/strings do not
+                    # count.
+                    stripped = line.strip()
+                    extraction_misses.append(
+                        {"path": rel, "line": i,
+                         "text": stripped[:160],
+                         "text_chars": len(stripped),
+                         "text_truncated": len(stripped) > 160})
+                for kind, name in found_items:
+                    iid = nid("item", _key(rel, str(i), kind, name))
                     nodes[iid] = {
                         "id": iid, "kind": kind, "lang": lang, "name": name,
                         "path": rel, "line": i, "crate": crate, "lines": 1}
@@ -966,7 +1432,12 @@ def build(root=ROOT, scip_path=None, config=None):
                 if lang == "rust":
                     use = USE.match(line)
                     if use:
-                        add_edge(fid, nid("use", use.group(1).strip()),
+                        uid = nid("use", use.group(1).strip())
+                        nodes.setdefault(uid, {
+                            "id": uid, "kind": "use", "lang": "rust",
+                            "name": use.group(1).strip(), "path": "",
+                            "crate": "", "lines": 0})
+                        add_edge(fid, uid,
                                  "D2_declared", "imports_text",
                                  "declared-text",
                                  label=use.group(1).strip())
@@ -975,18 +1446,35 @@ def build(root=ROOT, scip_path=None, config=None):
                         r"([A-Za-z_][A-Za-z0-9_]*)\s*;", line)
                     if module_decl:
                         parent = str(Path(rel).parent)
-                        for candidate in (
-                                f"{parent}/{module_decl.group(1)}.rs",
-                                f"{parent}/{module_decl.group(1)}/mod.rs"):
-                            if candidate in rust_rels:
-                                add_edge(fid, nid("file", candidate),
-                                         "D1_structure",
-                                         "contains_module", "exact")
+                        prefix = "" if parent == "." else parent + "/"
+                        mod_name = module_decl.group(1)
+                        stem = Path(rel).stem
+                        tiers = [
+                            (f"{prefix}{mod_name}.rs",
+                             f"{prefix}{mod_name}/mod.rs")]
+                        if stem not in ("lib", "main", "mod"):
+                            tiers.append((
+                                f"{prefix}{stem}/{mod_name}.rs",
+                                f"{prefix}{stem}/{mod_name}/mod.rs"))
+                        for tier in tiers:
+                            existing = [c for c in tier
+                                        if c in rust_rels]
+                            if len(existing) == 1:
+                                add_edge(
+                                    fid, nid("file", existing[0]),
+                                    "D1_structure",
+                                    "contains_module", "exact")
+                                break
+                            if len(existing) > 1:
+                                # foo.rs and foo/mod.rs both exist:
+                                # Rust itself rejects this as
+                                # ambiguous; emit no guessed edge.
                                 break
 
     # D2 declared: Cargo path dependencies (manifest = source of truth)
     workspace_deps = _workspace_dependency_map(root, cfg)
     crate_deps = []
+    dependencies_outside_root = []
     crate_paths = {}
     for manifest in _glob_files(root, ["**/Cargo.toml"], cfg):
         manifest_rel = str(manifest.relative_to(root))
@@ -994,7 +1482,12 @@ def build(root=ROOT, scip_path=None, config=None):
         crate = manifest_index.get(
             manifest_dir, (_manifest_package(manifest),))[0]
         crate_paths.setdefault(crate, manifest_dir)
-        manifest_text = manifest.read_text(errors="replace")
+        manifest_text, manifest_lossy = _decode_lossy(
+            manifest.read_bytes())
+        if manifest_lossy:
+            raise ValueError(
+                f"code-atlas: manifest is not valid UTF-8: "
+                f"{manifest}")
         for dep in parse_cargo_dependencies_detailed(
                 manifest_text, workspace_deps,
                 known_packages={pkg for pkg, _rel
@@ -1010,6 +1503,12 @@ def build(root=ROOT, scip_path=None, config=None):
                 if target_rel in manifest_index:
                     dep_name = manifest_index[target_rel][0]
                     crate_paths.setdefault(dep_name, target_rel)
+                elif target_rel is None:
+                    # Path dependency escaping the analysed root:
+                    # declared, not silently resolved by name.
+                    dependencies_outside_root.append(
+                        {"crate": crate, "dep": dep["dep"],
+                         "path": dep["path"]})
             crate_deps.append((crate, dep_name, dep["kind"]))
             add_edge(nid("crate", crate), nid("crate", dep_name),
                      "D2_declared", "cargo_dependency", "exact",
@@ -1024,8 +1523,10 @@ def build(root=ROOT, scip_path=None, config=None):
     # D3 semantic: compiler-accurate SCIP when available, else
     # labelled approximate name references. Never both silently.
     scip_stats = None
-    if scip_path and Path(scip_path).exists():
-        documents = parse_scip(Path(scip_path).read_bytes())
+    if scip_path:
+        scip_bytes = Path(scip_path).read_bytes()
+        documents = parse_scip(scip_bytes)
+        scip_producer = parse_scip_metadata(scip_bytes)
         indexed_paths = {doc["path"] for doc in documents}
         definition_docs = defaultdict(set)
         for doc in documents:
@@ -1063,10 +1564,19 @@ def build(root=ROOT, scip_path=None, config=None):
                                 else "type_definition"
                                 if rel["is_type_definition"]
                                 else "relationship")
-                        add_edge(sid, symbol_node_id(
+                        rid = symbol_node_id(
                             rel["symbol"], doc["path"], multi_def,
-                            indexed_paths),
-                            "D3_semantic", kind, "compiler")
+                            indexed_paths)
+                        nodes.setdefault(rid, {
+                            "id": rid, "kind": "symbol",
+                            "lang": "rust", "name": rel["symbol"],
+                            "path": doc["path"], "crate": "",
+                            "lines": 0, "symbol": rel["symbol"],
+                            "local": is_local_symbol(rel["symbol"]),
+                            "target_scoped":
+                                rel["symbol"] in multi_def})
+                        add_edge(sid, rid,
+                                 "D3_semantic", kind, "compiler")
             for occ in doc["occurrences"]:
                 sid = symbol_node_id(occ["symbol"], doc["path"],
                                      multi_def, indexed_paths)
@@ -1093,7 +1603,11 @@ def build(root=ROOT, scip_path=None, config=None):
         local_nodes = [n for n in nodes.values()
                        if n["kind"] == "symbol" and n.get("local")]
         scip_stats = {
-            "documents": len(documents), "definitions": definitions,
+            "producer": scip_producer,
+            "documents_outside_scope": sum(
+                1 for doc in documents
+                if nid("file", doc["path"]) not in nodes),
+            "definitions": definitions,
             "references": references, "imports": imports,
             "local_symbol_nodes_scoped": len(local_nodes),
             "multi_definition_symbols_scoped": len(multi_def),
@@ -1113,10 +1627,19 @@ def build(root=ROOT, scip_path=None, config=None):
         # It is still labelled approximate: macros, trait method
         # dispatch, re-exports and cfg paths are not compiler truth.
         module_files = {}
-        for other in rust_rels:
+        ambiguous_modules = set()
+        for other in sorted(rust_rels):
             oc, om = _module_parts(
                 other, _crate_for_rel(other, manifest_index))
-            module_files.setdefault((oc, tuple(om)), other)
+            key = (oc, tuple(om))
+            if key in module_files:
+                # foo.rs and foo/mod.rs claim one module path:
+                # resolution is ambiguous, never hash-order luck.
+                ambiguous_modules.add(key)
+            else:
+                module_files[key] = other
+        for key in ambiguous_modules:
+            del module_files[key]
         for rel, text in file_text.items():
             if not rel.endswith(".rs"):
                 continue
@@ -1124,7 +1647,7 @@ def build(root=ROOT, scip_path=None, config=None):
             crate, module = _module_parts(
                 rel, _crate_for_rel(rel, manifest_index))
             clean = _strip_rust_comments_and_strings(text)
-            aliases = {}
+            alias_targets = defaultdict(set)
             use_statements = re.findall(
                 r"^\s*(?:pub(?:\([^)]*\))?\s+)?use\s+(.*?);",
                 clean, re.M | re.S)
@@ -1145,7 +1668,12 @@ def build(root=ROOT, scip_path=None, config=None):
                         if candidate:
                             dst = nid("file", candidate)
                     if dst and nodes.get(dst, {}).get("path") != rel:
-                        aliases[alias] = dst
+                        alias_targets[alias].add(dst)
+            # One alias imported from two places is ambiguous
+            # (invalid Rust, or shadowing): no guessed edge.
+            aliases = {alias: next(iter(targets))
+                       for alias, targets in alias_targets.items()
+                       if len(targets) == 1}
             # An explicit resolved import is itself dependency
             # evidence, including type-only uses with no call.
             seen = Counter(aliases.values())
@@ -1226,6 +1754,9 @@ def build(root=ROOT, scip_path=None, config=None):
                   if len(rels) == 1}
     proof_mentions = []
     card_records = []
+    all_lean_basenames = set(lean_by_name)
+    ambiguous_lean_basenames = {
+        name for name, rels in lean_by_name.items() if len(rels) > 1}
     cards = (_glob_files(root, cfg["proof_cards"], cfg)
              if cfg["proof_links"] in ("cards", "both") else [])
     rust_by_stem = defaultdict(list)
@@ -1238,7 +1769,14 @@ def build(root=ROOT, scip_path=None, config=None):
                       "name": card.name, "path": rel,
                       "crate": _crate_for_rel(rel, manifest_index),
                       "lines": 0}
-        segment = rel.replace("/proof/", "/").rsplit(".md", 1)[0] + ".rs"
+        if rel.startswith("proof/"):
+            segment = rel[len("proof/"):]
+        elif "/proof/" in rel:
+            head, _sep, tail = rel.rpartition("/proof/")
+            segment = head + "/" + tail
+        else:
+            segment = rel
+        segment = segment.rsplit(".md", 1)[0] + ".rs"
         if nid("file", segment) not in nodes and \
                 cfg["proof_card_segment"] == "stem":
             same_stem = rust_by_stem.get(Path(rel).stem, [])
@@ -1246,15 +1784,29 @@ def build(root=ROOT, scip_path=None, config=None):
         if nid("file", segment) in nodes:
             add_edge(cid, nid("file", segment), "D4_proof",
                      "certifies_segment", "exact")
-        text = card.read_text(errors="replace")
-        hash_match = re.search(
-            r"Source SHA-256[^`\n]*`([0-9a-fA-F]{64})`", text)
-        intended, mentions = parse_proof_links(text, lean_names)
+        text, card_lossy = _decode_lossy(card.read_bytes())
+        if card_lossy:
+            lossy_utf8[rel] = card_lossy
+        recorded_hashes = sorted({
+            m.group(1).lower() for m in re.finditer(
+                r"Source SHA-256[^`\n]*`([0-9a-fA-F]{64})`", text)})
+        # Two different recorded hashes for one segment cannot both
+        # bind it: declared ambiguity, unchecked -- never first-wins.
+        recorded = (recorded_hashes[0]
+                    if len(recorded_hashes) == 1 else None)
+        intended_all, mentions_all = parse_proof_links(
+            text, all_lean_basenames)
+        intended = intended_all & set(lean_names)
+        mentions = mentions_all & set(lean_names)
+        ambiguous_declared = sorted(
+            intended_all & ambiguous_lean_basenames)
         card_records.append({
             "card": rel,
             "segment": segment if nid("file", segment) in nodes else None,
-            "recorded_source_sha256": (
-                hash_match.group(1).lower() if hash_match else None),
+            "recorded_source_sha256": recorded,
+            "recorded_source_sha256_ambiguous": (
+                recorded_hashes if len(recorded_hashes) > 1 else []),
+            "ambiguous_lean_basenames_declared": ambiguous_declared,
             "lean_files": sorted(lean_names[name]
                                   for name in intended)})
         for name in sorted(intended):
@@ -1263,6 +1815,11 @@ def build(root=ROOT, scip_path=None, config=None):
         for name in sorted(mentions):
             proof_mentions.append({"card": rel, "lean": lean_names[name],
                                    "kind": "mention_only"})
+        for name in ambiguous_declared:
+            proof_mentions.append({
+                "card": rel, "lean": name,
+                "kind": "ambiguous_basename_no_edge",
+                "candidates": sorted(lean_by_name[name])})
 
     # Stem proof links (generic projects without proof cards):
     # Rust `vec-methods.rs` <-> Lean `VecMethods.lean` by normalized
@@ -1388,7 +1945,8 @@ def build(root=ROOT, scip_path=None, config=None):
     # Single-line repetition (derive attributes, assertions, simp)
     # was measured as a weak candidate signal; block repetition is
     # the compression candidate unit.  Signal only, never deletion.
-    duplicates = _clone_candidates(lines_index)
+    duplicates_all = _clone_candidates(lines_index, top=10 ** 9)
+    duplicates = duplicates_all[:50]
 
     deviation = deviation_report(nodes, edges, crate_deps, cfg,
                                  gap_signals=gap_signals)
@@ -1404,9 +1962,10 @@ def build(root=ROOT, scip_path=None, config=None):
         baseline = load_audit_baseline(baseline_path)
     security_audit = build_security_audit(
         nodes, edges, gap_signals, card_records, baseline)
-    suggestions = (build_suggestions(
-        nodes, edges, deviation, security_audit, duplicates)
-        if cfg["suggestions"] else [])
+    suggestions_all = (build_suggestions(
+        nodes, edges, deviation, security_audit, duplicates,
+        cap=10 ** 9) if cfg["suggestions"] else [])
+    suggestions = suggestions_all[:50]
     fuzz_plan = (build_fuzz_plan(
         nodes, edges, deviation, security_audit, card_records,
         file_text) if cfg["fuzz_plan"] else {
@@ -1428,6 +1987,10 @@ def build(root=ROOT, scip_path=None, config=None):
         "proof_mentions_only": len(proof_mentions),
         "proof_declared_links": sum(
             1 for e in edges if e["type"] == "proof_card_links"),
+        "dependencies_outside_root":
+            dependencies_outside_root,
+        "dependencies_outside_root_count":
+            len(dependencies_outside_root),
         "cargo_dependencies_by_kind": dict(sorted(Counter(
             kind for _crate, _dep, kind in crate_deps).items())),
         "config_source": cfg["_source"],
@@ -1443,6 +2006,11 @@ def build(root=ROOT, scip_path=None, config=None):
         "security_audit_baseline": security_audit["baseline"][
             "status"],
         "unproven_suggestions": len(suggestions),
+        "unproven_suggestions_total": len(suggestions_all),
+        "unproven_suggestions_cap": 50,
+        "compression_candidates_shown": len(duplicates),
+        "compression_candidates_total": len(duplicates_all),
+        "compression_candidates_cap": 50,
         "fuzz_targets": len(fuzz_plan["targets"]),
         "fuzz_targets_runnable": sum(
             1 for t in fuzz_plan["targets"] if t["runnable"]),
@@ -1454,11 +2022,25 @@ def build(root=ROOT, scip_path=None, config=None):
         - lean_import_edges,
         "ambiguous_lean_basenames": sum(
             1 for rels in lean_by_name.values() if len(rels) > 1),
+        "ambiguous_lean_basenames_declared_in_cards": sum(
+            len(r["ambiguous_lean_basenames_declared"])
+            for r in card_records),
+        "cards_with_ambiguous_recorded_hash": sum(
+            1 for r in card_records
+            if r["recorded_source_sha256_ambiguous"]),
+        "extraction_misses": len(extraction_misses),
+        "extraction_miss_examples": extraction_misses[:25],
+        "extraction_miss_examples_shown":
+            min(25, len(extraction_misses)),
+        "extraction_miss_examples_total": len(extraction_misses),
+        "extraction_miss_examples_cap": 25,
+        "lossy_utf8_files": sorted(lossy_utf8),
+        "lossy_utf8_replacements": sum(lossy_utf8.values()),
         "scip": scip_stats,
         "semantic_precision": "compiler" if scip_stats else "approximate",
     }
     stats.update(premise_stats(root, cfg))
-    return {"schema_version": ATLAS_SCHEMA_VERSION,
+    result = {"schema_version": ATLAS_SCHEMA_VERSION,
             "root": str(root), "config": {
                 k: v for k, v in cfg.items() if not k.startswith("_")},
             "dimensions": DIMENSIONS,
@@ -1472,39 +2054,60 @@ def build(root=ROOT, scip_path=None, config=None):
             "fuzz_plan": fuzz_plan,
             "compression_candidates": duplicates,
             "deviation": deviation, "stats": stats}
+    validate_graph(result)
+    return result
 
 
 def _sccs(graph):
-    """Strongly connected components (Tarjan), deterministic order."""
+    """Strongly connected components (Tarjan), deterministic order.
+
+    Iterative: a recursive Tarjan crashes (or needs a raised
+    recursion limit, a global side effect) on deep dependency
+    chains, exactly the huge-input case deviation must survive.
+    Output order matches the recursive form: roots and neighbours
+    in sorted order, components sorted, in discovery order.
+    """
     index, low, on_stack, stack, result = {}, {}, set(), [], []
-    counter = [0]
-    sys.setrecursionlimit(max(10000, len(graph) * 4 + 1000))
-
-    def visit(node):
-        index[node] = low[node] = counter[0]
-        counter[0] += 1
-        stack.append(node)
-        on_stack.add(node)
-        for nxt in sorted(graph.get(node, ())):
-            if nxt not in index:
-                visit(nxt)
-                low[node] = min(low[node], low[nxt])
-            elif nxt in on_stack:
-                low[node] = min(low[node], index[nxt])
-        if low[node] == index[node]:
-            comp = []
-            while True:
-                member = stack.pop()
-                on_stack.discard(member)
-                comp.append(member)
-                if member == node:
+    counter = 0
+    for root in sorted(graph):
+        if root in index:
+            continue
+        work = [(root, iter(sorted(graph.get(root, ()))))]
+        index[root] = low[root] = counter
+        counter += 1
+        stack.append(root)
+        on_stack.add(root)
+        while work:
+            node, neighbours = work[-1]
+            descended = False
+            for nxt in neighbours:
+                if nxt not in index:
+                    index[nxt] = low[nxt] = counter
+                    counter += 1
+                    stack.append(nxt)
+                    on_stack.add(nxt)
+                    work.append(
+                        (nxt, iter(sorted(graph.get(nxt, ())))))
+                    descended = True
                     break
-            if len(comp) > 1:
-                result.append(sorted(comp))
-
-    for node in sorted(graph):
-        if node not in index:
-            visit(node)
+                elif nxt in on_stack:
+                    low[node] = min(low[node], index[nxt])
+            if descended:
+                continue
+            work.pop()
+            if work:
+                parent = work[-1][0]
+                low[parent] = min(low[parent], low[node])
+            if low[node] == index[node]:
+                comp = []
+                while True:
+                    member = stack.pop()
+                    on_stack.discard(member)
+                    comp.append(member)
+                    if member == node:
+                        break
+                if len(comp) > 1 or node in graph.get(node, ()):
+                    result.append(sorted(comp))
     return result
 
 
@@ -1582,6 +2185,7 @@ def _gap_signals(file_text, cap=25):
     (shipped proof vs test snapshot vs generated extraction).
     """
     out = {}
+    stripped = {}
     for key, pattern, suffix in (
             ("lean_sorry_admit", _LEAN_GAP, ".lean"),
             ("lean_axiom_decl", _LEAN_AXIOM, ".lean"),
@@ -1590,18 +2194,26 @@ def _gap_signals(file_text, cap=25):
         for rel in sorted(file_text):
             if not rel.endswith(suffix):
                 continue
-            text = file_text[rel]
-            if suffix == ".rs":
-                text = _strip_rust_comments_and_strings(text)
-            else:
-                text = _strip_lean_comments_and_strings(text)
+            if rel not in stripped:
+                text = file_text[rel]
+                stripped[rel] = (
+                    _strip_rust_comments_and_strings(text)
+                    if suffix == ".rs"
+                    else _strip_lean_comments_and_strings(text))
+            text = stripped[rel]
             for match in pattern.finditer(text):
                 line_no = text.count("\n", 0, match.start()) + 1
+                matched = match.group(0).strip()
                 hits.append({"path": rel, "line": line_no,
-                             "match": match.group(0).strip()[:40]})
+                             "match": matched[:40],
+                             "match_chars": len(matched),
+                             "match_truncated": len(matched) > 40})
         out[key] = {"count": len(hits),
                     "files": len({h["path"] for h in hits}),
                     "examples": hits[:cap],
+                    "examples_shown": min(cap, len(hits)),
+                    "examples_total": len(hits),
+                    "examples_cap": cap,
                     "precision": "textual-signal"}
     return out
 
@@ -1735,29 +2347,35 @@ def infer_extraction_links(root, cfg, file_text, rust_rels, lean_rels,
     # 1. Explicit generated-from/source path in Lean header.
     explicit_pairs = set()
     for lean_rel in sorted(lean_rels):
-        head = "\n".join(file_text[lean_rel].splitlines()[:160])
-        for candidate in re.findall(
-                r"(?<![\w./-])((?:[\w.-]+/)*[\w.-]+\.rs)\b", head):
-            # Only paths presented as source/generated-from evidence,
-            # not every Rust filename mentioned in prose.
-            line = next((ln for ln in head.splitlines()
-                         if candidate in ln), "").lower()
+        head_lines = file_text[lean_rel].splitlines()[:160]
+        for raw_line in head_lines:
+            line = raw_line.lower()
+            # Only paths presented as source/generated-from evidence
+            # on the same line, not every Rust filename mentioned in
+            # prose, and never a negated claim ("not generated
+            # from x.rs" is evidence against, not for, the link).
             if not any(word in line for word in (
                     "generated", "source", "extracted", "translated",
                     "hax", "aeneas", "charon")):
                 continue
-            resolved, ambiguous = _resolve_unique_path(
-                candidate, rust_rels)
-            if resolved:
-                explicit_pairs.add((resolved, lean_rel))
-                accept(resolved, lean_rel, "declared-text",
-                       ["explicit_source_path_in_lean_header"], [])
-            elif ambiguous:
-                result["ambiguities"].append({
-                    "kind": "explicit_source_path_ambiguous",
-                    "lean": lean_rel, "candidate": candidate,
-                    "rust_candidates": ambiguous,
-                    "action": "no_edge_emitted"})
+            if _PROOF_NEGATION.search(line):
+                continue
+            for candidate in re.findall(
+                    r"(?<![\w./-])((?:[\w.-]+/)*[\w.-]+\.rs)\b",
+                    raw_line):
+                resolved, ambiguous = _resolve_unique_path(
+                    candidate, rust_rels)
+                if resolved:
+                    explicit_pairs.add((resolved, lean_rel))
+                    accept(resolved, lean_rel, "declared-text",
+                           ["explicit_source_path_in_lean_header"],
+                           [])
+                elif ambiguous:
+                    result["ambiguities"].append({
+                        "kind": "explicit_source_path_ambiguous",
+                        "lean": lean_rel, "candidate": candidate,
+                        "rust_candidates": ambiguous,
+                        "action": "no_edge_emitted"})
 
     # Extraction configs naming endpoints (inert TOML text only).
     config_pairs = defaultdict(list)
@@ -1768,8 +2386,15 @@ def infer_extraction_links(root, cfg, file_text, rust_rels, lean_rels,
     for config_path in config_files:
         config_rel = str(config_path.relative_to(root))
         try:
-            parsed = tomllib.loads(
-                config_path.read_text(errors="replace"))
+            config_text, config_lossy = _decode_lossy(
+                config_path.read_bytes())
+            if config_lossy:
+                result["ambiguities"].append({
+                    "kind": "extraction_config_not_utf8",
+                    "config": str(config_path.relative_to(root)),
+                    "action": "no_edge_emitted"})
+                continue
+            parsed = tomllib.loads(config_text)
         except tomllib.TOMLDecodeError:
             result["ambiguities"].append({
                 "kind": "extraction_config_unparseable",
@@ -1872,7 +2497,7 @@ def infer_extraction_links(root, cfg, file_text, rust_rels, lean_rels,
         tools = sorted(set(
             _extraction_fingerprints(file_text[best_rust], "rust")
             + _extraction_fingerprints(file_text[lean_rel], "lean")))
-        if not tools:
+        if not tools and (best_rust, lean_rel) not in accepted:
             result["ambiguities"].append({
                 "kind": "item_matches_without_tool_fingerprint",
                 "lean": lean_rel, "rust": best_rust,
@@ -1918,11 +2543,25 @@ def infer_extraction_links(root, cfg, file_text, rust_rels, lean_rels,
 
 def load_audit_baseline(path):
     """Load {relpath: sha256} or {"files": {relpath: sha256}}."""
-    data = json.loads(Path(path).read_text())
+    try:
+        text = Path(path).read_text()
+    except OSError as exc:
+        raise ValueError(
+            f"audit baseline not readable: {path}: {exc}") from exc
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"audit baseline is not valid JSON: {path}: {exc}"
+        ) from exc
+    if isinstance(data, dict) and "files" in data \
+            and data.get("schema", 1) != 1:
+        raise ValueError("audit baseline schema must be 1")
     files = data.get("files", data) if isinstance(data, dict) else None
     if not isinstance(files, dict) or not all(
             isinstance(k, str) and isinstance(v, str)
             and re.fullmatch(r"[0-9a-fA-F]{64}", v)
+            and k and not k.startswith("/") and ".." not in k.split("/")
             for k, v in files.items()):
         raise ValueError(
             "audit baseline must map paths to SHA-256 hashes")
@@ -2000,6 +2639,9 @@ def build_security_audit(nodes, edges, gap_signals, card_records,
             if denominator_lines else None,
             "examples_capped": examples,
             "examples_capped_at": len(examples),
+            "examples_shown": len(examples),
+            "examples_total": count,
+            "examples_cap": raw.get("examples_cap", 25),
             "precision": "textual-signal",
             "claim": "review surface only; not a vulnerability"}
 
@@ -2311,11 +2953,12 @@ def build_fuzz_plan(nodes, edges, deviation, security_audit,
     axiom_by_path = signal_paths("lean_axiom_decl")
     uncarded = set(deviation.get("rust_files_without_proof_card", []))
     partial = {"nodes": node_list, "edges": edges}
+    impact_index = _impact_index(partial)
 
     targets = []
     for node in rust_files:
         path = node["path"]
-        rows = impact(partial, path, depth=2)
+        rows = _impact_with_index(impact_index, path, depth=2)
         impact_files = sorted({r["path"] for r in rows
                                if r["kind"] == "file"
                                and r["depth"] > 0})
@@ -2489,8 +3132,12 @@ def _validate_fuzz_command(command):
             and command[0] == "cargo" and command[1] == "test"
             and command[2] == "-p" and command[4] == "--test"
             and command[6] == "--locked"
-            and re.fullmatch(r"[A-Za-z0-9_-]+", command[3])
-            and re.fullmatch(r"[A-Za-z0-9_-]+", command[5])
+            and isinstance(command[3], str)
+            and isinstance(command[5], str)
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*",
+                             command[3])
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*",
+                             command[5])
             and not any(tok in command[5]
                         for tok in _FUZZ_EXCLUDED_TOKENS)):
         raise ValueError(
@@ -2519,7 +3166,10 @@ def run_fuzz_plan(plan, root, limit=1, timeout=600, runner=None):
     the default runs without a shell.  Nothing outside the
     allowlist can execute, whatever the plan contains.
     """
-    if limit < 1 or timeout < 1 or timeout > 3600:
+    if isinstance(limit, bool) or not isinstance(limit, int) \
+            or isinstance(timeout, bool) \
+            or not isinstance(timeout, (int, float)) \
+            or limit < 1 or timeout < 1 or timeout > 3600:
         raise ValueError("fuzz limit >= 1 and 1 <= timeout <= 3600")
     by_command = {}
     for target in plan.get("targets", []):
@@ -2603,13 +3253,18 @@ def deviation_report(nodes, edges, crate_deps, cfg=None,
     """
     cfg = cfg or {}
     declared_order = cfg.get("crate_order", CRATE_ORDER)
+    if len(set(declared_order)) != len(declared_order):
+        raise ValueError("crate_order entries must be unique")
     order = {crate: i for i, crate in enumerate(declared_order)}
     # Dev dependencies may legitimately point "backwards" and form
     # cycles Cargo allows; layering deviation is about the shipped
     # dependency graph (normal + build), not the test graph.
-    shipped = [(c, d) for c, d, *rest in crate_deps
-               if not rest or rest[0] in (
-                   "normal", "build", "target:normal", "target:build")]
+    # One (crate, dep) pair is one departure however many shipped
+    # kinds declare it (normal + build must not double-count).
+    shipped = list(dict.fromkeys(
+        (c, d) for c, d, *rest in crate_deps
+        if not rest or rest[0] in (
+            "normal", "build", "target:normal", "target:build")))
     violations = [
         {"crate": crate, "depends_on": dep}
         for crate, dep in shipped
@@ -2663,7 +3318,10 @@ def deviation_report(nodes, edges, crate_deps, cfg=None,
 
 def relative_score(deviation, scale=10.0):
     """scale/(scale+deviation): 1 iff deviation is 0, decreasing."""
-    if deviation < 0 or scale <= 0:
+    if isinstance(deviation, bool) or isinstance(scale, bool) \
+            or not (math.isfinite(deviation)
+                    and math.isfinite(scale)) \
+            or deviation < 0 or scale <= 0:
         raise ValueError("deviation >= 0 and scale > 0 required")
     return scale / (scale + deviation)
 
@@ -2681,13 +3339,100 @@ def impact(data, query, depth=3, dimensions=None):
     defines, so their referencers were invisible. Restricting
     dimensions can only shrink the impact set (Lean: impact_mono).
     """
-    nodes = {n["id"]: n for n in data["nodes"]}
-    exact = [n["id"] for n in data["nodes"]
-             if n["name"].lower() == query.lower()
-             or (n["kind"] == "file"
-                 and (n["path"].lower() == query.lower()
-                      or n["path"].lower().endswith(
-                          "/" + query.lower())))]
+    if not query or not query.strip():
+        raise ValueError("impact query must be non-empty")
+    if isinstance(depth, bool) or not isinstance(depth, int) \
+            or depth < 0:
+        raise ValueError("impact depth must be an integer >= 0")
+    if dimensions is not None:
+        unknown = set(dimensions) - set(DIMENSIONS)
+        if unknown or not dimensions:
+            raise ValueError(
+                f"unknown impact dimensions: {sorted(unknown)}")
+    return _impact_with_index(
+        _impact_index(data, dimensions), query, depth)
+
+
+def _impact_index(data, dimensions=None):
+    """Precomputed impact adjacency + lowercased match fields.
+
+    build_fuzz_plan queries impact once per Rust file; rebuilding
+    node/edge scans per query made build quadratic in file count
+    (measured: 1,001 files, 31.5s of 39.5s in impact).  The index
+    is built once and shared; query semantics are unchanged.
+    """
+    if dimensions is not None:
+        unknown = set(dimensions) - set(DIMENSIONS)
+        if unknown or not dimensions:
+            raise ValueError(
+                f"unknown impact dimensions: {sorted(unknown)}")
+    nodes = {}
+    for node in data["nodes"]:
+        if node["id"] in nodes:
+            raise ValueError(
+                f"impact: duplicate node id {node['id']!r}; "
+                "refusing to guess which node it means")
+        nodes[node["id"]] = node
+    forward_expand = defaultdict(list)
+    defining_file = defaultdict(list)
+    reverse = defaultdict(list)
+    for edge in data["edges"]:
+        if dimensions and edge["dimension"] not in dimensions:
+            continue
+        if edge["src"] not in nodes or edge["dst"] not in nodes:
+            continue
+        reverse[edge["dst"]].append(edge["src"])
+        if edge["type"] in ("contains", "defines",
+                            "certifies_segment"):
+            forward_expand[edge["src"]].append(edge["dst"])
+            if edge["type"] in ("contains", "defines"):
+                defining_file[edge["dst"]].append(edge["src"])
+    return {
+        "nodes": nodes,
+        "forward_expand": forward_expand,
+        "defining_file": defining_file,
+        "reverse": reverse,
+        "lower": [(n["id"], n["kind"], n["name"].lower(),
+                   n["path"].lower()) for n in data["nodes"]],
+        "exact": _exact_match_index(data["nodes"]),
+    }
+
+
+def _exact_match_index(node_list):
+    """lowercased name / file path / file basename -> node ids.
+
+    Exact impact queries (the fuzz-plan per-file case) must not
+    scan every node per query.
+    """
+    exact = defaultdict(list)
+    for n in node_list:
+        exact[n["name"].lower()].append(n["id"])
+        if n["kind"] == "file":
+            path = n["path"].lower()
+            if n["id"] not in exact[path]:
+                exact[path].append(n["id"])
+            # every "/" suffix, replicating path.endswith("/"+q)
+            parts = path.split("/")
+            for i in range(1, len(parts)):
+                suffix = "/".join(parts[i:])
+                if n["id"] not in exact[suffix]:
+                    exact[suffix].append(n["id"])
+    return exact
+
+
+def _impact_with_index(index, query, depth=3):
+    if not query or not query.strip():
+        raise ValueError("impact query must be non-empty")
+    if isinstance(depth, bool) or not isinstance(depth, int) \
+            or depth < 0:
+        raise ValueError("impact depth must be an integer >= 0")
+    nodes = index["nodes"]
+    q = query.lower()
+    # Exact arm via index: name match, file path match, or file
+    # basename match (path endswith "/" + q with q a basename;
+    # a q containing "/" can only match name/full path, exactly
+    # as the scan form did).
+    exact = list(index["exact"].get(q, ()))
     # A full-path query must match that file exactly.  Without the
     # equality arm it fell through to the substring fallback, which
     # also matched every symbol node whose first-seen document was
@@ -2695,25 +3440,26 @@ def impact(data, query, depth=3, dimensions=None):
     # impact reported the whole codebase as dependents (measured
     # 2026-12-21: ui.rs depth1 = 52 files; true dependents are
     # main.rs + lib.rs).  Fuzz-plan ranking inherited the inflation.
-    starts = exact or [n["id"] for n in data["nodes"]
-                       if query.lower()
-                       in (n["name"] + " " + n["path"]).lower()]
-    forward_expand = defaultdict(list)   # file -> contained/defined
-    defining_file = defaultdict(list)    # symbol/item -> its file
-    reverse = defaultdict(list)
-    for edge in data["edges"]:
-        if dimensions and edge["dimension"] not in dimensions:
-            continue
-        reverse[edge["dst"]].append(edge["src"])
-        if edge["type"] in ("contains", "defines", "certifies_segment"):
-            forward_expand[edge["src"]].append(edge["dst"])
-            if edge["type"] in ("contains", "defines"):
-                defining_file[edge["dst"]].append(edge["src"])
+    starts = exact or [nid_ for nid_, _kind, name, path
+                       in index["lower"]
+                       if q in (name + " " + path)]
+    if not starts:
+        # An unknown query must not masquerade as "no dependents".
+        raise ValueError(
+            f"impact: no node matches query {query!r}")
+    # A dangling edge must not conduct impact through a node
+    # that does not exist (validate_graph rejects such graphs;
+    # the index builder skips them, so impact stays sound on
+    # foreign data).
+    forward_expand = index["forward_expand"]
+    defining_file = index["defining_file"]
+    reverse = index["reverse"]
     seen = {}
 
     def expand(unit_ids, dist):
         """Same-depth closure: file<->its items/symbols."""
-        stack = list(unit_ids)
+        stack = list(dict.fromkeys(unit_ids))
+        queued = set(stack)
         while stack:
             node = stack.pop()
             if node in seen and seen[node] <= dist:
@@ -2724,23 +3470,27 @@ def impact(data, query, depth=3, dimensions=None):
                 # File -> contained/defined units; proof card ->
                 # certified segment.  Both are same-unit expansion,
                 # not a new dependency step.
-                stack.extend(forward_expand[node])
+                neighbours = forward_expand[node]
             elif node_kind not in ("crate", None):
-                stack.extend(defining_file[node])
+                neighbours = defining_file[node]
+            else:
+                neighbours = ()
+            for nxt in neighbours:
+                if nxt not in queued and nxt not in seen:
+                    queued.add(nxt)
+                    stack.append(nxt)
 
     expand(starts, 0)
-    frontier = list(seen)
+    frontier = [n for n in seen if n in reverse]
     for dist in range(1, depth + 1):
-        reached = []
-        for node in frontier:
-            for nxt in reverse[node]:
-                if nxt not in seen:
-                    reached.append(nxt)
+        reached = {nxt for node in frontier
+                   for nxt in reverse[node] if nxt not in seen}
         if not reached:
             break
         before = set(seen)
         expand(reached, dist)
-        frontier = [n for n in seen if n not in before]
+        frontier = [n for n in seen
+                    if n not in before and n in reverse]
     return [{"depth": dist,
              **{k: nodes[i].get(k)
                 for k in ("id", "kind", "name", "path", "line")}}
@@ -2789,7 +3539,16 @@ def directed_pattern_vector(node):
 
 
 def bray_curtis_similarity(a, b):
-    """1 - sum|a-b| / sum(a+b); 1 iff equal, 0 iff disjoint support."""
+    """1 - sum|a-b| / sum(a+b); 1 iff equal, 0 iff disjoint support.
+
+    Domain: equal-length, finite, non-negative vectors.  Outside it
+    zip-truncation / negative entries silently produced values
+    outside [0, 1] (or 1.0 for different vectors)."""
+    if len(a) != len(b):
+        raise ValueError("bray_curtis_similarity: length mismatch")
+    if any(isinstance(v, bool) or not math.isfinite(v) or v < 0
+           for v in (*a, *b)):
+        raise ValueError("bray_curtis_similarity: negative/non-finite")
     denom = sum(a) + sum(b)
     if denom == 0:
         return 1.0
@@ -2798,6 +3557,11 @@ def bray_curtis_similarity(a, b):
 
 def similar(data, query, top=10):
     """Files whose relation fingerprint most resembles the query file."""
+    if isinstance(top, bool) or not isinstance(top, int) \
+            or top < 1:
+        raise ValueError("similar top must be an integer >= 1")
+    if not query or not query.strip():
+        raise ValueError("similar query must be non-empty")
     files = [n for n in data["nodes"] if n["kind"] == "file"]
     exact = [n for n in files
              if n["path"].lower().endswith("/" + query.lower())
@@ -2805,7 +3569,8 @@ def similar(data, query, top=10):
     starts = exact or [n for n in files
                        if query.lower() in n["path"].lower()]
     if not starts:
-        return []
+        raise ValueError(
+            f"similar: no file matches query {query!r}")
     target = starts[0]
     vector = directed_pattern_vector(target)
     # Raw degrees are dominated by the semantic dimension (hundreds
@@ -2825,7 +3590,7 @@ def similar(data, query, top=10):
                   vector, directed_pattern_vector(n)), 6),
           "pattern_vector": directed_pattern_vector(n)}
          for n in files if n["id"] != target["id"]),
-        key=lambda row: -row["similarity"])
+        key=lambda row: (-row["similarity"], row["path"]))
     return [{"query": target["path"], "pattern_vector": vector,
              "dimensions": ([d + ":in" for d in DIMENSION_KEYS]
                             + [d + ":out" for d in DIMENSION_KEYS])}
@@ -2845,6 +3610,11 @@ def systematic_patterns(data, min_count=3, min_share=0.34):
     crate's files. This probes where a crate's coupling stands out;
     it is not a quality verdict by itself.
     """
+    if isinstance(min_count, bool) \
+            or not isinstance(min_count, int) or min_count < 1 \
+            or isinstance(min_share, bool) \
+            or not 0.0 <= min_share <= 1.0:
+        raise ValueError("systematic_patterns thresholds out of range")
     by_crate = defaultdict(list)
     for node in data["nodes"]:
         if node["kind"] == "file" and node["lang"] == "rust":
@@ -2877,7 +3647,8 @@ def systematic_patterns(data, min_count=3, min_share=0.34):
                     "crate": crate, "dominant_dimension": dim,
                     "files": count, "crate_files": len(files),
                     "share": round(share, 6), "systematic": True})
-    return sorted(patterns, key=lambda p: -p["share"])
+    return sorted(patterns, key=lambda p: (
+        -p["share"], p["crate"], p["dominant_dimension"]))
 
 
 def fast_search(root, query, config=None):
@@ -2887,30 +3658,33 @@ def fast_search(root, query, config=None):
     full graph build took seconds while text search takes ~0.02s.
     Search therefore scans the same files build() indexes and
     computes the stable line ID only for matches. Same IDs, same
-    matches, no graph, no cache, no writes.
+    matches, no graph, no cache, no writes.  Line splitting uses
+    the same text model as build() (str.splitlines), so a form
+    feed or U+2028 cannot shift line numbers between the two.
     """
     root = Path(root)
     cfg = load_config(root, config)
     files = (_glob_files(root, cfg["rust"], cfg)
              + _glob_files(root, cfg["lean"], cfg))
-    needle = query.lower().encode()
+    if not query:
+        return []
+    needle = query.lower()
     matches = []
     for path in files:
         rel = str(path.relative_to(root))
-        raw = path.read_bytes()
-        lowered = raw.lower()
-        if needle not in lowered:
-            continue  # most files: one C-speed scan, no line work
-        for i, (line_b, low_b) in enumerate(
-                zip(raw.splitlines(), lowered.splitlines()), 1):
-            if needle in low_b:
-                line = line_b.decode(errors="replace")
+        text, _lossy = _decode_lossy(path.read_bytes())
+        if needle not in text.lower():
+            continue
+        for i, line in enumerate(text.splitlines(), 1):
+            if needle in line.lower():
                 matches.append({
-                    "id": nid("line", f"{rel}:{i}:{line}"),
+                    "id": nid("line", _key(rel, str(i), line)),
                     "path": rel, "line": i,
                     "hash": hashlib.sha256(
                         line.encode()).hexdigest()[:16],
-                    "text": line[:240]})
+                    "text": line[:240],
+                    "text_chars": len(line),
+                    "text_truncated": len(line) > 240})
     return matches
 
 
@@ -2920,9 +3694,11 @@ def definition_search(root, query, config=None):
     Plain substring search returns calls and mentions as well as
     definitions (measured: 7 rows for 3 `verdict` definitions).
     This scan returns only anchored declaration lines whose declared
-    name equals the query, excluding line/block comments.  It is
-    syntax-level, not compiler truth: macro-generated declarations
-    are not modelled.
+    name equals the query.  Matching runs on comment/string-blanked
+    text (both languages), so a declaration inside a Lean /- -/
+    block or a Rust string is not a definition.  It is syntax-level,
+    not compiler truth: macro-generated declarations are not
+    modelled.
     """
     root = Path(root)
     cfg = load_config(root, config)
@@ -2931,33 +3707,29 @@ def definition_search(root, query, config=None):
               ("lean", _glob_files(root, cfg["lean"], cfg))]
     for lang, files in groups:
         pattern = ITEM if lang == "rust" else THEOREM
+        strip = (_strip_rust_comments_and_strings if lang == "rust"
+                 else _strip_lean_comments_and_strings)
         for path in files:
             rel = str(path.relative_to(root))
-            raw = path.read_bytes()
-            if query.encode() not in raw:
+            text, _lossy = _decode_lossy(path.read_bytes())
+            if query not in text:
                 continue
-            original_lines = raw.decode(errors="replace").splitlines()
-            block_depth = 0
+            clean_lines = strip(text).splitlines()
+            original_lines = text.splitlines()
             for i, original in enumerate(original_lines, 1):
-                match = pattern.match(original)
-                if (match and match.group(2) == query
-                        and block_depth == 0
-                        and not original.lstrip().startswith("//")):
+                clean = (clean_lines[i - 1]
+                         if i - 1 < len(clean_lines) else "")
+                found = _item_match(lang, clean)
+                if found and found[1] == query:
                     matches.append({
-                        "id": nid("line", f"{rel}:{i}:{original}"),
+                        "id": nid("line", _key(rel, str(i), original)),
                         "path": rel, "line": i,
-                        "kind": match.group(1), "name": query,
+                        "kind": found[0], "name": query,
                         "hash": hashlib.sha256(
                             original.encode()).hexdigest()[:16],
-                        "text": original[:240]})
-                if lang == "rust":
-                    # Track block comments for later candidate lines.
-                    # Strings containing comment markers can disturb
-                    # this syntax-level scan; SCIP remains the
-                    # compiler-accurate source.
-                    block_depth += original.count("/*")
-                    block_depth -= original.count("*/")
-                    block_depth = max(0, block_depth)
+                        "text": original[:240],
+                        "text_chars": len(original),
+                        "text_truncated": len(original) > 240})
     return matches
 
 
@@ -2967,6 +3739,8 @@ def svg(data, mode):
     Projections of the multidimensional graph; they lose information
     by construction and are for exploration only.
     """
+    if mode not in ("2d", "3d", "impact-risk"):
+        raise ValueError(f"unknown svg mode: {mode!r}")
     points = [n for n in data["nodes"] if n["kind"] == "file"]
     out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1200" '
            'height="800" style="background:#0b1020">',
@@ -2998,7 +3772,8 @@ def svg(data, mode):
         color = "#6cf" if node["lang"] == "rust" else "#fc6"
         out.append(
             f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{radius:.1f}" '
-            f'fill="{color}" fill-opacity=".8"><title>{node["path"]} '
+            f'fill="{color}" fill-opacity=".8"><title>'
+            f'{html.escape(str(node["path"]))} '
             f'lines={node["lines"]} degree={node["degree"]}</title>'
             f'</circle>')
     out.append("</svg>")
@@ -3013,25 +3788,163 @@ def summary(data):
     if stats.get("config_source"):
         stats["config_source"] = Path(
             stats["config_source"]).name
+    suggestions = data.get("suggestions_unproven", [])
+    targets = data.get("fuzz_plan", {}).get("targets", [])
+    candidates = data["compression_candidates"]
+    # Every truncation in this summary carries shown/total/cap so
+    # a reader can never mistake the shown prefix for the whole
+    # denominator (Team F C23: capped output must be labelled).
     return {
         "stats": stats,
         "dimensions": data["dimensions"],
         "deviation": data["deviation"],
         "security_audit": data.get("security_audit", {}),
-        "suggestions_unproven": data.get(
-            "suggestions_unproven", [])[:20],
+        "suggestions_unproven": suggestions[:20],
+        "suggestions_unproven_shown": min(20, len(suggestions)),
+        "suggestions_unproven_total": len(suggestions),
+        "suggestions_unproven_cap": 20,
         "fuzz_plan": {
             **{k: v for k, v in data.get("fuzz_plan", {}).items()
                if k != "targets"},
-            "targets": data.get("fuzz_plan", {}).get(
-                "targets", [])[:20]},
+            "targets": targets[:20],
+            "targets_shown": min(20, len(targets)),
+            "targets_in_graph": len(targets),
+            "targets_summary_cap": 20},
         "top_compression_candidates": [
             {k: c[k] for k in ("count", "window_lines", "example",
-                               "examples", "saved_lines")}
-            for c in data["compression_candidates"][:20]],
+                               "examples", "saved_lines")
+             if k in c}
+            for c in candidates[:20]],
+        "top_compression_candidates_shown": min(20, len(candidates)),
+        "top_compression_candidates_in_graph": len(candidates),
+        "top_compression_candidates_cap": 20,
         "compression_candidate_saved_lines_top50": sum(
-            c["saved_lines"] for c in data["compression_candidates"]),
+            c["saved_lines"] for c in candidates),
     }
+
+
+
+PRECISION_LABELS = frozenset({
+    "compiler", "exact", "declared-text", "approximate"})
+
+
+def validate_graph(data):
+    """Production invariant validator for an Atlas graph dict.
+
+    The de Bruijn half of build(): the producer is large, this
+    checker is small and runs on every build and every cache hit.
+    It proves nothing semantic (a well-formed edge can still be a
+    false claim -- see the Lean refutation); it guarantees the
+    structural contract consumers rely on:
+
+      * nodes is a list of dicts with unique, well-formed ids and
+        string kind/name/path;
+      * every edge endpoint is a declared node (no dangling edge
+        conducts impact), dimension in D1..D6, precision in the
+        declared label set, count (if present) a positive integer;
+      * stats counts reconcile with the actual node/edge lists;
+      * deviation_count equals its declared parts;
+      * suggestions are labelled unproven and never claimed proven.
+
+    Returns a report dict of exact counts; raises ValueError
+    listing every violation found (fail loud, never repair).
+    """
+    violations = []
+    if not isinstance(data, dict):
+        raise ValueError("validate_graph: data is not a dict")
+    nodes = data.get("nodes")
+    edges = data.get("edges")
+    if not isinstance(nodes, list):
+        violations.append("nodes is not a list")
+        nodes = []
+    if not isinstance(edges, list):
+        violations.append("edges is not a list")
+        edges = []
+    node_ids = set()
+    for node in nodes:
+        if not isinstance(node, dict):
+            violations.append(f"node is not a dict: {node!r:.80}")
+            continue
+        node_id = node.get("id")
+        if not isinstance(node_id, str) or not re.fullmatch(
+                r"[A-Za-z_]+:[0-9a-f]{16}", node_id):
+            violations.append(f"malformed node id: {node_id!r}")
+            continue
+        if node_id in node_ids:
+            violations.append(f"duplicate node id: {node_id}")
+        node_ids.add(node_id)
+        for field in ("kind", "name", "path"):
+            if not isinstance(node.get(field), str):
+                violations.append(
+                    f"node {node_id}: {field} is not a string")
+    for edge in edges:
+        if not isinstance(edge, dict):
+            violations.append(f"edge is not a dict: {edge!r:.80}")
+            continue
+        for end in ("src", "dst"):
+            if edge.get(end) not in node_ids:
+                violations.append(
+                    f"dangling edge {end}={edge.get(end)!r} "
+                    f"type={edge.get('type')!r}")
+        if edge.get("dimension") not in DIMENSIONS:
+            violations.append(
+                f"unknown dimension: {edge.get('dimension')!r}")
+        if edge.get("precision") not in PRECISION_LABELS:
+            violations.append(
+                f"unknown precision: {edge.get('precision')!r}")
+        if not isinstance(edge.get("type"), str) \
+                or not edge.get("type"):
+            violations.append(f"edge type missing: {edge!r:.80}")
+        if "count" in edge and (isinstance(edge["count"], bool)
+                                or not isinstance(edge["count"], int)
+                                or edge["count"] < 1):
+            violations.append(
+                f"edge count not a positive integer: "
+                f"{edge['count']!r}")
+    stats = data.get("stats")
+    if isinstance(stats, dict):
+        if "nodes" in stats and stats["nodes"] != len(nodes):
+            violations.append(
+                f"stats.nodes {stats['nodes']} != {len(nodes)}")
+        if "edges" in stats and stats["edges"] != len(edges):
+            violations.append(
+                f"stats.edges {stats['edges']} != {len(edges)}")
+        for key, field in (("edges_by_dimension", "dimension"),
+                           ("edges_by_precision", "precision")):
+            if key in stats:
+                actual = dict(sorted(Counter(
+                    e.get(field) for e in edges
+                    if isinstance(e, dict)).items()))
+                if stats[key] != actual:
+                    violations.append(
+                        f"stats.{key} does not reconcile")
+    deviation = data.get("deviation")
+    if isinstance(deviation, dict) \
+            and "deviation_count" in deviation:
+        expected = (
+            len(deviation.get("layering_violations", []))
+            + len(deviation.get("crate_dependency_cycles", []))
+            + (len(deviation.get(
+                "rust_files_without_proof_card", []))
+               if deviation.get("proof_cards_required") else 0))
+        if deviation["deviation_count"] != expected:
+            violations.append(
+                f"deviation_count {deviation['deviation_count']} "
+                f"!= declared parts {expected}")
+    for suggestion in data.get("suggestions_unproven", []) or []:
+        if not isinstance(suggestion, dict) \
+                or suggestion.get("status") != "unproven_suggestion" \
+                or suggestion.get("claimed_as_proven") is not False:
+            violations.append(
+                f"suggestion not labelled unproven: "
+                f"{suggestion!r:.80}")
+    if violations:
+        raise ValueError(
+            "code-atlas graph invariant violations ("
+            f"{len(violations)}): " + "; ".join(violations[:20]))
+    return {"nodes": len(nodes), "edges": len(edges),
+            "node_ids_unique": len(node_ids),
+            "violations": 0}
 
 
 def _fingerprint(root, scip_path, config=None):
@@ -3041,36 +3954,107 @@ def _fingerprint(root, scip_path, config=None):
     mtime would reuse a stale graph.  Content hashing removes that
     assumption (hash collision remains the explicit premise, as
     with every hash ID here).  Including the atlas source and schema
-    version means an algorithm fix invalidates old caches instead
-    of silently serving the pre-fix graph.
-    """
+    version means an algorithm fix invalidates old caches instead of
+    silently serving the pre-fix graph.
+
+    Every field is length-framed before hashing: the previous
+    rel + NUL + content + NUL stream was not injective -- one file
+    whose content embeds "\0<rel>\0" produced the identical byte
+    stream (hence identical fingerprint) as two different files,
+    so a changed project could reuse a stale graph with no hash
+    collision at all.  Declared side inputs (audit baseline,
+    premise registry and the files it references, the premise
+    checker module) are hashed by content wherever they live,
+    including absolute paths outside the root."""
     root = Path(root)
     cfg = load_config(root, config)
     h = hashlib.sha256()
-    h.update(f"schema:{ATLAS_SCHEMA_VERSION}\n".encode())
-    h.update(Path(__file__).read_bytes())
-    h.update(json.dumps(
+
+    def frame(tag, payload):
+        # Tag and payload are both length-framed, so the stream is
+        # exactly the Lean frameSeq model: a sequence of framed
+        # byte strings, injective before hashing regardless of the
+        # tag vocabulary.
+        if isinstance(payload, str):
+            payload = payload.encode()
+        tag_bytes = tag.encode()
+        h.update(len(tag_bytes).to_bytes(8, "big"))
+        h.update(tag_bytes)
+        h.update(len(payload).to_bytes(8, "big"))
+        h.update(payload)
+
+    frame("schema", str(ATLAS_SCHEMA_VERSION))
+    frame("tool", Path(__file__).read_bytes())
+    frame("config", json.dumps(
         {k: v for k, v in cfg.items() if not k.startswith("_")},
-        sort_keys=True).encode())
+        sort_keys=True))
     patterns = (cfg["rust"] + cfg["lean"] + cfg["proof_cards"]
                 + ["**/Cargo.toml", "code-atlas.toml",
                    "**/Charon.toml", "**/charon.toml",
                    "**/hax.toml", "**/.hax.toml"])
-    if cfg.get("audit_baseline"):
-        patterns.append(cfg["audit_baseline"])
     seen = set()
     for path in _glob_files(root, patterns, cfg):
         rel = str(path.relative_to(root))
         if rel in seen:
             continue
         seen.add(rel)
-        h.update(rel.encode())
-        h.update(b"\0")
-        h.update(path.read_bytes())
-        h.update(b"\0")
+        frame("file-path", rel)
+        frame("file-content", path.read_bytes())
+    # Declared side inputs, by content, wherever they live.
+    for key in ("audit_baseline", "premise_registry"):
+        declared = cfg.get(key) or ""
+        if not declared:
+            continue
+        side = Path(declared)
+        if not side.is_absolute():
+            side = root / side
+        frame(key + "-path", declared)
+        frame(key + "-content",
+              side.read_bytes() if side.exists() else b"<missing>")
+    if cfg.get("premise_registry"):
+        checker = (Path(__file__).resolve().parent
+                   / "check_premise_registry.py")
+        frame("premise-checker",
+              checker.read_bytes() if checker.exists() else b"")
+        # Files the registry references (hashes are checked against
+        # them in build): hash every referenced existing file.
+        try:
+            registry = json.loads(
+                (root / cfg["premise_registry"]).read_text()
+                if not Path(cfg["premise_registry"]).is_absolute()
+                else Path(cfg["premise_registry"]).read_text())
+        except Exception as exc:
+            # Unreadable registry changes the fingerprint (so no
+            # stale cache is served) and build's premise_stats
+            # fails loud; never a silent None.
+            frame("premise-registry-unreadable",
+                  type(exc).__name__)
+            registry = None
+        referenced = set()
+
+        def collect(value):
+            if isinstance(value, str):
+                referenced.add(value)
+            elif isinstance(value, dict):
+                for v in value.values():
+                    collect(v)
+            elif isinstance(value, list):
+                for v in value:
+                    collect(v)
+        collect(registry)
+        proot = (root / cfg.get("premise_root", ".")).resolve()
+        for ref in sorted(referenced):
+            if len(ref) > 240 or "\n" in ref:
+                continue
+            for base in (proot, root):
+                candidate = base / ref
+                if candidate.is_file():
+                    frame("premise-ref-path", ref)
+                    frame("premise-ref-content",
+                          candidate.read_bytes())
+                    break
     if scip_path:
-        h.update(b"scip\0")
-        h.update(Path(scip_path).read_bytes())
+        frame("scip", Path(scip_path).read_bytes())
     return h.hexdigest()
 
 
@@ -3095,7 +4079,13 @@ def build_cached(root, scip_path, out, need_lines=False,
     if cache.exists():
         try:
             saved = json.loads(cache.read_text())
-            if saved.get("fingerprint") == fingerprint:
+            if saved.get("fingerprint") == fingerprint \
+                    and isinstance(saved.get("data"), dict) \
+                    and isinstance(saved["data"].get("nodes"), list) \
+                    and isinstance(saved["data"].get("edges"), list) \
+                    and isinstance(saved["data"].get("stats"), dict) \
+                    and isinstance(
+                        saved["data"].get("deviation"), dict):
                 data = saved["data"]
                 data["edges"] = [
                     {"src": e[0], "dst": e[1], "dimension": e[2],
@@ -3103,6 +4093,10 @@ def build_cached(root, scip_path, out, need_lines=False,
                      **(e[5] if len(e) > 5 else {})}
                     for e in data["edges"]]
                 data.setdefault("lines", [])
+                # A cache whose fingerprint field matches but whose
+                # graph is corrupt/tampered must rebuild, never
+                # serve: the fingerprint lives in the same file.
+                validate_graph(data)
                 if not need_lines or data["lines"]:
                     return data
         except Exception:
@@ -3208,7 +4202,13 @@ def main(argv=None):
     if args.run_scip:
         scip_path = str(out / "index.scip")
         run_scip(Path(args.root), Path(scip_path))
-    elif not scip_path and (out / "index.scip").exists():
+    elif not scip_path and (out / "index.scip").exists() \
+            and Path(args.root).resolve() == ROOT.resolve():
+        # Auto-discovered SCIP only for the product root it was
+        # generated from: applying another tree's index to a
+        # foreign --root silently labelled approximate edges
+        # compiler-precision (Team4 C24/C1).  Foreign roots pass
+        # --scip explicitly.
         scip_path = str(out / "index.scip")
 
     query = bool(args.impact or args.similar or args.patterns

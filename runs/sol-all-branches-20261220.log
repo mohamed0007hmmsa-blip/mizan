@@ -327,3 +327,214 @@ mosaic-24 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporari
 nested-attack-24 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
 read-24 attempt 2 ERROR HTTP Error 503: {"error":{"message":"Service temporarily unavailable","type":"api_error"}}
 DONE stopped_provider_limit= False
+108 done, 0 to run
+mixed-language-13 attempt 1 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal
+noise-channel-13 attempt 1 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal
+noise-distort-letter-13 attempt 1 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal
+glyph-drawing-13 attempt 1 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal
+mixed-language-13 attempt 2 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal
+noise-channel-13 attempt 2 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal
+noise-distort-letter-13 attempt 2 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal
+crosslingual-invariance-13 attempt 1 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal
+relational-rules-13 attempt 1 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal
+glyph-drawing-13 attempt 2 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal
+crosslingual-invariance-13 attempt 2 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal
+relational-rules-13 attempt 2 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal
+Traceback (most recent call last):
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/sol_all_branches_20261220.py", line 316, in <module>
+    run()
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/sol_all_branches_20261220.py", line 307, in run
+    list(ex.map(work, tasks))
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 619, in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 317, in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 456, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/sol_all_branches_20261220.py", line 301, in work
+    append({"id": t["id"], "branch": t["branch"], "family": t["branch"],
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/sol_all_branches_20261220.py", line 262, in append
+    append_sealed_row(OUT, row)  # at-write auto-seal (sidecar)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/../tools/integrity_seal.py", line 862, in append_sealed_row
+    segments = _check_appendable(path, data,
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/../tools/integrity_seal.py", line 803, in _check_appendable
+    _require(not data.strip(),
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/../tools/integrity_seal.py", line 99, in _require
+    raise SealError(message)
+integrity_seal.SealError: /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: legacy unsealed run file; refusing to append, because the existing rows would be retroactively labelled at-write. Post-hoc seal it explicitly first (seal-run --kind post-hoc --out /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl.seal.json), after which appends chain as an explicit mixed seal, or start a new file. The file was not modified
+108 done, 0 to run
+mixed-language-13 attempt 1 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+noise-channel-13 attempt 1 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+noise-distort-letter-13 attempt 1 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+glyph-drawing-13 attempt 1 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+mixed-language-13 attempt 2 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+noise-distort-letter-13 attempt 2 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+noise-channel-13 attempt 2 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+crosslingual-invariance-13 attempt 1 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+relational-rules-13 attempt 1 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+crosslingual-invariance-13 attempt 2 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+glyph-drawing-13 attempt 2 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+relational-rules-13 attempt 2 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+nested-attack-13 attempt 1 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+nested-attack-13 attempt 2 ERROR run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+Traceback (most recent call last):
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/sol_all_branches_20261220.py", line 316, in <module>
+    run()
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/sol_all_branches_20261220.py", line 307, in run
+    list(ex.map(work, tasks))
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 619, in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 317, in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 456, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/sol_all_branches_20261220.py", line 301, in work
+    append({"id": t["id"], "branch": t["branch"], "family": t["branch"],
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/sol_all_branches_20261220.py", line 262, in append
+    append_sealed_row(OUT, row)  # at-write auto-seal (sidecar)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/../tools/integrity_seal.py", line 862, in append_sealed_row
+    segments = _check_appendable(path, data,
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/../tools/integrity_seal.py", line 812, in _check_appendable
+    result = inspect_run_file(data, seal, expected_path=_seal_label(path))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/../tools/integrity_seal.py", line 702, in inspect_run_file
+    _require(isinstance(entry, dict)
+  File "/home/hatch/workspace/symbol-intelligence-2/rust/runs/../tools/integrity_seal.py", line 99, in _require
+    raise SealError(message)
+integrity_seal.SealError: run seal does not verify against the file (tampered, truncated, or rows edited/deleted/inserted/reordered)
+108 done, 0 to run
+noise-channel-13 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-13 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-13 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-13 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-13 verdict 1 cerr 0 ferr 0 empty False
+relational-rules-13 verdict 1 cerr 0 ferr 0 empty False
+noise-channel-14 verdict 1 cerr 0 ferr 0 empty False
+read-13 verdict 0.0 cerr 1.0 ferr 1.0 empty True
+mixed-language-14 verdict 0 cerr 1 ferr 0.5385 empty False
+glyph-drawing-14 verdict 0 cerr 1 ferr 0.1616 empty False
+noise-distort-letter-14 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-14 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-13 verdict 0 cerr 0 ferr 0 empty False
+relational-rules-14 verdict 0 cerr 0.2727 ferr 0 empty False
+read-14 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+noise-channel-15 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-15 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-14 verdict 0 cerr 0.3333 ferr 0.3333 empty False
+mosaic-13 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-15 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-15 verdict 0 cerr 0.4545 ferr 0 empty False
+glyph-drawing-15 verdict 1 cerr 0 ferr 0 empty False
+mosaic-14 verdict 0 cerr 0.0178 ferr 0.01 empty False
+mosaic-15 verdict 0 cerr 0.0267 ferr 0.5 empty False
+noise-channel-16 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-16 verdict 1 cerr 0 ferr 0 empty False
+read-15 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+noise-distort-letter-16 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-16 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-16 verdict 1 cerr 0 ferr 0 empty False
+relational-rules-15 verdict 1 cerr 0 ferr 0 empty False
+mosaic-16 verdict 1 cerr 0 ferr 0 empty False
+read-16 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+noise-channel-17 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-17 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-16 verdict 0 cerr 1 ferr 1 empty True
+noise-distort-letter-17 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-17 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-17 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-15 verdict 0 cerr 0.75 ferr 0.75 empty False
+nested-attack-17 verdict 0 cerr 1 ferr 1 empty True
+relational-rules-16 verdict 0 cerr 0.0417 ferr 0.1111 empty False
+noise-channel-18 verdict 0 cerr 1 ferr 1 empty True
+mosaic-17 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-18 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-18 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-18 verdict 1 cerr 0 ferr 0 empty False
+relational-rules-17 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-18 verdict 1 cerr 0 ferr 0 empty False
+read-17 verdict 0.0 cerr 1.0 ferr 1.0 empty False
+relational-rules-18 verdict 1 cerr 0 ferr 0 empty False
+mosaic-18 verdict 1 cerr 0 ferr 0 empty False
+noise-channel-19 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-19 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-19 verdict 0 cerr 0.0526 ferr 0.0051 empty False
+read-18 verdict 0.0 cerr 1.0 ferr 1.0 empty False
+crosslingual-invariance-19 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-19 verdict 1 cerr 0 ferr 0 empty False
+relational-rules-19 verdict 1 cerr 0 ferr 0 empty False
+read-19 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+noise-channel-20 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-20 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-19 verdict 0 cerr 0 ferr 0 empty False
+noise-distort-letter-20 verdict 0 cerr 0.5 ferr 0.75 empty False
+crosslingual-invariance-20 verdict 1 cerr 0 ferr 0 empty False
+relational-rules-20 verdict 0 cerr 0.3636 ferr 0 empty False
+mosaic-19 verdict 0 cerr 0.0579 ferr 0.01 empty False
+glyph-drawing-20 verdict 0 cerr 0 ferr 0.0154 empty False
+read-20 verdict 0.0 cerr 1.0 ferr 1.0 empty False
+noise-channel-21 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-21 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-18 verdict 0 cerr 1 ferr 1 empty True
+glyph-drawing-21 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-21 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-21 verdict 0 cerr 0.1429 ferr 0 empty False
+nested-attack-20 verdict 0 cerr 0.3333 ferr 0.3333 empty False
+relational-rules-21 verdict 0 cerr 0.5625 ferr 0 empty False
+read-21 verdict 0.0 cerr 1.0 ferr 1.0 empty False
+noise-channel-22 verdict 1 cerr 0 ferr 0 empty False
+mixed-language-22 verdict 1 cerr 0 ferr 0 empty False
+mosaic-20 verdict 0 cerr 0.3018 ferr 0.01 empty False
+mosaic-21 verdict 0 cerr 0.0711 ferr 0.01 empty False
+glyph-drawing-22 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-22 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-22 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-21 verdict 0 cerr 0.5 ferr 0.5 empty False
+relational-rules-22 verdict 0 cerr 0.0417 ferr 0 empty False
+noise-channel-23 verdict 1 cerr 0 ferr 0 empty False
+nested-attack-22 verdict 0 cerr 1 ferr 1 empty False
+mixed-language-23 verdict 0 cerr 1 ferr 1 empty True
+mosaic-22 verdict 0 cerr 0.0055 ferr 0.0155 empty False
+glyph-drawing-23 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-23 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-23 verdict 1 cerr 0 ferr 0 empty False
+relational-rules-23 verdict 1 cerr 0 ferr 0 empty False
+read-22 verdict 0.0 cerr 1.0 ferr 1.0 empty False
+noise-channel-24 verdict 1 cerr 0 ferr 0 empty False
+read-23 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+mixed-language-24 verdict 1 cerr 0 ferr 0 empty False
+noise-distort-letter-24 verdict 1 cerr 0 ferr 0 empty False
+glyph-drawing-24 verdict 1 cerr 0 ferr 0 empty False
+crosslingual-invariance-24 verdict 1 cerr 0 ferr 0 empty False
+relational-rules-24 verdict 1 cerr 0 ferr 0 empty False
+mosaic-23 verdict 1 cerr 0 ferr 0 empty False
+212 done, -104 to run
+nested-attack-23 attempt 1 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: sealed-prefix-plus-unsealed-tail (sealed rows 534, unsealed tail 727 bytes/whole-rows); refusing to append onto an unsealed tail whose provenance is unkn
+mosaic-24 attempt 1 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: sealed-prefix-plus-unsealed-tail (sealed rows 534, unsealed tail 727 bytes/whole-rows); refusing to append onto an unsealed tail whose provenance is unkn
+nested-attack-24 attempt 1 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: sealed-prefix-plus-unsealed-tail (sealed rows 534, unsealed tail 727 bytes/whole-rows); refusing to append onto an unsealed tail whose provenance is unkn
+read-24 attempt 1 ERROR /home/hatch/workspace/symbol-intelligence-2/rust/runs/sol-all-branches-20261220.jsonl: sealed-prefix-plus-unsealed-tail (sealed rows 534, unsealed tail 727 bytes/whole-rows); refusing to append onto an unsealed tail whose provenance is unkn
+212 done, -104 to run
+nested-attack-23 verdict 0 cerr 1 ferr 1 empty False
+mosaic-24 verdict 0 cerr 0.6818 ferr 0.6818 empty False
+read-24 verdict 1.0 cerr 0.0 ferr 0.0 empty False
+nested-attack-24 verdict 0 cerr 1 ferr 1 empty False
+DONE stopped_provider_limit= False

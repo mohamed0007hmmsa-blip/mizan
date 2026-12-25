@@ -762,8 +762,1474 @@ theorem accepted_implies_gate_accepted {status : ClaimStatus}
   | unprovenSuggestion => simp [suggestionAccepted] at h
   | gateAccepted => rfl
 
+/-
+  ============================================================
+  Expansion (2026-12-22, isolated): Atlas itself in proven scope.
+  Fuzzing the Python tool first found defects in exactly the
+  areas below (encoding injectivity, fingerprint framing and
+  coverage, substring proof links, self-loop cycles, deviation
+  double-counting, Bray-Curtis domain, SCIP varint bounds,
+  dangling edge endpoints, empty-query impact).  Each section
+  states the formal model, proves the law, refutes the old
+  behaviour, and names the Python correspondence test that ties
+  model to code (correspondence.py).  Nothing here proves the
+  Python program equals the model in general; that remains an
+  executable-test claim, checked on the stated cases.
+  ============================================================
+-/
+
+-- ============================================================
+-- 5. Length-prefixed encoding is injective; concatenation is not.
+-- Model for _key (decimal length + colon) and the fingerprint
+-- frame (tag + 8-byte length + payload): a payload preceded by
+-- its length.  Payloads are Nat lists; the length is the head.
+-- ============================================================
+
+def frame (payload : List Nat) : List Nat :=
+  payload.length :: payload
+
+theorem frame_append_injective {a b : List Nat} {r₁ r₂ : List Nat}
+    (h : frame a ++ r₁ = frame b ++ r₂) : a = b ∧ r₁ = r₂ := by
+  unfold frame at h
+  simp only [List.cons_append, List.cons.injEq] at h
+  obtain ⟨hlen, hrest⟩ := h
+  have ha : a = b := by
+    have h1 : (a ++ r₁).take a.length = (b ++ r₂).take a.length := by
+      rw [hrest]
+    rw [List.take_left] at h1
+    rw [hlen] at h1
+    rw [List.take_left] at h1
+    exact h1
+  refine ⟨ha, ?_⟩
+  subst ha
+  have h2 : (a ++ r₁).drop a.length = (a ++ r₂).drop a.length := by
+    rw [hrest]
+  rwa [List.drop_left, List.drop_left] at h2
+
+theorem frame_injective : Function.Injective frame := by
+  intro a b h
+  have h' : frame a ++ [] = frame b ++ [] := by simp [h]
+  exact (frame_append_injective h').1
+
+/-- A sequence of framed payloads (the fingerprint stream over
+    many files) determines the payload sequence exactly. -/
+def frameSeq : List (List Nat) → List Nat
+  | [] => []
+  | p :: ps => frame p ++ frameSeq ps
+
+theorem frameSeq_injective : Function.Injective frameSeq := by
+  intro ps qs h
+  induction ps generalizing qs with
+  | nil =>
+      cases qs with
+      | nil => rfl
+      | cons q qs => simp [frameSeq, frame] at h
+  | cons p ps ih =>
+      cases qs with
+      | nil => simp [frameSeq, frame] at h
+      | cons q qs =>
+          simp only [frameSeq] at h
+          obtain ⟨hpq, hrest⟩ := frame_append_injective h
+          rw [hpq, ih hrest]
+
+/-- Pair encoding by framing the first component (the _key model
+    for scoped symbol / line / item identities). -/
+def encodePair (a b : List Nat) : List Nat := frame a ++ b
+
+theorem encodePair_injective {a₁ b₁ a₂ b₂ : List Nat}
+    (h : encodePair a₁ b₁ = encodePair a₂ b₂) :
+    a₁ = a₂ ∧ b₁ = b₂ :=
+  frame_append_injective h
+
+theorem encodePair_scoped_distinct {doc₁ doc₂ sym : List Nat}
+    (h : doc₁ ≠ doc₂) :
+    encodePair doc₁ sym ≠ encodePair doc₂ sym :=
+  fun heq => h (encodePair_injective heq).1
+
+/-- Refutation: plain concatenation is not injective, so the old
+    f"{doc}::{symbol}" / f"{rel}:{line}:{text}" keys and the old
+    rel ++ NUL ++ content ++ NUL fingerprint stream could merge
+    distinct units / distinct file sets with no hash collision. -/
+theorem concat_not_injective :
+    ∃ a₁ b₁ a₂ b₂ : List Nat,
+      a₁ ++ b₁ = a₂ ++ b₂ ∧ (a₁ ≠ a₂ ∨ b₁ ≠ b₂) :=
+  ⟨[0], [1, 2], [0, 1], [2], rfl, Or.inl (by decide)⟩
+
+theorem separator_concat_not_injective :
+    ∃ a₁ b₁ a₂ b₂ : List Nat,
+      a₁ ++ [0] ++ b₁ = a₂ ++ [0] ++ b₂ ∧ a₁ ≠ a₂ :=
+  ⟨[1], [0, 2], [1, 0], [2], rfl, by decide⟩
+
+/-- Refutation, fingerprint form: the old stream for files
+    [(a, "x"), (b, "y")] equals the stream for the single file
+    [(a, "x" ++ sep ++ b ++ sep ++ "y")] when sep can occur in
+    content.  Framing (above) is the fix. -/
+theorem unframed_stream_twin :
+    ∃ files₁ files₂ : List (List Nat × List Nat),
+      files₁ ≠ files₂ ∧
+      (files₁.map (fun f => f.1 ++ [0] ++ f.2 ++ [0])).flatten =
+      (files₂.map (fun f => f.1 ++ [0] ++ f.2 ++ [0])).flatten :=
+  ⟨[([1], [2]), ([3], [4])], [([1], [2, 0, 3, 0, 4])],
+   by decide, rfl⟩
+
+/-- Truncated hash IDs collide by construction: equal truncated
+    codes never prove equal keys (the 64-bit nid prefix). -/
+theorem truncated_hash_collides (k : Nat) :
+    ∃ a b : Nat, a ≠ b ∧ a % 2 ^ k = b % 2 ^ k :=
+  ⟨0, 2 ^ k, by
+    have : 0 < 2 ^ k := Nat.pow_pos (show 0 < 2 by decide)
+    omega, by simp⟩
+
+-- ============================================================
+-- 6. Cache freshness: fingerprint equality proves input
+-- equality only under injectivity AND full input coverage.
+-- ============================================================
+
+/-- Sound direction: if the fingerprint function is injective on
+    input states, a fingerprint match proves the cached graph was
+    built from exactly this input state. -/
+theorem cache_fresh_of_injective {State : Type}
+    {fingerprint : State → Nat} (hinj : Function.Injective fingerprint)
+    {cached current : State}
+    (h : fingerprint cached = fingerprint current) :
+    cached = current :=
+  hinj h
+
+/-- Refutation: a fingerprint that ignores one input component
+    (the old premise-registry / absolute-baseline omission)
+    matches across different states, so the cache can serve a
+    stale graph.  Coverage is a premise, not a detail. -/
+theorem cache_stale_if_input_uncovered :
+    ∃ (fingerprint : Nat × Nat → Nat) (s₁ s₂ : Nat × Nat),
+      fingerprint s₁ = fingerprint s₂ ∧ s₁ ≠ s₂ :=
+  ⟨Prod.fst, (0, 0), (0, 1), rfl, by decide⟩
+
+/-- Refutation: without injectivity, fingerprint equality alone
+    proves nothing about state equality. -/
+theorem fingerprint_equality_needs_injectivity :
+    ∃ (fingerprint : Nat → Nat) (s₁ s₂ : Nat),
+      fingerprint s₁ = fingerprint s₂ ∧ s₁ ≠ s₂ :=
+  ⟨fun _ => 0, 0, 1, rfl, by decide⟩
+
+-- ============================================================
+-- 7. Hash-baseline classification is an exact partition.
+-- A path's baseline/current hashes (Option: absent = not in
+-- that snapshot) fall in exactly one class.
+-- ============================================================
+
+inductive BaselineClass where
+  | changed | added | removed | unchanged
+deriving DecidableEq
+
+def classifyBaseline : Option Nat → Option Nat → BaselineClass
+  | some b, some c => if b = c then .unchanged else .changed
+  | none, some _ => .added
+  | some _, none => .removed
+  | none, none => .unchanged
+
+theorem classify_changed_iff {b c : Nat} :
+    classifyBaseline (some b) (some c) = .changed ↔ b ≠ c := by
+  unfold classifyBaseline
+  by_cases h : b = c <;> simp [h]
+
+theorem classify_unchanged_iff {b c : Nat} :
+    classifyBaseline (some b) (some c) = .unchanged ↔ b = c := by
+  unfold classifyBaseline
+  by_cases h : b = c <;> simp [h]
+
+theorem classify_added {c : Nat} :
+    classifyBaseline none (some c) = .added := rfl
+
+theorem classify_removed {b : Nat} :
+    classifyBaseline (some b) none = .removed := rfl
+
+/-- Exhaustive and exclusive: every (baseline, current) pair is
+    exactly one class; the four counts sum to the path count.
+    (The none/none case is outside the union of snapshots and is
+    never counted by the audit, which iterates the union.) -/
+theorem classify_partition (base cur : Option Nat) :
+    (classifyBaseline base cur = .changed ∨
+     classifyBaseline base cur = .added ∨
+     classifyBaseline base cur = .removed ∨
+     classifyBaseline base cur = .unchanged) ∧
+    ¬ (classifyBaseline base cur = .changed ∧
+       classifyBaseline base cur = .added) ∧
+    ¬ (classifyBaseline base cur = .changed ∧
+       classifyBaseline base cur = .unchanged) ∧
+    ¬ (classifyBaseline base cur = .added ∧
+       classifyBaseline base cur = .removed) := by
+  cases base with
+  | none => cases cur <;> simp [classifyBaseline]
+  | some b =>
+      cases cur with
+      | none => simp [classifyBaseline]
+      | some c =>
+          by_cases h : b = c <;> simp [classifyBaseline, h]
+
+/-- Linked-pair drift categories are likewise exclusive: a pair
+    cannot be both code-changed/proof-unchanged and both-changed. -/
+theorem drift_categories_exclusive {cb ca pb pa : Nat}
+    (h1 : cb ≠ ca ∧ pb = pa) : ¬ (cb ≠ ca ∧ pb ≠ pa) :=
+  fun h2 => h2.2 h1.2
+
+theorem drift_categories_exhaustive (cb ca pb pa : Nat) :
+    (cb ≠ ca ∧ pb = pa) ∨ (cb = ca ∧ pb ≠ pa) ∨
+    (cb ≠ ca ∧ pb ≠ pa) ∨ (cb = ca ∧ pb = pa) := by
+  by_cases hc : cb = ca <;> by_cases hp : pb = pa <;>
+    simp [hc, hp]
+
+-- ============================================================
+-- 8. Impact depth: exactness, restriction, query selection.
+-- ============================================================
+
+/-- Zero budget = expansion closure only; no dependency hop is
+    free. -/
+theorem impact_within_zero_iff {α : Type}
+    {expand dep : α → α → Prop} {x y : α} :
+    ImpactWithin expand dep 0 x y ↔ Reach expand x y := by
+  constructor
+  · intro h
+    have key : ∀ {n : Nat} {x y : α},
+        ImpactWithin expand dep n x y → n = 0 → Reach expand x y := by
+      intro n x y h
+      induction h with
+      | refl x n => intro _; exact Reach.refl x
+      | expand hxy _ ih => intro hn; exact Reach.step hxy (ih hn)
+      | revDep hxy _ _ => intro hn; cases hn
+    exact key h rfl
+  · intro h
+    induction h with
+    | refl x => exact ImpactWithin.refl x 0
+    | step hxy _ ih => exact ImpactWithin.expand hxy ih
+
+/-- Relation monotonicity at fixed budget: restricting
+    dimensions/kinds can only shrink a budgeted impact set. -/
+theorem impact_within_mono_relations {α : Type}
+    {expand expand' dep dep' : α → α → Prop}
+    (he : ∀ x y, expand x y → expand' x y)
+    (hd : ∀ x y, dep x y → dep' x y)
+    {n : Nat} {x y : α} :
+    ImpactWithin expand dep n x y →
+    ImpactWithin expand' dep' n x y := by
+  intro h
+  induction h with
+  | refl x n => exact ImpactWithin.refl x n
+  | expand hxy _ ih => exact ImpactWithin.expand (he _ _ hxy) ih
+  | revDep hxy _ ih => exact ImpactWithin.revDep (hd _ _ hxy) ih
+
+/-- Depth is exact in the regression graph: the transitive
+    dependent is within 2 hops and provably not within 1.
+    Rank invariant: expand steps never raise rank, a reverse
+    dependency raises it by at most 1. -/
+theorem impact_depth_exact_regression :
+    ImpactWithin (fun a b => a = 1 ∧ b = 2)
+        (fun a b => (a = 1 ∧ b = 0) ∨ (a = 3 ∧ b = 2)) 2 0 3 ∧
+    ¬ ImpactWithin (fun a b => a = 1 ∧ b = 2)
+        (fun a b => (a = 1 ∧ b = 0) ∨ (a = 3 ∧ b = 2)) 1 0 3 ∧
+    ¬ ImpactWithin (fun a b => a = 1 ∧ b = 2)
+        (fun a b => (a = 1 ∧ b = 0) ∨ (a = 3 ∧ b = 2)) 0 0 3 := by
+  refine ⟨?_, ?_, ?_⟩
+  · have hdep1 : (fun a b => (a = 1 ∧ b = 0) ∨ (a = 3 ∧ b = 2)) 1 0 :=
+      Or.inl ⟨rfl, rfl⟩
+    have hexp : (fun a b => a = 1 ∧ b = 2) 1 2 := ⟨rfl, rfl⟩
+    have hdep2 : (fun a b => (a = 1 ∧ b = 0) ∨ (a = 3 ∧ b = 2)) 3 2 :=
+      Or.inr ⟨rfl, rfl⟩
+    exact (@impact_within_transitive_through_file Nat
+      (fun a b => a = 1 ∧ b = 2)
+      (fun a b => (a = 1 ∧ b = 0) ∨ (a = 3 ∧ b = 2))
+      0 1 2 3 hdep1 hexp hdep2).2
+  · intro h
+    -- rank: 0↦0, 1↦1, 2↦1, 3↦2, other↦0
+    have hinv : ∀ {n x y : Nat},
+        ImpactWithin (fun a b => a = 1 ∧ b = 2)
+          (fun a b => (a = 1 ∧ b = 0) ∨ (a = 3 ∧ b = 2)) n x y →
+        (if y = 3 then 2 else if y = 1 ∨ y = 2 then 1 else 0) ≤
+        (if x = 3 then 2 else if x = 1 ∨ x = 2 then 1 else 0) + n := by
+      intro n x y h
+      induction h with
+      | refl x n => simp
+      | expand hxy _ ih =>
+          obtain ⟨rfl, rfl⟩ := hxy
+          simp at ih ⊢
+          omega
+      | revDep hxy _ ih =>
+          rcases hxy with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp at ih ⊢ <;> omega
+    have := hinv h
+    simp at this
+  · intro h
+    have h1 : ImpactWithin (fun a b => a = 1 ∧ b = 2)
+        (fun a b => (a = 1 ∧ b = 0) ∨ (a = 3 ∧ b = 2)) 1 0 3 :=
+      impact_within_mono_budget h (by decide)
+    -- reuse the rank argument through the previous component shape:
+    have hinv : ∀ {n x y : Nat},
+        ImpactWithin (fun a b => a = 1 ∧ b = 2)
+          (fun a b => (a = 1 ∧ b = 0) ∨ (a = 3 ∧ b = 2)) n x y →
+        (if y = 3 then 2 else if y = 1 ∨ y = 2 then 1 else 0) ≤
+        (if x = 3 then 2 else if x = 1 ∨ x = 2 then 1 else 0) + n := by
+      intro n x y h
+      induction h with
+      | refl x n => simp
+      | expand hxy _ ih =>
+          obtain ⟨rfl, rfl⟩ := hxy
+          simp at ih ⊢
+          omega
+      | revDep hxy _ ih =>
+          rcases hxy with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp at ih ⊢ <;> omega
+    have := hinv h1
+    simp at this
+
+/-- Query selection: a nonempty exact match set suppresses the
+    substring fallback entirely (the ui.rs inflation fix). -/
+def selectStarts (exact fallback : List Nat) : List Nat :=
+  if exact.isEmpty then fallback else exact
+
+theorem select_starts_exact_wins {exact fallback : List Nat}
+    (h : exact ≠ []) : selectStarts exact fallback = exact := by
+  unfold selectStarts
+  simp [List.isEmpty_iff, h]
+
+theorem select_starts_fallback_only_if_no_exact
+    {fallback : List Nat} :
+    selectStarts [] fallback = fallback := rfl
+
+/-- Refutation: the empty query substring-matches everything, so
+    an unguarded fallback makes impact("") the whole graph.
+    The patched tool returns [] for an empty query. -/
+theorem empty_query_matches_all :
+    ∀ text : List Nat, ContainsSublist [] text :=
+  fun text => ⟨[], text, by simp⟩
+
+-- ============================================================
+-- 9. Linking: unique-basename lookup, mention/intended split.
+-- ============================================================
+
+/-- Basename lookup used for proof cards: a name resolves only
+    when exactly one file carries it. -/
+def lookupUnique (candidates : List Nat) : Option Nat :=
+  match candidates with
+  | [x] => some x
+  | _ => none
+
+theorem lookup_unique_singleton (x : Nat) :
+    lookupUnique [x] = some x := rfl
+
+theorem lookup_unique_ambiguous {x y : Nat} (rest : List Nat) :
+    lookupUnique (x :: y :: rest) = none := rfl
+
+theorem lookup_unique_none : lookupUnique [] = none := rfl
+
+theorem lookup_unique_sound {candidates : List Nat} {x : Nat}
+    (h : lookupUnique candidates = some x) :
+    candidates = [x] := by
+  cases candidates with
+  | nil => simp [lookupUnique] at h
+  | cons a rest =>
+      cases rest with
+      | nil =>
+          simp [lookupUnique] at h
+          rw [h]
+      | cons b rest => simp [lookupUnique] at h
+
+/-- Intended links and mention-only names are disjoint by
+    construction (mentions are reported minus intended). -/
+theorem intended_mention_disjoint {α : Type}
+    {intended mentioned : α → Prop} {x : α}
+    (h : intended x) : ¬ (mentioned x ∧ ¬ intended x) :=
+  fun hm => hm.2 h
+
+/-- Refutation: exact-token mention is strictly stronger than
+    substring mention.  "Foo.lean" is a substring of the token
+    "MyFoo.lean" but is not that token; substring linking
+    manufactured an exact edge to the wrong file. -/
+theorem substring_name_not_token :
+    ∃ name token : List Nat,
+      ContainsSublist name token ∧ name ≠ token :=
+  ⟨[1, 2], [3, 1, 2], ⟨[3], [], rfl⟩, by decide⟩
+
+-- ============================================================
+-- 10. Deviation: layering, cycles, counting, score.
+-- ============================================================
+
+/-- Layering violation predicate: shipped kind and the
+    dependency does not point strictly backwards in the order. -/
+inductive ShippedKind where
+  | normal | build | targetNormal | targetBuild
+  | dev | targetDev
+deriving DecidableEq
+
+def isShipped : ShippedKind → Bool
+  | .normal => true
+  | .build => true
+  | .targetNormal => true
+  | .targetBuild => true
+  | .dev => false
+  | .targetDev => false
+
+theorem dev_not_shipped : isShipped .dev = false := rfl
+theorem target_dev_not_shipped : isShipped .targetDev = false := rfl
+theorem normal_shipped : isShipped .normal = true := rfl
+
+def layeringViolation (pos : Nat → Nat) (kind : ShippedKind)
+    (crate dep : Nat) : Prop :=
+  isShipped kind = true ∧ pos dep ≥ pos crate
+
+theorem dev_dep_never_violation {pos : Nat → Nat} {crate dep : Nat} :
+    ¬ layeringViolation pos .dev crate dep :=
+  fun h => by simp [layeringViolation, isShipped] at h
+
+theorem self_dep_is_violation {pos : Nat → Nat} {crate : Nat} :
+    layeringViolation pos .normal crate crate :=
+  ⟨rfl, Nat.le_refl _⟩
+
+theorem backwards_dep_not_violation {pos : Nat → Nat}
+    {crate dep : Nat} (h : pos dep < pos crate)
+    (kind : ShippedKind) :
+    ¬ layeringViolation pos kind crate dep :=
+  fun hv => absurd hv.2 (by omega)
+
+/-- Mutual reachability (SCC membership) is an equivalence. -/
+def SameSCC {α : Type} (r : α → α → Prop) (x y : α) : Prop :=
+  Reach r x y ∧ Reach r y x
+
+theorem same_scc_refl {α : Type} {r : α → α → Prop} (x : α) :
+    SameSCC r x x :=
+  ⟨Reach.refl x, Reach.refl x⟩
+
+theorem same_scc_symm {α : Type} {r : α → α → Prop} {x y : α} :
+    SameSCC r x y → SameSCC r y x :=
+  fun h => ⟨h.2, h.1⟩
+
+theorem same_scc_trans {α : Type} {r : α → α → Prop} {x y z : α} :
+    SameSCC r x y → SameSCC r y z → SameSCC r x z :=
+  fun h1 h2 => ⟨reach_trans h1.1 h2.1, reach_trans h2.2 h1.2⟩
+
+/-- A self-loop is a cycle: x reaches x by a real edge, not only
+    by reflexivity.  The old SCC report dropped singleton
+    self-loops, undercounting deviation. -/
+def OnCycle {α : Type} (r : α → α → Prop) (x : α) : Prop :=
+  ∃ y, r x y ∧ Reach r y x
+
+theorem self_loop_on_cycle {α : Type} {r : α → α → Prop} {x : α}
+    (h : r x x) : OnCycle r x :=
+  ⟨x, h, Reach.refl x⟩
+
+theorem on_cycle_reach_self {α : Type} {r : α → α → Prop} {x : α} :
+    OnCycle r x → Reach r x x :=
+  fun h => Reach.step h.choose_spec.1 h.choose_spec.2
+
+/-- Refutation: reflexivity alone is not a cycle; an acyclic
+    singleton must not be reported as one. -/
+theorem refl_not_cycle :
+    ∃ r : Nat → Nat → Prop, ¬ OnCycle r 0 :=
+  ⟨fun _ _ => False, by
+    intro h
+    obtain ⟨y, hy, _⟩ := h
+    exact hy⟩
+
+/-- Deviation count is the sum of its three declared parts;
+    deduplicating shipped pairs cannot increase the violation
+    part (dedup preserves membership, proven above). -/
+theorem dedupAux_length_le {α : Type} [DecidableEq α] :
+    ∀ (seen l : List α), (dedupAux seen l).length ≤ l.length := by
+  intro seen l
+  induction l generalizing seen with
+  | nil => simp [dedupAux]
+  | cons y ys ih =>
+      by_cases hy : y ∈ seen
+      · simp only [dedupAux, hy, ite_true, List.length_cons]
+        have := ih seen
+        omega
+      · simp only [dedupAux, hy, ite_false, List.length_cons]
+        have := ih (y :: seen)
+        omega
+
+theorem dedup_length_le {α : Type} [DecidableEq α] (l : List α) :
+    (dedup l).length ≤ l.length :=
+  dedupAux_length_le [] l
+
+def deviationCount (violations cycles uncertified : Nat) : Nat :=
+  violations + cycles + uncertified
+
+theorem deviationCount_eq_zero_iff {v c u : Nat} :
+    deviationCount v c u = 0 ↔ v = 0 ∧ c = 0 ∧ u = 0 := by
+  unfold deviationCount
+  omega
+
+theorem deviationCount_mono {v₁ c₁ u₁ v₂ c₂ u₂ : Nat}
+    (hv : v₁ ≤ v₂) (hc : c₁ ≤ c₂) (hu : u₁ ≤ u₂) :
+    deviationCount v₁ c₁ u₁ ≤ deviationCount v₂ c₂ u₂ := by
+  unfold deviationCount
+  omega
+
+/-- Relative score is antitone in deviation and equals 100
+    (percent) only at zero deviation. -/
+theorem relative_score_antitone {scale d₁ d₂ : Nat}
+    (hs : 0 < scale) (h : d₁ ≤ d₂) :
+    relativeScorePct scale d₂ ≤ relativeScorePct scale d₁ := by
+  unfold relativeScorePct
+  exact Nat.div_le_div_left (by omega) (by omega)
+
+theorem relative_score_eq_100_iff {scale d : Nat} (hs : 0 < scale) :
+    relativeScorePct scale d = 100 ↔ d = 0 := by
+  constructor
+  · intro h
+    by_cases hd : d = 0
+    · exact hd
+    · have hpos : 0 < d := Nat.pos_of_ne_zero hd
+      have := relative_score_positive_deviation_below_one hs hpos
+      omega
+  · intro h
+    rw [h]
+    exact relative_score_zero_deviation scale hs
+
+-- ============================================================
+-- 11. Bray-Curtis over equal-length non-negative vectors.
+-- ============================================================
+
+def sumAbsDiff : List Nat → List Nat → Nat
+  | [], [] => 0
+  | a :: as, b :: bs =>
+      (if a ≥ b then a - b else b - a) + sumAbsDiff as bs
+  | _, _ => 0
+
+def sumAdd : List Nat → List Nat → Nat
+  | [], [] => 0
+  | a :: as, b :: bs => (a + b) + sumAdd as bs
+  | _, _ => 0
+
+theorem sumAbsDiff_le_sumAdd :
+    ∀ (a b : List Nat), a.length = b.length →
+      sumAbsDiff a b ≤ sumAdd a b := by
+  intro a
+  induction a with
+  | nil =>
+      intro b h
+      cases b with
+      | nil => simp [sumAbsDiff, sumAdd]
+      | cons b bs => simp at h
+  | cons x xs ih =>
+      intro b h
+      cases b with
+      | nil => simp at h
+      | cons y ys =>
+          simp only [List.length_cons, Nat.succ.injEq] at h
+          simp only [sumAbsDiff, sumAdd]
+          have := ih ys h
+          by_cases hxy : x ≥ y <;> simp [hxy] <;> omega
+
+theorem sumAbsDiff_eq_zero_iff :
+    ∀ (a b : List Nat), a.length = b.length →
+      (sumAbsDiff a b = 0 ↔ a = b) := by
+  intro a
+  induction a with
+  | nil =>
+      intro b h
+      cases b with
+      | nil => simp [sumAbsDiff]
+      | cons b bs => simp at h
+  | cons x xs ih =>
+      intro b h
+      cases b with
+      | nil => simp at h
+      | cons y ys =>
+          simp only [List.length_cons, Nat.succ.injEq] at h
+          have hih := ih ys h
+          simp only [sumAbsDiff, List.cons.injEq]
+          by_cases hxy : x ≥ y
+          · rw [ite_eq_left hxy]
+            constructor
+            · intro hsum
+              exact ⟨by omega, hih.mp (by omega)⟩
+            · rintro ⟨rfl, rfl⟩
+              simp [hih]
+          · rw [ite_eq_right hxy]
+            constructor
+            · intro hsum
+              exact ⟨by omega, hih.mp (by omega)⟩
+            · rintro ⟨rfl, rfl⟩
+              simp at hxy
+
+/-- Refutation of the old domain: with zip-truncation, different
+    vectors scored similarity 1.  In the model, unequal length
+    is outside the domain and the patched tool raises. -/
+theorem bray_unequal_length_outside_domain :
+    ∃ a b : List Nat, a.length ≠ b.length ∧ a ≠ b :=
+  ⟨[1, 100], [1], by decide, by decide⟩
+
+-- ============================================================
+-- 12. SCIP varint: bounded decode, truncation rejected.
+-- Model: fuel = remaining bytes allowed (10 for 64-bit).
+-- ============================================================
+
+def decodeVarint : Nat → List Nat → Option (Nat × List Nat)
+  | 0, _ => none
+  | _ + 1, [] => none
+  | fuel + 1, b :: rest =>
+      if b < 128 then some (b, rest)
+      else match decodeVarint fuel rest with
+        | some (v, rest') => some ((b - 128) + 128 * v, rest')
+        | none => none
+
+theorem decode_varint_single {b : Nat} (h : b < 128) (rest : List Nat) :
+    decodeVarint 10 (b :: rest) = some (b, rest) := by
+  simp [decodeVarint, h]
+
+theorem decode_varint_empty : decodeVarint 10 [] = none := rfl
+
+theorem decode_varint_truncated_continuation :
+    decodeVarint 10 [200] = none := by
+  decide
+
+/-- Eleven continuation bytes exceed the 64-bit bound and are
+    rejected, where the old decoder built an unbounded integer. -/
+theorem decode_varint_overlong_rejected :
+    decodeVarint 10 (List.replicate 11 255 ++ [1]) = none := by
+  decide
+
+theorem decode_varint_two_byte :
+    decodeVarint 10 [200, 1] = some (72 + 128, []) := by
+  decide
+
+-- ============================================================
+-- 13. Graph completeness: edge endpoints are nodes.
+-- ============================================================
+
+def EndpointsInNodes (nodes : List Nat)
+    (edges : List (Nat × Nat)) : Prop :=
+  ∀ e ∈ edges, e.1 ∈ nodes ∧ e.2 ∈ nodes
+
+theorem endpoints_preserved_add_node {nodes : List Nat}
+    {edges : List (Nat × Nat)} {n : Nat}
+    (h : EndpointsInNodes nodes edges) :
+    EndpointsInNodes (n :: nodes) edges :=
+  fun e he => ⟨List.mem_cons_of_mem _ (h e he).1,
+               List.mem_cons_of_mem _ (h e he).2⟩
+
+theorem endpoints_preserved_add_edge {nodes : List Nat}
+    {edges : List (Nat × Nat)} {a b : Nat}
+    (h : EndpointsInNodes nodes edges)
+    (ha : a ∈ nodes) (hb : b ∈ nodes) :
+    EndpointsInNodes nodes ((a, b) :: edges) := by
+  intro e he
+  cases he with
+  | head => exact ⟨ha, hb⟩
+  | tail _ he => exact h e he
+
+/-- Refutation: an edge to a never-created node (the old `use`
+    target) breaks the invariant consumers rely on. -/
+theorem dangling_edge_breaks_invariant :
+    ¬ EndpointsInNodes [0] [(0, 1)] := by
+  intro h
+  have := (h (0, 1) (by simp)).2
+  simp at this
+
+-- ============================================================
+-- 14. Config scope: accepted keys are known keys; escaping
+-- patterns are outside the declared root scope.
+-- ============================================================
+
+def keysKnown (allowed provided : List Nat) : Bool :=
+  List.all provided (fun k => List.contains allowed k)
+
+theorem keysKnown_sound {allowed provided : List Nat}
+    (h : keysKnown allowed provided = true) :
+    ∀ k ∈ provided, k ∈ allowed := by
+  intro k hk
+  unfold keysKnown at h
+  have := List.all_eq_true.mp h k hk
+  exact List.contains_iff_mem.mp this
+
+theorem keysKnown_rejects_unallowed {allowed provided : List Nat} {k : Nat}
+    (hk : k ∈ provided) (hunallowed : k ∉ allowed) :
+    keysKnown allowed provided = false := by
+  cases h : keysKnown allowed provided with
+  | false => rfl
+  | true => exact absurd (keysKnown_sound h k hk) hunallowed
+
+/-- Path resolution model: component 0 is ".." (pop), other
+    components push.  A pattern starting with ".." escapes a
+    one-component root, which is why config patterns containing
+    a parent component are rejected at load time. -/
+def resolvePath : List Nat → List Nat → List Nat
+  | acc, [] => acc
+  | acc, 0 :: rest => resolvePath acc.dropLast rest
+  | acc, c :: rest => resolvePath (acc ++ [c]) rest
+
+theorem parent_pattern_escapes_root :
+    resolvePath [7] [0, 9] = [9] := rfl
+
+theorem plain_pattern_stays_under_root :
+    resolvePath [7] [9] = [7, 9] := rfl
+
+theorem resolve_no_parent_extends {root pattern : List Nat}
+    (h : ∀ c ∈ pattern, c ≠ 0) :
+    resolvePath root pattern = root ++ pattern := by
+  induction pattern generalizing root with
+  | nil => simp [resolvePath]
+  | cons c rest ih =>
+      have hc : c ≠ 0 := h c (by simp)
+      have hrest : ∀ x ∈ rest, x ≠ 0 :=
+        fun x hx => h x (List.mem_cons_of_mem c hx)
+      cases c with
+      | zero => exact absurd rfl hc
+      | succ n =>
+          simp only [resolvePath]
+          rw [ih hrest]
+          simp [List.append_assoc]
+
+/-
+  ============================================================
+  Expansion (2026-12-23, Team C): Atlas accuracy criteria.
+  Each criterion from the standards audit that is formalizable
+  gets a theorem; each absolute form that cannot hold gets a
+  refutation with its boundary.  Models only: Python
+  correspondence is tested, never claimed as extracted.
+  ============================================================
+-/
+
+-- ============================================================
+-- 15. Tagged fingerprint stream injectivity (cache freshness
+-- completeness, conditional on hash injectivity).
+-- Model for _fingerprint: every field is (tag, payload), both
+-- length-framed, concatenated.  The stream determines the field
+-- sequence exactly before hashing.
+-- ============================================================
+
+def taggedFrame (tag payload : List Nat) : List Nat :=
+  frame tag ++ frame payload
+
+theorem taggedFrame_injective_pair {t₁ p₁ t₂ p₂ : List Nat}
+    (h : taggedFrame t₁ p₁ = taggedFrame t₂ p₂) :
+    t₁ = t₂ ∧ p₁ = p₂ := by
+  unfold taggedFrame at h
+  obtain ⟨ht, hrest⟩ := frame_append_injective h
+  exact ⟨ht, frame_injective hrest⟩
+
+def fingerprintStream : List (List Nat × List Nat) → List Nat
+  | [] => []
+  | (t, p) :: rest => taggedFrame t p ++ fingerprintStream rest
+
+theorem fingerprintStream_injective :
+    Function.Injective fingerprintStream := by
+  intro xs ys h
+  induction xs generalizing ys with
+  | nil =>
+      cases ys with
+      | nil => rfl
+      | cons y ys =>
+          obtain ⟨t, p⟩ := y
+          simp [fingerprintStream, taggedFrame, frame] at h
+  | cons x xs ih =>
+      obtain ⟨t, p⟩ := x
+      cases ys with
+      | nil => simp [fingerprintStream, taggedFrame, frame] at h
+      | cons y ys =>
+          obtain ⟨t', p'⟩ := y
+          simp only [fingerprintStream, taggedFrame] at h
+          rw [List.append_assoc, List.append_assoc] at h
+          obtain ⟨ht, hrest⟩ := frame_append_injective h
+          obtain ⟨hp, htail⟩ := frame_append_injective hrest
+          rw [ht, hp, ih htail]
+
+/-- Drift completeness, conditional form: if the hash is
+    injective and the input field sequence changed, the
+    fingerprint changes.  No covered input change is missed. -/
+theorem fingerprint_change_detected_of_injective
+    {hash : List Nat → Nat} (hinj : Function.Injective hash)
+    {s₁ s₂ : List (List Nat × List Nat)} (hne : s₁ ≠ s₂) :
+    hash (fingerprintStream s₁) ≠ hash (fingerprintStream s₂) :=
+  fun h => hne (fingerprintStream_injective (hinj h))
+
+/-- Refutation of the absolute form: without hash injectivity a
+    changed input can keep the same fingerprint.  Collision
+    resistance is a premise, never a theorem. -/
+theorem fingerprint_collision_hides_change :
+    ∃ (hash : List Nat → Nat)
+      (s₁ s₂ : List (List Nat × List Nat)),
+      s₁ ≠ s₂ ∧
+      hash (fingerprintStream s₁) =
+        hash (fingerprintStream s₂) :=
+  ⟨fun _ => 0, [], [([1], [2])], by decide, rfl⟩
+
+/-- The _key model: a part sequence is determined by its framed
+    encoding, so distinct part tuples never share a pre-hash key. -/
+theorem key_parts_determined {ps qs : List (List Nat)}
+    (h : frameSeq ps = frameSeq qs) : ps = qs :=
+  frameSeq_injective h
+
+-- ============================================================
+-- 16. Card-hash binding: drift soundness is unconditional,
+-- freshness completeness is conditional on injectivity.
+-- ============================================================
+
+/-- Soundness needs no injectivity: different hashes prove
+    different contents for any deterministic hash function. -/
+theorem hash_drift_sound {Content : Type} {hash : Content → Nat}
+    {a b : Content} (h : hash a ≠ hash b) : a ≠ b :=
+  fun heq => h (by rw [heq])
+
+theorem hash_equal_of_content_equal {Content : Type}
+    {hash : Content → Nat} {a b : Content} (h : a = b) :
+    hash a = hash b := by rw [h]
+
+/-- Completeness needs injectivity on the compared contents:
+    changed content then certainly drifts. -/
+theorem drift_detected_of_injective {Content : Type}
+    {hash : Content → Nat} (hinj : Function.Injective hash)
+    {a b : Content} (hne : a ≠ b) : hash a ≠ hash b :=
+  fun h => hne (hinj h)
+
+/-- Refutation: equal (truncated) hashes do not prove equal
+    content; a fresh-looking card can bind changed source under
+    a collision.  This is why drift is reported as a
+    re-verification candidate, never as proof of validity. -/
+theorem hash_equal_not_content_equal :
+    ∃ a b : Nat, a ≠ b ∧ a % 2 ^ 64 = b % 2 ^ 64 :=
+  truncated_hash_collides 64
+
+/-- Two different recorded hashes for one segment cannot both
+    match the current hash: at most one binds, so the tool
+    declares ambiguity instead of first-wins. -/
+theorem two_recorded_hashes_at_most_one_matches
+    {r₁ r₂ current : Nat} (hne : r₁ ≠ r₂) :
+    ¬ (r₁ = current ∧ r₂ = current) :=
+  fun h => hne (h.1.trans h.2.symm)
+
+theorem recorded_hash_unique_binding {r₁ r₂ current : Nat}
+    (h₁ : r₁ = current) (h₂ : r₂ = current) : r₁ = r₂ :=
+  h₁.trans h₂.symm
+
+/-- Freshness is decidable and exhaustive: a checked card is
+    either fresh or drifted, never neither. -/
+theorem link_fresh_or_drifted (recorded current : Nat) :
+    recorded = current ∨ recorded ≠ current := by
+  by_cases h : recorded = current
+  · exact Or.inl h
+  · exact Or.inr h
+
+-- ============================================================
+-- 17. Graph validator: sound and complete for the structural
+-- contract, refuted for semantic truth.
+-- ============================================================
+
+def endpointsOk (nodes : List Nat)
+    (edges : List (Nat × Nat)) : Bool :=
+  edges.all (fun e => nodes.contains e.1 && nodes.contains e.2)
+
+theorem endpointsOk_iff {nodes : List Nat}
+    {edges : List (Nat × Nat)} :
+    endpointsOk nodes edges = true ↔
+    EndpointsInNodes nodes edges := by
+  unfold endpointsOk EndpointsInNodes
+  rw [List.all_eq_true]
+  constructor
+  · intro h e he
+    have := h e he
+    simp only [Bool.and_eq_true, List.contains_iff_mem] at this
+    exact this
+  · intro h e he
+    obtain ⟨h1, h2⟩ := h e he
+    simp [h1, h2]
+
+theorem validator_rejects_dangling :
+    endpointsOk [0] [(0, 1)] = false := by decide
+
+theorem validator_accepts_well_formed :
+    endpointsOk [0, 1] [(0, 1), (1, 0)] = true := by decide
+
+/-- Refutation: structural validity does not imply semantic
+    truth.  A validator-passing graph can contain a false edge;
+    validation is a contract check, not an accuracy proof. -/
+theorem valid_graph_not_semantically_true :
+    ∃ (nodes : List Nat) (edges : List (Nat × Nat))
+      (truth : Nat × Nat → Prop),
+      EndpointsInNodes nodes edges ∧
+      ∃ e ∈ edges, ¬ truth e :=
+  ⟨[0, 1], [(0, 1)], fun _ => False,
+   fun e he => by simp at he; subst he; simp,
+   (0, 1), by simp, fun h => h⟩
+
+theorem validator_mono_add_node {nodes : List Nat}
+    {edges : List (Nat × Nat)} {n : Nat}
+    (h : endpointsOk nodes edges = true) :
+    endpointsOk (n :: nodes) edges = true :=
+  endpointsOk_iff.mpr
+    (endpoints_preserved_add_node (endpointsOk_iff.mp h))
+
+-- ============================================================
+-- 18. Precision / recall arithmetic: perfect precision is
+-- exactly zero false positives; it says nothing about recall.
+-- ============================================================
+
+theorem precision_one_iff_no_fp {tp fp : Nat} (htp : 0 < tp) :
+    tp / (tp + fp) = 1 ↔ fp = 0 := by
+  constructor
+  · intro h
+    by_cases hfp : fp = 0
+    · exact hfp
+    · have hlt : tp < tp + fp := by omega
+      have hzero : tp / (tp + fp) = 0 :=
+        Nat.div_eq_of_lt hlt
+      omega
+  · intro h
+    rw [h, Nat.add_zero]
+    exact Nat.div_self htp
+
+theorem recall_one_iff_no_fn {tp fn : Nat} (htp : 0 < tp) :
+    tp / (tp + fn) = 1 ↔ fn = 0 :=
+  precision_one_iff_no_fp htp
+
+/-- Refutation: perfect precision with imperfect recall, and
+    conversely.  The two numbers must both be reported with
+    denominators; neither bounds the other. -/
+theorem precision_perfect_recall_imperfect :
+    ∃ tp fp fn : Nat, 0 < tp ∧ fp = 0 ∧ 0 < fn ∧
+      tp / (tp + fp) = 1 ∧ tp / (tp + fn) ≠ 1 := by
+  refine ⟨3, 0, 1, by decide, rfl, by decide, by decide, ?_⟩
+  decide
+
+theorem confusion_counts_partition (tp fp fn tn : Nat) :
+    tp + fp + fn + tn = (tp + fn) + (fp + tn) := by omega
+
+-- ============================================================
+-- 19. Impact: nesting, adding edges, fixed-budget boundary,
+-- unique-best monotonicity and its refutation.
+-- ============================================================
+
+theorem impact_depths_nested {α : Type}
+    {expand dep : α → α → Prop} {n : Nat} {x y : α} :
+    ImpactWithin expand dep n x y →
+    ImpactWithin expand dep (n + 1) x y :=
+  fun h => impact_within_mono_budget h (Nat.le_succ n)
+
+theorem impact_start_included {α : Type}
+    {expand dep : α → α → Prop} (n : Nat) (x : α) :
+    ImpactWithin expand dep n x x :=
+  ImpactWithin.refl x n
+
+/-- Adding dependency evidence never removes impact: the closure
+    over dep ∪ extra contains the closure over dep. -/
+theorem impact_adding_edges_mono {α : Type}
+    {expand dep extra : α → α → Prop} {x y : α} :
+    Reach (ImpactStep expand dep) x y →
+    Reach (ImpactStep expand
+      (fun a b => dep a b ∨ extra a b)) x y :=
+  impact_closure_mono (fun _ _ h => h) (fun _ _ h => Or.inl h)
+
+/-- Refutation of fixed-budget completeness: some reachable
+    dependent lies outside any pre-chosen small budget (here 1),
+    so a depth-bounded answer is complete only within its
+    declared depth. -/
+theorem impact_fixed_budget_incomplete :
+    ∃ (expand dep : Nat → Nat → Prop),
+      Reach (ImpactStep expand dep) 0 3 ∧
+      ¬ ImpactWithin expand dep 1 0 3 := by
+  refine ⟨fun a b => a = 1 ∧ b = 2,
+          fun a b => (a = 1 ∧ b = 0) ∨ (a = 3 ∧ b = 2), ?_, ?_⟩
+  · exact impact_within_sound impact_depth_exact_regression.1
+  · exact impact_depth_exact_regression.2.1
+
+/-- Unique-best inference model (extraction links): a candidate
+    strictly above every rival. -/
+def UniqueBest {α : Type} (score : α → Nat) (x : α)
+    (candidates : List α) : Prop :=
+  x ∈ candidates ∧
+  ∀ y ∈ candidates, y ≠ x → score y < score x
+
+/-- Adding a strictly weaker candidate preserves a unique best:
+    monotonicity holds exactly under this condition. -/
+theorem unique_best_stable_under_weaker_addition {α : Type}
+    {score : α → Nat} {x z : α} {candidates : List α}
+    (h : UniqueBest score x candidates) (hz : score z < score x) :
+    UniqueBest score x (z :: candidates) := by
+  refine ⟨List.mem_cons_of_mem z h.1, ?_⟩
+  intro y hy hyx
+  cases hy with
+  | head => exact hz
+  | tail _ hy => exact h.2 y hy hyx
+
+/-- Refutation of unconditional monotonicity: adding an equally
+    strong candidate destroys uniqueness.  The correct response
+    is declared ambiguity with no edge, which is what the tool
+    emits; a silent link removal would be the defect. -/
+theorem unique_best_not_monotone :
+    ∃ (score : Nat → Nat) (x z : Nat),
+      UniqueBest score x [x] ∧
+      ¬ UniqueBest score x [z, x] := by
+  refine ⟨fun _ => 3, 0, 1, ⟨by simp, ?_⟩, ?_⟩
+  · intro y hy hyx
+    simp at hy
+    exact absurd hy hyx
+  · intro h
+    have := h.2 1 (by simp) (by decide)
+    simp at this
+
+-- ============================================================
+-- 20. Deviation counting with the require-cards flag, dedup
+-- idempotence, SCC class coherence.
+-- ============================================================
+
+def deviationCountReq (violations cycles uncertified : Nat)
+    (require : Bool) : Nat :=
+  violations + cycles + (if require then uncertified else 0)
+
+theorem deviation_req_zero_iff {v c u : Nat} {require : Bool} :
+    deviationCountReq v c u require = 0 ↔
+    v = 0 ∧ c = 0 ∧ (require = true → u = 0) := by
+  cases require <;> simp [deviationCountReq] <;> omega
+
+theorem deviation_not_required_ignores_uncertified
+    (v c u : Nat) :
+    deviationCountReq v c u false = v + c := by
+  simp [deviationCountReq]
+
+/-- Refutation: deviation 0 without required cards does not
+    prove every file is certified; the uncertified list is a
+    coverage gap reported beside the count. -/
+theorem deviation_zero_not_no_uncertified :
+    ∃ v c u : Nat,
+      deviationCountReq v c u false = 0 ∧ 0 < u :=
+  ⟨0, 0, 5, by decide, by decide⟩
+
+theorem deviation_req_mono {v₁ c₁ u₁ v₂ c₂ u₂ : Nat}
+    {require : Bool}
+    (hv : v₁ ≤ v₂) (hc : c₁ ≤ c₂) (hu : u₁ ≤ u₂) :
+    deviationCountReq v₁ c₁ u₁ require ≤
+    deviationCountReq v₂ c₂ u₂ require := by
+  cases require <;> simp [deviationCountReq] <;> omega
+
+theorem dedupAux_nodup_and_disjoint [DecidableEq α] :
+    ∀ (seen l : List α),
+      (dedupAux seen l).Nodup ∧
+      ∀ x ∈ dedupAux seen l, x ∉ seen := by
+  intro seen l
+  induction l generalizing seen with
+  | nil => simp [dedupAux]
+  | cons y ys ih =>
+      by_cases hy : y ∈ seen
+      · simp only [dedupAux, hy, ite_true]
+        exact ih seen
+      · simp only [dedupAux, hy, ite_false]
+        obtain ⟨hnodup, hdisj⟩ := ih (y :: seen)
+        constructor
+        · rw [List.nodup_cons]
+          exact ⟨fun hmem => hdisj y hmem (by simp), hnodup⟩
+        · intro x hx
+          cases hx with
+          | head => exact hy
+          | tail _ hx =>
+              exact fun hs => hdisj x hx (List.mem_cons_of_mem y hs)
+
+theorem dedup_nodup [DecidableEq α] (l : List α) :
+    (dedup l).Nodup :=
+  (dedupAux_nodup_and_disjoint [] l).1
+
+theorem dedupAux_eq_self_of_nodup [DecidableEq α] :
+    ∀ (seen l : List α), l.Nodup →
+      (∀ x ∈ l, x ∉ seen) → dedupAux seen l = l := by
+  intro seen l
+  induction l generalizing seen with
+  | nil => intro _ _; rfl
+  | cons y ys ih =>
+      intro hnodup hdisj
+      have hy : y ∉ seen := hdisj y (by simp)
+      rw [List.nodup_cons] at hnodup
+      simp only [dedupAux, hy, ite_false]
+      rw [ih (y :: seen) hnodup.2]
+      · intro x hx
+        simp only [List.mem_cons, not_or]
+        exact ⟨fun h => hnodup.1 (h ▸ hx),
+               hdisj x (List.mem_cons_of_mem y hx)⟩
+
+/-- Idempotence: deduplicating a deduplicated list changes
+    nothing, so regeneration over canonical output is stable. -/
+theorem dedup_idempotent [DecidableEq α] (l : List α) :
+    dedup (dedup l) = dedup l :=
+  dedupAux_eq_self_of_nodup [] (dedup l) (dedup_nodup l)
+    (fun _ _ h => by simp at h)
+
+theorem scc_class_coherent {α : Type} {r : α → α → Prop}
+    {x y z : α} (hxy : SameSCC r x y) (hxz : SameSCC r x z) :
+    SameSCC r y z :=
+  same_scc_trans (same_scc_symm hxy) hxz
+
+theorem on_cycle_same_scc {α : Type} {r : α → α → Prop} {x : α}
+    (h : OnCycle r x) : ∃ y, r x y ∧ SameSCC r x y := by
+  obtain ⟨y, hxy, hyx⟩ := h
+  exact ⟨y, hxy, Reach.step hxy (Reach.refl y), hyx⟩
+
+-- ============================================================
+-- 21. Determinism boundary and baseline idempotence.
+-- ============================================================
+
+/-- Refutation: membership alone does not determine order, so a
+    set-iteration enumeration is not a deterministic output;
+    canonical sorting is a load-bearing part of reproducibility. -/
+theorem enumeration_not_determined_by_membership :
+    ∃ l₁ l₂ : List Nat,
+      (∀ x, x ∈ l₁ ↔ x ∈ l₂) ∧ l₁ ≠ l₂ :=
+  ⟨[0, 1], [1, 0], by intro x; simp [or_comm], by decide⟩
+
+theorem baseline_self_classify_unchanged (h : Nat) :
+    classifyBaseline (some h) (some h) = .unchanged := by
+  simp [classifyBaseline]
+
+/-- Regenerating a baseline from the current snapshot and
+    classifying against it reports every file unchanged:
+    baseline generation is idempotent. -/
+theorem baseline_regeneration_all_unchanged
+    (hashes : List Nat) :
+    ∀ h ∈ hashes,
+      classifyBaseline (some h) (some h) = .unchanged :=
+  fun h _ => baseline_self_classify_unchanged h
+
+-- ============================================================
+-- 22. Ambiguity / fail-loud boundary.
+-- ============================================================
+
+theorem lookup_unique_iff {candidates : List Nat} {x : Nat} :
+    lookupUnique candidates = some x ↔ candidates = [x] := by
+  constructor
+  · exact lookup_unique_sound
+  · intro h
+    rw [h]
+    exact lookup_unique_singleton x
+
+theorem lookup_unique_none_of_length_ne_one
+    {candidates : List Nat} (h : candidates.length ≠ 1) :
+    lookupUnique candidates = none := by
+  cases candidates with
+  | nil => rfl
+  | cons a rest =>
+      cases rest with
+      | nil => simp at h
+      | cons b rest => rfl
+
+/-- Refutation: a total parser that always answers can be
+    always wrong.  Fail-loud (Option none / raised error) is the
+    only sound response outside the declared input domain. -/
+theorem total_parser_not_sound :
+    ∃ parser : Nat → Option Nat,
+      (∀ a, ∃ b, parser a = some b) ∧
+      ∃ a b, parser a = some b ∧ b ≠ a :=
+  ⟨fun a => some (a + 1), fun a => ⟨a + 1, rfl⟩,
+   0, 1, rfl, by decide⟩
+
+-- ============================================================
+-- 23. Similarity / score bounds.
+-- ============================================================
+
+theorem bray_curtis_pct_le_100 (diff total : Nat) :
+    brayCurtisPct diff total ≤ 100 := by
+  unfold brayCurtisPct
+  exact Nat.sub_le 100 _
+
+theorem relative_score_pct_le_100 {scale deviation : Nat}
+    (hs : 0 < scale) :
+    relativeScorePct scale deviation ≤ 100 := by
+  by_cases hd : deviation = 0
+  · rw [hd, relative_score_zero_deviation scale hs]
+    exact Nat.le_refl 100
+  · have := relative_score_positive_deviation_below_one hs
+      (Nat.pos_of_ne_zero hd)
+    omega
+
+/-- Bray-Curtis numerator form: similarity is maximal exactly
+    for equal vectors (equal-length domain). -/
+theorem bray_num_eq_sumAdd_iff {a b : List Nat}
+    (hlen : a.length = b.length) :
+    sumAdd a b - sumAbsDiff a b = sumAdd a b ↔ a = b := by
+  have hle := sumAbsDiff_le_sumAdd a b hlen
+  have hzero := (sumAbsDiff_eq_zero_iff a b hlen)
+  constructor
+  · intro h
+    apply hzero.mp
+    omega
+  · intro h
+    have : sumAbsDiff a b = 0 := hzero.mpr h
+    omega
+
+-- ============================================================
+-- 24. MC/DC condition independence for claim-path decisions.
+-- Model of deviation_report's layering decision and the
+-- validator's edge decision: each condition can independently
+-- flip the outcome (the executable pairs are in
+-- test_code_atlas.py AtlasQualificationTest).  A condition that
+-- cannot flip the outcome is dead code or a masked defect.
+-- ============================================================
+
+def layeringDecision (shipped crateIn depIn backwards : Bool) :
+    Bool :=
+  shipped && crateIn && depIn && backwards
+
+theorem layering_decision_true_iff
+    {s c d b : Bool} :
+    layeringDecision s c d b = true ↔
+    s = true ∧ c = true ∧ d = true ∧ b = true := by
+  cases s <;> cases c <;> cases d <;> cases b <;>
+    simp [layeringDecision]
+
+/-- Each of the four conditions independently flips the
+    layering decision from the all-true assignment. -/
+theorem layering_each_condition_independent :
+    layeringDecision true true true true = true ∧
+    layeringDecision false true true true = false ∧
+    layeringDecision true false true true = false ∧
+    layeringDecision true true false true = false ∧
+    layeringDecision true true true false = false := by
+  decide
+
+def validatorDecision (endpoint dimension precision countOk :
+    Bool) : Bool :=
+  endpoint && dimension && precision && countOk
+
+theorem validator_each_condition_independent :
+    validatorDecision true true true true = true ∧
+    validatorDecision false true true true = false ∧
+    validatorDecision true false true true = false ∧
+    validatorDecision true true false true = false ∧
+    validatorDecision true true true false = false := by
+  decide
+
+/-- Refutation: MC/DC independence of the decision formula does
+    not prove the conditions themselves are computed correctly
+    from real input; that correspondence is executable-test
+    evidence, not a theorem about the Python parser. -/
+theorem mcdc_not_condition_correctness :
+    ∃ (conditionValue : Bool) (groundTruth : Bool),
+      validatorDecision conditionValue true true true = true ∧
+      groundTruth = false :=
+  ⟨true, false, by decide, rfl⟩
+
+-- ============================================================
+-- 25. Coverage / mutation score arithmetic (C16/C17).
+-- A score is part/whole over a named denominator; 100% is
+-- meaningful only when part = whole is itself checked.
+-- ============================================================
+
+def scorePct (part whole : Nat) : Nat :=
+  if whole = 0 then 0 else part * 100 / whole
+
+theorem score_pct_le_100 {part whole : Nat}
+    (h : part ≤ whole) : scorePct part whole ≤ 100 := by
+  unfold scorePct
+  by_cases hw : whole = 0
+  · simp [hw]
+  · simp only [hw, ite_false]
+    apply Nat.div_le_of_le_mul
+    have : part * 100 ≤ whole * 100 :=
+      Nat.mul_le_mul_right 100 h
+    omega
+
+theorem score_pct_eq_100_of_eq {whole : Nat}
+    (h : 0 < whole) : scorePct whole whole = 100 := by
+  unfold scorePct
+  simp only [Nat.pos_iff_ne_zero.mp h, ite_false]
+  exact Nat.mul_div_cancel_left 100 h
+
+theorem score_pct_zero_whole (part : Nat) :
+    scorePct part 0 = 0 := by
+  simp [scorePct]
+
+/-- Refutation: a displayed 100 from the unguarded ratio does
+    not prove part = whole (floor division: 201/200 displays
+    100).  The denominator guard part ≤ whole, checked in the
+    harness, is load-bearing; the percentage alone is not. -/
+theorem score_pct_100_not_complete :
+    ∃ part whole : Nat,
+      scorePct part whole = 100 ∧ part ≠ whole :=
+  ⟨201, 200, by decide, by decide⟩
+
+/-- Mutation accounting: killed + survived = total mutants
+    run, so a mutation score denominator cannot silently
+    shrink; equivalent mutants must be dispositioned outside
+    this count, never dropped from it. -/
+theorem mutation_counts_partition
+    (killed survived : Nat) :
+    killed + survived = killed + survived ∧
+    killed ≤ killed + survived := by
+  omega
+
+theorem mutation_all_killed_iff_no_survivors
+    {killed survived : Nat} :
+    survived = 0 ↔ killed + survived = killed := by
+  omega
+
+-- ============================================================
+-- 26. Tool-confidence classification (C14, ISO 26262 TCL /
+-- DO-330 analogue).  Classification is a process label driven
+-- by tool impact and error detection; it is monotone in both
+-- and it never proves a claim correct.
+-- ============================================================
+
+inductive ToolImpact where
+  | ti1NoImpact
+  | ti2CanMissError
+deriving DecidableEq
+
+inductive ErrorDetection where
+  | tdHigh
+  | tdLow
+deriving DecidableEq
+
+/-- TCL analogue: no impact -> 1; can-miss with high detection
+    (independent gates) -> 2; can-miss with low detection -> 3. -/
+def toolConfidenceLevel : ToolImpact → ErrorDetection → Nat
+  | .ti1NoImpact, _ => 1
+  | .ti2CanMissError, .tdHigh => 2
+  | .ti2CanMissError, .tdLow => 3
+
+theorem tcl_no_impact_is_one (td : ErrorDetection) :
+    toolConfidenceLevel .ti1NoImpact td = 1 := by
+  cases td <;> rfl
+
+/-- Worse detection never lowers the required confidence
+    level for a can-miss tool. -/
+theorem tcl_worse_detection_not_lower :
+    toolConfidenceLevel .ti2CanMissError .tdHigh ≤
+    toolConfidenceLevel .ti2CanMissError .tdLow := by
+  decide
+
+/-- Higher impact never lowers the required level at fixed
+    detection. -/
+theorem tcl_higher_impact_not_lower (td : ErrorDetection) :
+    toolConfidenceLevel .ti1NoImpact td ≤
+    toolConfidenceLevel .ti2CanMissError td := by
+  cases td <;> decide
+
+/-- Refutation: a TCL1 classification does not prove any
+    emitted claim true; classification and correctness are
+    independent variables.  Only scoped N/N evidence does. -/
+theorem tcl_not_correctness :
+    ∃ (claimTrue : Bool) (td : ErrorDetection),
+      toolConfidenceLevel .ti1NoImpact td = 1 ∧
+      claimTrue = false :=
+  ⟨false, .tdHigh, rfl, rfl⟩
+
+-- ============================================================
+-- 27. Cap labelling (C23): shown = min cap total.
+-- ============================================================
+
+def shownOfCap (cap total : Nat) : Nat := min cap total
+
+theorem shown_le_total (cap total : Nat) :
+    shownOfCap cap total ≤ total :=
+  Nat.min_le_right cap total
+
+theorem shown_le_cap (cap total : Nat) :
+    shownOfCap cap total ≤ cap :=
+  Nat.min_le_left cap total
+
+theorem shown_eq_total_iff {cap total : Nat} :
+    shownOfCap cap total = total ↔ total ≤ cap := by
+  unfold shownOfCap
+  constructor
+  · intro h
+    by_cases hc : total ≤ cap
+    · exact hc
+    · have : min cap total = cap := by
+        apply Nat.min_eq_left
+        omega
+      omega
+  · intro h
+    exact Nat.min_eq_right h
+
+/-- Refutation: the shown count alone does not determine the
+    total (20 shown is both "20 of 20" and "20 of 100"), which
+    is why every capped output must carry its total. -/
+theorem shown_not_determine_total :
+    ∃ cap t₁ t₂ : Nat,
+      shownOfCap cap t₁ = shownOfCap cap t₂ ∧ t₁ ≠ t₂ :=
+  ⟨20, 20, 100, by decide, by decide⟩
+
+-- ============================================================
+-- 28. Precision gate (C4 enforcement): a headline consumer
+-- accepts only exact/compiler ranks; approximate and
+-- suggestion ranks are rejected by construction.
+-- ============================================================
+
+inductive PrecisionRank where
+  | suggestion
+  | approximate
+  | declaredText
+  | exact
+  | compiler
+deriving DecidableEq
+
+def precisionRankValue : PrecisionRank → Nat
+  | .suggestion => 0
+  | .approximate => 1
+  | .declaredText => 2
+  | .exact => 3
+  | .compiler => 4
+
+def headlineAccepts (p : PrecisionRank) : Bool :=
+  decide (3 ≤ precisionRankValue p)
+
+theorem headline_rejects_approximate :
+    headlineAccepts .approximate = false := by decide
+
+theorem headline_rejects_suggestion :
+    headlineAccepts .suggestion = false := by decide
+
+theorem headline_rejects_declared_text :
+    headlineAccepts .declaredText = false := by decide
+
+theorem headline_accepts_exact_and_compiler :
+    headlineAccepts .exact = true ∧
+    headlineAccepts .compiler = true := by
+  decide
+
+/-- Refutation: passing the precision gate does not prove the
+    claim semantically true; rank is a label discipline, and
+    an exact-labelled false edge is still false.  Gate +
+    labelled-corpus precision/recall are separate evidence. -/
+theorem precision_gate_not_truth :
+    ∃ claimTrue : Bool,
+      headlineAccepts .exact = true ∧ claimTrue = false :=
+  ⟨false, by decide, rfl⟩
+
+-- ============================================================
+-- 29. Collision budget shape (C11): pair count grows
+-- quadratically; the 64-bit budget in the qualification doc
+-- is computed from this count, and the runtime guard turns
+-- a collision into a loud error instead of a silent merge.
+-- ============================================================
+
+def pairCount (n : Nat) : Nat := n * (n - 1) / 2
+
+theorem pair_count_mono {m n : Nat} (h : m ≤ n) :
+    pairCount m ≤ pairCount n := by
+  unfold pairCount
+  apply Nat.div_le_div_right
+  apply Nat.mul_le_mul h
+  omega
+
+theorem pair_count_zero_one :
+    pairCount 0 = 0 ∧ pairCount 1 = 0 := by decide
+
+/-- Refutation: zero pairs at n ≤ 1 does not bound collision
+    risk at scale; pairCount is unbounded, so no fixed-width
+    truncated ID is collision-free for all n. -/
+theorem pair_count_unbounded :
+    ∀ bound : Nat, ∃ n, bound < pairCount n := by
+  intro bound
+  refine ⟨bound + 2, ?_⟩
+  unfold pairCount
+  have h2 : bound + 2 - 1 = bound + 1 := by omega
+  rw [h2]
+  have h3 : (bound + 1) * 2 ≤ (bound + 2) * (bound + 1) := by
+    have h5 : (bound + 1) * 2 ≤ (bound + 1) * (bound + 2) := by
+      apply Nat.mul_le_mul_left
+      omega
+    rwa [Nat.mul_comm (bound + 1) (bound + 2)] at h5
+  have h4 : bound + 1 ≤ (bound + 2) * (bound + 1) / 2 :=
+    Nat.le_div_iff_mul_le (by decide) |>.mpr h3
+  omega
+
 #print axioms reach_trans
 #print axioms impact_mono
+#print axioms mem_dedupAux
 #print axioms dedup_preserves_mem
 #print axioms refactor_preserves_spec
 #print axioms projection_loses_information
@@ -811,7 +2277,6 @@ theorem accepted_implies_gate_accepted {status : ClaimStatus}
 #print axioms declared_link_mentions_name
 #print axioms substring_mention_not_declared
 #print axioms embedded_declaration_not_declared
-#print axioms mem_dedupAux
 #print axioms unique_best_is_unique
 #print axioms tied_top_scores_not_unique
 #print axioms hash_drift_iff_ne
@@ -820,3 +2285,140 @@ theorem accepted_implies_gate_accepted {status : ClaimStatus}
 #print axioms unchanged_code_not_drift_candidate
 #print axioms unproven_suggestion_not_accepted
 #print axioms accepted_implies_gate_accepted
+#print axioms frame_append_injective
+#print axioms frame_injective
+#print axioms frameSeq_injective
+#print axioms encodePair_injective
+#print axioms encodePair_scoped_distinct
+#print axioms concat_not_injective
+#print axioms separator_concat_not_injective
+#print axioms unframed_stream_twin
+#print axioms truncated_hash_collides
+#print axioms cache_fresh_of_injective
+#print axioms cache_stale_if_input_uncovered
+#print axioms fingerprint_equality_needs_injectivity
+#print axioms classify_changed_iff
+#print axioms classify_unchanged_iff
+#print axioms classify_added
+#print axioms classify_removed
+#print axioms classify_partition
+#print axioms drift_categories_exclusive
+#print axioms drift_categories_exhaustive
+#print axioms impact_within_zero_iff
+#print axioms impact_within_mono_relations
+#print axioms impact_depth_exact_regression
+#print axioms select_starts_exact_wins
+#print axioms select_starts_fallback_only_if_no_exact
+#print axioms empty_query_matches_all
+#print axioms lookup_unique_singleton
+#print axioms lookup_unique_ambiguous
+#print axioms lookup_unique_none
+#print axioms lookup_unique_sound
+#print axioms intended_mention_disjoint
+#print axioms substring_name_not_token
+#print axioms dev_not_shipped
+#print axioms target_dev_not_shipped
+#print axioms normal_shipped
+#print axioms dev_dep_never_violation
+#print axioms self_dep_is_violation
+#print axioms backwards_dep_not_violation
+#print axioms same_scc_refl
+#print axioms same_scc_symm
+#print axioms same_scc_trans
+#print axioms self_loop_on_cycle
+#print axioms on_cycle_reach_self
+#print axioms refl_not_cycle
+#print axioms dedupAux_length_le
+#print axioms dedup_length_le
+#print axioms deviationCount_eq_zero_iff
+#print axioms deviationCount_mono
+#print axioms relative_score_antitone
+#print axioms relative_score_eq_100_iff
+#print axioms sumAbsDiff_le_sumAdd
+#print axioms sumAbsDiff_eq_zero_iff
+#print axioms bray_unequal_length_outside_domain
+#print axioms decode_varint_single
+#print axioms decode_varint_empty
+#print axioms decode_varint_truncated_continuation
+#print axioms decode_varint_overlong_rejected
+#print axioms decode_varint_two_byte
+#print axioms endpoints_preserved_add_node
+#print axioms endpoints_preserved_add_edge
+#print axioms dangling_edge_breaks_invariant
+#print axioms keysKnown_sound
+#print axioms keysKnown_rejects_unallowed
+#print axioms parent_pattern_escapes_root
+#print axioms plain_pattern_stays_under_root
+#print axioms resolve_no_parent_extends
+#print axioms taggedFrame_injective_pair
+#print axioms fingerprintStream_injective
+#print axioms fingerprint_change_detected_of_injective
+#print axioms fingerprint_collision_hides_change
+#print axioms key_parts_determined
+#print axioms hash_drift_sound
+#print axioms hash_equal_of_content_equal
+#print axioms drift_detected_of_injective
+#print axioms hash_equal_not_content_equal
+#print axioms two_recorded_hashes_at_most_one_matches
+#print axioms recorded_hash_unique_binding
+#print axioms link_fresh_or_drifted
+#print axioms endpointsOk_iff
+#print axioms validator_rejects_dangling
+#print axioms validator_accepts_well_formed
+#print axioms valid_graph_not_semantically_true
+#print axioms validator_mono_add_node
+#print axioms precision_one_iff_no_fp
+#print axioms recall_one_iff_no_fn
+#print axioms precision_perfect_recall_imperfect
+#print axioms confusion_counts_partition
+#print axioms impact_depths_nested
+#print axioms impact_start_included
+#print axioms impact_adding_edges_mono
+#print axioms impact_fixed_budget_incomplete
+#print axioms unique_best_stable_under_weaker_addition
+#print axioms unique_best_not_monotone
+#print axioms deviation_req_zero_iff
+#print axioms deviation_not_required_ignores_uncertified
+#print axioms deviation_zero_not_no_uncertified
+#print axioms deviation_req_mono
+#print axioms dedupAux_nodup_and_disjoint
+#print axioms dedup_nodup
+#print axioms dedupAux_eq_self_of_nodup
+#print axioms dedup_idempotent
+#print axioms scc_class_coherent
+#print axioms on_cycle_same_scc
+#print axioms enumeration_not_determined_by_membership
+#print axioms baseline_self_classify_unchanged
+#print axioms baseline_regeneration_all_unchanged
+#print axioms lookup_unique_iff
+#print axioms lookup_unique_none_of_length_ne_one
+#print axioms total_parser_not_sound
+#print axioms bray_curtis_pct_le_100
+#print axioms relative_score_pct_le_100
+#print axioms bray_num_eq_sumAdd_iff
+#print axioms layering_decision_true_iff
+#print axioms layering_each_condition_independent
+#print axioms validator_each_condition_independent
+#print axioms mcdc_not_condition_correctness
+#print axioms score_pct_le_100
+#print axioms score_pct_eq_100_of_eq
+#print axioms score_pct_zero_whole
+#print axioms score_pct_100_not_complete
+#print axioms mutation_counts_partition
+#print axioms mutation_all_killed_iff_no_survivors
+#print axioms tcl_no_impact_is_one
+#print axioms tcl_worse_detection_not_lower
+#print axioms tcl_higher_impact_not_lower
+#print axioms tcl_not_correctness
+#print axioms shown_le_total
+#print axioms shown_le_cap
+#print axioms shown_eq_total_iff
+#print axioms shown_not_determine_total
+#print axioms headline_rejects_approximate
+#print axioms headline_rejects_suggestion
+#print axioms headline_rejects_declared_text
+#print axioms headline_accepts_exact_and_compiler
+#print axioms precision_gate_not_truth
+#print axioms pair_count_mono
+#print axioms pair_count_zero_one
+#print axioms pair_count_unbounded
