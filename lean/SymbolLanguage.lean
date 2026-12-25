@@ -26,7 +26,10 @@
 
   Standalone Lean 4.36.0, no Mathlib, no imports, no sorry,
   no native_decide, no empirical axioms. Every theorem: #print axioms.
+  Imports Foundation only (canonical mapRow_injective, 2026-12-23).
 -/
+
+import Foundation
 
 namespace SymLang
 
@@ -147,21 +150,6 @@ theorem universality_size (A : Nat) (t : LingTest)
 def mapGrid (p : Nat → Nat) (g : List (List Nat)) : List (List Nat) :=
   g.map (fun row => row.map p)
 
-theorem mapRow_injective {p : Nat → Nat} (hp : Function.Injective p) :
-    Function.Injective (fun row : List Nat => row.map p) := by
-  intro row row' h
-  induction row generalizing row' with
-  | nil =>
-      cases row' with
-      | nil => rfl
-      | cons y ys => simp at h
-  | cons x xs ih =>
-      cases row' with
-      | nil => simp at h
-      | cons y ys =>
-          simp only [List.map_cons, List.cons.injEq] at h
-          rw [hp h.1, ih h.2]
-
 theorem mapGrid_injective {p : Nat → Nat} (hp : Function.Injective p) :
     Function.Injective (mapGrid p) := by
   intro g h heq
@@ -176,7 +164,7 @@ theorem mapGrid_injective {p : Nat → Nat} (hp : Function.Injective p) :
       | cons row' rest' =>
           simp only [mapGrid, List.map_cons, List.cons.injEq] at heq
           obtain ⟨hrow, hrest⟩ := heq
-          have hrow' : row = row' := mapRow_injective hp hrow
+          have hrow' : row = row' := MizanFoundation.mapRow_injective hp hrow
           rw [hrow', ih hrest]
 
 /-- Score invariance under permutation: a submitted grid equals the

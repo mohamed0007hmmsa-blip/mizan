@@ -33,9 +33,12 @@
   general intelligence (hH remains empirical, see
   Identification.lean).
 
-  Standalone Lean 4.36.0, no Mathlib, no imports, no sorry,
+  Standalone Lean 4.36.0, no Mathlib, no sorry,
   no native_decide, no empirical axioms. Every theorem: #print axioms.
+  Imports Foundation only (canonical countP lemmas, 2026-12-23).
 -/
+
+import Foundation
 
 namespace Sem
 
@@ -113,71 +116,10 @@ theorem distinct_answers_distinct_ideals (glyph : Nat → List Bool)
   every cell. -/
 
 
-/-- Count monotonicity under pointwise implication. -/
-theorem countP_le_of_le (f g : Nat → Bool) :
-    ∀ l : List Nat,
-      (∀ x ∈ l, f x = true → g x = true) →
-      l.countP f ≤ l.countP g
-  | [], _ => by simp
-  | a :: l, hle => by
-      have ih := countP_le_of_le f g l
-        (fun x hx => hle x (List.mem_cons_of_mem a hx))
-      simp only [List.countP_cons]
-      by_cases ha : f a = true
-      · have hg : g a = true := hle a (by simp) ha
-        simp [ha, hg]; omega
-      · have haf : f a = false := by
-            cases hfa : f a with
-            | false => rfl
-            | true => exact absurd hfa ha
-        simp [haf]; omega
-
-/-- Count lemma: pointwise ≤ plus equal counts forces equality
-    on the list. -/
-theorem countP_eq_of_le (f g : Nat → Bool) :
-    ∀ l : List Nat,
-      (∀ x ∈ l, f x = true → g x = true) →
-      l.countP f = l.countP g →
-      ∀ x ∈ l, f x = g x
-  | [], _, _, x, hx => by simp at hx
-  | a :: l, hle, hcount, x, hx => by
-      simp only [List.countP_cons] at hcount
-      have hle' : ∀ x ∈ l, f x = true → g x = true :=
-        fun x hx => hle x (List.mem_cons_of_mem a hx)
-      have htail_le : l.countP f ≤ l.countP g :=
-        countP_le_of_le f g l hle'
-      have hcount_tail : l.countP f = l.countP g := by
-        by_cases ha : f a = true
-        · have hg : g a = true := hle a (by simp) ha
-          simp [ha, hg] at hcount; omega
-        · have haf : f a = false := by
-              cases hfa : f a with
-              | false => rfl
-              | true => exact absurd hfa ha
-          by_cases hg : g a = true
-          · simp [haf, hg] at hcount; omega
-          · have hgf : g a = false := by
-                cases hga : g a with
-                | false => rfl
-                | true => exact absurd hga hg
-            simp [haf, hgf] at hcount; exact hcount
-      cases hx with
-      | head =>
-          by_cases ha : f a = true
-          · rw [ha, hle a (by simp) ha]
-          · have haf : f a = false := by
-                cases hfa : f a with
-                | false => rfl
-                | true => exact absurd hfa ha
-            by_cases hg : g a = true
-            · simp [haf, hg] at hcount; omega
-            · have hgf : g a = false := by
-                  cases hga : g a with
-                  | false => rfl
-                  | true => exact absurd hga hg
-              rw [haf, hgf]
-      | tail _ hx' =>
-          exact countP_eq_of_le f g l hle' hcount_tail x hx'
+/- Count lemmas: canonical statements and proofs are
+   MizanFoundation.countP_le_of_le / countP_eq_of_le
+   (Foundation.lean); the former local full re-proofs were
+   removed 2026-12-23 (Team D dedup). -/
 
 /-- PROVEN: exclusion + exact count pin the ideal.  If every
     ideal-empty cell is empty in d and d's filled count over the
@@ -188,17 +130,8 @@ theorem private_constraints_unique (ideal d : Nat → Bool)
     (grid : List Nat)
     (hexcl : ∀ x ∈ grid, ideal x = false → d x = false)
     (hcount : grid.countP d = grid.countP ideal) :
-    ∀ x ∈ grid, d x = ideal x := by
-  apply countP_eq_of_le d ideal grid _ hcount
-  intro x hx hdx
-  by_cases hi : ideal x = true
-  · exact hi
-  · have hif : ideal x = false := by
-      cases h : ideal x with
-      | false => rfl
-      | true => exact absurd h hi
-    rw [hexcl x hx hif] at hdx
-    exact absurd hdx (by simp)
+    ∀ x ∈ grid, d x = ideal x :=
+  MizanFoundation.private_constraints_unique ideal d grid hexcl hcount
 #print axioms private_constraints_unique
 
 /-! ## §3. REFUTED: public conditions alone do not pin the glyph.

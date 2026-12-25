@@ -144,14 +144,10 @@ theorem sizeFamily_injective : Function.Injective sizeFamily := by
   simp [sizeFamily] at this
   omega
 
-/-- REFUTED in general: a finite-range seed map collides.
-Engine instance: rotating a single custom spec, or any family
-whose pattern space at fixed size is finite. -/
-theorem finite_range_seed_map_collides {Task : Type}
-    (f : Nat → Task) (range : List Task)
-    (hrange : ∀ s, f s ∈ range) :
-    ∃ a b, a ≠ b ∧ f a = f b :=
-  MizanFoundation.finite_range_seed_map_collides f range hrange
+/- Finite-range seed maps collide: canonical statement and proof
+   are MizanFoundation.finite_range_seed_map_collides (Foundation.lean);
+   the former local re-export alias was removed 2026-12-23 (Team D
+   dedup) so the statement has exactly one home. -/
 /-- Collision-rate bound: drawing `count` seeds into a range of
 size `m` gives at most `m` distinct tasks, so at least
 `count - m` draws collide with an earlier one. -/
@@ -176,5 +172,4 @@ end SeedCoverage
 
 #print axioms SeedCoverage.rotation_covers_grid
 #print axioms SeedCoverage.first_period_distinct
-#print axioms SeedCoverage.finite_range_seed_map_collides
 #print axioms SeedCoverage.distinct_le_range

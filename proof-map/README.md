@@ -8,12 +8,14 @@ and how do I re-verify it?*
 
 ## Layout (division / filtering standard)
 
-- Canonical theorem bodies live **once** in `../lean/` (66 files). They are
+- Canonical theorem bodies live **once** in `../lean/` (113 files at 2026-12-24 next8 integration recount). They are
   never copied beside code; copies drift and silently become false.
-- Every Rust file (90 files, 122,091 lines, 3,295 functions and 737 inline
-  tests at the 2026-12-21 23:16 snapshot, after classifying fairness,
-  chained, extension_gate and lang_v2) has
-  one adjacent certificate card mirroring its path:
+- Every Rust file (100 files, 133,961 lines in the manifest at the 2026-12-24
+  next8 integration recount: direct-model 27, partial-model 63,
+  interface-only 10, empirical-only 0; eprocess.rs partial-model ->
+  direct-model via EProcessDirect.lean and cluster_branch.rs added
+  partial-model in next8, premise_sims.rs partial-model)
+  has one adjacent certificate card mirroring its path:
   `crates/<crate>/proof/<same relative path>.md`.
   Example: `crates/engine-verify/src/scoring.rs` →
   `crates/engine-verify/proof/src/scoring.md`.
@@ -35,10 +37,10 @@ python3 tools/check_proof_map.py --write-cards   # regenerate cards after review
 
 | Level | Segments | Lines | Meaning |
 |---|---:|---:|---|
-| `direct-model` | 6 | 10,377 | Lean closely mirrors named Rust functions; correspondence is by construction + tests, **not extraction** |
-| `partial-model` | 46 | 89,892 | Lean proves governing conditions/bounds; concrete generator/RNG/parsing paths partly tested |
-| `empirical-only` | 28 | 21,357 | Tests/fuzz/equivalence/audit only; no theorem claim |
-| `interface-only` | 10 | 465 | Crate `lib.rs` boundary documentation; child modules carry cards |
+| `direct-model` | 24 | 22,116 | Lean closely mirrors named Rust functions; correspondence is by construction + tests, **not extraction** |
+| `partial-model` | 64 | 109,594 | Lean proves governing conditions/bounds; concrete generator/RNG/parsing paths partly tested |
+| `empirical-only` | 0 | 0 | Tests/fuzz/equivalence/audit only; no theorem claim |
+| `interface-only` | 10 | 483 | Crate `lib.rs` boundary documentation; child modules carry cards |
 
 No segment is `executable-proven`. There is no extraction or refinement
 proof that the compiled Rust binary equals a Lean model. Claiming otherwise
@@ -47,22 +49,21 @@ explicit mathematical models under stated premises; Rust correspondence is
 supported by mirrored definitions, tests, equivalence and fuzz evidence, and
 re-verification at admission boundaries.*
 
-Direct-model segments: `engine-verify::{verify,scoring}`,
-`engine-uniqueness::propagate`,
-`engine-complexity::{error_patterns,manual_tests,dual_witness}` — each only
+Direct-model segments (24): `engine-audit::{dif_twin,identifiability,manski,tier_b_mirrors}`,
+`engine-cli::leaderboard`,
+`engine-complexity::{adaptive,adversarial,diagnostic,dual_witness,error_patterns,hybrid_deviation,levels,manual_tests,unified_witness}`,
+`engine-core::{blocks,helpers,program,pyrng,pyset}`, `engine-extensions::{fairness,glyph}`,
+`engine-uniqueness::propagate`, `engine-verify::{scoring,verify}` — each only
 for the scoped part named on its card (float/string/Nat-scaling boundaries
 remain).
 
-Weakest mapped logic (empirical-only families needing dedicated Lean models):
-`engine-complexity::{inference,planning,levels}`,
-`engine-audit::stereotypy`, `engine-uniqueness::independent`,
-`engine-core::{pyrng,pyset}` (CPython bit-exactness is tested, not proven),
-plus CLI/UI/examples/tests. `kani_proofs.rs` is empirical-only until its
-bounded harnesses are rerun; do not cite it as proven.
+No empirical-only segment remains; every segment is at least
+`partial-model`. Executed Rust = Lean remains 0/98: no segment
+is extraction-proven.
 
 ## Theory layer
 
-24 Lean files govern what scores *mean* or compose other proofs
+25 Lean files govern what scores *mean* or compose other proofs
 (`Foundation`, `Master`, `RedCounterexamples`, `Bridge`,
 `AuditConditional`, `BundleJoint`, `CappedScores`, `GeneralTheorems`,
 `Identification`, `NecessaryGate`, `Dominance`, `Fluctuation`,
@@ -114,9 +115,10 @@ the gate enforces this. Lean mirrors the debt (`RedCounterexamples.lean`
 
 ## Proof-corpus gaps found by audit (2026-12-20)
 
-- `#print axioms` coverage is 2,605 of 3,145 theorems (82.8%); 540 theorems
+- `#print axioms` coverage is 4,083 of 4,771 theorems (85.6%, recounted 2026-12-24
+  next16 integration); about 688 theorems
   have no axiom print, so the `sorryAx` grep cannot see them. Worst:
-  `LetterDistortion` 0/15, `RustCorrespondence` 45/172, `AttackBounds`
+  `RustCorrespondence` 45/172, `GrandProof` 26/123, `AttackBounds`
   11/42. Closing this needs a generated audit file printing axioms for every
   theorem plus an allowlist (`propext`, `Classical.choice`, `Quot.sound`).
 - The 23 "empirical axioms" are `def ... : Prop` named unproven premises,

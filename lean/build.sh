@@ -1,11 +1,12 @@
 #!/bin/sh
 # Build the whole Mizan proof corpus as one linked structure.
-# Foundation first (shared helpers), then every module, Master
-# (imports 63 modules: Foundation plus 62 of 68 family files;
-# FairnessFix + 3 *Fortify standalone in the loop), then GeneralizedProof
-# (imports Master) and DefinitionsIntegrated (imports
-# GeneralizedProof) last. Fails if any file fails
-# to compile or any
+# Compile order is topological over local `import` lines
+# (alphabetical tie-break), so a clean OUT directory works:
+# alphabetical order compiled importers (e.g. AdaptiveDirect)
+# before their imports (HelpersDirect) and only passed on a
+# warm .olean-out, checking against potentially stale oleans.
+# A local import cycle or a missing local module fails loudly.
+# Fails if any file fails to compile or any
 # #print axioms output mentions sorryAx.
 set -eu
 cd "$(dirname "$0")"
@@ -44,16 +45,40 @@ compile() {
   echo "ok $m"
 }
 
-compile Foundation.lean
-for f in *.lean; do
-  case "$f" in
-    Foundation.lean|Master.lean|GeneralizedProof.lean|DefinitionsIntegrated.lean) ;;
-    *) compile "$f" ;;
-  esac
+# Topological order: parse `import X` lines, keep only local
+# modules (X.lean in this directory), Kahn's algorithm with
+# alphabetical tie-break for determinism.
+ORDER=$(python3 - <<'PYEOF'
+import glob, re, sys
+files = sorted(glob.glob("*.lean"))
+mods = {f[:-5] for f in files}
+deps = {}
+for f in files:
+    ds = set()
+    for line in open(f):
+        m = re.match(r"import\s+([A-Za-z0-9_'.]+)", line)
+        if m:
+            top = m.group(1).split(".")[0]
+            if top in mods and top != f[:-5]:
+                ds.add(top)
+    deps[f[:-5]] = ds
+done, order = set(), []
+while len(order) < len(files):
+    ready = sorted(m for m, d in deps.items()
+                   if m not in done and d <= done)
+    if not ready:
+        stuck = sorted(m for m in deps if m not in done)
+        print("FAIL import cycle among: " + " ".join(stuck),
+              file=sys.stderr)
+        sys.exit(1)
+    order.extend(ready)
+    done.update(ready)
+print("\n".join(m + ".lean" for m in order))
+PYEOF
+)
+for f in $ORDER; do
+  compile "$f"
 done
-compile Master.lean
-compile GeneralizedProof.lean
-compile DefinitionsIntegrated.lean
 WARNS=$(grep -h "warning:" "$OUT"/*.log | wc -l)
 echo "warnings: $WARNS"
 echo "ALL PROOFS COMPILED, ZERO sorryAx"

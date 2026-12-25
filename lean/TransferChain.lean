@@ -630,6 +630,43 @@ theorem composed_chain_transfer {c c' : Nat -> Rat} {a g : Rat}
     Rat.mul_le_mul_of_nonneg_left hinit hpow
   grind
 
+/-! ## Tier B binding closure (2026-12-24): general tightness, path geom form -/
+
+/-- Path version in the sharp geometric form: along any vertex
+sequence with the per-edge premise, the far value is at least
+`a^n * d (v 0) - e * geom a n`.  This is `transfer_decay_geom`
+applied to the composed sequence; the `e * n` form in
+`transfer_along_path` is its weaker corollary for `a <= 1`
+(since `geom a n <= n` there), and is not tight when `a < 1` and `e > 0`
+-- the geometric form is the tight one. -/
+theorem transfer_along_path_geom {d : Nat -> Rat} {v : Nat -> Nat}
+    {a e : Rat} (ha : 0 <= a)
+    (h : ∀ i : Nat, a * d (v i) - e <= d (v (i + 1))) :
+    ∀ n : Nat, a ^ n * d (v 0) - e * geom a n <= d (v n) :=
+  transfer_decay_geom ha h
+
+/-- General tightness of the propagation bound (leaf 5.1.3): for
+every strength `a`, leak `e`, and start `d0`, the equality model
+`d i = a^i * d0 - e * geom a i` satisfies every per-edge premise
+with equality and attains the bound `a^n * d0 - e * geom a n` at
+every `n`.  This extends `transfer_bound_tight` (the `e = 0` case)
+to arbitrary leak, so the bound cannot be improved in general. -/
+theorem transfer_bound_tight_general (a e d0 : Rat) :
+    ∃ d : Nat -> Rat,
+      d 0 = d0 ∧ (∀ i : Nat, a * d i - e = d (i + 1)) ∧
+      ∀ n : Nat, d n = a ^ n * d0 - e * geom a n := by
+  refine ⟨fun i => a ^ i * d0 - e * geom a i, by simp only [geom]; grind, ?_,
+    fun _ => rfl⟩
+  intro i
+  show a * (a ^ i * d0 - e * geom a i) - e
+      = a ^ (i + 1) * d0 - e * geom a (i + 1)
+  have hg : geom a (i + 1) = a * geom a i + 1 := rfl
+  rw [hg, Rat.pow_succ]
+  grind
+
+#print axioms transfer_along_path_geom
+#print axioms transfer_bound_tight_general
+
 /-! ## Axiom audit for the main theorems -/
 
 #print axioms task_ge_forces_both

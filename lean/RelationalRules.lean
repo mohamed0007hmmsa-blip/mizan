@@ -1635,18 +1635,12 @@ theorem side_allowed_alone_not_unique :
 theorem side_forbidden_alone_not_unique :
     ∃ cs pl1 pl2 col,
       AllSat pl1 col cs ∧ AllSat pl2 col cs ∧
-      ∃ i ∈ [0, 1], pl1 i ≠ pl2 i := by
-  refine ⟨[.sideForbidden 0 1 .west], plOrigin, plEast,
-    colZero, ?_, ?_, ?_⟩
-  · intro c hc
-    simp only [List.mem_singleton] at hc
-    rw [hc, sat_sideForbidden]
-    simp [onSide, plOrigin]
-  · intro c hc
-    simp only [List.mem_singleton] at hc
-    rw [hc, sat_sideForbidden]
-    simp [onSide, plEast]
-  · exact ⟨1, by simp, by simp [plOrigin, plEast]⟩
+      ∃ i ∈ [0, 1], pl1 i ≠ pl2 i :=
+  side_allowed_alone_not_unique
+-- Dedup 2026-12-23: the formal statement above is identical to
+-- side_allowed_alone_not_unique; allowed-side vs forbidden-side
+-- lives in the witness/comment, not in the statement, so the proof
+-- is reused instead of re-proved. The name and comment are kept.
 #print axioms side_forbidden_alone_not_unique
 
 /-- REFUTED: shape law + colour law without an anchor still

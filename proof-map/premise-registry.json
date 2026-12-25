@@ -12,31 +12,31 @@
     {
      "file": "lean/GrandProof.lean",
      "name": "reward_maximal_iff",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "c2435debf6156e9094767e5f82eddf157ae805313e681b8409324e31218913ef"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "reward_zero_of_nonideal",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "668513774ebf86facb32c80bc7e34a86b5b3142abb4a168cc6e7e11b14bdaf65"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "no_judge_subjectivity",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "0d782233af207f740a43ea6f94cb57127978c0a0929525933d88c67af3866a2b"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "no_reward_hacking_exact",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "3500c479889443028a980d00b1f6860fbe3ae059a491e899c5ec21fbe47336cc"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "min_loading_no_compensation",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "a51dad53142ef00fe218fd42a110857deda6d603827b20430cbce34c0af55189"
     }
    ],
@@ -51,26 +51,62 @@
     {
      "file": "lean/GrandProof.lean",
      "name": "guessing_bound_concrete",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "197f6784b60e85db12097e98f9795ec017925bb890c0307ffb11e6fbbc7aa3b9"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "memorized_collapse_general",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "c3eb937efef858bd51922891006d8c9a763d989c84d32e64a6067e7b78c8331b"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "complexity_gate_closes",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "5119e7224d89e47b351ab3caa7d4fb213939eea40d9e5f0d9ff1d2a1244d828e"
+    },
+    {
+     "file": "lean/AttackBounds.lean",
+     "name": "guessing_covers_le_budget",
+     "sha256": "6b0dd7cfc95a19aa9f37a94f8992f92332660a7541046b01333cfeabe379894e",
+     "decl_sha256": "21d89307e44b387619462b54ab9f50ea6d91b5e45d982d1735624770c34cbca4"
+    },
+    {
+     "file": "lean/AttackBounds.lean",
+     "name": "guessing_success_fraction",
+     "sha256": "6b0dd7cfc95a19aa9f37a94f8992f92332660a7541046b01333cfeabe379894e",
+     "decl_sha256": "b60d135346c355d3b9f11547b1806f854471cc9f88b48189e82c82a5008bf2bb"
+    },
+    {
+     "file": "lean/AttackBounds.lean",
+     "name": "guessing_bound_tight",
+     "sha256": "6b0dd7cfc95a19aa9f37a94f8992f92332660a7541046b01333cfeabe379894e",
+     "decl_sha256": "b339319f128e65f3f17b5017509c0d9d1e0ab2a0417d5b8b2706f36826825ad0"
+    },
+    {
+     "file": "lean/AttackBounds.lean",
+     "name": "table_storage_bound",
+     "sha256": "6b0dd7cfc95a19aa9f37a94f8992f92332660a7541046b01333cfeabe379894e",
+     "decl_sha256": "1d3399fbf0d8533f2a1ce39c89cb962ecb9a7643765268aa01953a6919b1870e"
+    },
+    {
+     "file": "lean/AttackBounds.lean",
+     "name": "table_index_bits_bound",
+     "sha256": "6b0dd7cfc95a19aa9f37a94f8992f92332660a7541046b01333cfeabe379894e",
+     "decl_sha256": "a4e00eae9b005dd0dce107e7b6ff8d4ff99add829ffbf59e160601295abfc189"
+    },
+    {
+     "file": "lean/AttackBounds.lean",
+     "name": "attack_bounds_master",
+     "sha256": "6b0dd7cfc95a19aa9f37a94f8992f92332660a7541046b01333cfeabe379894e",
+     "decl_sha256": "c2aa81a77aabef699d44a19a6640cdeaa6c49e6c82910bf291c0cefdf9e36144"
     }
    ],
    "code": null,
    "test": null,
-   "status": "partial",
-   "note": "mapping mapped_bundle_premise_loaded: Bound exists but leaf states no bound value; theorems assume counting premise rate*N<=G (resp. <=T)."
+   "status": "proven",
+   "note": "Promoted partial->proven 2026-12-24 (team3-binding): the finite table/guess solver formalization the Tier B round said was missing already exists in product lean/AttackBounds.lean (2026-12-19) and was not bound to this leaf. guessing_covers_le_budget derives the counting premise in finite form (covered distinct tasks <= guess budget B, i.e. rate*N<=G with rate=covered/N, N=family size, G=B); guessing_success_fraction gives the explicit bound covered*2^n <= B*family.length (success fraction <= B/2^n) under 2^n<=family.length; guessing_bound_tight shows B is exact; table_storage_bound/table_index_bits_bound bound memorization (covering table at unit cost needs budget>=2^n*unit; <=2^b entries force n<=b); attack_bounds_master assembles guessing+adaptive+table. GrandProof rate-form theorems retained. Declared premises of the abstract no-cheating model: duplicate-free family of distinct-answer tasks, family size>=2^n (explosion proven elsewhere, premise here). Refutations in AttackBounds s6 bound the scope: full-answer oracle, seed/schema knower, shared answers and repeated occurrences collapse the bound and are outside this leaf; real issuance is leaf 1.2.x, not this leaf. No code mirror/test exists for AttackBounds counting, so proven (theorem bundle, as the other proven leaves), NOT mirrored; executed Rust = Lean not claimed. Sculpting unchanged 28/73; binding 27/73 -> 28/73."
   },
   {
    "id": "1.2.1",
@@ -79,13 +115,13 @@
    "code": {
     "file": "crates/engine-cli/src/battery.rs",
     "name": "admit_entry",
-    "sha256": "4c74d52570a8a1180846ca35a972603f84350bfed36bad9748df593dbed383dd",
+    "sha256": "4bd12bfd1594350b1782fb3a2eb07375b655a2db96f178206848c44ee8ed05ad",
     "decl_sha256": "fc94a1b15eaa3fe39134f2b16ee8470b2d703150cfa14b18d75c877c2cf4a589"
    },
    "test": {
     "file": "crates/engine-cli/src/battery.rs",
     "name": "every_family_emits_only_certified_entries",
-    "sha256": "4c74d52570a8a1180846ca35a972603f84350bfed36bad9748df593dbed383dd",
+    "sha256": "4bd12bfd1594350b1782fb3a2eb07375b655a2db96f178206848c44ee8ed05ad",
     "decl_sha256": "b357a96d0a154584854036235892b0eedbb21d07be5bddd1a884b37a66f92ea5"
    },
    "status": "tested"
@@ -97,14 +133,14 @@
    "code": {
     "file": "crates/engine-verify/src/verify.rs",
     "name": "verify_drawing",
-    "sha256": "6294c837a748d0d4985d4a406e93e7125c4b7b330b621d6cc852081d62baf8a0",
+    "sha256": "bdfd151cf3b0cc73ff2473b0177accc90178b713f0d2d6a6b131bf584944ec0a",
     "decl_sha256": "5dd90eeedeb19c8ac48d724cf9f8d8c71fe37c30cf68d4fe2554f19fd78c15b1"
    },
    "test": {
     "file": "crates/engine-verify/src/verify.rs",
     "name": "verdict_economy_and_tests",
-    "sha256": "6294c837a748d0d4985d4a406e93e7125c4b7b330b621d6cc852081d62baf8a0",
-    "decl_sha256": "5a7a50c2759a650c9cf8c11997a9c7894067d8c989474b19d8d13bcf2b6c6025"
+    "sha256": "bdfd151cf3b0cc73ff2473b0177accc90178b713f0d2d6a6b131bf584944ec0a",
+    "decl_sha256": "1c1697c8d5bb720c5758bc2f1fd7a2cea92c2551de64275fe4ebc776b0e7ad31"
    },
    "status": "tested",
    "note": "correspondence partial: Product scorer exists and is unit-tested; independent spec semantics live in engine-uniqueness independent::spec_satisfies/audit_small. No single product test replicates the external audit corpus (720+1200 cases) behind the leaf."
@@ -134,13 +170,13 @@
    "code": {
     "file": "crates/engine-verify/src/verify.rs",
     "name": "verify_drawing",
-    "sha256": "6294c837a748d0d4985d4a406e93e7125c4b7b330b621d6cc852081d62baf8a0",
+    "sha256": "bdfd151cf3b0cc73ff2473b0177accc90178b713f0d2d6a6b131bf584944ec0a",
     "decl_sha256": "5dd90eeedeb19c8ac48d724cf9f8d8c71fe37c30cf68d4fe2554f19fd78c15b1"
    },
    "test": {
     "file": "crates/engine-verify/src/verify.rs",
     "name": "unique_guard_and_ranking",
-    "sha256": "6294c837a748d0d4985d4a406e93e7125c4b7b330b621d6cc852081d62baf8a0",
+    "sha256": "bdfd151cf3b0cc73ff2473b0177accc90178b713f0d2d6a6b131bf584944ec0a",
     "decl_sha256": "fc6ff564610c3ee7cbfbc80dfb2976b120ec762c07a508457f8165e6a78d70c9"
    },
    "status": "empirical",
@@ -153,26 +189,36 @@
     {
      "file": "lean/GrandProof.lean",
      "name": "surface_independent_of_depth",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "b76833a8f0b5b8cfbf9650066567f261acb6b1add8918b397c944b6bb0617bfa"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "forcing_steps_lower_bound",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "02aac87fb5c69146c88e3dbeeae97df700deecb76bd75ebc330500549a80d299"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "resolved_le_steps_mul",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "d80a86b22492689c0401c4c4673d9134731a44805c80deca4ea2775d893a17b1"
     }
    ],
-   "code": null,
-   "test": null,
-   "status": "partial",
-   "note": "mapping mapped_bundle_premise_loaded: Steps lower bound under named no-shortcut premise hrequires."
+   "code": {
+    "file": "crates/engine-audit/src/tier_b_mirrors.rs",
+    "name": "steps_lower_bound_checks",
+    "sha256": "5610f974eee04227e752f4872055a6d0541c0abe61b6853c312c099dbb21dafb",
+    "decl_sha256": "1d43241e5bbdf4d402882697039afdbb839b119fc4343a67fd84edfd25ddba51"
+   },
+   "test": {
+    "file": "crates/engine-audit/src/tier_b_mirrors.rs",
+    "name": "steps_lower_bound_2_1_1",
+    "sha256": "5610f974eee04227e752f4872055a6d0541c0abe61b6853c312c099dbb21dafb",
+    "decl_sha256": "135f5393795ea22b39e691794d99cb77b3c7d2ca35253b09c75aec2fe8929174"
+   },
+   "status": "mirrored",
+   "note": "Tier B closure 2026-12-24: leaf wording already names the no-shortcut premise (= hrequires in forcing_steps_lower_bound; surface_independent_of_depth gives output-size-1 tasks at any surface length/depth), so the theorem bundle matches the leaf as worded. Exact-rational mirror + counted checks in tier_b_mirrors (1,570 assertions: bound attained, one step fewer never suffices, r=0 refutation). Model-class only; real solver step counts unmeasured (2.2.x unlinked)."
   },
   {
    "id": "2.1.2",
@@ -244,7 +290,7 @@
    "code": {
     "file": "crates/engine-complexity/src/shortcut_gate.rs",
     "name": "gate_task",
-    "sha256": "7d5602292f86ca1122455ba0e9d597dfbdec31004fc5a75d6302b79548dcc4ca",
+    "sha256": "255773f891442376035c1c1e69c7dbe324e5160348095ffb504cad7adabaf237",
     "decl_sha256": "3e6bf286c741772f68cc546523fbf665205f0a755d5e1e95ffd76fbd51839696"
    },
    "test": {
@@ -272,12 +318,12 @@
    "code": {
     "file": "crates/engine-audit/src/audit.rs",
     "name": "relabel_task",
-    "sha256": "3a5d6b2359037124b496aced35d0cbb211918f1307076a76b66fc6cf35c49d1a",
+    "sha256": "52c627e91b5dc8746c66877947e993e3bca4f3432a9a80cc6585c41fb1ab86ce",
     "decl_sha256": "8eeda3447c4e7cd23c7392bdd0faa5d4cdd4459a11f280be1809aa0ab843877c"
    },
    "test": null,
    "status": "unlinked",
-   "note": "sculpting OPEN; no theorem/test binding in product. Permutation/relabel mechanism exists (shortcut_removed_drop compares verdicts); real-model collapse not measured."
+   "note": "sculpting OPEN; no theorem/test binding in product. Permutation/relabel mechanism exists (shortcut_removed_drop compares verdicts); real-model collapse not measured. Identifiability integration 2026-12-23 (lean/Identifiability.lean, 47 theorems; mirror code+tests crates/engine-audit/src/identifiability.rs; docs/IDENTIFIABILITY.md): abstract sufficient conditions only (e_L contrast / anchor / det != 0; proportional column impossibility; Le Cam/hybrid/Fano bounds). Real loadings unmeasured, so this leaf stays unlinked; no status or link change."
   },
   {
    "id": "2.2.4",
@@ -286,12 +332,12 @@
    "code": {
     "file": "crates/engine-audit/src/audit.rs",
     "name": "audit_task",
-    "sha256": "3a5d6b2359037124b496aced35d0cbb211918f1307076a76b66fc6cf35c49d1a",
-    "decl_sha256": "65bbff2d65bac986beee4784ff108b456e6582c18a076bc918653a8d3a8cb0c6"
+    "sha256": "52c627e91b5dc8746c66877947e993e3bca4f3432a9a80cc6585c41fb1ab86ce",
+    "decl_sha256": "fb8e6b30b7e427ef72f5a8d2e2c4156ee3efe18e1042504dd8f006fb51d7ab0d"
    },
    "test": null,
    "status": "unlinked",
-   "note": "sculpting OPEN; no theorem/test binding in product. Shortcut-gain measurement mechanism (named baselines only); eps2 budget not measured."
+   "note": "sculpting OPEN; no theorem/test binding in product. Shortcut-gain measurement mechanism (named baselines only); eps2 budget not measured. Identifiability integration 2026-12-23 (lean/Identifiability.lean, 47 theorems; mirror code+tests crates/engine-audit/src/identifiability.rs; docs/IDENTIFIABILITY.md): abstract sufficient conditions only (e_L contrast / anchor / det != 0; proportional column impossibility; Le Cam/hybrid/Fano bounds). Real loadings unmeasured, so this leaf stays unlinked; no status or link change. Rocket-fortify integration 2026-12-24: audit_task re-read, only change is baseline lookup unwrap->expect message (team2 P5, zero meaning change); hash re-bound, status unchanged unlinked."
   },
   {
    "id": "2.2.5",
@@ -300,7 +346,7 @@
    "code": {
     "file": "crates/engine-cli/src/ui.rs",
     "name": "call_provider",
-    "sha256": "c9dedc6bc0d91d496b3eee9038b62a0b20fe4410105b17e1bebcd9c53d1f496c",
+    "sha256": "525f0d59793be10e220ba5e345e512cfbec7e725a7c4782ad6890da09a63d93d",
     "decl_sha256": "8910a1a2dfe37e576035ce1f646fdd8dd6280bf7c5414d52d78f11747ac4306e"
    },
    "test": null,
@@ -354,10 +400,20 @@
      "decl_sha256": "ecce9103c775723b518944f1d237ac1ad016a64d09b8b56a9d4ccaa91564a4e5"
     }
    ],
-   "code": null,
-   "test": null,
-   "status": "partial",
-   "note": "mapping mapped_bundle_partial_wording: All numeric clauses exact."
+   "code": {
+    "file": "crates/engine-audit/src/tier_b_mirrors.rs",
+    "name": "difficulty_ladder_checks",
+    "sha256": "5610f974eee04227e752f4872055a6d0541c0abe61b6853c312c099dbb21dafb",
+    "decl_sha256": "24da4dd3b68dbf0f09fe2627570d528f7b181c72aee0de8cfa3c784d7ae79424"
+   },
+   "test": {
+    "file": "crates/engine-audit/src/tier_b_mirrors.rs",
+    "name": "difficulty_ladder_3_1_1",
+    "sha256": "5610f974eee04227e752f4872055a6d0541c0abe61b6853c312c099dbb21dafb",
+    "decl_sha256": "dbb83c7a42f61c14cea35a4926209cd111d9163dc5486084cd650e511aff16f6"
+   },
+   "status": "mirrored",
+   "note": "Tier B closure 2026-12-24: all numeric clauses exact in DifficultyLadder bundle (d_n=d0+n*delta unbounded, unique ideal per rung, p in [1/4,3/4] => GRPO variance >= 3/16, variance 0 at p=0/1). Exact-rational mirror + counted checks in tier_b_mirrors (2,716 assertions). Model-class only; real ladder/GRPO behaviour unmeasured (3.2.x unlinked)."
   },
   {
    "id": "3.1.2",
@@ -366,7 +422,7 @@
    "code": {
     "file": "crates/engine-complexity/src/diversity.rs",
     "name": "diversity_report",
-    "sha256": "49bcef38ee679ada0906d6d6c35050b766b7295a1bbbe93671bf5615b86f84e5",
+    "sha256": "308eeac0445a27a6abcd5006e3e3156c4ce580b2596f4801527eae612436a1a1",
     "decl_sha256": "19a400a8432847343db5f3cd59481a0ecf8d690cbf53c7e065fc8822e9d840ab"
    },
    "test": {
@@ -385,14 +441,14 @@
    "code": {
     "file": "crates/engine-extensions/src/extension.rs",
     "name": "with_builtins",
-    "sha256": "abf96a821777a0ba44f0f19a35fba5da0a8c5df1b33454f24628a2c36398e6b5",
+    "sha256": "e06e6ca61cd2053ea6a76fc69dac91f8b519a19c8a787b1ad6edc512ebcd67d4",
     "decl_sha256": "a609d471746d4044828b2a246ca9927e3e82297f9e032dea8961fdcb43e7e873"
    },
    "test": {
     "file": "crates/engine-extensions/src/extension.rs",
     "name": "audit_core_registry_forgery_and_degenerate_inputs",
-    "sha256": "abf96a821777a0ba44f0f19a35fba5da0a8c5df1b33454f24628a2c36398e6b5",
-    "decl_sha256": "bb46a19b3090b535b063e8c5c357ecb65c5a21b9fcf897d3bba8f85b7154c4a9"
+    "sha256": "e06e6ca61cd2053ea6a76fc69dac91f8b519a19c8a787b1ad6edc512ebcd67d4",
+    "decl_sha256": "dbd462b63b12be5f3ae9a69d32e311c95abed48ef34ace66349322d8d6943fdf"
    },
    "status": "empirical",
    "note": "sculpting KILLED; quantitative claim measured externally, product test does not re-verify number. KILLED as measured (READ removable on 1 model, 2/10 components uncovered). Registry::with_builtins enumerates the built-in branches; no product code encodes a capability-component coverage matrix or removability analysis."
@@ -404,13 +460,13 @@
    "code": {
     "file": "crates/engine-cli/src/battery.rs",
     "name": "generate_battery",
-    "sha256": "4c74d52570a8a1180846ca35a972603f84350bfed36bad9748df593dbed383dd",
-    "decl_sha256": "f2d99b6a0312712ae22b8959288130ed82a05b9ec8beca3589ab2f26b7aad763"
+    "sha256": "4bd12bfd1594350b1782fb3a2eb07375b655a2db96f178206848c44ee8ed05ad",
+    "decl_sha256": "94bf04a5b4fe46f0e0d2d9275e06644ef15a9d5138ce14ee0a7873f6c8888154"
    },
    "test": {
     "file": "crates/engine-cli/src/battery.rs",
     "name": "cross_battery_seen_set_prevents_repeats",
-    "sha256": "4c74d52570a8a1180846ca35a972603f84350bfed36bad9748df593dbed383dd",
+    "sha256": "4bd12bfd1594350b1782fb3a2eb07375b655a2db96f178206848c44ee8ed05ad",
     "decl_sha256": "55e3169b2666dcae3170c009aa43d2b2c7418455959ab8e969575ae0f45735bb"
    },
    "status": "empirical",
@@ -423,13 +479,13 @@
    "code": {
     "file": "crates/engine-complexity/src/held_out.rs",
     "name": "repeated_exam_stats",
-    "sha256": "965fe206a8d7ffe568d0dfeb250cd96671b776eb8529538cad488919537078f7",
+    "sha256": "6e0d76b308deed402c8d1e8c786026eb826d64d0904646bf8aa9a0ad0a0948ff",
     "decl_sha256": "6bf0ea3b3669e1007b4b0b4a271c2ee3be5d3cec32fb941252ff15d660bc2c8e"
    },
    "test": {
     "file": "crates/engine-complexity/src/held_out.rs",
     "name": "repeated_stats_and_degenerate_n1",
-    "sha256": "965fe206a8d7ffe568d0dfeb250cd96671b776eb8529538cad488919537078f7",
+    "sha256": "6e0d76b308deed402c8d1e8c786026eb826d64d0904646bf8aa9a0ad0a0948ff",
     "decl_sha256": "f042053620411446c2e29636e2b49c8ec6983b05202755519227809826e2b6b9"
    },
    "status": "empirical",
@@ -442,13 +498,13 @@
    "code": {
     "file": "crates/engine-complexity/src/levels.rs",
     "name": "level_report",
-    "sha256": "9c6d0bf80019ea73487bbbf9dccae706a5c05e0a7e7e654c4017320023daaa0e",
+    "sha256": "e72eadeebbb2f4217df3b1758709759da27e0c162f7bed8eca40741ed5a1c60e",
     "decl_sha256": "ab528af4cbd75465167dd365c7f638e8fefd509558ed3f9f84c5d6ad9409c89e"
    },
    "test": {
     "file": "crates/engine-complexity/src/adaptive.rs",
     "name": "binary_search_locates_ceiling",
-    "sha256": "c8ff0bb3125a03f950499a21f14393f04880bed8065aae83c45708f444b552b8",
+    "sha256": "ac8d3cb1035783c8582938dd49625672fcad1e93dfdbcbfcd0ed9047a3470a1d",
     "decl_sha256": "70b20a5139c559ed4f4591ff85db8f5f7293abf753a9dbf3a69aa8a3b9987b00"
    },
    "status": "empirical",
@@ -461,19 +517,19 @@
     {
      "file": "lean/TransferChain.lean",
      "name": "task_ge_forces_both",
-     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "sha256": "c7b7d6a7772e76f7635f47d97a0c2eff8dc9681ff2da99d63e4dae5fe49c65a2",
      "decl_sha256": "03954c3097db8a9c55d4ff89e380a7defa0ef36e2cb8ae158868d76a2b1da75e"
     },
     {
      "file": "lean/TransferChain.lean",
      "name": "chain_all_ge",
-     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "sha256": "c7b7d6a7772e76f7635f47d97a0c2eff8dc9681ff2da99d63e4dae5fe49c65a2",
      "decl_sha256": "2f0be85129dd241c02a7ba321020f0f6e73d8f000acfebcc2e9990274c49910b"
     },
     {
      "file": "lean/TransferChain.lean",
      "name": "chain_floor_tight",
-     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "sha256": "c7b7d6a7772e76f7635f47d97a0c2eff8dc9681ff2da99d63e4dae5fe49c65a2",
      "decl_sha256": "205d626e2915a1a9deeee7712b2eebb43d622d4f373b4591f5c820b71b25fea4"
     }
    ],
@@ -488,13 +544,13 @@
     {
      "file": "lean/TransferChain.lean",
      "name": "rmin_improvement_raises_floor",
-     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "sha256": "c7b7d6a7772e76f7635f47d97a0c2eff8dc9681ff2da99d63e4dae5fe49c65a2",
      "decl_sha256": "fb2d4f8c99538bf8db5506036bcc4efdf8f812ca534b5487fa4ee02f1afb2d48"
     },
     {
      "file": "lean/TransferChain.lean",
      "name": "floor_gain_forces_caps",
-     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "sha256": "c7b7d6a7772e76f7635f47d97a0c2eff8dc9681ff2da99d63e4dae5fe49c65a2",
      "decl_sha256": "245e332c635c676ddd73854d94b7612c66933efb064dde1cdb10b92e7fda164e"
     }
    ],
@@ -506,10 +562,20 @@
    "id": "4.1.3",
    "statement": "Executable simulations match the abstract floor/collapse equations on tested instances (victim 0.8→0.64 under R_min vs 0.8→0.56 under sum while sum rises 3.40→3.52 [T]; min 0.62→0.65 while A falls 0.95→0.65 [B]). - **4.2** Real loadings",
    "theorem": null,
-   "code": null,
-   "test": null,
-   "status": "unlinked",
-   "note": "sculpting CODE-TEST; no theorem/test binding in product. No floor/collapse reward simulation in product crates: grep for victim/R_min/floor-reward/lexicographic-reward found no such symbol. The 0.8->0.64 vs 0.56 simulation is an isolated proof artifact outside rust/crates, so this CODE-TEST leaf does not bind to product code."
+   "code": {
+    "file": "crates/engine-audit/src/premise_sims.rs",
+    "name": "floor_sim_checks",
+    "sha256": "8e259fb6bc8df80003a939d0908589279133faefcd5308498d1efb322b053770",
+    "decl_sha256": "9abf698488052cbdb6eb0b8918ed11ed20b31cc4dbf6937b415057993019e17d"
+   },
+   "test": {
+    "file": "crates/engine-audit/src/premise_sims.rs",
+    "name": "floor_sim_headline_assertions",
+    "sha256": "8e259fb6bc8df80003a939d0908589279133faefcd5308498d1efb322b053770",
+    "decl_sha256": "7cf6ac5cdbef5858c9bd02bf8e1a7e380937985ec45e456b31ea8149da1ffd12"
+   },
+   "status": "tested",
+   "note": "Ported into product 2026-12-23 (engine-audit premise_sims): 74 counted headline assertions; victim 0.8->0.64 under R_min vs 0.8->0.56 under sum while sum rises 3.40->3.52; min 0.62->0.65 while A falls 0.95->0.65 is bridge scenario f in the same module. Model-class arithmetic only; real loadings (4.2.x) stay unlinked."
   },
   {
    "id": "4.2.1",
@@ -518,7 +584,7 @@
    "code": null,
    "test": null,
    "status": "unlinked",
-   "note": "sculpting OPEN; no theorem/test binding in product. No capability-loading (min-like or other) model in product crates."
+   "note": "sculpting OPEN; no theorem/test binding in product. No capability-loading (min-like or other) model in product crates. Identifiability integration 2026-12-23 (lean/Identifiability.lean, 47 theorems; mirror code+tests crates/engine-audit/src/identifiability.rs; docs/IDENTIFIABILITY.md): abstract sufficient conditions only (e_L contrast / anchor / det != 0; proportional column impossibility; Le Cam/hybrid/Fano bounds). Real loadings unmeasured, so this leaf stays unlinked; no status or link change."
   },
   {
    "id": "4.2.2",
@@ -527,12 +593,12 @@
    "code": {
     "file": "crates/engine-extensions/src/extension.rs",
     "name": "with_builtins",
-    "sha256": "abf96a821777a0ba44f0f19a35fba5da0a8c5df1b33454f24628a2c36398e6b5",
+    "sha256": "e06e6ca61cd2053ea6a76fc69dac91f8b519a19c8a787b1ad6edc512ebcd67d4",
     "decl_sha256": "a609d471746d4044828b2a246ca9927e3e82297f9e032dea8961fdcb43e7e873"
    },
    "test": null,
    "status": "unlinked",
-   "note": "sculpting OPEN; no theorem/test binding in product. Branch set is enumerated; no overlap-chain graph over branches is encoded."
+   "note": "sculpting OPEN; no theorem/test binding in product. Branch set is enumerated; no overlap-chain graph over branches is encoded. Identifiability integration 2026-12-23 (lean/Identifiability.lean, 47 theorems; mirror code+tests crates/engine-audit/src/identifiability.rs; docs/IDENTIFIABILITY.md): abstract sufficient conditions only (e_L contrast / anchor / det != 0; proportional column impossibility; Le Cam/hybrid/Fano bounds). Real loadings unmeasured, so this leaf stays unlinked; no status or link change."
   },
   {
    "id": "4.2.3",
@@ -541,12 +607,12 @@
    "code": {
     "file": "crates/engine-cli/src/leaderboard.rs",
     "name": "render_markdown",
-    "sha256": "b3be8a399479e4b0059c370692878233e1259731e353ea4c11224f5ca175c0b0",
+    "sha256": "cd9cad8c0ea5e8e97768d7efc3d79b2bea1e85abab3eafe928cab433120b0025",
     "decl_sha256": "2f9170d9ec77e8ea5f5d12e3094e3eceb55cc24dbe3bfd7c2160e2fa50d03c4b"
    },
    "test": null,
    "status": "unlinked",
-   "note": "sculpting OPEN; no theorem/test binding in product. Branched (non-merged) reporting mechanism; no loading-form test exists."
+   "note": "sculpting OPEN; no theorem/test binding in product. Branched (non-merged) reporting mechanism; no loading-form test exists. Identifiability integration 2026-12-23 (lean/Identifiability.lean, 47 theorems; mirror code+tests crates/engine-audit/src/identifiability.rs; docs/IDENTIFIABILITY.md): abstract sufficient conditions only (e_L contrast / anchor / det != 0; proportional column impossibility; Le Cam/hybrid/Fano bounds). Real loadings unmeasured, so this leaf stays unlinked; no status or link change."
   },
   {
    "id": "4.3.1",
@@ -582,37 +648,37 @@
     {
      "file": "lean/BridgeTheory.lean",
      "name": "delta_pos_iff",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "601ce0c8e53ffafc4ff4770f2ba598671c972e8b866d4a0d091b0d8341f211f5"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "delta_neg_iff",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "1d589eb9b8d49e1f86251c68d1f32257679530d43cb180255c763e110caa8e4e"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "delta_mono_integration",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "cc54adf77316a8a2705502bfea7c18fd17a8994825dfde30d2176ae76bda54ee"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "delta_mono_bridge",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "d16371794394649ea3d60a0e59701f915f08a0b7fe87f1598dc4535fd99cd1f4"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "delta_mono_compression",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "d09416e63d65f791b386c1c208c6c77ce26eff18bc62893f64b91533966fb63a"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "delta_anti_dispersion",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "e49baa54f1a18e9713ee7d519d043a4169dbf3358248f4ce3b5e804bacadccda"
     }
    ],
@@ -627,26 +693,48 @@
     {
      "file": "lean/BridgeTheory.lean",
      "name": "integration_threshold_exists",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "76a3c11b269cae61731d2f020772168516d9d471ed568dd06388d1494653ed18"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "no_integration_rescues_zero_bridge",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "ff455ddc61080df7d0c58feaf7d0071757a95a8cdb724b5727b7fb2e71698f9a"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "lossy_destroys_transfer",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "40910076eef3e9317ff42c292b91b6310b5859682b61a2b1ee79ba4de4327861"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "integration_threshold_iff",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
+     "decl_sha256": "4b6a75c3a6f65ffe27cff007398b2ce13059927cb1062879ca56453759bbc31b"
+    },
+    {
+     "file": "lean/BridgeTheory.lean",
+     "name": "zero_bridge_exact",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
+     "decl_sha256": "135af60ada95610932e7a31e66a0227c5a5c315ce22312d5e693dcb480a1dbc2"
     }
    ],
-   "code": null,
-   "test": null,
-   "status": "partial",
-   "note": "mapping partial: Forward direction + zero cases exact."
+   "code": {
+    "file": "crates/engine-audit/src/tier_b_mirrors.rs",
+    "name": "integration_threshold_checks",
+    "sha256": "5610f974eee04227e752f4872055a6d0541c0abe61b6853c312c099dbb21dafb",
+    "decl_sha256": "404b11ac521d72a17827aa750f8364fd01d0b326a6b1e79332ce01dab4c70b33"
+   },
+   "test": {
+    "file": "crates/engine-audit/src/tier_b_mirrors.rs",
+    "name": "integration_threshold_5_1_2",
+    "sha256": "5610f974eee04227e752f4872055a6d0541c0abe61b6853c312c099dbb21dafb",
+    "decl_sha256": "36446345f13756471b18b13a497604c6b10b001fa546f2fa558aac2c5d4eff32"
+   },
+   "status": "mirrored",
+   "note": "Tier B closure 2026-12-24: missing iff-reverse and zero-bridge exact form proved as BridgeTheory.integration_threshold_iff + zero_bridge_exact (threshold at I0=d*h/(c*b*g) exists iff c*b*g>0; b=0 or c=0 => delta=-(d*h) for all I). Exact-rational mirror + counted checks in tier_b_mirrors (4,932 assertions). Model-class only; real bridge parameters unmeasured (5.2.x unlinked)."
   },
   {
    "id": "5.1.3",
@@ -655,32 +743,60 @@
     {
      "file": "lean/BridgeTheory.lean",
      "name": "bridge_propagation",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "3d0d4dad36902f0db620234177679399d8fe2290b199350e228b13b48b54c151"
     },
     {
      "file": "lean/TransferChain.lean",
      "name": "transfer_decay_geom",
-     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "sha256": "c7b7d6a7772e76f7635f47d97a0c2eff8dc9681ff2da99d63e4dae5fe49c65a2",
      "decl_sha256": "6540682f6a3ba25a5bfe9096a9b85394a5fa6f10a02c2e6c57912a326f51bdc3"
     },
     {
      "file": "lean/TransferChain.lean",
      "name": "transfer_along_path",
-     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "sha256": "c7b7d6a7772e76f7635f47d97a0c2eff8dc9681ff2da99d63e4dae5fe49c65a2",
      "decl_sha256": "94e1bda8ea14f7f3f7f4b3d3900b33daf7f042e88343eb965d084bb968659ddd"
     },
     {
      "file": "lean/TransferChain.lean",
      "name": "transfer_bound_tight",
-     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
+     "sha256": "c7b7d6a7772e76f7635f47d97a0c2eff8dc9681ff2da99d63e4dae5fe49c65a2",
      "decl_sha256": "ed722e7bb2094690360e5a1c6662be00c76c45e4f7fd7b34eb2716ec43a11702"
+    },
+    {
+     "file": "lean/TransferChain.lean",
+     "name": "transfer_along_path_geom",
+     "sha256": "c7b7d6a7772e76f7635f47d97a0c2eff8dc9681ff2da99d63e4dae5fe49c65a2",
+     "decl_sha256": "55adbb38870879450144598aca4a9913c518397994f3cd0ba8bd7d94e7e2c244"
+    },
+    {
+     "file": "lean/TransferChain.lean",
+     "name": "transfer_bound_tight_general",
+     "sha256": "c7b7d6a7772e76f7635f47d97a0c2eff8dc9681ff2da99d63e4dae5fe49c65a2",
+     "decl_sha256": "1276e04ad6b5a081b3177f644a32c102f8db6557352096074f07699a57af1b0b"
+    },
+    {
+     "file": "lean/TransferChain.lean",
+     "name": "composed_chain_transfer",
+     "sha256": "c7b7d6a7772e76f7635f47d97a0c2eff8dc9681ff2da99d63e4dae5fe49c65a2",
+     "decl_sha256": "41b05a812ef54b29547da0166e92c299dd4da2008cf91b3c59a06065e5c71576"
     }
    ],
-   "code": null,
-   "test": null,
-   "status": "partial",
-   "note": "mapping mapped_bundle_partial_tightness: Bound + path/composed forms exact."
+   "code": {
+    "file": "crates/engine-audit/src/tier_b_mirrors.rs",
+    "name": "propagation_bound_checks",
+    "sha256": "5610f974eee04227e752f4872055a6d0541c0abe61b6853c312c099dbb21dafb",
+    "decl_sha256": "34dbb3c276305b203724df9b81f547ef28b2fe897a81a188940c01e7c315f35f"
+   },
+   "test": {
+    "file": "crates/engine-audit/src/tier_b_mirrors.rs",
+    "name": "propagation_bound_5_1_3",
+    "sha256": "5610f974eee04227e752f4872055a6d0541c0abe61b6853c312c099dbb21dafb",
+    "decl_sha256": "fb7933b02930702b25904bec37c96ff11e657855e162496db6f3429a7e8aa248"
+   },
+   "status": "mirrored",
+   "note": "Tier B closure 2026-12-24: general tightness proved as TransferChain.transfer_bound_tight_general (equality model attains alpha^n*d0-beta*geom(alpha,n) for arbitrary leak, extending e=0 case) + transfer_along_path_geom (sharp path form; e*n form is weaker corollary, not tight for a<1,e>0); alpha=I*c*b by instantiation, composed chain via composed_chain_transfer. Exact-rational mirror + counted checks in tier_b_mirrors (2,820 assertions). Model-class only; real transfer unmeasured (5.2.x unlinked)."
   },
   {
    "id": "5.1.4",
@@ -689,49 +805,49 @@
     {
      "file": "lean/GrandProof.lean",
      "name": "compress_lossless_exact",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "a13acac2e25e4c6bc0291a9b8c1e6ed0d0138afb4cc69afdd40835e40028689f"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "bridge_strengthen_exact",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "a92824e45aca184dbe8023d30d4a8f4d75d7a3eb6ca4872d52422a8d1ebd6ebc"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "integration_increase_exact",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "e5660b4137b32ba4baf440a7123c7e9d947100e366c83b0e0fa3e6a0c1974ee1"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "conflict_removal_exact",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "57433f6685f95491d3de3595a0768a6ab37851288b78d4eb965f91c7622acbdb"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "interleave_exact_diff",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "4f506be3df8872886459923d248e8627f57840dc45061b1744a394b3c27cb5a8"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "interleave_inverted_u_concrete",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "73d561a3ca93299b39a93e17c324ebf44cf22ca03e71625116b285bb43133a6a"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "gate_opening_exact_jump",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "a4ff486056999ccf714fbd218ae9f34d1415135e89470cae7881ceb5c0e31965"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "overcompression_harms",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "fe02e590dd4c681d9ac3920e9fdbdeec637b99fb6d64f2a9586e32ac57548953"
     }
    ],
@@ -743,10 +859,20 @@
    "id": "5.1.5",
    "statement": "Executable bridge simulation matches the abstract equations on its tested grid: 10,080 assertions, 0 failures, rerun byte-identically (I = 0 harm identical at b = 0.1 and 0.9; far node turns negative at distance 6; shortcut bridge b = 0.85 flips it positive) [B]. - **5.2** Real parameters (none measured yet; minimum 200 paired instances per arm/contrast [B])",
    "theorem": null,
-   "code": null,
-   "test": null,
-   "status": "unlinked",
-   "note": "sculpting CODE-TEST; no theorem/test binding in product. No bridge simulation in product crates: grep for bridge_strength/far_gain/10080/10_080 found nothing (only the word BRIDGE in a word pool). The 10,080-assertion simulation is isolated outside rust/crates."
+   "code": {
+    "file": "crates/engine-audit/src/premise_sims.rs",
+    "name": "bridge_sim_checks",
+    "sha256": "8e259fb6bc8df80003a939d0908589279133faefcd5308498d1efb322b053770",
+    "decl_sha256": "fb36feb0c576edb6d35043ebd74b0569b6ed9a1d2a3b7bedcc0d82b042ce7541"
+   },
+   "test": {
+    "file": "crates/engine-audit/src/premise_sims.rs",
+    "name": "bridge_sim_10080_assertions",
+    "sha256": "8e259fb6bc8df80003a939d0908589279133faefcd5308498d1efb322b053770",
+    "decl_sha256": "a274b4fa7be7856eda901c334b6b703e29f3c609d1d524fea686ab9f363cf8bf"
+   },
+   "status": "tested",
+   "note": "Ported into product 2026-12-23 (engine-audit premise_sims): 10,080 counted assertions (80 scenario + 2,000x5 seeded sweep), same count/composition as the original bridge_sim.py; I=0 harm identical at b=0.1/0.9, far node negative at distance 6, shortcut b=0.85 flips it positive. Seeded draws differ from Python (xorshift), invariants/counts identical. Real parameters (5.2.x) stay unlinked."
   },
   {
    "id": "5.2.1",
@@ -800,7 +926,7 @@
    "code": {
     "file": "crates/engine-complexity/src/held_out.rs",
     "name": "measure_held_out",
-    "sha256": "965fe206a8d7ffe568d0dfeb250cd96671b776eb8529538cad488919537078f7",
+    "sha256": "6e0d76b308deed402c8d1e8c786026eb826d64d0904646bf8aa9a0ad0a0948ff",
     "decl_sha256": "7227c95186b086e758b373564ce9462b86124339d166087e4ef41ab308a0a3af"
    },
    "test": null,
@@ -814,37 +940,37 @@
     {
      "file": "lean/BridgeTheory.lean",
      "name": "util_below_zero",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "333c6a487d36f030c9f341de5f356bf9fbb7a87b5d6c1787eeb81b5ded5338fe"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "util_at_tau",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "2c5ef09e62d823678dfc4a20cb610cdc2e6c181b09f0eb41f488fd59c12b7343"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "util_no_middle",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "a32f18c47ae6d76c7a6af1557fe354767d8b61c8703abcb83bff4145a6bde423"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "util_strict_above",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "d5047867eec96d10ab4ee5669d30560e071627b03b73a08b02df9d3b959f8ae8"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "benefit_below_zero",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "e88e98657d697d84732c3f41151ef1edb7415c2d77fbb85c50a2d41ce5732ce1"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "strong_capability_unused",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "eb8599c857b75b715c29ae306680bf382049264640110c61d2ca85517b15b44b"
     }
    ],
@@ -859,14 +985,14 @@
     {
      "file": "lean/BridgeTheory.lean",
      "name": "gate_upstream_of_bridges",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "a80199fecbffe42524ddf77a38cb982dbd087f86461feb3b459e42103cfea44c"
     },
     {
      "file": "lean/BridgeTheory.lean",
      "name": "gate_open_bridge_helps",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
-     "decl_sha256": "3acdcc4481ff91833b2ebca8741ab2ee48459affbbdd3997f59dab23ca7e2777"
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
+     "decl_sha256": "292bf8bcff53dcf67713b315872ad8e4099f2ebb3700a920de0a0f4885e45be7"
     }
    ],
    "code": null,
@@ -889,7 +1015,7 @@
    "code": {
     "file": "crates/engine-complexity/src/levels.rs",
     "name": "level_report",
-    "sha256": "9c6d0bf80019ea73487bbbf9dccae706a5c05e0a7e7e654c4017320023daaa0e",
+    "sha256": "e72eadeebbb2f4217df3b1758709759da27e0c162f7bed8eca40741ed5a1c60e",
     "decl_sha256": "ab528af4cbd75465167dd365c7f638e8fefd509558ed3f9f84c5d6ad9409c89e"
    },
    "test": null,
@@ -912,37 +1038,37 @@
     {
      "file": "lean/GrandProof.lean",
      "name": "timeTo_exact_diff",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "856c846ac561c79ca522d631f1ab4f990f5eec67b962ff169140b854fe905dbf"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "covered_learns_faster",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "5ac8c3a08303b613c1f397f3e86fe105f414767354ca0899a0cc4753f4b31f8b"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "covered_factor_shrink",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "03c5d1bfbd617868601005bfc4aa1c0c32d17bea4daf739c36be2ceb8b1dd178"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "meta_gain_decay",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "bea207bd61ce08f595883e43356a198e3f0f4c14ab218b03e972e2e90b059b06"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "bridge2_exact",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "bd9bc5f3e6b8f7910503f8dae4be59212b6ff2f23d6aee6ddd4e40cb674d8d4b"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "bridge2_bound",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "653210a87001a46200e6466cc379c7cc7c6ead4147dbef26e2dcc7faf0203126"
     }
    ],
@@ -1044,10 +1170,36 @@
    "id": "7.1.4",
    "statement": "Executable processor and reasoning-vs-memorization simulations match the abstract models on tested instances: 65 + 1,203 assertions, 0 failures [P]. - **7.2** Real representation",
    "theorem": null,
-   "code": null,
-   "test": null,
-   "status": "unlinked",
-   "note": "sculpting CODE-TEST; no theorem/test binding in product. No processor/reasoning-vs-memorization simulation in product crates: grep for processor/scratchpad/reasoning_vs found nothing (memorization appears only in distort.rs prose). The 65+1,203-assertion simulation is isolated outside rust/crates."
+   "code": [
+    {
+     "file": "crates/engine-audit/src/premise_sims.rs",
+     "name": "processor_sim_checks",
+     "sha256": "8e259fb6bc8df80003a939d0908589279133faefcd5308498d1efb322b053770",
+     "decl_sha256": "b055d82dc3d13299bcfb765115bce93c475dc9f04b29ec1cd246ea1eb19be539"
+    },
+    {
+     "file": "crates/engine-audit/src/premise_sims.rs",
+     "name": "reasoning_memorization_checks",
+     "sha256": "8e259fb6bc8df80003a939d0908589279133faefcd5308498d1efb322b053770",
+     "decl_sha256": "2444fdab26a8c6f751207a62d3544f917df058e0da33d4ab4def91291801bf4e"
+    }
+   ],
+   "test": [
+    {
+     "file": "crates/engine-audit/src/premise_sims.rs",
+     "name": "processor_sim_65_assertions",
+     "sha256": "8e259fb6bc8df80003a939d0908589279133faefcd5308498d1efb322b053770",
+     "decl_sha256": "9854eb1acb2bea80090bea0a5e936770e9e8af9f36bcca120bebd2c014f9ff91"
+    },
+    {
+     "file": "crates/engine-audit/src/premise_sims.rs",
+     "name": "reasoning_memorization_1203_assertions",
+     "sha256": "8e259fb6bc8df80003a939d0908589279133faefcd5308498d1efb322b053770",
+     "decl_sha256": "bde63894f263b6a310dea35fd62703da2f8856d6e7f2aad4374794f86ef2a316"
+    }
+   ],
+   "status": "tested",
+   "note": "Ported into product 2026-12-23 (engine-audit premise_sims): 65 + 1,203 counted assertions, same totals as teamc_simulation.py + teamD_sim.py; processor composition equivalent, reasoning composition transcribed. Real representation (7.2.x) stays unlinked."
   },
   {
    "id": "7.2.1",
@@ -1074,7 +1226,7 @@
    "code": {
     "file": "crates/engine-complexity/src/thinking_trace.rs",
     "name": "analyze_trace",
-    "sha256": "e5a3758cc17585cae6ce7df73fce68f9ae38fceb56a979d5432cee6fa1e6b2e2",
+    "sha256": "73b23ed5588337e62f584f0e2b86cee6959ffe52287c49a36edd954a4724d415",
     "decl_sha256": "2698f8aab8aedeefd78eeface8b5e07d39753ac408650373f5ee7b6771e623b9"
    },
    "test": null,
@@ -1115,7 +1267,7 @@
    "code": {
     "file": "crates/engine-extensions/src/extension.rs",
     "name": "with_builtins",
-    "sha256": "abf96a821777a0ba44f0f19a35fba5da0a8c5df1b33454f24628a2c36398e6b5",
+    "sha256": "e06e6ca61cd2053ea6a76fc69dac91f8b519a19c8a787b1ad6edc512ebcd67d4",
     "decl_sha256": "a609d471746d4044828b2a246ca9927e3e82297f9e032dea8961fdcb43e7e873"
    },
    "test": null,
@@ -1147,7 +1299,7 @@
    "code": {
     "file": "crates/engine-complexity/src/held_out.rs",
     "name": "measure_held_out",
-    "sha256": "965fe206a8d7ffe568d0dfeb250cd96671b776eb8529538cad488919537078f7",
+    "sha256": "6e0d76b308deed402c8d1e8c786026eb826d64d0904646bf8aa9a0ad0a0948ff",
     "decl_sha256": "7227c95186b086e758b373564ce9462b86124339d166087e4ef41ab308a0a3af"
    },
    "test": null,
@@ -1161,7 +1313,7 @@
    "code": null,
    "test": null,
    "status": "unlinked",
-   "note": "sculpting OPEN; no theorem/test binding in product. No u/epsH sensitivity computation in product crates."
+   "note": "sculpting OPEN; no theorem/test binding in product. No u/epsH sensitivity computation in product crates. Identifiability integration 2026-12-23 (lean/Identifiability.lean, 47 theorems; mirror code+tests crates/engine-audit/src/identifiability.rs; docs/IDENTIFIABILITY.md): abstract sufficient conditions only (e_L contrast / anchor / det != 0; proportional column impossibility; Le Cam/hybrid/Fano bounds). Real loadings unmeasured, so this leaf stays unlinked; no status or link change."
   },
   {
    "id": "9.1.1",
@@ -1170,61 +1322,61 @@
     {
      "file": "lean/GrandProof.lean",
      "name": "master",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "2a5de8b5c8884160bf42d59b068bf04313f4ffa4b2e6f5215c063938684669c7"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "master_tight",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "d774e0acf46faece44066562ef04762c7345f4434a43f8d9aeb727d1242f8dc3"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "necessity_C1",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "e02848d709e32a2540a9e3c1b41bf63ea9cdb311c0ab51e81dc9fb2fa4896871"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "necessity_C2",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "26521ba258eea42ee490aa03e5d577c52a5b9e30d9b037ff90c8719aa78c8acd"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "necessity_C3",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "2b088f6564dbd37dd86dab71bb283b5c8bd63bba889529350d502b42aadf4fe9"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "necessity_C4",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "e4589beb8477dc8970bad64312334f4b3b4e9823034e534128996c40814255a7"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "necessity_C5",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "82dae315ee227404e6815634b146474eb38963c0fe21dd853ecb528d0ad6fe11"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "necessity_C6",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "7fce1868ea24627c144c83742b26b9b9d5821e3acfec1b81ade8e81e35fda437"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "necessity_C7",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "16354833776455c705c40d7156e18e9a8452e6c47093ca6ab724c306c3f1ebc0"
     },
     {
      "file": "lean/GrandProof.lean",
      "name": "necessity_C8",
-     "sha256": "163eb0f17744c1e1421b2b39ee1403636fec8922041b8235cfa812019b9086f8",
+     "sha256": "f1221d0a6921bb998bc7e88419c83adc141170e028f1c1bbcd16e6fd282ff171",
      "decl_sha256": "af869e5e7802d9a75293e590b93bac71c0c8494a55179c12964e19b0dd6d0363"
     }
    ],
@@ -1239,14 +1391,14 @@
     {
      "file": "lean/BridgeTheory.lean",
      "name": "combined_floor_and_bridge",
-     "sha256": "0c447b53431511a026530d8bc62e1eef64241434f359fa1bff28726186dd943e",
+     "sha256": "8e97f565936f920cdb0d8a73c03bf10f59e1c4e3b6ccd5385dc331c9b8a9e5cf",
      "decl_sha256": "0fd50e07568faf61742d92fd46c84abe718d6729ec596c33a188422da15a1cd6"
     },
     {
      "file": "lean/TransferChain.lean",
      "name": "composed_chain_transfer",
-     "sha256": "2b567872c168a23ac5298420e368e892e4e58a6ceaf3b3a991110b191ab092a9",
-     "decl_sha256": "31a39b5ff989b5e8bff92c22bccaab71b376cf59d63de58466e3912a5b4b1b16"
+     "sha256": "c7b7d6a7772e76f7635f47d97a0c2eff8dc9681ff2da99d63e4dae5fe49c65a2",
+     "decl_sha256": "41b05a812ef54b29547da0166e92c299dd4da2008cf91b3c59a06065e5c71576"
     }
    ],
    "code": null,
@@ -1257,10 +1409,20 @@
    "id": "9.1.3",
    "statement": "Executable grand-proof simulation matches the composed abstract model on tested instances: 109 assertions, 0 failures [G]. - **9.2** Real composition",
    "theorem": null,
-   "code": null,
-   "test": null,
-   "status": "unlinked",
-   "note": "sculpting CODE-TEST; no theorem/test binding in product. No grand-proof composed simulation in product crates: grep for grand-proof/109-assertion composed model found no such symbol. Isolated simulation outside rust/crates."
+   "code": {
+    "file": "crates/engine-audit/src/premise_sims.rs",
+    "name": "grand_sim_checks",
+    "sha256": "8e259fb6bc8df80003a939d0908589279133faefcd5308498d1efb322b053770",
+    "decl_sha256": "dcc41b9b3d4667e6d8448e4b9ff92f596ddf17c779261f9277fc4657b77942ba"
+   },
+   "test": {
+    "file": "crates/engine-audit/src/premise_sims.rs",
+    "name": "grand_sim_109_assertions",
+    "sha256": "8e259fb6bc8df80003a939d0908589279133faefcd5308498d1efb322b053770",
+    "decl_sha256": "ba08741201c9f04dc58e10d34daded0dda62a5f8d62660afdbe852aa2f509d16"
+   },
+   "status": "tested",
+   "note": "Ported into product 2026-12-23 (engine-audit premise_sims): 109 counted assertions transcribed check-for-check from grand_sim.py. Real composition (9.2.x) stays unlinked."
   },
   {
    "id": "9.2.1",
@@ -1278,7 +1440,7 @@
    "code": {
     "file": "crates/engine-complexity/src/pcas_lc.rs",
     "name": "confirm_bound",
-    "sha256": "de9f34b68601ffd82ca896a50f7caad4221ef315b3afe9f4bce7a24a791b8ba1",
+    "sha256": "2439486fac13dcb5fe2ff34ca4498889ae969f47589836077a300a3e9ebc77e1",
     "decl_sha256": "b521a32c05be3333c8f9023e39dde0f4d1646c1d690da408d0063c739909b99b"
    },
    "test": null,
@@ -1292,7 +1454,7 @@
    "code": {
     "file": "crates/engine-cli/src/ui.rs",
     "name": "call_provider",
-    "sha256": "c9dedc6bc0d91d496b3eee9038b62a0b20fe4410105b17e1bebcd9c53d1f496c",
+    "sha256": "525f0d59793be10e220ba5e345e512cfbec7e725a7c4782ad6890da09a63d93d",
     "decl_sha256": "8910a1a2dfe37e576035ce1f646fdd8dd6280bf7c5414d52d78f11747ac4306e"
    },
    "test": null,

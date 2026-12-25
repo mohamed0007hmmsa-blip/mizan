@@ -161,17 +161,12 @@ theorem distinct_count_le_space {α : Type}
     tasks.length ≤ space.length :=
   List.Nodup.length_le_of_subset hnd hsub
 
-/-- Any seed map into a finite range collides once more seeds
-are drawn than the range holds: raw seeds alone never guarantee
-distinctness; strict acceptance (section 1) is what does. -/
-theorem finite_range_seed_map_collides {Task : Type}
-    (f : Nat → Task) (range : List Task)
-    (hrange : ∀ s, f s ∈ range) :
-    ∃ a b, a ≠ b ∧ f a = f b :=
-  MizanFoundation.finite_range_seed_map_collides f range hrange
+/- Finite-range seed maps collide: canonical statement and proof
+   are MizanFoundation.finite_range_seed_map_collides (Foundation.lean);
+   the former local re-export alias was removed 2026-12-23 (Team D
+   dedup) so the statement has exactly one home. -/
 end SeedDistinctness
 
 #print axioms SeedDistinctness.strict_battery_pairwise_distinct
 #print axioms SeedDistinctness.grid_index_encoding_injective
 #print axioms SeedDistinctness.distinct_count_le_space
-#print axioms SeedDistinctness.finite_range_seed_map_collides
