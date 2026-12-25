@@ -211,7 +211,7 @@ pub fn manski_report(count: AttritionCount, premise: ManskiPremise) -> Option<Ma
         scored: count.scored,
         missing: count.missing,
         intended: n,
-        naive_rate: (count.scored > 0).then(|| count.strict_passes as f64 / count.scored as f64),
+        naive_rate: (count.scored > 0).then_some(count.strict_passes as f64 / count.scored as f64),
         lower,
         upper,
         lower_exact: (count.strict_passes, n),
