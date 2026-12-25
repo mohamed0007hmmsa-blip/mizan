@@ -51,7 +51,7 @@ archive or checksum attached. Do not trust an archive from another
 source.
 
 Today Mizan runs from a clone and therefore needs Git and Rust
-1.87 or newer. Python is not needed to run the engine; it is used
+1.88 or newer. Python is not needed to run the engine; it is used
 by some examples, internal direct Rust tests, Code Atlas and
 proof-counting tooling, and research scripts. Provider calls from
 the UI use the system `curl` program for HTTPS; the engine
@@ -254,7 +254,7 @@ fails to compile or any `#print axioms` output mentions
 `lean/build.sh` fails loudly if your `lean --version` differs.
 The proofs use no Mathlib and no `native_decide`.
 
-Minimum Rust version to build and run the engine: 1.87
+Minimum Rust version to build and run the engine: 1.88
 (edition 2021), as declared in the workspace `Cargo.toml`.
 The full property-test suite can require a newer Rust because
 the test-only proptest dependency currently requires 1.88.
