@@ -290,4 +290,307 @@ theorem sum_const_range (A c : Nat) :
       simp [Nat.succ_mul, Nat.add_comm]
 #print axioms sum_const_range
 
+
+/-! ## Count lemmas and row relabelling (canonical; family files
+import, never re-prove). Extracted 2026-12-23 (Team D dedup):
+countP_le_of_le / countP_eq_of_le were full re-proofs in both
+CustomQuestions.lean and SemanticDrawing.lean; mapRow_injective was
+a full re-proof in both ComplexityMechanisms.lean and
+SymbolLanguage.lean. Statements and proofs below are verbatim. -/
+
+/-- Count monotonicity under pointwise implication. -/
+theorem countP_le_of_le (f g : Nat → Bool) :
+    ∀ l : List Nat,
+      (∀ x ∈ l, f x = true → g x = true) →
+      l.countP f ≤ l.countP g
+  | [], _ => by simp
+  | a :: l, hle => by
+      have ih := countP_le_of_le f g l
+        (fun x hx => hle x (List.mem_cons_of_mem a hx))
+      simp only [List.countP_cons]
+      by_cases ha : f a = true
+      · have hg : g a = true := hle a (by simp) ha
+        simp [ha, hg]; omega
+      · have haf : f a = false := by
+            cases hfa : f a with
+            | false => rfl
+            | true => exact absurd hfa ha
+        simp [haf]; omega
+#print axioms countP_le_of_le
+
+/-- Count lemma: pointwise ≤ plus equal counts forces equality
+    on the list. -/
+theorem countP_eq_of_le (f g : Nat → Bool) :
+    ∀ l : List Nat,
+      (∀ x ∈ l, f x = true → g x = true) →
+      l.countP f = l.countP g →
+      ∀ x ∈ l, f x = g x
+  | [], _, _, x, hx => by simp at hx
+  | a :: l, hle, hcount, x, hx => by
+      simp only [List.countP_cons] at hcount
+      have hle' : ∀ x ∈ l, f x = true → g x = true :=
+        fun x hx => hle x (List.mem_cons_of_mem a hx)
+      have htail_le : l.countP f ≤ l.countP g :=
+        countP_le_of_le f g l hle'
+      have hcount_tail : l.countP f = l.countP g := by
+        by_cases ha : f a = true
+        · have hg : g a = true := hle a (by simp) ha
+          simp [ha, hg] at hcount; omega
+        · have haf : f a = false := by
+                cases hfa : f a with
+                | false => rfl
+                | true => exact absurd hfa ha
+          by_cases hg : g a = true
+          · simp [haf, hg] at hcount; omega
+          · have hgf : g a = false := by
+                  cases hga : g a with
+                  | false => rfl
+                  | true => exact absurd hga hg
+            simp [haf, hgf] at hcount; exact hcount
+      cases hx with
+      | head =>
+          by_cases ha : f a = true
+          · rw [ha, hle a (by simp) ha]
+          · have haf : f a = false := by
+                    cases hfa : f a with
+                    | false => rfl
+                    | true => exact absurd hfa ha
+            by_cases hg : g a = true
+            · simp [haf, hg] at hcount; omega
+            · have hgf : g a = false := by
+                      cases hga : g a with
+                      | false => rfl
+                      | true => exact absurd hga hg
+              rw [haf, hgf]
+      | tail _ hx' =>
+          exact countP_eq_of_le f g l hle' hcount_tail x hx'
+#print axioms countP_eq_of_le
+
+/-- Relabelling a row by an injective map is injective. -/
+theorem mapRow_injective {p : Nat → Nat} (hp : Function.Injective p) :
+    Function.Injective (fun row : List Nat => row.map p) := by
+  intro row row' h
+  induction row generalizing row' with
+  | nil =>
+      cases row' with
+      | nil => rfl
+      | cons y ys => simp at h
+  | cons x xs ih =>
+      cases row' with
+      | nil => simp at h
+      | cons y ys =>
+          simp only [List.map_cons, List.cons.injEq] at h
+          rw [hp h.1, ih h.2]
+#print axioms mapRow_injective
+
+
+/-! ## Generic rational helpers.
+
+Canonical home (2026-12-23 dedup tranche 2): these 16 statements were
+formerly full re-proofs / aliases in Fluctuation.lean (`fl_*`) and
+RedCounterexamples.lean (`r6_*`, `r7fl_*`, `r8fl_*`) — 45 copies,
+29 extra. Statements and proofs are verbatim from Fluctuation.lean;
+every caller in both files was rewired to `MizanFoundation.rat_*`.
+Kernel-checked once here; a red-team attack using one of these is an
+attack on the same statement, not on a copy. -/
+
+/-- Powers are strictly monotone in the base (for n ≥ 1). -/
+theorem rat_pow_lt_pow_of_lt {a b : Rat} {n : Nat} (ha : 0 < a) (hab : a < b)
+    (hn : 1 ≤ n) :
+    a ^ n < b ^ n := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    by_cases hn0 : n = 0
+    · subst hn0
+      simp [Rat.pow_succ]
+      exact hab
+    · have hn1 : 1 ≤ n := by omega
+      have ih' := ih hn1
+      have hb : 0 < b := Std.lt_trans ha hab
+      rw [Rat.pow_succ, Rat.pow_succ]
+      have h1 : a ^ n * a < b ^ n * a :=
+        Rat.mul_lt_mul_of_pos_right ih' ha
+      have h2 : b ^ n * a < b ^ n * b :=
+        Rat.mul_lt_mul_of_pos_left hab (Rat.pow_pos hb)
+      exact Std.lt_trans h1 h2
+#print axioms rat_pow_lt_pow_of_lt
+
+/-- A square is the product with itself. -/
+theorem rat_sq_eq (a : Rat) : a ^ 2 = a * a := by
+  simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
+#print axioms rat_sq_eq
+
+/-- Squares are non-negative. -/
+theorem rat_sq_nonneg (a : Rat) : 0 ≤ a ^ 2 := by
+  simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
+  by_cases h : 0 ≤ a
+  · exact Rat.mul_nonneg h h
+  · have h2 : a ≤ 0 := Rat.le_of_lt (Rat.not_le.mp h)
+    have h3 : (0 : Rat) ≤ -a := Rat.neg_le_neg h2
+    have h4 : 0 ≤ (-a) * (-a) := Rat.mul_nonneg h3 h3
+    rw [Rat.neg_mul, Rat.mul_neg, Rat.neg_neg] at h4
+    exact h4
+#print axioms rat_sq_nonneg
+
+/-- Squaring kills the sign. -/
+theorem rat_sq_neg (a : Rat) : (-a) ^ 2 = a ^ 2 := by
+  simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul, Rat.neg_mul, Rat.mul_neg,
+    Rat.neg_neg]
+#print axioms rat_sq_neg
+
+/-- Square of a sum (cross term kept as a sum, since core Lean has no
+    `ring` and no `2 * x = x + x` lemma). -/
+theorem rat_sq_add (a b : Rat) : (a + b) ^ 2 = a ^ 2 + b ^ 2 + (a * b + a * b) := by
+  have e1 : (a + b) ^ 2 = (a * a + a * b) + (a * b + b * b) := by
+    simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
+    rw [Rat.add_mul, Rat.mul_add, Rat.mul_add, Rat.mul_comm b a]
+  have e2 : (a * a + a * b) + (a * b + b * b)
+      = a ^ 2 + b ^ 2 + (a * b + a * b) := by
+    simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
+    rw [Rat.add_assoc, Rat.add_comm (a * b) (b * b),
+      Rat.add_comm (a * b) (b * b + a * b),
+      Rat.add_assoc (b * b) (a * b) (a * b),
+      ← Rat.add_assoc (a * a) (b * b) (a * b + a * b)]
+  exact e1.trans e2
+#print axioms rat_sq_add
+
+/-- Division is monotone in the numerator. -/
+theorem rat_div_le_div_right {a b c : Rat} (hc : 0 < c) (h : a ≤ b) :
+    a / c ≤ b / c := by
+  show a * c⁻¹ ≤ b * c⁻¹
+  exact Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt (Rat.inv_pos.mpr hc))
+#print axioms rat_div_le_div_right
+
+/-- Division is strictly monotone in the numerator. -/
+theorem rat_div_lt_div_right {a b c : Rat} (hc : 0 < c) (h : a < b) :
+    a / c < b / c := by
+  show a * c⁻¹ < b * c⁻¹
+  exact Rat.mul_lt_mul_of_pos_right h (Rat.inv_pos.mpr hc)
+#print axioms rat_div_lt_div_right
+
+/-- A positive rational is non-zero. -/
+theorem rat_ne_of_pos {a : Rat} (h : 0 < a) : a ≠ 0 :=
+  fun h0 => Rat.ne_of_lt h h0.symm
+#print axioms rat_ne_of_pos
+
+/-- Inversion reverses order (for positives). -/
+theorem rat_inv_le_inv {c d : Rat} (hc : 0 < c) (hd : 0 < d) (h : c ≤ d) :
+    d⁻¹ ≤ c⁻¹ := by
+  have e1 : d⁻¹ * (c * d) = c := by
+    rw [← Rat.mul_assoc, Rat.mul_comm d⁻¹ c, Rat.mul_assoc,
+      Rat.inv_mul_cancel d (rat_ne_of_pos hd), Rat.mul_one]
+  have e2 : c⁻¹ * (c * d) = d := by
+    rw [← Rat.mul_assoc, Rat.inv_mul_cancel c (rat_ne_of_pos hc), Rat.one_mul]
+  have hle : d⁻¹ * (c * d) ≤ c⁻¹ * (c * d) := by rw [e1, e2]; exact h
+  exact Rat.le_of_mul_le_mul_right hle (Rat.mul_pos hc hd)
+#print axioms rat_inv_le_inv
+
+/-- Division is antitone in the denominator (for non-negative numerators). -/
+theorem rat_div_le_div_left {a c d : Rat} (ha : 0 ≤ a) (hc : 0 < c) (hd : 0 < d)
+    (h : c ≤ d) : a / d ≤ a / c := by
+  show a * d⁻¹ ≤ a * c⁻¹
+  exact Rat.mul_le_mul_of_nonneg_left (rat_inv_le_inv hc hd h) ha
+#print axioms rat_div_le_div_left
+
+/-- Cross-multiplication form: a/c ≤ b/d iff a*d ≤ b*c (positive denominators). -/
+theorem rat_div_le_div {a b c d : Rat} (hc : 0 < c) (hd : 0 < d)
+    (h : a * d ≤ b * c) : a / c ≤ b / d := by
+  have e1 : a / c * (c * d) = a * d := by
+    show a * c⁻¹ * (c * d) = a * d
+    rw [← Rat.mul_assoc (a * c⁻¹) c d, Rat.mul_assoc a c⁻¹ c,
+      Rat.inv_mul_cancel c (rat_ne_of_pos hc), Rat.mul_one]
+  have e2 : b / d * (c * d) = b * c := by
+    show b * d⁻¹ * (c * d) = b * c
+    rw [← Rat.mul_assoc (b * d⁻¹) c d, Rat.mul_assoc b d⁻¹ c,
+      Rat.mul_comm d⁻¹ c, Rat.mul_assoc b (c * d⁻¹) d, Rat.mul_assoc c d⁻¹ d,
+      Rat.inv_mul_cancel d (rat_ne_of_pos hd), Rat.mul_one]
+  exact Rat.le_of_mul_le_mul_right (by rw [e1, e2]; exact h) (Rat.mul_pos hc hd)
+#print axioms rat_div_le_div
+
+/-- A product of non-zero rationals is non-zero. -/
+theorem rat_ne_zero_mul {a b : Rat} (ha : a ≠ 0) (hb : b ≠ 0) : a * b ≠ 0 := by
+  intro h
+  rw [Rat.mul_eq_zero] at h
+  rcases h with h1 | h2
+  · exact ha h1
+  · exact hb h2
+#print axioms rat_ne_zero_mul
+
+/-- Zero squared is zero. -/
+theorem rat_zero_sq : (0 : Rat) ^ 2 = 0 := by
+  rw [rat_sq_eq]
+  exact Rat.zero_mul 0
+#print axioms rat_zero_sq
+
+/-- One inverted is one. -/
+theorem rat_inv_one : (1 : Rat)⁻¹ = 1 := by
+  have h10 : (1 : Rat) ≠ 0 := (Rat.ne_of_lt (by decide : (0 : Rat) < 1)).symm
+  have h := Rat.mul_inv_cancel (1 : Rat) h10
+  rwa [Rat.one_mul] at h
+#print axioms rat_inv_one
+
+/-- A positive rational has a positive square. -/
+theorem rat_sq_pos {a : Rat} (h : a ≠ 0) : 0 < a ^ 2 := by
+  rcases (Rat.le_iff_lt_or_eq.mp (rat_sq_nonneg a)) with h1 | h1
+  · exact h1
+  · exfalso
+    apply h
+    have h2 : a * a = 0 := by rw [← rat_sq_eq]; exact h1.symm
+    exact (Rat.mul_eq_zero.mp h2).elim id id
+#print axioms rat_sq_pos
+
+/-- From a product bound to a division bound (helper). -/
+theorem rat_le_div_of_mul_le {a b c : Rat} (hc : 0 < c) (h : a * c ≤ b) :
+    a ≤ b / c := by
+  have h2 := rat_div_le_div_right hc h
+  rwa [Rat.mul_div_cancel (rat_ne_of_pos hc)] at h2
+#print axioms rat_le_div_of_mul_le
+
+/-- A non-negative rational stays non-negative under powers.
+Canonical home (2026-12-23 dedup tranche 2b): formerly full re-proofs
+in BridgeTheory, GrandProof, ExplosionCascade. -/
+theorem rat_pow_nonneg_of_nonneg {a : Rat} (ha : 0 <= a) :
+    ∀ n : Nat, 0 <= a ^ n := by
+  intro n
+  induction n with
+  | zero => simp; grind
+  | succ n ih =>
+    rw [Rat.pow_succ]
+    exact Rat.mul_nonneg ih ha
+#print axioms rat_pow_nonneg_of_nonneg
+
+/-- Canonical home (G04): pointwise domination bounds snd-sum by
+    fst-sum. Verbatim from Bridge; Red copy was byte-identical. -/
+theorem sndSum_le_fstSum_of_dom (gains : List (Rat × Rat))
+    (h : ∀ p ∈ gains, p.2 ≤ p.1) :
+    (gains.map Prod.snd).sum ≤ (gains.map Prod.fst).sum := by
+  induction gains with
+  | nil => simp
+  | cons p gains ih =>
+    show p.2 + (gains.map Prod.snd).sum ≤ p.1 + (gains.map Prod.fst).sum
+    have hp : p.2 ≤ p.1 := h p (by simp)
+    have ih' := ih (fun q hq => h q (by simp [hq]))
+    grind
+#print axioms sndSum_le_fstSum_of_dom
+
+/-- Canonical home (G06): exclusion + exact count pin the ideal.
+    Verbatim from CustomQ; Sem copy was byte-identical. -/
+theorem private_constraints_unique (ideal d : Nat → Bool)
+    (grid : List Nat)
+    (hexcl : ∀ x ∈ grid, ideal x = false → d x = false)
+    (hcount : grid.countP d = grid.countP ideal) :
+    ∀ x ∈ grid, d x = ideal x := by
+  apply MizanFoundation.countP_eq_of_le d ideal grid _ hcount
+  intro x hx hdx
+  by_cases hi : ideal x = true
+  · exact hi
+  · have hif : ideal x = false := by
+      cases h : ideal x with
+      | false => rfl
+      | true => exact absurd h hi
+    rw [hexcl x hx hif] at hdx
+    exact absurd hdx (by simp)
+#print axioms private_constraints_unique
+
 end MizanFoundation

@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   INTEGRATED INTO PRODUCT 2026-12-21 (heartbeat rung 23:16 Cairo, team A).
   Provenance: copied verbatim below this header from the isolated file
@@ -656,15 +658,6 @@ def repIter (R mu : Rat) : Nat -> Rat
   | 0 => R
   | n + 1 => repAfter (repIter R mu n) mu
 
-theorem pow_nonneg_of_nonneg {a : Rat} (ha : 0 <= a) :
-    ∀ n : Nat, 0 <= a ^ n := by
-  intro n
-  induction n with
-  | zero => simp; grind
-  | succ n ih =>
-    rw [Rat.pow_succ]
-    exact Rat.mul_nonneg ih ha
-
 /-- Closed form: after n meta steps the remaining gap is
 `(1-mu)^n * (1-R)`. -/
 theorem repIter_closed_form (R mu : Rat) :
@@ -692,7 +685,7 @@ theorem meta_total_gain_bounded {R mu : Rat}
     (_hmu0 : 0 <= mu) (hmu1 : mu <= 1) (hR : R <= 1) (n : Nat) :
     repIter R mu n <= 1 ∧ repIter R mu n - R <= 1 - R := by
   rw [repIter_closed_form]
-  have hpow := pow_nonneg_of_nonneg (a := 1 - mu) (by grind) n
+  have hpow := MizanFoundation.rat_pow_nonneg_of_nonneg (a := 1 - mu) (by grind) n
   have hprod : 0 <= (1 - mu) ^ n * (1 - R) :=
     Rat.mul_nonneg hpow (by grind)
   constructor <;> grind

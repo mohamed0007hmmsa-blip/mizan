@@ -1,10 +1,12 @@
+import Foundation
+
 /-
   Fluctuation.lean — Project 2, Proof Blue Team, LOOP ROUND 6
   (Mohamed's fluctuation idea: SEVERAL exams + measuring
   FLUCTUATION — if fluctuation is stable (low) together with
   high performance, it is NOT luck, it is pure intelligence).
 
-  Standalone Lean 4.36.0, no Mathlib, no imports, no `sorry`,
+  Lean 4.36.0, no Mathlib, imports Foundation only, no `sorry`,
   no `native_decide`. Every theorem carries exactly one
   `#print axioms` line. Namespace FL.
 
@@ -88,9 +90,11 @@
 
 namespace FL
 
-/-! ## §0. Small helpers (re-proven here so this file is standalone).
-    Names are prefixed fl_. Proofs follow the old project's
-    FluctuationAccuracy.lean (§0) with renames. -/
+/-! ## §0. Small helpers. The generic Rat helpers formerly re-proven
+    here (fl_sq_eq, fl_div_le_div_right, ...) now live once in
+    Foundation.lean as MizanFoundation.rat_* (2026-12-23 dedup
+    tranche 2; statements/proofs verbatim, callers rewired). The
+    helpers below are the ones only this file uses. -/
 
 /-- Powers are monotone in the base (non-strict). -/
 theorem fl_pow_le_pow_of_le {a b : Rat} {n : Nat} (ha : 0 ≤ a) (hab : a ≤ b) :
@@ -107,71 +111,10 @@ theorem fl_pow_le_pow_of_le {a b : Rat} {n : Nat} (ha : 0 ≤ a) (hab : a ≤ b)
     exact Rat.le_trans h1 h2
 #print axioms fl_pow_le_pow_of_le
 
-/-- Powers are strictly monotone in the base (for n ≥ 1). -/
-theorem fl_pow_lt_pow_of_lt {a b : Rat} {n : Nat} (ha : 0 < a) (hab : a < b)
-    (hn : 1 ≤ n) :
-    a ^ n < b ^ n := by
-  induction n with
-  | zero => omega
-  | succ n ih =>
-    by_cases hn0 : n = 0
-    · subst hn0
-      simp [Rat.pow_succ]
-      exact hab
-    · have hn1 : 1 ≤ n := by omega
-      have ih' := ih hn1
-      have hb : 0 < b := Std.lt_trans ha hab
-      rw [Rat.pow_succ, Rat.pow_succ]
-      have h1 : a ^ n * a < b ^ n * a :=
-        Rat.mul_lt_mul_of_pos_right ih' ha
-      have h2 : b ^ n * a < b ^ n * b :=
-        Rat.mul_lt_mul_of_pos_left hab (Rat.pow_pos hb)
-      exact Std.lt_trans h1 h2
-#print axioms fl_pow_lt_pow_of_lt
-
-/-- A square is the product with itself. -/
-theorem fl_sq_eq (a : Rat) : a ^ 2 = a * a := by
-  simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
-#print axioms fl_sq_eq
-
-/-- Squares are non-negative. -/
-theorem fl_sq_nonneg (a : Rat) : 0 ≤ a ^ 2 := by
-  simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
-  by_cases h : 0 ≤ a
-  · exact Rat.mul_nonneg h h
-  · have h2 : a ≤ 0 := Rat.le_of_lt (Rat.not_le.mp h)
-    have h3 : (0 : Rat) ≤ -a := Rat.neg_le_neg h2
-    have h4 : 0 ≤ (-a) * (-a) := Rat.mul_nonneg h3 h3
-    rw [Rat.neg_mul, Rat.mul_neg, Rat.neg_neg] at h4
-    exact h4
-#print axioms fl_sq_nonneg
-
-/-- Squaring kills the sign. -/
-theorem fl_sq_neg (a : Rat) : (-a) ^ 2 = a ^ 2 := by
-  simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul, Rat.neg_mul, Rat.mul_neg,
-    Rat.neg_neg]
-#print axioms fl_sq_neg
-
-/-- Square of a sum (cross term kept as a sum, since core Lean has no
-    `ring` and no `2 * x = x + x` lemma). -/
-theorem fl_sq_add (a b : Rat) : (a + b) ^ 2 = a ^ 2 + b ^ 2 + (a * b + a * b) := by
-  have e1 : (a + b) ^ 2 = (a * a + a * b) + (a * b + b * b) := by
-    simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
-    rw [Rat.add_mul, Rat.mul_add, Rat.mul_add, Rat.mul_comm b a]
-  have e2 : (a * a + a * b) + (a * b + b * b)
-      = a ^ 2 + b ^ 2 + (a * b + a * b) := by
-    simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
-    rw [Rat.add_assoc, Rat.add_comm (a * b) (b * b),
-      Rat.add_comm (a * b) (b * b + a * b),
-      Rat.add_assoc (b * b) (a * b) (a * b),
-      ← Rat.add_assoc (a * a) (b * b) (a * b + a * b)]
-  exact e1.trans e2
-#print axioms fl_sq_add
-
 /-- Square of a difference, in subtracted form. -/
 theorem fl_sq_sub2 (x m : Rat) : (x - m) ^ 2 = x ^ 2 + m ^ 2 - (m * x + m * x) := by
   have h1 : x - m = x + -m := Rat.sub_eq_add_neg x m
-  rw [h1, fl_sq_add, fl_sq_neg, Rat.mul_neg, Rat.mul_comm x m,
+  rw [h1, MizanFoundation.rat_sq_add, MizanFoundation.rat_sq_neg, Rat.mul_neg, Rat.mul_comm x m,
     Rat.sub_eq_add_neg, Rat.neg_add]
 #print axioms fl_sq_sub2
 
@@ -195,25 +138,6 @@ theorem fl_lin_swap {a b : Rat} : (a + b) + (a + b) = (a + a) + (b + b) := by
     ← Rat.add_assoc a a b, Rat.add_assoc (a + a) b b]
 #print axioms fl_lin_swap
 
-/-- Division is monotone in the numerator. -/
-theorem fl_div_le_div_right {a b c : Rat} (hc : 0 < c) (h : a ≤ b) :
-    a / c ≤ b / c := by
-  show a * c⁻¹ ≤ b * c⁻¹
-  exact Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt (Rat.inv_pos.mpr hc))
-#print axioms fl_div_le_div_right
-
-/-- Division is strictly monotone in the numerator. -/
-theorem fl_div_lt_div_right {a b c : Rat} (hc : 0 < c) (h : a < b) :
-    a / c < b / c := by
-  show a * c⁻¹ < b * c⁻¹
-  exact Rat.mul_lt_mul_of_pos_right h (Rat.inv_pos.mpr hc)
-#print axioms fl_div_lt_div_right
-
-/-- A positive rational is non-zero. -/
-theorem fl_ne_of_pos {a : Rat} (h : 0 < a) : a ≠ 0 :=
-  fun h0 => Rat.ne_of_lt h h0.symm
-#print axioms fl_ne_of_pos
-
 /-- From `¬ a < b` to `b ≤ a` (core Lean has no `not_lt`). -/
 theorem fl_not_lt_mp {a b : Rat} (h : ¬ a < b) : b ≤ a := by
   apply Classical.byContradiction
@@ -226,72 +150,6 @@ theorem fl_not_lt_mpr {a b : Rat} (h : b ≤ a) : ¬ a < b := by
   intro hlt
   exact (Rat.not_le.mpr hlt) h
 #print axioms fl_not_lt_mpr
-
-/-- Inversion reverses order (for positives). -/
-theorem fl_inv_le_inv {c d : Rat} (hc : 0 < c) (hd : 0 < d) (h : c ≤ d) :
-    d⁻¹ ≤ c⁻¹ := by
-  have e1 : d⁻¹ * (c * d) = c := by
-    rw [← Rat.mul_assoc, Rat.mul_comm d⁻¹ c, Rat.mul_assoc,
-      Rat.inv_mul_cancel d (fl_ne_of_pos hd), Rat.mul_one]
-  have e2 : c⁻¹ * (c * d) = d := by
-    rw [← Rat.mul_assoc, Rat.inv_mul_cancel c (fl_ne_of_pos hc), Rat.one_mul]
-  have hle : d⁻¹ * (c * d) ≤ c⁻¹ * (c * d) := by rw [e1, e2]; exact h
-  exact Rat.le_of_mul_le_mul_right hle (Rat.mul_pos hc hd)
-#print axioms fl_inv_le_inv
-
-/-- Division is antitone in the denominator (for non-negative numerators). -/
-theorem fl_div_le_div_left {a c d : Rat} (ha : 0 ≤ a) (hc : 0 < c) (hd : 0 < d)
-    (h : c ≤ d) : a / d ≤ a / c := by
-  show a * d⁻¹ ≤ a * c⁻¹
-  exact Rat.mul_le_mul_of_nonneg_left (fl_inv_le_inv hc hd h) ha
-#print axioms fl_div_le_div_left
-
-/-- Cross-multiplication form: a/c ≤ b/d iff a*d ≤ b*c (positive denominators). -/
-theorem fl_div_le_div {a b c d : Rat} (hc : 0 < c) (hd : 0 < d)
-    (h : a * d ≤ b * c) : a / c ≤ b / d := by
-  have e1 : a / c * (c * d) = a * d := by
-    show a * c⁻¹ * (c * d) = a * d
-    rw [← Rat.mul_assoc (a * c⁻¹) c d, Rat.mul_assoc a c⁻¹ c,
-      Rat.inv_mul_cancel c (fl_ne_of_pos hc), Rat.mul_one]
-  have e2 : b / d * (c * d) = b * c := by
-    show b * d⁻¹ * (c * d) = b * c
-    rw [← Rat.mul_assoc (b * d⁻¹) c d, Rat.mul_assoc b d⁻¹ c,
-      Rat.mul_comm d⁻¹ c, Rat.mul_assoc b (c * d⁻¹) d, Rat.mul_assoc c d⁻¹ d,
-      Rat.inv_mul_cancel d (fl_ne_of_pos hd), Rat.mul_one]
-  exact Rat.le_of_mul_le_mul_right (by rw [e1, e2]; exact h) (Rat.mul_pos hc hd)
-#print axioms fl_div_le_div
-
-/-- A product of non-zero rationals is non-zero. -/
-theorem fl_ne_zero_mul {a b : Rat} (ha : a ≠ 0) (hb : b ≠ 0) : a * b ≠ 0 := by
-  intro h
-  rw [Rat.mul_eq_zero] at h
-  rcases h with h1 | h2
-  · exact ha h1
-  · exact hb h2
-#print axioms fl_ne_zero_mul
-
-/-- Zero squared is zero. -/
-theorem fl_zero_sq : (0 : Rat) ^ 2 = 0 := by
-  rw [fl_sq_eq]
-  exact Rat.zero_mul 0
-#print axioms fl_zero_sq
-
-/-- One inverted is one. -/
-theorem fl_inv_one : (1 : Rat)⁻¹ = 1 := by
-  have h10 : (1 : Rat) ≠ 0 := (Rat.ne_of_lt (by decide : (0 : Rat) < 1)).symm
-  have h := Rat.mul_inv_cancel (1 : Rat) h10
-  rwa [Rat.one_mul] at h
-#print axioms fl_inv_one
-
-/-- A positive rational has a positive square. -/
-theorem fl_sq_pos {a : Rat} (h : a ≠ 0) : 0 < a ^ 2 := by
-  rcases (Rat.le_iff_lt_or_eq.mp (fl_sq_nonneg a)) with h1 | h1
-  · exact h1
-  · exfalso
-    apply h
-    have h2 : a * a = 0 := by rw [← fl_sq_eq]; exact h1.symm
-    exact (Rat.mul_eq_zero.mp h2).elim id id
-#print axioms fl_sq_pos
 
 /-- Difference of two squares, in factored form. -/
 theorem fl_sq_diff (x m t : Rat) :
@@ -381,7 +239,7 @@ theorem fl_sqDev_nonneg (m : Rat) : ∀ xs : List Rat, 0 ≤ flSqDev m xs
   | [] => Rat.le_refl
   | x :: xs => by
     show (0 : Rat) ≤ (x - m) ^ 2 + flSqDev m xs
-    have h1 : (0 : Rat) ≤ (x - m) ^ 2 := fl_sq_nonneg _
+    have h1 : (0 : Rat) ≤ (x - m) ^ 2 := MizanFoundation.rat_sq_nonneg _
     have h2 : (0 : Rat) ≤ flSqDev m xs := fl_sqDev_nonneg m xs
     have h3 : (0 : Rat) + 0 ≤ (x - m) ^ 2 + flSqDev m xs :=
       Rat.le_trans ((Rat.add_le_add_right (c := (0 : Rat))).mpr h1)
@@ -422,7 +280,7 @@ theorem fl_cheb_mul (m δ : Rat) (xs : List Rat) :
       rw [hbad, hdev, Rat.zero_add]
       exact Rat.le_trans ih
         (by
-          have hnn : (0 : Rat) ≤ (x - m) ^ 2 := fl_sq_nonneg _
+          have hnn : (0 : Rat) ≤ (x - m) ^ 2 := MizanFoundation.rat_sq_nonneg _
           have h2 := (Rat.add_le_add_right (c := flSqDev m xs)).mpr hnn
           rwa [Rat.zero_add] at h2)
 #print axioms fl_cheb_mul
@@ -445,7 +303,7 @@ theorem fl_cheb_frac {δ : Rat} (hδ : 0 < δ) (xs : List Rat)
     rcases (Rat.le_iff_lt_or_eq.mp (fl_len_nonneg xs)) with h | h
     · exact h
     · exact absurd h.symm hL
-  apply fl_div_le_div hLpos hδ2
+  apply MizanFoundation.rat_div_le_div hLpos hδ2
   rw [fl_var_mul xs hL]
   exact fl_cheb_mul (flMean xs) δ xs
 #print axioms fl_cheb_frac
@@ -467,8 +325,8 @@ theorem fl_luck_bound_mono_sig {σ1 σ2 : Rat} (h : σ1 ^ 2 ≤ σ2 ^ 2)
     {n : Nat} (hn : 0 < n) {δ : Rat} (hδ : δ ≠ 0) :
     flLuckBound σ1 n δ ≤ flLuckBound σ2 n δ := by
   have hnR : (0 : Rat) < n := by exact_mod_cast hn
-  have hδ2 : 0 < δ ^ 2 := fl_sq_pos hδ
-  exact fl_div_le_div_right (Rat.mul_pos hnR hδ2) h
+  have hδ2 : 0 < δ ^ 2 := MizanFoundation.rat_sq_pos hδ
+  exact MizanFoundation.rat_div_le_div_right (Rat.mul_pos hnR hδ2) h
 #print axioms fl_luck_bound_mono_sig
 
 /-- The bound falls when the trial count grows — the
@@ -478,11 +336,11 @@ theorem fl_luck_bound_anti_n {σ : Rat} {n1 n2 : Nat} (hn : n1 ≤ n2) (hn1 : 0 
     flLuckBound σ n2 δ ≤ flLuckBound σ n1 δ := by
   have h1 : (0 : Rat) < n1 := by exact_mod_cast hn1
   have h2 : (n1 : Rat) ≤ n2 := by exact_mod_cast hn
-  have hδ2 : 0 < δ ^ 2 := fl_sq_pos hδ
+  have hδ2 : 0 < δ ^ 2 := MizanFoundation.rat_sq_pos hδ
   have hden : (n1 : Rat) * δ ^ 2 ≤ (n2 : Rat) * δ ^ 2 :=
     Rat.mul_le_mul_of_nonneg_right h2 (Rat.le_of_lt hδ2)
   have h3 : (0 : Rat) < n2 := by exact_mod_cast (Nat.lt_of_lt_of_le hn1 hn)
-  exact fl_div_le_div_left (fl_sq_nonneg σ) (Rat.mul_pos h1 hδ2)
+  exact MizanFoundation.rat_div_le_div_left (MizanFoundation.rat_sq_nonneg σ) (Rat.mul_pos h1 hδ2)
     (Rat.mul_pos h3 hδ2) hden
 #print axioms fl_luck_bound_anti_n
 
@@ -490,9 +348,9 @@ theorem fl_luck_bound_anti_n {σ : Rat} {n1 n2 : Nat} (hn : n1 ≤ n2) (hn1 : 0 
     bound itself is exactly proportional to 1/n. -/
 theorem fl_luck_bound_times {σ : Rat} {n : Nat} (hn : 0 < n) {δ : Rat} (hδ : δ ≠ 0) :
     flLuckBound σ n δ * ((n : Rat) * δ ^ 2) = σ ^ 2 := by
-  have hnR : (n : Rat) ≠ 0 := fl_ne_of_pos (by exact_mod_cast hn)
-  have hδ2 : δ ^ 2 ≠ 0 := fl_ne_of_pos (fl_sq_pos hδ)
-  exact Rat.div_mul_cancel (fl_ne_zero_mul hnR hδ2)
+  have hnR : (n : Rat) ≠ 0 := MizanFoundation.rat_ne_of_pos (by exact_mod_cast hn)
+  have hδ2 : δ ^ 2 ≠ 0 := MizanFoundation.rat_ne_of_pos (MizanFoundation.rat_sq_pos hδ)
+  exact Rat.div_mul_cancel (MizanFoundation.rat_ne_zero_mul hnR hδ2)
 #print axioms fl_luck_bound_times
 
 /-- The variance of the sample mean (classical definition σ²/n). -/
@@ -505,13 +363,13 @@ theorem fl_meanVar_anti_n {σ : Rat} {n1 n2 : Nat} (hn : n1 ≤ n2) (hn1 : 0 < n
   have h1 : (0 : Rat) < n1 := by exact_mod_cast hn1
   have h2 : (n1 : Rat) ≤ n2 := by exact_mod_cast hn
   have h3 : (0 : Rat) < n2 := by exact_mod_cast (Nat.lt_of_lt_of_le hn1 hn)
-  exact fl_div_le_div_left (fl_sq_nonneg σ) h1 h3 h2
+  exact MizanFoundation.rat_div_le_div_left (MizanFoundation.rat_sq_nonneg σ) h1 h3 h2
 #print axioms fl_meanVar_anti_n
 
 /-- The squared standard error times n is constant σ². -/
 theorem fl_meanVar_times {σ : Rat} {n : Nat} (hn : 0 < n) :
     flMeanVar σ n * (n : Rat) = σ ^ 2 := by
-  exact Rat.div_mul_cancel (fl_ne_of_pos (by exact_mod_cast hn))
+  exact Rat.div_mul_cancel (MizanFoundation.rat_ne_of_pos (by exact_mod_cast hn))
 #print axioms fl_meanVar_times
 
 /-! ## §2. Bias–variance: precision is not accuracy.
@@ -593,7 +451,7 @@ theorem fl_mse_eq_var_of_zero_bias (xs : List Rat) (hL : flLen xs ≠ 0)
   have h := fl_bias_variance xs hL θ
   rw [hb] at h
   rw [Rat.sub_self] at h
-  rw [fl_zero_sq] at h
+  rw [MizanFoundation.rat_zero_sq] at h
   rw [Rat.zero_add] at h
   exact h
 #print axioms fl_mse_eq_var_of_zero_bias
@@ -602,7 +460,7 @@ theorem fl_mse_eq_var_of_zero_bias (xs : List Rat) (hL : flLen xs ≠ 0)
 theorem fl_zero_bias_zero_var (xs : List Rat) (hL : flLen xs ≠ 0) (θ : Rat)
     (hb : flMean xs = θ) (hv : flVar xs = 0) :
     flSqDev θ xs / flLen xs = 0 := by
-  rw [fl_bias_variance xs hL θ, hb, Rat.sub_self, fl_zero_sq, Rat.zero_add, hv]
+  rw [fl_bias_variance xs hL θ, hb, Rat.sub_self, MizanFoundation.rat_zero_sq, Rat.zero_add, hv]
 #print axioms fl_zero_bias_zero_var
 
 /-- A singleton list has non-zero length. -/
@@ -624,7 +482,7 @@ theorem fl_mean_singleton {a : Rat} : flMean [a] = a := by
     rw [show flLen [] = 0 from rfl, Rat.add_zero]
   rw [flMean, h1, h2]
   show a * (1 : Rat)⁻¹ = a
-  rw [fl_inv_one, Rat.mul_one]
+  rw [MizanFoundation.rat_inv_one, Rat.mul_one]
 #print axioms fl_mean_singleton
 
 /-- A singleton has zero variance. -/
@@ -633,7 +491,7 @@ theorem fl_var_singleton {a : Rat} : flVar [a] = 0 := by
     rw [fl_mean_singleton]
     show (a - a) ^ 2 + flSqDev a [] = 0
     rw [show flSqDev a [] = 0 from rfl, Rat.add_zero, Rat.sub_self,
-      fl_zero_sq]
+      MizanFoundation.rat_zero_sq]
   rw [flVar, h1]
   show (0 : Rat) * (flLen [a])⁻¹ = 0
   exact Rat.zero_mul _
@@ -659,13 +517,6 @@ theorem fl_var_singleton {a : Rat} : flVar [a] = 0 := by
     error 100²) and `fl_stable_wrong_general` /
     `fl_same_var_diff_accuracy` prove it. -/
 
-/-- From a product bound to a division bound (helper). -/
-theorem fl_le_div_of_mul_le {a b c : Rat} (hc : 0 < c) (h : a * c ≤ b) :
-    a ≤ b / c := by
-  have h2 := fl_div_le_div_right hc h
-  rwa [Rat.mul_div_cancel (fl_ne_of_pos hc)] at h2
-#print axioms fl_le_div_of_mul_le
-
 /-- THE LUCK HEADLINE: under the independence premise `hInd`,
     either the squared mean luck is already below δ², or the
     exam count n is at most σ²/δ². The contrapositive is the
@@ -677,7 +528,7 @@ theorem fl_luck_needs_exams {e : List Rat} {σ δ : Rat} (hδ : 0 < δ)
   · exact Or.inl h1
   · right
     have hδ2 : 0 < δ ^ 2 := Rat.pow_pos hδ
-    have hδ2ne : δ ^ 2 ≠ 0 := fl_ne_of_pos hδ2
+    have hδ2ne : δ ^ 2 ≠ 0 := MizanFoundation.rat_ne_of_pos hδ2
     have hge : δ ^ 2 ≤ (flMean e) ^ 2 := fl_not_lt_mp h1
     have hmul : δ ^ 2 * flLen e ≤ σ ^ 2 := by
       have h2 : δ ^ 2 * flLen e ≤ (flMean e) ^ 2 * flLen e :=
@@ -686,7 +537,7 @@ theorem fl_luck_needs_exams {e : List Rat} {σ δ : Rat} (hδ : 0 < δ)
     have h3 : flLen e * δ ^ 2 ≤ σ ^ 2 := by
       rw [Rat.mul_comm]; exact hmul
     have h4 : flLen e * δ ^ 2 / δ ^ 2 ≤ σ ^ 2 / δ ^ 2 :=
-      fl_div_le_div_right hδ2 h3
+      MizanFoundation.rat_div_le_div_right hδ2 h3
     rwa [Rat.mul_div_cancel hδ2ne] at h4
 #print axioms fl_luck_needs_exams
 
@@ -714,7 +565,7 @@ theorem fl_sq_lt_imp_bounds {R δ : Rat} (hδ : 0 < δ) (h : R ^ 2 < δ ^ 2) :
     have hR : δ ≤ -R := by grind
     have h2 : δ ^ 2 ≤ (-R) ^ 2 :=
       fl_pow_le_pow_of_le (Rat.le_of_lt hδ) hR
-    rw [fl_sq_neg] at h2
+    rw [MizanFoundation.rat_sq_neg] at h2
     exact absurd h (fl_not_lt_mpr h2)
   · apply Classical.byContradiction
     intro hcon
@@ -787,7 +638,7 @@ theorem flSqDev_replicate_const (c : Rat) : ∀ n : Nat,
     have h1 : flSqDev c (List.replicate (n + 1) c) =
         (c - c) ^ 2 + flSqDev c (List.replicate n c) := by
       simp [flSqDev, List.replicate_succ]
-    rw [h1, flSqDev_replicate_const c n, Rat.sub_self, fl_zero_sq, Rat.zero_add]
+    rw [h1, flSqDev_replicate_const c n, Rat.sub_self, MizanFoundation.rat_zero_sq, Rat.zero_add]
 #print axioms flSqDev_replicate_const
 
 /-- REFUTATION — THE R18b WITNESS HAS ZERO FLUCTUATION: nine
@@ -827,13 +678,13 @@ theorem fl_stable_wrong_general {b : Rat} (_hb : 0 < b) :
   · exact fl_mean_singleton
   · have h1 : flSqDev 0 [-b] = b ^ 2 := by
       show (-b - 0) ^ 2 + flSqDev 0 [] = b ^ 2
-      rw [show flSqDev 0 [] = 0 from rfl, Rat.add_zero, Rat.sub_eq_add_neg, Rat.neg_zero, Rat.add_zero, fl_sq_neg]
+      rw [show flSqDev 0 [] = 0 from rfl, Rat.add_zero, Rat.sub_eq_add_neg, Rat.neg_zero, Rat.add_zero, MizanFoundation.rat_sq_neg]
     have h2 : flLen [-b] = 1 := by
       show 1 + flLen [] = 1
       rw [show flLen [] = 0 from rfl, Rat.add_zero]
     rw [h1, h2]
     show b ^ 2 * (1 : Rat)⁻¹ = b ^ 2
-    rw [fl_inv_one, Rat.mul_one]
+    rw [MizanFoundation.rat_inv_one, Rat.mul_one]
 #print axioms fl_stable_wrong_general
 
 /-- REFUTATION — TWO MODELS CAN SHARE THE SAME VARIANCE (same
@@ -851,17 +702,17 @@ theorem fl_same_var_diff_accuracy {b : Rat} (hb : 0 < b) :
   · have h1 : flSqDev 0 [-b] / flLen [-b] = b ^ 2 := by
       have hs : flSqDev 0 [-b] = b ^ 2 := by
         show (-b - 0) ^ 2 + flSqDev 0 [] = b ^ 2
-        rw [show flSqDev 0 [] = 0 from rfl, Rat.add_zero, Rat.sub_eq_add_neg, Rat.neg_zero, Rat.add_zero, fl_sq_neg]
+        rw [show flSqDev 0 [] = 0 from rfl, Rat.add_zero, Rat.sub_eq_add_neg, Rat.neg_zero, Rat.add_zero, MizanFoundation.rat_sq_neg]
       have hl : flLen [-b] = 1 := by
         show 1 + flLen [] = 1
         rw [show flLen [] = 0 from rfl, Rat.add_zero]
       rw [hs, hl]
       show b ^ 2 * (1 : Rat)⁻¹ = b ^ 2
-      rw [fl_inv_one, Rat.mul_one]
+      rw [MizanFoundation.rat_inv_one, Rat.mul_one]
     have h2 : flSqDev 0 [0] / flLen [0] = 0 := by
       have hs : flSqDev 0 [(0 : Rat)] = 0 := by
         show (0 - 0 : Rat) ^ 2 + flSqDev 0 [] = 0
-        rw [show flSqDev 0 [] = 0 from rfl, Rat.add_zero, Rat.sub_self, fl_zero_sq]
+        rw [show flSqDev 0 [] = 0 from rfl, Rat.add_zero, Rat.sub_self, MizanFoundation.rat_zero_sq]
       have hl : flLen [(0 : Rat)] = 1 := by
         show 1 + flLen [] = 1
         rw [show flLen [] = 0 from rfl, Rat.add_zero]
@@ -869,7 +720,7 @@ theorem fl_same_var_diff_accuracy {b : Rat} (hb : 0 < b) :
       show (0 : Rat) * (1 : Rat)⁻¹ = 0
       exact Rat.zero_mul _
     rw [h1, h2]
-    exact Rat.ne_of_gt (fl_sq_pos (Rat.ne_of_lt hb).symm)
+    exact Rat.ne_of_gt (MizanFoundation.rat_sq_pos (Rat.ne_of_lt hb).symm)
 #print axioms fl_same_var_diff_accuracy
 
 
@@ -1017,7 +868,7 @@ theorem fl_engine_luck_bound_zero_constant {n : Nat} (hn : 1 ≤ n) (δ : Rat) :
 theorem fl_engine_luck_bound_zero_iff {e : List Rat} {δ : Rat}
     (hL : flLen e ≠ 0) (hδ : δ ≠ 0) :
     flEngineLuckBound e δ = 0 ↔ flVar e = 0 := by
-  have hδ2 : δ ^ 2 ≠ 0 := (Rat.ne_of_lt (fl_sq_pos hδ)).symm
+  have hδ2 : δ ^ 2 ≠ 0 := (Rat.ne_of_lt (MizanFoundation.rat_sq_pos hδ)).symm
   have hden : flLen e * δ ^ 2 ≠ 0 := by
     intro h
     rcases Rat.mul_eq_zero.mp h with h1 | h1

@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   INTEGRATED INTO PRODUCT 2026-12-21 (heartbeat rung 23:16 Cairo, team A).
   Provenance: copied verbatim below this header from the isolated file
@@ -144,15 +146,6 @@ propagation).  Monotone in coupling: stronger coupling, larger
 far gain at every distance. -/
 def farGain (alpha d0 : Rat) (d : Nat) : Rat := alpha ^ d * d0
 
-theorem pow_nonneg_of_nonneg {a : Rat} (ha : 0 <= a) :
-    ∀ d : Nat, 0 <= a ^ d := by
-  intro d
-  induction d with
-  | zero => simp; grind
-  | succ d ih =>
-    rw [Rat.pow_succ]
-    exact Rat.mul_nonneg ih ha
-
 theorem pow_mono_nonneg {a a' : Rat} (ha : 0 <= a) (h : a <= a') :
     ∀ d : Nat, a ^ d <= a' ^ d := by
   intro d
@@ -164,7 +157,7 @@ theorem pow_mono_nonneg {a a' : Rat} (ha : 0 <= a) (h : a <= a') :
     have h1 : a ^ d * a <= a' ^ d * a :=
       Rat.mul_le_mul_of_nonneg_right ih ha
     have h2 : a' ^ d * a <= a' ^ d * a' :=
-      Rat.mul_le_mul_of_nonneg_left h (pow_nonneg_of_nonneg ha' d)
+      Rat.mul_le_mul_of_nonneg_left h (MizanFoundation.rat_pow_nonneg_of_nonneg ha' d)
     grind
 
 theorem farGain_mono_coupling {alpha alpha' d0 : Rat}
