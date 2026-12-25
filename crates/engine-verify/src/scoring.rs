@@ -61,8 +61,8 @@
 //! release; such counts are exactly what `validate` rejects.
 
 use crate::verify::WriteResult;
-use engine_core::json_str;
 use engine_core::program::RULE_KINDS;
+use engine_core::{json_f64, json_str};
 use std::collections::BTreeMap;
 
 /// Which component leads the profile closeness ordering after
@@ -327,7 +327,7 @@ impl ScoringProfile {
         let map_json = |m: &BTreeMap<String, f64>| -> String {
             let inner: Vec<String> = m
                 .iter()
-                .map(|(k, v)| format!("{}: {}", json_str(k), v))
+                .map(|(k, v)| format!("{}: {}", json_str(k), json_f64(*v)))
                 .collect();
             format!("{{{}}}", inner.join(", "))
         };
@@ -337,12 +337,12 @@ impl ScoringProfile {
              \"form_kind_weights\": {}, \"semantic_weight\": {}, \
              \"count_form\": {}, \"ordering\": {}, \"normalize\": {}}}",
             json_str(&self.name),
-            self.cell_weight,
-            self.rule_weight,
+            json_f64(self.cell_weight),
+            json_f64(self.rule_weight),
             map_json(&self.rule_kind_weights),
-            self.form_weight,
+            json_f64(self.form_weight),
             map_json(&self.form_kind_weights),
-            self.semantic_weight,
+            json_f64(self.semantic_weight),
             self.count_form,
             json_str(self.ordering.as_str()),
             self.normalize
@@ -543,10 +543,16 @@ impl Violations {
     /// contradictory and [`Violations::validate`] rejects
     /// them, so call that first on untrusted counts.
     pub fn rule_violation_count(&self) -> usize {
-        self.rule_violations.values().fold(0usize, |acc, &n| {
-            acc.checked_add(n)
-                .expect("rule_violations counts overflow usize; validate() rejects such counts")
-        })
+        self.try_rule_violation_count()
+            .expect("rule_violations counts overflow usize; validate() rejects such counts")
+    }
+
+    /// Checked [`Violations::rule_violation_count`]: `None` on
+    /// overflow instead of panicking, for untrusted counts.
+    pub fn try_rule_violation_count(&self) -> Option<usize> {
+        self.rule_violations
+            .values()
+            .try_fold(0usize, |acc, &n| acc.checked_add(n))
     }
 
     /// Total form issues across kinds, from the per-kind map.
@@ -555,10 +561,16 @@ impl Violations {
     /// Panics loudly on sum overflow, like
     /// [`Violations::rule_violation_count`].
     pub fn form_violation_count(&self) -> usize {
-        self.form_violations.values().fold(0usize, |acc, &n| {
-            acc.checked_add(n)
-                .expect("form_violations counts overflow usize; validate() rejects such counts")
-        })
+        self.try_form_violation_count()
+            .expect("form_violations counts overflow usize; validate() rejects such counts")
+    }
+
+    /// Checked [`Violations::form_violation_count`]: `None` on
+    /// overflow instead of panicking, for untrusted counts.
+    pub fn try_form_violation_count(&self) -> Option<usize> {
+        self.form_violations
+            .values()
+            .try_fold(0usize, |acc, &n| acc.checked_add(n))
     }
 }
 
@@ -590,13 +602,7 @@ impl ProfileScore {
     /// that are not JSON (audit 2026-12-20, same guard as
     /// `WriteResult::to_json`).
     pub fn to_json(&self) -> String {
-        let f = |x: f64| {
-            if x.is_finite() {
-                format!("{x}")
-            } else {
-                "null".to_string()
-            }
-        };
+        let f = json_f64;
         format!(
             "{{\"profile\": {}, \"verdict\": {}, \"exact_ideal\": {}, \
              \"penalty\": {}, \"relative_score\": {}, \
@@ -1803,13 +1809,7 @@ mod tests {
         // rule (count, symmetry) in {(0,0),(1,0),(0,1),(1,1),
         // (2,1)}, form (other, trailing) in {(0,0),(1,0),
         // (0,2),(1,1)}, semantic in {None, true, false}.
-        fn mix(hash: &mut u64, bytes: &[u8]) {
-            for &b in bytes {
-                *hash ^= b as u64;
-                *hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-            }
-        }
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut stream: Vec<u8> = Vec::new();
         let mut cases = 0usize;
         for cell_weight in [0.0, 0.5, 1.0, 2.0] {
             for rule_weight in [0.0, 3.0] {
@@ -1903,33 +1903,28 @@ mod tests {
                                                                 verdict, &v, &profile,
                                                             )
                                                             .unwrap();
-                                                            mix(
-                                                                &mut hash,
+                                                            stream.extend_from_slice(
                                                                 &scored
                                                                     .verdict
                                                                     .to_bits()
                                                                     .to_le_bytes(),
                                                             );
-                                                            mix(
-                                                                &mut hash,
-                                                                &[scored.exact_ideal as u8],
-                                                            );
-                                                            mix(
-                                                                &mut hash,
+                                                            stream.extend_from_slice(&[scored
+                                                                .exact_ideal
+                                                                as u8]);
+                                                            stream.extend_from_slice(
                                                                 &scored
                                                                     .penalty
                                                                     .to_bits()
                                                                     .to_le_bytes(),
                                                             );
-                                                            mix(
-                                                                &mut hash,
+                                                            stream.extend_from_slice(
                                                                 &scored
                                                                     .relative_score
                                                                     .to_bits()
                                                                     .to_le_bytes(),
                                                             );
-                                                            mix(
-                                                                &mut hash,
+                                                            stream.extend_from_slice(
                                                                 &scored
                                                                     .closeness_key
                                                                     .0
@@ -1941,7 +1936,9 @@ mod tests {
                                                                 scored.closeness_key.2,
                                                                 scored.closeness_key.3,
                                                             ] {
-                                                                mix(&mut hash, &part.to_le_bytes());
+                                                                stream.extend_from_slice(
+                                                                    &part.to_le_bytes(),
+                                                                );
                                                             }
                                                             cases += 1;
                                                         }
@@ -1957,6 +1954,9 @@ mod tests {
                 }
             }
         }
-        assert_eq!((cases, hash), (245_760, 2_088_809_750_309_793_253));
+        assert_eq!(
+            (cases, engine_core::fnv1a_of(stream)),
+            (245_760, 2_088_809_750_309_793_253)
+        );
     }
 }

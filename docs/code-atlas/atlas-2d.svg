@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" style="background:#0b1020">
 <text x="20" y="30" fill="white" font-size="22">Mizan Code Atlas — 2d projection</text>
 <line x1="556.7" y1="599.2" x2="839.1" y2="637.1" stroke="#446" stroke-opacity=".35"/>
+<line x1="556.7" y1="599.2" x2="725.1" y2="695.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="556.7" y1="599.2" x2="638.8" y2="239.9" stroke="#446" stroke-opacity=".35"/>
 <line x1="219.8" y1="234.7" x2="335.9" y2="396.6" stroke="#446" stroke-opacity=".35"/>
 <line x1="219.8" y1="234.7" x2="431.8" y2="158.9" stroke="#446" stroke-opacity=".35"/>
@@ -15,6 +16,8 @@
 <line x1="1056.1" y1="683.6" x2="642.9" y2="179.3" stroke="#446" stroke-opacity=".35"/>
 <line x1="1056.1" y1="683.6" x2="714.0" y2="345.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="1056.1" y1="683.6" x2="972.7" y2="343.6" stroke="#446" stroke-opacity=".35"/>
+<line x1="1056.1" y1="683.6" x2="1041.5" y2="192.1" stroke="#446" stroke-opacity=".35"/>
+<line x1="1056.1" y1="683.6" x2="316.6" y2="82.4" stroke="#446" stroke-opacity=".35"/>
 <line x1="1056.1" y1="683.6" x2="116.8" y2="493.2" stroke="#446" stroke-opacity=".35"/>
 <line x1="1056.1" y1="683.6" x2="359.4" y2="366.3" stroke="#446" stroke-opacity=".35"/>
 <line x1="1056.1" y1="683.6" x2="1096.5" y2="505.1" stroke="#446" stroke-opacity=".35"/>
@@ -29,12 +32,16 @@
 <line x1="346.3" y1="715.9" x2="123.8" y2="240.5" stroke="#446" stroke-opacity=".35"/>
 <line x1="346.3" y1="715.9" x2="653.0" y2="513.0" stroke="#446" stroke-opacity=".35"/>
 <line x1="346.3" y1="715.9" x2="153.0" y2="84.7" stroke="#446" stroke-opacity=".35"/>
+<line x1="1000.1" y1="488.4" x2="899.7" y2="579.5" stroke="#446" stroke-opacity=".35"/>
 <line x1="1000.1" y1="488.4" x2="109.5" y2="363.6" stroke="#446" stroke-opacity=".35"/>
 <line x1="1000.1" y1="488.4" x2="263.5" y2="604.2" stroke="#446" stroke-opacity=".35"/>
 <line x1="1000.1" y1="488.4" x2="1006.2" y2="687.1" stroke="#446" stroke-opacity=".35"/>
 <line x1="1000.1" y1="488.4" x2="738.2" y2="588.0" stroke="#446" stroke-opacity=".35"/>
+<line x1="1000.1" y1="488.4" x2="609.3" y2="277.7" stroke="#446" stroke-opacity=".35"/>
+<line x1="1000.1" y1="488.4" x2="949.7" y2="572.3" stroke="#446" stroke-opacity=".35"/>
 <line x1="1000.1" y1="488.4" x2="798.5" y2="683.3" stroke="#446" stroke-opacity=".35"/>
 <line x1="1000.1" y1="488.4" x2="553.2" y2="307.6" stroke="#446" stroke-opacity=".35"/>
+<line x1="1000.1" y1="488.4" x2="65.0" y2="459.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="1000.1" y1="488.4" x2="819.9" y2="574.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="1000.1" y1="488.4" x2="966.4" y2="532.1" stroke="#446" stroke-opacity=".35"/>
 <line x1="1000.1" y1="488.4" x2="502.9" y2="75.8" stroke="#446" stroke-opacity=".35"/>
@@ -57,10 +64,26 @@
 <line x1="332.2" y1="458.3" x2="593.0" y2="665.0" stroke="#446" stroke-opacity=".35"/>
 <line x1="332.2" y1="458.3" x2="987.1" y2="517.2" stroke="#446" stroke-opacity=".35"/>
 <line x1="235.8" y1="158.6" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
+<line x1="287.1" y1="119.6" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="409.8" y1="219.6" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
+<line x1="147.7" y1="304.1" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="217.8" y1="712.9" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="723.4" y1="502.7" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
+<line x1="305.7" y1="289.0" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
+<line x1="942.1" y1="381.8" x2="584.2" y2="298.3" stroke="#446" stroke-opacity=".35"/>
+<line x1="648.8" y1="494.5" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
+<line x1="639.9" y1="651.6" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
+<line x1="225.8" y1="737.6" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="1038.0" y1="322.3" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
+<line x1="584.2" y1="298.3" x2="672.9" y2="207.6" stroke="#446" stroke-opacity=".35"/>
+<line x1="584.2" y1="298.3" x2="97.0" y2="485.3" stroke="#446" stroke-opacity=".35"/>
+<line x1="584.2" y1="298.3" x2="147.7" y2="304.1" stroke="#446" stroke-opacity=".35"/>
+<line x1="584.2" y1="298.3" x2="1124.0" y2="367.7" stroke="#446" stroke-opacity=".35"/>
+<line x1="584.2" y1="298.3" x2="669.4" y2="330.5" stroke="#446" stroke-opacity=".35"/>
+<line x1="584.2" y1="298.3" x2="1025.8" y2="362.3" stroke="#446" stroke-opacity=".35"/>
+<line x1="584.2" y1="298.3" x2="324.8" y2="148.4" stroke="#446" stroke-opacity=".35"/>
+<line x1="584.2" y1="298.3" x2="639.9" y2="651.6" stroke="#446" stroke-opacity=".35"/>
+<line x1="1025.8" y1="362.3" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="1129.8" y1="317.6" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="67.7" y1="593.3" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="672.9" y1="207.6" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
@@ -88,6 +111,8 @@
 <line x1="672.9" y1="207.6" x2="972.7" y2="452.5" stroke="#446" stroke-opacity=".35"/>
 <line x1="672.9" y1="207.6" x2="1038.0" y2="322.3" stroke="#446" stroke-opacity=".35"/>
 <line x1="672.9" y1="207.6" x2="1129.8" y2="317.6" stroke="#446" stroke-opacity=".35"/>
+<line x1="672.9" y1="207.6" x2="538.3" y2="280.3" stroke="#446" stroke-opacity=".35"/>
+<line x1="672.9" y1="207.6" x2="478.9" y2="265.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="672.9" y1="207.6" x2="67.7" y2="593.3" stroke="#446" stroke-opacity=".35"/>
 <line x1="672.9" y1="207.6" x2="1121.7" y2="684.4" stroke="#446" stroke-opacity=".35"/>
 <line x1="672.9" y1="207.6" x2="104.9" y2="483.8" stroke="#446" stroke-opacity=".35"/>
@@ -115,143 +140,202 @@
 <line x1="672.9" y1="207.6" x2="769.5" y2="101.1" stroke="#446" stroke-opacity=".35"/>
 <line x1="672.9" y1="207.6" x2="841.2" y2="436.9" stroke="#446" stroke-opacity=".35"/>
 <line x1="672.9" y1="207.6" x2="268.2" y2="129.3" stroke="#446" stroke-opacity=".35"/>
+<line x1="672.9" y1="207.6" x2="942.4" y2="290.3" stroke="#446" stroke-opacity=".35"/>
+<line x1="672.9" y1="207.6" x2="918.5" y2="685.7" stroke="#446" stroke-opacity=".35"/>
+<line x1="672.9" y1="207.6" x2="1025.8" y2="362.3" stroke="#446" stroke-opacity=".35"/>
+<line x1="672.9" y1="207.6" x2="324.8" y2="148.4" stroke="#446" stroke-opacity=".35"/>
+<line x1="672.9" y1="207.6" x2="147.7" y2="304.1" stroke="#446" stroke-opacity=".35"/>
+<line x1="672.9" y1="207.6" x2="97.0" y2="485.3" stroke="#446" stroke-opacity=".35"/>
+<line x1="672.9" y1="207.6" x2="1124.0" y2="367.7" stroke="#446" stroke-opacity=".35"/>
+<line x1="672.9" y1="207.6" x2="669.4" y2="330.5" stroke="#446" stroke-opacity=".35"/>
+<line x1="672.9" y1="207.6" x2="639.9" y2="651.6" stroke="#446" stroke-opacity=".35"/>
 <line x1="263.0" y1="584.7" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
+<line x1="814.4" y1="223.9" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="931.2" y1="193.1" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="725.6" y1="515.4" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="977.0" y1="211.6" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="332.2" y1="351.8" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="1060.2" y1="418.5" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
+<line x1="498.3" y1="440.4" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
+<line x1="704.3" y1="249.4" x2="412.6" y2="626.8" stroke="#446" stroke-opacity=".35"/>
 <line x1="268.2" y1="129.3" x2="769.5" y2="101.1" stroke="#446" stroke-opacity=".35"/>
 <line x1="268.2" y1="129.3" x2="841.2" y2="436.9" stroke="#446" stroke-opacity=".35"/>
-<circle cx="909.7" cy="513.0" r="11.4" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/diagnostic.rs lines=522 degree=431</title></circle>
-<circle cx="84.1" cy="604.0" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-verify/tests/proptest_scoring.rs lines=1318 degree=769</title></circle>
-<circle cx="346.3" cy="715.9" r="3.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-core/src/lib.rs lines=34 degree=23</title></circle>
-<circle cx="1038.0" cy="322.3" r="10.7" fill="#fc6" fill-opacity=".8"><title>lean/GeneralTrainingNecessity.lean lines=460 degree=41</title></circle>
-<circle cx="367.7" cy="656.0" r="15.4" fill="#fc6" fill-opacity=".8"><title>lean/EngineVerification.lean lines=943 degree=105</title></circle>
-<circle cx="246.3" cy="128.3" r="10.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/unified_witness.rs lines=474 degree=405</title></circle>
-<circle cx="648.8" cy="494.5" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/DiverseGeneration.lean lines=1133 degree=80</title></circle>
+<circle cx="909.7" cy="513.0" r="11.4" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/diagnostic.rs lines=522 degree=34</title></circle>
+<circle cx="84.1" cy="604.0" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-verify/tests/proptest_scoring.rs lines=1318 degree=43</title></circle>
+<circle cx="346.3" cy="715.9" r="3.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-core/src/lib.rs lines=37 degree=11</title></circle>
+<circle cx="1038.0" cy="322.3" r="10.7" fill="#fc6" fill-opacity=".8"><title>lean/GeneralTrainingNecessity.lean lines=460 degree=42</title></circle>
+<circle cx="367.7" cy="656.0" r="15.4" fill="#fc6" fill-opacity=".8"><title>lean/EngineVerification.lean lines=943 degree=108</title></circle>
+<circle cx="246.3" cy="128.3" r="10.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/unified_witness.rs lines=474 degree=37</title></circle>
+<circle cx="648.8" cy="494.5" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/DiverseGeneration.lean lines=1080 degree=79</title></circle>
 <circle cx="1095.5" cy="608.5" r="7.0" fill="#fc6" fill-opacity=".8"><title>lean/AdaptiveDifficulty.lean lines=196 degree=31</title></circle>
-<circle cx="478.4" cy="310.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-rules/src/rules.rs lines=2903 degree=1696</title></circle>
-<circle cx="590.2" cy="728.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/semantic.rs lines=3269 degree=1672</title></circle>
-<circle cx="263.5" cy="604.2" r="13.3" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/dataset.rs lines=712 degree=396</title></circle>
-<circle cx="987.1" cy="517.2" r="14.7" fill="#6cf" fill-opacity=".8"><title>crates/engine-verify/src/kani_proofs.rs lines=862 degree=25</title></circle>
+<circle cx="949.7" cy="572.3" r="13.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/fairness.rs lines=778 degree=41</title></circle>
+<circle cx="478.4" cy="310.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-rules/src/rules.rs lines=2893 degree=92</title></circle>
+<circle cx="590.2" cy="728.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/semantic.rs lines=3155 degree=85</title></circle>
+<circle cx="263.5" cy="604.2" r="14.6" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/dataset.rs lines=848 degree=36</title></circle>
+<circle cx="987.1" cy="517.2" r="14.7" fill="#6cf" fill-opacity=".8"><title>crates/engine-verify/src/kani_proofs.rs lines=862 degree=30</title></circle>
 <circle cx="425.1" cy="268.4" r="13.3" fill="#fc6" fill-opacity=".8"><title>lean/FinalTraining.lean lines=711 degree=57</title></circle>
-<circle cx="311.4" cy="737.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/description.rs lines=1167 degree=865</title></circle>
-<circle cx="411.4" cy="476.1" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/RelationalRules.lean lines=1929 degree=167</title></circle>
-<circle cx="777.3" cy="517.6" r="9.7" fill="#6cf" fill-opacity=".8"><title>crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs lines=374 degree=373</title></circle>
-<circle cx="1116.2" cy="127.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/relational.rs lines=3769 degree=2849</title></circle>
-<circle cx="197.9" cy="108.4" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/pcas_lc.rs lines=1926 degree=1169</title></circle>
-<circle cx="553.2" cy="307.6" r="12.7" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/glyph.rs lines=645 degree=589</title></circle>
-<circle cx="798.5" cy="683.3" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/general.rs lines=1329 degree=889</title></circle>
-<circle cx="514.6" cy="85.0" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-uniqueness/src/independent.rs lines=1472 degree=950</title></circle>
-<circle cx="106.7" cy="733.8" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/compositional.rs lines=3355 degree=2221</title></circle>
-<circle cx="409.4" cy="311.1" r="14.3" fill="#fc6" fill-opacity=".8"><title>lean/MeasurementAnalysis.lean lines=817 degree=88</title></circle>
-<circle cx="579.4" cy="106.4" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-generation/src/drawing.rs lines=4339 degree=2998</title></circle>
-<circle cx="1056.1" cy="683.6" r="3.7" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/lib.rs lines=56 degree=56</title></circle>
-<circle cx="725.6" cy="515.4" r="8.3" fill="#fc6" fill-opacity=".8"><title>lean/NoiseChannel.lean lines=273 degree=20</title></circle>
-<circle cx="1134.8" cy="153.6" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/textgen.rs lines=1264 degree=831</title></circle>
-<circle cx="1075.0" cy="491.2" r="3.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-uniqueness/src/lib.rs lines=24 degree=11</title></circle>
-<circle cx="1034.4" cy="380.4" r="3.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-generation/src/lib.rs lines=14 degree=5</title></circle>
-<circle cx="594.0" cy="618.4" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/RustCorrespondence.lean lines=3339 degree=254</title></circle>
-<circle cx="738.2" cy="588.0" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/extension.rs lines=1807 degree=1103</title></circle>
-<circle cx="332.2" cy="458.3" r="3.6" fill="#6cf" fill-opacity=".8"><title>crates/engine-verify/src/lib.rs lines=51 degree=10</title></circle>
-<circle cx="653.0" cy="513.0" r="12.3" fill="#6cf" fill-opacity=".8"><title>crates/engine-core/src/pyrng.rs lines=606 degree=471</title></circle>
+<circle cx="311.4" cy="737.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/description.rs lines=1167 degree=40</title></circle>
+<circle cx="411.4" cy="476.1" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/RelationalRules.lean lines=1923 degree=172</title></circle>
+<circle cx="777.3" cy="517.6" r="9.6" fill="#6cf" fill-opacity=".8"><title>crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs lines=370 degree=24</title></circle>
+<circle cx="987.5" cy="734.9" r="11.6" fill="#fc6" fill-opacity=".8"><title>lean/ScoringFortify2.lean lines=539 degree=66</title></circle>
+<circle cx="1116.2" cy="127.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/relational.rs lines=3778 degree=111</title></circle>
+<circle cx="197.9" cy="108.4" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/pcas_lc.rs lines=1918 degree=114</title></circle>
+<circle cx="553.2" cy="307.6" r="12.7" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/glyph.rs lines=641 degree=38</title></circle>
+<circle cx="798.5" cy="683.3" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/general.rs lines=1324 degree=136</title></circle>
+<circle cx="514.6" cy="85.0" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-uniqueness/src/independent.rs lines=1467 degree=68</title></circle>
+<circle cx="106.7" cy="733.8" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/compositional.rs lines=3285 degree=118</title></circle>
+<circle cx="918.5" cy="685.7" r="14.2" fill="#fc6" fill-opacity=".8"><title>lean/FairnessArchitecture.lean lines=810 degree=63</title></circle>
+<circle cx="409.4" cy="311.1" r="14.3" fill="#fc6" fill-opacity=".8"><title>lean/MeasurementAnalysis.lean lines=817 degree=87</title></circle>
+<circle cx="579.4" cy="106.4" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-generation/src/drawing.rs lines=4333 degree=149</title></circle>
+<circle cx="1056.1" cy="683.6" r="3.8" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/lib.rs lines=58 degree=41</title></circle>
+<circle cx="725.6" cy="515.4" r="8.3" fill="#fc6" fill-opacity=".8"><title>lean/NoiseChannel.lean lines=273 degree=22</title></circle>
+<circle cx="1134.8" cy="153.6" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/textgen.rs lines=1276 degree=62</title></circle>
+<circle cx="1075.0" cy="491.2" r="3.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-uniqueness/src/lib.rs lines=24 degree=7</title></circle>
+<circle cx="1034.4" cy="380.4" r="3.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-generation/src/lib.rs lines=14 degree=3</title></circle>
+<circle cx="594.0" cy="618.4" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/RustCorrespondence.lean lines=3339 degree=257</title></circle>
+<circle cx="738.2" cy="588.0" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/extension.rs lines=2175 degree=146</title></circle>
+<circle cx="332.2" cy="458.3" r="3.6" fill="#6cf" fill-opacity=".8"><title>crates/engine-verify/src/lib.rs lines=51 degree=7</title></circle>
+<circle cx="653.0" cy="513.0" r="12.3" fill="#6cf" fill-opacity=".8"><title>crates/engine-core/src/pyrng.rs lines=606 degree=39</title></circle>
+<circle cx="584.2" cy="298.3" r="6.6" fill="#fc6" fill-opacity=".8"><title>lean/GeneralizedProof.lean lines=173 degree=32</title></circle>
 <circle cx="1056.3" cy="237.1" r="8.5" fill="#fc6" fill-opacity=".8"><title>lean/ThinkingTrace.lean lines=286 degree=29</title></circle>
-<circle cx="714.0" cy="345.8" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/error_patterns.rs lines=2624 degree=1725</title></circle>
-<circle cx="1000.1" cy="488.4" r="4.5" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/lib.rs lines=82 degree=35</title></circle>
-<circle cx="150.9" cy="718.5" r="13.1" fill="#fc6" fill-opacity=".8"><title>lean/UniqueAdmission.lean lines=684 degree=53</title></circle>
-<circle cx="972.7" cy="343.6" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/held_out.rs lines=1174 degree=782</title></circle>
+<circle cx="377.2" cy="330.9" r="13.1" fill="#fc6" fill-opacity=".8"><title>lean/GateDirect.lean lines=690 degree=70</title></circle>
+<circle cx="714.0" cy="345.8" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/error_patterns.rs lines=2780 degree=127</title></circle>
+<circle cx="1000.1" cy="488.4" r="4.8" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/lib.rs lines=91 degree=31</title></circle>
+<circle cx="609.3" cy="277.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/extension_gate.rs lines=1224 degree=46</title></circle>
+<circle cx="150.9" cy="718.5" r="14.8" fill="#fc6" fill-opacity=".8"><title>lean/UniqueAdmission.lean lines=882 degree=72</title></circle>
+<circle cx="325.8" cy="314.1" r="13.6" fill="#fc6" fill-opacity=".8"><title>lean/PyRngFortify.lean lines=735 degree=53</title></circle>
+<circle cx="972.7" cy="343.6" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/held_out.rs lines=1166 degree=72</title></circle>
 <circle cx="160.3" cy="394.7" r="10.7" fill="#fc6" fill-opacity=".8"><title>lean/MemorizationCollapse.lean lines=457 degree=27</title></circle>
 <circle cx="1121.7" cy="684.4" r="6.5" fill="#fc6" fill-opacity=".8"><title>lean/Leaderboard.lean lines=169 degree=20</title></circle>
-<circle cx="745.4" cy="155.5" r="12.1" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/examples/legacy_dump.rs lines=589 degree=539</title></circle>
-<circle cx="502.9" cy="75.8" r="14.2" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/nested.rs lines=804 degree=564</title></circle>
-<circle cx="235.8" cy="158.6" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/AuditConditional.lean lines=3683 degree=171</title></circle>
-<circle cx="638.8" cy="239.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-audit/src/stereotypy.rs lines=1183 degree=790</title></circle>
-<circle cx="977.0" cy="211.6" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/RedCounterexamples.lean lines=12776 degree=789</title></circle>
-<circle cx="123.9" cy="588.4" r="14.6" fill="#fc6" fill-opacity=".8"><title>lean/Dominance.lean lines=848 degree=71</title></circle>
-<circle cx="388.1" cy="496.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/dsl.rs lines=1157 degree=982</title></circle>
-<circle cx="1047.8" cy="543.7" r="7.2" fill="#fc6" fill-opacity=".8"><title>lean/BayesSelect.lean lines=210 degree=20</title></circle>
-<circle cx="757.5" cy="168.0" r="8.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/tests/correspondence.rs lines=320 degree=245</title></circle>
-<circle cx="153.0" cy="84.7" r="11.1" fill="#6cf" fill-opacity=".8"><title>crates/engine-core/src/pyset.rs lines=494 degree=420</title></circle>
-<circle cx="704.3" cy="249.4" r="9.3" fill="#fc6" fill-opacity=".8"><title>lean/SymbolLanguage.lean lines=343 degree=36</title></circle>
-<circle cx="421.0" cy="395.8" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-uniqueness/src/propagate.rs lines=1323 degree=1100</title></circle>
-<circle cx="219.8" cy="234.7" r="5.4" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/src/lib.rs lines=117 degree=73</title></circle>
-<circle cx="67.7" cy="593.3" r="9.0" fill="#fc6" fill-opacity=".8"><title>lean/Infinitude.lean lines=325 degree=26</title></circle>
-<circle cx="966.4" cy="532.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/mosaic.rs lines=4386 degree=3279</title></circle>
-<circle cx="263.0" cy="584.7" r="13.7" fill="#fc6" fill-opacity=".8"><title>lean/MixedLanguage.lean lines=751 degree=63</title></circle>
-<circle cx="563.6" cy="160.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/custom.rs lines=4620 degree=3158</title></circle>
-<circle cx="283.7" cy="648.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/src/ui.rs lines=2742 degree=1837</title></circle>
-<circle cx="116.8" cy="493.2" r="14.1" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/inference.rs lines=795 degree=493</title></circle>
-<circle cx="723.4" cy="502.7" r="10.4" fill="#fc6" fill-opacity=".8"><title>lean/ComplexityMechanisms.lean lines=432 degree=38</title></circle>
-<circle cx="305.7" cy="289.0" r="10.3" fill="#fc6" fill-opacity=".8"><title>lean/CustomQuestions.lean lines=425 degree=30</title></circle>
+<circle cx="745.4" cy="155.5" r="13.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/examples/legacy_dump.rs lines=679 degree=43</title></circle>
+<circle cx="502.9" cy="75.8" r="15.1" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/nested.rs lines=908 degree=44</title></circle>
+<circle cx="942.1" cy="381.8" r="10.3" fill="#fc6" fill-opacity=".8"><title>lean/DefinitionsIntegrated.lean lines=428 degree=60</title></circle>
+<circle cx="308.2" cy="104.3" r="14.3" fill="#fc6" fill-opacity=".8"><title>lean/PyRngDirect.lean lines=818 degree=78</title></circle>
+<circle cx="235.8" cy="158.6" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/AuditConditional.lean lines=3669 degree=172</title></circle>
+<circle cx="309.6" cy="652.4" r="7.2" fill="#fc6" fill-opacity=".8"><title>lean/EmpiricalExamples.lean lines=208 degree=40</title></circle>
+<circle cx="638.8" cy="239.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-audit/src/stereotypy.rs lines=1462 degree=72</title></circle>
+<circle cx="663.8" cy="394.8" r="6.6" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/examples/infer_kernel_measure.rs lines=173 degree=15</title></circle>
+<circle cx="1041.5" cy="192.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/infer_kernel.rs lines=2039 degree=86</title></circle>
+<circle cx="977.0" cy="211.6" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/RedCounterexamples.lean lines=12515 degree=771</title></circle>
+<circle cx="538.3" cy="280.3" r="12.1" fill="#fc6" fill-opacity=".8"><title>lean/ConditionalIdentification.lean lines=587 degree=39</title></circle>
+<circle cx="123.9" cy="588.4" r="14.6" fill="#fc6" fill-opacity=".8"><title>lean/Dominance.lean lines=848 degree=72</title></circle>
+<circle cx="388.1" cy="496.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/dsl.rs lines=1171 degree=47</title></circle>
+<circle cx="158.0" cy="115.8" r="9.1" fill="#fc6" fill-opacity=".8"><title>lean/PlanningFortify.lean lines=328 degree=42</title></circle>
+<circle cx="942.4" cy="290.3" r="6.8" fill="#fc6" fill-opacity=".8"><title>lean/RowMerge.lean lines=185 degree=11</title></circle>
+<circle cx="1047.8" cy="543.7" r="9.2" fill="#fc6" fill-opacity=".8"><title>lean/BayesSelect.lean lines=335 degree=35</title></circle>
+<circle cx="731.4" cy="555.9" r="9.4" fill="#fc6" fill-opacity=".8"><title>lean/EmpiricalCliUi.lean lines=357 degree=55</title></circle>
+<circle cx="1025.8" cy="362.3" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/GrandProof.lean lines=1608 degree=168</title></circle>
+<circle cx="97.0" cy="485.3" r="12.8" fill="#fc6" fill-opacity=".8"><title>lean/TransferChain.lean lines=654 degree=49</title></circle>
+<circle cx="757.5" cy="168.0" r="8.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/tests/correspondence.rs lines=320 degree=25</title></circle>
+<circle cx="1124.0" cy="367.7" r="11.3" fill="#fc6" fill-opacity=".8"><title>lean/TransformerProcessor.lean lines=510 degree=44</title></circle>
+<circle cx="153.0" cy="84.7" r="11.1" fill="#6cf" fill-opacity=".8"><title>crates/engine-core/src/pyset.rs lines=494 degree=44</title></circle>
+<circle cx="704.3" cy="249.4" r="9.1" fill="#fc6" fill-opacity=".8"><title>lean/SymbolLanguage.lean lines=331 degree=37</title></circle>
+<circle cx="421.0" cy="395.8" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-uniqueness/src/propagate.rs lines=1332 degree=60</title></circle>
+<circle cx="219.8" cy="234.7" r="5.4" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/src/lib.rs lines=118 degree=58</title></circle>
+<circle cx="67.7" cy="593.3" r="8.8" fill="#fc6" fill-opacity=".8"><title>lean/Infinitude.lean lines=309 degree=24</title></circle>
+<circle cx="669.4" cy="330.5" r="11.4" fill="#fc6" fill-opacity=".8"><title>lean/ReasoningVsMemorization.lean lines=522 degree=52</title></circle>
+<circle cx="966.4" cy="532.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/mosaic.rs lines=4395 degree=197</title></circle>
+<circle cx="263.0" cy="584.7" r="13.7" fill="#fc6" fill-opacity=".8"><title>lean/MixedLanguage.lean lines=751 degree=65</title></circle>
+<circle cx="995.8" cy="167.9" r="12.4" fill="#fc6" fill-opacity=".8"><title>lean/IndependentFortify.lean lines=618 degree=63</title></circle>
+<circle cx="563.6" cy="160.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/custom.rs lines=4655 degree=162</title></circle>
+<circle cx="283.7" cy="648.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/src/ui.rs lines=3538 degree=127</title></circle>
+<circle cx="116.8" cy="493.2" r="15.7" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/inference.rs lines=982 degree=53</title></circle>
+<circle cx="478.9" cy="265.8" r="7.8" fill="#fc6" fill-opacity=".8"><title>lean/InferKernel.lean lines=241 degree=21</title></circle>
+<circle cx="723.4" cy="502.7" r="10.1" fill="#fc6" fill-opacity=".8"><title>lean/ComplexityMechanisms.lean lines=409 degree=37</title></circle>
+<circle cx="305.7" cy="289.0" r="9.6" fill="#fc6" fill-opacity=".8"><title>lean/CustomQuestions.lean lines=368 degree=29</title></circle>
 <circle cx="409.8" cy="219.6" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/Bridge.lean lines=6934 degree=250</title></circle>
 <circle cx="217.8" cy="712.9" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/CappedScores.lean lines=1054 degree=79</title></circle>
-<circle cx="894.5" cy="309.2" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/axes.rs lines=4537 degree=3065</title></circle>
+<circle cx="1139.7" cy="666.2" r="7.3" fill="#fc6" fill-opacity=".8"><title>lean/CorrespondenceGap.lean lines=215 degree=17</title></circle>
+<circle cx="894.5" cy="309.2" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/axes.rs lines=4423 degree=182</title></circle>
 <circle cx="841.2" cy="436.9" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/DualCycleWitness.lean lines=1139 degree=64</title></circle>
-<circle cx="1038.4" cy="352.0" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-verify/src/scoring.rs lines=1962 degree=1038</title></circle>
-<circle cx="199.2" cy="602.0" r="5.3" fill="#fc6" fill-opacity=".8"><title>lean/NestedAttack.lean lines=112 degree=16</title></circle>
+<circle cx="1038.4" cy="352.0" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-verify/src/scoring.rs lines=1950 degree=88</title></circle>
+<circle cx="199.2" cy="602.0" r="6.4" fill="#fc6" fill-opacity=".8"><title>lean/NestedAttack.lean lines=164 degree=24</title></circle>
 <circle cx="759.9" cy="370.7" r="12.1" fill="#fc6" fill-opacity=".8"><title>lean/ConfigurableScoring.lean lines=589 degree=48</title></circle>
-<circle cx="556.7" cy="599.2" r="3.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-audit/src/lib.rs lines=26 degree=8</title></circle>
-<circle cx="565.3" cy="313.7" r="11.6" fill="#fc6" fill-opacity=".8"><title>lean/Uniqueness.lean lines=538 degree=40</title></circle>
-<circle cx="431.8" cy="158.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/src/battery.rs lines=3230 degree=1680</title></circle>
-<circle cx="335.9" cy="396.6" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/src/analysis.rs lines=1549 degree=1147</title></circle>
-<circle cx="225.8" cy="737.6" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/Fluctuation.lean lines=1109 degree=82</title></circle>
-<circle cx="123.8" cy="240.5" r="13.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-core/src/program.rs lines=769 degree=455</title></circle>
-<circle cx="931.2" cy="193.1" r="9.1" fill="#fc6" fill-opacity=".8"><title>lean/NecessaryGate.lean lines=331 degree=31</title></circle>
-<circle cx="332.1" cy="166.4" r="12.2" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/adaptive.rs lines=591 degree=392</title></circle>
-<circle cx="767.5" cy="461.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/src/main.rs lines=1553 degree=1181</title></circle>
+<circle cx="556.7" cy="599.2" r="3.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-audit/src/lib.rs lines=27 degree=7</title></circle>
+<circle cx="565.3" cy="313.7" r="11.6" fill="#fc6" fill-opacity=".8"><title>lean/Uniqueness.lean lines=538 degree=41</title></circle>
+<circle cx="431.8" cy="158.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/src/battery.rs lines=3719 degree=144</title></circle>
+<circle cx="335.9" cy="396.6" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/src/analysis.rs lines=1542 degree=69</title></circle>
+<circle cx="225.8" cy="737.6" r="15.5" fill="#fc6" fill-opacity=".8"><title>lean/Fluctuation.lean lines=960 degree=67</title></circle>
+<circle cx="782.8" cy="189.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/examples/infer_kernel_pred_measure.rs lines=1054 degree=71</title></circle>
+<circle cx="65.0" cy="459.8" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/lang_v2.rs lines=2307 degree=143</title></circle>
+<circle cx="123.8" cy="240.5" r="13.7" fill="#6cf" fill-opacity=".8"><title>crates/engine-core/src/program.rs lines=754 degree=41</title></circle>
+<circle cx="899.7" cy="579.5" r="14.6" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/chained.rs lines=856 degree=48</title></circle>
+<circle cx="931.2" cy="193.1" r="9.0" fill="#fc6" fill-opacity=".8"><title>lean/NecessaryGate.lean lines=322 degree=32</title></circle>
+<circle cx="332.1" cy="166.4" r="12.1" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/adaptive.rs lines=581 degree=38</title></circle>
+<circle cx="767.5" cy="461.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/src/main.rs lines=2407 degree=86</title></circle>
 <circle cx="972.7" cy="452.5" r="7.0" fill="#fc6" fill-opacity=".8"><title>lean/GeneralWitnessKernel.lean lines=198 degree=16</title></circle>
-<circle cx="521.7" cy="415.4" r="6.3" fill="#6cf" fill-opacity=".8"><title>crates/engine-core/src/helpers.rs lines=158 degree=107</title></circle>
-<circle cx="332.2" cy="351.8" r="7.0" fill="#fc6" fill-opacity=".8"><title>lean/SeedCoverage.lean lines=195 degree=23</title></circle>
-<circle cx="801.5" cy="640.7" r="12.7" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/examples/axes_dump.rs lines=649 degree=533</title></circle>
-<circle cx="819.9" cy="574.8" r="15.1" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/mixed.rs lines=907 degree=728</title></circle>
-<circle cx="312.7" cy="477.9" r="7.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/examples/diversity_measure.rs lines=249 degree=185</title></circle>
+<circle cx="521.7" cy="415.4" r="8.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-core/src/helpers.rs lines=257 degree=18</title></circle>
+<circle cx="332.2" cy="351.8" r="6.6" fill="#fc6" fill-opacity=".8"><title>lean/SeedCoverage.lean lines=175 degree=21</title></circle>
+<circle cx="801.5" cy="640.7" r="12.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/examples/axes_dump.rs lines=668 degree=29</title></circle>
+<circle cx="819.9" cy="574.8" r="15.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/mixed.rs lines=903 degree=54</title></circle>
+<circle cx="312.7" cy="477.9" r="8.2" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/examples/diversity_measure.rs lines=267 degree=24</title></circle>
 <circle cx="268.2" cy="129.3" r="10.2" fill="#fc6" fill-opacity=".8"><title>lean/UnifiedDeviationWitness.lean lines=414 degree=23</title></circle>
 <circle cx="74.8" cy="278.8" r="8.1" fill="#fc6" fill-opacity=".8"><title>lean/ManualTests.lean lines=264 degree=37</title></circle>
-<circle cx="496.8" cy="457.8" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/Propagation.lean lines=1201 degree=113</title></circle>
-<circle cx="458.3" cy="215.3" r="14.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/tests/diversity_adversarial.rs lines=788 degree=517</title></circle>
-<circle cx="109.5" cy="363.6" r="14.6" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/crosslingual.rs lines=847 degree=617</title></circle>
-<circle cx="642.9" cy="179.3" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/dual_witness.rs lines=1318 degree=986</title></circle>
-<circle cx="1006.2" cy="687.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/distort.rs lines=1589 degree=986</title></circle>
+<circle cx="496.8" cy="457.8" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/Propagation.lean lines=1201 degree=117</title></circle>
+<circle cx="906.7" cy="600.4" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/examples/infer_kernel_robust_measure.rs lines=1033 degree=70</title></circle>
+<circle cx="458.3" cy="215.3" r="14.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/tests/diversity_adversarial.rs lines=788 degree=44</title></circle>
+<circle cx="109.5" cy="363.6" r="14.5" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/crosslingual.rs lines=839 degree=53</title></circle>
+<circle cx="642.9" cy="179.3" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/dual_witness.rs lines=1318 degree=65</title></circle>
+<circle cx="564.5" cy="410.7" r="15.2" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/examples/row_merge_measure.rs lines=926 degree=52</title></circle>
+<circle cx="1006.2" cy="687.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/distort.rs lines=1599 degree=60</title></circle>
 <circle cx="497.1" cy="738.1" r="5.9" fill="#fc6" fill-opacity=".8"><title>lean/DescriptionEconomy.lean lines=141 degree=12</title></circle>
-<circle cx="242.5" cy="572.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/syndrome_witness.rs lines=1891 degree=1361</title></circle>
-<circle cx="570.5" cy="509.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/thinking_trace.rs lines=2402 degree=1894</title></circle>
-<circle cx="170.8" cy="735.8" r="12.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-core/src/blocks.rs lines=665 degree=426</title></circle>
+<circle cx="334.0" cy="234.6" r="4.2" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/examples/infer_sim.rs lines=71 degree=8</title></circle>
+<circle cx="776.3" cy="134.3" r="8.8" fill="#fc6" fill-opacity=".8"><title>lean/PySetHashFortify.lean lines=312 degree=29</title></circle>
+<circle cx="324.8" cy="148.4" r="9.3" fill="#fc6" fill-opacity=".8"><title>lean/DifficultyLadder.lean lines=343 degree=37</title></circle>
+<circle cx="242.5" cy="572.9" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/syndrome_witness.rs lines=1891 degree=102</title></circle>
+<circle cx="570.5" cy="509.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/thinking_trace.rs lines=2402 degree=76</title></circle>
+<circle cx="312.2" cy="614.0" r="9.0" fill="#fc6" fill-opacity=".8"><title>lean/DatasetStereotypyFortify.lean lines=323 degree=38</title></circle>
+<circle cx="170.8" cy="735.8" r="13.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-core/src/blocks.rs lines=677 degree=44</title></circle>
 <circle cx="769.5" cy="101.1" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/SyndromeWitness.lean lines=1478 degree=101</title></circle>
-<circle cx="104.9" cy="483.8" r="8.3" fill="#fc6" fill-opacity=".8"><title>lean/LetterDistortion.lean lines=275 degree=23</title></circle>
-<circle cx="1129.8" cy="317.6" r="10.6" fill="#fc6" fill-opacity=".8"><title>lean/Identification.lean lines=446 degree=42</title></circle>
-<circle cx="719.4" cy="714.2" r="3.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/lib.rs lines=28 degree=26</title></circle>
+<circle cx="104.9" cy="483.8" r="8.3" fill="#fc6" fill-opacity=".8"><title>lean/LetterDistortion.lean lines=275 degree=24</title></circle>
+<circle cx="1129.8" cy="317.6" r="10.6" fill="#fc6" fill-opacity=".8"><title>lean/Identification.lean lines=446 degree=43</title></circle>
+<circle cx="719.4" cy="714.2" r="3.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/lib.rs lines=28 degree=17</title></circle>
 <circle cx="710.9" cy="183.9" r="15.0" fill="#fc6" fill-opacity=".8"><title>lean/CodeCertificate.lean lines=902 degree=66</title></circle>
-<circle cx="1133.7" cy="179.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/planning.rs lines=1329 degree=1063</title></circle>
-<circle cx="555.3" cy="121.1" r="7.3" fill="#fc6" fill-opacity=".8"><title>lean/DescriptionDSL.lean lines=213 degree=22</title></circle>
-<circle cx="839.1" cy="637.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-audit/src/audit.rs lines=1272 degree=1064</title></circle>
-<circle cx="672.9" cy="207.6" r="10.2" fill="#fc6" fill-opacity=".8"><title>lean/Master.lean lines=416 degree=62</title></circle>
-<circle cx="975.1" cy="131.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/noise.rs lines=1018 degree=738</title></circle>
-<circle cx="934.0" cy="277.7" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/UnboundedEngine.lean lines=1077 degree=64</title></circle>
+<circle cx="1133.7" cy="179.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/planning.rs lines=1499 degree=64</title></circle>
+<circle cx="555.3" cy="121.1" r="7.3" fill="#fc6" fill-opacity=".8"><title>lean/DescriptionDSL.lean lines=213 degree=23</title></circle>
+<circle cx="147.7" cy="304.1" r="12.0" fill="#fc6" fill-opacity=".8"><title>lean/BridgeTheory.lean lines=572 degree=53</title></circle>
+<circle cx="1085.0" cy="734.4" r="5.5" fill="#fc6" fill-opacity=".8"><title>lean/FairnessFix.lean lines=120 degree=19</title></circle>
+<circle cx="1126.1" cy="182.9" r="7.9" fill="#fc6" fill-opacity=".8"><title>lean/EmpiricalMeasure.lean lines=251 degree=35</title></circle>
+<circle cx="839.1" cy="637.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-audit/src/audit.rs lines=1311 degree=77</title></circle>
+<circle cx="953.3" cy="573.3" r="8.5" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/examples/row_merge_library_measure.rs lines=291 degree=22</title></circle>
+<circle cx="672.9" cy="207.6" r="11.4" fill="#fc6" fill-opacity=".8"><title>lean/Master.lean lines=521 degree=76</title></circle>
+<circle cx="975.1" cy="131.7" r="15.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-extensions/src/noise.rs lines=1014 degree=54</title></circle>
+<circle cx="934.0" cy="277.7" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/UnboundedEngine.lean lines=1077 degree=69</title></circle>
 <circle cx="1103.0" cy="206.5" r="8.2" fill="#fc6" fill-opacity=".8"><title>lean/EvaluationSoundness.lean lines=272 degree=28</title></circle>
 <circle cx="482.7" cy="602.8" r="13.4" fill="#fc6" fill-opacity=".8"><title>lean/AttackBounds.lean lines=723 degree=56</title></circle>
-<circle cx="945.9" cy="313.6" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/diversity.rs lines=2369 degree=1356</title></circle>
-<circle cx="412.6" cy="626.8" r="7.6" fill="#fc6" fill-opacity=".8"><title>lean/Foundation.lean lines=229 degree=28</title></circle>
+<circle cx="945.9" cy="313.6" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/diversity.rs lines=2353 degree=122</title></circle>
+<circle cx="412.6" cy="626.8" r="11.9" fill="#fc6" fill-opacity=".8"><title>lean/Foundation.lean lines=563 degree=61</title></circle>
+<circle cx="725.1" cy="695.8" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-audit/src/premise_sims.rs lines=1600 degree=50</title></circle>
 <circle cx="698.2" cy="678.5" r="13.6" fill="#fc6" fill-opacity=".8"><title>lean/GeneralTheorems.lean lines=741 degree=59</title></circle>
-<circle cx="555.7" cy="379.8" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/shortcut_gate.rs lines=3191 degree=1888</title></circle>
-<circle cx="730.9" cy="349.1" r="10.7" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/examples/shortcut_gate_measure.rs lines=461 degree=347</title></circle>
-<circle cx="1060.2" cy="418.5" r="6.9" fill="#fc6" fill-opacity=".8"><title>lean/SeedDistinctness.lean lines=192 degree=17</title></circle>
-<circle cx="1037.6" cy="334.1" r="14.1" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/adversarial.rs lines=800 degree=525</title></circle>
-<circle cx="263.6" cy="283.3" r="3.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-rules/src/lib.rs lines=21 degree=5</title></circle>
-<circle cx="814.4" cy="223.9" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/MosaicExplosion.lean lines=2114 degree=125</title></circle>
-<circle cx="919.0" cy="531.8" r="8.3" fill="#fc6" fill-opacity=".8"><title>lean/ErrorPatternAttack.lean lines=275 degree=47</title></circle>
-<circle cx="374.7" cy="233.0" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/prompt_ast.rs lines=1191 degree=571</title></circle>
-<circle cx="359.4" cy="366.3" r="8.8" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/levels.rs lines=311 degree=289</title></circle>
-<circle cx="593.0" cy="665.0" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-verify/src/verify.rs lines=1716 degree=1209</title></circle>
-<circle cx="190.8" cy="433.3" r="9.6" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/tests/shortcut_gate_adversarial.rs lines=372 degree=263</title></circle>
-<circle cx="551.0" cy="106.3" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/complexity.rs lines=6189 degree=4230</title></circle>
-<circle cx="287.1" cy="119.6" r="9.6" fill="#fc6" fill-opacity=".8"><title>lean/AxesCardinality.lean lines=368 degree=29</title></circle>
-<circle cx="546.8" cy="590.1" r="15.6" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/src/leaderboard.rs lines=979 degree=620</title></circle>
-<circle cx="372.8" cy="102.6" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/bayes_select.rs lines=1427 degree=990</title></circle>
-<circle cx="498.3" cy="440.4" r="8.0" fill="#fc6" fill-opacity=".8"><title>lean/SemanticDrawing.lean lines=253 degree=15</title></circle>
-<circle cx="1102.2" cy="709.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-uniqueness/src/uniqueness.rs lines=3545 degree=2328</title></circle>
-<circle cx="1096.5" cy="505.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/manual_tests.rs lines=1285 degree=879</title></circle>
+<circle cx="555.7" cy="379.8" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/shortcut_gate.rs lines=3222 degree=153</title></circle>
+<circle cx="730.9" cy="349.1" r="11.1" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/examples/shortcut_gate_measure.rs lines=494 degree=29</title></circle>
+<circle cx="1060.2" cy="418.5" r="6.6" fill="#fc6" fill-opacity=".8"><title>lean/SeedDistinctness.lean lines=172 degree=15</title></circle>
+<circle cx="1037.6" cy="334.1" r="14.1" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/adversarial.rs lines=793 degree=47</title></circle>
+<circle cx="263.6" cy="283.3" r="3.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-rules/src/lib.rs lines=21 degree=3</title></circle>
+<circle cx="120.6" cy="403.2" r="13.0" fill="#fc6" fill-opacity=".8"><title>lean/BlocksDirect.lean lines=675 degree=76</title></circle>
+<circle cx="814.4" cy="223.9" r="16.0" fill="#fc6" fill-opacity=".8"><title>lean/MosaicExplosion.lean lines=2065 degree=123</title></circle>
+<circle cx="919.0" cy="531.8" r="8.3" fill="#fc6" fill-opacity=".8"><title>lean/ErrorPatternAttack.lean lines=275 degree=46</title></circle>
+<circle cx="374.7" cy="233.0" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-text/src/prompt_ast.rs lines=1191 degree=46</title></circle>
+<circle cx="142.9" cy="602.4" r="8.6" fill="#fc6" fill-opacity=".8"><title>lean/ParserCorrespondenceFortify2.lean lines=299 degree=31</title></circle>
+<circle cx="359.4" cy="366.3" r="9.8" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/levels.rs lines=382 degree=34</title></circle>
+<circle cx="593.0" cy="665.0" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-verify/src/verify.rs lines=1792 degree=78</title></circle>
+<circle cx="691.7" cy="332.7" r="12.5" fill="#fc6" fill-opacity=".8"><title>lean/PySetDirect.lean lines=629 degree=56</title></circle>
+<circle cx="190.8" cy="433.3" r="9.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/tests/shortcut_gate_adversarial.rs lines=394 degree=24</title></circle>
+<circle cx="551.0" cy="106.3" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/complexity.rs lines=6181 degree=234</title></circle>
+<circle cx="345.6" cy="235.5" r="12.8" fill="#fc6" fill-opacity=".8"><title>lean/InferenceLevelsFortify.lean lines=651 degree=63</title></circle>
+<circle cx="287.1" cy="119.6" r="9.4" fill="#fc6" fill-opacity=".8"><title>lean/AxesCardinality.lean lines=351 degree=29</title></circle>
+<circle cx="546.8" cy="590.1" r="15.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/src/leaderboard.rs lines=1005 degree=43</title></circle>
+<circle cx="372.8" cy="102.6" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/bayes_select.rs lines=2115 degree=107</title></circle>
+<circle cx="498.3" cy="440.4" r="7.0" fill="#fc6" fill-opacity=".8"><title>lean/SemanticDrawing.lean lines=195 degree=14</title></circle>
+<circle cx="1102.2" cy="709.7" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-uniqueness/src/uniqueness.rs lines=3553 degree=94</title></circle>
+<circle cx="944.4" cy="659.5" r="10.3" fill="#fc6" fill-opacity=".8"><title>lean/HelpersDirect.lean lines=427 degree=46</title></circle>
+<circle cx="1096.5" cy="505.1" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/manual_tests.rs lines=1285 degree=66</title></circle>
+<circle cx="89.9" cy="433.7" r="11.3" fill="#fc6" fill-opacity=".8"><title>lean/AdversarialGateFortify2.lean lines=508 degree=70</title></circle>
 <circle cx="1051.2" cy="320.6" r="12.8" fill="#fc6" fill-opacity=".8"><title>lean/BundleJoint.lean lines=652 degree=47</title></circle>
-<circle cx="317.7" cy="89.7" r="6.4" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/examples/adversarial_dump.rs lines=163 degree=148</title></circle>
-<circle cx="1023.8" cy="651.1" r="13.1" fill="#6cf" fill-opacity=".8"><title>crates/engine-verify/tests/parser_correspondence.rs lines=686 degree=654</title></circle>
+<circle cx="1107.6" cy="404.4" r="13.0" fill="#fc6" fill-opacity=".8"><title>lean/FairnessDirect.lean lines=673 degree=76</title></circle>
+<circle cx="317.7" cy="89.7" r="6.9" fill="#6cf" fill-opacity=".8"><title>crates/engine-cli/examples/adversarial_dump.rs lines=191 degree=13</title></circle>
+<circle cx="69.6" cy="241.0" r="8.1" fill="#fc6" fill-opacity=".8"><title>lean/SeedGrindingFortify2.lean lines=265 degree=24</title></circle>
+<circle cx="316.6" cy="82.4" r="16.0" fill="#6cf" fill-opacity=".8"><title>crates/engine-complexity/src/infer_select.rs lines=1231 degree=69</title></circle>
+<circle cx="1023.8" cy="651.1" r="13.1" fill="#6cf" fill-opacity=".8"><title>crates/engine-verify/tests/parser_correspondence.rs lines=686 degree=36</title></circle>
+<circle cx="639.9" cy="651.6" r="8.9" fill="#fc6" fill-opacity=".8"><title>lean/ExplosionCascade.lean lines=320 degree=29</title></circle>
 </svg>

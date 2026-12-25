@@ -6,9 +6,12 @@ hundreds of times.
 
 ## Canonical home (target state)
 
-Current debt, measured 2026-12-22 with namespace-aware statement
+Debt at that snapshot, measured 2026-12-22 with namespace-aware statement
 identity (see Ratchet gate): 62 exact-duplicate extra copies and
-30 full re-proof groups over 67 Lean files / 3,145 theorems.
+30 full re-proof groups over the then-current 73 Lean files / 3,340 theorems
+(re-measured 2026-12-22 after integrating the three *Fortify.lean
+files, which added zero duplicates: still 62 extra copies / 30 groups;
+historical snapshot, not re-measured over the current 77-file corpus).
 This exceeds the 57/27 baseline, so the organization gate currently
 fails; the rise came with integrated theory files and must be deduped
 or the baseline raised only by a reviewed change naming each duplicate. The

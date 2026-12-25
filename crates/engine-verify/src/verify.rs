@@ -30,9 +30,9 @@
 //! calls in Python), kept local so verify does not depend on the
 //! textgen module's surface; the two must agree byte for byte.
 
-use engine_core::blocks::{is_valid_token, Block, Drawing};
+use engine_core::blocks::{check_allocatable, is_valid_token, Block, Drawing};
 use engine_core::program::Task;
-use engine_core::{json_str, py_repr_str, py_splitlines};
+use engine_core::{json_f64, json_str, py_repr_str, py_splitlines};
 use engine_rules::rules::{check_rules, rule_has_witness, RuleResult, TEST_A_KINDS, TEST_B_KINDS};
 use std::collections::BTreeSet;
 
@@ -63,7 +63,9 @@ pub const COLOR_CODES_FALLBACK: [(&str, &str); 8] = [
 /// Malformed input yields a best-effort Drawing of the
 /// right size plus form issues. `alphabet=None` means any valid
 /// symbol token is allowed (unconstrained mode); colours are
-/// always restricted to `colors`.
+/// always restricted to `colors`. Zero/over-bound dimensions
+/// panic (anti-OOM gate); use [`try_parse_answer_text`] when
+/// dimensions come from an untrusted task.
 pub fn parse_answer_text(
     answer: &str,
     width: usize,
@@ -75,6 +77,19 @@ pub fn parse_answer_text(
     parse_answer_lines(&lines, width, height, alphabet, colors)
 }
 
+/// Checked [`parse_answer_text`]: zero/over-bound dimensions
+/// are a clean `Err` (same message), decided before allocating.
+pub fn try_parse_answer_text(
+    answer: &str,
+    width: usize,
+    height: usize,
+    alphabet: Option<&[String]>,
+    colors: &[String],
+) -> Result<(Drawing, Vec<String>), String> {
+    let lines = py_splitlines(answer);
+    try_parse_answer_lines(&lines, width, height, alphabet, colors)
+}
+
 /// [`parse_answer_text`] for an answer already split into lines
 /// (Python accepts a list/tuple of lines too).
 pub fn parse_answer_lines(
@@ -84,6 +99,18 @@ pub fn parse_answer_lines(
     alphabet: Option<&[String]>,
     colors: &[String],
 ) -> (Drawing, Vec<String>) {
+    try_parse_answer_lines(raw_lines, width, height, alphabet, colors)
+        .unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Checked [`parse_answer_lines`].
+pub fn try_parse_answer_lines(
+    raw_lines: &[String],
+    width: usize,
+    height: usize,
+    alphabet: Option<&[String]>,
+    colors: &[String],
+) -> Result<(Drawing, Vec<String>), String> {
     let mut issues: Vec<String> = Vec::new();
     let alphabet_set: Option<BTreeSet<&str>> =
         alphabet.map(|a| a.iter().map(|s| s.as_str()).collect());
@@ -94,6 +121,12 @@ pub fn parse_answer_lines(
             raw_lines.len()
         ));
     }
+    // Gate before allocating: a forged huge grid previously
+    // died inside `vec![...]` (capacity overflow / OOM kill);
+    // zero dimensions panicked later in `Drawing::new` with
+    // this same message. Valid task dimensions are far below
+    // the bound every other engine gate already refuses above.
+    check_allocatable(width, height)?;
     let mut grid: Vec<Vec<Option<Block>>> = vec![vec![None; width]; height];
     for (y, row) in grid.iter_mut().enumerate() {
         let line = raw_lines.get(y).map(|s| s.as_str()).unwrap_or("");
@@ -158,7 +191,7 @@ pub fn parse_answer_lines(
             }
         }
     }
-    (Drawing::new(width, height, grid), issues)
+    Ok((Drawing::new(width, height, grid), issues))
 }
 
 /// Render a Drawing as canonical answer text (the exact inverse of
@@ -186,6 +219,19 @@ pub fn parse_symbol_answer(
     parse_symbol_lines(&lines, width, height, colors, symbols)
 }
 
+/// Checked [`parse_symbol_answer`]: zero/over-bound dimensions
+/// are a clean `Err` (same message), decided before allocating.
+pub fn try_parse_symbol_answer(
+    answer: &str,
+    width: usize,
+    height: usize,
+    colors: &[String],
+    symbols: Option<&[String]>,
+) -> Result<(Drawing, Vec<String>), String> {
+    let lines = py_splitlines(answer);
+    try_parse_symbol_lines(&lines, width, height, colors, symbols)
+}
+
 /// [`parse_symbol_answer`] for pre-split lines.
 pub fn parse_symbol_lines(
     raw_lines: &[String],
@@ -194,6 +240,18 @@ pub fn parse_symbol_lines(
     colors: &[String],
     symbols: Option<&[String]>,
 ) -> (Drawing, Vec<String>) {
+    try_parse_symbol_lines(raw_lines, width, height, colors, symbols)
+        .unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Checked [`parse_symbol_lines`].
+pub fn try_parse_symbol_lines(
+    raw_lines: &[String],
+    width: usize,
+    height: usize,
+    colors: &[String],
+    symbols: Option<&[String]>,
+) -> Result<(Drawing, Vec<String>), String> {
     let mut issues: Vec<String> = Vec::new();
     let colors_set: BTreeSet<&str> = colors.iter().map(|s| s.as_str()).collect();
     let symbols_set: Option<BTreeSet<&str>> =
@@ -204,13 +262,17 @@ pub fn parse_symbol_lines(
             raw_lines.len()
         ));
     }
-    let expected_length = 2 * width;
+    // Saturating: `2 * width` overflowed for a forged
+    // width > usize::MAX/2 before the allocation gate below
+    // could refuse the grid cleanly.
+    let expected_length = width.saturating_mul(2);
+    check_allocatable(width, height)?;
     let mut grid: Vec<Vec<Option<Block>>> = vec![vec![None; width]; height];
     for (y, row) in grid.iter_mut().enumerate() {
         let line = raw_lines.get(y).map(|s| s.as_str()).unwrap_or("");
         let chars: Vec<char> = line.chars().collect();
         if chars.len() != expected_length {
-            if chars.len() == expected_length + 1 && line.ends_with('.') {
+            if Some(chars.len()) == expected_length.checked_add(1) && line.ends_with('.') {
                 issues.push(format!(
                     "line {y} has {} characters, expected {expected_length} \
                      (trailing period)",
@@ -277,7 +339,7 @@ pub fn parse_symbol_lines(
             }
         }
     }
-    (Drawing::new(width, height, grid), issues)
+    Ok((Drawing::new(width, height, grid), issues))
 }
 
 // ---------------------------------------------------------------------------
@@ -314,36 +376,33 @@ fn symbol_answer_rows(answer_lines: &[String], width: usize) -> Vec<Option<Vec<S
         .iter()
         .map(|line| {
             let text = line.trim();
-            let mut chars: Vec<char> = text.chars().collect();
-            if chars.len() == 2 * width + 1 && text.ends_with('.') {
-                chars.pop();
-            }
+            let n_chars = text.chars().count();
+            // Checked: `2 * width + 1` overflowed on forged widths.
+            let drop_last = width
+                .checked_mul(2)
+                .and_then(|n| n.checked_add(1))
+                .is_some_and(|n| n == n_chars)
+                && text.ends_with('.');
+            let mut chars = text.chars().take(n_chars - usize::from(drop_last));
             let mut tokens = Vec::new();
-            let mut i = 0;
-            while i + 1 < chars.len() {
-                let pair: String = chars[i..i + 2].iter().collect();
-                if pair == ".." {
+            while let (Some(a), Some(b)) = (chars.next(), chars.next()) {
+                if a == '.' && b == '.' {
                     tokens.push(EMPTY_CELL.to_string());
                 } else if let Some((color, _)) = COLOR_CODES_FALLBACK
                     .iter()
-                    .find(|(_, code)| code.starts_with(chars[i]))
+                    .find(|(_, code)| code.starts_with(a))
                 {
-                    tokens.push(format!("{color}={}", chars[i + 1]));
+                    tokens.push(format!("{color}={b}"));
                 } else {
-                    tokens.push(pair);
+                    tokens.push(format!("{a}{b}"));
                 }
-                i += 2;
             }
             Some(tokens)
         })
         .collect()
 }
 
-fn row_content_matches(
-    tokens: Option<&Vec<String>>,
-    ideal_tokens: &[String],
-    width: usize,
-) -> usize {
+fn row_content_matches(tokens: Option<&Vec<String>>, ideal_tokens: &[&str], width: usize) -> usize {
     let tokens = match tokens {
         Some(t) => t,
         None => return 0,
@@ -351,24 +410,23 @@ fn row_content_matches(
     if tokens.len() == width + 1 {
         // A width+1 row is read as a single duplicated cell: the
         // single deletion maximising matches is chosen.
-        let mut best = 0;
-        for i in 0..tokens.len() {
-            let candidate: Vec<&String> = tokens
-                .iter()
-                .enumerate()
-                .filter(|(j, _)| *j != i)
-                .map(|(_, t)| t)
-                .collect();
-            let matches = candidate
-                .iter()
-                .enumerate()
-                .filter(|(x, token)| *x < ideal_tokens.len() && **token == &ideal_tokens[*x])
-                .count();
-            if matches > best {
-                best = matches;
-            }
+        // Prefix/suffix match counts make this linear; the old
+        // scan rebuilt a candidate Vec per deletion (quadratic
+        // time and allocation per row). Deleting position i
+        // keeps tokens[..i] at their own index and shifts
+        // tokens[i+1..] one index left.
+        let n = tokens.len();
+        let mut prefix = vec![0usize; n + 1];
+        for j in 0..n {
+            prefix[j + 1] =
+                prefix[j] + usize::from(j < ideal_tokens.len() && tokens[j] == ideal_tokens[j]);
         }
-        return best;
+        let mut suffix = vec![0usize; n + 1];
+        for j in (1..n).rev() {
+            suffix[j] = suffix[j + 1]
+                + usize::from(j - 1 < ideal_tokens.len() && tokens[j] == ideal_tokens[j - 1]);
+        }
+        return (0..n).map(|i| prefix[i] + suffix[i + 1]).max().unwrap_or(0);
     }
     (0..tokens.len().min(width))
         .filter(|x| *x < ideal_tokens.len() && tokens[*x] == ideal_tokens[*x])
@@ -382,16 +440,22 @@ fn content_diagnostics(
     width: usize,
     height: usize,
 ) -> (f64, usize, usize) {
-    let ideal_rows: Vec<Vec<String>> = format_drawing(ideal)
-        .iter()
-        .map(|line| line.split(',').map(|s| s.to_string()).collect())
-        .collect();
-    let total = width * height;
+    // Borrowed tokens: splitting the formatted ideal into owned
+    // Strings allocated one String per cell on every scored
+    // answer; `&str` slices compare identically.
+    let ideal_lines = format_drawing(ideal);
+    // Saturating: forged huge dimensions must not overflow;
+    // the true total is unrepresentable, and the score then
+    // honestly reads as ~0 matching of a huge grid.
+    let total = width.saturating_mul(height);
     let mut matching = 0;
     for y in 0..height {
         let tokens = rows.get(y).and_then(|r| r.as_ref());
-        let ideal_tokens: &[String] = ideal_rows.get(y).map(|r| r.as_slice()).unwrap_or(&[]);
-        matching += row_content_matches(tokens, ideal_tokens, width);
+        let ideal_tokens: Vec<&str> = ideal_lines
+            .get(y)
+            .map(|line| line.split(',').collect())
+            .unwrap_or_default();
+        matching += row_content_matches(tokens, &ideal_tokens, width);
     }
     let score = if total > 0 {
         matching as f64 / total as f64
@@ -404,9 +468,12 @@ fn content_diagnostics(
 fn word_row_clean(
     line: &str,
     width: usize,
-    alphabet: Option<&[String]>,
-    colors: &[String],
+    alphabet_set: &Option<BTreeSet<&str>>,
+    colors_set: &BTreeSet<&str>,
 ) -> bool {
+    // The caller builds the vocabulary sets once per answer;
+    // rebuilding them per row was O(height x vocabulary)
+    // allocation on every scored answer.
     let cells: Vec<&str> = if line.is_empty() {
         Vec::new()
     } else {
@@ -415,9 +482,6 @@ fn word_row_clean(
     if cells.len() != width {
         return false;
     }
-    let alphabet_set: Option<BTreeSet<&str>> =
-        alphabet.map(|a| a.iter().map(|s| s.as_str()).collect());
-    let colors_set: BTreeSet<&str> = colors.iter().map(|s| s.as_str()).collect();
     for raw in cells {
         let token = raw.trim();
         if token.is_empty() || token == EMPTY_CELL {
@@ -430,7 +494,7 @@ fn word_row_clean(
         if !colors_set.contains(color) {
             return false;
         }
-        if let Some(set) = &alphabet_set {
+        if let Some(set) = alphabet_set {
             if !set.contains(symbol) {
                 return false;
             }
@@ -444,44 +508,41 @@ fn word_row_clean(
 fn symbol_row_clean(
     line: &str,
     width: usize,
-    colors: &[String],
-    symbols: Option<&[String]>,
+    allowed_letters: &BTreeSet<char>,
+    symbols_set: &Option<BTreeSet<&str>>,
 ) -> bool {
-    let chars: Vec<char> = line.chars().collect();
-    if chars.len() != 2 * width {
-        return false;
-    }
-    let allowed_letters: BTreeSet<char> = colors
-        .iter()
-        .filter_map(|color| {
-            COLOR_CODES_FALLBACK
-                .iter()
-                .find(|(c, _)| c == color)
-                .and_then(|(_, code)| code.chars().next())
-        })
-        .collect();
-    let symbols_set: Option<BTreeSet<&str>> =
-        symbols.map(|s| s.iter().map(|v| v.as_str()).collect());
-    let mut i = 0;
-    while i < chars.len() {
-        if chars[i] == '.' && chars[i + 1] == '.' {
-            i += 2;
+    // Vocabulary sets are built once per answer by the caller
+    // (previously rebuilt per row), and cells are read as char
+    // pairs without collecting a Vec<char> or a String per cell.
+    // A row is clean iff it holds exactly `width` pairs and
+    // every pair is valid -- the same predicate as the old
+    // length-first check, since any failure returns false.
+    let mut chars = line.chars();
+    let mut pairs = 0usize;
+    loop {
+        let (a, b) = match (chars.next(), chars.next()) {
+            (None, None) => break,
+            (Some(a), Some(b)) => (a, b),
+            _ => return false,
+        };
+        pairs += 1;
+        if a == '.' && b == '.' {
             continue;
         }
-        if !allowed_letters.contains(&chars[i]) {
+        if !allowed_letters.contains(&a) {
             return false;
         }
-        let symbol = chars[i + 1].to_string();
-        if let Some(set) = &symbols_set {
-            if !set.contains(symbol.as_str()) {
+        let mut buf = [0u8; 4];
+        let symbol = b.encode_utf8(&mut buf);
+        if let Some(set) = symbols_set {
+            if !set.contains(&*symbol) {
                 return false;
             }
-        } else if chars[i + 1] == '.' || !is_valid_token(&symbol) {
+        } else if b == '.' || !is_valid_token(symbol) {
             return false;
         }
-        i += 2;
     }
-    true
+    pairs == width
 }
 
 /// Fraction of rows with no form issue, denominator
@@ -543,17 +604,6 @@ fn issue_line_number(issue: &str) -> Option<usize> {
 // ---------------------------------------------------------------------------
 // Results
 // ---------------------------------------------------------------------------
-
-/// Render a float for JSON: finite values keep their exact
-/// `Display` form; non-finite values (corrupt fields) become
-/// `null`, never a bare `NaN`/`inf` token (2026-12-20 audit).
-fn json_f64(x: f64) -> String {
-    if x.is_finite() {
-        format!("{x}")
-    } else {
-        "null".to_string()
-    }
-}
 
 /// The WRITE item result for one answer. Field meanings exactly as
 /// Python `WriteResult` (see module docs).
@@ -1056,10 +1106,21 @@ pub fn verify_drawing(task: &Task, drawing: &Drawing) -> WriteResult {
 /// letter + symbol per cell). A form failure gives 0 overall and 0
 /// on both tests that exist; per-rule diagnostics are still
 /// recorded on the best-effort reading. Panics on an unknown format
-/// (Python raises `ValueError`).
+/// (Python raises `ValueError`) or a forged over-bound task;
+/// use [`try_verify_answer`] for untrusted format/task.
 pub fn verify_answer(task: &Task, answer: &str, format: &str) -> WriteResult {
     let lines = py_splitlines(answer);
     verify_answer_lines(task, &lines, format)
+}
+
+/// Checked [`verify_answer`]: unknown format and zero/over-bound
+/// task dimensions are clean `Err`s (same messages), decided
+/// before parsing/allocating. A form failure in the answer
+/// itself is still a scored `WriteResult`, never an `Err`:
+/// only the caller's format/task can error here.
+pub fn try_verify_answer(task: &Task, answer: &str, format: &str) -> Result<WriteResult, String> {
+    let lines = py_splitlines(answer);
+    try_verify_answer_lines(task, &lines, format)
 }
 
 /// Parsed answer: drawing, form issues, answer rows, per-row clean flags.
@@ -1067,18 +1128,31 @@ type ParsedAnswer = (Drawing, Vec<String>, Vec<Option<Vec<String>>>, Vec<bool>);
 
 /// [`verify_answer`] for an answer already split into lines.
 pub fn verify_answer_lines(task: &Task, lines: &[String], format: &str) -> WriteResult {
+    try_verify_answer_lines(task, lines, format).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Checked [`verify_answer_lines`].
+pub fn try_verify_answer_lines(
+    task: &Task,
+    lines: &[String],
+    format: &str,
+) -> Result<WriteResult, String> {
     if format != "word" && format != "symbol" {
-        panic!(
+        return Err(format!(
             "unknown answer format {} (expected 'word' or 'symbol')",
             py_repr_str(format)
-        );
+        ));
     }
+    // Forged-task gate up front, so the parsers below (which
+    // panic on over-bound dimensions) are never reached with
+    // dimensions this entry point has not already refused.
+    check_allocatable(task.width, task.height)?;
     // Declared line-whitespace equivalence (2026-12-21): blank
     // lines and leading/trailing whitespace are a form defect,
     // never a verdict zero. Normalize before parsing; record
     // the defect in form after the verdict is decided.
     let expected_chars = if format == "symbol" {
-        2 * task.width
+        task.width.saturating_mul(2)
     } else {
         usize::MAX
     };
@@ -1113,9 +1187,20 @@ pub fn verify_answer_lines(task: &Task, lines: &[String], format: &str) -> Write
         drawing = parsed.0;
         issues = parsed.1;
         rows = symbol_answer_rows(lines, width);
+        let allowed_letters: BTreeSet<char> = colors
+            .iter()
+            .filter_map(|color| {
+                COLOR_CODES_FALLBACK
+                    .iter()
+                    .find(|(c, _)| c == color)
+                    .and_then(|(_, code)| code.chars().next())
+            })
+            .collect();
+        let symbols_set: Option<BTreeSet<&str>> =
+            symbols.map(|s| s.iter().map(|v| v.as_str()).collect());
         row_clean = lines
             .iter()
-            .map(|line| symbol_row_clean(line, width, colors, symbols))
+            .map(|line| symbol_row_clean(line, width, &allowed_letters, &symbols_set))
             .collect();
     } else {
         let alphabet: Option<&[String]> = if unconstrained {
@@ -1127,9 +1212,12 @@ pub fn verify_answer_lines(task: &Task, lines: &[String], format: &str) -> Write
         drawing = parsed.0;
         issues = parsed.1;
         rows = word_answer_rows(lines);
+        let alphabet_set: Option<BTreeSet<&str>> =
+            alphabet.map(|a| a.iter().map(|s| s.as_str()).collect());
+        let colors_set: BTreeSet<&str> = colors.iter().map(|s| s.as_str()).collect();
         row_clean = lines
             .iter()
-            .map(|line| word_row_clean(line, width, alphabet, colors))
+            .map(|line| word_row_clean(line, width, &alphabet_set, &colors_set))
             .collect();
     }
     let n_answer_lines = lines.len();
@@ -1162,7 +1250,7 @@ pub fn verify_answer_lines(task: &Task, lines: &[String], format: &str) -> Write
     // Count agrees with the list, including a uniqueness issue
     // on a cleanly parsed answer (previously count 0 there).
     result.form_issue_count = result.form_issues.len();
-    result
+    Ok(result)
 }
 
 // ---------------------------------------------------------------------------
@@ -1390,6 +1478,24 @@ mod tests {
         let dup = verify_answer(&t, "red=*,red=*,.,red=*\n.,blue=#,.", "word");
         assert_eq!(dup.verdict, 0.0);
         assert_eq!(dup.content_cells_matching, 6);
+
+        // Checked twin: same verdict; unknown format and a
+        // forged huge task are Err, a wrong answer is not.
+        assert_eq!(
+            try_verify_answer(&t, "red=*,.,red=*\n.,blue=#,.", "word")
+                .unwrap()
+                .verdict,
+            1.0
+        );
+        assert!(try_verify_answer(&t, "garbage", "word").is_ok());
+        assert_eq!(
+            try_verify_answer(&t, "", "bogus").unwrap_err(),
+            "unknown answer format 'bogus' (expected 'word' or 'symbol')"
+        );
+        let mut forged = t.clone();
+        forged.width = 1_000_000;
+        forged.height = 1_000_000;
+        assert!(try_verify_answer(&forged, "", "word").is_err());
 
         // Symbol format perfect answer.
         let sym = verify_answer(&t, "R*..R*\n..B#..", "symbol");
@@ -1626,12 +1732,7 @@ mod tests {
     }
 
     fn nested_fnv(s: &str) -> (usize, u64) {
-        let mut h: u64 = 14695981039346656037;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(1099511628211);
-        }
-        (s.len(), h)
+        (s.len(), engine_core::fnv1a(s))
     }
 
     fn nested_bare(s: &str) -> usize {
@@ -1744,5 +1845,50 @@ mod tests {
             (686, 0xf1aef7c79eb4ceda),
             "actual fingerprint for {joined}"
         );
+    }
+
+    #[test]
+    #[should_panic(expected = "exceeds 16777216 cells")]
+    fn parse_huge_grid_refused_before_allocation() {
+        // Previously this attempted a 10^12-cell allocation and
+        // the process was OOM-killed; now the size gate refuses
+        // it with a clean panic before allocating.
+        let _ = parse_answer_text("", 1_000_000, 1_000_000, None, &[]);
+    }
+
+    #[test]
+    #[should_panic(expected = "exceeds 16777216 cells")]
+    fn parse_symbol_huge_width_refused_not_overflow() {
+        // `2 * width` overflowed before the gate could run.
+        let _ = parse_symbol_answer("", usize::MAX, 1, &[], None);
+    }
+
+    #[test]
+    fn try_parse_and_try_verify_checked_twins() {
+        // Same refusals as the panicking wrappers, as Err.
+        assert!(try_parse_answer_text("", 1_000_000, 1_000_000, None, &[]).is_err());
+        assert!(try_parse_answer_text("", 0, 1, None, &[]).is_err());
+        assert!(try_parse_symbol_answer("", usize::MAX, 1, &[], None).is_err());
+        let (drawing, issues) =
+            try_parse_answer_text("red=*", 1, 1, None, &["red".to_string()]).unwrap();
+        assert_eq!(drawing.n_filled(), 1);
+        assert!(issues.is_empty());
+    }
+
+    #[test]
+    fn width_plus_one_row_best_deletion() {
+        // Ideal row red=*,.,red=*; answer duplicates the first
+        // cell: deleting it matches all 3, any other deletion
+        // matches fewer. Linear prefix/suffix scan must agree
+        // with the old quadratic candidate scan.
+        let tokens: Vec<String> = ["red=*", "red=*", ".", "red=*"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let ideal = ["red=*", ".", "red=*"];
+        assert_eq!(row_content_matches(Some(&tokens), &ideal, 3), 3);
+        let tokens: Vec<String> = ["x", "y", "z", "w"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(row_content_matches(Some(&tokens), &ideal, 3), 0);
+        assert_eq!(row_content_matches(None, &ideal, 3), 0);
     }
 }

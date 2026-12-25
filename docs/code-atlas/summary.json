@@ -1,26 +1,28 @@
 {
  "stats": {
-  "schema_version": 6,
-  "rust_files": 78,
-  "lean_files": 53,
-  "proof_cards": 78,
-  "nodes": 38122,
-  "edges": 77123,
-  "lines_indexed": 164770,
-  "items": 37903,
+  "schema_version": 9,
+  "rust_files": 91,
+  "lean_files": 87,
+  "proof_cards": 91,
+  "nodes": 10365,
+  "edges": 11457,
+  "lines_indexed": 199471,
+  "items": 10086,
   "edges_by_dimension": {
-   "D1_structure": 7625,
-   "D2_declared": 430,
-   "D3_semantic": 68882,
-   "D4_proof": 186
+   "D1_structure": 9964,
+   "D2_declared": 475,
+   "D3_semantic": 764,
+   "D4_proof": 254
   },
   "edges_by_precision": {
-   "compiler": 68815,
-   "declared-text": 460,
-   "exact": 7848
+   "approximate": 667,
+   "declared-text": 535,
+   "exact": 10255
   },
-  "proof_mentions_only": 0,
-  "proof_declared_links": 108,
+  "proof_mentions_only": 1,
+  "proof_declared_links": 163,
+  "dependencies_outside_root": [],
+  "dependencies_outside_root_count": 0,
   "cargo_dependencies_by_kind": {
    "dev": 1,
    "normal": 36
@@ -30,30 +32,270 @@
   "stem_proof_links": 0,
   "declared_proof_links": 0,
   "inferred_extraction_links": 0,
-  "extraction_link_ambiguities": 3,
+  "extraction_link_ambiguities": 13,
   "extraction_configs_seen": 0,
   "proof_drift_cards": 0,
   "security_audit_baseline": "not_declared",
-  "unproven_suggestions": 19,
+  "unproven_suggestions": 30,
+  "unproven_suggestions_total": 30,
+  "unproven_suggestions_cap": 50,
+  "compression_candidates_shown": 50,
+  "compression_candidates_total": 2836,
+  "compression_candidates_cap": 50,
   "fuzz_targets": 50,
-  "fuzz_targets_runnable": 3,
+  "fuzz_targets_runnable": 4,
   "fuzz_harnesses_discovered": 3,
-  "lean_import_edges": 67,
-  "lean_imports_seen": 67,
+  "lean_import_edges": 97,
+  "lean_imports_seen": 97,
   "lean_imports_unresolved": 0,
   "ambiguous_lean_basenames": 0,
-  "scip": {
-   "documents": 77,
-   "definitions": 29271,
-   "references": 188186,
-   "imports": 0,
-   "local_symbol_nodes_scoped": 23420,
-   "multi_definition_symbols_scoped": 19,
-   "rust_files_not_indexed": [
-    "crates/engine-verify/src/kani_proofs.rs"
-   ]
+  "ambiguous_lean_basenames_declared_in_cards": 0,
+  "cards_with_ambiguous_recorded_hash": 0,
+  "extraction_misses": 290,
+  "extraction_miss_examples": [
+   {
+    "path": "crates/engine-audit/src/stereotypy.rs",
+    "line": 374,
+    "text": "pub proof_level: &'static str,",
+    "text_chars": 30,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-audit/src/stereotypy.rs",
+    "line": 384,
+    "text": "inter / union",
+    "text_chars": 13,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-cli/examples/legacy_dump.rs",
+    "line": 382,
+    "text": "f: impl Fn(&'a Json) -> Option<T>,",
+    "text_chars": 34,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-cli/src/battery.rs",
+    "line": 1433,
+    "text": "Arithmetic(i64, i64, &'static str),",
+    "text_chars": 35,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-cli/src/battery.rs",
+    "line": 1435,
+    "text": "Word(&'static str),",
+    "text_chars": 19,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-cli/src/battery.rs",
+    "line": 2085,
+    "text": "let mut last_cross_collision: Option<&'static str> = None;",
+    "text_chars": 58,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-cli/src/battery.rs",
+    "line": 2129,
+    "text": "let mut cross_rejected_cache: HashMap<(usize, u64), &'static str> = HashMap::new();",
+    "text_chars": 83,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-cli/src/ui.rs",
+    "line": 666,
+    "text": "name: &'static str,",
+    "text_chars": 19,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-cli/src/ui.rs",
+    "line": 667,
+    "text": "base: &'static str,",
+    "text_chars": 19,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-cli/src/ui.rs",
+    "line": 668,
+    "text": "prefixes: &'static [&'static str],",
+    "text_chars": 34,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-cli/src/ui.rs",
+    "line": 669,
+    "text": "domains: &'static [&'static str],",
+    "text_chars": 33,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-cli/src/ui.rs",
+    "line": 934,
+    "text": "let mut ranked: Vec<(usize, String, &'static str)> = Vec::new();",
+    "text_chars": 64,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/examples/infer_kernel_robust_measure.rs",
+    "line": 87,
+    "text": "name: &'static str,",
+    "text_chars": 19,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/examples/row_merge_measure.rs",
+    "line": 152,
+    "text": "mut score_of: impl FnMut(usize) -> f64,",
+    "text_chars": 39,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/src/diagnostic.rs",
+    "line": 145,
+    "text": "pub action: &'static str,",
+    "text_chars": 25,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/src/diversity.rs",
+    "line": 414,
+    "text": "a.intersection(b).count() as f64 / union as f64",
+    "text_chars": 47,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/src/error_patterns.rs",
+    "line": 2263,
+    "text": "cmp.shared_weaknesses.len() as f64 / union as f64",
+    "text_chars": 49,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/src/infer_kernel.rs",
+    "line": 1151,
+    "text": "pub strategy: &'static str,",
+    "text_chars": 27,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/src/infer_select.rs",
+    "line": 710,
+    "text": "pub strategy: &'static str,",
+    "text_chars": 27,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/src/pcas_lc.rs",
+    "line": 662,
+    "text": "field: &'static str,",
+    "text_chars": 20,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/src/pcas_lc.rs",
+    "line": 667,
+    "text": "field: &'static str,",
+    "text_chars": 20,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/src/pcas_lc.rs",
+    "line": 674,
+    "text": "field: &'static str,",
+    "text_chars": 20,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/src/pcas_lc.rs",
+    "line": 679,
+    "text": "reason: &'static str,",
+    "text_chars": 21,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/src/pcas_lc.rs",
+    "line": 684,
+    "text": "reason: &'static str,",
+    "text_chars": 21,
+    "text_truncated": false
+   },
+   {
+    "path": "crates/engine-complexity/src/pcas_lc.rs",
+    "line": 696,
+    "text": "reason: &'static str,",
+    "text_chars": 21,
+    "text_truncated": false
+   }
+  ],
+  "extraction_miss_examples_shown": 25,
+  "extraction_miss_examples_total": 290,
+  "extraction_miss_examples_cap": 25,
+  "lossy_utf8_files": [],
+  "lossy_utf8_replacements": 0,
+  "scip": null,
+  "semantic_precision": "approximate",
+  "premise_leaves": 73,
+  "premise_by_status": {
+   "proven": 16,
+   "mirrored": 0,
+   "tested": 7,
+   "partial": 5,
+   "empirical": 7,
+   "unlinked": 38
   },
-  "semantic_precision": "compiler"
+  "premise_discharged": 23,
+  "premise_empirical": 7,
+  "premise_unlinked": 38,
+  "premise_links": 153,
+  "premise_links_fresh": 153,
+  "premise_links_stale": 0,
+  "premise_links_missing": 0,
+  "premise_errors": 0,
+  "premise_warnings": 0,
+  "premise_ok": true,
+  "premise_unlinked_ids": [
+   "2.2.2",
+   "2.2.3",
+   "2.2.4",
+   "2.2.5",
+   "4.2.1",
+   "4.2.2",
+   "4.2.3",
+   "4.3.1",
+   "4.3.2",
+   "4.3.3",
+   "5.2.1",
+   "5.2.2",
+   "5.2.3",
+   "5.2.4",
+   "5.2.5",
+   "5.2.6",
+   "6.2.1",
+   "6.2.2",
+   "6.2.3",
+   "7.2.1",
+   "7.2.2",
+   "7.2.3",
+   "7.2.4",
+   "7.2.5",
+   "8.1.1",
+   "8.1.2",
+   "8.1.3",
+   "8.2.1",
+   "8.2.2",
+   "8.2.3",
+   "9.2.1",
+   "9.2.2",
+   "9.2.3",
+   "D1",
+   "D2",
+   "D3",
+   "D4",
+   "D5"
+  ],
+  "premise_stale_ids": []
  },
  "dimensions": {
   "D1_structure": "containment: crate/file/item hierarchy",
@@ -79,32 +321,52 @@
   "proof_cards_required": true,
   "lean_files_without_proof_link": [
    "lean/Bridge.lean",
+   "lean/BridgeTheory.lean",
    "lean/BundleJoint.lean",
    "lean/CappedScores.lean",
+   "lean/ConditionalIdentification.lean",
+   "lean/CorrespondenceGap.lean",
+   "lean/DefinitionsIntegrated.lean",
+   "lean/DifficultyLadder.lean",
    "lean/Dominance.lean",
+   "lean/ExplosionCascade.lean",
    "lean/FinalTraining.lean",
    "lean/GeneralTheorems.lean",
    "lean/GeneralTrainingNecessity.lean",
+   "lean/GeneralizedProof.lean",
+   "lean/GrandProof.lean",
    "lean/Master.lean",
-   "lean/RedCounterexamples.lean"
+   "lean/ReasoningVsMemorization.lean",
+   "lean/RedCounterexamples.lean",
+   "lean/TransferChain.lean",
+   "lean/TransformerProcessor.lean"
   ],
   "gap_signals": {
    "lean_sorry_admit": {
     "count": 0,
     "files": 0,
     "examples": [],
+    "examples_shown": 0,
+    "examples_total": 0,
+    "examples_cap": 25,
     "precision": "textual-signal"
    },
    "lean_axiom_decl": {
     "count": 0,
     "files": 0,
     "examples": [],
+    "examples_shown": 0,
+    "examples_total": 0,
+    "examples_cap": 25,
     "precision": "textual-signal"
    },
    "rust_unsafe": {
     "count": 0,
     "files": 0,
     "examples": [],
+    "examples_shown": 0,
+    "examples_total": 0,
+    "examples_cap": 25,
     "precision": "textual-signal"
    }
   },
@@ -117,51 +379,60 @@
  "security_audit": {
   "label": "measured textual signals and hash drift; not a vulnerability audit",
   "denominators": {
-   "rust_files": 78,
-   "rust_lines": 108735,
-   "lean_files": 53,
-   "lean_lines": 56035,
-   "proof_cards": 78,
-   "linked_rust_lean_pairs": 108
+   "rust_files": 91,
+   "rust_lines": 126792,
+   "lean_files": 87,
+   "lean_lines": 72679,
+   "proof_cards": 91,
+   "linked_rust_lean_pairs": 163
   },
   "signals": {
    "rust_unsafe": {
     "count": 0,
     "files": 0,
-    "denominator_files": 78,
-    "denominator_lines": 108735,
+    "denominator_files": 91,
+    "denominator_lines": 126792,
     "per_1000_lines": 0.0,
     "examples_capped": [],
     "examples_capped_at": 0,
+    "examples_shown": 0,
+    "examples_total": 0,
+    "examples_cap": 25,
     "precision": "textual-signal",
     "claim": "review surface only; not a vulnerability"
    },
    "lean_sorry_admit": {
     "count": 0,
     "files": 0,
-    "denominator_files": 53,
-    "denominator_lines": 56035,
+    "denominator_files": 87,
+    "denominator_lines": 72679,
     "per_1000_lines": 0.0,
     "examples_capped": [],
     "examples_capped_at": 0,
+    "examples_shown": 0,
+    "examples_total": 0,
+    "examples_cap": 25,
     "precision": "textual-signal",
     "claim": "review surface only; not a vulnerability"
    },
    "lean_axiom_decl": {
     "count": 0,
     "files": 0,
-    "denominator_files": 53,
-    "denominator_lines": 56035,
+    "denominator_files": 87,
+    "denominator_lines": 72679,
     "per_1000_lines": 0.0,
     "examples_capped": [],
     "examples_capped_at": 0,
+    "examples_shown": 0,
+    "examples_total": 0,
+    "examples_cap": 25,
     "precision": "textual-signal",
     "claim": "review surface only; not a vulnerability"
    }
   },
   "proof_card_drift": {
-   "cards_checked": 78,
-   "matched": 78,
+   "cards_checked": 91,
+   "matched": 91,
    "drifted_count": 0,
    "drifted": [],
    "unchecked_cards": [],
@@ -181,6 +452,23 @@
    "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
    "evidence": {
     "lean_file": "lean/Bridge.lean"
+   },
+   "acceptance_gates": [
+    "human_or_model_review_of_evidence",
+    "lean_build_no_sorryAx_where_lean_claimed",
+    "rust_tests_and_equivalence_where_code_claimed",
+    "fuzz_or_property_tests_where_edge_cases_claimed",
+    "proof_map_and_organization_gates_where_cards_claimed"
+   ]
+  },
+  {
+   "kind": "propose_declared_proof_link_review",
+   "target": "lean/BridgeTheory.lean",
+   "status": "unproven_suggestion",
+   "claimed_as_proven": false,
+   "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
+   "evidence": {
+    "lean_file": "lean/BridgeTheory.lean"
    },
    "acceptance_gates": [
     "human_or_model_review_of_evidence",
@@ -226,12 +514,97 @@
   },
   {
    "kind": "propose_declared_proof_link_review",
+   "target": "lean/ConditionalIdentification.lean",
+   "status": "unproven_suggestion",
+   "claimed_as_proven": false,
+   "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
+   "evidence": {
+    "lean_file": "lean/ConditionalIdentification.lean"
+   },
+   "acceptance_gates": [
+    "human_or_model_review_of_evidence",
+    "lean_build_no_sorryAx_where_lean_claimed",
+    "rust_tests_and_equivalence_where_code_claimed",
+    "fuzz_or_property_tests_where_edge_cases_claimed",
+    "proof_map_and_organization_gates_where_cards_claimed"
+   ]
+  },
+  {
+   "kind": "propose_declared_proof_link_review",
+   "target": "lean/CorrespondenceGap.lean",
+   "status": "unproven_suggestion",
+   "claimed_as_proven": false,
+   "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
+   "evidence": {
+    "lean_file": "lean/CorrespondenceGap.lean"
+   },
+   "acceptance_gates": [
+    "human_or_model_review_of_evidence",
+    "lean_build_no_sorryAx_where_lean_claimed",
+    "rust_tests_and_equivalence_where_code_claimed",
+    "fuzz_or_property_tests_where_edge_cases_claimed",
+    "proof_map_and_organization_gates_where_cards_claimed"
+   ]
+  },
+  {
+   "kind": "propose_declared_proof_link_review",
+   "target": "lean/DefinitionsIntegrated.lean",
+   "status": "unproven_suggestion",
+   "claimed_as_proven": false,
+   "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
+   "evidence": {
+    "lean_file": "lean/DefinitionsIntegrated.lean"
+   },
+   "acceptance_gates": [
+    "human_or_model_review_of_evidence",
+    "lean_build_no_sorryAx_where_lean_claimed",
+    "rust_tests_and_equivalence_where_code_claimed",
+    "fuzz_or_property_tests_where_edge_cases_claimed",
+    "proof_map_and_organization_gates_where_cards_claimed"
+   ]
+  },
+  {
+   "kind": "propose_declared_proof_link_review",
+   "target": "lean/DifficultyLadder.lean",
+   "status": "unproven_suggestion",
+   "claimed_as_proven": false,
+   "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
+   "evidence": {
+    "lean_file": "lean/DifficultyLadder.lean"
+   },
+   "acceptance_gates": [
+    "human_or_model_review_of_evidence",
+    "lean_build_no_sorryAx_where_lean_claimed",
+    "rust_tests_and_equivalence_where_code_claimed",
+    "fuzz_or_property_tests_where_edge_cases_claimed",
+    "proof_map_and_organization_gates_where_cards_claimed"
+   ]
+  },
+  {
+   "kind": "propose_declared_proof_link_review",
    "target": "lean/Dominance.lean",
    "status": "unproven_suggestion",
    "claimed_as_proven": false,
    "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
    "evidence": {
     "lean_file": "lean/Dominance.lean"
+   },
+   "acceptance_gates": [
+    "human_or_model_review_of_evidence",
+    "lean_build_no_sorryAx_where_lean_claimed",
+    "rust_tests_and_equivalence_where_code_claimed",
+    "fuzz_or_property_tests_where_edge_cases_claimed",
+    "proof_map_and_organization_gates_where_cards_claimed"
+   ]
+  },
+  {
+   "kind": "propose_declared_proof_link_review",
+   "target": "lean/ExplosionCascade.lean",
+   "status": "unproven_suggestion",
+   "claimed_as_proven": false,
+   "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
+   "evidence": {
+    "lean_file": "lean/ExplosionCascade.lean"
    },
    "acceptance_gates": [
     "human_or_model_review_of_evidence",
@@ -294,12 +667,63 @@
   },
   {
    "kind": "propose_declared_proof_link_review",
+   "target": "lean/GeneralizedProof.lean",
+   "status": "unproven_suggestion",
+   "claimed_as_proven": false,
+   "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
+   "evidence": {
+    "lean_file": "lean/GeneralizedProof.lean"
+   },
+   "acceptance_gates": [
+    "human_or_model_review_of_evidence",
+    "lean_build_no_sorryAx_where_lean_claimed",
+    "rust_tests_and_equivalence_where_code_claimed",
+    "fuzz_or_property_tests_where_edge_cases_claimed",
+    "proof_map_and_organization_gates_where_cards_claimed"
+   ]
+  },
+  {
+   "kind": "propose_declared_proof_link_review",
+   "target": "lean/GrandProof.lean",
+   "status": "unproven_suggestion",
+   "claimed_as_proven": false,
+   "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
+   "evidence": {
+    "lean_file": "lean/GrandProof.lean"
+   },
+   "acceptance_gates": [
+    "human_or_model_review_of_evidence",
+    "lean_build_no_sorryAx_where_lean_claimed",
+    "rust_tests_and_equivalence_where_code_claimed",
+    "fuzz_or_property_tests_where_edge_cases_claimed",
+    "proof_map_and_organization_gates_where_cards_claimed"
+   ]
+  },
+  {
+   "kind": "propose_declared_proof_link_review",
    "target": "lean/Master.lean",
    "status": "unproven_suggestion",
    "claimed_as_proven": false,
    "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
    "evidence": {
     "lean_file": "lean/Master.lean"
+   },
+   "acceptance_gates": [
+    "human_or_model_review_of_evidence",
+    "lean_build_no_sorryAx_where_lean_claimed",
+    "rust_tests_and_equivalence_where_code_claimed",
+    "fuzz_or_property_tests_where_edge_cases_claimed",
+    "proof_map_and_organization_gates_where_cards_claimed"
+   ]
+  },
+  {
+   "kind": "propose_declared_proof_link_review",
+   "target": "lean/ReasoningVsMemorization.lean",
+   "status": "unproven_suggestion",
+   "claimed_as_proven": false,
+   "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
+   "evidence": {
+    "lean_file": "lean/ReasoningVsMemorization.lean"
    },
    "acceptance_gates": [
     "human_or_model_review_of_evidence",
@@ -327,21 +751,13 @@
    ]
   },
   {
-   "kind": "propose_gated_compression_review",
-   "target": "crates/engine-complexity/src/adversarial.rs:609",
+   "kind": "propose_declared_proof_link_review",
+   "target": "lean/TransferChain.lean",
    "status": "unproven_suggestion",
    "claimed_as_proven": false,
-   "rationale": "Repeated block is a compression candidate only; accept a refactor only through impact, tests, equivalence/fuzz, and Lean spec preservation where a semantic model exists.",
+   "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
    "evidence": {
-    "count": 14,
-    "saved_lines_upper_bound": 65,
-    "examples": [
-     "crates/engine-complexity/src/adversarial.rs:609",
-     "crates/engine-complexity/src/adversarial.rs:730",
-     "crates/engine-complexity/src/held_out.rs:874",
-     "crates/engine-complexity/src/shortcut_gate.rs:2313",
-     "crates/engine-complexity/src/shortcut_gate.rs:2342"
-    ]
+    "lean_file": "lean/TransferChain.lean"
    },
    "acceptance_gates": [
     "human_or_model_review_of_evidence",
@@ -352,221 +768,13 @@
    ]
   },
   {
-   "kind": "propose_gated_compression_review",
-   "target": "crates/engine-complexity/src/adversarial.rs:610",
+   "kind": "propose_declared_proof_link_review",
+   "target": "lean/TransformerProcessor.lean",
    "status": "unproven_suggestion",
    "claimed_as_proven": false,
-   "rationale": "Repeated block is a compression candidate only; accept a refactor only through impact, tests, equivalence/fuzz, and Lean spec preservation where a semantic model exists.",
+   "rationale": "Lean file has no proof link in scope; declare a pair only from extraction/card evidence, never from name resemblance alone.",
    "evidence": {
-    "count": 13,
-    "saved_lines_upper_bound": 60,
-    "examples": [
-     "crates/engine-complexity/src/adversarial.rs:610",
-     "crates/engine-complexity/src/adversarial.rs:731",
-     "crates/engine-complexity/src/held_out.rs:875",
-     "crates/engine-complexity/src/shortcut_gate.rs:2314",
-     "crates/engine-complexity/src/shortcut_gate.rs:2343"
-    ]
-   },
-   "acceptance_gates": [
-    "human_or_model_review_of_evidence",
-    "lean_build_no_sorryAx_where_lean_claimed",
-    "rust_tests_and_equivalence_where_code_claimed",
-    "fuzz_or_property_tests_where_edge_cases_claimed",
-    "proof_map_and_organization_gates_where_cards_claimed"
-   ]
-  },
-  {
-   "kind": "propose_gated_compression_review",
-   "target": "crates/engine-complexity/src/adversarial.rs:611",
-   "status": "unproven_suggestion",
-   "claimed_as_proven": false,
-   "rationale": "Repeated block is a compression candidate only; accept a refactor only through impact, tests, equivalence/fuzz, and Lean spec preservation where a semantic model exists.",
-   "evidence": {
-    "count": 13,
-    "saved_lines_upper_bound": 60,
-    "examples": [
-     "crates/engine-complexity/src/adversarial.rs:611",
-     "crates/engine-complexity/src/adversarial.rs:732",
-     "crates/engine-complexity/src/held_out.rs:876",
-     "crates/engine-complexity/src/shortcut_gate.rs:2315",
-     "crates/engine-complexity/src/shortcut_gate.rs:2344"
-    ]
-   },
-   "acceptance_gates": [
-    "human_or_model_review_of_evidence",
-    "lean_build_no_sorryAx_where_lean_claimed",
-    "rust_tests_and_equivalence_where_code_claimed",
-    "fuzz_or_property_tests_where_edge_cases_claimed",
-    "proof_map_and_organization_gates_where_cards_claimed"
-   ]
-  },
-  {
-   "kind": "propose_gated_compression_review",
-   "target": "crates/engine-complexity/src/held_out.rs:873",
-   "status": "unproven_suggestion",
-   "claimed_as_proven": false,
-   "rationale": "Repeated block is a compression candidate only; accept a refactor only through impact, tests, equivalence/fuzz, and Lean spec preservation where a semantic model exists.",
-   "evidence": {
-    "count": 13,
-    "saved_lines_upper_bound": 60,
-    "examples": [
-     "crates/engine-complexity/src/held_out.rs:873",
-     "crates/engine-core/src/program.rs:604",
-     "crates/engine-rules/src/rules.rs:2314",
-     "crates/engine-rules/src/rules.rs:2326",
-     "crates/engine-rules/src/rules.rs:2642"
-    ]
-   },
-   "acceptance_gates": [
-    "human_or_model_review_of_evidence",
-    "lean_build_no_sorryAx_where_lean_claimed",
-    "rust_tests_and_equivalence_where_code_claimed",
-    "fuzz_or_property_tests_where_edge_cases_claimed",
-    "proof_map_and_organization_gates_where_cards_claimed"
-   ]
-  },
-  {
-   "kind": "propose_gated_compression_review",
-   "target": "crates/engine-complexity/src/shortcut_gate.rs:2152",
-   "status": "unproven_suggestion",
-   "claimed_as_proven": false,
-   "rationale": "Repeated block is a compression candidate only; accept a refactor only through impact, tests, equivalence/fuzz, and Lean spec preservation where a semantic model exists.",
-   "evidence": {
-    "count": 14,
-    "saved_lines_upper_bound": 65,
-    "examples": [
-     "crates/engine-complexity/src/shortcut_gate.rs:2152",
-     "crates/engine-core/src/program.rs:560",
-     "crates/engine-rules/src/rules.rs:2287",
-     "crates/engine-rules/src/rules.rs:2315",
-     "crates/engine-rules/src/rules.rs:2469"
-    ]
-   },
-   "acceptance_gates": [
-    "human_or_model_review_of_evidence",
-    "lean_build_no_sorryAx_where_lean_claimed",
-    "rust_tests_and_equivalence_where_code_claimed",
-    "fuzz_or_property_tests_where_edge_cases_claimed",
-    "proof_map_and_organization_gates_where_cards_claimed"
-   ]
-  },
-  {
-   "kind": "propose_gated_compression_review",
-   "target": "crates/engine-complexity/src/shortcut_gate.rs:2153",
-   "status": "unproven_suggestion",
-   "claimed_as_proven": false,
-   "rationale": "Repeated block is a compression candidate only; accept a refactor only through impact, tests, equivalence/fuzz, and Lean spec preservation where a semantic model exists.",
-   "evidence": {
-    "count": 13,
-    "saved_lines_upper_bound": 60,
-    "examples": [
-     "crates/engine-complexity/src/shortcut_gate.rs:2153",
-     "crates/engine-core/src/program.rs:561",
-     "crates/engine-rules/src/rules.rs:2288",
-     "crates/engine-rules/src/rules.rs:2316",
-     "crates/engine-rules/src/rules.rs:2470"
-    ]
-   },
-   "acceptance_gates": [
-    "human_or_model_review_of_evidence",
-    "lean_build_no_sorryAx_where_lean_claimed",
-    "rust_tests_and_equivalence_where_code_claimed",
-    "fuzz_or_property_tests_where_edge_cases_claimed",
-    "proof_map_and_organization_gates_where_cards_claimed"
-   ]
-  },
-  {
-   "kind": "propose_gated_compression_review",
-   "target": "crates/engine-complexity/src/shortcut_gate.rs:2154",
-   "status": "unproven_suggestion",
-   "claimed_as_proven": false,
-   "rationale": "Repeated block is a compression candidate only; accept a refactor only through impact, tests, equivalence/fuzz, and Lean spec preservation where a semantic model exists.",
-   "evidence": {
-    "count": 13,
-    "saved_lines_upper_bound": 60,
-    "examples": [
-     "crates/engine-complexity/src/shortcut_gate.rs:2154",
-     "crates/engine-core/src/program.rs:562",
-     "crates/engine-rules/src/rules.rs:2289",
-     "crates/engine-rules/src/rules.rs:2317",
-     "crates/engine-rules/src/rules.rs:2471"
-    ]
-   },
-   "acceptance_gates": [
-    "human_or_model_review_of_evidence",
-    "lean_build_no_sorryAx_where_lean_claimed",
-    "rust_tests_and_equivalence_where_code_claimed",
-    "fuzz_or_property_tests_where_edge_cases_claimed",
-    "proof_map_and_organization_gates_where_cards_claimed"
-   ]
-  },
-  {
-   "kind": "propose_gated_compression_review",
-   "target": "lean/Bridge.lean:982",
-   "status": "unproven_suggestion",
-   "claimed_as_proven": false,
-   "rationale": "Repeated block is a compression candidate only; accept a refactor only through impact, tests, equivalence/fuzz, and Lean spec preservation where a semantic model exists.",
-   "evidence": {
-    "count": 11,
-    "saved_lines_upper_bound": 50,
-    "examples": [
-     "lean/Bridge.lean:982",
-     "lean/Bridge.lean:985",
-     "lean/Bridge.lean:2020",
-     "lean/Bridge.lean:2023",
-     "lean/Bridge.lean:2026"
-    ]
-   },
-   "acceptance_gates": [
-    "human_or_model_review_of_evidence",
-    "lean_build_no_sorryAx_where_lean_claimed",
-    "rust_tests_and_equivalence_where_code_claimed",
-    "fuzz_or_property_tests_where_edge_cases_claimed",
-    "proof_map_and_organization_gates_where_cards_claimed"
-   ]
-  },
-  {
-   "kind": "propose_gated_compression_review",
-   "target": "lean/Bridge.lean:983",
-   "status": "unproven_suggestion",
-   "claimed_as_proven": false,
-   "rationale": "Repeated block is a compression candidate only; accept a refactor only through impact, tests, equivalence/fuzz, and Lean spec preservation where a semantic model exists.",
-   "evidence": {
-    "count": 11,
-    "saved_lines_upper_bound": 50,
-    "examples": [
-     "lean/Bridge.lean:983",
-     "lean/Bridge.lean:986",
-     "lean/Bridge.lean:2021",
-     "lean/Bridge.lean:2024",
-     "lean/Bridge.lean:2027"
-    ]
-   },
-   "acceptance_gates": [
-    "human_or_model_review_of_evidence",
-    "lean_build_no_sorryAx_where_lean_claimed",
-    "rust_tests_and_equivalence_where_code_claimed",
-    "fuzz_or_property_tests_where_edge_cases_claimed",
-    "proof_map_and_organization_gates_where_cards_claimed"
-   ]
-  },
-  {
-   "kind": "propose_gated_compression_review",
-   "target": "lean/Bridge.lean:984",
-   "status": "unproven_suggestion",
-   "claimed_as_proven": false,
-   "rationale": "Repeated block is a compression candidate only; accept a refactor only through impact, tests, equivalence/fuzz, and Lean spec preservation where a semantic model exists.",
-   "evidence": {
-    "count": 11,
-    "saved_lines_upper_bound": 50,
-    "examples": [
-     "lean/Bridge.lean:984",
-     "lean/Bridge.lean:987",
-     "lean/Bridge.lean:2022",
-     "lean/Bridge.lean:2025",
-     "lean/Bridge.lean:2028"
-    ]
+    "lean_file": "lean/TransformerProcessor.lean"
    },
    "acceptance_gates": [
     "human_or_model_review_of_evidence",
@@ -577,9 +785,12 @@
    ]
   }
  ],
+ "suggestions_unproven_shown": 20,
+ "suggestions_unproven_total": 30,
+ "suggestions_unproven_cap": 20,
  "fuzz_plan": {
   "label": "guarded fuzz/property target plan; ranked triage proposal, not proof coverage and not a bug probability",
-  "denominator_rust_files": 72,
+  "denominator_rust_files": 85,
   "harnesses_discovered": [
    {
     "path": "crates/engine-complexity/tests/diversity_adversarial.rs",
@@ -627,7 +838,7 @@
     "precision": "discovered-existing-harness"
    }
   ],
-  "targets_total": 72,
+  "targets_total": 85,
   "cap": 50,
   "execution": "not_run_by_default; --run-fuzz executes only allowlisted discovered cargo-test harnesses",
   "limits": [
@@ -639,13 +850,112 @@
   ],
   "targets": [
    {
-    "target": "crates/engine-verify/src/scoring.rs",
-    "crate": "engine-verify",
+    "target": "crates/engine-complexity/src/shortcut_gate.rs",
+    "crate": "engine-complexity",
     "status": "guarded_fuzz_target_unproven",
     "claimed_as_proven": false,
-    "priority_score": 48,
+    "priority_score": 50,
     "score_components": {
-     "impact": 16,
+     "impact": 20,
+     "code_risk": 8,
+     "input_surface": 12,
+     "harness_relevance": 10,
+     "surface_penalty": 0,
+     "proof_weakness": 0
+    },
+    "reasons": [
+     "impact depth2 reaches 23 files and 7 proof cards"
+    ],
+    "impact_files_depth1": [
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-cli/src/main.rs",
+     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
+     "crates/engine-complexity/src/diversity.rs",
+     "crates/engine-complexity/src/lib.rs",
+     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs"
+    ],
+    "impact_files_depth2": [
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-cli/src/lib.rs",
+     "crates/engine-cli/src/main.rs",
+     "crates/engine-cli/src/ui.rs",
+     "crates/engine-complexity/examples/diversity_measure.rs",
+     "crates/engine-complexity/examples/infer_kernel_measure.rs",
+     "crates/engine-complexity/examples/infer_kernel_pred_measure.rs",
+     "crates/engine-complexity/examples/infer_kernel_robust_measure.rs",
+     "crates/engine-complexity/examples/infer_sim.rs",
+     "crates/engine-complexity/examples/row_merge_library_measure.rs",
+     "crates/engine-complexity/examples/row_merge_measure.rs",
+     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
+     "crates/engine-complexity/src/diagnostic.rs",
+     "crates/engine-complexity/src/diversity.rs",
+     "crates/engine-complexity/src/error_patterns.rs",
+     "crates/engine-complexity/src/infer_kernel.rs",
+     "crates/engine-complexity/src/infer_select.rs",
+     "crates/engine-complexity/src/lib.rs",
+     "crates/engine-complexity/src/manual_tests.rs",
+     "crates/engine-complexity/src/pcas_lc.rs",
+     "crates/engine-complexity/src/unified_witness.rs",
+     "crates/engine-complexity/tests/diversity_adversarial.rs",
+     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs"
+    ],
+    "input_surface_tokens": [
+     "parse",
+     "prompt",
+     "input",
+     "custom"
+    ],
+    "impact_proof_cards": [
+     "crates/engine-cli/proof/src/battery.md",
+     "crates/engine-cli/proof/src/main.md",
+     "crates/engine-complexity/proof/examples/shortcut_gate_measure.md",
+     "crates/engine-complexity/proof/src/diversity.md",
+     "crates/engine-complexity/proof/src/lib.md",
+     "crates/engine-complexity/proof/src/shortcut_gate.md",
+     "crates/engine-complexity/proof/tests/shortcut_gate_adversarial.md"
+    ],
+    "linked_lean_files": [
+     "lean/AuditConditional.lean",
+     "lean/GateDirect.lean",
+     "lean/NecessaryGate.lean",
+     "lean/UniqueAdmission.lean"
+    ],
+    "proof_card": "crates/engine-complexity/proof/src/shortcut_gate.md",
+    "proof_weakness_signals": [],
+    "unsafe_signal_examples_capped": 0,
+    "harness": {
+     "path": "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
+     "crate": "engine-complexity",
+     "test_target": "shortcut_gate_adversarial",
+     "command": [
+      "cargo",
+      "test",
+      "-p",
+      "engine-complexity",
+      "--test",
+      "shortcut_gate_adversarial",
+      "--locked"
+     ],
+     "precision": "discovered-existing-harness"
+    },
+    "runnable": true,
+    "acceptance_gates": [
+     "explicit_run_opt_in",
+     "allowlisted_cargo_test_harness_only",
+     "no_shell_hard_timeout",
+     "result_linked_to_target_and_proof_signals",
+     "bounded_pass_is_not_proof",
+     "failure_requires_triage_before_any_claim"
+    ]
+   },
+   {
+    "target": "crates/engine-extensions/src/extension_gate.rs",
+    "crate": "engine-extensions",
+    "status": "guarded_fuzz_target_unproven",
+    "claimed_as_proven": false,
+    "priority_score": 49,
+    "score_components": {
+     "impact": 17,
      "code_risk": 7,
      "input_surface": 15,
      "harness_relevance": 10,
@@ -653,20 +963,209 @@
      "proof_weakness": 0
     },
     "reasons": [
-     "impact depth2 reaches 6 files and 5 proof cards"
+     "impact depth2 reaches 17 files and 5 proof cards"
     ],
     "impact_files_depth1": [
+     "crates/engine-cli/src/main.rs",
+     "crates/engine-extensions/src/extension.rs",
+     "crates/engine-extensions/src/fairness.rs",
+     "crates/engine-extensions/src/lib.rs"
+    ],
+    "impact_files_depth2": [
      "crates/engine-cli/src/lib.rs",
      "crates/engine-cli/src/main.rs",
+     "crates/engine-extensions/src/chained.rs",
+     "crates/engine-extensions/src/crosslingual.rs",
+     "crates/engine-extensions/src/distort.rs",
+     "crates/engine-extensions/src/extension.rs",
+     "crates/engine-extensions/src/fairness.rs",
+     "crates/engine-extensions/src/general.rs",
+     "crates/engine-extensions/src/glyph.rs",
+     "crates/engine-extensions/src/lang_v2.rs",
+     "crates/engine-extensions/src/lib.rs",
+     "crates/engine-extensions/src/mixed.rs",
+     "crates/engine-extensions/src/mosaic.rs",
+     "crates/engine-extensions/src/nested.rs",
+     "crates/engine-extensions/src/noise.rs",
+     "crates/engine-extensions/src/relational.rs",
+     "crates/engine-extensions/tests/correspondence.rs"
+    ],
+    "input_surface_tokens": [
+     "parse",
+     "decode",
+     "answer",
+     "prompt",
+     "noise",
+     "distort"
+    ],
+    "impact_proof_cards": [
+     "crates/engine-cli/proof/src/main.md",
+     "crates/engine-extensions/proof/src/extension.md",
+     "crates/engine-extensions/proof/src/extension_gate.md",
+     "crates/engine-extensions/proof/src/fairness.md",
+     "crates/engine-extensions/proof/src/lib.md"
+    ],
+    "linked_lean_files": [
+     "lean/AuditConditional.lean",
+     "lean/GateDirect.lean",
+     "lean/NecessaryGate.lean",
+     "lean/UniqueAdmission.lean"
+    ],
+    "proof_card": "crates/engine-extensions/proof/src/extension_gate.md",
+    "proof_weakness_signals": [],
+    "unsafe_signal_examples_capped": 0,
+    "harness": {
+     "path": "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
+     "crate": "engine-complexity",
+     "test_target": "shortcut_gate_adversarial",
+     "command": [
+      "cargo",
+      "test",
+      "-p",
+      "engine-complexity",
+      "--test",
+      "shortcut_gate_adversarial",
+      "--locked"
+     ],
+     "precision": "discovered-existing-harness"
+    },
+    "runnable": true,
+    "acceptance_gates": [
+     "explicit_run_opt_in",
+     "allowlisted_cargo_test_harness_only",
+     "no_shell_hard_timeout",
+     "result_linked_to_target_and_proof_signals",
+     "bounded_pass_is_not_proof",
+     "failure_requires_triage_before_any_claim"
+    ]
+   },
+   {
+    "target": "crates/engine-generation/src/drawing.rs",
+    "crate": "engine-generation",
+    "status": "guarded_fuzz_target_unproven",
+    "claimed_as_proven": false,
+    "priority_score": 47,
+    "score_components": {
+     "impact": 24,
+     "code_risk": 8,
+     "input_surface": 15,
+     "harness_relevance": 0,
+     "surface_penalty": 0,
+     "proof_weakness": 0
+    },
+    "reasons": [
+     "impact depth2 reaches 19 files and 12 proof cards",
+     "no existing property/adversarial harness discovered for this target"
+    ],
+    "impact_files_depth1": [
+     "crates/engine-audit/src/audit.rs",
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-complexity/examples/diversity_measure.rs",
+     "crates/engine-complexity/src/adversarial.rs",
+     "crates/engine-complexity/src/complexity.rs",
+     "crates/engine-complexity/src/diversity.rs",
+     "crates/engine-complexity/src/held_out.rs",
+     "crates/engine-complexity/src/levels.rs",
+     "crates/engine-complexity/tests/diversity_adversarial.rs",
+     "crates/engine-generation/src/lib.rs",
+     "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs"
+    ],
+    "impact_files_depth2": [
+     "crates/engine-audit/src/audit.rs",
+     "crates/engine-audit/src/lib.rs",
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-cli/src/lib.rs",
+     "crates/engine-cli/src/ui.rs",
+     "crates/engine-complexity/examples/diversity_measure.rs",
+     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
+     "crates/engine-complexity/src/adversarial.rs",
+     "crates/engine-complexity/src/complexity.rs",
+     "crates/engine-complexity/src/diagnostic.rs",
+     "crates/engine-complexity/src/diversity.rs",
+     "crates/engine-complexity/src/held_out.rs",
+     "crates/engine-complexity/src/levels.rs",
+     "crates/engine-complexity/src/lib.rs",
+     "crates/engine-complexity/src/shortcut_gate.rs",
+     "crates/engine-complexity/tests/diversity_adversarial.rs",
+     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
+     "crates/engine-generation/src/lib.rs",
+     "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs"
+    ],
+    "input_surface_tokens": [
+     "parse",
+     "answer",
+     "prompt",
+     "input",
+     "read_"
+    ],
+    "impact_proof_cards": [
+     "crates/engine-audit/proof/src/audit.md",
+     "crates/engine-cli/proof/src/battery.md",
+     "crates/engine-complexity/proof/examples/diversity_measure.md",
+     "crates/engine-complexity/proof/src/adversarial.md",
+     "crates/engine-complexity/proof/src/complexity.md",
+     "crates/engine-complexity/proof/src/diversity.md",
+     "crates/engine-complexity/proof/src/held_out.md",
+     "crates/engine-complexity/proof/src/levels.md",
+     "crates/engine-complexity/proof/tests/diversity_adversarial.md",
+     "crates/engine-generation/proof/src/drawing.md",
+     "crates/engine-generation/proof/src/lib.md",
+     "crates/engine-generation/proof/tests/k6d_seed_grinding_adversarial.md"
+    ],
+    "linked_lean_files": [
+     "lean/DiverseGeneration.lean",
+     "lean/Propagation.lean",
+     "lean/SeedDistinctness.lean",
+     "lean/UnboundedEngine.lean"
+    ],
+    "proof_card": "crates/engine-generation/proof/src/drawing.md",
+    "proof_weakness_signals": [],
+    "unsafe_signal_examples_capped": 0,
+    "harness": null,
+    "runnable": false,
+    "acceptance_gates": [
+     "explicit_run_opt_in",
+     "allowlisted_cargo_test_harness_only",
+     "no_shell_hard_timeout",
+     "result_linked_to_target_and_proof_signals",
+     "bounded_pass_is_not_proof",
+     "failure_requires_triage_before_any_claim"
+    ]
+   },
+   {
+    "target": "crates/engine-verify/src/scoring.rs",
+    "crate": "engine-verify",
+    "status": "guarded_fuzz_target_unproven",
+    "claimed_as_proven": false,
+    "priority_score": 47,
+    "score_components": {
+     "impact": 15,
+     "code_risk": 7,
+     "input_surface": 15,
+     "harness_relevance": 10,
+     "surface_penalty": 0,
+     "proof_weakness": 0
+    },
+    "reasons": [
+     "impact depth2 reaches 12 files and 4 proof cards"
+    ],
+    "impact_files_depth1": [
+     "crates/engine-verify/src/kani_proofs.rs",
      "crates/engine-verify/src/lib.rs",
      "crates/engine-verify/tests/proptest_scoring.rs"
     ],
     "impact_files_depth2": [
-     "crates/engine-cli/src/analysis.rs",
+     "crates/engine-audit/src/audit.rs",
      "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
+     "crates/engine-complexity/src/complexity.rs",
+     "crates/engine-complexity/src/inference.rs",
+     "crates/engine-text/src/axes.rs",
+     "crates/engine-text/src/compositional.rs",
+     "crates/engine-text/src/custom.rs",
+     "crates/engine-text/src/semantic.rs",
+     "crates/engine-verify/src/kani_proofs.rs",
      "crates/engine-verify/src/lib.rs",
+     "crates/engine-verify/tests/parser_correspondence.rs",
      "crates/engine-verify/tests/proptest_scoring.rs"
     ],
     "input_surface_tokens": [
@@ -677,8 +1176,7 @@
      "custom"
     ],
     "impact_proof_cards": [
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
+     "crates/engine-verify/proof/src/kani_proofs.md",
      "crates/engine-verify/proof/src/lib.md",
      "crates/engine-verify/proof/src/scoring.md",
      "crates/engine-verify/proof/tests/proptest_scoring.md"
@@ -717,325 +1215,6 @@
     ]
    },
    {
-    "target": "crates/engine-generation/src/drawing.rs",
-    "crate": "engine-generation",
-    "status": "guarded_fuzz_target_unproven",
-    "claimed_as_proven": false,
-    "priority_score": 47,
-    "score_components": {
-     "impact": 24,
-     "code_risk": 8,
-     "input_surface": 15,
-     "harness_relevance": 0,
-     "surface_penalty": 0,
-     "proof_weakness": 0
-    },
-    "reasons": [
-     "impact depth2 reaches 24 files and 17 proof cards",
-     "no existing property/adversarial harness discovered for this target"
-    ],
-    "impact_files_depth1": [
-     "crates/engine-audit/src/audit.rs",
-     "crates/engine-cli/examples/adversarial_dump.rs",
-     "crates/engine-cli/examples/axes_dump.rs",
-     "crates/engine-cli/examples/legacy_dump.rs",
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-complexity/examples/diversity_measure.rs",
-     "crates/engine-complexity/src/adversarial.rs",
-     "crates/engine-complexity/src/complexity.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/held_out.rs",
-     "crates/engine-complexity/src/levels.rs",
-     "crates/engine-complexity/tests/diversity_adversarial.rs",
-     "crates/engine-generation/src/lib.rs",
-     "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs"
-    ],
-    "impact_files_depth2": [
-     "crates/engine-audit/src/audit.rs",
-     "crates/engine-audit/src/lib.rs",
-     "crates/engine-cli/examples/adversarial_dump.rs",
-     "crates/engine-cli/examples/axes_dump.rs",
-     "crates/engine-cli/examples/legacy_dump.rs",
-     "crates/engine-cli/src/analysis.rs",
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/examples/diversity_measure.rs",
-     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
-     "crates/engine-complexity/src/adversarial.rs",
-     "crates/engine-complexity/src/complexity.rs",
-     "crates/engine-complexity/src/diagnostic.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/held_out.rs",
-     "crates/engine-complexity/src/levels.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/shortcut_gate.rs",
-     "crates/engine-complexity/tests/diversity_adversarial.rs",
-     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
-     "crates/engine-generation/src/lib.rs",
-     "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs"
-    ],
-    "input_surface_tokens": [
-     "parse",
-     "answer",
-     "prompt",
-     "input",
-     "read_"
-    ],
-    "impact_proof_cards": [
-     "crates/engine-audit/proof/src/audit.md",
-     "crates/engine-cli/proof/examples/adversarial_dump.md",
-     "crates/engine-cli/proof/examples/axes_dump.md",
-     "crates/engine-cli/proof/examples/legacy_dump.md",
-     "crates/engine-cli/proof/src/battery.md",
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-complexity/proof/examples/diversity_measure.md",
-     "crates/engine-complexity/proof/src/adversarial.md",
-     "crates/engine-complexity/proof/src/complexity.md",
-     "crates/engine-complexity/proof/src/diversity.md",
-     "crates/engine-complexity/proof/src/held_out.md",
-     "crates/engine-complexity/proof/src/levels.md",
-     "crates/engine-complexity/proof/tests/diversity_adversarial.md",
-     "crates/engine-generation/proof/src/drawing.md",
-     "crates/engine-generation/proof/src/lib.md",
-     "crates/engine-generation/proof/tests/k6d_seed_grinding_adversarial.md"
-    ],
-    "linked_lean_files": [
-     "lean/DiverseGeneration.lean",
-     "lean/Propagation.lean",
-     "lean/SeedDistinctness.lean",
-     "lean/UnboundedEngine.lean"
-    ],
-    "proof_card": "crates/engine-generation/proof/src/drawing.md",
-    "proof_weakness_signals": [],
-    "unsafe_signal_examples_capped": 0,
-    "harness": null,
-    "runnable": false,
-    "acceptance_gates": [
-     "explicit_run_opt_in",
-     "allowlisted_cargo_test_harness_only",
-     "no_shell_hard_timeout",
-     "result_linked_to_target_and_proof_signals",
-     "bounded_pass_is_not_proof",
-     "failure_requires_triage_before_any_claim"
-    ]
-   },
-   {
-    "target": "crates/engine-text/src/custom.rs",
-    "crate": "engine-text",
-    "status": "guarded_fuzz_target_unproven",
-    "claimed_as_proven": false,
-    "priority_score": 47,
-    "score_components": {
-     "impact": 24,
-     "code_risk": 8,
-     "input_surface": 15,
-     "harness_relevance": 0,
-     "surface_penalty": 0,
-     "proof_weakness": 0
-    },
-    "reasons": [
-     "impact depth2 reaches 32 files and 14 proof cards",
-     "no existing property/adversarial harness discovered for this target"
-    ],
-    "impact_files_depth1": [
-     "crates/engine-cli/src/analysis.rs",
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/leaderboard.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/src/manual_tests.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/syndrome_witness.rs",
-     "crates/engine-complexity/src/thinking_trace.rs",
-     "crates/engine-extensions/src/dataset.rs",
-     "crates/engine-text/src/compositional.rs",
-     "crates/engine-text/src/lib.rs"
-    ],
-    "impact_files_depth2": [
-     "crates/engine-audit/src/audit.rs",
-     "crates/engine-audit/src/stereotypy.rs",
-     "crates/engine-cli/src/analysis.rs",
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/leaderboard.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/src/adversarial.rs",
-     "crates/engine-complexity/src/complexity.rs",
-     "crates/engine-complexity/src/inference.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/shortcut_gate.rs",
-     "crates/engine-complexity/src/syndrome_witness.rs",
-     "crates/engine-complexity/src/thinking_trace.rs",
-     "crates/engine-complexity/src/unified_witness.rs",
-     "crates/engine-extensions/src/crosslingual.rs",
-     "crates/engine-extensions/src/dataset.rs",
-     "crates/engine-extensions/src/distort.rs",
-     "crates/engine-extensions/src/glyph.rs",
-     "crates/engine-extensions/src/lib.rs",
-     "crates/engine-extensions/src/mixed.rs",
-     "crates/engine-generation/src/drawing.rs",
-     "crates/engine-text/src/axes.rs",
-     "crates/engine-text/src/compositional.rs",
-     "crates/engine-text/src/description.rs",
-     "crates/engine-text/src/dsl.rs",
-     "crates/engine-text/src/lib.rs",
-     "crates/engine-text/src/prompt_ast.rs",
-     "crates/engine-text/src/textgen.rs"
-    ],
-    "input_surface_tokens": [
-     "parse",
-     "decode",
-     "answer",
-     "prompt",
-     "input",
-     "custom",
-     "read_"
-    ],
-    "impact_proof_cards": [
-     "crates/engine-cli/proof/src/analysis.md",
-     "crates/engine-cli/proof/src/battery.md",
-     "crates/engine-cli/proof/src/leaderboard.md",
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-cli/proof/src/ui.md",
-     "crates/engine-complexity/proof/src/manual_tests.md",
-     "crates/engine-complexity/proof/src/pcas_lc.md",
-     "crates/engine-complexity/proof/src/syndrome_witness.md",
-     "crates/engine-complexity/proof/src/thinking_trace.md",
-     "crates/engine-extensions/proof/src/dataset.md",
-     "crates/engine-text/proof/src/compositional.md",
-     "crates/engine-text/proof/src/custom.md",
-     "crates/engine-text/proof/src/lib.md"
-    ],
-    "linked_lean_files": [
-     "lean/CustomQuestions.lean",
-     "lean/ManualTests.lean"
-    ],
-    "proof_card": "crates/engine-text/proof/src/custom.md",
-    "proof_weakness_signals": [],
-    "unsafe_signal_examples_capped": 0,
-    "harness": null,
-    "runnable": false,
-    "acceptance_gates": [
-     "explicit_run_opt_in",
-     "allowlisted_cargo_test_harness_only",
-     "no_shell_hard_timeout",
-     "result_linked_to_target_and_proof_signals",
-     "bounded_pass_is_not_proof",
-     "failure_requires_triage_before_any_claim"
-    ]
-   },
-   {
-    "target": "crates/engine-text/src/semantic.rs",
-    "crate": "engine-text",
-    "status": "guarded_fuzz_target_unproven",
-    "claimed_as_proven": false,
-    "priority_score": 47,
-    "score_components": {
-     "impact": 24,
-     "code_risk": 8,
-     "input_surface": 15,
-     "harness_relevance": 0,
-     "surface_penalty": 0,
-     "proof_weakness": 0
-    },
-    "reasons": [
-     "impact depth2 reaches 31 files and 11 proof cards",
-     "no existing property/adversarial harness discovered for this target"
-    ],
-    "impact_files_depth1": [
-     "crates/engine-cli/examples/axes_dump.rs",
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-complexity/src/complexity.rs",
-     "crates/engine-extensions/src/glyph.rs",
-     "crates/engine-text/src/axes.rs",
-     "crates/engine-text/src/compositional.rs",
-     "crates/engine-text/src/custom.rs",
-     "crates/engine-text/src/lib.rs"
-    ],
-    "impact_files_depth2": [
-     "crates/engine-audit/src/audit.rs",
-     "crates/engine-audit/src/stereotypy.rs",
-     "crates/engine-cli/examples/axes_dump.rs",
-     "crates/engine-cli/src/analysis.rs",
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/leaderboard.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/src/adversarial.rs",
-     "crates/engine-complexity/src/complexity.rs",
-     "crates/engine-complexity/src/inference.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/shortcut_gate.rs",
-     "crates/engine-complexity/src/syndrome_witness.rs",
-     "crates/engine-complexity/src/thinking_trace.rs",
-     "crates/engine-extensions/src/dataset.rs",
-     "crates/engine-extensions/src/extension.rs",
-     "crates/engine-extensions/src/glyph.rs",
-     "crates/engine-extensions/src/lib.rs",
-     "crates/engine-generation/src/drawing.rs",
-     "crates/engine-text/src/axes.rs",
-     "crates/engine-text/src/compositional.rs",
-     "crates/engine-text/src/custom.rs",
-     "crates/engine-text/src/description.rs",
-     "crates/engine-text/src/dsl.rs",
-     "crates/engine-text/src/lib.rs",
-     "crates/engine-text/src/prompt_ast.rs",
-     "crates/engine-text/src/textgen.rs"
-    ],
-    "input_surface_tokens": [
-     "parse",
-     "decode",
-     "answer",
-     "prompt",
-     "custom"
-    ],
-    "impact_proof_cards": [
-     "crates/engine-cli/proof/examples/axes_dump.md",
-     "crates/engine-cli/proof/src/battery.md",
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-complexity/proof/src/complexity.md",
-     "crates/engine-extensions/proof/src/glyph.md",
-     "crates/engine-text/proof/src/axes.md",
-     "crates/engine-text/proof/src/compositional.md",
-     "crates/engine-text/proof/src/custom.md",
-     "crates/engine-text/proof/src/lib.md",
-     "crates/engine-text/proof/src/semantic.md"
-    ],
-    "linked_lean_files": [
-     "lean/CustomQuestions.lean",
-     "lean/SemanticDrawing.lean"
-    ],
-    "proof_card": "crates/engine-text/proof/src/semantic.md",
-    "proof_weakness_signals": [],
-    "unsafe_signal_examples_capped": 0,
-    "harness": null,
-    "runnable": false,
-    "acceptance_gates": [
-     "explicit_run_opt_in",
-     "allowlisted_cargo_test_harness_only",
-     "no_shell_hard_timeout",
-     "result_linked_to_target_and_proof_signals",
-     "bounded_pass_is_not_proof",
-     "failure_requires_triage_before_any_claim"
-    ]
-   },
-   {
     "target": "crates/engine-complexity/src/diversity.rs",
     "crate": "engine-complexity",
     "status": "guarded_fuzz_target_unproven",
@@ -1050,7 +1229,7 @@
      "proof_weakness": 0
     },
     "reasons": [
-     "impact depth2 reaches 16 files and 7 proof cards"
+     "impact depth2 reaches 21 files and 7 proof cards"
     ],
     "impact_files_depth1": [
      "crates/engine-complexity/examples/diversity_measure.rs",
@@ -1061,19 +1240,24 @@
      "crates/engine-complexity/tests/shortcut_gate_adversarial.rs"
     ],
     "impact_files_depth2": [
+     "crates/engine-cli/src/battery.rs",
      "crates/engine-cli/src/lib.rs",
      "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
      "crates/engine-complexity/examples/diversity_measure.rs",
+     "crates/engine-complexity/examples/infer_kernel_measure.rs",
+     "crates/engine-complexity/examples/infer_kernel_pred_measure.rs",
+     "crates/engine-complexity/examples/infer_kernel_robust_measure.rs",
+     "crates/engine-complexity/examples/infer_sim.rs",
+     "crates/engine-complexity/examples/row_merge_library_measure.rs",
+     "crates/engine-complexity/examples/row_merge_measure.rs",
      "crates/engine-complexity/examples/shortcut_gate_measure.rs",
      "crates/engine-complexity/src/diagnostic.rs",
-     "crates/engine-complexity/src/dual_witness.rs",
      "crates/engine-complexity/src/error_patterns.rs",
-     "crates/engine-complexity/src/held_out.rs",
+     "crates/engine-complexity/src/infer_kernel.rs",
+     "crates/engine-complexity/src/infer_select.rs",
      "crates/engine-complexity/src/lib.rs",
      "crates/engine-complexity/src/manual_tests.rs",
      "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/planning.rs",
      "crates/engine-complexity/src/unified_witness.rs",
      "crates/engine-complexity/tests/diversity_adversarial.rs",
      "crates/engine-complexity/tests/shortcut_gate_adversarial.rs"
@@ -1140,17 +1324,18 @@
      "proof_weakness": 0
     },
     "reasons": [
-     "impact depth2 reaches 15 files and 15 proof cards",
+     "impact depth2 reaches 17 files and 16 proof cards",
      "no existing property/adversarial harness discovered for this target"
     ],
     "impact_files_depth1": [
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
+     "crates/engine-extensions/src/chained.rs",
      "crates/engine-extensions/src/crosslingual.rs",
      "crates/engine-extensions/src/distort.rs",
+     "crates/engine-extensions/src/extension_gate.rs",
+     "crates/engine-extensions/src/fairness.rs",
      "crates/engine-extensions/src/general.rs",
      "crates/engine-extensions/src/glyph.rs",
+     "crates/engine-extensions/src/lang_v2.rs",
      "crates/engine-extensions/src/lib.rs",
      "crates/engine-extensions/src/mixed.rs",
      "crates/engine-extensions/src/mosaic.rs",
@@ -1160,14 +1345,16 @@
      "crates/engine-extensions/tests/correspondence.rs"
     ],
     "impact_files_depth2": [
-     "crates/engine-cli/src/analysis.rs",
      "crates/engine-cli/src/lib.rs",
      "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
+     "crates/engine-extensions/src/chained.rs",
      "crates/engine-extensions/src/crosslingual.rs",
      "crates/engine-extensions/src/distort.rs",
+     "crates/engine-extensions/src/extension_gate.rs",
+     "crates/engine-extensions/src/fairness.rs",
      "crates/engine-extensions/src/general.rs",
      "crates/engine-extensions/src/glyph.rs",
+     "crates/engine-extensions/src/lang_v2.rs",
      "crates/engine-extensions/src/lib.rs",
      "crates/engine-extensions/src/mixed.rs",
      "crates/engine-extensions/src/mosaic.rs",
@@ -1186,14 +1373,15 @@
      "distort"
     ],
     "impact_proof_cards": [
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-cli/proof/src/ui.md",
+     "crates/engine-extensions/proof/src/chained.md",
      "crates/engine-extensions/proof/src/crosslingual.md",
      "crates/engine-extensions/proof/src/distort.md",
      "crates/engine-extensions/proof/src/extension.md",
+     "crates/engine-extensions/proof/src/extension_gate.md",
+     "crates/engine-extensions/proof/src/fairness.md",
      "crates/engine-extensions/proof/src/general.md",
      "crates/engine-extensions/proof/src/glyph.md",
+     "crates/engine-extensions/proof/src/lang_v2.md",
      "crates/engine-extensions/proof/src/lib.md",
      "crates/engine-extensions/proof/src/mixed.md",
      "crates/engine-extensions/proof/src/mosaic.md",
@@ -1203,6 +1391,7 @@
      "crates/engine-extensions/proof/tests/correspondence.md"
     ],
     "linked_lean_files": [
+     "lean/FairnessArchitecture.lean",
      "lean/GeneralWitnessKernel.lean",
      "lean/NoiseChannel.lean",
      "lean/UniqueAdmission.lean"
@@ -1222,288 +1411,72 @@
     ]
    },
    {
-    "target": "crates/engine-complexity/src/shortcut_gate.rs",
-    "crate": "engine-complexity",
-    "status": "guarded_fuzz_target_unproven",
-    "claimed_as_proven": false,
-    "priority_score": 44,
-    "score_components": {
-     "impact": 17,
-     "code_risk": 8,
-     "input_surface": 9,
-     "harness_relevance": 10,
-     "surface_penalty": 0,
-     "proof_weakness": 0
-    },
-    "reasons": [
-     "impact depth2 reaches 14 files and 5 proof cards"
-    ],
-    "impact_files_depth1": [
-     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs"
-    ],
-    "impact_files_depth2": [
-     "crates/engine-complexity/examples/diversity_measure.rs",
-     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
-     "crates/engine-complexity/src/diagnostic.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/dual_witness.rs",
-     "crates/engine-complexity/src/error_patterns.rs",
-     "crates/engine-complexity/src/held_out.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/planning.rs",
-     "crates/engine-complexity/src/unified_witness.rs",
-     "crates/engine-complexity/tests/diversity_adversarial.rs",
-     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs"
-    ],
-    "input_surface_tokens": [
-     "parse",
-     "prompt",
-     "input"
-    ],
-    "impact_proof_cards": [
-     "crates/engine-complexity/proof/examples/shortcut_gate_measure.md",
-     "crates/engine-complexity/proof/src/diversity.md",
-     "crates/engine-complexity/proof/src/lib.md",
-     "crates/engine-complexity/proof/src/shortcut_gate.md",
-     "crates/engine-complexity/proof/tests/shortcut_gate_adversarial.md"
-    ],
-    "linked_lean_files": [
-     "lean/AuditConditional.lean",
-     "lean/NecessaryGate.lean",
-     "lean/UniqueAdmission.lean"
-    ],
-    "proof_card": "crates/engine-complexity/proof/src/shortcut_gate.md",
-    "proof_weakness_signals": [],
-    "unsafe_signal_examples_capped": 0,
-    "harness": {
-     "path": "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
-     "crate": "engine-complexity",
-     "test_target": "shortcut_gate_adversarial",
-     "command": [
-      "cargo",
-      "test",
-      "-p",
-      "engine-complexity",
-      "--test",
-      "shortcut_gate_adversarial",
-      "--locked"
-     ],
-     "precision": "discovered-existing-harness"
-    },
-    "runnable": true,
-    "acceptance_gates": [
-     "explicit_run_opt_in",
-     "allowlisted_cargo_test_harness_only",
-     "no_shell_hard_timeout",
-     "result_linked_to_target_and_proof_signals",
-     "bounded_pass_is_not_proof",
-     "failure_requires_triage_before_any_claim"
-    ]
-   },
-   {
-    "target": "crates/engine-text/src/textgen.rs",
+    "target": "crates/engine-text/src/semantic.rs",
     "crate": "engine-text",
     "status": "guarded_fuzz_target_unproven",
     "claimed_as_proven": false,
     "priority_score": 43,
     "score_components": {
-     "impact": 24,
-     "code_risk": 7,
-     "input_surface": 12,
+     "impact": 20,
+     "code_risk": 8,
+     "input_surface": 15,
      "harness_relevance": 0,
      "surface_penalty": 0,
      "proof_weakness": 0
     },
     "reasons": [
-     "impact depth2 reaches 40 files and 14 proof cards",
+     "impact depth2 reaches 16 files and 8 proof cards",
      "no existing property/adversarial harness discovered for this target"
     ],
     "impact_files_depth1": [
-     "crates/engine-audit/src/audit.rs",
-     "crates/engine-audit/src/stereotypy.rs",
      "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-complexity/src/adversarial.rs",
      "crates/engine-complexity/src/complexity.rs",
-     "crates/engine-complexity/src/inference.rs",
-     "crates/engine-complexity/src/shortcut_gate.rs",
-     "crates/engine-generation/src/drawing.rs",
-     "crates/engine-text/src/description.rs",
-     "crates/engine-text/src/lib.rs",
-     "crates/engine-text/src/prompt_ast.rs"
-    ],
-    "impact_files_depth2": [
-     "crates/engine-audit/src/audit.rs",
-     "crates/engine-audit/src/lib.rs",
-     "crates/engine-audit/src/stereotypy.rs",
-     "crates/engine-cli/examples/adversarial_dump.rs",
-     "crates/engine-cli/examples/axes_dump.rs",
-     "crates/engine-cli/examples/legacy_dump.rs",
-     "crates/engine-cli/src/analysis.rs",
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/leaderboard.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/examples/diversity_measure.rs",
-     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
-     "crates/engine-complexity/src/adversarial.rs",
-     "crates/engine-complexity/src/complexity.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/held_out.rs",
-     "crates/engine-complexity/src/inference.rs",
-     "crates/engine-complexity/src/levels.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/shortcut_gate.rs",
-     "crates/engine-complexity/src/syndrome_witness.rs",
-     "crates/engine-complexity/src/thinking_trace.rs",
-     "crates/engine-complexity/tests/diversity_adversarial.rs",
-     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
-     "crates/engine-extensions/src/dataset.rs",
      "crates/engine-extensions/src/glyph.rs",
-     "crates/engine-generation/src/drawing.rs",
-     "crates/engine-generation/src/lib.rs",
-     "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs",
      "crates/engine-text/src/axes.rs",
      "crates/engine-text/src/compositional.rs",
      "crates/engine-text/src/custom.rs",
-     "crates/engine-text/src/description.rs",
-     "crates/engine-text/src/dsl.rs",
+     "crates/engine-text/src/lib.rs"
+    ],
+    "impact_files_depth2": [
+     "crates/engine-audit/src/audit.rs",
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-cli/src/lib.rs",
+     "crates/engine-cli/src/ui.rs",
+     "crates/engine-complexity/src/adversarial.rs",
+     "crates/engine-complexity/src/complexity.rs",
+     "crates/engine-complexity/src/lib.rs",
+     "crates/engine-extensions/src/extension.rs",
+     "crates/engine-extensions/src/glyph.rs",
+     "crates/engine-extensions/src/lib.rs",
+     "crates/engine-generation/src/drawing.rs",
+     "crates/engine-text/src/axes.rs",
+     "crates/engine-text/src/compositional.rs",
+     "crates/engine-text/src/custom.rs",
      "crates/engine-text/src/lib.rs",
      "crates/engine-text/src/prompt_ast.rs"
     ],
     "input_surface_tokens": [
      "parse",
+     "decode",
      "answer",
      "prompt",
-     "read_"
-    ],
-    "impact_proof_cards": [
-     "crates/engine-audit/proof/src/audit.md",
-     "crates/engine-audit/proof/src/stereotypy.md",
-     "crates/engine-cli/proof/src/battery.md",
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-complexity/proof/src/adversarial.md",
-     "crates/engine-complexity/proof/src/complexity.md",
-     "crates/engine-complexity/proof/src/inference.md",
-     "crates/engine-complexity/proof/src/shortcut_gate.md",
-     "crates/engine-generation/proof/src/drawing.md",
-     "crates/engine-text/proof/src/description.md",
-     "crates/engine-text/proof/src/lib.md",
-     "crates/engine-text/proof/src/prompt_ast.md",
-     "crates/engine-text/proof/src/textgen.md"
-    ],
-    "linked_lean_files": [
-     "lean/CodeCertificate.lean",
-     "lean/EngineVerification.lean"
-    ],
-    "proof_card": "crates/engine-text/proof/src/textgen.md",
-    "proof_weakness_signals": [],
-    "unsafe_signal_examples_capped": 0,
-    "harness": null,
-    "runnable": false,
-    "acceptance_gates": [
-     "explicit_run_opt_in",
-     "allowlisted_cargo_test_harness_only",
-     "no_shell_hard_timeout",
-     "result_linked_to_target_and_proof_signals",
-     "bounded_pass_is_not_proof",
-     "failure_requires_triage_before_any_claim"
-    ]
-   },
-   {
-    "target": "crates/engine-uniqueness/src/uniqueness.rs",
-    "crate": "engine-uniqueness",
-    "status": "guarded_fuzz_target_unproven",
-    "claimed_as_proven": false,
-    "priority_score": 43,
-    "score_components": {
-     "impact": 23,
-     "code_risk": 8,
-     "input_surface": 12,
-     "harness_relevance": 0,
-     "surface_penalty": 0,
-     "proof_weakness": 0
-    },
-    "reasons": [
-     "impact depth2 reaches 31 files and 9 proof cards",
-     "no existing property/adversarial harness discovered for this target"
-    ],
-    "impact_files_depth1": [
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/shortcut_gate.rs",
-     "crates/engine-generation/src/drawing.rs",
-     "crates/engine-uniqueness/src/independent.rs",
-     "crates/engine-uniqueness/src/lib.rs"
-    ],
-    "impact_files_depth2": [
-     "crates/engine-audit/src/audit.rs",
-     "crates/engine-cli/examples/adversarial_dump.rs",
-     "crates/engine-cli/examples/axes_dump.rs",
-     "crates/engine-cli/examples/legacy_dump.rs",
-     "crates/engine-cli/src/analysis.rs",
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/examples/diversity_measure.rs",
-     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
-     "crates/engine-complexity/src/adversarial.rs",
-     "crates/engine-complexity/src/complexity.rs",
-     "crates/engine-complexity/src/diagnostic.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/held_out.rs",
-     "crates/engine-complexity/src/levels.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/shortcut_gate.rs",
-     "crates/engine-complexity/tests/diversity_adversarial.rs",
-     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
-     "crates/engine-generation/src/drawing.rs",
-     "crates/engine-generation/src/lib.rs",
-     "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs",
-     "crates/engine-text/src/axes.rs",
-     "crates/engine-text/src/compositional.rs",
-     "crates/engine-text/src/custom.rs",
-     "crates/engine-text/src/prompt_ast.rs",
-     "crates/engine-text/src/semantic.rs",
-     "crates/engine-uniqueness/src/independent.rs",
-     "crates/engine-uniqueness/src/lib.rs"
-    ],
-    "input_surface_tokens": [
-     "parse",
-     "prompt",
-     "input",
      "custom"
     ],
     "impact_proof_cards": [
      "crates/engine-cli/proof/src/battery.md",
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-complexity/proof/src/diversity.md",
-     "crates/engine-complexity/proof/src/shortcut_gate.md",
-     "crates/engine-generation/proof/src/drawing.md",
-     "crates/engine-uniqueness/proof/src/independent.md",
-     "crates/engine-uniqueness/proof/src/lib.md",
-     "crates/engine-uniqueness/proof/src/uniqueness.md"
+     "crates/engine-complexity/proof/src/complexity.md",
+     "crates/engine-extensions/proof/src/glyph.md",
+     "crates/engine-text/proof/src/axes.md",
+     "crates/engine-text/proof/src/compositional.md",
+     "crates/engine-text/proof/src/custom.md",
+     "crates/engine-text/proof/src/lib.md",
+     "crates/engine-text/proof/src/semantic.md"
     ],
     "linked_lean_files": [
-     "lean/CodeCertificate.lean",
-     "lean/UniqueAdmission.lean",
-     "lean/Uniqueness.lean"
+     "lean/CustomQuestions.lean",
+     "lean/SemanticDrawing.lean"
     ],
-    "proof_card": "crates/engine-uniqueness/proof/src/uniqueness.md",
+    "proof_card": "crates/engine-text/proof/src/semantic.md",
     "proof_weakness_signals": [],
     "unsafe_signal_examples_capped": 0,
     "harness": null,
@@ -1532,18 +1505,15 @@
      "proof_weakness": 0
     },
     "reasons": [
-     "impact depth2 reaches 50 files and 23 proof cards",
+     "impact depth2 reaches 40 files and 21 proof cards",
      "no existing property/adversarial harness discovered for this target"
     ],
     "impact_files_depth1": [
      "crates/engine-audit/src/audit.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
      "crates/engine-complexity/src/complexity.rs",
      "crates/engine-complexity/src/diversity.rs",
      "crates/engine-complexity/src/held_out.rs",
      "crates/engine-complexity/src/inference.rs",
-     "crates/engine-complexity/src/levels.rs",
      "crates/engine-complexity/src/shortcut_gate.rs",
      "crates/engine-complexity/tests/diversity_adversarial.rs",
      "crates/engine-generation/src/drawing.rs",
@@ -1554,6 +1524,7 @@
      "crates/engine-text/src/semantic.rs",
      "crates/engine-text/src/textgen.rs",
      "crates/engine-uniqueness/src/uniqueness.rs",
+     "crates/engine-verify/src/kani_proofs.rs",
      "crates/engine-verify/src/lib.rs",
      "crates/engine-verify/src/scoring.rs",
      "crates/engine-verify/tests/parser_correspondence.rs",
@@ -1563,15 +1534,9 @@
      "crates/engine-audit/src/audit.rs",
      "crates/engine-audit/src/lib.rs",
      "crates/engine-audit/src/stereotypy.rs",
-     "crates/engine-cli/examples/adversarial_dump.rs",
-     "crates/engine-cli/examples/axes_dump.rs",
-     "crates/engine-cli/examples/legacy_dump.rs",
-     "crates/engine-cli/src/analysis.rs",
      "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/leaderboard.rs",
      "crates/engine-cli/src/lib.rs",
      "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
      "crates/engine-complexity/examples/diversity_measure.rs",
      "crates/engine-complexity/examples/shortcut_gate_measure.rs",
      "crates/engine-complexity/src/adversarial.rs",
@@ -1582,14 +1547,9 @@
      "crates/engine-complexity/src/inference.rs",
      "crates/engine-complexity/src/levels.rs",
      "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
      "crates/engine-complexity/src/shortcut_gate.rs",
-     "crates/engine-complexity/src/syndrome_witness.rs",
-     "crates/engine-complexity/src/thinking_trace.rs",
      "crates/engine-complexity/tests/diversity_adversarial.rs",
      "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
-     "crates/engine-extensions/src/dataset.rs",
      "crates/engine-extensions/src/glyph.rs",
      "crates/engine-generation/src/drawing.rs",
      "crates/engine-generation/src/lib.rs",
@@ -1606,6 +1566,7 @@
      "crates/engine-uniqueness/src/independent.rs",
      "crates/engine-uniqueness/src/lib.rs",
      "crates/engine-uniqueness/src/uniqueness.rs",
+     "crates/engine-verify/src/kani_proofs.rs",
      "crates/engine-verify/src/lib.rs",
      "crates/engine-verify/src/scoring.rs",
      "crates/engine-verify/tests/parser_correspondence.rs",
@@ -1619,13 +1580,10 @@
     ],
     "impact_proof_cards": [
      "crates/engine-audit/proof/src/audit.md",
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
      "crates/engine-complexity/proof/src/complexity.md",
      "crates/engine-complexity/proof/src/diversity.md",
      "crates/engine-complexity/proof/src/held_out.md",
      "crates/engine-complexity/proof/src/inference.md",
-     "crates/engine-complexity/proof/src/levels.md",
      "crates/engine-complexity/proof/src/shortcut_gate.md",
      "crates/engine-complexity/proof/tests/diversity_adversarial.md",
      "crates/engine-generation/proof/src/drawing.md",
@@ -1636,6 +1594,7 @@
      "crates/engine-text/proof/src/semantic.md",
      "crates/engine-text/proof/src/textgen.md",
      "crates/engine-uniqueness/proof/src/uniqueness.md",
+     "crates/engine-verify/proof/src/kani_proofs.md",
      "crates/engine-verify/proof/src/lib.md",
      "crates/engine-verify/proof/src/scoring.md",
      "crates/engine-verify/proof/src/verify.md",
@@ -1645,6 +1604,7 @@
     "linked_lean_files": [
      "lean/EngineVerification.lean",
      "lean/EvaluationSoundness.lean",
+     "lean/FairnessArchitecture.lean",
      "lean/RustCorrespondence.lean"
     ],
     "proof_card": "crates/engine-verify/proof/src/verify.md",
@@ -1676,90 +1636,42 @@
      "proof_weakness": 0
     },
     "reasons": [
-     "impact depth2 reaches 66 files and 36 proof cards",
+     "impact depth2 reaches 42 files and 12 proof cards",
      "no existing property/adversarial harness discovered for this target"
     ],
     "impact_files_depth1": [
-     "crates/engine-audit/src/audit.rs",
      "crates/engine-audit/src/stereotypy.rs",
-     "crates/engine-cli/examples/axes_dump.rs",
-     "crates/engine-cli/examples/legacy_dump.rs",
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-complexity/examples/diversity_measure.rs",
-     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
-     "crates/engine-complexity/src/adversarial.rs",
      "crates/engine-complexity/src/complexity.rs",
      "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/held_out.rs",
-     "crates/engine-complexity/src/inference.rs",
-     "crates/engine-complexity/src/levels.rs",
-     "crates/engine-complexity/src/shortcut_gate.rs",
-     "crates/engine-complexity/tests/diversity_adversarial.rs",
-     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
      "crates/engine-core/src/lib.rs",
      "crates/engine-generation/src/drawing.rs",
-     "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs",
      "crates/engine-rules/src/rules.rs",
-     "crates/engine-text/src/axes.rs",
-     "crates/engine-text/src/compositional.rs",
-     "crates/engine-text/src/custom.rs",
      "crates/engine-text/src/description.rs",
      "crates/engine-text/src/prompt_ast.rs",
-     "crates/engine-text/src/semantic.rs",
      "crates/engine-text/src/textgen.rs",
-     "crates/engine-uniqueness/src/independent.rs",
-     "crates/engine-uniqueness/src/propagate.rs",
-     "crates/engine-uniqueness/src/uniqueness.rs",
      "crates/engine-verify/src/scoring.rs",
-     "crates/engine-verify/src/verify.rs",
      "crates/engine-verify/tests/proptest_scoring.rs"
     ],
     "impact_files_depth2": [
      "crates/engine-audit/src/audit.rs",
      "crates/engine-audit/src/lib.rs",
      "crates/engine-audit/src/stereotypy.rs",
-     "crates/engine-cli/examples/adversarial_dump.rs",
-     "crates/engine-cli/examples/axes_dump.rs",
-     "crates/engine-cli/examples/legacy_dump.rs",
-     "crates/engine-cli/src/analysis.rs",
      "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/leaderboard.rs",
      "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
      "crates/engine-complexity/examples/diversity_measure.rs",
      "crates/engine-complexity/examples/shortcut_gate_measure.rs",
-     "crates/engine-complexity/src/adaptive.rs",
      "crates/engine-complexity/src/adversarial.rs",
      "crates/engine-complexity/src/complexity.rs",
      "crates/engine-complexity/src/diagnostic.rs",
      "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/error_patterns.rs",
      "crates/engine-complexity/src/held_out.rs",
      "crates/engine-complexity/src/inference.rs",
      "crates/engine-complexity/src/levels.rs",
      "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/planning.rs",
      "crates/engine-complexity/src/shortcut_gate.rs",
-     "crates/engine-complexity/src/syndrome_witness.rs",
-     "crates/engine-complexity/src/thinking_trace.rs",
      "crates/engine-complexity/tests/diversity_adversarial.rs",
      "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
-     "crates/engine-core/src/blocks.rs",
      "crates/engine-core/src/lib.rs",
-     "crates/engine-core/src/pyset.rs",
-     "crates/engine-extensions/src/dataset.rs",
-     "crates/engine-extensions/src/distort.rs",
-     "crates/engine-extensions/src/extension.rs",
-     "crates/engine-extensions/src/glyph.rs",
-     "crates/engine-extensions/src/mixed.rs",
-     "crates/engine-extensions/src/mosaic.rs",
-     "crates/engine-extensions/src/noise.rs",
-     "crates/engine-extensions/src/relational.rs",
      "crates/engine-generation/src/drawing.rs",
      "crates/engine-generation/src/lib.rs",
      "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs",
@@ -1775,9 +1687,9 @@
      "crates/engine-text/src/semantic.rs",
      "crates/engine-text/src/textgen.rs",
      "crates/engine-uniqueness/src/independent.rs",
-     "crates/engine-uniqueness/src/lib.rs",
      "crates/engine-uniqueness/src/propagate.rs",
      "crates/engine-uniqueness/src/uniqueness.rs",
+     "crates/engine-verify/src/kani_proofs.rs",
      "crates/engine-verify/src/lib.rs",
      "crates/engine-verify/src/scoring.rs",
      "crates/engine-verify/src/verify.rs",
@@ -1791,41 +1703,17 @@
      "input"
     ],
     "impact_proof_cards": [
-     "crates/engine-audit/proof/src/audit.md",
      "crates/engine-audit/proof/src/stereotypy.md",
-     "crates/engine-cli/proof/examples/axes_dump.md",
-     "crates/engine-cli/proof/examples/legacy_dump.md",
-     "crates/engine-cli/proof/src/battery.md",
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-complexity/proof/examples/diversity_measure.md",
-     "crates/engine-complexity/proof/examples/shortcut_gate_measure.md",
-     "crates/engine-complexity/proof/src/adversarial.md",
      "crates/engine-complexity/proof/src/complexity.md",
      "crates/engine-complexity/proof/src/diversity.md",
-     "crates/engine-complexity/proof/src/held_out.md",
-     "crates/engine-complexity/proof/src/inference.md",
-     "crates/engine-complexity/proof/src/levels.md",
-     "crates/engine-complexity/proof/src/shortcut_gate.md",
-     "crates/engine-complexity/proof/tests/diversity_adversarial.md",
-     "crates/engine-complexity/proof/tests/shortcut_gate_adversarial.md",
      "crates/engine-core/proof/src/lib.md",
      "crates/engine-core/proof/src/program.md",
      "crates/engine-generation/proof/src/drawing.md",
-     "crates/engine-generation/proof/tests/k6d_seed_grinding_adversarial.md",
      "crates/engine-rules/proof/src/rules.md",
-     "crates/engine-text/proof/src/axes.md",
-     "crates/engine-text/proof/src/compositional.md",
-     "crates/engine-text/proof/src/custom.md",
      "crates/engine-text/proof/src/description.md",
      "crates/engine-text/proof/src/prompt_ast.md",
-     "crates/engine-text/proof/src/semantic.md",
      "crates/engine-text/proof/src/textgen.md",
-     "crates/engine-uniqueness/proof/src/independent.md",
-     "crates/engine-uniqueness/proof/src/propagate.md",
-     "crates/engine-uniqueness/proof/src/uniqueness.md",
      "crates/engine-verify/proof/src/scoring.md",
-     "crates/engine-verify/proof/src/verify.md",
      "crates/engine-verify/proof/tests/proptest_scoring.md"
     ],
     "linked_lean_files": [
@@ -1847,241 +1735,14 @@
     ]
    },
    {
-    "target": "crates/engine-extensions/src/relational.rs",
-    "crate": "engine-extensions",
+    "target": "crates/engine-text/src/custom.rs",
+    "crate": "engine-text",
     "status": "guarded_fuzz_target_unproven",
     "claimed_as_proven": false,
-    "priority_score": 42,
-    "score_components": {
-     "impact": 19,
-     "code_risk": 8,
-     "input_surface": 15,
-     "harness_relevance": 0,
-     "surface_penalty": 0,
-     "proof_weakness": 0
-    },
-    "reasons": [
-     "impact depth2 reaches 15 files and 7 proof cards",
-     "no existing property/adversarial harness discovered for this target"
-    ],
-    "impact_files_depth1": [
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-extensions/src/extension.rs",
-     "crates/engine-extensions/src/lib.rs",
-     "crates/engine-extensions/src/nested.rs",
-     "crates/engine-extensions/tests/correspondence.rs"
-    ],
-    "impact_files_depth2": [
-     "crates/engine-cli/src/analysis.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-extensions/src/crosslingual.rs",
-     "crates/engine-extensions/src/distort.rs",
-     "crates/engine-extensions/src/extension.rs",
-     "crates/engine-extensions/src/general.rs",
-     "crates/engine-extensions/src/glyph.rs",
-     "crates/engine-extensions/src/lib.rs",
-     "crates/engine-extensions/src/mixed.rs",
-     "crates/engine-extensions/src/mosaic.rs",
-     "crates/engine-extensions/src/nested.rs",
-     "crates/engine-extensions/src/noise.rs",
-     "crates/engine-extensions/tests/correspondence.rs"
-    ],
-    "input_surface_tokens": [
-     "parse",
-     "decode",
-     "answer",
-     "prompt",
-     "input",
-     "noise"
-    ],
-    "impact_proof_cards": [
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-extensions/proof/src/extension.md",
-     "crates/engine-extensions/proof/src/lib.md",
-     "crates/engine-extensions/proof/src/nested.md",
-     "crates/engine-extensions/proof/src/relational.md",
-     "crates/engine-extensions/proof/tests/correspondence.md"
-    ],
-    "linked_lean_files": [
-     "lean/ErrorPatternAttack.lean",
-     "lean/RelationalRules.lean"
-    ],
-    "proof_card": "crates/engine-extensions/proof/src/relational.md",
-    "proof_weakness_signals": [],
-    "unsafe_signal_examples_capped": 0,
-    "harness": null,
-    "runnable": false,
-    "acceptance_gates": [
-     "explicit_run_opt_in",
-     "allowlisted_cargo_test_harness_only",
-     "no_shell_hard_timeout",
-     "result_linked_to_target_and_proof_signals",
-     "bounded_pass_is_not_proof",
-     "failure_requires_triage_before_any_claim"
-    ]
-   },
-   {
-    "target": "crates/engine-complexity/src/adaptive.rs",
-    "crate": "engine-complexity",
-    "status": "guarded_fuzz_target_unproven",
-    "claimed_as_proven": false,
-    "priority_score": 40,
-    "score_components": {
-     "impact": 19,
-     "code_risk": 6,
-     "input_surface": 15,
-     "harness_relevance": 0,
-     "surface_penalty": 0,
-     "proof_weakness": 0
-    },
-    "reasons": [
-     "impact depth2 reaches 14 files and 7 proof cards",
-     "no existing property/adversarial harness discovered for this target"
-    ],
-    "impact_files_depth1": [
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-complexity/src/diagnostic.rs",
-     "crates/engine-complexity/src/error_patterns.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs"
-    ],
-    "impact_files_depth2": [
-     "crates/engine-cli/src/analysis.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/src/diagnostic.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/dual_witness.rs",
-     "crates/engine-complexity/src/error_patterns.rs",
-     "crates/engine-complexity/src/held_out.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/planning.rs",
-     "crates/engine-complexity/src/unified_witness.rs"
-    ],
-    "input_surface_tokens": [
-     "parse",
-     "decode",
-     "custom",
-     "noise",
-     "distort"
-    ],
-    "impact_proof_cards": [
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-complexity/proof/src/adaptive.md",
-     "crates/engine-complexity/proof/src/diagnostic.md",
-     "crates/engine-complexity/proof/src/error_patterns.md",
-     "crates/engine-complexity/proof/src/lib.md",
-     "crates/engine-complexity/proof/src/manual_tests.md"
-    ],
-    "linked_lean_files": [
-     "lean/AdaptiveDifficulty.lean"
-    ],
-    "proof_card": "crates/engine-complexity/proof/src/adaptive.md",
-    "proof_weakness_signals": [],
-    "unsafe_signal_examples_capped": 0,
-    "harness": null,
-    "runnable": false,
-    "acceptance_gates": [
-     "explicit_run_opt_in",
-     "allowlisted_cargo_test_harness_only",
-     "no_shell_hard_timeout",
-     "result_linked_to_target_and_proof_signals",
-     "bounded_pass_is_not_proof",
-     "failure_requires_triage_before_any_claim"
-    ]
-   },
-   {
-    "target": "crates/engine-complexity/src/complexity.rs",
-    "crate": "engine-complexity",
-    "status": "guarded_fuzz_target_unproven",
-    "claimed_as_proven": false,
-    "priority_score": 40,
-    "score_components": {
-     "impact": 17,
-     "code_risk": 8,
-     "input_surface": 15,
-     "harness_relevance": 0,
-     "surface_penalty": 0,
-     "proof_weakness": 0
-    },
-    "reasons": [
-     "impact depth2 reaches 16 files and 5 proof cards",
-     "no existing property/adversarial harness discovered for this target"
-    ],
-    "impact_files_depth1": [
-     "crates/engine-cli/examples/axes_dump.rs",
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-complexity/src/lib.rs"
-    ],
-    "impact_files_depth2": [
-     "crates/engine-cli/examples/axes_dump.rs",
-     "crates/engine-cli/src/analysis.rs",
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/src/diagnostic.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/dual_witness.rs",
-     "crates/engine-complexity/src/error_patterns.rs",
-     "crates/engine-complexity/src/held_out.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/planning.rs",
-     "crates/engine-complexity/src/unified_witness.rs"
-    ],
-    "input_surface_tokens": [
-     "parse",
-     "decode",
-     "answer",
-     "prompt",
-     "custom"
-    ],
-    "impact_proof_cards": [
-     "crates/engine-cli/proof/examples/axes_dump.md",
-     "crates/engine-cli/proof/src/battery.md",
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-complexity/proof/src/complexity.md",
-     "crates/engine-complexity/proof/src/lib.md"
-    ],
-    "linked_lean_files": [
-     "lean/ComplexityMechanisms.lean",
-     "lean/MosaicExplosion.lean"
-    ],
-    "proof_card": "crates/engine-complexity/proof/src/complexity.md",
-    "proof_weakness_signals": [],
-    "unsafe_signal_examples_capped": 0,
-    "harness": null,
-    "runnable": false,
-    "acceptance_gates": [
-     "explicit_run_opt_in",
-     "allowlisted_cargo_test_harness_only",
-     "no_shell_hard_timeout",
-     "result_linked_to_target_and_proof_signals",
-     "bounded_pass_is_not_proof",
-     "failure_requires_triage_before_any_claim"
-    ]
-   },
-   {
-    "target": "crates/engine-complexity/src/error_patterns.rs",
-    "crate": "engine-complexity",
-    "status": "guarded_fuzz_target_unproven",
-    "claimed_as_proven": false,
-    "priority_score": 40,
+    "priority_score": 41,
     "score_components": {
      "impact": 18,
-     "code_risk": 7,
+     "code_risk": 8,
      "input_surface": 15,
      "harness_relevance": 0,
      "surface_penalty": 0,
@@ -2092,47 +1753,224 @@
      "no existing property/adversarial harness discovered for this target"
     ],
     "impact_files_depth1": [
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs"
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-text/src/axes.rs",
+     "crates/engine-text/src/compositional.rs",
+     "crates/engine-text/src/lib.rs",
+     "crates/engine-text/src/semantic.rs"
     ],
     "impact_files_depth2": [
-     "crates/engine-cli/src/analysis.rs",
+     "crates/engine-audit/src/audit.rs",
+     "crates/engine-cli/src/battery.rs",
      "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
      "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/src/diagnostic.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/dual_witness.rs",
-     "crates/engine-complexity/src/held_out.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/planning.rs",
-     "crates/engine-complexity/src/unified_witness.rs"
+     "crates/engine-complexity/src/adversarial.rs",
+     "crates/engine-complexity/src/complexity.rs",
+     "crates/engine-extensions/src/glyph.rs",
+     "crates/engine-generation/src/drawing.rs",
+     "crates/engine-text/src/axes.rs",
+     "crates/engine-text/src/compositional.rs",
+     "crates/engine-text/src/lib.rs",
+     "crates/engine-text/src/prompt_ast.rs",
+     "crates/engine-text/src/semantic.rs"
     ],
     "input_surface_tokens": [
      "parse",
      "decode",
      "answer",
+     "prompt",
      "input",
-     "noise"
+     "custom",
+     "read_"
     ],
     "impact_proof_cards": [
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-cli/proof/src/ui.md",
-     "crates/engine-complexity/proof/src/error_patterns.md",
-     "crates/engine-complexity/proof/src/lib.md",
-     "crates/engine-complexity/proof/src/manual_tests.md"
+     "crates/engine-cli/proof/src/battery.md",
+     "crates/engine-text/proof/src/axes.md",
+     "crates/engine-text/proof/src/compositional.md",
+     "crates/engine-text/proof/src/custom.md",
+     "crates/engine-text/proof/src/lib.md",
+     "crates/engine-text/proof/src/semantic.md"
     ],
     "linked_lean_files": [
-     "lean/ErrorPatternAttack.lean",
-     "lean/MeasurementAnalysis.lean"
+     "lean/CustomQuestions.lean",
+     "lean/FairnessArchitecture.lean",
+     "lean/ManualTests.lean"
     ],
-    "proof_card": "crates/engine-complexity/proof/src/error_patterns.md",
+    "proof_card": "crates/engine-text/proof/src/custom.md",
+    "proof_weakness_signals": [],
+    "unsafe_signal_examples_capped": 0,
+    "harness": null,
+    "runnable": false,
+    "acceptance_gates": [
+     "explicit_run_opt_in",
+     "allowlisted_cargo_test_harness_only",
+     "no_shell_hard_timeout",
+     "result_linked_to_target_and_proof_signals",
+     "bounded_pass_is_not_proof",
+     "failure_requires_triage_before_any_claim"
+    ]
+   },
+   {
+    "target": "crates/engine-text/src/textgen.rs",
+    "crate": "engine-text",
+    "status": "guarded_fuzz_target_unproven",
+    "claimed_as_proven": false,
+    "priority_score": 41,
+    "score_components": {
+     "impact": 22,
+     "code_risk": 7,
+     "input_surface": 12,
+     "harness_relevance": 0,
+     "surface_penalty": 0,
+     "proof_weakness": 0
+    },
+    "reasons": [
+     "impact depth2 reaches 24 files and 9 proof cards",
+     "no existing property/adversarial harness discovered for this target"
+    ],
+    "impact_files_depth1": [
+     "crates/engine-audit/src/stereotypy.rs",
+     "crates/engine-complexity/src/adversarial.rs",
+     "crates/engine-complexity/src/complexity.rs",
+     "crates/engine-complexity/src/inference.rs",
+     "crates/engine-complexity/src/shortcut_gate.rs",
+     "crates/engine-text/src/description.rs",
+     "crates/engine-text/src/lib.rs",
+     "crates/engine-text/src/prompt_ast.rs"
+    ],
+    "impact_files_depth2": [
+     "crates/engine-audit/src/audit.rs",
+     "crates/engine-audit/src/lib.rs",
+     "crates/engine-audit/src/stereotypy.rs",
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-cli/src/lib.rs",
+     "crates/engine-cli/src/main.rs",
+     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
+     "crates/engine-complexity/src/adversarial.rs",
+     "crates/engine-complexity/src/complexity.rs",
+     "crates/engine-complexity/src/diversity.rs",
+     "crates/engine-complexity/src/inference.rs",
+     "crates/engine-complexity/src/lib.rs",
+     "crates/engine-complexity/src/shortcut_gate.rs",
+     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
+     "crates/engine-extensions/src/glyph.rs",
+     "crates/engine-generation/src/drawing.rs",
+     "crates/engine-text/src/axes.rs",
+     "crates/engine-text/src/compositional.rs",
+     "crates/engine-text/src/custom.rs",
+     "crates/engine-text/src/description.rs",
+     "crates/engine-text/src/dsl.rs",
+     "crates/engine-text/src/lib.rs",
+     "crates/engine-text/src/prompt_ast.rs",
+     "crates/engine-text/src/semantic.rs"
+    ],
+    "input_surface_tokens": [
+     "parse",
+     "answer",
+     "prompt",
+     "read_"
+    ],
+    "impact_proof_cards": [
+     "crates/engine-audit/proof/src/stereotypy.md",
+     "crates/engine-complexity/proof/src/adversarial.md",
+     "crates/engine-complexity/proof/src/complexity.md",
+     "crates/engine-complexity/proof/src/inference.md",
+     "crates/engine-complexity/proof/src/shortcut_gate.md",
+     "crates/engine-text/proof/src/description.md",
+     "crates/engine-text/proof/src/lib.md",
+     "crates/engine-text/proof/src/prompt_ast.md",
+     "crates/engine-text/proof/src/textgen.md"
+    ],
+    "linked_lean_files": [
+     "lean/CodeCertificate.lean",
+     "lean/EngineVerification.lean"
+    ],
+    "proof_card": "crates/engine-text/proof/src/textgen.md",
+    "proof_weakness_signals": [],
+    "unsafe_signal_examples_capped": 0,
+    "harness": null,
+    "runnable": false,
+    "acceptance_gates": [
+     "explicit_run_opt_in",
+     "allowlisted_cargo_test_harness_only",
+     "no_shell_hard_timeout",
+     "result_linked_to_target_and_proof_signals",
+     "bounded_pass_is_not_proof",
+     "failure_requires_triage_before_any_claim"
+    ]
+   },
+   {
+    "target": "crates/engine-extensions/src/fairness.rs",
+    "crate": "engine-extensions",
+    "status": "guarded_fuzz_target_unproven",
+    "claimed_as_proven": false,
+    "priority_score": 40,
+    "score_components": {
+     "impact": 22,
+     "code_risk": 6,
+     "input_surface": 12,
+     "harness_relevance": 0,
+     "surface_penalty": 0,
+     "proof_weakness": 0
+    },
+    "reasons": [
+     "impact depth2 reaches 17 files and 10 proof cards",
+     "no existing property/adversarial harness discovered for this target"
+    ],
+    "impact_files_depth1": [
+     "crates/engine-extensions/src/chained.rs",
+     "crates/engine-extensions/src/crosslingual.rs",
+     "crates/engine-extensions/src/distort.rs",
+     "crates/engine-extensions/src/extension.rs",
+     "crates/engine-extensions/src/extension_gate.rs",
+     "crates/engine-extensions/src/lang_v2.rs",
+     "crates/engine-extensions/src/lib.rs",
+     "crates/engine-extensions/src/nested.rs",
+     "crates/engine-extensions/src/relational.rs"
+    ],
+    "impact_files_depth2": [
+     "crates/engine-cli/src/lib.rs",
+     "crates/engine-cli/src/main.rs",
+     "crates/engine-extensions/src/chained.rs",
+     "crates/engine-extensions/src/crosslingual.rs",
+     "crates/engine-extensions/src/distort.rs",
+     "crates/engine-extensions/src/extension.rs",
+     "crates/engine-extensions/src/extension_gate.rs",
+     "crates/engine-extensions/src/general.rs",
+     "crates/engine-extensions/src/glyph.rs",
+     "crates/engine-extensions/src/lang_v2.rs",
+     "crates/engine-extensions/src/lib.rs",
+     "crates/engine-extensions/src/mixed.rs",
+     "crates/engine-extensions/src/mosaic.rs",
+     "crates/engine-extensions/src/nested.rs",
+     "crates/engine-extensions/src/noise.rs",
+     "crates/engine-extensions/src/relational.rs",
+     "crates/engine-extensions/tests/correspondence.rs"
+    ],
+    "input_surface_tokens": [
+     "decode",
+     "answer",
+     "prompt",
+     "input"
+    ],
+    "impact_proof_cards": [
+     "crates/engine-extensions/proof/src/chained.md",
+     "crates/engine-extensions/proof/src/crosslingual.md",
+     "crates/engine-extensions/proof/src/distort.md",
+     "crates/engine-extensions/proof/src/extension.md",
+     "crates/engine-extensions/proof/src/extension_gate.md",
+     "crates/engine-extensions/proof/src/fairness.md",
+     "crates/engine-extensions/proof/src/lang_v2.md",
+     "crates/engine-extensions/proof/src/lib.md",
+     "crates/engine-extensions/proof/src/nested.md",
+     "crates/engine-extensions/proof/src/relational.md"
+    ],
+    "linked_lean_files": [
+     "lean/FairnessArchitecture.lean",
+     "lean/FairnessDirect.lean",
+     "lean/FairnessFix.lean"
+    ],
+    "proof_card": "crates/engine-extensions/proof/src/fairness.md",
     "proof_weakness_signals": [],
     "unsafe_signal_examples_capped": 0,
     "harness": null,
@@ -2161,11 +1999,10 @@
      "proof_weakness": 0
     },
     "reasons": [
-     "impact depth2 reaches 15 files and 7 proof cards",
+     "impact depth2 reaches 16 files and 6 proof cards",
      "no existing property/adversarial harness discovered for this target"
     ],
     "impact_files_depth1": [
-     "crates/engine-cli/src/lib.rs",
      "crates/engine-extensions/src/crosslingual.rs",
      "crates/engine-extensions/src/distort.rs",
      "crates/engine-extensions/src/extension.rs",
@@ -2173,15 +2010,16 @@
      "crates/engine-extensions/src/mixed.rs"
     ],
     "impact_files_depth2": [
-     "crates/engine-cli/src/analysis.rs",
      "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
+     "crates/engine-extensions/src/chained.rs",
      "crates/engine-extensions/src/crosslingual.rs",
      "crates/engine-extensions/src/distort.rs",
      "crates/engine-extensions/src/extension.rs",
+     "crates/engine-extensions/src/extension_gate.rs",
+     "crates/engine-extensions/src/fairness.rs",
      "crates/engine-extensions/src/general.rs",
      "crates/engine-extensions/src/glyph.rs",
+     "crates/engine-extensions/src/lang_v2.rs",
      "crates/engine-extensions/src/lib.rs",
      "crates/engine-extensions/src/mixed.rs",
      "crates/engine-extensions/src/mosaic.rs",
@@ -2200,7 +2038,6 @@
      "read_"
     ],
     "impact_proof_cards": [
-     "crates/engine-cli/proof/src/lib.md",
      "crates/engine-extensions/proof/src/crosslingual.md",
      "crates/engine-extensions/proof/src/distort.md",
      "crates/engine-extensions/proof/src/extension.md",
@@ -2226,252 +2063,13 @@
     ]
    },
    {
-    "target": "crates/engine-text/src/prompt_ast.rs",
-    "crate": "engine-text",
+    "target": "crates/engine-extensions/src/relational.rs",
+    "crate": "engine-extensions",
     "status": "guarded_fuzz_target_unproven",
     "claimed_as_proven": false,
     "priority_score": 40,
     "score_components": {
-     "impact": 21,
-     "code_risk": 7,
-     "input_surface": 12,
-     "harness_relevance": 0,
-     "surface_penalty": 0,
-     "proof_weakness": 0
-    },
-    "reasons": [
-     "impact depth2 reaches 37 files and 7 proof cards",
-     "no existing property/adversarial harness discovered for this target"
-    ],
-    "impact_files_depth1": [
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-complexity/src/adversarial.rs",
-     "crates/engine-generation/src/drawing.rs",
-     "crates/engine-text/src/lib.rs"
-    ],
-    "impact_files_depth2": [
-     "crates/engine-audit/src/audit.rs",
-     "crates/engine-audit/src/stereotypy.rs",
-     "crates/engine-cli/examples/adversarial_dump.rs",
-     "crates/engine-cli/examples/axes_dump.rs",
-     "crates/engine-cli/examples/legacy_dump.rs",
-     "crates/engine-cli/src/analysis.rs",
-     "crates/engine-cli/src/battery.rs",
-     "crates/engine-cli/src/leaderboard.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/examples/diversity_measure.rs",
-     "crates/engine-complexity/src/adversarial.rs",
-     "crates/engine-complexity/src/complexity.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/held_out.rs",
-     "crates/engine-complexity/src/inference.rs",
-     "crates/engine-complexity/src/levels.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/shortcut_gate.rs",
-     "crates/engine-complexity/src/syndrome_witness.rs",
-     "crates/engine-complexity/src/thinking_trace.rs",
-     "crates/engine-complexity/tests/diversity_adversarial.rs",
-     "crates/engine-extensions/src/dataset.rs",
-     "crates/engine-extensions/src/glyph.rs",
-     "crates/engine-generation/src/drawing.rs",
-     "crates/engine-generation/src/lib.rs",
-     "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs",
-     "crates/engine-text/src/axes.rs",
-     "crates/engine-text/src/compositional.rs",
-     "crates/engine-text/src/custom.rs",
-     "crates/engine-text/src/description.rs",
-     "crates/engine-text/src/dsl.rs",
-     "crates/engine-text/src/lib.rs",
-     "crates/engine-text/src/textgen.rs"
-    ],
-    "input_surface_tokens": [
-     "parse",
-     "answer",
-     "prompt",
-     "input"
-    ],
-    "impact_proof_cards": [
-     "crates/engine-cli/proof/src/battery.md",
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-complexity/proof/src/adversarial.md",
-     "crates/engine-generation/proof/src/drawing.md",
-     "crates/engine-text/proof/src/lib.md",
-     "crates/engine-text/proof/src/prompt_ast.md"
-    ],
-    "linked_lean_files": [
-     "lean/CodeCertificate.lean",
-     "lean/UniqueAdmission.lean"
-    ],
-    "proof_card": "crates/engine-text/proof/src/prompt_ast.md",
-    "proof_weakness_signals": [],
-    "unsafe_signal_examples_capped": 0,
-    "harness": null,
-    "runnable": false,
-    "acceptance_gates": [
-     "explicit_run_opt_in",
-     "allowlisted_cargo_test_harness_only",
-     "no_shell_hard_timeout",
-     "result_linked_to_target_and_proof_signals",
-     "bounded_pass_is_not_proof",
-     "failure_requires_triage_before_any_claim"
-    ]
-   },
-   {
-    "target": "crates/engine-complexity/src/manual_tests.rs",
-    "crate": "engine-complexity",
-    "status": "guarded_fuzz_target_unproven",
-    "claimed_as_proven": false,
-    "priority_score": 39,
-    "score_components": {
      "impact": 17,
-     "code_risk": 7,
-     "input_surface": 15,
-     "harness_relevance": 0,
-     "surface_penalty": 0,
-     "proof_weakness": 0
-    },
-    "reasons": [
-     "impact depth2 reaches 13 files and 5 proof cards",
-     "no existing property/adversarial harness discovered for this target"
-    ],
-    "impact_files_depth1": [
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/src/lib.rs"
-    ],
-    "impact_files_depth2": [
-     "crates/engine-cli/src/analysis.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/src/diagnostic.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/dual_witness.rs",
-     "crates/engine-complexity/src/error_patterns.rs",
-     "crates/engine-complexity/src/held_out.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/planning.rs",
-     "crates/engine-complexity/src/unified_witness.rs"
-    ],
-    "input_surface_tokens": [
-     "parse",
-     "from_json",
-     "answer",
-     "input",
-     "custom"
-    ],
-    "impact_proof_cards": [
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-cli/proof/src/ui.md",
-     "crates/engine-complexity/proof/src/lib.md",
-     "crates/engine-complexity/proof/src/manual_tests.md"
-    ],
-    "linked_lean_files": [
-     "lean/ManualTests.lean"
-    ],
-    "proof_card": "crates/engine-complexity/proof/src/manual_tests.md",
-    "proof_weakness_signals": [],
-    "unsafe_signal_examples_capped": 0,
-    "harness": null,
-    "runnable": false,
-    "acceptance_gates": [
-     "explicit_run_opt_in",
-     "allowlisted_cargo_test_harness_only",
-     "no_shell_hard_timeout",
-     "result_linked_to_target_and_proof_signals",
-     "bounded_pass_is_not_proof",
-     "failure_requires_triage_before_any_claim"
-    ]
-   },
-   {
-    "target": "crates/engine-complexity/src/thinking_trace.rs",
-    "crate": "engine-complexity",
-    "status": "guarded_fuzz_target_unproven",
-    "claimed_as_proven": false,
-    "priority_score": 39,
-    "score_components": {
-     "impact": 17,
-     "code_risk": 7,
-     "input_surface": 15,
-     "harness_relevance": 0,
-     "surface_penalty": 0,
-     "proof_weakness": 0
-    },
-    "reasons": [
-     "impact depth2 reaches 14 files and 5 proof cards",
-     "no existing property/adversarial harness discovered for this target"
-    ],
-    "impact_files_depth1": [
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/src/lib.rs"
-    ],
-    "impact_files_depth2": [
-     "crates/engine-cli/src/analysis.rs",
-     "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
-     "crates/engine-complexity/src/diagnostic.rs",
-     "crates/engine-complexity/src/diversity.rs",
-     "crates/engine-complexity/src/dual_witness.rs",
-     "crates/engine-complexity/src/error_patterns.rs",
-     "crates/engine-complexity/src/held_out.rs",
-     "crates/engine-complexity/src/lib.rs",
-     "crates/engine-complexity/src/manual_tests.rs",
-     "crates/engine-complexity/src/pcas_lc.rs",
-     "crates/engine-complexity/src/planning.rs",
-     "crates/engine-complexity/src/unified_witness.rs"
-    ],
-    "input_surface_tokens": [
-     "parse",
-     "from_json",
-     "answer",
-     "input",
-     "custom"
-    ],
-    "impact_proof_cards": [
-     "crates/engine-cli/proof/src/lib.md",
-     "crates/engine-cli/proof/src/main.md",
-     "crates/engine-cli/proof/src/ui.md",
-     "crates/engine-complexity/proof/src/lib.md",
-     "crates/engine-complexity/proof/src/thinking_trace.md"
-    ],
-    "linked_lean_files": [
-     "lean/ThinkingTrace.lean"
-    ],
-    "proof_card": "crates/engine-complexity/proof/src/thinking_trace.md",
-    "proof_weakness_signals": [],
-    "unsafe_signal_examples_capped": 0,
-    "harness": null,
-    "runnable": false,
-    "acceptance_gates": [
-     "explicit_run_opt_in",
-     "allowlisted_cargo_test_harness_only",
-     "no_shell_hard_timeout",
-     "result_linked_to_target_and_proof_signals",
-     "bounded_pass_is_not_proof",
-     "failure_requires_triage_before_any_claim"
-    ]
-   },
-   {
-    "target": "crates/engine-extensions/src/mosaic.rs",
-    "crate": "engine-extensions",
-    "status": "guarded_fuzz_target_unproven",
-    "claimed_as_proven": false,
-    "priority_score": 39,
-    "score_components": {
-     "impact": 16,
      "code_risk": 8,
      "input_surface": 15,
      "harness_relevance": 0,
@@ -2479,26 +2077,549 @@
      "proof_weakness": 0
     },
     "reasons": [
-     "impact depth2 reaches 15 files and 4 proof cards",
+     "impact depth2 reaches 16 files and 5 proof cards",
      "no existing property/adversarial harness discovered for this target"
     ],
     "impact_files_depth1": [
-     "crates/engine-cli/src/lib.rs",
      "crates/engine-extensions/src/extension.rs",
-     "crates/engine-extensions/src/lib.rs"
+     "crates/engine-extensions/src/lib.rs",
+     "crates/engine-extensions/src/nested.rs",
+     "crates/engine-extensions/tests/correspondence.rs"
     ],
     "impact_files_depth2": [
-     "crates/engine-cli/src/analysis.rs",
      "crates/engine-cli/src/lib.rs",
-     "crates/engine-cli/src/main.rs",
-     "crates/engine-cli/src/ui.rs",
+     "crates/engine-extensions/src/chained.rs",
      "crates/engine-extensions/src/crosslingual.rs",
      "crates/engine-extensions/src/distort.rs",
      "crates/engine-extensions/src/extension.rs",
+     "crates/engine-extensions/src/extension_gate.rs",
+     "crates/engine-extensions/src/fairness.rs",
+     "crates/engine-extensions/src/general.rs",
+     "crates/engine-extensions/src/glyph.rs",
+     "crates/engine-extensions/src/lang_v2.rs",
+     "crates/engine-extensions/src/lib.rs",
+     "crates/engine-extensions/src/mixed.rs",
+     "crates/engine-extensions/src/mosaic.rs",
+     "crates/engine-extensions/src/nested.rs",
+     "crates/engine-extensions/src/noise.rs",
+     "crates/engine-extensions/tests/correspondence.rs"
+    ],
+    "input_surface_tokens": [
+     "parse",
+     "decode",
+     "answer",
+     "prompt",
+     "input",
+     "noise"
+    ],
+    "impact_proof_cards": [
+     "crates/engine-extensions/proof/src/extension.md",
+     "crates/engine-extensions/proof/src/lib.md",
+     "crates/engine-extensions/proof/src/nested.md",
+     "crates/engine-extensions/proof/src/relational.md",
+     "crates/engine-extensions/proof/tests/correspondence.md"
+    ],
+    "linked_lean_files": [
+     "lean/ErrorPatternAttack.lean",
+     "lean/FairnessArchitecture.lean",
+     "lean/RelationalRules.lean"
+    ],
+    "proof_card": "crates/engine-extensions/proof/src/relational.md",
+    "proof_weakness_signals": [],
+    "unsafe_signal_examples_capped": 0,
+    "harness": null,
+    "runnable": false,
+    "acceptance_gates": [
+     "explicit_run_opt_in",
+     "allowlisted_cargo_test_harness_only",
+     "no_shell_hard_timeout",
+     "result_linked_to_target_and_proof_signals",
+     "bounded_pass_is_not_proof",
+     "failure_requires_triage_before_any_claim"
+    ]
+   },
+   {
+    "target": "crates/engine-uniqueness/src/uniqueness.rs",
+    "crate": "engine-uniqueness",
+    "status": "guarded_fuzz_target_unproven",
+    "claimed_as_proven": false,
+    "priority_score": 40,
+    "score_components": {
+     "impact": 20,
+     "code_risk": 8,
+     "input_surface": 12,
+     "harness_relevance": 0,
+     "surface_penalty": 0,
+     "proof_weakness": 0
+    },
+    "reasons": [
+     "impact depth2 reaches 22 files and 7 proof cards",
+     "no existing property/adversarial harness discovered for this target"
+    ],
+    "impact_files_depth1": [
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-complexity/src/diversity.rs",
+     "crates/engine-complexity/src/shortcut_gate.rs",
+     "crates/engine-generation/src/drawing.rs",
+     "crates/engine-uniqueness/src/independent.rs",
+     "crates/engine-uniqueness/src/lib.rs"
+    ],
+    "impact_files_depth2": [
+     "crates/engine-audit/src/audit.rs",
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-cli/src/lib.rs",
+     "crates/engine-cli/src/main.rs",
+     "crates/engine-cli/src/ui.rs",
+     "crates/engine-complexity/examples/diversity_measure.rs",
+     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
+     "crates/engine-complexity/src/adversarial.rs",
+     "crates/engine-complexity/src/complexity.rs",
+     "crates/engine-complexity/src/diagnostic.rs",
+     "crates/engine-complexity/src/diversity.rs",
+     "crates/engine-complexity/src/held_out.rs",
+     "crates/engine-complexity/src/levels.rs",
+     "crates/engine-complexity/src/lib.rs",
+     "crates/engine-complexity/src/shortcut_gate.rs",
+     "crates/engine-complexity/tests/diversity_adversarial.rs",
+     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
+     "crates/engine-generation/src/drawing.rs",
+     "crates/engine-generation/src/lib.rs",
+     "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs",
+     "crates/engine-uniqueness/src/independent.rs",
+     "crates/engine-uniqueness/src/lib.rs"
+    ],
+    "input_surface_tokens": [
+     "parse",
+     "prompt",
+     "input",
+     "custom"
+    ],
+    "impact_proof_cards": [
+     "crates/engine-cli/proof/src/battery.md",
+     "crates/engine-complexity/proof/src/diversity.md",
+     "crates/engine-complexity/proof/src/shortcut_gate.md",
+     "crates/engine-generation/proof/src/drawing.md",
+     "crates/engine-uniqueness/proof/src/independent.md",
+     "crates/engine-uniqueness/proof/src/lib.md",
+     "crates/engine-uniqueness/proof/src/uniqueness.md"
+    ],
+    "linked_lean_files": [
+     "lean/CodeCertificate.lean",
+     "lean/GateDirect.lean",
+     "lean/UniqueAdmission.lean",
+     "lean/Uniqueness.lean"
+    ],
+    "proof_card": "crates/engine-uniqueness/proof/src/uniqueness.md",
+    "proof_weakness_signals": [],
+    "unsafe_signal_examples_capped": 0,
+    "harness": null,
+    "runnable": false,
+    "acceptance_gates": [
+     "explicit_run_opt_in",
+     "allowlisted_cargo_test_harness_only",
+     "no_shell_hard_timeout",
+     "result_linked_to_target_and_proof_signals",
+     "bounded_pass_is_not_proof",
+     "failure_requires_triage_before_any_claim"
+    ]
+   },
+   {
+    "target": "crates/engine-core/src/blocks.rs",
+    "crate": "engine-core",
+    "status": "guarded_fuzz_target_unproven",
+    "claimed_as_proven": false,
+    "priority_score": 39,
+    "score_components": {
+     "impact": 24,
+     "code_risk": 6,
+     "input_surface": 9,
+     "harness_relevance": 0,
+     "surface_penalty": 0,
+     "proof_weakness": 0
+    },
+    "reasons": [
+     "impact depth2 reaches 46 files and 20 proof cards",
+     "no existing property/adversarial harness discovered for this target"
+    ],
+    "impact_files_depth1": [
+     "crates/engine-audit/src/audit.rs",
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-complexity/src/complexity.rs",
+     "crates/engine-complexity/src/diversity.rs",
+     "crates/engine-complexity/src/shortcut_gate.rs",
+     "crates/engine-core/src/lib.rs",
+     "crates/engine-core/src/program.rs",
+     "crates/engine-generation/src/drawing.rs",
+     "crates/engine-rules/src/rules.rs",
+     "crates/engine-text/src/axes.rs",
+     "crates/engine-text/src/compositional.rs",
+     "crates/engine-text/src/custom.rs",
+     "crates/engine-text/src/description.rs",
+     "crates/engine-text/src/prompt_ast.rs",
+     "crates/engine-text/src/semantic.rs",
+     "crates/engine-text/src/textgen.rs",
+     "crates/engine-verify/src/verify.rs",
+     "crates/engine-verify/tests/parser_correspondence.rs",
+     "crates/engine-verify/tests/proptest_scoring.rs"
+    ],
+    "impact_files_depth2": [
+     "crates/engine-audit/src/audit.rs",
+     "crates/engine-audit/src/lib.rs",
+     "crates/engine-audit/src/stereotypy.rs",
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-cli/src/lib.rs",
+     "crates/engine-cli/src/main.rs",
+     "crates/engine-cli/src/ui.rs",
+     "crates/engine-complexity/examples/diversity_measure.rs",
+     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
+     "crates/engine-complexity/src/adversarial.rs",
+     "crates/engine-complexity/src/complexity.rs",
+     "crates/engine-complexity/src/diagnostic.rs",
+     "crates/engine-complexity/src/diversity.rs",
+     "crates/engine-complexity/src/held_out.rs",
+     "crates/engine-complexity/src/inference.rs",
+     "crates/engine-complexity/src/levels.rs",
+     "crates/engine-complexity/src/lib.rs",
+     "crates/engine-complexity/src/shortcut_gate.rs",
+     "crates/engine-complexity/tests/diversity_adversarial.rs",
+     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs",
+     "crates/engine-core/src/lib.rs",
+     "crates/engine-core/src/program.rs",
+     "crates/engine-extensions/src/glyph.rs",
+     "crates/engine-generation/src/drawing.rs",
+     "crates/engine-generation/src/lib.rs",
+     "crates/engine-generation/tests/k6d_seed_grinding_adversarial.rs",
+     "crates/engine-rules/src/lib.rs",
+     "crates/engine-rules/src/rules.rs",
+     "crates/engine-text/src/axes.rs",
+     "crates/engine-text/src/compositional.rs",
+     "crates/engine-text/src/custom.rs",
+     "crates/engine-text/src/description.rs",
+     "crates/engine-text/src/dsl.rs",
+     "crates/engine-text/src/lib.rs",
+     "crates/engine-text/src/prompt_ast.rs",
+     "crates/engine-text/src/semantic.rs",
+     "crates/engine-text/src/textgen.rs",
+     "crates/engine-uniqueness/src/independent.rs",
+     "crates/engine-uniqueness/src/propagate.rs",
+     "crates/engine-uniqueness/src/uniqueness.rs",
+     "crates/engine-verify/src/kani_proofs.rs",
+     "crates/engine-verify/src/lib.rs",
+     "crates/engine-verify/src/scoring.rs",
+     "crates/engine-verify/src/verify.rs",
+     "crates/engine-verify/tests/parser_correspondence.rs",
+     "crates/engine-verify/tests/proptest_scoring.rs"
+    ],
+    "input_surface_tokens": [
+     "parse",
+     "answer",
+     "input"
+    ],
+    "impact_proof_cards": [
+     "crates/engine-audit/proof/src/audit.md",
+     "crates/engine-cli/proof/src/battery.md",
+     "crates/engine-complexity/proof/src/complexity.md",
+     "crates/engine-complexity/proof/src/diversity.md",
+     "crates/engine-complexity/proof/src/shortcut_gate.md",
+     "crates/engine-core/proof/src/blocks.md",
+     "crates/engine-core/proof/src/lib.md",
+     "crates/engine-core/proof/src/program.md",
+     "crates/engine-generation/proof/src/drawing.md",
+     "crates/engine-rules/proof/src/rules.md",
+     "crates/engine-text/proof/src/axes.md",
+     "crates/engine-text/proof/src/compositional.md",
+     "crates/engine-text/proof/src/custom.md",
+     "crates/engine-text/proof/src/description.md",
+     "crates/engine-text/proof/src/prompt_ast.md",
+     "crates/engine-text/proof/src/semantic.md",
+     "crates/engine-text/proof/src/textgen.md",
+     "crates/engine-verify/proof/src/verify.md",
+     "crates/engine-verify/proof/tests/parser_correspondence.md",
+     "crates/engine-verify/proof/tests/proptest_scoring.md"
+    ],
+    "linked_lean_files": [
+     "lean/BlocksDirect.lean",
+     "lean/Foundation.lean",
+     "lean/SymbolLanguage.lean"
+    ],
+    "proof_card": "crates/engine-core/proof/src/blocks.md",
+    "proof_weakness_signals": [],
+    "unsafe_signal_examples_capped": 0,
+    "harness": null,
+    "runnable": false,
+    "acceptance_gates": [
+     "explicit_run_opt_in",
+     "allowlisted_cargo_test_harness_only",
+     "no_shell_hard_timeout",
+     "result_linked_to_target_and_proof_signals",
+     "bounded_pass_is_not_proof",
+     "failure_requires_triage_before_any_claim"
+    ]
+   },
+   {
+    "target": "crates/engine-complexity/src/complexity.rs",
+    "crate": "engine-complexity",
+    "status": "guarded_fuzz_target_unproven",
+    "claimed_as_proven": false,
+    "priority_score": 38,
+    "score_components": {
+     "impact": 15,
+     "code_risk": 8,
+     "input_surface": 15,
+     "harness_relevance": 0,
+     "surface_penalty": 0,
+     "proof_weakness": 0
+    },
+    "reasons": [
+     "impact depth2 reaches 22 files and 3 proof cards",
+     "no existing property/adversarial harness discovered for this target"
+    ],
+    "impact_files_depth1": [
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-complexity/src/lib.rs"
+    ],
+    "impact_files_depth2": [
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-cli/src/lib.rs",
+     "crates/engine-cli/src/main.rs",
+     "crates/engine-cli/src/ui.rs",
+     "crates/engine-complexity/examples/diversity_measure.rs",
+     "crates/engine-complexity/examples/infer_kernel_measure.rs",
+     "crates/engine-complexity/examples/infer_kernel_pred_measure.rs",
+     "crates/engine-complexity/examples/infer_kernel_robust_measure.rs",
+     "crates/engine-complexity/examples/infer_sim.rs",
+     "crates/engine-complexity/examples/row_merge_library_measure.rs",
+     "crates/engine-complexity/examples/row_merge_measure.rs",
+     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
+     "crates/engine-complexity/src/diagnostic.rs",
+     "crates/engine-complexity/src/error_patterns.rs",
+     "crates/engine-complexity/src/infer_kernel.rs",
+     "crates/engine-complexity/src/infer_select.rs",
+     "crates/engine-complexity/src/lib.rs",
+     "crates/engine-complexity/src/manual_tests.rs",
+     "crates/engine-complexity/src/pcas_lc.rs",
+     "crates/engine-complexity/src/unified_witness.rs",
+     "crates/engine-complexity/tests/diversity_adversarial.rs",
+     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs"
+    ],
+    "input_surface_tokens": [
+     "parse",
+     "decode",
+     "answer",
+     "prompt",
+     "custom"
+    ],
+    "impact_proof_cards": [
+     "crates/engine-cli/proof/src/battery.md",
+     "crates/engine-complexity/proof/src/complexity.md",
+     "crates/engine-complexity/proof/src/lib.md"
+    ],
+    "linked_lean_files": [
+     "lean/ComplexityMechanisms.lean",
+     "lean/MosaicExplosion.lean"
+    ],
+    "proof_card": "crates/engine-complexity/proof/src/complexity.md",
+    "proof_weakness_signals": [],
+    "unsafe_signal_examples_capped": 0,
+    "harness": null,
+    "runnable": false,
+    "acceptance_gates": [
+     "explicit_run_opt_in",
+     "allowlisted_cargo_test_harness_only",
+     "no_shell_hard_timeout",
+     "result_linked_to_target_and_proof_signals",
+     "bounded_pass_is_not_proof",
+     "failure_requires_triage_before_any_claim"
+    ]
+   },
+   {
+    "target": "crates/engine-complexity/src/syndrome_witness.rs",
+    "crate": "engine-complexity",
+    "status": "guarded_fuzz_target_unproven",
+    "claimed_as_proven": false,
+    "priority_score": 38,
+    "score_components": {
+     "impact": 16,
+     "code_risk": 7,
+     "input_surface": 15,
+     "harness_relevance": 0,
+     "surface_penalty": 0,
+     "proof_weakness": 0
+    },
+    "reasons": [
+     "impact depth2 reaches 21 files and 4 proof cards",
+     "no existing property/adversarial harness discovered for this target"
+    ],
+    "impact_files_depth1": [
+     "crates/engine-complexity/src/lib.rs",
+     "crates/engine-complexity/src/pcas_lc.rs",
+     "crates/engine-complexity/src/unified_witness.rs"
+    ],
+    "impact_files_depth2": [
+     "crates/engine-cli/src/battery.rs",
+     "crates/engine-cli/src/lib.rs",
+     "crates/engine-cli/src/main.rs",
+     "crates/engine-complexity/examples/diversity_measure.rs",
+     "crates/engine-complexity/examples/infer_kernel_measure.rs",
+     "crates/engine-complexity/examples/infer_kernel_pred_measure.rs",
+     "crates/engine-complexity/examples/infer_kernel_robust_measure.rs",
+     "crates/engine-complexity/examples/infer_sim.rs",
+     "crates/engine-complexity/examples/row_merge_library_measure.rs",
+     "crates/engine-complexity/examples/row_merge_measure.rs",
+     "crates/engine-complexity/examples/shortcut_gate_measure.rs",
+     "crates/engine-complexity/src/diagnostic.rs",
+     "crates/engine-complexity/src/error_patterns.rs",
+     "crates/engine-complexity/src/infer_kernel.rs",
+     "crates/engine-complexity/src/infer_select.rs",
+     "crates/engine-complexity/src/lib.rs",
+     "crates/engine-complexity/src/manual_tests.rs",
+     "crates/engine-complexity/src/pcas_lc.rs",
+     "crates/engine-complexity/src/unified_witness.rs",
+     "crates/engine-complexity/tests/diversity_adversarial.rs",
+     "crates/engine-complexity/tests/shortcut_gate_adversarial.rs"
+    ],
+    "input_surface_tokens": [
+     "parse",
+     "decode",
+     "from_json",
+     "answer",
+     "input",
+     "custom"
+    ],
+    "impact_proof_cards": [
+     "crates/engine-complexity/proof/src/lib.md",
+     "crates/engine-complexity/proof/src/pcas_lc.md",
+     "crates/engine-complexity/proof/src/syndrome_witness.md",
+     "crates/engine-complexity/proof/src/unified_witness.md"
+    ],
+    "linked_lean_files": [
+     "lean/SyndromeWitness.lean"
+    ],
+    "proof_card": "crates/engine-complexity/proof/src/syndrome_witness.md",
+    "proof_weakness_signals": [],
+    "unsafe_signal_examples_capped": 0,
+    "harness": null,
+    "runnable": false,
+    "acceptance_gates": [
+     "explicit_run_opt_in",
+     "allowlisted_cargo_test_harness_only",
+     "no_shell_hard_timeout",
+     "result_linked_to_target_and_proof_signals",
+     "bounded_pass_is_not_proof",
+     "failure_requires_triage_before_any_claim"
+    ]
+   },
+   {
+    "target": "crates/engine-extensions/src/dataset.rs",
+    "crate": "engine-extensions",
+    "status": "guarded_fuzz_target_unproven",
+    "claimed_as_proven": false,
+    "priority_score": 38,
+    "score_components": {
+     "impact": 17,
+     "code_risk": 6,
+     "input_surface": 15,
+     "harness_relevance": 0,
+     "surface_penalty": 0,
+     "proof_weakness": 0
+    },
+    "reasons": [
+     "impact depth2 reaches 15 files and 5 proof cards",
+     "no existing property/adversarial harness discovered for this target"
+    ],
+    "impact_files_depth1": [
+     "crates/engine-extensions/src/crosslingual.rs",
+     "crates/engine-extensions/src/distort.rs",
+     "crates/engine-extensions/src/lib.rs",
+     "crates/engine-extensions/src/mixed.rs"
+    ],
+    "impact_files_depth2": [
+     "crates/engine-cli/src/lib.rs",
+     "crates/engine-extensions/src/chained.rs",
+     "crates/engine-extensions/src/crosslingual.rs",
+     "crates/engine-extensions/src/distort.rs",
+     "crates/engine-extensions/src/extension.rs",
+     "crates/engine-extensions/src/fairness.rs",
+     "crates/engine-extensions/src/glyph.rs",
+     "crates/engine-extensions/src/lang_v2.rs",
+     "crates/engine-extensions/src/lib.rs",
+     "crates/engine-extensions/src/mixed.rs",
+     "crates/engine-extensions/src/mosaic.rs",
+     "crates/engine-extensions/src/nested.rs",
+     "crates/engine-extensions/src/noise.rs",
+     "crates/engine-extensions/src/relational.rs",
+     "crates/engine-extensions/tests/correspondence.rs"
+    ],
+    "input_surface_tokens": [
+     "parse",
+     "decode",
+     "answer",
+     "prompt",
+     "custom",
+     "read_"
+    ],
+    "impact_proof_cards": [
+     "crates/engine-extensions/proof/src/crosslingual.md",
+     "crates/engine-extensions/proof/src/dataset.md",
+     "crates/engine-extensions/proof/src/distort.md",
+     "crates/engine-extensions/proof/src/lib.md",
+     "crates/engine-extensions/proof/src/mixed.md"
+    ],
+    "linked_lean_files": [
+     "lean/DatasetStereotypyFortify.lean",
+     "lean/MixedLanguage.lean"
+    ],
+    "proof_card": "crates/engine-extensions/proof/src/dataset.md",
+    "proof_weakness_signals": [],
+    "unsafe_signal_examples_capped": 0,
+    "harness": null,
+    "runnable": false,
+    "acceptance_gates": [
+     "explicit_run_opt_in",
+     "allowlisted_cargo_test_harness_only",
+     "no_shell_hard_timeout",
+     "result_linked_to_target_and_proof_signals",
+     "bounded_pass_is_not_proof",
+     "failure_requires_triage_before_any_claim"
+    ]
+   },
+   {
+    "target": "crates/engine-extensions/src/lang_v2.rs",
+    "crate": "engine-extensions",
+    "status": "guarded_fuzz_target_unproven",
+    "claimed_as_proven": false,
+    "priority_score": 38,
+    "score_components": {
+     "impact": 16,
+     "code_risk": 7,
+     "input_surface": 15,
+     "harness_relevance": 0,
+     "surface_penalty": 0,
+     "proof_weakness": 0
+    },
+    "reasons": [
+     "impact depth2 reaches 17 files and 4 proof cards",
+     "no existing property/adversarial harness discovered for this target"
+    ],
+    "impact_files_depth1": [
+     "crates/engine-extensions/src/extension.rs",
+     "crates/engine-extensions/src/extension_gate.rs",
+     "crates/engine-extensions/src/lib.rs"
+    ],
+    "impact_files_depth2": [
+     "crates/engine-cli/src/lib.rs",
+     "crates/engine-cli/src/main.rs",
+     "crates/engine-extensions/src/chained.rs",
+     "crates/engine-extensions/src/crosslingual.rs",
+     "crates/engine-extensions/src/distort.rs",
+     "crates/engine-extensions/src/extension.rs",
+     "crates/engine-extensions/src/extension_gate.rs",
+     "crates/engine-extensions/src/fairness.rs",
      "crates/engine-extensions/src/general.rs",
      "crates/engine-extensions/src/glyph.rs",
      "crates/engine-extensions/src/lib.rs",
      "crates/engine-extensions/src/mixed.rs",
+     "crates/engine-extensions/src/mosaic.rs",
      "crates/engine-extensions/src/nested.rs",
      "crates/engine-extensions/src/noise.rs",
      "crates/engine-extensions/src/relational.rs",
@@ -2510,19 +2631,22 @@
      "answer",
      "prompt",
      "noise",
-     "read_"
+     "distort"
     ],
     "impact_proof_cards": [
-     "crates/engine-cli/proof/src/lib.md",
      "crates/engine-extensions/proof/src/extension.md",
-     "crates/engine-extensions/proof/src/lib.md",
-     "crates/engine-extensions/proof/src/mosaic.md"
+     "crates/engine-extensions/proof/src/extension_gate.md",
+     "crates/engine-extensions/proof/src/lang_v2.md",
+     "crates/engine-extensions/proof/src/lib.md"
     ],
     "linked_lean_files": [
-     "lean/DiverseGeneration.lean",
-     "lean/MosaicExplosion.lean"
+     "lean/FairnessArchitecture.lean",
+     "lean/LetterDistortion.lean",
+     "lean/MixedLanguage.lean",
+     "lean/NoiseChannel.lean",
+     "lean/SymbolLanguage.lean"
     ],
-    "proof_card": "crates/engine-extensions/proof/src/mosaic.md",
+    "proof_card": "crates/engine-extensions/proof/src/lang_v2.md",
     "proof_weakness_signals": [],
     "unsafe_signal_examples_capped": 0,
     "harness": null,
@@ -2536,7 +2660,10 @@
      "failure_requires_triage_before_any_claim"
     ]
    }
-  ]
+  ],
+  "targets_shown": 20,
+  "targets_in_graph": 50,
+  "targets_summary_cap": 20
  },
  "top_compression_candidates": [
   {
@@ -2547,21 +2674,21 @@
     "crates/engine-complexity/src/adversarial.rs:609",
     "crates/engine-complexity/src/adversarial.rs:730",
     "crates/engine-complexity/src/held_out.rs:874",
-    "crates/engine-complexity/src/shortcut_gate.rs:2313",
-    "crates/engine-complexity/src/shortcut_gate.rs:2342"
+    "crates/engine-complexity/src/shortcut_gate.rs:2352",
+    "crates/engine-complexity/src/shortcut_gate.rs:2381"
    ],
    "saved_lines": 65
   },
   {
    "count": 14,
    "window_lines": 5,
-   "example": "crates/engine-complexity/src/shortcut_gate.rs:2152",
+   "example": "crates/engine-complexity/src/shortcut_gate.rs:2191",
    "examples": [
-    "crates/engine-complexity/src/shortcut_gate.rs:2152",
-    "crates/engine-core/src/program.rs:560",
-    "crates/engine-rules/src/rules.rs:2287",
-    "crates/engine-rules/src/rules.rs:2315",
-    "crates/engine-rules/src/rules.rs:2469"
+    "crates/engine-complexity/src/shortcut_gate.rs:2191",
+    "crates/engine-core/src/program.rs:545",
+    "crates/engine-rules/src/rules.rs:2277",
+    "crates/engine-rules/src/rules.rs:2305",
+    "crates/engine-rules/src/rules.rs:2459"
    ],
    "saved_lines": 65
   },
@@ -2573,8 +2700,8 @@
     "crates/engine-complexity/src/adversarial.rs:610",
     "crates/engine-complexity/src/adversarial.rs:731",
     "crates/engine-complexity/src/held_out.rs:875",
-    "crates/engine-complexity/src/shortcut_gate.rs:2314",
-    "crates/engine-complexity/src/shortcut_gate.rs:2343"
+    "crates/engine-complexity/src/shortcut_gate.rs:2353",
+    "crates/engine-complexity/src/shortcut_gate.rs:2382"
    ],
    "saved_lines": 60
   },
@@ -2586,8 +2713,8 @@
     "crates/engine-complexity/src/adversarial.rs:611",
     "crates/engine-complexity/src/adversarial.rs:732",
     "crates/engine-complexity/src/held_out.rs:876",
-    "crates/engine-complexity/src/shortcut_gate.rs:2315",
-    "crates/engine-complexity/src/shortcut_gate.rs:2344"
+    "crates/engine-complexity/src/shortcut_gate.rs:2354",
+    "crates/engine-complexity/src/shortcut_gate.rs:2383"
    ],
    "saved_lines": 60
   },
@@ -2597,36 +2724,36 @@
    "example": "crates/engine-complexity/src/held_out.rs:873",
    "examples": [
     "crates/engine-complexity/src/held_out.rs:873",
-    "crates/engine-core/src/program.rs:604",
-    "crates/engine-rules/src/rules.rs:2314",
-    "crates/engine-rules/src/rules.rs:2326",
-    "crates/engine-rules/src/rules.rs:2642"
-   ],
-   "saved_lines": 60
-  },
-  {
-   "count": 13,
-   "window_lines": 5,
-   "example": "crates/engine-complexity/src/shortcut_gate.rs:2153",
-   "examples": [
-    "crates/engine-complexity/src/shortcut_gate.rs:2153",
-    "crates/engine-core/src/program.rs:561",
-    "crates/engine-rules/src/rules.rs:2288",
+    "crates/engine-core/src/program.rs:589",
+    "crates/engine-rules/src/rules.rs:2304",
     "crates/engine-rules/src/rules.rs:2316",
-    "crates/engine-rules/src/rules.rs:2470"
+    "crates/engine-rules/src/rules.rs:2632"
    ],
    "saved_lines": 60
   },
   {
    "count": 13,
    "window_lines": 5,
-   "example": "crates/engine-complexity/src/shortcut_gate.rs:2154",
+   "example": "crates/engine-complexity/src/shortcut_gate.rs:2192",
    "examples": [
-    "crates/engine-complexity/src/shortcut_gate.rs:2154",
-    "crates/engine-core/src/program.rs:562",
-    "crates/engine-rules/src/rules.rs:2289",
-    "crates/engine-rules/src/rules.rs:2317",
-    "crates/engine-rules/src/rules.rs:2471"
+    "crates/engine-complexity/src/shortcut_gate.rs:2192",
+    "crates/engine-core/src/program.rs:546",
+    "crates/engine-rules/src/rules.rs:2278",
+    "crates/engine-rules/src/rules.rs:2306",
+    "crates/engine-rules/src/rules.rs:2460"
+   ],
+   "saved_lines": 60
+  },
+  {
+   "count": 13,
+   "window_lines": 5,
+   "example": "crates/engine-complexity/src/shortcut_gate.rs:2193",
+   "examples": [
+    "crates/engine-complexity/src/shortcut_gate.rs:2193",
+    "crates/engine-core/src/program.rs:547",
+    "crates/engine-rules/src/rules.rs:2279",
+    "crates/engine-rules/src/rules.rs:2307",
+    "crates/engine-rules/src/rules.rs:2461"
    ],
    "saved_lines": 60
   },
@@ -2670,43 +2797,17 @@
    "saved_lines": 50
   },
   {
-   "count": 9,
+   "count": 10,
    "window_lines": 5,
-   "example": "crates/engine-audit/src/audit.rs:1200",
+   "example": "crates/engine-extensions/src/chained.rs:659",
    "examples": [
-    "crates/engine-audit/src/audit.rs:1200",
-    "crates/engine-audit/src/stereotypy.rs:1128",
-    "crates/engine-complexity/src/complexity.rs:5909",
-    "crates/engine-complexity/src/diversity.rs:2232",
-    "crates/engine-complexity/src/error_patterns.rs:2510"
+    "crates/engine-extensions/src/chained.rs:659",
+    "crates/engine-extensions/src/crosslingual.rs:517",
+    "crates/engine-extensions/src/distort.rs:949",
+    "crates/engine-extensions/src/extension_gate.rs:987",
+    "crates/engine-extensions/src/glyph.rs:401"
    ],
-   "saved_lines": 40
-  },
-  {
-   "count": 9,
-   "window_lines": 5,
-   "example": "crates/engine-audit/src/audit.rs:1202",
-   "examples": [
-    "crates/engine-audit/src/audit.rs:1202",
-    "crates/engine-audit/src/stereotypy.rs:1130",
-    "crates/engine-complexity/src/complexity.rs:5911",
-    "crates/engine-complexity/src/diversity.rs:2234",
-    "crates/engine-complexity/src/error_patterns.rs:2512"
-   ],
-   "saved_lines": 40
-  },
-  {
-   "count": 9,
-   "window_lines": 5,
-   "example": "crates/engine-audit/src/audit.rs:1203",
-   "examples": [
-    "crates/engine-audit/src/audit.rs:1203",
-    "crates/engine-audit/src/stereotypy.rs:1131",
-    "crates/engine-complexity/src/complexity.rs:5912",
-    "crates/engine-complexity/src/diversity.rs:2235",
-    "crates/engine-complexity/src/error_patterns.rs:2513"
-   ],
-   "saved_lines": 40
+   "saved_lines": 45
   },
   {
    "count": 9,
@@ -2716,8 +2817,8 @@
     "lean/AuditConditional.lean:2279",
     "lean/AuditConditional.lean:2306",
     "lean/AuditConditional.lean:2317",
-    "lean/RedCounterexamples.lean:4941",
-    "lean/RedCounterexamples.lean:4963"
+    "lean/RedCounterexamples.lean:4934",
+    "lean/RedCounterexamples.lean:4956"
    ],
    "saved_lines": 40
   },
@@ -2750,26 +2851,13 @@
   {
    "count": 8,
    "window_lines": 5,
-   "example": "crates/engine-audit/src/audit.rs:24",
+   "example": "crates/engine-extensions/src/general.rs:807",
    "examples": [
-    "crates/engine-audit/src/audit.rs:24",
-    "crates/engine-complexity/src/complexity.rs:474",
-    "crates/engine-complexity/src/held_out.rs:413",
-    "crates/engine-text/src/axes.rs:1907",
-    "crates/engine-text/src/compositional.rs:371"
-   ],
-   "saved_lines": 35
-  },
-  {
-   "count": 8,
-   "window_lines": 5,
-   "example": "crates/engine-extensions/src/general.rs:812",
-   "examples": [
-    "crates/engine-extensions/src/general.rs:812",
-    "crates/engine-extensions/src/general.rs:905",
-    "crates/engine-extensions/src/general.rs:985",
-    "crates/engine-extensions/src/general.rs:1075",
-    "crates/engine-extensions/src/general.rs:1133"
+    "crates/engine-extensions/src/general.rs:807",
+    "crates/engine-extensions/src/general.rs:900",
+    "crates/engine-extensions/src/general.rs:980",
+    "crates/engine-extensions/src/general.rs:1070",
+    "crates/engine-extensions/src/general.rs:1128"
    ],
    "saved_lines": 35
   },
@@ -2782,7 +2870,7 @@
     "crates/engine-generation/src/drawing.rs:391",
     "crates/engine-generation/src/drawing.rs:473",
     "crates/engine-generation/src/drawing.rs:529",
-    "crates/engine-generation/src/drawing.rs:997"
+    "crates/engine-generation/src/drawing.rs:1000"
    ],
    "saved_lines": 35
   },
@@ -2798,7 +2886,49 @@
     "lean/Bridge.lean:5063"
    ],
    "saved_lines": 35
+  },
+  {
+   "count": 8,
+   "window_lines": 5,
+   "example": "lean/Bridge.lean:5532",
+   "examples": [
+    "lean/Bridge.lean:5532",
+    "lean/Bridge.lean:5563",
+    "lean/Bridge.lean:5594",
+    "lean/Bridge.lean:5625",
+    "lean/Bridge.lean:5656"
+   ],
+   "saved_lines": 35
+  },
+  {
+   "count": 8,
+   "window_lines": 5,
+   "example": "lean/Bridge.lean:5533",
+   "examples": [
+    "lean/Bridge.lean:5533",
+    "lean/Bridge.lean:5564",
+    "lean/Bridge.lean:5595",
+    "lean/Bridge.lean:5626",
+    "lean/Bridge.lean:5657"
+   ],
+   "saved_lines": 35
+  },
+  {
+   "count": 8,
+   "window_lines": 5,
+   "example": "lean/Bridge.lean:5534",
+   "examples": [
+    "lean/Bridge.lean:5534",
+    "lean/Bridge.lean:5565",
+    "lean/Bridge.lean:5596",
+    "lean/Bridge.lean:5627",
+    "lean/Bridge.lean:5658"
+   ],
+   "saved_lines": 35
   }
  ],
- "compression_candidate_saved_lines_top50": 1875
+ "top_compression_candidates_shown": 20,
+ "top_compression_candidates_in_graph": 50,
+ "top_compression_candidates_cap": 20,
+ "compression_candidate_saved_lines_top50": 1840
 }

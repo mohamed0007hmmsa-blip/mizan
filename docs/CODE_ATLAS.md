@@ -3,8 +3,8 @@
 ## Why this ships with the project
 
 Mizan's code is large and genuinely hard to hold in one head, human
-or model: 90 Rust files (~123k lines) across ten crates, plus 67 Lean
-files (~64k lines) and 90 proof cards. A newcomer — or a model asked
+or model: 102 Rust files (137,230 lines) across ten crates, plus 123 Lean
+files (93,741 lines) and 102 proof cards. A newcomer — or a model asked
 to change one precise region — needs to know what connects to what,
 what a change would touch, and where reality departs from the
 declared architecture. So the project ships its own map-maker:
