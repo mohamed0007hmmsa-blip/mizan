@@ -1,3 +1,5 @@
+import Foundation
+
 /-
   INTEGRATED INTO PRODUCT 2026-12-21 (heartbeat rung 23:16 Cairo, team A).
   Provenance: copied verbatim below this header from the isolated file
@@ -346,15 +348,6 @@ theorem geom_nonneg {a : Rat} (ha : 0 <= a) : ∀ n : Nat, 0 <= geom a n := by
     have := Rat.mul_nonneg ha ih
     grind
 
-theorem pow_nonneg_of_nonneg {a : Rat} (ha : 0 <= a) :
-    ∀ n : Nat, 0 <= a ^ n := by
-  intro n
-  induction n with
-  | zero => simp; grind
-  | succ n ih =>
-    rw [Rat.pow_succ]
-    exact Rat.mul_nonneg ih ha
-
 theorem pow_pos_of_pos {a : Rat} (ha : 0 < a) :
     ∀ n : Nat, 0 < a ^ n := by
   intro n
@@ -446,7 +439,7 @@ theorem pow_mono_nonneg {a a' : Rat} (ha : 0 <= a) (h : a <= a') :
     rw [Rat.pow_succ, Rat.pow_succ]
     have ha' : 0 <= a' := by grind
     have h1 : a * a ^ n <= a' * a ^ n :=
-      Rat.mul_le_mul_of_nonneg_right h (pow_nonneg_of_nonneg ha n)
+      Rat.mul_le_mul_of_nonneg_right h (MizanFoundation.rat_pow_nonneg_of_nonneg ha n)
     have h2 : a' * a ^ n <= a' * a' ^ n :=
       Rat.mul_le_mul_of_nonneg_left ih ha'
     grind
@@ -562,6 +555,58 @@ theorem gate_open_bridge_helps {tau m I c b h : Rat}
       · simp [hlt] at h0; grind
     · exact h1
   grind
+
+/-! ## 7. Tier B binding closure (2026-12-24): threshold iff, zero bridge exact -/
+
+/-- Zero bridge exact form: with `b = 0` the bridged term vanishes for
+every integration level, compression, and gain; only burden remains.
+No positivity premise is needed (contrast `no_integration_rescues_zero_bridge`,
+which states strict harm under `0 < d`, `0 < h`). -/
+theorem zero_bridge_exact {I c d g h : Rat} :
+    delta I c 0 d g h = - (d * h) := by
+  unfold delta; grind
+
+/-- Integration threshold, exact iff form (leaf 5.1.2): a sign-flip
+threshold at the stated value `I0 = d*h/(c*b*g)` -- delta positive
+strictly above `I0`, negative strictly below -- exists iff
+`0 < c*b*g`.  Forward direction is the refutation half: if
+`c*b*g <= 0` no such threshold exists at any value, because delta
+at `I0+1` minus delta at `I0-1` is exactly `2*(c*b*g)`, which cannot
+be positive.  In particular zero bridge or destroyed compression
+(`c*b*g = 0`) admits no rescuing integration level. -/
+theorem integration_threshold_iff {c b d g h : Rat} :
+    (∃ I0 : Rat, I0 = d * h / (c * b * g) ∧ ∀ I : Rat,
+      (I0 < I → 0 < delta I c b d g h) ∧
+      (I < I0 → delta I c b d g h < 0)) ↔ 0 < c * b * g := by
+  constructor
+  · rintro ⟨I0, _hI0, hsign⟩
+    have hup := (hsign (I0 + 1)).1 (by grind)
+    have hdn := (hsign (I0 - 1)).2 (by grind)
+    have hdiff : delta (I0 + 1) c b d g h - delta (I0 - 1) c b d g h
+        = 2 * (c * b * g) := by
+      unfold delta; grind
+    grind
+  · intro hpos
+    refine ⟨d * h / (c * b * g), rfl, fun I => ⟨?_, ?_⟩⟩
+    · intro hI
+      rw [delta_pos_iff]
+      have hne : c * b * g ≠ 0 := by grind
+      have hmul : (d * h / (c * b * g)) * (c * b * g) < I * (c * b * g) :=
+        Rat.mul_lt_mul_of_pos_right hI hpos
+      have hdiv : d * h / (c * b * g) * (c * b * g) = d * h :=
+        Rat.div_mul_cancel hne
+      grind
+    · intro hI
+      rw [delta_neg_iff]
+      have hne : c * b * g ≠ 0 := by grind
+      have hmul : I * (c * b * g) < (d * h / (c * b * g)) * (c * b * g) :=
+        Rat.mul_lt_mul_of_pos_right hI hpos
+      have hdiv : d * h / (c * b * g) * (c * b * g) = d * h :=
+        Rat.div_mul_cancel hne
+      grind
+
+#print axioms zero_bridge_exact
+#print axioms integration_threshold_iff
 
 #print axioms util_no_middle
 #print axioms benefit_below_zero

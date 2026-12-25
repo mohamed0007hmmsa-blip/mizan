@@ -68,14 +68,6 @@ theorem permuted_variants_multiply (k P : Nat) :
   exact hsum k P
 #print axioms permuted_variants_multiply
 
-/-- Counting lemma: a duplicate-free list contained in
-    another is no longer than it. -/
-theorem nodup_subset_length_le {α : Type} [DecidableEq α]
-    (succ seen : List α) (hnd : succ.Nodup)
-    (hsub : ∀ t ∈ succ, t ∈ seen) :
-    succ.length ≤ seen.length :=
-  MizanFoundation.nodup_subset_length_le succ seen hnd hsub
-#print axioms nodup_subset_length_le
 
 /-- PROVEN: a memorizer whose table is smaller than the
     permuted space k * P is defeated by some variant, however
@@ -95,28 +87,13 @@ theorem permuted_space_defeats_memorizer {α : Type} [DecidableEq α]
       by_cases ht' : t ∈ seen
       · exact ht'
       · exact absurd ⟨t, ht, ht'⟩ h
-    have := nodup_subset_length_le tasks seen hnd hsub
+    have := MizanFoundation.nodup_subset_length_le tasks seen hnd hsub
     omega
 #print axioms permuted_space_defeats_memorizer
 
 /-- Relabelling every cell of a grid by `p`. -/
 def mapGrid (p : Nat → Nat) (g : List (List Nat)) : List (List Nat) :=
   g.map (fun row => row.map p)
-
-theorem mapRow_injective {p : Nat → Nat} (hp : Function.Injective p) :
-    Function.Injective (fun row : List Nat => row.map p) := by
-  intro row row' h
-  induction row generalizing row' with
-  | nil =>
-      cases row' with
-      | nil => rfl
-      | cons y ys => simp at h
-  | cons x xs ih =>
-      cases row' with
-      | nil => simp at h
-      | cons y ys =>
-          simp only [List.map_cons, List.cons.injEq] at h
-          rw [hp h.1, ih h.2]
 
 theorem mapGrid_injective {p : Nat → Nat} (hp : Function.Injective p) :
     Function.Injective (mapGrid p) := by
@@ -132,7 +109,7 @@ theorem mapGrid_injective {p : Nat → Nat} (hp : Function.Injective p) :
       | cons row' rest' =>
           simp only [mapGrid, List.map_cons, List.cons.injEq] at heq
           obtain ⟨hrow, hrest⟩ := heq
-          have hrow' : row = row' := mapRow_injective hp hrow
+          have hrow' : row = row' := MizanFoundation.mapRow_injective hp hrow
           rw [hrow', ih hrest]
 
 /-- PROVEN: score invariance under permutation.  A submission

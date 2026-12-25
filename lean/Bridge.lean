@@ -2713,14 +2713,8 @@ theorem bg8_sumMax_eq_fst_of_dom (gains : List (Rat × Rat))
     pointwise domination. -/
 theorem bg8_sndSum_le_fstSum_of_dom (gains : List (Rat × Rat))
     (h : ∀ p ∈ gains, p.2 ≤ p.1) :
-    (gains.map Prod.snd).sum ≤ (gains.map Prod.fst).sum := by
-  induction gains with
-  | nil => simp
-  | cons p gains ih =>
-    show p.2 + (gains.map Prod.snd).sum ≤ p.1 + (gains.map Prod.fst).sum
-    have hp : p.2 ≤ p.1 := h p (by simp)
-    have ih' := ih (fun q hq => h q (by simp [hq]))
-    grind
+    (gains.map Prod.snd).sum ≤ (gains.map Prod.fst).sum :=
+  MizanFoundation.sndSum_le_fstSum_of_dom gains h
 #print axioms bg8_sndSum_le_fstSum_of_dom
 
 /-- Forward, second baseline: pointwise domination the other
