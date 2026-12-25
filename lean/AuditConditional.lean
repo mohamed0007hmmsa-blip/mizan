@@ -3279,26 +3279,12 @@ theorem ac7_two_kind_free_L (K : Nat) :
 theorem ac7_ideal_channel_free_L (K : Nat) :
     ∃ σ : AC5Task → Rat, ∃ F Hf : List AC5Task,
       ac5SchemaDisjoint F Hf ∧ ac5CheckX σ F Hf 0 = true ∧
-      ac5MeasuredL σ Hf = (K : Rat) := by
-  refine ⟨fun t => if t.ideal = [1, 2, 3] then (1 : Rat) else 0,
-    List.replicate K ⟨[⟨0, 0⟩], [1, 2, 3]⟩,
-    List.replicate K ⟨[⟨1, 0⟩], [1, 2, 3]⟩,
-    ac7_disjoint_replicate 0 1 0 0 K K (by decide) [1, 2, 3] [1, 2, 3], ?_, ?_⟩
-  · have hF : ac5FamScore (fun t : AC5Task => if t.ideal = [1, 2, 3] then (1 : Rat) else 0)
-        (List.replicate K ⟨[⟨0, 0⟩], [1, 2, 3]⟩) = (K : Rat) := by
-      rw [ac5FamScore_replicate]; simp
-    have hH : ac5FamScore (fun t : AC5Task => if t.ideal = [1, 2, 3] then (1 : Rat) else 0)
-        (List.replicate K ⟨[⟨1, 0⟩], [1, 2, 3]⟩) = (K : Rat) := by
-      rw [ac5FamScore_replicate]; simp
-    show decide (0 ≤ ac5MeasuredSpec _ _ _ ∧ ac5MeasuredSpec _ _ _ ≤ (0 : Rat)) = true
-    rw [show ac5MeasuredSpec (fun t : AC5Task => if t.ideal = [1, 2, 3] then (1 : Rat) else 0)
-        (List.replicate K ⟨[⟨0, 0⟩], [1, 2, 3]⟩) (List.replicate K ⟨[⟨1, 0⟩], [1, 2, 3]⟩) = 0 from by
-      show ac5FamScore _ _ - ac5FamScore _ _ = 0
-      rw [hF, hH]; grind]
-    exact decide_eq_true ⟨by grind, by grind⟩
-  · show ac5FamScore (fun t : AC5Task => if t.ideal = [1, 2, 3] then (1 : Rat) else 0)
-        (List.replicate K ⟨[⟨1, 0⟩], [1, 2, 3]⟩) = (K : Rat)
-    rw [ac5FamScore_replicate]; simp
+      ac5MeasuredL σ Hf = (K : Rat) :=
+  ac7_two_kind_free_L K
+-- Dedup 2026-12-23: the formal statement above is identical to
+-- ac7_two_kind_free_L; the ideal-channel vs two-kind distinction
+-- lives in the witness/comment, not in the statement, so the proof
+-- is reused instead of re-proved. The name and comment are kept.
 #print axioms ac7_ideal_channel_free_L
 
 /-- R30c (red `red6_checkRun_passes_hH_fails`, re-proved here
