@@ -636,7 +636,7 @@ fn coverage_json(passes: usize, n: usize) -> String {
 }
 
 fn rate_json(passes: usize, n: usize) -> String {
-    let rate = (n > 0).then(|| passes as f64 / n as f64);
+    let rate = (n > 0).then_some(passes as f64 / n as f64);
     format!(
         "{{\"n\":{},\"passes\":{},\"rate\":{},\"wilson95\":{},{}}}",
         n,
@@ -762,8 +762,8 @@ fn repeatability_json(rows: &[Row]) -> String {
         groups.len() - repeated.len(),
         repeated.len() - agree_ids,
         opt_num((!repeated.is_empty())
-            .then(|| agree_ids as f64 / repeated.len() as f64)),
-        opt_num((pair_total > 0).then(|| pair_agree as f64 / pair_total as f64)),
+            .then_some(agree_ids as f64 / repeated.len() as f64)),
+        opt_num((pair_total > 0).then_some(pair_agree as f64 / pair_total as f64)),
         opt_num(mean_of(&verdict_variances)),
         opt_num(verdict_variances.iter().copied().reduce(f64::max)),
         opt_num(mean_of(&content_variances)),
@@ -872,7 +872,7 @@ fn noise_dose_json(rows: &[Row]) -> String {
             let span = curve[curve.len() - 1].0 - curve[0].0;
             (
                 Some(cumulative),
-                (span > 0.0).then(|| cumulative / span),
+                (span > 0.0).then_some(cumulative / span),
                 Some(curve[0].0),
                 Some(curve[curve.len() - 1].0),
             )

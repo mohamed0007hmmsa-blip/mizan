@@ -368,7 +368,7 @@
       "card": "crates/engine-cli/proof/src/analysis.md",
       "crate": "engine-cli",
       "lines": 2337,
-      "sha256": "df052c48661e3df3ef417503f2cccc27ba4e6be8d46211d458b5bc4437e21a90",
+      "sha256": "72ddcf7ca2b65bc61f3e9e49b2c80cd7c81bfd22edf543610c9acc7f90b05ec2",
       "level": "partial-model",
       "lean": [
         "MeasurementAnalysis.lean",
@@ -475,7 +475,7 @@
       "card": "crates/engine-cli/proof/src/ui.md",
       "crate": "engine-cli",
       "lines": 3538,
-      "sha256": "525f0d59793be10e220ba5e345e512cfbec7e725a7c4782ad6890da09a63d93d",
+      "sha256": "77d25091c341704ceb9779fab97cbfed58f6514b0ae3cc6648c525766d15b284",
       "level": "partial-model",
       "lean": [
         "EmpiricalCliUi.lean"

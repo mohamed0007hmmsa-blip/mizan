@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-cli/src/analysis.rs` (2337 lines, 77 functions, 31 inline tests at snapshot)
 - **Crate:** `engine-cli`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `df052c48661e3df3ef417503f2cccc27ba4e6be8d46211d458b5bc4437e21a90`
+- **Source SHA-256 at classification:** `72ddcf7ca2b65bc61f3e9e49b2c80cd7c81bfd22edf543610c9acc7f90b05ec2`
 
 ## Canonical Lean file(s)
 
