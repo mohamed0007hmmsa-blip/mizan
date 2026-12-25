@@ -28,7 +28,7 @@
 
 use engine_core::blocks::{is_valid_token, Block, Drawing, MAX_DRAWING_CELLS};
 use engine_core::program::{rule_param_order, try_rule_params, Rule, RULE_KINDS};
-use engine_core::{py_repr_str, py_repr_str_list};
+use engine_core::{py_repr_str, py_repr_str_list, rule_int_param as int_param};
 use std::collections::BTreeSet;
 
 /// TEST A -- executing the drawing precisely (structural rules).
@@ -423,12 +423,17 @@ fn compare(op: &str, observed: i64, required: i64) -> Result<bool, String> {
     }
 }
 
-fn op_word(op: &str) -> &'static str {
+// Typed, not a panic: the only callers (`check_count` /
+// `check_percentage`) already return `Result`, so an unknown
+// op propagates as the same `Err` `compare` above produces
+// instead of panicking. A silent default word would falsify
+// rule detail text, so there is still no default.
+fn op_word(op: &str) -> Result<&'static str, String> {
     match op {
-        "==" => "exactly",
-        ">=" => "at least",
-        "<=" => "at most",
-        other => panic!("unknown comparison op {}", py_repr_str(other)),
+        "==" => Ok("exactly"),
+        ">=" => Ok("at least"),
+        "<=" => Ok("at most"),
+        other => Err(format!("unknown comparison op {}", py_repr_str(other))),
     }
 }
 
@@ -528,34 +533,47 @@ pub fn cells_in_direction(
 /// `i64` panics with a message instead of hanging / exhausting
 /// memory materialising a corrupt rule's cell list -- callers
 /// that must refuse such rules cleanly gate on
-/// [`validate_rule_params`] first, which bounds `rows`.
+/// [`validate_rule_params`] first, which bounds `rows`, or
+/// call [`try_pyramid_cells`] for the same refusal as `Err`.
 pub fn pyramid_cells(apex_x: i64, apex_y: i64, rows: i64) -> Vec<(i64, i64)> {
+    try_pyramid_cells(apex_x, apex_y, rows).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Checked [`pyramid_cells`]: over-bound, coordinate-overflow
+/// and unmaterialisable pyramids are clean `Err`s (same
+/// messages), decided before allocating -- for corrupt
+/// hand-built construction rules that bypass
+/// [`validate_rule_params`].
+pub fn try_pyramid_cells(apex_x: i64, apex_y: i64, rows: i64) -> Result<Vec<(i64, i64)>, String> {
     if rows <= 0 {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let total = (rows as i128) * (rows as i128);
-    assert!(
-        total <= MAX_DRAWING_CELLS as i128,
-        "pyramid of {rows} rows has {total} cells, above the {MAX_DRAWING_CELLS} engine bound"
-    );
+    if total > MAX_DRAWING_CELLS as i128 {
+        return Err(format!(
+            "pyramid of {rows} rows has {total} cells, above the {MAX_DRAWING_CELLS} engine bound"
+        ));
+    }
     let span = rows - 1;
-    assert!(
-        apex_x.checked_sub(span).is_some()
-            && apex_x.checked_add(span).is_some()
-            && apex_y.checked_add(span).is_some(),
-        "pyramid apex ({apex_x}, {apex_y}) with {rows} rows overflows i64 coordinates"
-    );
+    if apex_x.checked_sub(span).is_none()
+        || apex_x.checked_add(span).is_none()
+        || apex_y.checked_add(span).is_none()
+    {
+        return Err(format!(
+            "pyramid apex ({apex_x}, {apex_y}) with {rows} rows overflows i64 coordinates"
+        ));
+    }
     let mut cells = Vec::new();
     cells
         .try_reserve_exact(total as usize)
-        .unwrap_or_else(|_| panic!("pyramid of {rows} rows too large to materialise"));
+        .map_err(|_| format!("pyramid of {rows} rows too large to materialise"))?;
     for i in 0..rows {
         let y = apex_y + i;
         for x in (apex_x - i)..=(apex_x + i) {
             cells.push((x, y));
         }
     }
-    cells
+    Ok(cells)
 }
 
 /// Semantic parameter validation shared by the feasibility gate,
@@ -743,7 +761,15 @@ pub fn validate_rule_params(rule: &Rule) -> Result<(), String> {
             int(rule, "apex_y")?;
             int(rule, "rows")?;
         }
-        _ => unreachable!("kind checked above"),
+        // Kind was checked against RULE_KINDS at entry; this
+        // arm is the same typed refusal, not a panic, if the
+        // two lists ever drift apart.
+        other => {
+            return Err(format!(
+                "no checker registered for rule kind {}",
+                py_repr_str(other)
+            ))
+        }
     }
     Ok(())
 }
@@ -758,16 +784,6 @@ fn try_int_param(rule: &Rule, key: &str) -> Result<i64, String> {
     })?;
     raw.parse::<i64>().map_err(|_| {
         format!(
-            "invalid literal for int() with base 10: {}",
-            py_repr_str(raw)
-        )
-    })
-}
-
-fn int_param(rule: &Rule, key: &str) -> i64 {
-    let raw = rule.get(key);
-    raw.parse::<i64>().unwrap_or_else(|_| {
-        panic!(
             "invalid literal for int() with base 10: {}",
             py_repr_str(raw)
         )
@@ -829,7 +845,7 @@ fn check_count(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String> {
         ]),
         format!(
             "count of {target} {value} is {observed}, required {} {n}",
-            op_word(op)
+            op_word(op)?
         ),
     ))
 }
@@ -864,7 +880,7 @@ fn check_percentage(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, String
         format!(
             "{p}% of {total} filled cells holding {target} {value} is \
              {observed}, required {} {required}",
-            op_word(op)
+            op_word(op)?
         ),
     ))
 }
@@ -1194,7 +1210,11 @@ fn check_construction(rule: &Rule, drawing: &Drawing) -> Result<RuleResult, Stri
         && apex_x.saturating_sub(rows - 1) >= 0
         && apex_x.saturating_add(rows - 1) < drawing.width as i64;
     let empty_cells: Vec<(i64, i64)> = if fits {
-        pyramid_cells(apex_x, apex_y, rows)
+        // Checked twin, not the panicking wrapper: a hand-built
+        // drawing with huge literal dimensions passes the
+        // `fits` test with a pyramid above the engine cell
+        // bound, and that must be a typed `Err`, not a panic.
+        try_pyramid_cells(apex_x, apex_y, rows)?
             .into_iter()
             .filter(|(x, y)| cell_at(drawing, *x as usize, *y as usize).is_none())
             .collect()
@@ -1756,12 +1776,19 @@ type Assignment = Vec<Option<Option<(String, String)>>>;
 /// Filled cells of a partial assignment: ((x, y), (colour, symbol)).
 type FilledCells<'a> = Vec<((i64, i64), &'a (String, String))>;
 
-/// True iff the partial assignment cannot already be ruled out.
+/// `Ok(true)` iff the partial assignment cannot already be
+/// ruled out; `Err` on a malformed rule the validation gate
+/// should have refused (typed propagation, never a panic).
 /// Only monotone checks; percentage/mixed are NOT pruned (their
 /// required count depends on the final total), exactly as Python
 /// `_partial_ok`. `assignment` is row-major, `None` = unassigned,
 /// `Some(None)` = assigned empty.
-fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) -> bool {
+fn partial_ok(
+    assignment: &Assignment,
+    rules: &[Rule],
+    width: i64,
+    height: i64,
+) -> Result<bool, String> {
     let n_cells = (width * height) as usize;
     let n_assigned = assignment.iter().filter(|a| a.is_some()).count();
     let n_remaining = (n_cells - n_assigned) as i64;
@@ -1774,13 +1801,22 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
             _ => None,
         })
         .collect();
-    fn pick_val<'a>(val: &'a (String, String), target: &str) -> &'a str {
+    // Typed, not a panic: `partial_ok` is only called from
+    // `find_witness` after `validate_rules` ->
+    // `validate_rule_params`, which restricts `target` to
+    // color/symbol for every kind that reaches here, so this
+    // `Err` is unreachable through that gate. If the gate ever
+    // changes, the error propagates to the caller instead of
+    // panicking; treating an unknown target as either side
+    // would corrupt the feasibility search silently, so
+    // there is still no default.
+    fn pick_val<'a>(val: &'a (String, String), target: &str) -> Result<&'a str, String> {
         if target == "color" {
-            &val.0
+            Ok(&val.0)
         } else if target == "symbol" {
-            &val.1
+            Ok(&val.1)
         } else {
-            panic!("unknown rule target {}", py_repr_str(target))
+            Err(format!("unknown rule target {}", py_repr_str(target)))
         }
     }
 
@@ -1791,10 +1827,10 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                 if pos.0 >= 0 && pos.0 < width && pos.1 >= 0 && pos.1 < height {
                     if let Some(assigned) = &assignment[idx(pos.0, pos.1)] {
                         match assigned {
-                            None => return false,
+                            None => return Ok(false),
                             Some((c, s)) => {
                                 if c != rule.get("color") || s != rule.get("symbol") {
-                                    return false;
+                                    return Ok(false);
                                 }
                             }
                         }
@@ -1814,30 +1850,32 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                 ) {
                     if pos.0 >= 0 && pos.0 < width && pos.1 >= 0 && pos.1 < height {
                         if let Some(Some(_)) = &assignment[idx(pos.0, pos.1)] {
-                            return false;
+                            return Ok(false);
                         }
                     }
                 }
             }
             "count" => {
-                let observed = filled
-                    .iter()
-                    .filter(|(_, val)| pick_val(val, rule.get("target")) == rule.get("value"))
-                    .count() as i64;
+                let mut observed = 0i64;
+                for (_, val) in &filled {
+                    if pick_val(val, rule.get("target"))? == rule.get("value") {
+                        observed += 1;
+                    }
+                }
                 let n = int_param(rule, "n");
                 match rule.get("op") {
                     "==" => {
                         if observed > n || observed + n_remaining < n {
-                            return false;
+                            return Ok(false);
                         }
                     }
                     "<=" => {
                         if observed > n {
-                            return false;
+                            return Ok(false);
                         }
                     }
                     ">=" if observed + n_remaining < n => {
-                        return false;
+                        return Ok(false);
                     }
                     _ => {}
                 }
@@ -1848,13 +1886,13 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                 let each = int_param(rule, "each");
                 let mut counts: Vec<(&str, i64)> = values.iter().map(|v| (*v, 0)).collect();
                 for (_, val) in &filled {
-                    let picked = pick_val(val, target);
+                    let picked = pick_val(val, target)?;
                     if let Some(entry) = counts.iter_mut().find(|(k, _)| *k == picked) {
                         entry.1 += 1;
                     }
                 }
                 if counts.iter().any(|(_, c)| *c > each) {
-                    return false;
+                    return Ok(false);
                 }
                 // i128: a corrupt huge `each` overflowed i64
                 // here (panic in debug, wrap in release) when
@@ -1863,17 +1901,17 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                 let total = values.len() as i128 * each as i128;
                 let sum: i64 = counts.iter().map(|(_, c)| *c).sum();
                 if (sum as i128) + (n_remaining as i128) < total {
-                    return false;
+                    return Ok(false);
                 }
                 if (filled.len() as i128) + (n_remaining as i128) < total {
-                    return false;
+                    return Ok(false);
                 }
             }
             "adjacency_ban" => {
                 for (pos, val) in &filled {
                     let block =
                         Block::new(pos.0 as usize, pos.1 as usize, val.0.clone(), val.1.clone());
-                    if !matches_side(rule.get("first"), &block).unwrap_or_else(|e| panic!("{e}")) {
+                    if !matches_side(rule.get("first"), &block)? {
                         continue;
                     }
                     let neighbours = cells_in_direction(
@@ -1883,8 +1921,7 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                         pos.1,
                         int_param(rule, "radius"),
                         rule.get("direction"),
-                    )
-                    .unwrap_or_else(|e| panic!("{e}"));
+                    )?;
                     for (cx, cy) in neighbours {
                         if (cx, cy) == *pos {
                             continue;
@@ -1892,10 +1929,8 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                         if let Some(Some(nb)) = &assignment[idx(cx, cy)] {
                             let nb_block =
                                 Block::new(cx as usize, cy as usize, nb.0.clone(), nb.1.clone());
-                            if matches_side(rule.get("second"), &nb_block)
-                                .unwrap_or_else(|e| panic!("{e}"))
-                            {
-                                return false;
+                            if matches_side(rule.get("second"), &nb_block)? {
+                                return Ok(false);
                             }
                         }
                     }
@@ -1904,7 +1939,7 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
             "symmetry" => {
                 let axis = rule.get("axis");
                 if !matches!(axis, "vertical" | "horizontal" | "both") {
-                    return false;
+                    return Ok(false);
                 }
                 let axes: Vec<&str> = if axis == "both" {
                     vec!["vertical", "horizontal"]
@@ -1920,10 +1955,10 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                         };
                         if let Some(assigned) = &assignment[idx(mirror.0, mirror.1)] {
                             match assigned {
-                                None => return false,
+                                None => return Ok(false),
                                 Some(other) => {
                                     if other != *val {
-                                        return false;
+                                        return Ok(false);
                                     }
                                 }
                             }
@@ -1941,10 +1976,10 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                         if other.0 >= 0 && other.0 < width && other.1 >= 0 && other.1 < height {
                             if let Some(assigned) = &assignment[idx(other.0, other.1)] {
                                 match assigned {
-                                    None => return false,
+                                    None => return Ok(false),
                                     Some(other_val) => {
                                         if other_val != *val {
-                                            return false;
+                                            return Ok(false);
                                         }
                                     }
                                 }
@@ -1971,14 +2006,14 @@ fn partial_ok(assignment: &Assignment, rules: &[Rule], width: i64, height: i64) 
                     let (x, y) = ((i as i64) % width, (i as i64) / width);
                     let dy = y as i128 - apex_y as i128;
                     if dy >= 0 && dy < rows as i128 && (x as i128 - apex_x as i128).abs() <= dy {
-                        return false;
+                        return Ok(false);
                     }
                 }
             }
             _ => {}
         }
     }
-    true
+    Ok(true)
 }
 
 /// Alphabets are sets of usable tokens: empty, duplicated, or
@@ -2098,7 +2133,21 @@ pub fn find_witness(
                 })
                 .collect();
             let drawing = Drawing::from_cells(width, height, filled);
-            if rules.iter().all(|r| check_rule(r, &drawing).satisfied) {
+            // Checked form, not the panicking wrapper: rules
+            // were validated at entry, so `Err` here would mean
+            // the gate and the checker drifted apart; surface
+            // it as `Infeasible`, never panic or silently pass.
+            let mut satisfied = true;
+            for r in rules {
+                if !try_check_rule(r, &drawing)
+                    .map_err(FeasibilityError::Infeasible)?
+                    .satisfied
+                {
+                    satisfied = false;
+                    break;
+                }
+            }
+            if satisfied {
                 return Ok(Some(drawing));
             }
             return Ok(None);
@@ -2107,7 +2156,9 @@ pub fn find_witness(
         let pos = (y as usize) * width + x as usize;
         for val in values {
             assignment[pos] = Some(val.clone());
-            if partial_ok(assignment, rules, width as i64, height as i64) {
+            if partial_ok(assignment, rules, width as i64, height as i64)
+                .map_err(FeasibilityError::Infeasible)?
+            {
                 if let Some(found) = search(
                     i + 1,
                     cells,
@@ -2899,5 +2950,25 @@ mod tests {
     #[should_panic(expected = "above the")]
     fn pyramid_huge_rows_panics_cleanly() {
         let _ = pyramid_cells(0, 0, i64::MAX);
+    }
+
+    #[test]
+    fn op_word_unknown_op_is_typed_err() {
+        assert_eq!(op_word("=="), Ok("exactly"));
+        assert_eq!(op_word(">="), Ok("at least"));
+        assert_eq!(op_word("<="), Ok("at most"));
+        assert!(op_word("!=").unwrap_err().contains("unknown comparison op"));
+    }
+
+    #[test]
+    fn try_pyramid_cells_checked_twin() {
+        assert_eq!(try_pyramid_cells(2, 0, 2), Ok(pyramid_cells(2, 0, 2)));
+        assert_eq!(try_pyramid_cells(0, 0, 0), Ok(Vec::new()));
+        assert!(try_pyramid_cells(0, 0, i64::MAX)
+            .unwrap_err()
+            .contains("above the"));
+        assert!(try_pyramid_cells(i64::MAX, 0, 2)
+            .unwrap_err()
+            .contains("overflows i64"));
     }
 }

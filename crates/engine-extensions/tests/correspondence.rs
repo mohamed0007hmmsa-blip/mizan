@@ -318,3 +318,332 @@ fn no_artificial_caps_on_interlocking() {
         )
         .is_err());
 }
+
+/// Translation-validation differential fuzz for the fairness
+/// whitespace-equivalence segment
+/// (`extension.rs:282-343`, 62 lines:
+/// `WhitespaceEquivalence::normalize`/`equivalent`,
+/// `normalize_line_whitespace`, `line_whitespace_equivalent`).
+///
+/// `lean/WhitespaceTranslationValidation.lean` proves, for every
+/// input and all three declarations, that a step machine
+/// mirroring the Rust loop/iterator pipeline equals a
+/// declarative spec (trim each line, drop/collapse blank lines,
+/// join with `\n`), given explicit models of Rust std
+/// `str::lines`/`str::trim` (Pattern_White_Space = exactly 25
+/// codepoints). This module re-implements that declarative spec
+/// independently below -- explicit codepoint set, manual line
+/// splitting, no `char::is_whitespace`, no `str::lines`/`trim`
+/// -- and differentially compares it against the executed
+/// product API on 40,140 cases x 3 declarations = 120,420
+/// comparisons (exhaustive small alphabets + targeted +
+/// 30,000 seeded random, seed 20261223), plus an exhaustive
+/// whitespace-set check over every Unicode scalar value.
+///
+/// Honest scope: finite differential evidence for the
+/// std-semantics premises of the Lean model. Executed
+/// Rust = Lean remains 0/92 Rust files; one 62-line segment is
+/// covered at model level only, not the compiled binary, not
+/// the rest of `extension.rs`, and not
+/// `score_with_equivalence`'s verdict/form float logic.
+mod whitespace_tv {
+    use engine_extensions::extension::{
+        line_whitespace_equivalent, normalize_line_whitespace, WhitespaceEquivalence,
+    };
+
+    const DECLS: [WhitespaceEquivalence; 3] = [
+        WhitespaceEquivalence::DropBlankLines,
+        WhitespaceEquivalence::CollapseBlankLines,
+        WhitespaceEquivalence::ExactStated,
+    ];
+
+    /// Lean `isRustWS`: Unicode Pattern_White_Space, exactly 25
+    /// codepoints. Deliberately not `char::is_whitespace`, so
+    /// the comparison below can actually catch a std change.
+    fn spec_is_rust_ws(c: char) -> bool {
+        matches!(
+            c as u32,
+            9..=13
+                | 32
+                | 133
+                | 160
+                | 5760
+                | 8192..=8202
+                | 8232
+                | 8233
+                | 8239
+                | 8287
+                | 12288
+        )
+    }
+
+    /// Lean `trimRust`: strip Pattern_White_Space at both edges.
+    fn spec_trim(line: &[char]) -> &[char] {
+        let mut start = 0;
+        let mut end = line.len();
+        while start < end && spec_is_rust_ws(line[start]) {
+            start += 1;
+        }
+        while end > start && spec_is_rust_ws(line[end - 1]) {
+            end -= 1;
+        }
+        &line[start..end]
+    }
+
+    /// Lean `specLines`: split at `\n` or `\r\n`; a final
+    /// terminator creates no extra line; `""` has no lines; a
+    /// lone `\r` is content (only the CR of a CRLF terminator
+    /// is stripped here, edge trimming is `spec_trim`'s job).
+    fn spec_lines(cs: &[char]) -> Vec<Vec<char>> {
+        let mut out = Vec::new();
+        let mut rest = cs;
+        while !rest.is_empty() {
+            match rest.iter().position(|&c| c == '\n') {
+                Some(k) => {
+                    let mut line = &rest[..k];
+                    if line.last() == Some(&'\r') {
+                        line = &line[..line.len() - 1];
+                    }
+                    out.push(line.to_vec());
+                    rest = &rest[k + 1..];
+                }
+                None => {
+                    out.push(rest.to_vec());
+                    rest = &[];
+                }
+            }
+        }
+        out
+    }
+
+    /// Lean `specNormalize` for the three declarations.
+    fn spec_normalize(decl: WhitespaceEquivalence, text: &str) -> String {
+        if decl == WhitespaceEquivalence::ExactStated {
+            return text.to_string();
+        }
+        let cs: Vec<char> = text.chars().collect();
+        let trimmed: Vec<Vec<char>> = spec_lines(&cs)
+            .iter()
+            .map(|line| spec_trim(line).to_vec())
+            .collect();
+        let kept: Vec<Vec<char>> = match decl {
+            WhitespaceEquivalence::DropBlankLines => {
+                trimmed.into_iter().filter(|t| !t.is_empty()).collect()
+            }
+            WhitespaceEquivalence::CollapseBlankLines => {
+                // Declarative pending-separator form: leading
+                // blanks vanish, a blank run between content
+                // lines is exactly one separator, trailing
+                // blanks vanish.
+                let mut kept = Vec::new();
+                let mut started = false;
+                let mut pending = false;
+                for t in trimmed {
+                    if t.is_empty() {
+                        pending = started;
+                    } else {
+                        if pending {
+                            kept.push(Vec::new());
+                        }
+                        kept.push(t);
+                        started = true;
+                        pending = false;
+                    }
+                }
+                kept
+            }
+            WhitespaceEquivalence::ExactStated => unreachable!(),
+        };
+        kept.iter()
+            .map(|line| line.iter().collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    struct XorShift64(u64);
+
+    impl XorShift64 {
+        fn next_u64(&mut self) -> u64 {
+            let mut x = self.0;
+            x ^= x >> 12;
+            x ^= x << 25;
+            x ^= x >> 27;
+            self.0 = x;
+            x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        }
+        fn below(&mut self, n: usize) -> usize {
+            (self.next_u64() % n as u64) as usize
+        }
+    }
+
+    fn exhaustive(alphabet: &[char], max_len: usize, out: &mut Vec<String>) {
+        for len in 0..=max_len {
+            let total = alphabet.len().pow(len as u32);
+            for mut code in 0..total {
+                let mut s = String::new();
+                for _ in 0..len {
+                    s.push(alphabet[code % alphabet.len()]);
+                    code /= alphabet.len();
+                }
+                out.push(s);
+            }
+        }
+    }
+
+    fn corpus() -> Vec<String> {
+        let mut cases = Vec::new();
+        // Exhaustive length <= 5 over {a, space, \n, \r, NBSP, tab}.
+        exhaustive(&['a', ' ', '\n', '\r', '\u{00A0}', '\t'], 5, &mut cases);
+        // Exhaustive length <= 4 over {a, \n, VT, U+200B, U+3000}.
+        exhaustive(
+            &['a', '\n', '\u{000B}', '\u{200B}', '\u{3000}'],
+            4,
+            &mut cases,
+        );
+        for targeted in [
+            "",
+            "\n",
+            "\n\n",
+            "\r",
+            "\r\n",
+            "a\r",
+            "a\r\n",
+            "a\rb",
+            "a\n\nb",
+            "\u{00A0}",
+            "\u{200B}",
+            "\u{FEFF}",
+            "\u{00E9}",
+            "e\u{0301}",
+            "a  b",
+            " a ",
+            "\u{000B}a\u{000C}",
+            "\u{3000}a\u{3000}",
+            "a\n\u{00A0}\nb",
+            "a\n\r\nb",
+            "\u{0627} \u{0628}",
+            "\u{1F600}\n\u{1F600}",
+            "a\u{0085}b",
+            "\u{0085}",
+            "\u{2028}",
+            "a\u{2028}b",
+            "LAYER 1\nR+ .. B-\nLAYER 2\n.. G+ ..",
+            "  LAYER 1  \n\n\n R+ .. B- \r\n",
+        ] {
+            cases.push(targeted.to_string());
+        }
+        // 30,000 seeded random cases, whitespace-heavy alphabet
+        // including Arabic, combining marks and content traps
+        // (U+200B/U+FEFF are content, not whitespace).
+        let alphabet: Vec<char> = vec![
+            'a', 'b', ' ', '\t', '\n', '\r', '\u{000B}', '\u{000C}', '\u{00A0}', '\u{2003}',
+            '\u{3000}', '\u{0085}', '\u{200B}', '\u{FEFF}', '\u{00E9}', '\u{0301}', '\u{0627}',
+            '.', '+', '-', 'R', '1', '\u{2028}', '\u{1680}',
+        ];
+        let separators = ["\n", "\r\n", "\n\n", "\n \n"];
+        let mut rng = XorShift64(20261223);
+        for _ in 0..30_000 {
+            let mut s = String::new();
+            if rng.below(2) == 0 {
+                for _ in 0..rng.below(41) {
+                    s.push(alphabet[rng.below(alphabet.len())]);
+                }
+            } else {
+                for line in 0..rng.below(7) {
+                    if line > 0 {
+                        s.push_str(separators[rng.below(separators.len())]);
+                    }
+                    for _ in 0..rng.below(12) {
+                        s.push(alphabet[rng.below(alphabet.len())]);
+                    }
+                }
+                if rng.below(10) < 3 {
+                    s.insert(0, ['\n', ' ', '\u{00A0}'][rng.below(3)]);
+                }
+                if rng.below(10) < 3 {
+                    s.push(['\n', ' ', '\r', '\u{00A0}'][rng.below(4)]);
+                }
+            }
+            cases.push(s);
+        }
+        cases
+    }
+
+    #[test]
+    fn whitespace_tv_differential_fuzz_120420_comparisons() {
+        let cases = corpus();
+        assert_eq!(cases.len(), 40_140, "corpus size drifted");
+        let mut comparisons = 0usize;
+        for case in &cases {
+            for decl in DECLS {
+                let executed = decl.normalize(case);
+                let spec = spec_normalize(decl, case);
+                assert_eq!(
+                    executed, spec,
+                    "decl {decl:?} case {case:?}: executed {executed:?} != spec {spec:?}"
+                );
+                // Idempotence of the executed product normalize.
+                assert_eq!(
+                    decl.normalize(&executed),
+                    executed,
+                    "decl {decl:?} case {case:?}"
+                );
+                comparisons += 1;
+            }
+            // The Drop helper functions agree with the enum path.
+            assert_eq!(
+                normalize_line_whitespace(case),
+                WhitespaceEquivalence::DropBlankLines.normalize(case)
+            );
+            assert!(line_whitespace_equivalent(case, case));
+        }
+        assert_eq!(comparisons, 120_420);
+    }
+
+    #[test]
+    fn whitespace_tv_whitespace_set_is_exactly_25_codepoints() {
+        // Exhaustive over every Unicode scalar value: executed
+        // Rust `char::is_whitespace` must equal the explicit
+        // Pattern_White_Space set encoded in the Lean model.
+        let mut count = 0usize;
+        for n in 0..0x110000u32 {
+            if let Some(c) = char::from_u32(n) {
+                assert_eq!(
+                    c.is_whitespace(),
+                    spec_is_rust_ws(c),
+                    "U+{n:04X} whitespace disagreement"
+                );
+                if spec_is_rust_ws(c) {
+                    count += 1;
+                }
+            }
+        }
+        assert_eq!(count, 25);
+    }
+
+    #[test]
+    fn whitespace_tv_refutations_match_lean_theorems() {
+        use WhitespaceEquivalence::{CollapseBlankLines, DropBlankLines, ExactStated};
+        // NBSP-only line is blank under Drop (Lean-naive trim
+        // would keep it as content and zero the verdict).
+        assert_eq!(DropBlankLines.normalize("a\n\u{00A0}\nb"), "a\nb");
+        assert!(DropBlankLines.equivalent("a\n\u{00A0}\nb", "a\nb"));
+        // U+200B and U+FEFF are content, not whitespace.
+        assert!(!DropBlankLines.equivalent("\u{200B}", ""));
+        assert!(!DropBlankLines.equivalent("\u{FEFF}", ""));
+        // Intra-line spacing, line order, Unicode variants: content.
+        for decl in DECLS {
+            assert!(!decl.equivalent("a  b", "a b"), "decl {decl:?}");
+            assert!(!decl.equivalent("a\nb", "b\na"), "decl {decl:?}");
+            assert!(!decl.equivalent("\u{00E9}", "e\u{0301}"), "decl {decl:?}");
+        }
+        // Drop and Collapse differ; ExactStated absorbs nothing.
+        assert_eq!(CollapseBlankLines.normalize("a\n\nb"), "a\n\nb");
+        assert_eq!(DropBlankLines.normalize("a\n\nb"), "a\nb");
+        assert!(!ExactStated.equivalent("a\n", "a"));
+        assert!(DropBlankLines.equivalent("a\n", "a"));
+        // Lone CR is not a line break; trailing CR is trimmed.
+        assert!(!DropBlankLines.equivalent("a\rb", "a\nb"));
+        assert!(DropBlankLines.equivalent("a\r", "a"));
+    }
+}

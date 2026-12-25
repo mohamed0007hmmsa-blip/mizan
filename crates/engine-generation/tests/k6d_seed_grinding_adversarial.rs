@@ -55,11 +55,7 @@ fn fingerprint_of(descriptor: &str) -> u64 {
     for s in seeds {
         bytes.extend_from_slice(&s.to_le_bytes());
     }
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in bytes {
-        hash ^= b as u64;
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
+    let hash = engine_core::fnv1a_of(bytes);
     let mut z = hash.wrapping_add(0x9e37_79b9_7f4a_7c15);
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);

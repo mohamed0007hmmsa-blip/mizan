@@ -2219,21 +2219,27 @@ pub fn break_allocation(count: usize, lo: usize, hi: usize) -> Vec<usize> {
     // Only the first `count` offsets of that order are ever
     // materialised, so a huge level range with a small count
     // costs O(count), not O(range).
-    let span = hi - lo + 1;
+    // u128 span arithmetic (fuzz class 2026-12-23): hi-lo+1 and
+    // lo+mid+d overflowed for lo=0, hi=usize::MAX. Values pushed
+    // are always within lo..=hi, so the casts back are exact.
+    // Initial capacities are capped: with_capacity(count) aborted
+    // on huge counts before any element existed; the vectors now
+    // grow as elements are actually produced.
+    let span = (hi as u128) - (lo as u128) + 1;
     let mid = span / 2;
-    let order_len = count.min(span);
-    let mut order: Vec<usize> = Vec::with_capacity(order_len);
-    let mut d = 0usize;
+    let order_len = (count as u128).min(span) as usize;
+    let mut order: Vec<usize> = Vec::with_capacity(order_len.min(1 << 20));
+    let mut d = 0u128;
     while order.len() < order_len {
         if mid + d < span {
-            order.push(lo + mid + d);
+            order.push((lo as u128 + mid + d) as usize);
         }
         if order.len() < order_len && d > 0 && mid >= d {
-            order.push(lo + mid - d);
+            order.push((lo as u128 + mid - d) as usize);
         }
         d += 1;
     }
-    let mut out = Vec::with_capacity(count);
+    let mut out = Vec::with_capacity(count.min(1 << 20));
     while out.len() < count {
         for &level in &order {
             if out.len() >= count {
@@ -3634,6 +3640,11 @@ mod tests {
         // Huge range, small count: allocation stays bounded.
         let allocation = break_allocation(5, 0, usize::MAX / 2);
         assert_eq!(allocation.len(), 5);
+        // Full-range span: hi-lo+1 overflowed before the u128 fix.
+        let full = break_allocation(5, 0, usize::MAX);
+        assert_eq!(full.len(), 5);
+        // Middle-outward over the full range: centre is MAX/2.
+        assert!(full.contains(&(usize::MAX / 2)), "{full:?}");
     }
 
     #[test]
@@ -3761,11 +3772,7 @@ mod tests {
             ));
             text.push_str(&format!("{};", r.score_interval.1));
         }
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        for byte in text.bytes() {
-            hash ^= byte as u64;
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
+        let hash = engine_core::fnv1a(&text);
         assert_eq!(hash, 0xb55e_45d7_d794_0174);
     }
 }

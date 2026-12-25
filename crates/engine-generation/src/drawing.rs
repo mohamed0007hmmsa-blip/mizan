@@ -27,7 +27,7 @@
 use engine_core::blocks::{is_valid_token, Block, Drawing, COLORS, LETTERS, SYMBOLS};
 use engine_core::program::{rule_sort_key, Rule, Task, RULE_KINDS, SHAPE_KINDS};
 use engine_core::pyrng::PyRandom;
-use engine_rules::rules::{check_rule, percent_to_count, pyramid_cells, validate_rule_set};
+use engine_rules::rules::{percent_to_count, try_check_rule, try_pyramid_cells, validate_rule_set};
 use engine_text::prompt_ast::check_correspondence;
 use engine_text::textgen;
 use engine_uniqueness::propagate::prove_unique;
@@ -489,7 +489,11 @@ fn prop_pyramid_candidate(
     } else {
         (width - 1) / 2
     };
-    let cells: Vec<Cell> = pyramid_cells(apex_x, apex_y, rows)
+    // Checked twin: rows fit the gated grid, so this cannot
+    // error today (rows^2 <= width*height <= engine bound);
+    // if it ever did, discarding the candidate is fail-safe.
+    let cells: Vec<Cell> = try_pyramid_cells(apex_x, apex_y, rows)
+        .ok()?
         .into_iter()
         .filter(|&(x, y)| 0 <= x && x < width && 0 <= y && y < height)
         .collect();
@@ -960,7 +964,10 @@ fn prop_cascade_connected(filled: &CellSet, extra_offsets: &[Cell]) -> bool {
 }
 
 fn prop_exclusion_cover_rules(filled: &CellSet, width: i64, height: i64) -> (Vec<Rule>, usize) {
-    let mut comp: BTreeMap<i64, Vec<(i64, i64)>> = BTreeMap::new();
+    // Column-indexed Vec, like the engine-text cover: the
+    // BTreeMap keyed by column paid a tree lookup per column
+    // step for an index that is already dense in 0..width.
+    let mut comp: Vec<Vec<(i64, i64)>> = Vec::new();
     for x in 0..width {
         let mut intervals: Vec<(i64, i64)> = Vec::new();
         for y in 0..height {
@@ -975,16 +982,16 @@ fn prop_exclusion_cover_rules(filled: &CellSet, width: i64, height: i64) -> (Vec
             }
             intervals.push((y, y));
         }
-        comp.insert(x, intervals);
+        comp.push(intervals);
     }
     let mut rules: Vec<Rule> = Vec::new();
     let mut x = 0;
     while x < width {
         let mut x1 = x;
-        while x1 + 1 < width && comp[&(x1 + 1)] == comp[&x] {
+        while x1 + 1 < width && comp[(x1 + 1) as usize] == comp[x as usize] {
             x1 += 1;
         }
-        for &(y0, y1) in &comp[&x] {
+        for &(y0, y1) in &comp[x as usize] {
             rules.push(exclusion_rule(x, y0, x1, y1));
         }
         x = x1 + 1;
@@ -1325,7 +1332,11 @@ fn prop_pyramid_multi_candidate(
     }
     let apex_x = rng.randrange_range(rows - 1, width - rows + 1, 1);
     let apex_y = rng.randrange(height - rows);
-    let cells: Vec<Cell> = pyramid_cells(apex_x, apex_y, rows)
+    // Checked twin: rows fit the gated grid, so this cannot
+    // error today (rows^2 <= width*height <= engine bound);
+    // if it ever did, discarding the candidate is fail-safe.
+    let cells: Vec<Cell> = try_pyramid_cells(apex_x, apex_y, rows)
+        .ok()?
         .into_iter()
         .filter(|&(x, y)| 0 <= x && x < width && 0 <= y && y < height)
         .collect();
@@ -1808,7 +1819,10 @@ fn derive_extra_rule_kinds(ideal: &Drawing, existing: &[Rule]) -> Vec<Rule> {
                     ("radius", "1"),
                 ],
             );
-            if check_rule(&candidate, ideal).satisfied {
+            if try_check_rule(&candidate, ideal)
+                .map(|r| r.satisfied)
+                .unwrap_or(false)
+            {
                 out.push(candidate);
                 break;
             }
@@ -1927,15 +1941,13 @@ pub fn generate_propagation_task(opts: &PropagationOptions) -> Result<Option<Tas
             return Err(format!("unknown content {}", engine_core::py_repr_str(c)));
         }
     }
-    if family
-        .map(|f| PROP_COMBINED_FAMILIES.contains(&f))
-        .unwrap_or(false)
-        && content == Some("single")
-    {
-        return Err(format!(
-            "family={} is always multi content; content='single' cannot be honoured",
-            engine_core::py_repr_str(family.unwrap())
-        ));
+    if let Some(fam) = family.filter(|f| PROP_COMBINED_FAMILIES.contains(f)) {
+        if content == Some("single") {
+            return Err(format!(
+                "family={} is always multi content; content='single' cannot be honoured",
+                engine_core::py_repr_str(fam)
+            ));
+        }
     }
     if family == Some("irregular") && content == Some("multi") {
         return Err(
@@ -2252,11 +2264,9 @@ pub fn generate_propagation_task(opts: &PropagationOptions) -> Result<Option<Tas
 /// by `validate_rule_set` / `prove_unique`, never by this
 /// fraction alone.
 pub fn position_rule_fraction(rules: &[Rule]) -> f64 {
-    if rules.is_empty() {
-        return 0.0;
-    }
-    let n_position = rules.iter().filter(|r| r.kind == "position").count();
-    n_position as f64 / rules.len() as f64
+    // One definition, in engine-uniqueness (already imported
+    // above for the legacy path); this was an identical copy.
+    uniq_position_rule_fraction(rules)
 }
 
 /// Rebuild a task from its canonical description.
@@ -2350,7 +2360,7 @@ impl Default for GenerateOptions {
 /// exactly (comprehension iteration order, add sequences,
 /// `|=` merges), because later `next(...)`/iteration over
 /// the set is part of the ruler.
-fn shape_cells(rng: &mut PyRandom, width: i64, height: i64, kind: &str) -> CellSet {
+fn shape_cells(rng: &mut PyRandom, width: i64, height: i64, kind: &str) -> Result<CellSet, String> {
     if kind == "rectangle_solid" {
         let x0 = rng.randrange(width);
         let x1 = rng.randrange_range(x0, width, 1);
@@ -2363,10 +2373,10 @@ fn shape_cells(rng: &mut PyRandom, width: i64, height: i64, kind: &str) -> CellS
                 cells.add((x, y));
             }
         }
-        return cells;
+        return Ok(cells);
     }
     if width == 1 && height == 1 {
-        return cell_set([(0, 0)]);
+        return Ok(cell_set([(0, 0)]));
     }
     if kind == "rectangle_hollow" || kind == "ring" {
         if width < 2 || height < 2 {
@@ -2376,7 +2386,7 @@ fn shape_cells(rng: &mut PyRandom, width: i64, height: i64, kind: &str) -> CellS
                     cells.add((x, y));
                 }
             }
-            return cells;
+            return Ok(cells);
         }
         let x0 = rng.randrange((width - 1).max(1));
         let x1 = rng.randrange_range(x0 + 1, width, 1);
@@ -2391,7 +2401,7 @@ fn shape_cells(rng: &mut PyRandom, width: i64, height: i64, kind: &str) -> CellS
             cells.add((x0, y));
             cells.add((x1, y));
         }
-        return cells;
+        return Ok(cells);
     }
     if kind == "pyramid" {
         let rows = if height >= 2 {
@@ -2410,7 +2420,7 @@ fn shape_cells(rng: &mut PyRandom, width: i64, height: i64, kind: &str) -> CellS
                 }
             }
         }
-        return cells;
+        return Ok(cells);
     }
     if kind == "cross" {
         let cx = rng.randrange(width);
@@ -2418,19 +2428,19 @@ fn shape_cells(rng: &mut PyRandom, width: i64, height: i64, kind: &str) -> CellS
         let mut cells: CellSet = (0..height).map(|y| (cx, y)).collect();
         let row: CellSet = (0..width).map(|x| (x, cy)).collect();
         cells.merge(&row);
-        return cells;
+        return Ok(cells);
     }
     if kind == "line" {
         if rng.random() < 0.5 {
             let y = rng.randrange(height);
             let x0 = rng.randrange(width);
             let x1 = rng.randrange_range(x0, width, 1);
-            return (x0..=x1).map(|x| (x, y)).collect();
+            return Ok((x0..=x1).map(|x| (x, y)).collect());
         }
         let x = rng.randrange(width);
         let y0 = rng.randrange(height);
         let y1 = rng.randrange_range(y0, height, 1);
-        return (y0..=y1).map(|y| (x, y)).collect();
+        return Ok((y0..=y1).map(|y| (x, y)).collect());
     }
     if kind == "l_shape" {
         let cx = rng.randrange(width);
@@ -2438,7 +2448,7 @@ fn shape_cells(rng: &mut PyRandom, width: i64, height: i64, kind: &str) -> CellS
         let mut cells: CellSet = (cy..height).map(|y| (cx, y)).collect();
         let row: CellSet = (cx..width).map(|x| (x, cy)).collect();
         cells.merge(&row);
-        return cells;
+        return Ok(cells);
     }
     if kind == "irregular" {
         // Random connected blob by side-step growth.
@@ -2461,7 +2471,7 @@ fn shape_cells(rng: &mut PyRandom, width: i64, height: i64, kind: &str) -> CellS
                 }
             }
         }
-        return cells;
+        return Ok(cells);
     }
     if kind == "checker" {
         let x0 = rng.randrange(width);
@@ -2476,7 +2486,7 @@ fn shape_cells(rng: &mut PyRandom, width: i64, height: i64, kind: &str) -> CellS
                 }
             }
         }
-        return cells;
+        return Ok(cells);
     }
     if kind == "diagonal" {
         let band = rng.randint(1, 2);
@@ -2489,9 +2499,23 @@ fn shape_cells(rng: &mut PyRandom, width: i64, height: i64, kind: &str) -> CellS
                 }
             }
         }
-        return cells;
+        return Ok(cells);
     }
-    panic!("unknown shape kind {}", engine_core::py_repr_str(kind));
+    // Typed, not a panic: `shape_cells` is private and its
+    // only caller (`try_generate_task`, itself `Result`)
+    // passes a kind drawn from `SHAPE_KINDS`, the literal
+    // "rectangle_solid"/"pyramid", or `opts.shape_kind`,
+    // which the public generation entry validates against
+    // `SHAPE_KINDS` (clean `Err`) before any attempt runs.
+    // Every `SHAPE_KINDS` entry is handled above, so this
+    // `Err` means the lists drifted apart; it propagates
+    // loudly instead of panicking, and an empty-cells
+    // default (which would silently turn a generator bug
+    // into a failed attempt) is still refused.
+    Err(format!(
+        "unknown shape kind {}",
+        engine_core::py_repr_str(kind)
+    ))
 }
 
 /// The cell set mirrored on both axes (Python
@@ -2534,7 +2558,11 @@ fn fill(
     if let Some(rule) = equal.first() {
         let target = rule.get("target");
         let values: Vec<&str> = rule.get("values").split(',').collect();
-        let each: i64 = rule.get("each").parse().unwrap();
+        // Corrupt hand-built rule (pub fields bypass try_new):
+        // fail through the existing None channel, never panic.
+        let Ok(each) = rule.get("each").parse::<i64>() else {
+            return None;
+        };
         if values.len() as i64 * each != cells_sorted.len() as i64 {
             return None;
         }
@@ -2598,8 +2626,12 @@ fn fill(
             }
         }
         if rule.kind == "tiling" {
-            let px: i64 = rule.get("period_x").parse().unwrap();
-            let py: i64 = rule.get("period_y").parse().unwrap();
+            let (Ok(px), Ok(py)) = (
+                rule.get("period_x").parse::<i64>(),
+                rule.get("period_y").parse::<i64>(),
+            ) else {
+                return None;
+            };
             let keys: Vec<Cell> = assign.iter().map(|(c, _)| *c).collect();
             for (x, y) in keys {
                 for (ox, oy) in [(px, 0), (0, py), (px, py)] {
@@ -2618,7 +2650,10 @@ fn fill(
         .collect();
     let drawing = Drawing::from_cells(width as usize, height as usize, blocks);
     for rule in structural {
-        if !check_rule(rule, &drawing).satisfied {
+        if !try_check_rule(rule, &drawing)
+            .map(|r| r.satisfied)
+            .unwrap_or(false)
+        {
             return None;
         }
     }
@@ -2860,7 +2895,10 @@ fn find_adjacency_ban(rng: &mut PyRandom, drawing: &Drawing) -> Option<Rule> {
                 ("radius", &radius.to_string()),
             ],
         );
-        if check_rule(&candidate, drawing).satisfied {
+        if try_check_rule(&candidate, drawing)
+            .map(|r| r.satisfied)
+            .unwrap_or(false)
+        {
             return Some(candidate);
         }
     }
@@ -2907,7 +2945,10 @@ fn find_adjacency_require(rng: &mut PyRandom, drawing: &Drawing) -> Option<Rule>
                 ("radius", "1"),
             ],
         );
-        if check_rule(&candidate, drawing).satisfied {
+        if try_check_rule(&candidate, drawing)
+            .map(|r| r.satisfied)
+            .unwrap_or(false)
+        {
             return Some(candidate);
         }
     }
@@ -3153,7 +3194,7 @@ fn try_generate_task(
             kind = "pyramid".to_string();
         }
     }
-    let mut cells = shape_cells(rng, w, h, &kind);
+    let mut cells = shape_cells(rng, w, h, &kind)?;
     if cells.is_empty() {
         return Ok(None);
     }
@@ -3173,7 +3214,7 @@ fn try_generate_task(
     }
     if let Some(wanted) = wanted {
         if wanted.iter().any(|k| k == "tiling") && shape_kind.is_none() && kind != "pyramid" {
-            cells = shape_cells(rng, w, h, "rectangle_solid");
+            cells = shape_cells(rng, w, h, "rectangle_solid")?;
             if cells.is_empty() {
                 return Ok(None);
             }
@@ -3333,7 +3374,10 @@ fn try_generate_task(
         return Ok(None);
     }
     for rule in &rules {
-        if !check_rule(rule, &drawing).satisfied {
+        if !try_check_rule(rule, &drawing)
+            .map(|r| r.satisfied)
+            .unwrap_or(false)
+        {
             return Ok(None);
         }
     }
@@ -3750,6 +3794,17 @@ pub fn generate_tasks(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use engine_rules::rules::check_rule;
+
+    #[test]
+    fn shape_cells_unknown_kind_is_typed_err() {
+        let mut rng = PyRandom::new(7);
+        assert!(shape_cells(&mut rng, 5, 5, "bogus_kind")
+            .unwrap_err()
+            .contains("unknown shape kind"));
+        let mut rng = PyRandom::new(7);
+        assert!(shape_cells(&mut rng, 5, 5, "rectangle_solid").is_ok());
+    }
 
     #[test]
     fn pyset_iteration_order_matches_cpython_sample() {
@@ -4159,15 +4214,8 @@ mod tests {
     /// Pins below were captured BEFORE the duplicate-rule fix
     /// on tasks that had no duplicates; they must not move.
     fn clean_task_fingerprint(task: &Task) -> u64 {
-        let mut h: u64 = 0xcbf29ce484222325;
-        let mut mix = |bytes: &[u8]| {
-            for &b in bytes {
-                h ^= b as u64;
-                h = h.wrapping_mul(0x100000001b3);
-            }
-            h ^= 0xff;
-            h = h.wrapping_mul(0x100000001b3);
-        };
+        let mut parts: Vec<Vec<u8>> = Vec::new();
+        let mut mix = |bytes: &[u8]| parts.push(bytes.to_vec());
         mix(task.task_id.as_bytes());
         mix(format!("{}x{}", task.width, task.height).as_bytes());
         for r in &task.rules {
@@ -4194,7 +4242,7 @@ mod tests {
             .unwrap_or(&task.prompt);
         mix(spec.as_bytes());
         mix(format!("{:.17}", task.position_rule_fraction).as_bytes());
-        h
+        engine_core::fnv1a_of(parts.iter().flat_map(|p| p.iter().copied().chain([0xff])))
     }
 
     #[test]
