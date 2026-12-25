@@ -134,7 +134,10 @@ const MAX_COORD: i64 = 1_000_000;
 const MAX_REGION_DEPTH: usize = 64;
 
 fn check_coord(v: i64) -> Result<(), String> {
-    if v.abs() > MAX_COORD {
+    // `unsigned_abs`: `i64::MIN.abs()` overflowed (panic in
+    // debug, wrapped negative and passed the cap in release),
+    // so the most extreme coordinate was the one accepted.
+    if v.unsigned_abs() > MAX_COORD as u64 {
         return Err(format!("region coordinate {v} out of range"));
     }
     Ok(())
@@ -1153,5 +1156,16 @@ mod tests {
         let d = regenerate_dsl("SIZE 5 5\nPAINT poly(0,0;4,0;4,4;2,2;0,4) red *\nEND").unwrap();
         assert_eq!(d.n_filled(), 21);
         assert!(d.at(2, 3).is_none() && d.at(1, 4).is_none() && d.at(3, 4).is_none());
+    }
+
+    #[test]
+    fn extreme_coordinates_rejected_not_overflow() {
+        for text in [
+            "SIZE 3 3\nPAINT rect(-9223372036854775808,0,1,1) red *\nEND",
+            "SIZE 3 3\nPAINT line(0,0,9223372036854775807,2) red *\nEND",
+            "SIZE 3 3\nPAINT circle(-9223372036854775808,0,1) red *\nEND",
+        ] {
+            assert!(regenerate_dsl(text).is_err(), "{text:?}");
+        }
     }
 }

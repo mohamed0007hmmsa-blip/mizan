@@ -24,14 +24,13 @@
 //! weights and every retry redraw.
 
 use crate::custom::{
-    exclusion_cover_rules, internal_token, py_isspace, py_repr_tuple, py_strip, sha256_hex,
-    spell_number, JsonValue,
+    internal_token, majority_private_rules, py_isspace, py_strip, spell_number, JsonValue,
 };
-use crate::semantic::{arabic_glyphs, compose_text, glyph_rows};
+use crate::semantic::{arabic_glyphs, compose_text, glyph_rows, is_arabic_char};
 use engine_core::blocks::{is_valid_token, Block, Drawing};
-use engine_core::program::{Rule, Task};
-use engine_core::py_repr_str;
+use engine_core::program::Task;
 use engine_core::pyrng::PyRandom;
+use engine_core::{json_f64, py_repr_str, py_repr_tuple, sha256_hex};
 use engine_uniqueness::propagate::prove_unique;
 use engine_verify::verify::{verify_drawing, WriteResult};
 use std::collections::{BTreeMap, BTreeSet};
@@ -364,17 +363,6 @@ pub struct PlacedPart {
     pub ink: BTreeMap<(i64, i64), String>,
 }
 
-/// Render a float for JSON: finite values keep their exact
-/// `Display` form; non-finite values (corrupt fields) become
-/// `null`, never a bare `NaN`/`inf` token (2026-12-20 audit).
-fn json_f64(x: f64) -> String {
-    if x.is_finite() {
-        format!("{x}")
-    } else {
-        "null".to_string()
-    }
-}
-
 /// Per-part diagnostic ONLY -- never a separate task score.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PartDiagnostic {
@@ -534,10 +522,6 @@ fn motif_ink(motif: &str, w: i64, h: i64) -> Result<BTreeMap<(i64, i64), char>, 
         ));
     }
     Ok(ink)
-}
-
-fn is_arabic_char(ch: char) -> bool {
-    arabic_glyphs().iter().any(|c| c.starts_with(ch))
 }
 
 /// (local ink by ink-class, width, height, answer text, request).
@@ -1118,56 +1102,6 @@ fn relation_holds(parts: &[PlacedPart]) -> Vec<String> {
 // Private rules + task assembly
 // ---------------------------------------------------------------------------
 
-/// Compositional private rules: exclusion cover + exact total +
-/// exact count per symbol + position pinning of every
-/// non-majority symbol.
-fn private_rules(ideal: &Drawing, color: &str) -> Vec<Rule> {
-    let mut rules = exclusion_cover_rules(ideal);
-    rules.push(Rule::from_pairs(
-        "equal_division",
-        &[
-            ("target", "color"),
-            ("values", color),
-            ("each", &ideal.n_filled().to_string()),
-        ],
-    ));
-    let used = ideal.symbols_used();
-    for sym in &used {
-        rules.push(Rule::from_pairs(
-            "count",
-            &[
-                ("target", "symbol"),
-                ("value", sym),
-                ("n", &ideal.count_by_symbol(sym).to_string()),
-                ("op", "=="),
-            ],
-        ));
-    }
-    if used.len() > 1 {
-        // Python max(used, key=count): first maximum wins.
-        let mut majority = used[0].clone();
-        for sym in &used[1..] {
-            if ideal.count_by_symbol(sym) > ideal.count_by_symbol(&majority) {
-                majority = sym.clone();
-            }
-        }
-        for b in ideal.filled_cells() {
-            if b.symbol != majority {
-                rules.push(Rule::from_pairs(
-                    "position",
-                    &[
-                        ("x", &b.x.to_string()),
-                        ("y", &b.y.to_string()),
-                        ("color", &b.color.clone()),
-                        ("symbol", &b.symbol.clone()),
-                    ],
-                ));
-            }
-        }
-    }
-    rules
-}
-
 /// One compositional task: engine Task + placed parts.
 #[derive(Clone, Debug)]
 pub struct CompositionalTask {
@@ -1741,7 +1675,7 @@ fn assemble(
             engine_core::py_repr_str_list(&violations)
         ));
     }
-    let rules = private_rules(&ideal, color);
+    let rules = majority_private_rules(&ideal, color);
     let symbols = ideal.symbols_used();
     let mut unique = false;
     let mut method = "compositional-construction".to_string();
@@ -3236,12 +3170,7 @@ mod tests {
     }
 
     fn nested_fnv(s: &str) -> (usize, u64) {
-        let mut h: u64 = 14695981039346656037;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(1099511628211);
-        }
-        (s.len(), h)
+        (s.len(), engine_core::fnv1a(s))
     }
 
     fn nested_bare(s: &str) -> usize {

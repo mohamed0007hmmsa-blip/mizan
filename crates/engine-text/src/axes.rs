@@ -20,10 +20,12 @@
 //! when certification actually ran and passed. The public
 //! prompt states the question, never the bitmap.
 
+use crate::custom::majority_private_rules;
 use crate::semantic::{arabic_glyphs, glyph_rows, ARABIC_GLYPH_TABLE, LATIN_GLYPHS};
 use engine_core::blocks::{is_valid_token, Block, Drawing, COLORS};
-use engine_core::program::{Rule, Task};
+use engine_core::program::Task;
 use engine_core::pyrng::PyRandom;
+use engine_core::{json_f64, py_repr_tuple};
 use engine_uniqueness::propagate::prove_unique;
 use engine_verify::verify::{verify_drawing, WriteResult};
 use std::cell::RefCell;
@@ -452,12 +454,12 @@ thread_local! {
 fn with_scripts<R>(f: impl FnOnce(&mut Vec<Script>) -> R) -> R {
     SCRIPTS.with(|cell| {
         let mut guard = cell.borrow_mut();
-        if guard.is_none() {
-            *guard = Some(Vec::new());
-            let scripts = guard.as_mut().unwrap();
-            register_builtins(scripts);
-        }
-        f(guard.as_mut().unwrap())
+        let scripts = guard.get_or_insert_with(|| {
+            let mut scripts = Vec::new();
+            register_builtins(&mut scripts);
+            scripts
+        });
+        f(scripts)
     })
 }
 
@@ -664,15 +666,6 @@ pub fn list_scripts() -> Vec<String> {
     with_scripts(|scripts| scripts.iter().map(|s| s.name.clone()).collect())
 }
 
-fn py_repr_str_tuple(items: &[String]) -> String {
-    let inner: Vec<String> = items.iter().map(|s| engine_core::py_repr_str(s)).collect();
-    if inner.len() == 1 {
-        format!("({},)", inner[0])
-    } else {
-        format!("({})", inner.join(", "))
-    }
-}
-
 /// Look up the script.
 pub fn get_script(name: &str) -> Result<Script, String> {
     with_scripts(|scripts| {
@@ -684,7 +677,7 @@ pub fn get_script(name: &str) -> Result<Script, String> {
                 format!(
                     "no script {} registered; have {}",
                     engine_core::py_repr_str(name),
-                    py_repr_str_tuple(&scripts.iter().map(|s| s.name.clone()).collect::<Vec<_>>())
+                    py_repr_tuple(&scripts.iter().map(|s| s.name.clone()).collect::<Vec<_>>())
                 )
             })
     })
@@ -1809,108 +1802,6 @@ impl AxesSpec {
     }
 }
 
-/// Engine-private constraints pinning the ideal exactly (axes
-/// version: exclusion cover + exact total + exact count per
-/// symbol + position pinning of every NON-majority symbol).
-fn private_rules(ideal: &Drawing, color: &str) -> Vec<Rule> {
-    let filled: HashSet<(i64, i64)> = ideal
-        .filled_cells()
-        .iter()
-        .map(|b| (b.x as i64, b.y as i64))
-        .collect();
-    let mut comp: Vec<Vec<(i64, i64)>> = Vec::new();
-    for x in 0..ideal.width as i64 {
-        let mut intervals: Vec<(i64, i64)> = Vec::new();
-        for y in 0..ideal.height as i64 {
-            if filled.contains(&(x, y)) {
-                continue;
-            }
-            if let Some(last) = intervals.last_mut() {
-                if y == last.1 + 1 {
-                    last.1 = y;
-                    continue;
-                }
-            }
-            intervals.push((y, y));
-        }
-        comp.push(intervals);
-    }
-    let mut rules: Vec<Rule> = Vec::new();
-    let mut x: i64 = 0;
-    while x < ideal.width as i64 {
-        let mut x1 = x;
-        while x1 + 1 < ideal.width as i64 && comp[(x1 + 1) as usize] == comp[x as usize] {
-            x1 += 1;
-        }
-        for &(y0, y1) in &comp[x as usize] {
-            rules.push(Rule::from_pairs(
-                "exclusion",
-                &[
-                    ("x0", &x.to_string()),
-                    ("y0", &y0.to_string()),
-                    ("x1", &x1.to_string()),
-                    ("y1", &y1.to_string()),
-                ],
-            ));
-        }
-        x = x1 + 1;
-    }
-    rules.push(Rule::from_pairs(
-        "equal_division",
-        &[
-            ("target", "color"),
-            ("values", color),
-            ("each", &ideal.n_filled().to_string()),
-        ],
-    ));
-    let used = ideal.symbols_used();
-    for sym in &used {
-        rules.push(Rule::from_pairs(
-            "count",
-            &[
-                ("target", "symbol"),
-                ("value", sym),
-                ("n", &ideal.count_by_symbol(sym).to_string()),
-                ("op", "=="),
-            ],
-        ));
-    }
-    if used.len() > 1 {
-        // Python max(used, key=count_by_symbol): first max wins.
-        let mut majority = used[0].clone();
-        for sym in &used[1..] {
-            if ideal.count_by_symbol(sym) > ideal.count_by_symbol(&majority) {
-                majority = sym.clone();
-            }
-        }
-        for b in ideal.filled_cells() {
-            if b.symbol != majority {
-                rules.push(Rule::from_pairs(
-                    "position",
-                    &[
-                        ("x", &b.x.to_string()),
-                        ("y", &b.y.to_string()),
-                        ("color", &b.color.clone()),
-                        ("symbol", &b.symbol.clone()),
-                    ],
-                ));
-            }
-        }
-    }
-    rules
-}
-
-/// Render a float for JSON: finite values keep their exact
-/// `Display` form; non-finite values (corrupt fields) become
-/// `null`, never a bare `NaN`/`inf` token (2026-12-20 audit).
-fn json_f64(x: f64) -> String {
-    if x.is_finite() {
-        format!("{x}")
-    } else {
-        "null".to_string()
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 /// Axes diagnostics record (see the module documentation).
 pub struct AxesDiagnostics {
@@ -2743,7 +2634,7 @@ pub fn build_axes_task(spec: &AxesSpec, seed: i64, certify: bool) -> Result<Axes
         .as_ref()
         .map(|((fx0, fy0, fx1, fy1), _)| (fx0 + ox, fy0 + oy, fx1 + ox, fy1 + oy));
 
-    let rules = private_rules(&ideal, &spec.color);
+    let rules = majority_private_rules(&ideal, &spec.color);
     let mut symbols: Vec<String> = internal_by_plain.iter().map(|(_, v)| v.clone()).collect();
     symbols.sort();
     let (mut unique, mut method) = (false, "axes-construction".to_string());
@@ -3319,17 +3210,17 @@ pub fn generate_axes_task(seed: i64, certify: bool) -> Result<AxesTask, String> 
         .collect();
     let kind = *rng.choice(&["one_symbol", "two_symbol", "symbol_letter"]);
     let alphabet = if kind == "one_symbol" {
-        one_symbol(*rng.choice(&SYMBOL_POOL))
+        try_one_symbol(*rng.choice(&SYMBOL_POOL))?
     } else if kind == "two_symbol" {
         let pair = rng.sample(&SYMBOL_POOL, 2);
         let pattern = *rng.choice(&["body_dot", "checker", "fg_bg"]);
-        two_symbol(pair[0], pair[1], pattern)
+        try_two_symbol(pair[0], pair[1], pattern)?
     } else {
         let symbol = *rng.choice(&SYMBOL_POOL);
         let letter_pool: Vec<String> = LETTER_POOL.chars().map(|c| c.to_string()).collect();
         let letter = rng.choice(&letter_pool).clone();
         let rule = *rng.choice(&["parity", "row", "column", "sequential"]);
-        symbol_letter(symbol, &letter, rule)
+        try_symbol_letter(symbol, &letter, rule)?
     };
     let layout = *rng.choice(&LAYOUTS);
     let segments_arg =
@@ -3363,22 +3254,26 @@ pub fn generate_axes_task(seed: i64, certify: bool) -> Result<AxesTask, String> 
         .map(|s| s.to_string())
         .collect();
     rng.shuffle(&mut deco_pool);
+    // Deco pool: 15 pool symbols minus at most 3 alphabet
+    // chars, at most 3 pops per relation set, so the
+    // ok_or below is unreachable; typed Err, never panic,
+    // if the tables ever drift.
     let mut relations: Vec<Relation> = Vec::new();
     for rel_kind in rel_kinds {
         match rel_kind {
             "between_columns" => {
-                let left = deco_pool.pop().unwrap();
-                let right = deco_pool.pop().unwrap();
-                relations.push(between_columns(&left, &right));
+                let left = deco_pool.pop().ok_or("deco symbol pool exhausted")?;
+                let right = deco_pool.pop().ok_or("deco symbol pool exhausted")?;
+                relations.push(try_between_columns(&left, &right)?);
             }
             "between_rows" => {
-                let top = deco_pool.pop().unwrap();
-                let bottom = deco_pool.pop().unwrap();
-                relations.push(between_rows(&top, &bottom));
+                let top = deco_pool.pop().ok_or("deco symbol pool exhausted")?;
+                let bottom = deco_pool.pop().ok_or("deco symbol pool exhausted")?;
+                relations.push(try_between_rows(&top, &bottom)?);
             }
             "inside_frame" => {
-                let sym = deco_pool.pop().unwrap();
-                relations.push(inside_frame(&sym, 1));
+                let sym = deco_pool.pop().ok_or("deco symbol pool exhausted")?;
+                relations.push(try_inside_frame(&sym, 1)?);
             }
             "letter_beside_symbol" => {
                 let letters: Vec<String> = LETTER_POOL
@@ -3387,11 +3282,18 @@ pub fn generate_axes_task(seed: i64, certify: bool) -> Result<AxesTask, String> 
                     .filter(|c| *c != alphabet.letter)
                     .collect();
                 let letter = rng.choice(&letters).clone();
-                let sym = deco_pool.pop().unwrap();
-                relations.push(letter_beside_symbol(&letter, &sym));
+                let sym = deco_pool.pop().ok_or("deco symbol pool exhausted")?;
+                relations.push(try_letter_beside_symbol(&letter, &sym)?);
             }
-            "parts_touching" => relations.push(parts_touching(0, 1)),
-            _ => unreachable!(),
+            "parts_touching" => relations.push(try_parts_touching(0, 1)?),
+            // `rel_kinds` comes from RELATION_SETS; an unknown
+            // entry means that table drifted from this match.
+            // Typed `Err` (this fn already returns `Result`),
+            // never a panic and never a silently dropped
+            // relation (that would change the task).
+            other => {
+                return Err(format!("unknown relation kind {other}"));
+            }
         }
     }
     let mut spec = AxesSpec::new(segments_arg, alphabet);
@@ -4417,12 +4319,7 @@ mod tests {
     }
 
     fn nested_fnv(s: &str) -> (usize, u64) {
-        let mut h: u64 = 14695981039346656037;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(1099511628211);
-        }
-        (s.len(), h)
+        (s.len(), engine_core::fnv1a(s))
     }
 
     fn nested_bare(s: &str) -> usize {

@@ -16,10 +16,12 @@
 //! into the question unless explicitly allowed; boilerplate leaks
 //! fall back through clear/compact/coded prompt forms.
 
-use crate::semantic::{arabic_glyphs, glyph_rows, SemanticResult};
+use crate::semantic::{arabic_glyphs, glyph_rows, is_arabic_char, SemanticResult};
 use engine_core::blocks::{is_valid_token, Block, Drawing};
 use engine_core::program::{Rule, Task};
-use engine_core::{json_str, py_repr_str, py_repr_str_list};
+use engine_core::{
+    json_f64, json_str, py_repr_str, py_repr_str_list, py_repr_tuple, sha256_hex, under_thousand,
+};
 use engine_uniqueness::propagate::prove_unique;
 use engine_verify::verify::{verify_drawing, WriteResult};
 use std::collections::{BTreeMap, BTreeSet};
@@ -147,9 +149,6 @@ fn is_supported(ch: char) -> bool {
     custom_glyph_rows(&s).is_ok()
 }
 
-fn is_arabic_char(ch: char) -> bool {
-    arabic_glyphs().iter().any(|c| c.starts_with(ch))
-}
 fn has_arabic(text: &str) -> bool {
     text.chars().any(is_arabic_char)
 }
@@ -326,15 +325,19 @@ impl JsonValue {
             }
             JsonValue::Obj(o) => {
                 // Python dict: last value, first-insertion key order.
-                let mut keys: Vec<&String> = Vec::new();
-                for (k, _) in o {
-                    if !keys.contains(&k) {
-                        keys.push(k);
+                // First-insertion key order, last value wins:
+                // fold pairs in place instead of re-looking-up
+                // each key (which needed an unwrap).
+                let mut entries: Vec<(&String, &JsonValue)> = Vec::new();
+                for (k, v) in o {
+                    match entries.iter_mut().find(|(ek, _)| *ek == k) {
+                        Some(slot) => slot.1 = v,
+                        None => entries.push((k, v)),
                     }
                 }
-                let inner: Vec<String> = keys
+                let inner: Vec<String> = entries
                     .iter()
-                    .map(|k| format!("{}: {}", py_repr_str(k), self.get(k).unwrap().py_repr()))
+                    .map(|(k, v)| format!("{}: {}", py_repr_str(k), v.py_repr()))
                     .collect();
                 format!("{{{}}}", inner.join(", "))
             }
@@ -920,9 +923,14 @@ pub fn answer_leaks(answer: &str, answer_type: &str, question: &str) -> bool {
 // ---------------------------------------------------------------------------
 
 fn glyph_w(ch: char) -> i64 {
-    custom_glyph_rows(&ch.to_string()).unwrap()[0]
-        .chars()
-        .count() as i64
+    // Callers validate support first (compose_custom_text) or
+    // only measure validated candidates (text_size_px); an
+    // unsupported char measures 0 here and the later render
+    // returns the clean glyph error instead of panicking.
+    custom_glyph_rows(&ch.to_string())
+        .ok()
+        .and_then(|rows| rows.first())
+        .map_or(0, |row| row.chars().count() as i64)
 }
 fn word_width_px(word: &str) -> i64 {
     let chars: Vec<char> = word.chars().collect();
@@ -1042,18 +1050,21 @@ pub fn compose_custom_text(
                 + WORD_GAP_PX * (words.len() as i64 - 1)
         })
         .collect();
-    let line_heights: Vec<i64> = line_words
+    let mut line_heights: Vec<i64> = Vec::with_capacity(line_words.len());
+    for words in &line_words {
+        let mut height: Option<i64> = None;
+        for c in words.iter().flat_map(|w| w.chars()) {
+            let rows = custom_glyph_rows(&c.to_string())?;
+            height = Some(height.map_or(rows.len() as i64, |h| h.max(rows.len() as i64)));
+        }
+        // Wrapped lines carry ink (checked above), so a height
+        // exists; error rather than panic if that ever breaks.
+        line_heights.push(height.ok_or("max() arg is an empty sequence")?);
+    }
+    let width_px = *line_widths
         .iter()
-        .map(|words| {
-            words
-                .iter()
-                .flat_map(|w| w.chars())
-                .map(|c| custom_glyph_rows(&c.to_string()).unwrap().len() as i64)
-                .max()
-                .unwrap()
-        })
-        .collect();
-    let width_px = *line_widths.iter().max().unwrap();
+        .max()
+        .ok_or("max() arg is an empty sequence")?;
     let height_px: i64 =
         line_heights.iter().sum::<i64>() + LINE_GAP_PX * (wrapped.len() as i64 - 1);
     let mut cells: BTreeMap<(i64, i64), char> = BTreeMap::new();
@@ -1068,7 +1079,7 @@ pub fn compose_custom_text(
                 chars.reverse();
             }
             for ch in chars {
-                let rows = custom_glyph_rows(&ch.to_string()).unwrap();
+                let rows = custom_glyph_rows(&ch.to_string())?;
                 let y_off = y_px + (lh - rows.len() as i64);
                 for (gy, row) in rows.iter().enumerate() {
                     for (gx, ink) in row.chars().enumerate() {
@@ -1131,7 +1142,7 @@ fn compose_parts(
     let gap = PART_GAP_PX * scale;
     let mut origins: Vec<(i64, i64)> = vec![(0, 0)];
     for i in 1..parts.len() {
-        let (px, py) = *origins.last().unwrap();
+        let (px, py) = *origins.last().ok_or("parts origins are empty")?;
         let (pw, ph) = (blocks[i - 1].1, blocks[i - 1].2);
         let (w, h) = (blocks[i].1, blocks[i].2);
         let rel = parts[i].relation.as_str();
@@ -1152,8 +1163,19 @@ fn compose_parts(
             other => return Err(format!("unknown relation {}", py_repr_str(other))),
         }
     }
-    let min_x = origins.iter().map(|o| o.0).min().unwrap();
-    let min_y = origins.iter().map(|o| o.1).min().unwrap();
+    // origins is seeded with (0, 0) and blocks matches parts
+    // (non-empty, checked at entry); ok_or keeps that an error,
+    // not a panic, if the invariant ever breaks.
+    let min_x = origins
+        .iter()
+        .map(|o| o.0)
+        .min()
+        .ok_or("parts origins are empty")?;
+    let min_y = origins
+        .iter()
+        .map(|o| o.1)
+        .min()
+        .ok_or("parts origins are empty")?;
     let origins: Vec<(i64, i64)> = origins
         .iter()
         .map(|(x, y)| (x - min_x, y - min_y))
@@ -1163,13 +1185,13 @@ fn compose_parts(
         .zip(&blocks)
         .map(|(o, b)| o.0 + b.1)
         .max()
-        .unwrap();
+        .ok_or("parts origins are empty")?;
     let height = origins
         .iter()
         .zip(&blocks)
         .map(|(o, b)| o.1 + b.2)
         .max()
-        .unwrap();
+        .ok_or("parts origins are empty")?;
     let mut cells: BTreeMap<(i64, i64), char> = BTreeMap::new();
     let mut bboxes: Vec<BBox> = Vec::new();
     for ((ox, oy), (bcells, w, h)) in origins.iter().zip(&blocks) {
@@ -1253,21 +1275,25 @@ fn text_size_px(text: &str, max_width_px: Option<i64>) -> (i64, i64) {
     for line in &wrapped {
         let words: Vec<&str> = line.split(' ').collect();
         widths.push(
-            words.iter().map(|w| word_width_px(w)).sum::<i64>()
-                + WORD_GAP_PX * (words.len() as i64 - 1),
+            (words.iter().map(|w| word_width_px(w)).sum::<i64>()
+                + WORD_GAP_PX * (words.len() as i64 - 1))
+                .max(0),
         );
+        // Measure-only helper over validated candidates; an
+        // empty/unsupported line measures 0 and the later
+        // render returns the clean error (no panic here).
         heights.push(
             words
                 .iter()
                 .flat_map(|w| w.chars())
-                .map(|c| custom_glyph_rows(&c.to_string()).unwrap().len() as i64)
+                .map(|c| custom_glyph_rows(&c.to_string()).map_or(0, |rows| rows.len() as i64))
                 .max()
-                .unwrap(),
+                .unwrap_or(0),
         );
     }
     (
-        *widths.iter().max().unwrap(),
-        heights.iter().sum::<i64>() + LINE_GAP_PX * (wrapped.len() as i64 - 1),
+        widths.iter().max().copied().unwrap_or(0),
+        heights.iter().sum::<i64>() + LINE_GAP_PX * (wrapped.len() as i64 - 1).max(0),
     )
 }
 
@@ -1285,7 +1311,8 @@ fn answer_size_px(
         .collect();
     let mut origins: Vec<(i64, i64)> = vec![(0, 0)];
     for i in 1..parts.len() {
-        let (px, py) = *origins.last().unwrap();
+        // origins is seeded with (0, 0) and only grows.
+        let (px, py) = origins.last().copied().unwrap_or((0, 0));
         let (pw, ph) = sizes[i - 1];
         let (w, h) = sizes[i];
         let rel = parts[i].relation.as_str();
@@ -1305,21 +1332,23 @@ fn answer_size_px(
             _ => origins.push((px - PART_GAP_PX - w, py)), // left
         }
     }
-    let min_x = origins.iter().map(|o| o.0).min().unwrap();
-    let min_y = origins.iter().map(|o| o.1).min().unwrap();
+    // Seeded origins; empty parts measure 0 (render rejects
+    // empty parts cleanly) instead of panicking on max().
+    let min_x = origins.iter().map(|o| o.0).min().unwrap_or(0);
+    let min_y = origins.iter().map(|o| o.1).min().unwrap_or(0);
     (
         origins
             .iter()
             .zip(&sizes)
             .map(|(o, sz)| o.0 - min_x + sz.0)
             .max()
-            .unwrap(),
+            .unwrap_or(0),
         origins
             .iter()
             .zip(&sizes)
             .map(|(o, sz)| o.1 - min_y + sz.1)
             .max()
-            .unwrap(),
+            .unwrap_or(0),
     )
 }
 
@@ -1562,10 +1591,9 @@ fn validate_parts(
                 continue;
             }
         };
-        let value = if has_answer {
-            raw.get("answer").unwrap()
-        } else {
-            raw.get("text").unwrap()
+        // has_answer/has_text checked above (exactly one).
+        let Some(value) = raw.get(if has_answer { "answer" } else { "text" }) else {
+            continue;
         };
         let text = normalize_answer_inner(value, &ptype, &pwhat, errors);
         if text.is_empty() {
@@ -1582,15 +1610,6 @@ fn validate_parts(
         return None;
     }
     Some(parts)
-}
-
-pub(crate) fn py_repr_tuple(items: &[&str]) -> String {
-    let inner: Vec<String> = items.iter().map(|s| py_repr_str(s)).collect();
-    if inner.len() == 1 {
-        format!("({},)", inner[0])
-    } else {
-        format!("({})", inner.join(", "))
-    }
 }
 
 fn parts_repr(parts: &[CustomPart]) -> String {
@@ -1723,8 +1742,10 @@ pub fn validate_custom_spec(spec: &JsonValue) -> Result<CustomSpec, CustomSpecEr
     let mut answer = String::new();
     let mut parts: Option<Vec<CustomPart>> = None;
     if has_parts && !has_answer {
+        // has_parts checked above; the else arm is unreachable
+        // but keeps this panic-free if the flags ever diverge.
         parts = validate_parts(
-            spec.get("parts").unwrap(),
+            spec.get("parts").unwrap_or(&JsonValue::Null),
             &answer_type,
             &mut errors,
             "parts",
@@ -1735,7 +1756,7 @@ pub fn validate_custom_spec(spec: &JsonValue) -> Result<CustomSpec, CustomSpecEr
         }
     } else if has_answer && !has_parts {
         answer = normalize_answer_inner(
-            spec.get("answer").unwrap(),
+            spec.get("answer").unwrap_or(&JsonValue::Null),
             &answer_type,
             "answer",
             &mut errors,
@@ -1760,9 +1781,7 @@ pub fn validate_custom_spec(spec: &JsonValue) -> Result<CustomSpec, CustomSpecEr
     let height = height_v.as_ref().and_then(|v| v.as_i64());
     let scale = scale_v.as_ref().and_then(|v| v.as_i64());
     // A huge int that does not fit i64 is out of range in Python too.
-    let huge = |v: &Option<JsonValue>| {
-        matches!(v, Some(JsonValue::Int(_))) && v.as_ref().unwrap().as_i64().is_none()
-    };
+    let huge = |v: &Option<JsonValue>| matches!(v, Some(JsonValue::Int(_)) if v.as_ref().is_some_and(|x| x.as_i64().is_none()));
     if (huge(&width_v) || width.is_some_and(|w| !(1..=MAX_GRID_DIM).contains(&w)))
         && width_v.as_ref().is_some_and(|v| v.is_int())
     {
@@ -1810,7 +1829,7 @@ pub fn validate_custom_spec(spec: &JsonValue) -> Result<CustomSpec, CustomSpecEr
                 "{name} must be a single non-alphanumeric character other than '.', got {}",
                 value.py_repr()
             ));
-        } else if internal_token(value.as_str().unwrap()).is_err() {
+        } else if value.as_str().is_some_and(|s| internal_token(s).is_err()) {
             errors.push(format!(
                 "{name} {} cannot be an engine symbol token",
                 value.py_repr()
@@ -2077,9 +2096,18 @@ pub(crate) fn exclusion_cover_rules(ideal: &Drawing) -> Vec<Rule> {
     rules
 }
 
-/// Semantic private rules: exclusion cover + exact total + exact
-/// count per symbol + minority-symbol position pinning.
-pub(crate) fn semantic_private_rules(ideal: &Drawing, color: &str) -> Vec<Rule> {
+/// Which symbol's cells the position rules pin: the minority
+/// symbol itself (semantic/custom), or every non-majority
+/// symbol (compositional/axes). The two variants were four
+/// copy-pasted functions before 2026-12-23; the cover, total
+/// and per-symbol counts are shared, only the pin differs.
+#[derive(Clone, Copy, PartialEq)]
+enum Pin {
+    Minority,
+    NonMajority,
+}
+
+fn private_rules(ideal: &Drawing, color: &str, pin: Pin) -> Vec<Rule> {
     let mut rules = exclusion_cover_rules(ideal);
     rules.push(Rule::from_pairs(
         "equal_division",
@@ -2089,28 +2117,39 @@ pub(crate) fn semantic_private_rules(ideal: &Drawing, color: &str) -> Vec<Rule> 
             ("each", &ideal.n_filled().to_string()),
         ],
     ));
-    for sym in ideal.symbols_used() {
+    let used = ideal.symbols_used();
+    // Count each symbol once: the copies recounted every symbol
+    // for the count rules and again inside the extremum scan.
+    let counts: Vec<usize> = used.iter().map(|s| ideal.count_by_symbol(s)).collect();
+    for (sym, n) in used.iter().zip(&counts) {
         rules.push(Rule::from_pairs(
             "count",
             &[
                 ("target", "symbol"),
-                ("value", &sym),
-                ("n", &ideal.count_by_symbol(&sym).to_string()),
+                ("value", sym),
+                ("n", &n.to_string()),
                 ("op", "=="),
             ],
         ));
     }
-    let used = ideal.symbols_used();
     if used.len() > 1 {
-        // Python min(used, key=count): first minimum wins.
-        let mut minority = used[0].clone();
-        for sym in &used[1..] {
-            if ideal.count_by_symbol(sym) < ideal.count_by_symbol(&minority) {
-                minority = sym.clone();
+        // Python min/max(used, key=count): first extremum wins.
+        let mut extreme = 0usize;
+        for i in 1..used.len() {
+            let better = match pin {
+                Pin::Minority => counts[i] < counts[extreme],
+                Pin::NonMajority => counts[i] > counts[extreme],
+            };
+            if better {
+                extreme = i;
             }
         }
         for b in ideal.filled_cells() {
-            if b.symbol == minority {
+            let pinned = match pin {
+                Pin::Minority => b.symbol == used[extreme],
+                Pin::NonMajority => b.symbol != used[extreme],
+            };
+            if pinned {
                 rules.push(Rule::from_pairs(
                     "position",
                     &[
@@ -2126,81 +2165,17 @@ pub(crate) fn semantic_private_rules(ideal: &Drawing, color: &str) -> Vec<Rule> 
     rules
 }
 
-// ---------------------------------------------------------------------------
-// SHA-256 (std only; Python hashlib.sha256 for the task digest)
-// ---------------------------------------------------------------------------
+/// Semantic private rules: exclusion cover + exact total + exact
+/// count per symbol + minority-symbol position pinning.
+pub(crate) fn semantic_private_rules(ideal: &Drawing, color: &str) -> Vec<Rule> {
+    private_rules(ideal, color, Pin::Minority)
+}
 
-pub(crate) fn sha256_hex(data: &[u8]) -> String {
-    const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
-        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
-        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
-        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
-        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
-        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
-        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
-        0xc67178f2,
-    ];
-    let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
-        0x5be0cd19,
-    ];
-    let bit_len = (data.len() as u64) * 8;
-    let mut msg = data.to_vec();
-    msg.push(0x80);
-    while msg.len() % 64 != 56 {
-        msg.push(0);
-    }
-    msg.extend_from_slice(&bit_len.to_be_bytes());
-    // `chunks_exact`, not `as_chunks` (stable 1.88 > MSRV 1.87);
-    // msg length is a multiple of 64 by the padding above.
-    for chunk in msg.chunks_exact(64) {
-        let mut w = [0u32; 64];
-        for i in 0..16 {
-            w[i] = u32::from_be_bytes([
-                chunk[4 * i],
-                chunk[4 * i + 1],
-                chunk[4 * i + 2],
-                chunk[4 * i + 3],
-            ]);
-        }
-        for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16]
-                .wrapping_add(s0)
-                .wrapping_add(w[i - 7])
-                .wrapping_add(s1);
-        }
-        let (mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh) =
-            (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]);
-        for i in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let ch = (e & f) ^ ((!e) & g);
-            let t1 = hh
-                .wrapping_add(s1)
-                .wrapping_add(ch)
-                .wrapping_add(K[i])
-                .wrapping_add(w[i]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let maj = (a & b) ^ (a & c) ^ (b & c);
-            let t2 = s0.wrapping_add(maj);
-            hh = g;
-            g = f;
-            f = e;
-            e = d.wrapping_add(t1);
-            d = c;
-            c = b;
-            b = a;
-            a = t1.wrapping_add(t2);
-        }
-        for (hi, v) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
-            *hi = hi.wrapping_add(v);
-        }
-    }
-    h.iter().map(|x| format!("{x:08x}")).collect()
+/// Compositional/axes private rules: exclusion cover + exact
+/// total + exact count per symbol + position pinning of every
+/// non-majority symbol.
+pub(crate) fn majority_private_rules(ideal: &Drawing, color: &str) -> Vec<Rule> {
+    private_rules(ideal, color, Pin::NonMajority)
 }
 
 /// Python `json.dumps(norm_without_candidate_parts, sort_keys=True,
@@ -2278,17 +2253,6 @@ fn canonical_spec_json(norm: &CustomSpec) -> String {
 // ---------------------------------------------------------------------------
 // Custom task
 // ---------------------------------------------------------------------------
-
-/// Render a float for JSON: finite values keep their exact
-/// `Display` form; non-finite values (corrupt fields) become
-/// `null`, never a bare `NaN`/`inf` token (2026-12-20 audit).
-fn json_f64(x: f64) -> String {
-    if x.is_finite() {
-        format!("{x}")
-    } else {
-        "null".to_string()
-    }
-}
 
 /// Per-part diagnostic of `verify_custom_answer`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2528,7 +2492,8 @@ impl CustomTask {
                             } else if self.internal_dot.as_deref() == Some(b.symbol.as_str())
                                 && self.dot_symbol.is_some()
                             {
-                                self.dot_symbol.clone().unwrap()
+                                // is_some checked in the guard.
+                                self.dot_symbol.clone().unwrap_or_default()
                             } else {
                                 b.symbol.clone()
                             }
@@ -3014,23 +2979,6 @@ pub(crate) fn spell_number(n: usize) -> String {
     const TENS: [&str; 10] = [
         "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
     ];
-    fn under_thousand(n: usize, ones: &[&str; 20], tens: &[&str; 10]) -> String {
-        let mut parts: Vec<String> = Vec::new();
-        if n >= 100 {
-            parts.push(format!("{} hundred", ones[n / 100]));
-        }
-        let rest = n % 100;
-        if rest >= 20 {
-            if rest.is_multiple_of(10) {
-                parts.push(tens[rest / 10].to_string());
-            } else {
-                parts.push(format!("{}-{}", tens[rest / 10], ones[rest % 10]));
-            }
-        } else if rest > 0 {
-            parts.push(ones[rest].to_string());
-        }
-        parts.join(" ")
-    }
     if n < 20 {
         return ONES[n].to_string();
     }
@@ -3433,10 +3381,10 @@ fn generate_from_norm(
                 let (sizes1, _) = composed(1, true);
                 return Err(CustomSpecError::single(format!(
                     "grid too small: answer/candidates need {}x{} even at scale 1, grid is {}x{}",
-                    sizes1.iter().map(|s| s.0).max().unwrap(),
-                    sizes1.iter().map(|s| s.1).max().unwrap(),
-                    width_in.unwrap(),
-                    height_in.unwrap()
+                    sizes1.iter().map(|s| s.0).max().unwrap_or(0),
+                    sizes1.iter().map(|s| s.1).max().unwrap_or(0),
+                    width_in.unwrap_or(0),
+                    height_in.unwrap_or(0)
                 )));
             }
         }
@@ -3454,10 +3402,26 @@ fn generate_from_norm(
         }
     }
 
-    let answer_idx = cand_texts.iter().position(|t| *t == answer).unwrap();
-    let answer_size = sizes[answer_idx];
-    let max_w = sizes.iter().map(|s| s.0).max().unwrap();
-    let max_h = sizes.iter().map(|s| s.1).max().unwrap();
+    // cand_texts always contains the answer by construction
+    // (explicit list prepends it; auto_candidates includes it);
+    // explicit errors keep a broken invariant panic-free.
+    let answer_idx = cand_texts
+        .iter()
+        .position(|t| *t == answer)
+        .ok_or_else(|| CustomSpecError::single("answer missing from candidates"))?;
+    let answer_size = *sizes
+        .get(answer_idx)
+        .ok_or_else(|| CustomSpecError::single("candidate sizes missing"))?;
+    let max_w = sizes
+        .iter()
+        .map(|s| s.0)
+        .max()
+        .ok_or_else(|| CustomSpecError::single("candidate sizes missing"))?;
+    let max_h = sizes
+        .iter()
+        .map(|s| s.1)
+        .max()
+        .ok_or_else(|| CustomSpecError::single("candidate sizes missing"))?;
 
     let pad_options: Vec<i64> = if width_in.is_none() || height_in.is_none() {
         (0..=4).map(|d| padding + d).collect()
@@ -3725,6 +3689,8 @@ fn finish_task(kw: FinishArgs) -> Result<CustomTask, CustomSpecError> {
     }
     let canonical = canonical_spec_json(kw.norm);
     let digest = sha256_hex(canonical.as_bytes());
+    // Retained unwrap: sha256_hex always returns 64 lowercase
+    // hex chars, so the first 8 always parse as radix-16.
     let seed = u64::from_str_radix(&digest[..8], 16).unwrap() % 1_000_000_000;
     let mut task = Task::new(
         format!("custom-{}", &digest[..12]),
@@ -4482,6 +4448,15 @@ mod tests {
         assert!(compose_custom_text("HELLO WORLD", 1, Some(-5)).is_err());
         assert!(compose_custom_text("I", 1000, None).is_err());
         assert!(compose_custom_text("HELLO", 1, None).is_ok());
+        // Measure-only helpers never panic on empty/unsupported
+        // input (render is the clean-error boundary), and
+        // py_repr keeps first-insertion order, last value wins.
+        assert_eq!(text_size_px("", None), (0, 0));
+        assert_eq!(text_size_px(" ", Some(1)), (0, 0));
+        assert_eq!(answer_size_px("HELLO", Some(&[]), None), (0, 0));
+        assert_eq!(glyph_w('\u{1F600}'), 0);
+        let dup = JsonValue::parse("{\"a\": 1, \"b\": 2, \"a\": 3}").unwrap();
+        assert_eq!(dup.py_repr(), "{'a': 3, 'b': 2}");
         // Padding overflow and over-long numbers are rejected.
         assert!(generate_custom_task_json(
             "{\"question\":\"Q?\",\"answer\":\"42\",\"answer_type\":\"number\"}",
@@ -4530,12 +4505,7 @@ mod tests {
     }
 
     fn nested_fnv(s: &str) -> (usize, u64) {
-        let mut h: u64 = 14695981039346656037;
-        for b in s.bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(1099511628211);
-        }
-        (s.len(), h)
+        (s.len(), engine_core::fnv1a(s))
     }
 
     fn nested_bare(s: &str) -> usize {
