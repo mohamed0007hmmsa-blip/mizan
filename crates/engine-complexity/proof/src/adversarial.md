@@ -3,23 +3,24 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/adversarial.rs` (800 lines, 18 functions, 7 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/adversarial.rs` (793 lines, 17 functions, 7 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `138e8f45637920c72c21605979d5d035956cf58ff85b4fa6cb02db462ffaa51d`
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
+- **Source SHA-256 at classification:** `be45d3246de5a195de4b0439934e850a5e9350a90765fdde7ed6473482cc570b`
 
 ## Canonical Lean file(s)
 
 - [`lean/AttackBounds.lean`](../../../../lean/AttackBounds.lean)
 - [`lean/ErrorPatternAttack.lean`](../../../../lean/ErrorPatternAttack.lean)
+- [`lean/AdversarialDirect.lean`](../../../../lean/AdversarialDirect.lean)
 
 ## Capability covered
 
-Attack lower bounds and separation.
+Direct model of suite own logic in lean/AdversarialDirect.lean (2026-12-24 team3-next5, 18 theorems): defaults, battery options, corruption order, mutant counting, six criterion pass formulas, budget partition, no-data rendering, empty-never-passes; differential vs executed Rust 984 checks shared 0 diffs.
 
 ## Explicit gap / refutation boundary
 
-Search effectiveness/difficulty empirical.
+Sub-mechanisms (fuzz/audit/correspondence/mutation/spec/stereotypy) are inputs, detail wording not modelled; search effectiveness/difficulty empirical; model != executed Rust.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/bayes_select.rs` (2115 lines, 63 functions, 15 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/bayes_select.rs` (2108 lines, 62 functions, 15 inline tests at snapshot)
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `0d116e1573a0595d9d189912a3bdf78e824bfaf53be000e2e8cd8508f6afba5e`
+- **Source SHA-256 at classification:** `cdc6a8928828c2c01b9a89661405a6668f1cee0e70844fd2bb38909a55b1d5ba`
 
 ## Canonical Lean file(s)
 

@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-uniqueness/src/lib.rs` (24 lines, 0 functions, 0 inline tests at snapshot)
 - **Crate:** `engine-uniqueness`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `6d72c5c0024ab69897280b2d1d7dcf2a92c0a23c3b75503160f6400a23a8537a`
+- **Source SHA-256 at classification:** `c74445076aa92e8c4d58c9608c542505b586b5e5a5ae7849ee4fa45b5793d68b`
 
 ## Canonical Lean file(s)
 

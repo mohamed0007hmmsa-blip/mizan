@@ -3,22 +3,22 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-cli/examples/axes_dump.rs` (649 lines, 14 functions, 1 inline tests at snapshot)
+- **Segment:** `crates/engine-cli/examples/axes_dump.rs` (668 lines, 15 functions, 2 inline tests at snapshot)
 - **Crate:** `engine-cli`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `cfea7d501c9844503168d2370af3c302b3adb2a13357ad76c731067fed87f982`
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Source SHA-256 at classification:** `18092c279dc3df099b8accbae9bc68a44230d0f29dfa8db44e33d40a1ae8494e`
 
 ## Canonical Lean file(s)
 
-- None. This segment makes no Lean theorem claim.
+- [`lean/EmpiricalExamples.lean`](../../../../lean/EmpiricalExamples.lean)
 
 ## Capability covered
 
-Internal executable dump/measure tool.
+Governing laws of its pure helpers in lean/EmpiricalExamples.lean with Rust empirical_laws correspondence tests and fuzz round 2 fixes; the measurement/dump output itself remains empirical.
 
 ## Explicit gap / refutation boundary
 
-Example output may contain private task data; not headline evidence.
+Example output may contain private task data and is not headline evidence; f64 arithmetic, wall timings, downstream library behaviour and simulation outcomes are empirical, not proven.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

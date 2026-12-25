@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/infer_select.rs` (1231 lines, 38 functions, 6 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/infer_select.rs` (1220 lines, 37 functions, 6 inline tests at snapshot)
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `710fab697040963b06f257c56bbeec19da2b949733b801ee03eb8102ee6cc5b5`
+- **Source SHA-256 at classification:** `924086807449189921212692e32b8385abfd8916ada1c9c3f800d945d18d97c4`
 
 ## Canonical Lean file(s)
 

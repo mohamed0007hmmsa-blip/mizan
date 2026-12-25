@@ -5,21 +5,22 @@
 
 - **Segment:** `crates/engine-extensions/src/chained.rs` (856 lines, 25 functions, 6 inline tests at snapshot)
 - **Crate:** `engine-extensions`
-- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `be00653b3523c03a516ca248f6dc4fe0774412dd39dee2a23b8dc977d9ceb4f1`
 
 ## Canonical Lean file(s)
 
+- [`lean/ChainedDirect.lean`](../../../../lean/ChainedDirect.lean)
 - [`lean/NestedAttack.lean`](../../../../lean/NestedAttack.lean)
 - [`lean/RelationalRules.lean`](../../../../lean/RelationalRules.lean)
 
 ## Capability covered
 
-Chained nested v5 diagnostic: layer parameters derived from probe cells of previous layer, nonlinear coupling q*((x*y) mod n) and deranged row permutation; ideal by construction, depth 3-6, headline=false.
+Chained nested v5 diagnostic direct mirror (next12 team3): option decision, coefficient drawing over supplied randbelow stream, derive derangement/injectivity, grid coupling q*((x*y) mod n) + deranged pi, ideal chaining, exact prompt/ideal rendering, parsed-field validation, certificate conjunction, Rat scoring; depth 3-6, headline=false; differential 2409 checks 0 failures (115/120 admitted, 5 gate-refused).
 
 ## Explicit gap / refutation boundary
 
-Concrete generator/rendering and named-attacker resistance tested (22 baselines via extension_gate); stamina/per-cell load on real models unproven, no headline or GI claim.
+Model != executed Rust (differential-tested, not extracted; executed Rust = Lean 0/101): PyRandom stream, prompt marker extraction, param text parsing, fairness unwrap/JSON/registry gate (22 baselines in extension_gate) and line-whitespace equivalence are named boundaries; stamina/per-cell load and sustained-binding validity on real models unproven, no headline or GI claim.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

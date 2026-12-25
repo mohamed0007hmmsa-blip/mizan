@@ -5,7 +5,7 @@
 
 - **Segment:** `crates/engine-complexity/src/unified_witness.rs` (474 lines, 18 functions, 6 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `f70573b420f994fcdbf0753f1e7d187531d29b701ed0a35ab4fa52a19b83125d`
 
 ## Canonical Lean file(s)
@@ -13,14 +13,15 @@
 - [`lean/UnifiedDeviationWitness.lean`](../../../../lean/UnifiedDeviationWitness.lean)
 - [`lean/SyndromeWitness.lean`](../../../../lean/SyndromeWitness.lean)
 - [`lean/DualCycleWitness.lean`](../../../../lean/DualCycleWitness.lean)
+- [`lean/UnifiedWitnessDirect.lean`](../../../../lean/UnifiedWitnessDirect.lean)
 
 ## Capability covered
 
-Merged decoding/mutual puncture protection.
+Merged decoding/mutual puncture protection; direct model of file own logic in lean/UnifiedWitnessDirect.lean (2026-12-24 team3-next5, 23 theorems): validate order, radius, residues/syndrome moments, verdict iff regret zero AND syndrome zero, decode wrapper, ladder counting; differential vs executed Rust 984 checks shared 0 diffs (840 score rows).
 
 ## Explicit gap / refutation boundary
 
-Field/presentation/calibration boundaries remain.
+Parent dual/syndrome mechanisms are inputs (syndrome decoder still partial), trial-division vs Miller-Rabin primality decision, error kinds not text; field/presentation/calibration boundaries remain; model != executed Rust.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

@@ -3,22 +3,22 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/examples/diversity_measure.rs` (249 lines, 2 functions, 0 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/examples/diversity_measure.rs` (267 lines, 3 functions, 1 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `9e7bc2beff148101d23453b126563f2d759b25d3c247b709bfff07133fce42f6`
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Source SHA-256 at classification:** `f3429bcf6a2abbb6f1ff3b07e049476868629dd788f853b882fc24d745343594`
 
 ## Canonical Lean file(s)
 
-- None. This segment makes no Lean theorem claim.
+- [`lean/EmpiricalExamples.lean`](../../../../lean/EmpiricalExamples.lean)
 
 ## Capability covered
 
-Internal executable dump/measure tool.
+Governing laws of its pure helpers in lean/EmpiricalExamples.lean with Rust empirical_laws correspondence tests and fuzz round 2 fixes; the measurement/dump output itself remains empirical.
 
 ## Explicit gap / refutation boundary
 
-Example output may contain private task data; not headline evidence.
+Example output may contain private task data and is not headline evidence; f64 arithmetic, wall timings, downstream library behaviour and simulation outcomes are empirical, not proven.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,

@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/dual_witness.rs` (1318 lines, 46 functions, 16 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/dual_witness.rs` (1316 lines, 46 functions, 16 inline tests at snapshot)
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `33696c9d2f91d820d64811d13cb3c47586ad13eb1e7ebad3473f462cf73c3f47`
+- **Source SHA-256 at classification:** `a907166c010a9150207ccbb56d75421070e2f6c55952e717aa12f3366ec79e58`
 
 ## Canonical Lean file(s)
 
