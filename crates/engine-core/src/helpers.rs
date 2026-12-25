@@ -278,7 +278,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
         0x5be0cd19,
     ];
     let full = data.len() / 64 * 64;
-    for chunk in data[..full].chunks_exact(64) {
+    for chunk in data[..full].as_chunks::<64>().0 {
         compress(&mut h, chunk, &K);
     }
     // Tail: remaining <64 bytes + 0x80 + zeros + 64-bit length,
@@ -290,7 +290,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
     let padded = if tail.len() < 56 { 64 } else { 128 };
     let bit_len = (data.len() as u64).wrapping_mul(8);
     block[padded - 8..padded].copy_from_slice(&bit_len.to_be_bytes());
-    for chunk in block[..padded].chunks_exact(64) {
+    for chunk in block[..padded].as_chunks::<64>().0 {
         compress(&mut h, chunk, &K);
     }
     h.iter().map(|x| format!("{x:08x}")).collect()
