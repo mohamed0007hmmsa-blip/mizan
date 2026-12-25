@@ -3621,8 +3621,6 @@ theorem red3_greedy_baseline_may_read_the_ideal :
     grind
 #print axioms red3_greedy_baseline_may_read_the_ideal
 
-
-
 /-! ## §R19. The R18b RESTATEMENT DILEMMA (Round 4, manager-directed
     target 1).
 
@@ -3902,7 +3900,6 @@ theorem red4_flag_direction_proved (st : ACState) (g : Rat)
   grind
 #print axioms red4_flag_direction_proved
 
-
 /-! ## §R20. The LEAN BRIDGE, refuted (Round 4, manager-directed
     target 2; loop-log Round 3 FLAG: "engine gain (rules share,
     [0,1]) ≠ Lean gain (max joint score, [0,9]) — no conversion
@@ -4101,7 +4098,6 @@ theorem red4_economy_exceeds_one :
   rw [h]
   grind
 #print axioms red4_economy_exceeds_one
-
 
 /-! ## §R21. The STRENGTHENED audit, still incomplete (Round 4,
     manager-directed target 3; loop-log Round 3 REFUTATION 2:
@@ -4308,7 +4304,6 @@ theorem red4_five_baselines_miss_T3 :
     aqScore bqBrute aqT3 = 1 := by
   exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 #print axioms red4_five_baselines_miss_T3
-
 
 /-! ## §R22. CappedScores v2 — harder angles (Round 4,
     manager-directed target 4).
@@ -4567,7 +4562,6 @@ theorem red4_capped_lower_bound_proved (st : JqState) (eps : Rat)
   grind
 #print axioms red4_capped_lower_bound_proved
 
-
 /-! ## §R23. Bundle / G1 / G2 — genuinely new angles (Round 4,
     manager-directed target 5).
 
@@ -4708,7 +4702,6 @@ theorem red4_ladder_nonmonotone :
     aqScore bqLazy aqT0 = 1 := by
   exact ⟨by decide, by decide⟩
 #print axioms red4_ladder_nonmonotone
-
 
 /-! ## §R24. The Round 4 RESTATEMENT, attacked directly (Round 4,
     manager-directed target 1).
@@ -5215,7 +5208,6 @@ theorem red4_dishonest_baseline_loosens_X :
     grind
 #print axioms red4_dishonest_baseline_loosens_X
 
-
 /-! ## §R25. The BRIDGE, attacked directly (Round 4,
     manager-directed target 2).
 
@@ -5461,7 +5453,6 @@ theorem red4_strengthening_widens_pin :
     simp [bgEngGain, bgListMaxNat] <;> grind
 #print axioms red4_strengthening_widens_pin
 
-
 /-! ## §R26. The LANDED strengthened audit, attacked (Round 4,
     manager-directed target 3).
 
@@ -5638,7 +5629,6 @@ theorem red4_beam_width_eight_solves_W4 :
     aqScore (bqBeamSolveW 8) aqW4 = 1 := by decide
 #print axioms red4_beam_width_eight_solves_W4
 
-
 /-! ## §R27. hH — the held-out premise, attacked on BOTH options (Round 5,
     manager-directed target 1).
 
@@ -5675,7 +5665,6 @@ theorem red4_beam_width_eight_solves_W4 :
     in Round 4. If blue lands a Round 5 restatement, §R27 must be
     re-checked against it; nothing here assumes it.
 -/
-
 
 /-- Helper: a spec-sum is non-negative when every spec is.
     (Alias of `red4_acSpecSum_nonneg` above in this file —
@@ -5968,7 +5957,6 @@ theorem red5_hH_fails_disjoint_families :
     the identification + hcover, as in Round 4.
 -/
 
-
 /-- The local-search baseline's bundle total (the THIRD baseline:
     engine Round 4 `local_search_drawing`). -/
 def bgLocalJoint (lspec : BGTask → Nat → Rat) (T : Nat → BGTask) : Rat :=
@@ -6223,7 +6211,6 @@ theorem red5_vacuous_rule_raw_vs_contentful :
       subsumed. Arbitrary widths (not powers of 2) are still open.
 -/
 
-
 /-- 1-step lookahead value of placing `cand` next: the best rules
     satisfied after also filling the following cell either way. -/
 def bqLookNext (rs : List BqRule) (d : BqDrawing) (cand : Bool) : Nat :=
@@ -6297,9 +6284,6 @@ theorem red5_beam_width_nonmonotone :
   exact ⟨by decide, by decide⟩
 #print axioms red5_beam_width_nonmonotone
 
-
-
-
 theorem red5_landed_gain_zero_X2 :
     aqAuditGainLanded [([.Has 4, .CountEq 3], 7)] = 0 := by
   have v1 : aqScore bqSolveN ([.Has 4, .CountEq 3], 7) = 0 := by decide
@@ -6368,8 +6352,6 @@ theorem red5_countEq_prefix_score_zero (n : Nat) (d : BqDrawing)
     exact hne (beq_iff_eq.mp h)
   simp [bqCountSat, bqEval, hbe]
 #print axioms red5_countEq_prefix_score_zero
-
-
 
 /-! ## §R29f. General beam-width theorem for powers of 2. -/
 
@@ -6565,8 +6547,6 @@ theorem bqAllTrue_not_mem_take_pow (m p : Nat) (h : p < m) :
         have happ := List.append_inj hdmem (by rw [hlen]; simp)
         exact hih (by rw [happ.1]; exact hd)
 #print axioms bqAllTrue_not_mem_take_pow
-
-
 
 /-- One beam step unfolds the range fold. -/
 theorem bqBeamW_step (w : Nat) (rs : List BqRule) (k : Nat) :
@@ -6891,7 +6871,6 @@ theorem red5_beam_width_general_pow2 (p : Nat) :
       exact hbrute
 #print axioms red5_beam_width_general_pow2
 
-
 /-! ## §R30 models — verbatim copies of blue's AuditConditional §11, prefixed r6. -/
 
 /-- A rule, Round 5 §11 model: KIND + param. -/
@@ -7063,26 +7042,12 @@ theorem red6_two_kind_free_L (K : Nat) :
 theorem red6_ideal_channel_free_L (K : Nat) :
     ∃ σ : R6Task → Rat, ∃ F Hf : List R6Task,
       r6SchemaDisjoint F Hf ∧ r6CheckX σ F Hf 0 = true ∧
-      r6MeasuredL σ Hf = (K : Rat) := by
-  refine ⟨fun t => if t.ideal = [1, 2, 3] then (1 : Rat) else 0,
-    List.replicate K ⟨[⟨0, 0⟩], [1, 2, 3]⟩,
-    List.replicate K ⟨[⟨1, 0⟩], [1, 2, 3]⟩,
-    r6_disjoint_replicate 0 1 0 0 K K (by decide) [1, 2, 3] [1, 2, 3], ?_, ?_⟩
-  · have hF : r6FamScore (fun t : R6Task => if t.ideal = [1, 2, 3] then (1 : Rat) else 0)
-        (List.replicate K ⟨[⟨0, 0⟩], [1, 2, 3]⟩) = (K : Rat) := by
-      rw [r6FamScore_replicate]; simp
-    have hH : r6FamScore (fun t : R6Task => if t.ideal = [1, 2, 3] then (1 : Rat) else 0)
-        (List.replicate K ⟨[⟨1, 0⟩], [1, 2, 3]⟩) = (K : Rat) := by
-      rw [r6FamScore_replicate]; simp
-    show decide (0 ≤ r6MeasuredSpec _ _ _ ∧ r6MeasuredSpec _ _ _ ≤ (0 : Rat)) = true
-    rw [show r6MeasuredSpec (fun t : R6Task => if t.ideal = [1, 2, 3] then (1 : Rat) else 0)
-        (List.replicate K ⟨[⟨0, 0⟩], [1, 2, 3]⟩) (List.replicate K ⟨[⟨1, 0⟩], [1, 2, 3]⟩) = 0 from by
-      show r6FamScore _ _ - r6FamScore _ _ = 0
-      rw [hF, hH]; grind]
-    exact decide_eq_true ⟨by grind, by grind⟩
-  · show r6FamScore (fun t : R6Task => if t.ideal = [1, 2, 3] then (1 : Rat) else 0)
-        (List.replicate K ⟨[⟨1, 0⟩], [1, 2, 3]⟩) = (K : Rat)
-    rw [r6FamScore_replicate]; simp
+      r6MeasuredL σ Hf = (K : Rat) :=
+  red6_two_kind_free_L K
+-- Dedup 2026-12-23: the formal statement above is identical to
+-- red6_two_kind_free_L; the ideal-channel vs two-kind distinction
+-- lives in the witness/comment, not in the statement, so the proof
+-- is reused instead of re-proved. The name and comment are kept.
 #print axioms red6_ideal_channel_free_L
 
 /-- Family score under a per-task additive decomposition. -/
@@ -7553,14 +7518,8 @@ theorem r6SumMax_eq_fst_of_dom (gains : List (Rat × Rat))
     domination. -/
 theorem r6sndSum_le_fstSum_of_dom (gains : List (Rat × Rat))
     (h : ∀ p ∈ gains, p.2 ≤ p.1) :
-    (gains.map Prod.snd).sum ≤ (gains.map Prod.fst).sum := by
-  induction gains with
-  | nil => simp
-  | cons p gains ih =>
-    show p.2 + (gains.map Prod.snd).sum ≤ p.1 + (gains.map Prod.fst).sum
-    have hp : p.2 ≤ p.1 := h p (by simp)
-    have ih' := ih (fun q hq => h q (by simp [hq]))
-    grind
+    (gains.map Prod.snd).sum ≤ (gains.map Prod.fst).sum :=
+  MizanFoundation.sndSum_le_fstSum_of_dom gains h
 #print axioms r6sndSum_le_fstSum_of_dom
 
 /-- R31c: THE EXACT BOUNDARY WHERE THE FIX IS FREE. If one baseline
@@ -7774,7 +7733,6 @@ theorem red6_keystone_family_mismatch :
       List.sum_nil, r6TaskMax_ones_zero]
     grind
 #print axioms red6_keystone_family_mismatch
-
 
 /-! ## §R33. Beam width for ARBITRARY widths (generalizing R29f).
 
@@ -8232,7 +8190,6 @@ theorem r6AllTrue_mem_take_boundary (m : Nat) :
   exact bqAllTrue_mem_lex m
 #print axioms r6AllTrue_mem_take_boundary
 
-
 /-! ## §R34. Fluctuation (Mohamed's idea, Addition 1) — attacked in Lean.
 
     Mohamed's words: "general intelligence can be measured with
@@ -8261,116 +8218,11 @@ theorem r6AllTrue_mem_take_boundary (m : Nat) :
     is hH itself (R34i); variance growing with n kills the 1/√n
     decay (R34j); n = 1 is vacuous (R34k). -/
 
-/-- A square is the product with itself. -/
-theorem r6_sq_eq (a : Rat) : a ^ 2 = a * a := by
-  simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
-#print axioms r6_sq_eq
 
-/-- Squares are non-negative. -/
-theorem r6_sq_nonneg (a : Rat) : 0 ≤ a ^ 2 := by
-  simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
-  by_cases h : 0 ≤ a
-  · exact Rat.mul_nonneg h h
-  · have h2 : a ≤ 0 := Rat.le_of_lt (Rat.not_le.mp h)
-    have h3 : (0 : Rat) ≤ -a := Rat.neg_le_neg h2
-    have h4 : 0 ≤ (-a) * (-a) := Rat.mul_nonneg h3 h3
-    rw [Rat.neg_mul, Rat.mul_neg, Rat.neg_neg] at h4
-    exact h4
-#print axioms r6_sq_nonneg
 
-/-- Zero squared is zero. -/
-theorem r6_zero_sq : (0 : Rat) ^ 2 = 0 := by
-  rw [r6_sq_eq]
-  exact Rat.zero_mul 0
-#print axioms r6_zero_sq
 
-/-- Square of a sum (cross term kept as a sum, since core Lean has no
-    `ring`). -/
-theorem r6_sq_add (a b : Rat) : (a + b) ^ 2 = a ^ 2 + b ^ 2 + (a * b + a * b) := by
-  have e1 : (a + b) ^ 2 = (a * a + a * b) + (a * b + b * b) := by
-    simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
-    rw [Rat.add_mul, Rat.mul_add, Rat.mul_add, Rat.mul_comm b a]
-  have e2 : (a * a + a * b) + (a * b + b * b)
-      = a ^ 2 + b ^ 2 + (a * b + a * b) := by
-    simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
-    rw [Rat.add_assoc, Rat.add_comm (a * b) (b * b),
-      Rat.add_comm (a * b) (b * b + a * b),
-      Rat.add_assoc (b * b) (a * b) (a * b),
-      ← Rat.add_assoc (a * a) (b * b) (a * b + a * b)]
-  exact e1.trans e2
-#print axioms r6_sq_add
 
-/-- A positive rational is non-zero. -/
-theorem r6_ne_of_pos {a : Rat} (h : 0 < a) : a ≠ 0 :=
-  fun h0 => Rat.ne_of_lt h h0.symm
-#print axioms r6_ne_of_pos
 
-/-- A non-zero rational has a positive square. -/
-theorem r6_sq_pos {a : Rat} (h : a ≠ 0) : 0 < a ^ 2 := by
-  rcases (Rat.le_iff_lt_or_eq.mp (r6_sq_nonneg a)) with h1 | h1
-  · exact h1
-  · exfalso
-    apply h
-    have h2 : a * a = 0 := by rw [← r6_sq_eq]; exact h1.symm
-    exact (Rat.mul_eq_zero.mp h2).elim id id
-#print axioms r6_sq_pos
-
-/-- A product of non-zero rationals is non-zero. -/
-theorem r6_ne_zero_mul {a b : Rat} (ha : a ≠ 0) (hb : b ≠ 0) : a * b ≠ 0 := by
-  intro h
-  rw [Rat.mul_eq_zero] at h
-  rcases h with h1 | h2
-  · exact ha h1
-  · exact hb h2
-#print axioms r6_ne_zero_mul
-
-/-- Inversion reverses order (for positives). -/
-theorem r6_inv_le_inv {c d : Rat} (hc : 0 < c) (hd : 0 < d) (h : c ≤ d) :
-    d⁻¹ ≤ c⁻¹ := by
-  have e1 : d⁻¹ * (c * d) = c := by
-    rw [← Rat.mul_assoc, Rat.mul_comm d⁻¹ c, Rat.mul_assoc,
-      Rat.inv_mul_cancel d (r6_ne_of_pos hd), Rat.mul_one]
-  have e2 : c⁻¹ * (c * d) = d := by
-    rw [← Rat.mul_assoc, Rat.inv_mul_cancel c (r6_ne_of_pos hc), Rat.one_mul]
-  have hle : d⁻¹ * (c * d) ≤ c⁻¹ * (c * d) := by rw [e1, e2]; exact h
-  exact Rat.le_of_mul_le_mul_right hle (Rat.mul_pos hc hd)
-#print axioms r6_inv_le_inv
-
-/-- Division is antitone in the denominator (for non-negative numerators). -/
-theorem r6_div_le_div_left {a c d : Rat} (ha : 0 ≤ a) (hc : 0 < c) (hd : 0 < d)
-    (h : c ≤ d) : a / d ≤ a / c := by
-  show a * d⁻¹ ≤ a * c⁻¹
-  exact Rat.mul_le_mul_of_nonneg_left (r6_inv_le_inv hc hd h) ha
-#print axioms r6_div_le_div_left
-
-/-- Division is monotone in the numerator. -/
-theorem r6_div_le_div_right {a b c : Rat} (hc : 0 < c) (h : a ≤ b) :
-    a / c ≤ b / c := by
-  show a * c⁻¹ ≤ b * c⁻¹
-  exact Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt (Rat.inv_pos.mpr hc))
-#print axioms r6_div_le_div_right
-
-/-- Cross-multiplication form: a/c ≤ b/d iff a*d ≤ b*c (positive denominators). -/
-theorem r6_div_le_div {a b c d : Rat} (hc : 0 < c) (hd : 0 < d)
-    (h : a * d ≤ b * c) : a / c ≤ b / d := by
-  have e1 : a / c * (c * d) = a * d := by
-    show a * c⁻¹ * (c * d) = a * d
-    rw [← Rat.mul_assoc (a * c⁻¹) c d, Rat.mul_assoc a c⁻¹ c,
-      Rat.inv_mul_cancel c (r6_ne_of_pos hc), Rat.mul_one]
-  have e2 : b / d * (c * d) = b * c := by
-    show b * d⁻¹ * (c * d) = b * c
-    rw [← Rat.mul_assoc (b * d⁻¹) c d, Rat.mul_assoc b d⁻¹ c,
-      Rat.mul_comm d⁻¹ c, Rat.mul_assoc b (c * d⁻¹) d, Rat.mul_assoc c d⁻¹ d,
-      Rat.inv_mul_cancel d (r6_ne_of_pos hd), Rat.mul_one]
-  exact Rat.le_of_mul_le_mul_right (by rw [e1, e2]; exact h) (Rat.mul_pos hc hd)
-#print axioms r6_div_le_div
-
-/-- One inverted is one. -/
-theorem r6_inv_one : (1 : Rat)⁻¹ = 1 := by
-  have h10 : (1 : Rat) ≠ 0 := (Rat.ne_of_lt (by decide : (0 : Rat) < 1)).symm
-  have h := Rat.mul_inv_cancel (1 : Rat) h10
-  rwa [Rat.one_mul] at h
-#print axioms r6_inv_one
 
 /-- Rat-valued length of a list. -/
 def r6Len : List Rat → Rat
@@ -8439,7 +8291,7 @@ theorem r6Mean_const (c : Rat) (n : Nat) (hn : 1 ≤ n) :
     r6Mean (List.replicate n c) = c := by
   have hn0 : (n : Rat) ≠ 0 := by
     have hpos : 0 < n := Nat.pos_of_ne_zero (by omega)
-    exact r6_ne_of_pos (by exact_mod_cast hpos)
+    exact MizanFoundation.rat_ne_of_pos (by exact_mod_cast hpos)
   rw [r6Mean, r6Sum_replicate, r6Len_replicate, Rat.mul_comm]
   exact Rat.mul_div_cancel hn0
 #print axioms r6Mean_const
@@ -8463,7 +8315,7 @@ theorem r6Var_const (c : Rat) (n : Nat) (hn : 1 ≤ n) :
     r6Var (List.replicate n c) = 0 := by
   rw [r6Var, r6Mean_const c n hn, r6SqDev_replicate]
   have hsub : c - c = (0 : Rat) := Rat.sub_self
-  rw [hsub, r6_zero_sq, Rat.mul_zero]
+  rw [hsub, MizanFoundation.rat_zero_sq, Rat.mul_zero]
   show (0 : Rat) * (r6Len (List.replicate n c))⁻¹ = 0
   exact Rat.zero_mul _
 #print axioms r6Var_const
@@ -8476,9 +8328,9 @@ theorem r6Bad_const (c δ : Rat) (n : Nat) (hδ : 0 < δ) :
   | succ n ih =>
     show (if δ ^ 2 ≤ (c - c) ^ 2 then (1 : Rat) else 0) +
         r6Bad c δ (List.replicate n c) = 0
-    rw [Rat.sub_self, r6_zero_sq]
+    rw [Rat.sub_self, MizanFoundation.rat_zero_sq]
     have hneg : ¬ δ ^ 2 ≤ (0 : Rat) := by
-      have hδ2 : (0 : Rat) < δ ^ 2 := r6_sq_pos (r6_ne_of_pos hδ)
+      have hδ2 : (0 : Rat) < δ ^ 2 := MizanFoundation.rat_sq_pos (MizanFoundation.rat_ne_of_pos hδ)
       grind
     rw [ite_eq_right hneg, ih, Rat.zero_add]
 #print axioms r6Bad_const
@@ -8493,7 +8345,7 @@ theorem r6Mean_singleton {a : Rat} : r6Mean [a] = a := by
     rw [show r6Len [] = 0 from rfl, Rat.add_zero]
   rw [r6Mean, h1, h2]
   show a * (1 : Rat)⁻¹ = a
-  rw [r6_inv_one, Rat.mul_one]
+  rw [MizanFoundation.rat_inv_one, Rat.mul_one]
 #print axioms r6Mean_singleton
 
 /-- R34k: A SINGLETON HAS ZERO VARIANCE ALWAYS — n = 1 is vacuous.
@@ -8505,7 +8357,7 @@ theorem red6_singleton_vacuous {a : Rat} : r6Var [a] = 0 := by
     rw [r6Mean_singleton]
     show (a - a) ^ 2 + r6SqDev a [] = 0
     rw [show r6SqDev a [] = 0 from rfl, Rat.add_zero, Rat.sub_self,
-      r6_zero_sq]
+      MizanFoundation.rat_zero_sq]
   rw [r6Var, h1]
   show (0 : Rat) * (r6Len [a])⁻¹ = 0
   exact Rat.zero_mul _
@@ -8545,7 +8397,7 @@ theorem r6_cheb_mul (m δ : Rat) (xs : List Rat) :
       rw [hbad, hdev, Rat.zero_add]
       exact Rat.le_trans ih
         (by
-          have hnn : (0 : Rat) ≤ (x - m) ^ 2 := r6_sq_nonneg _
+          have hnn : (0 : Rat) ≤ (x - m) ^ 2 := MizanFoundation.rat_sq_nonneg _
           have h2 := (Rat.add_le_add_right (c := r6SqDev m xs)).mpr hnn
           rwa [Rat.zero_add] at h2)
 #print axioms r6_cheb_mul
@@ -8563,12 +8415,12 @@ theorem r6_var_mul (xs : List Rat) (hL : r6Len xs ≠ 0) :
 theorem r6_cheb_frac {δ : Rat} (hδ : 0 < δ) (xs : List Rat)
     (hL : r6Len xs ≠ 0) :
     r6Bad (r6Mean xs) δ xs / r6Len xs ≤ r6Var xs / δ ^ 2 := by
-  have hδ2 : 0 < δ ^ 2 := r6_sq_pos (r6_ne_of_pos hδ)
+  have hδ2 : 0 < δ ^ 2 := MizanFoundation.rat_sq_pos (MizanFoundation.rat_ne_of_pos hδ)
   have hLpos : 0 < r6Len xs := by
     rcases (Rat.le_iff_lt_or_eq.mp (r6Len_nonneg xs)) with h | h
     · exact h
     · exact absurd h.symm hL
-  apply r6_div_le_div hLpos hδ2
+  apply MizanFoundation.rat_div_le_div hLpos hδ2
   rw [r6_var_mul xs hL]
   exact r6_cheb_mul (r6Mean xs) δ xs
 #print axioms r6_cheb_frac
@@ -8582,8 +8434,8 @@ theorem r6_bound_mono_sig {σ1 σ2 : Rat} (h : σ1 ^ 2 ≤ σ2 ^ 2)
     {n : Nat} (hn : 0 < n) {δ : Rat} (hδ : δ ≠ 0) :
     r6ChebBound σ1 n δ ≤ r6ChebBound σ2 n δ := by
   have hnR : (0 : Rat) < n := by exact_mod_cast hn
-  have hδ2 : 0 < δ ^ 2 := r6_sq_pos hδ
-  exact r6_div_le_div_right (Rat.mul_pos hnR hδ2) h
+  have hδ2 : 0 < δ ^ 2 := MizanFoundation.rat_sq_pos hδ
+  exact MizanFoundation.rat_div_le_div_right (Rat.mul_pos hnR hδ2) h
 #print axioms r6_bound_mono_sig
 
 /-- The bound falls when the trial count grows — the
@@ -8593,11 +8445,11 @@ theorem r6_bound_anti_n {σ : Rat} {n1 n2 : Nat} (hn : n1 ≤ n2) (hn1 : 0 < n1)
     r6ChebBound σ n2 δ ≤ r6ChebBound σ n1 δ := by
   have h1 : (0 : Rat) < n1 := by exact_mod_cast hn1
   have h2 : (n1 : Rat) ≤ n2 := by exact_mod_cast hn
-  have hδ2 : 0 < δ ^ 2 := r6_sq_pos hδ
+  have hδ2 : 0 < δ ^ 2 := MizanFoundation.rat_sq_pos hδ
   have hden : (n1 : Rat) * δ ^ 2 ≤ (n2 : Rat) * δ ^ 2 :=
     Rat.mul_le_mul_of_nonneg_right h2 (Rat.le_of_lt hδ2)
   have h3 : (0 : Rat) < n2 := by exact_mod_cast (Nat.lt_of_lt_of_le hn1 hn)
-  exact r6_div_le_div_left (r6_sq_nonneg σ) (Rat.mul_pos h1 hδ2)
+  exact MizanFoundation.rat_div_le_div_left (MizanFoundation.rat_sq_nonneg σ) (Rat.mul_pos h1 hδ2)
     (Rat.mul_pos h3 hδ2) hden
 #print axioms r6_bound_anti_n
 
@@ -8605,9 +8457,9 @@ theorem r6_bound_anti_n {σ : Rat} {n1 n2 : Nat} (hn : n1 ≤ n2) (hn1 : 0 < n1)
     bound itself is exactly proportional to 1/n. -/
 theorem r6_bound_times {σ : Rat} {n : Nat} (hn : 0 < n) {δ : Rat} (hδ : δ ≠ 0) :
     r6ChebBound σ n δ * ((n : Rat) * δ ^ 2) = σ ^ 2 := by
-  have hnR : (n : Rat) ≠ 0 := r6_ne_of_pos (by exact_mod_cast hn)
-  have hδ2 : δ ^ 2 ≠ 0 := r6_ne_of_pos (r6_sq_pos hδ)
-  exact Rat.div_mul_cancel (r6_ne_zero_mul hnR hδ2)
+  have hnR : (n : Rat) ≠ 0 := MizanFoundation.rat_ne_of_pos (by exact_mod_cast hn)
+  have hδ2 : δ ^ 2 ≠ 0 := MizanFoundation.rat_ne_of_pos (MizanFoundation.rat_sq_pos hδ)
+  exact Rat.div_mul_cancel (MizanFoundation.rat_ne_zero_mul hnR hδ2)
 #print axioms r6_bound_times
 
 /-- The variance of the sample mean (classical definition σ²/n). -/
@@ -8620,13 +8472,13 @@ theorem r6MeanVar_anti_n {σ : Rat} {n1 n2 : Nat} (hn : n1 ≤ n2) (hn1 : 0 < n1
   have h1 : (0 : Rat) < n1 := by exact_mod_cast hn1
   have h2 : (n1 : Rat) ≤ n2 := by exact_mod_cast hn
   have h3 : (0 : Rat) < n2 := by exact_mod_cast (Nat.lt_of_lt_of_le hn1 hn)
-  exact r6_div_le_div_left (r6_sq_nonneg σ) h1 h3 h2
+  exact MizanFoundation.rat_div_le_div_left (MizanFoundation.rat_sq_nonneg σ) h1 h3 h2
 #print axioms r6MeanVar_anti_n
 
 /-- The squared standard error times n is constant σ². -/
 theorem r6MeanVar_times {σ : Rat} {n : Nat} (hn : 0 < n) :
     r6MeanVar σ n * (n : Rat) = σ ^ 2 := by
-  exact Rat.div_mul_cancel (r6_ne_of_pos (by exact_mod_cast hn))
+  exact Rat.div_mul_cancel (MizanFoundation.rat_ne_of_pos (by exact_mod_cast hn))
 #print axioms r6MeanVar_times
 
 /-- Saturation: every manipulation keeps the score within δ of base. -/
@@ -8684,11 +8536,11 @@ theorem red6_fluctuation_does_not_identify_L :
       rw [Rat.sub_eq_add_neg]
       show (100 : Rat) + 0 = 100
       exact Rat.add_zero _
-    rw [h100, r6_sq_eq]
+    rw [h100, MizanFoundation.rat_sq_eq]
     grind
   · rw [r6Mean_const 100 3 (by decide)]
     show ((100 : Rat) - 100) ^ 2 = 0
-    rw [Rat.sub_self, r6_zero_sq]
+    rw [Rat.sub_self, MizanFoundation.rat_zero_sq]
 #print axioms red6_fluctuation_does_not_identify_L
 
 /-- R34f: CHEBYSHEV HOLDS AND IS WRONG. On the same constant-100
@@ -8710,7 +8562,7 @@ theorem red6_cheb_holds_and_wrong :
       rw [Rat.sub_eq_add_neg]
       show (100 : Rat) + 0 = 100
       exact Rat.add_zero _
-    rw [h100, r6_sq_eq]
+    rw [h100, MizanFoundation.rat_sq_eq]
     grind
 #print axioms red6_cheb_holds_and_wrong
 
@@ -8726,24 +8578,24 @@ theorem red6_variance_cap_load_bearing (B : Rat) (hB : 0 ≤ B) (n : Nat)
     ∃ σ : Rat, r6ChebBound σ n δ > B := by
   refine ⟨(B + 1) * δ * (n : Rat), ?_⟩
   have hnR : (0 : Rat) < (n : Rat) := by exact_mod_cast hn
-  have hδ2 : (0 : Rat) < δ ^ 2 := r6_sq_pos (r6_ne_of_pos hδ)
+  have hδ2 : (0 : Rat) < δ ^ 2 := MizanFoundation.rat_sq_pos (MizanFoundation.rat_ne_of_pos hδ)
   have hden : (0 : Rat) < (n : Rat) * δ ^ 2 := Rat.mul_pos hnR hδ2
-  have hden0 : (n : Rat) * δ ^ 2 ≠ 0 := r6_ne_of_pos hden
+  have hden0 : (n : Rat) * δ ^ 2 ≠ 0 := MizanFoundation.rat_ne_of_pos hden
   have hσ2 : ((B + 1) * δ * (n : Rat)) ^ 2
       = ((B + 1) ^ 2 * (n : Rat)) * ((n : Rat) * δ ^ 2) := by
-    simp only [r6_sq_eq]
+    simp only [MizanFoundation.rat_sq_eq]
     grind
   have hcore : (B : Rat) < (B + 1) ^ 2 * (n : Rat) := by
-    have hsq : (0 : Rat) ≤ B ^ 2 := r6_sq_nonneg _
+    have hsq : (0 : Rat) ≤ B ^ 2 := MizanFoundation.rat_sq_nonneg _
     have hexp : (B + 1) ^ 2 = B ^ 2 + (B + B) + 1 := by
-      rw [r6_sq_add]
+      rw [MizanFoundation.rat_sq_add]
       grind
     have h1 : (B : Rat) < (B + 1) ^ 2 := by
       rw [hexp]
       grind
     have h2 : (B + 1) ^ 2 ≤ (B + 1) ^ 2 * (n : Rat) := by
       have hn1 : (1 : Rat) ≤ (n : Rat) := by exact_mod_cast hn
-      have hnn : (0 : Rat) ≤ (B + 1) ^ 2 := r6_sq_nonneg _
+      have hnn : (0 : Rat) ≤ (B + 1) ^ 2 := MizanFoundation.rat_sq_nonneg _
       calc (B + 1) ^ 2 = (B + 1) ^ 2 * 1 := by rw [Rat.mul_one]
         _ ≤ (B + 1) ^ 2 * (n : Rat) := Rat.mul_le_mul_of_nonneg_left hn1 hnn
     grind
@@ -8782,12 +8634,12 @@ theorem red6_fresh_exams_smuggle_nothing :
         rw [Rat.sub_eq_add_neg]
         show (100 : Rat) + 0 = 100
         exact Rat.add_zero _
-      rw [h100, r6_sq_eq]
+      rw [h100, MizanFoundation.rat_sq_eq]
       grind
     · exact (by decide : (1 : Nat) ≤ 3)
   · rw [List.map_replicate, r6Mean_const]
     · show ((100 : Rat) - 100) ^ 2 = 0
-      rw [Rat.sub_self, r6_zero_sq]
+      rw [Rat.sub_self, MizanFoundation.rat_zero_sq]
     · exact (by decide : (1 : Nat) ≤ 3)
 #print axioms red6_fresh_exams_smuggle_nothing
 
@@ -8806,7 +8658,7 @@ theorem red6_meanVar_grows_with_variance (n : Nat) (hn : 1 ≤ n) :
     r6MeanVarFromVar (n : Rat) n = 1 := by
   have hn0 : (n : Rat) ≠ 0 := by
     have hpos : 0 < n := Nat.pos_of_ne_zero (by omega)
-    exact r6_ne_of_pos (by exact_mod_cast hpos)
+    exact MizanFoundation.rat_ne_of_pos (by exact_mod_cast hpos)
   show (n : Rat) * (n : Rat)⁻¹ = 1
   exact Rat.mul_inv_cancel _ hn0
 #print axioms red6_meanVar_grows_with_variance
@@ -9213,36 +9065,11 @@ def r7flMeanVar (σ : Rat) (n : Nat) : Rat := σ ^ 2 / (n : Rat)
   The model definitions above remain verbatim copies, so attacks
   below are still about the copied core. -/
 
-/-- A square is the product with itself. (Blue: `fl_sq_eq`.) -/
-theorem r7fl_sq_eq (a : Rat) : a ^ 2 = a * a :=
-  Red1.r6_sq_eq a
-#print axioms r7fl_sq_eq
 
-/-- Zero squared is zero. (Blue: `fl_zero_sq`.) -/
-theorem r7fl_zero_sq : (0 : Rat) ^ 2 = 0 :=
-  Red1.r6_zero_sq
-#print axioms r7fl_zero_sq
 
-/-- Squares are non-negative. (Blue: `fl_sq_nonneg`.) -/
-theorem r7fl_sq_nonneg (a : Rat) : 0 ≤ a ^ 2 :=
-  Red1.r6_sq_nonneg a
-#print axioms r7fl_sq_nonneg
 
-/-- Squaring kills the sign. (Blue: `fl_sq_neg`.) -/
-theorem r7fl_sq_neg (a : Rat) : (-a) ^ 2 = a ^ 2 := by
-  simp only [Rat.pow_succ, Rat.pow_zero, Rat.one_mul, Rat.neg_mul, Rat.mul_neg,
-    Rat.neg_neg]
-#print axioms r7fl_sq_neg
 
-/-- A non-zero rational has a positive square. (Blue: `fl_sq_pos`.) -/
-theorem r7fl_sq_pos {a : Rat} (h : a ≠ 0) : 0 < a ^ 2 :=
-  Red1.r6_sq_pos h
-#print axioms r7fl_sq_pos
 
-/-- One inverted is one. (Blue: `fl_inv_one`.) -/
-theorem r7fl_inv_one : (1 : Rat)⁻¹ = 1 :=
-  Red1.r6_inv_one
-#print axioms r7fl_inv_one
 
 /-- Length is non-negative. (Blue: `fl_len_nonneg`.) -/
 theorem r7fl_len_nonneg : ∀ xs : List Rat, 0 ≤ r7flLen xs
@@ -9263,52 +9090,10 @@ theorem r7fl_len_pos_cons (x : Rat) (xs : List Rat) : 0 < r7flLen (x :: xs) := b
   · rw [← heq]; decide
 #print axioms r7fl_len_pos_cons
 
-/-- Division is monotone in the numerator. (Blue: `fl_div_le_div_right`.) -/
-theorem r7fl_div_le_div_right {a b c : Rat} (hc : 0 < c) (h : a ≤ b) :
-    a / c ≤ b / c :=
-  Red1.r6_div_le_div_right hc h
-#print axioms r7fl_div_le_div_right
 
-/-- Division is strictly monotone in the numerator. (Blue: `fl_div_lt_div_right`.) -/
-theorem r7fl_div_lt_div_right {a b c : Rat} (hc : 0 < c) (h : a < b) :
-    a / c < b / c := by
-  show a * c⁻¹ < b * c⁻¹
-  exact Rat.mul_lt_mul_of_pos_right h (Rat.inv_pos.mpr hc)
-#print axioms r7fl_div_lt_div_right
 
-/-- A positive rational is non-zero. (Blue: `fl_ne_of_pos`.) -/
-theorem r7fl_ne_of_pos {a : Rat} (h : 0 < a) : a ≠ 0 :=
-  Red1.r6_ne_of_pos h
-#print axioms r7fl_ne_of_pos
 
-/-- From a product bound to a division bound. (Blue: `fl_le_div_of_mul_le`.) -/
-theorem r7fl_le_div_of_mul_le {a b c : Rat} (hc : 0 < c) (h : a * c ≤ b) :
-    a ≤ b / c := by
-  have h2 := r7fl_div_le_div_right hc h
-  rwa [Rat.mul_div_cancel (r7fl_ne_of_pos hc)] at h2
-#print axioms r7fl_le_div_of_mul_le
 
-/-- Powers are strictly monotone in the base (for n ≥ 1). (Blue: `fl_pow_lt_pow_of_lt`.) -/
-theorem r7fl_pow_lt_pow_of_lt {a b : Rat} {n : Nat} (ha : 0 < a) (hab : a < b)
-    (hn : 1 ≤ n) :
-    a ^ n < b ^ n := by
-  induction n with
-  | zero => omega
-  | succ n ih =>
-    by_cases hn0 : n = 0
-    · subst hn0
-      simp [Rat.pow_succ]
-      exact hab
-    · have hn1 : 1 ≤ n := by omega
-      have ih' := ih hn1
-      have hb : 0 < b := Std.lt_trans ha hab
-      rw [Rat.pow_succ, Rat.pow_succ]
-      have h1 : a ^ n * a < b ^ n * a :=
-        Rat.mul_lt_mul_of_pos_right ih' ha
-      have h2 : b ^ n * a < b ^ n * b :=
-        Rat.mul_lt_mul_of_pos_left hab (Rat.pow_pos hb)
-      exact Std.lt_trans h1 h2
-#print axioms r7fl_pow_lt_pow_of_lt
 
 /-- A singleton list has length 1. -/
 theorem r7flLen_singleton {a : Rat} : r7flLen [a] = 1 := by
@@ -9327,7 +9112,7 @@ theorem r7flMean_singleton {a : Rat} : r7flMean [a] = a := by
   show r7flSum [a] / r7flLen [a] = a
   rw [r7flSum_singleton, r7flLen_singleton]
   show a * (1 : Rat)⁻¹ = a
-  rw [r7fl_inv_one, Rat.mul_one]
+  rw [MizanFoundation.rat_inv_one, Rat.mul_one]
 #print axioms r7flMean_singleton
 
 /-- A singleton has zero variance. (Blue: `fl_var_singleton`.) -/
@@ -9336,7 +9121,7 @@ theorem r7flVar_singleton {a : Rat} : r7flVar [a] = 0 := by
     rw [r7flMean_singleton]
     show (a - a) ^ 2 + r7flSqDev a [] = 0
     rw [show r7flSqDev a [] = 0 from rfl, Rat.add_zero, Rat.sub_self,
-      r7fl_zero_sq]
+      MizanFoundation.rat_zero_sq]
   show r7flSqDev (r7flMean [a]) [a] / r7flLen [a] = 0
   rw [h1]
   show (0 : Rat) * (r7flLen [a])⁻¹ = 0
@@ -9377,7 +9162,7 @@ theorem r7flSqDev_pair_neg (c : Rat) :
   show (c - 0) ^ 2 + ((-c - 0) ^ 2 + r7flSqDev 0 []) = c ^ 2 + c ^ 2
   rw [show r7flSqDev 0 [] = 0 from rfl, Rat.add_zero, Rat.sub_eq_add_neg,
     Rat.neg_zero, Rat.add_zero, Rat.sub_eq_add_neg, Rat.neg_zero, Rat.add_zero,
-    r7fl_sq_neg]
+    MizanFoundation.rat_sq_neg]
 #print axioms r7flSqDev_pair_neg
 
 /-- Sum over n copies of one score. (Blue: `flSum_replicate`.) -/
@@ -9413,7 +9198,7 @@ theorem r7flSqDev_replicate_const (c : Rat) : ∀ n : Nat,
     have h1 : r7flSqDev c (List.replicate (n + 1) c) =
         (c - c) ^ 2 + r7flSqDev c (List.replicate n c) := by
       simp [r7flSqDev, List.replicate_succ]
-    rw [h1, r7flSqDev_replicate_const c n, Rat.sub_self, r7fl_zero_sq,
+    rw [h1, r7flSqDev_replicate_const c n, Rat.sub_self, MizanFoundation.rat_zero_sq,
       Rat.zero_add]
 #print axioms r7flSqDev_replicate_const
 
@@ -9433,7 +9218,7 @@ theorem r7flSqDev_replicate (m c : Rat) : ∀ n : Nat,
 /-- The mean of n ≥ 1 copies of one score is that score. -/
 theorem r7flMean_replicate {c : Rat} {n : Nat} (hn : 1 ≤ n) :
     r7flMean (List.replicate n c) = c := by
-  have hne : ((n : Nat) : Rat) ≠ 0 := r7fl_ne_of_pos (by exact_mod_cast hn)
+  have hne : ((n : Nat) : Rat) ≠ 0 := MizanFoundation.rat_ne_of_pos (by exact_mod_cast hn)
   show r7flSum (List.replicate n c) / r7flLen (List.replicate n c) = c
   rw [r7flSum_replicate, r7flLen_replicate, Rat.mul_comm ((n : Rat)) c,
     Rat.mul_div_cancel hne]
@@ -9473,7 +9258,7 @@ theorem red7_deviation_mean_always_zero (e : List Rat) :
     show r7flMean ([] : List Rat) = 0
     exact r7flMean_nil
   | cons x xs =>
-    have hL : r7flLen (x :: xs) ≠ 0 := r7fl_ne_of_pos (r7fl_len_pos_cons x xs)
+    have hL : r7flLen (x :: xs) ≠ 0 := MizanFoundation.rat_ne_of_pos (r7fl_len_pos_cons x xs)
     have hsum : r7flLen (x :: xs) * r7flMean (x :: xs) = r7flSum (x :: xs) := by
       show r7flLen (x :: xs) * (r7flSum (x :: xs) / r7flLen (x :: xs))
           = r7flSum (x :: xs)
@@ -9493,7 +9278,7 @@ theorem r7le_self_add_one_sq {B : Rat} (hB : 0 ≤ B) : B ≤ (B + 1) ^ 2 := by
     rwa [Rat.zero_add] at h
   have hB1 : (0 : Rat) ≤ B + 1 := Rat.add_nonneg hB (by decide : (0 : Rat) ≤ 1)
   have hstep : B + 1 ≤ (B + 1) ^ 2 := by
-    rw [r7fl_sq_eq]
+    rw [MizanFoundation.rat_sq_eq]
     calc B + 1 = (B + 1) * 1 := (Rat.mul_one _).symm
       _ ≤ (B + 1) * (B + 1) :=
         Rat.mul_le_mul_of_nonneg_left h1le hB1
@@ -9506,9 +9291,9 @@ theorem r7le_self_add_one_sq {B : Rat} (hB : 0 ≤ B) : B ≤ (B + 1) ^ 2 := by
 /-- `1 < 100²`, by strict monotonicity of powers (no literal
     Rat arithmetic is evaluated — `decide` cannot do it). -/
 theorem r7one_lt_100_sq : (1 : Rat) < (100 : Rat) ^ 2 := by
-  have h := r7fl_pow_lt_pow_of_lt (show (0 : Rat) < 1 by decide)
+  have h := MizanFoundation.rat_pow_lt_pow_of_lt (show (0 : Rat) < 1 by decide)
     (show (1 : Rat) < 100 by decide) (show 1 ≤ 2 by decide)
-  rwa [r7fl_sq_eq, Rat.mul_one] at h
+  rwa [MizanFoundation.rat_sq_eq, Rat.mul_one] at h
 #print axioms r7one_lt_100_sq
 
 /-! ## §R36A. ATTACKS on the LANDED Fluctuation.lean.
@@ -9551,7 +9336,7 @@ theorem red7_luck_headline_measures_zero_not_luck :
   · rw [r7flMean_singleton, r7flLen_singleton, Rat.mul_one]
     exact r7one_lt_100_sq
   · rw [r7flMean_singleton, Rat.sub_eq_add_neg, Rat.zero_add]
-  · rw [r7flMean_singleton, r7flLen_singleton, r7fl_zero_sq, Rat.zero_mul]
+  · rw [r7flMean_singleton, r7flLen_singleton, MizanFoundation.rat_zero_sq, Rat.zero_mul]
 #print axioms red7_luck_headline_measures_zero_not_luck
 
 /-- R36b, FLAGSHIP — `hInd` IS A FREE DIAL: `σ` IS UNPINNED.
@@ -9572,10 +9357,10 @@ theorem red7_hInd_free_dial {e : List Rat} {δ : Rat} (hδ : 0 < δ)
     ∃ σ : Rat, (r7flMean e) ^ 2 * r7flLen e ≤ σ ^ 2 ∧
       r7flLen e ≤ σ ^ 2 / δ ^ 2 := by
   have hA : (0 : Rat) ≤ (r7flMean e) ^ 2 * r7flLen e :=
-    Rat.mul_nonneg (r7fl_sq_nonneg _) (r7fl_len_nonneg e)
-  have hδ2 : (0 : Rat) < δ ^ 2 := r7fl_sq_pos (r7fl_ne_of_pos hδ)
+    Rat.mul_nonneg (MizanFoundation.rat_sq_nonneg _) (r7fl_len_nonneg e)
+  have hδ2 : (0 : Rat) < δ ^ 2 := MizanFoundation.rat_sq_pos (MizanFoundation.rat_ne_of_pos hδ)
   refine ⟨(r7flMean e) ^ 2 * r7flLen e + 1, r7le_self_add_one_sq hA, ?_⟩
-  apply r7fl_le_div_of_mul_le hδ2
+  apply MizanFoundation.rat_le_div_of_mul_le hδ2
   have h3 : r7flLen e * δ ^ 2 ≤ (r7flMean e) ^ 2 * r7flLen e := by
     rw [Rat.mul_comm (r7flLen e) (δ ^ 2)]
     exact Rat.mul_le_mul_of_nonneg_right hbig (r7fl_len_nonneg e)
@@ -9594,7 +9379,7 @@ theorem red7_headline_silent_on_fluctuation (c : Rat) :
     ∃ e : List Rat, (r7flMean e) ^ 2 * r7flLen e ≤ 0 ∧
       r7flSqDev (r7flMean e) e = c ^ 2 + c ^ 2 := by
   refine ⟨[c, -c], ?_, ?_⟩
-  · rw [r7flMean_pair_neg, r7fl_zero_sq, Rat.zero_mul]
+  · rw [r7flMean_pair_neg, MizanFoundation.rat_zero_sq, Rat.zero_mul]
     exact Rat.le_refl
   · exact r7flSqDev_pair_neg c
 #print axioms red7_headline_silent_on_fluctuation
@@ -9614,7 +9399,7 @@ theorem red7_split_pin_headline_no_composition :
     ∃ e : List Rat, ∃ L R S δ : Rat, 0 < δ ∧ (r7flMean e) ^ 2 < δ ^ 2 ∧
       r7flMean e - L = R + S ∧ δ < R := by
   refine ⟨[0], 0, 100, -100, 1, by decide, ?_, ?_, by decide⟩
-  · rw [r7flMean_singleton, r7fl_zero_sq, r7fl_sq_eq, Rat.mul_one]
+  · rw [r7flMean_singleton, MizanFoundation.rat_zero_sq, MizanFoundation.rat_sq_eq, Rat.mul_one]
     exact (by decide : (0 : Rat) < 1)
   · rw [r7flMean_singleton, Rat.sub_self, Rat.add_neg_cancel]
 #print axioms red7_split_pin_headline_no_composition
@@ -9678,14 +9463,14 @@ theorem red7_hInd_does_not_bound_variance {c : Rat} (hc : c ≠ 0) :
     exact Rat.mul_div_cancel h11
   have hmv : r7flMeanVar 0 2 = 0 := by
     show (0 : Rat) ^ 2 / ((2 : Nat) : Rat) = 0
-    rw [r7fl_zero_sq]
+    rw [MizanFoundation.rat_zero_sq]
     show (0 : Rat) * (((2 : Nat) : Rat))⁻¹ = 0
     exact Rat.zero_mul _
   refine ⟨[c, -c], ?_, ?_⟩
-  · rw [r7flMean_pair_neg, r7fl_zero_sq, Rat.zero_mul]
+  · rw [r7flMean_pair_neg, MizanFoundation.rat_zero_sq, Rat.zero_mul]
     exact Rat.le_refl
   · rw [hmv, hvar]
-    exact r7fl_sq_pos hc
+    exact MizanFoundation.rat_sq_pos hc
 #print axioms red7_hInd_does_not_bound_variance
 
 /-- R36g — THE CHEBYSHEV BOUND FUNCTION IS VACUOUS BELOW THE
@@ -9699,14 +9484,14 @@ theorem red7_luck_bound_vacuous {σ : Rat} {n : Nat} {δ : Rat}
     (hn : 0 < n) (hδ : δ ≠ 0) (h : (n : Rat) * δ ^ 2 < σ ^ 2) :
     1 < r7flLuckBound σ n δ := by
   have hnR : (0 : Rat) < n := by exact_mod_cast hn
-  have hδ2 : 0 < δ ^ 2 := r7fl_sq_pos hδ
+  have hδ2 : 0 < δ ^ 2 := MizanFoundation.rat_sq_pos hδ
   have hden : (0 : Rat) < (n : Rat) * δ ^ 2 := Rat.mul_pos hnR hδ2
   have h1 : (1 : Rat) = ((n : Rat) * δ ^ 2) / ((n : Rat) * δ ^ 2) := by
     show (1 : Rat) = ((n : Rat) * δ ^ 2) * (((n : Rat) * δ ^ 2))⁻¹
-    rw [Rat.mul_inv_cancel _ (r7fl_ne_of_pos hden)]
+    rw [Rat.mul_inv_cancel _ (MizanFoundation.rat_ne_of_pos hden)]
   rw [h1]
   show ((n : Rat) * δ ^ 2) / ((n : Rat) * δ ^ 2) < σ ^ 2 / ((n : Rat) * δ ^ 2)
-  exact r7fl_div_lt_div_right hden h
+  exact MizanFoundation.rat_div_lt_div_right hden h
 #print axioms red7_luck_bound_vacuous
 
 /-- R36h, CONFIRMATION — THE HONEST LIMIT IS ROBUST AT `n ≥ 2`.
@@ -9721,7 +9506,7 @@ theorem red7_stable_wrong_nonsingleton {b : Rat} (_hb : 0 < b) (n : Nat) (hn : 2
     ∃ e : List Rat, r7flLen e = (n : Rat) ∧ r7flVar e = 0 ∧ r7flMean e = -b ∧
       r7flSqDev 0 e / r7flLen e = b ^ 2 := by
   have hn1 : 1 ≤ n := by omega
-  have hne : ((n : Nat) : Rat) ≠ 0 := r7fl_ne_of_pos (by exact_mod_cast hn1)
+  have hne : ((n : Nat) : Rat) ≠ 0 := MizanFoundation.rat_ne_of_pos (by exact_mod_cast hn1)
   have hmean : r7flMean (List.replicate n (-b)) = -b := r7flMean_replicate hn1
   refine ⟨List.replicate n (-b), ?_, ?_, ?_, ?_⟩
   · exact r7flLen_replicate (-b) n
@@ -9732,7 +9517,7 @@ theorem red7_stable_wrong_nonsingleton {b : Rat} (_hb : 0 < b) (n : Nat) (hn : 2
     exact Rat.zero_mul _
   · exact hmean
   · rw [r7flSqDev_replicate, r7flLen_replicate, Rat.sub_eq_add_neg, Rat.neg_zero,
-      Rat.add_zero, r7fl_sq_neg, Rat.mul_comm ((n : Rat)) (b ^ 2),
+      Rat.add_zero, MizanFoundation.rat_sq_neg, Rat.mul_comm ((n : Rat)) (b ^ 2),
       Rat.mul_div_cancel hne]
 #print axioms red7_stable_wrong_nonsingleton
 
@@ -9777,7 +9562,7 @@ theorem red7_hInd_is_mean_bound (e : List Rat) (σ : Rat) (hL : r7flLen e ≠ 0)
     · exact absurd heq.symm hL
   constructor
   · intro h
-    exact r7fl_le_div_of_mul_le hpos h
+    exact MizanFoundation.rat_le_div_of_mul_le hpos h
   · intro h
     have h2 := Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt hpos)
     rwa [Rat.div_mul_cancel hL] at h2
@@ -9796,7 +9581,7 @@ theorem red7_hInd_hardens_with_n (n : Nat) :
   · subst hn
     show (r7flMean ([] : List Rat)) ^ 2 * r7flLen [] = (100 : Rat) ^ 2 * ((0 : Nat) : Rat)
     rw [r7flMean_nil, show r7flLen [] = 0 from rfl,
-      show ((0 : Nat) : Rat) = 0 from by simp, r7fl_zero_sq, Rat.zero_mul,
+      show ((0 : Nat) : Rat) = 0 from by simp, MizanFoundation.rat_zero_sq, Rat.zero_mul,
       Rat.mul_zero]
   · have hn1 : 1 ≤ n := by omega
     rw [r7flMean_replicate hn1, r7flLen_replicate]
@@ -10760,39 +10545,13 @@ theorem red7_valid_checker_passes_two_kind :
 theorem red7_strict_checker_passes_ideal_channel :
     ∃ σ : R6Task → Rat, ∃ F Hf : List R6Task, ∃ g : R6Task → Rat,
       r7CheckRunStrict σ g F Hf = true ∧ r6MeasuredL σ Hf = 1 ∧
-      (∀ t, σ t = 0 + σ t) ∧ ¬ (∀ t ∈ Hf, σ t = 0) := by
-  have hvF : r7IdealKind ⟨[⟨0, 0⟩], [1, 2, 3]⟩ = 1 := by simp [r7IdealKind]
-  have hvH : r7IdealKind ⟨[⟨1, 0⟩], [1, 2, 3]⟩ = 1 := by simp [r7IdealKind]
-  have hdisj : r6CheckDisjoint r7Fam0Ideal r7Fam1Ideal = true := by decide
-  have hF : (r7Fam0Ideal.all fun t => decide (r6Schema t ≠ [])) = true := by decide
-  have hHf : (r7Fam1Ideal.all fun t => decide (r6Schema t ≠ [])) = true := by decide
-  have hspec : r6MeasuredSpec r7IdealKind r7Fam0Ideal r7Fam1Ideal = 0 := by
-    show r6FamScore r7IdealKind [⟨[⟨0, 0⟩], [1, 2, 3]⟩] -
-      r6FamScore r7IdealKind [⟨[⟨1, 0⟩], [1, 2, 3]⟩] = 0
-    rw [r7famScore_singleton, r7famScore_singleton, hvF, hvH]
-    grind
-  have hgain : r6FamGain (fun _ => (0 : Rat)) r7Fam0Ideal = 0 := by
-    simp only [r6FamGain, r7Fam0Ideal, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero]
-  have hX : r6CheckX r7IdealKind r7Fam0Ideal r7Fam1Ideal
-      (r6FamGain (fun _ => (0 : Rat)) r7Fam0Ideal) = true := by
-    show decide (0 ≤ r6MeasuredSpec r7IdealKind r7Fam0Ideal r7Fam1Ideal ∧
-      r6MeasuredSpec r7IdealKind r7Fam0Ideal r7Fam1Ideal ≤
-      r6FamGain (fun _ => (0 : Rat)) r7Fam0Ideal) = true
-    rw [hspec, hgain]
-    exact decide_eq_true ⟨by grind, by grind⟩
-  refine ⟨r7IdealKind, r7Fam0Ideal, r7Fam1Ideal, fun _ => (0 : Rat), ?_, ?_, ?_, ?_⟩
-  · exact r7strict_of_parts r7IdealKind (fun _ => (0 : Rat))
-      r7Fam0Ideal r7Fam1Ideal hdisj hF hHf hX
-  · show r6FamScore r7IdealKind r7Fam1Ideal = 1
-    show r6FamScore r7IdealKind [⟨[⟨1, 0⟩], [1, 2, 3]⟩] = 1
-    rw [r7famScore_singleton]
-    exact hvH
-  · intro t
-    grind
-  · intro h
-    have h0 := h ⟨[⟨1, 0⟩], [1, 2, 3]⟩ (by simp [r7Fam1Ideal])
-    rw [hvH] at h0
-    exact absurd h0 (by decide)
+      (∀ t, σ t = 0 + σ t) ∧ ¬ (∀ t ∈ Hf, σ t = 0) :=
+  red7_strict_checker_passes_two_kind
+-- Dedup 2026-12-23: the formal statement above is identical to
+-- red7_strict_checker_passes_two_kind; the ideal-channel vs
+-- two-kind distinction lives in the witness/comment, not in the
+-- statement, so the proof is reused instead of re-proved.
+-- The name and comment are kept.
 #print axioms red7_strict_checker_passes_ideal_channel
 
 /-- R37i, CONFIRMATION — THE STRICT CHECKER DOES REJECT THE
@@ -11553,15 +11312,7 @@ def r8flVar (xs : List Rat) : Rat := r8flSqDev (r8flMean xs) xs / r8flLen xs
 def r8flLuckBound (σ : Rat) (n : Nat) (δ : Rat) : Rat :=
   σ ^ 2 / ((n : Rat) * δ ^ 2)
 
-/-- A square is the product with itself. -/
-theorem r8fl_sq_eq (a : Rat) : a ^ 2 = a * a :=
-  Red1.r6_sq_eq a
-#print axioms r8fl_sq_eq
 
-/-- Zero squared is zero. -/
-theorem r8fl_zero_sq : (0 : Rat) ^ 2 = 0 :=
-  Red1.r6_zero_sq
-#print axioms r8fl_zero_sq
 
 /-- Length is non-negative. -/
 theorem r8fl_len_nonneg : ∀ xs : List Rat, 0 ≤ r8flLen xs
@@ -11571,17 +11322,7 @@ theorem r8fl_len_nonneg : ∀ xs : List Rat, 0 ≤ r8flLen xs
     exact Rat.add_nonneg (by decide : (0 : Rat) ≤ 1) (r8fl_len_nonneg xs)
 #print axioms r8fl_len_nonneg
 
-/-- Division is monotone in the numerator. -/
-theorem r8fl_div_le_div_right {a b c : Rat} (hc : 0 < c) (h : a ≤ b) :
-    a / c ≤ b / c :=
-  Red1.r6_div_le_div_right hc h
-#print axioms r8fl_div_le_div_right
 
-/-- From a product bound to a division bound. -/
-theorem r8fl_le_div_of_mul_le {a b c : Rat} (hc : 0 < c) (h : a * c ≤ b) :
-    a ≤ b / c :=
-  Red7.r7fl_le_div_of_mul_le hc h
-#print axioms r8fl_le_div_of_mul_le
 
 /-- The length of a replicate list. -/
 theorem r8flLen_replicate (c : Rat) (n : Nat) :
@@ -11618,7 +11359,7 @@ theorem r8flSqDev_replicate_const (c : Rat) (n : Nat) :
   | succ n ih =>
     rw [List.replicate_succ]
     show (c - c) ^ 2 + r8flSqDev c (List.replicate n c) = 0
-    rw [ih, Rat.sub_self, r8fl_zero_sq]
+    rw [ih, Rat.sub_self, MizanFoundation.rat_zero_sq]
     grind
 #print axioms r8flSqDev_replicate_const
 
@@ -11710,7 +11451,7 @@ theorem r8_interface_conditional {e : List Rat} {δ : Rat} (hδ : 0 < δ)
       Rat.le_trans
         (Rat.mul_le_mul_of_nonneg_right hge (r8fl_len_nonneg e)) hC
     have hle : r8flLen e ≤ r8flVar e / δ ^ 2 := by
-      apply r8fl_le_div_of_mul_le hδ2
+      apply MizanFoundation.rat_le_div_of_mul_le hδ2
       rwa [Rat.mul_comm] at hmul
     exact absurd hle (Rat.not_le.mpr hn)
 #print axioms r8_interface_conditional
@@ -11740,7 +11481,7 @@ theorem r8_interface_bounds_zero_not_L :
     show (1 : Rat) + (1 + 0) = 2
     grind
   refine ⟨[(0 : Rat), 0], 100, ?_, ?_, ?_, ?_⟩
-  · rw [hmean, hvar, hlen, r8fl_zero_sq]
+  · rw [hmean, hvar, hlen, MizanFoundation.rat_zero_sq]
     grind
   · rw [hvar, hlen]
     show (0 : Rat) * ((1 : Rat) ^ 2)⁻¹ < 2
@@ -12148,15 +11889,7 @@ theorem r8_in_class_max_width_misses :
 def r8flEngineLuckBound (e : List Rat) (δ : Rat) : Rat :=
   r8flVar e / (r8flLen e * δ ^ 2)
 
-/-- Squares are non-negative. (Blue: `fl_sq_nonneg`.) -/
-theorem r8fl_sq_nonneg (a : Rat) : 0 ≤ a ^ 2 :=
-  Red1.r6_sq_nonneg a
-#print axioms r8fl_sq_nonneg
 
-/-- A non-zero rational has a positive square. (Blue: `fl_sq_pos`.) -/
-theorem r8fl_sq_pos {a : Rat} (h : a ≠ 0) : 0 < a ^ 2 :=
-  Red1.r6_sq_pos h
-#print axioms r8fl_sq_pos
 
 /-- The mean of the empty list is 0. -/
 theorem r8flMean_nil : r8flMean [] = 0 := by
@@ -12245,7 +11978,7 @@ theorem r8_hInd_div_form_no_len (e : List Rat) :
   · subst he
     rw [r8flMean_nil, r8flVar_nil]
     show (0 : Rat) ^ 2 * r8flLen [] ≤ 0 ↔ (0 : Rat) ^ 2 ≤ 0 / r8flLen []
-    rw [r8fl_zero_sq]
+    rw [MizanFoundation.rat_zero_sq]
     have hz1 : (0 : Rat) * r8flLen [] = 0 := Rat.zero_mul _
     have hz2 : (0 : Rat) / r8flLen [] = 0 := by
       show (0 : Rat) * (r8flLen [])⁻¹ = 0
@@ -12283,7 +12016,7 @@ theorem r8_luck_bound_zero_iff_no_len {e : List Rat} {δ : Rat} (hδ : δ ≠ 0)
       exact Rat.zero_mul _
   · have hLpos : 0 < r8flLen e := r8fl_len_pos_of_ne_nil e he
     have hL : r8flLen e ≠ 0 := (Rat.ne_of_lt hLpos).symm
-    have hδ2 : δ ^ 2 ≠ 0 := (Rat.ne_of_lt (r8fl_sq_pos hδ)).symm
+    have hδ2 : δ ^ 2 ≠ 0 := (Rat.ne_of_lt (MizanFoundation.rat_sq_pos hδ)).symm
     have hden : r8flLen e * δ ^ 2 ≠ 0 := by
       intro h
       rcases Rat.mul_eq_zero.mp h with h1 | h1
@@ -12336,7 +12069,7 @@ theorem r8_luck_bound_zero_iff_needs_delta_ne :
       have hlen : r8flLen [(1 : Rat), -1] = 2 := by
         show (1 : Rat) + (1 + 0) = 2
         grind
-      rw [hlen, r8fl_zero_sq, Rat.mul_zero]
+      rw [hlen, MizanFoundation.rat_zero_sq, Rat.mul_zero]
     rw [hden]
     show (1 : Rat) * (0 : Rat)⁻¹ = 0
     rw [Rat.inv_zero, Rat.mul_zero]
@@ -12371,10 +12104,10 @@ theorem r8_blue_interface_bounds_zero_not_L :
   refine ⟨[(0 : Rat), 0], 0, 1, 100, by decide, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hvar]
     show (0 : Rat) ^ 2 = 0
-    exact r8fl_zero_sq
+    exact MizanFoundation.rat_zero_sq
   · rw [hmean, hvar]
     show (0 : Rat) ^ 2 * r8flLen [(0 : Rat), 0] ≤ 0
-    rw [hlen, r8fl_zero_sq]
+    rw [hlen, MizanFoundation.rat_zero_sq]
     grind
   · rw [hvar, hlen]
     show (0 : Rat) / (1 : Rat) ^ 2 < 2
