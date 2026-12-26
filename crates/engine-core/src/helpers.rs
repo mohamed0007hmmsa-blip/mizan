@@ -500,7 +500,7 @@ pub fn under_thousand(n: usize, ones: &[&str; 20], tens: &[&str; 10]) -> String 
 /// Strict JSON number grammar check, canonical home
 /// (2026-12-24 dedup): verbatim copies lived in the
 /// `engine-cli` binary and its `legacy_dump` example; both
-/// import this one now. Grammar: -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?
+/// import this one now. Grammar: `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`
 pub fn valid_json_number(text: &str) -> bool {
     let b = text.as_bytes();
     let mut i = 0;
