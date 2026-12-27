@@ -264,6 +264,16 @@ impl TaskExtension for GlyphDrawing {
                 ("width".into(), width.to_string()),
                 ("height".into(), height.to_string()),
                 ("glyph_box".into(), format!("{x0},{y0},{glyph_w},{glyph_h}")),
+                (
+                    "anticheat_gate_baselines".into(),
+                    crate::extension_gate::baseline_names("glyph-drawing")
+                        .map_or(0, |names| names.len())
+                        .to_string(),
+                ),
+                (
+                    "alphabet_size".into(),
+                    alphabet_letters(&options.alphabet).len().to_string(),
+                ),
             ],
         })
     }

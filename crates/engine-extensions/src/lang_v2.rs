@@ -54,7 +54,7 @@ fn pick<'a, T>(rng: &mut PyRandom, items: &'a [T]) -> &'a T {
 /// applies the declared line-whitespace equivalence on top
 /// (whitespace-only deviation = form defect, verdict kept).
 /// Content is positional non-whitespace character agreement.
-fn score_exact(task: &ExtensionTask, answer: &str, prefix: &str) -> ExtensionScore {
+pub(crate) fn score_exact(task: &ExtensionTask, answer: &str, prefix: &str) -> ExtensionScore {
     let exact = answer == task.ideal;
     let ideal_cells: Vec<char> = task.ideal.chars().filter(|c| !c.is_whitespace()).collect();
     let answer_cells: Vec<char> = answer.chars().filter(|c| !c.is_whitespace()).collect();
@@ -93,7 +93,7 @@ fn score_exact(task: &ExtensionTask, answer: &str, prefix: &str) -> ExtensionSco
     }
 }
 
-fn base_metadata(
+pub(crate) fn base_metadata(
     track: &str,
     component: &str,
     form_language: &str,
@@ -112,7 +112,7 @@ fn base_metadata(
     ]
 }
 
-fn check_common(task: &ExtensionTask, name: &str, form_language: &str) -> bool {
+pub(crate) fn check_common(task: &ExtensionTask, name: &str, form_language: &str) -> bool {
     task.unique
         && task.extension == name
         && task.meta("headline") == Some("false")

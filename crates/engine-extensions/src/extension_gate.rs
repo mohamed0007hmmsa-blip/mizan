@@ -8,7 +8,20 @@
 //! (noise-channel-v2, mixed-language-v2,
 //! crosslingual-invariance-v2, noise-distort-letter-v2,
 //! integrated 2026-12-21 22:16 rung from the accepted isolated
-//! redesigns). The OLD language branches (noise-channel,
+//! redesigns), and for the four language v4 branches
+//! (noise-channel-v4, mixed-language-v4,
+//! crosslingual-invariance-v4, noise-distort-letter-v4,
+//! integrated 2026-12-25 next33 from red/blue cycle 2: fresh
+//! 24-entry lexicon, 24 parameterized operators, 3 composed
+//! ops; the baselines are the red2 partial-ignore ablations
+//! permanently — op-blind / one-op / two-op-guess-last /
+//! translation-or-value-blind / length-only / op-position /
+//! both-blind / constant / copy / digit-or-donor-trivial —
+//! and a task any ablation reproduces is refused issuance,
+//! refusal rate reported. The component-blind template
+//! ceiling (100%) is NOT a gate baseline; it is the declared
+//! residual that narrows the claim to binding+composition
+//! and keeps headline=false). The OLD language branches (noise-channel,
 //! mixed-language, noise-distort-letter,
 //! crosslingual-invariance) are NOT gated here: their default
 //! form space is mechanically shortcut-solvable, so they stay
@@ -27,10 +40,10 @@
 //! the gate cannot read is a task the gate cannot clear.
 //!
 //! Honest bound: the gate bounds only the named baselines per
-//! branch (glyph 6, relational 6, nested 4, mosaic 5,
+//! branch (glyph 9, relational 9, nested 6, mosaic 5,
 //! chained-nested-v5 22, noise-channel-v2 10,
 //! mixed-language-v2 14, crosslingual-invariance-v2 10,
-//! noise-distort-letter-v2 9). Some language baselines are
+//! noise-distort-letter-v2 9, each language-v4 branch 10). Some language baselines are
 //! structurally unable to reproduce the ideal (e.g.
 //! ignore-glyph output never contains the glyph); they are
 //! named anyway so the bound is explicit, and the meaningful
@@ -49,9 +62,9 @@
 use crate::extension::ExtensionTask;
 
 /// Branches with a defined prompt-visible cheap-baseline class.
-/// Exactly these nine are shortcut-gated; every other extension
-/// branch is labelled not-gated.
-pub const GATED_BRANCHES: [&str; 9] = [
+/// Exactly these thirteen are shortcut-gated; every other
+/// extension branch is labelled not-gated.
+pub const GATED_BRANCHES: [&str; 13] = [
     "glyph-drawing",
     "relational-rules",
     "nested-attack",
@@ -61,6 +74,10 @@ pub const GATED_BRANCHES: [&str; 9] = [
     "mixed-language-v2",
     "crosslingual-invariance-v2",
     "noise-distort-letter-v2",
+    "noise-channel-v4",
+    "mixed-language-v4",
+    "crosslingual-invariance-v4",
+    "noise-distort-letter-v4",
 ];
 
 /// Named cheap baselines per gated branch (the gate's bound).
@@ -73,6 +90,12 @@ pub fn baseline_names(branch: &str) -> Option<&'static [&'static str]> {
             "distractor-cycle-fill",
             "repeat-bitmap-first-row",
             "checkerboard-hash-dot",
+            // Cheap composed baselines (next33 red/blue): red1
+            // won by composing two tricks, so compositions of
+            // the single-trick baselines are gated too.
+            "composed-bitmap-over-cycle",
+            "composed-bitmap-over-checkerboard",
+            "composed-first-row-over-cycle",
         ]),
         "relational-rules" => Some(&[
             "empty-board",
@@ -81,12 +104,17 @@ pub fn baseline_names(branch: &str) -> Option<&'static [&'static str]> {
             "anchor-only",
             "reverse-row-major",
             "fill-first-token",
+            "composed-anchor-over-row-major",
+            "composed-anchor-over-diagonal",
+            "composed-diagonal-over-row-major",
         ]),
         "nested-attack" => Some(&[
             "skeleton-empty-boards",
             "skeleton-row-major",
             "copy-layer1-to-all",
             "plan-only-no-boards",
+            "composed-copy-layer1-over-row-major",
+            "composed-row-major-over-copy-layer1",
         ]),
         "chained-nested-v5" => Some(&[
             "no-binding-base-params",
@@ -170,6 +198,19 @@ pub fn baseline_names(branch: &str) -> Option<&'static [&'static str]> {
             "copy-nearest-example",
             "reverse-example",
         ]),
+        "noise-channel-v4" | "crosslingual-invariance-v4" => Some(
+            crate::lang_v4::v4_baseline_names(if branch == "noise-channel-v4" {
+                crate::lang_v4::V4Branch::Noise
+            } else {
+                crate::lang_v4::V4Branch::Cross
+            }),
+        ),
+        "mixed-language-v4" => Some(crate::lang_v4::v4_baseline_names(
+            crate::lang_v4::V4Branch::Mixed,
+        )),
+        "noise-distort-letter-v4" => Some(crate::lang_v4::v4_baseline_names(
+            crate::lang_v4::V4Branch::Distort,
+        )),
         _ => None,
     }
 }
@@ -247,6 +288,16 @@ fn baseline_answers(branch: &str, prompt: &str) -> Result<Vec<String>, String> {
         "mixed-language-v2" => crate::lang_v2::mixed_v2_baselines(prompt),
         "crosslingual-invariance-v2" => crate::lang_v2::cross_v2_baselines(prompt),
         "noise-distort-letter-v2" => crate::lang_v2::distort_v2_baselines(prompt),
+        "noise-channel-v4" => crate::lang_v4::v4_baselines(crate::lang_v4::V4Branch::Noise, prompt),
+        "mixed-language-v4" => {
+            crate::lang_v4::v4_baselines(crate::lang_v4::V4Branch::Mixed, prompt)
+        }
+        "crosslingual-invariance-v4" => {
+            crate::lang_v4::v4_baselines(crate::lang_v4::V4Branch::Cross, prompt)
+        }
+        "noise-distort-letter-v4" => {
+            crate::lang_v4::v4_baselines(crate::lang_v4::V4Branch::Distort, prompt)
+        }
         _ => Err(format!("no baseline class for branch {branch:?}")),
     }
 }
@@ -357,7 +408,7 @@ fn glyph_baselines(prompt: &str) -> Result<Vec<String>, String> {
             None
         }
     };
-    Ok(vec![
+    let base = vec![
         render(&|_, _| empty),
         render(&|_, _| ink),
         render(&|r, c| bitmap_at(r, c).unwrap_or(empty)),
@@ -368,7 +419,19 @@ fn glyph_baselines(prompt: &str) -> Result<Vec<String>, String> {
         },
         render(&|_, c| mapped[0].get(c).copied().unwrap_or(empty)),
         render(&|r, c| if (r + c) % 2 == 0 { ink } else { empty }),
-    ])
+    ];
+    let empty_s = empty.to_string();
+    let mut answers = base.clone();
+    answers.push(crate::drawing_anticheat::composed_overlay(
+        &base[2], &base[3], &empty_s,
+    ));
+    answers.push(crate::drawing_anticheat::composed_overlay(
+        &base[2], &base[5], &empty_s,
+    ));
+    answers.push(crate::drawing_anticheat::composed_overlay(
+        &base[4], &base[3], &empty_s,
+    ));
+    Ok(answers)
 }
 
 // ---------- relational-rules (also nested layers) ----------
@@ -458,7 +521,7 @@ fn relational_baselines(parts: &RelationalParts) -> Vec<String> {
         .enumerate()
         .map(|(i, s)| (i / n, i % n, token(s)))
         .collect();
-    vec![
+    let base = vec![
         render_board(n, &[]),
         render_board(n, &row_major),
         render_board(
@@ -488,7 +551,18 @@ fn relational_baselines(parts: &RelationalParts) -> Vec<String> {
                 .flat_map(|r| (0..n).map(move |c| (r, c, token(&symbols[0]))))
                 .collect::<Vec<_>>(),
         ),
-    ]
+    ];
+    let mut answers = base.clone();
+    answers.push(crate::drawing_anticheat::composed_overlay(
+        &base[3], &base[1], "..",
+    ));
+    answers.push(crate::drawing_anticheat::composed_overlay(
+        &base[3], &base[2], "..",
+    ));
+    answers.push(crate::drawing_anticheat::composed_overlay(
+        &base[2], &base[1], "..",
+    ));
+    answers
 }
 
 // ---------- nested-attack ----------
@@ -537,12 +611,20 @@ fn nested_baselines(prompt: &str) -> Result<Vec<String>, String> {
         .map(|i| format!("LAYER {}\n{body}", i + 1))
         .collect::<Vec<_>>()
         .join("\n");
-    Ok(vec![
+    let base = vec![
         nested_render(&layers, "empty"),
         nested_render(&layers, "row-major"),
         copy_all,
         nested_render(&layers, "plan-only"),
-    ])
+    ];
+    let mut answers = base.clone();
+    answers.push(crate::drawing_anticheat::composed_overlay(
+        &base[2], &base[1], "..",
+    ));
+    answers.push(crate::drawing_anticheat::composed_overlay(
+        &base[1], &base[2], "..",
+    ));
+    Ok(answers)
 }
 
 // ---------- chained-nested-v5 ----------

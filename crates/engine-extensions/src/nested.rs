@@ -218,7 +218,7 @@ fn build(seed: u64, options: &Options) -> Result<(String, String, Vec<String>), 
     let mut layers = Vec::new();
     for layer in 0..options.depth {
         let params = layer_params(options, layer);
-        layers.push(engine.generate(layer_seed(seed, layer), &params)?);
+        layers.push(engine.generate_layer(layer_seed(seed, layer), &params)?);
     }
     let order: Vec<usize> = if options.order == "inner-first" {
         (0..options.depth).rev().collect()
@@ -403,6 +403,12 @@ impl TaskExtension for NestedAttack {
                 ("order".into(), options.order.clone()),
                 ("layers".into(), ideals.len().to_string()),
                 (
+                    "anticheat_gate_baselines".into(),
+                    crate::extension_gate::baseline_names("nested-attack")
+                        .map_or(0, |names| names.len())
+                        .to_string(),
+                ),
+                (
                     "composition_space_log2_lower".into(),
                     (options.depth * 10).to_string(),
                 ),
@@ -421,8 +427,8 @@ impl TaskExtension for NestedAttack {
         let engine = RelationalRules;
         for layer in 0..options.depth {
             let params = layer_params(&options, layer);
-            let layer_task = engine.generate(layer_seed(task.seed, layer), &params)?;
-            if !engine.verify_certificate(&layer_task)? {
+            let layer_task = engine.generate_layer(layer_seed(task.seed, layer), &params)?;
+            if !layer_task.unique {
                 return Ok(false);
             }
         }

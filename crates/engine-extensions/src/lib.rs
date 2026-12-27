@@ -28,15 +28,22 @@
 //! as Arabic, English and German variants sharing a `pair_id`,
 //! [`distort`] adds one-letter-distortion sentences,
 //! [`nested`] nested-depth relational tasks, and
-//! [`relational`] dynamic relational-rule tasks including
+//! [`drawing_anticheat`] the red/blue multiplicity-floor,
+//! over-budget-refusal and composed-baseline certificate
+//! bounds for the drawing branches, [`relational`] dynamic
+//! relational-rule tasks including
 //! `break_report` ceiling analysis, and [`chained`]
 //! chained-nested-v5 prototype/diagnostic layers (depth 3-6,
 //! per-task random derivation coefficients, headline=false
 //! until real-model evidence), and [`lang_v2`] the redesigned
 //! language branches (noise/mixed/crosslingual/distort v2,
 //! diagnostic/headline=false, shortcut-gated; the old language
-//! families keep their names and stay labelled not-gated).
-//! (The crate has 13 public modules.)
+//! families keep their names and stay labelled not-gated), and [`lang_v4`]
+//! the red/blue cycle-2 language redesigns (fresh 24-entry
+//! lexicon, 24 parameterized operators, 3 composed ops,
+//! partial-ignore ablation gate; diagnostic/headline=false,
+//! narrowed claim: binding+composition, not comprehension).
+//! (The crate has 14 public modules.)
 //!
 //! **Depends on.** `engine-core` (the CPython-exact RNG and
 //! JSON helpers) and `engine-text` (the semantic layer's
@@ -78,12 +85,14 @@ pub mod chained;
 pub mod crosslingual;
 pub mod dataset;
 pub mod distort;
+pub mod drawing_anticheat;
 pub mod extension;
 pub mod extension_gate;
 pub mod fairness;
 pub mod general;
 pub mod glyph;
 pub mod lang_v2;
+pub mod lang_v4;
 pub mod mixed;
 pub mod mosaic;
 pub mod nested;

@@ -519,18 +519,27 @@ impl ColourLaw {
     }
 }
 
-/// AUDIT ONLY: count placements satisfying every constraint,
-/// capped at `cap`, by exact search. This is not the headline
+/// Node budget for one exact multiplicity audit count
+/// (next33 red/blue). Exhaustion is an explicit refusal
+/// ([`crate::drawing_anticheat::CountOutcome::OverBudget`]),
+/// never a certified guarantee.
+pub const MULTIPLICITY_NODE_BUDGET: u64 = 5_000;
+
+/// Count placements satisfying every constraint, capped at
+/// `cap`, by exact MRV search under a node budget. Returns
+/// the outcome and nodes consumed. This is not the headline
 /// uniqueness mechanism (that is propagation from the anchor +
-/// spanning skeleton, by construction); it exists so tests can
-/// independently audit the certificate.
-#[cfg(test)]
-fn audit_count_solutions(
+/// spanning skeleton, by construction); it is the anti-cheat
+/// multiplicity audit: how many completions remain when part
+/// of the prompt is ignored.
+fn count_solutions_budgeted(
     size: usize,
     symbols: usize,
     constraints: &[Constraint],
     cap: usize,
-) -> usize {
+    budget: u64,
+) -> (crate::drawing_anticheat::CountOutcome, u64) {
+    #[allow(clippy::too_many_arguments)] // recursive CSP counter state
     fn rec(
         size: usize,
         constraints: &[Constraint],
@@ -538,10 +547,13 @@ fn audit_count_solutions(
         used: &mut HashSet<(i32, i32)>,
         cap: usize,
         found: &mut usize,
+        nodes: &mut u64,
+        budget: u64,
     ) {
-        if *found >= cap {
+        if *found >= cap || *nodes > budget {
             return;
         }
+        *nodes += 1;
         // MRV: choose the unplaced symbol with fewest legal cells.
         let mut best: Option<(usize, Vec<(i32, i32)>)> = None;
         for i in 0..pos.len() {
@@ -555,7 +567,13 @@ fn audit_count_solutions(
                         continue;
                     }
                     pos[i] = Some((r, c));
-                    let ok = constraints.iter().all(|k| k.check(pos) != Some(false));
+                    // Only constraints mentioning i (or global
+                    // count/side constraints, affected by any
+                    // placement) can change truth value here.
+                    let ok = constraints
+                        .iter()
+                        .filter(|k| constraint_affected_by(k, i))
+                        .all(|k| k.check(pos) != Some(false));
                     pos[i] = None;
                     if ok {
                         cells.push((r, c));
@@ -578,10 +596,10 @@ fn audit_count_solutions(
         for cell in cells {
             pos[symbol] = Some(cell);
             used.insert(cell);
-            rec(size, constraints, pos, used, cap, found);
+            rec(size, constraints, pos, used, cap, found, nodes, budget);
             used.remove(&cell);
             pos[symbol] = None;
-            if *found >= cap {
+            if *found >= cap || *nodes > budget {
                 return;
             }
         }
@@ -589,8 +607,176 @@ fn audit_count_solutions(
     let mut pos = vec![None; symbols];
     let mut used = HashSet::new();
     let mut found = 0;
-    rec(size, constraints, &mut pos, &mut used, cap, &mut found);
-    found
+    let mut nodes = 0u64;
+    rec(
+        size,
+        constraints,
+        &mut pos,
+        &mut used,
+        cap,
+        &mut found,
+        &mut nodes,
+        budget,
+    );
+    if nodes > budget && found < cap {
+        (
+            crate::drawing_anticheat::CountOutcome::OverBudget { nodes, budget },
+            nodes,
+        )
+    } else {
+        (crate::drawing_anticheat::CountOutcome::Exact(found), nodes)
+    }
+}
+
+/// True iff placing symbol `i` can change this constraint's
+/// truth value (global count/side constraints: always).
+fn constraint_affected_by(c: &Constraint, i: usize) -> bool {
+    match *c {
+        Constraint::Anchor(a, ..) => a == i,
+        Constraint::Relative(a, b, ..) | Constraint::DirectionDistance(a, b, ..) => {
+            a == i || b == i
+        }
+        Constraint::Distance(a, b, _)
+        | Constraint::SameRow(a, b)
+        | Constraint::SameCol(a, b)
+        | Constraint::RowOffset(a, b, _)
+        | Constraint::ColOffset(a, b, _)
+        | Constraint::ForbiddenSide(a, b, ..) => a == i || b == i,
+        Constraint::AllowedSides(..)
+        | Constraint::NeighbourCount(..)
+        | Constraint::RowCount(..)
+        | Constraint::ColCount(..) => true,
+        Constraint::Between(a, b, d) | Constraint::Closer(a, b, d) => a == i || b == i || d == i,
+    }
+}
+
+/// Test-side audit wrapper (unbudgeted cap count).
+#[cfg(test)]
+fn audit_count_solutions(
+    size: usize,
+    symbols: usize,
+    constraints: &[Constraint],
+    cap: usize,
+) -> usize {
+    match count_solutions_budgeted(size, symbols, constraints, cap, u64::MAX).0 {
+        crate::drawing_anticheat::CountOutcome::Exact(n) => n,
+        crate::drawing_anticheat::CountOutcome::OverBudget { .. } => {
+            unreachable!("unbounded budget cannot be exceeded")
+        }
+    }
+}
+
+/// Anti-cheat multiplicity certificate for one relational
+/// task (next33 red/blue blue2 bounds): exact unique count,
+/// minimum completions dropping any single clue (capped at
+/// the per-clue floor), and minimum completions dropping any
+/// clue type or the weak/strong group (capped at the
+/// per-component floor). Strong = anchor/exact-relative/
+/// direction-distance skeleton kinds; weak = every other
+/// kind. Any audit count over budget is an explicit refusal
+/// (`Err`), never a passed guarantee.
+pub fn multiplicity_certificate(
+    seed: u64,
+    params: &ExtensionParams,
+) -> Result<crate::drawing_anticheat::MultiplicityCertificate, String> {
+    let options = Options::parse(params)?;
+    let built = build(seed, &options)?;
+    multiplicity_certificate_built(&built)
+}
+
+fn multiplicity_certificate_built(
+    built: &Built,
+) -> Result<crate::drawing_anticheat::MultiplicityCertificate, String> {
+    use crate::drawing_anticheat::{
+        require_floor, CountOutcome, MultiplicityCertificate, PER_CLUE_FLOOR, PER_COMPONENT_FLOOR,
+    };
+    let symbols = built.glyphs.len();
+    let mut budget_used = 0u64;
+    let mut count = |constraints: &[Constraint], cap: usize, label: &str| {
+        let (outcome, nodes) = count_solutions_budgeted(
+            built.size,
+            symbols,
+            constraints,
+            cap,
+            MULTIPLICITY_NODE_BUDGET,
+        );
+        budget_used += nodes;
+        // Over-budget refuses here; below-floor is recorded
+        // exactly in the certificate (diagnostic verdict),
+        // not hidden and not rounded up to the floor.
+        match outcome {
+            CountOutcome::OverBudget { .. } => require_floor(outcome, 0, label),
+            CountOutcome::Exact(n) => Ok(n),
+        }
+    };
+    let unique_exact = count(&built.constraints, 2, "relational unique count")?;
+    let mut per_clue_min = PER_CLUE_FLOOR;
+    for drop in 0..built.constraints.len() {
+        let subset: Vec<Constraint> = built
+            .constraints
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != drop)
+            .map(|(_, c)| c.clone())
+            .collect();
+        let n = count(&subset, PER_CLUE_FLOOR, "relational drop-one-clue")?;
+        per_clue_min = per_clue_min.min(n);
+        if per_clue_min == 0 {
+            break; // exact minimum cannot go below zero
+        }
+    }
+    let strong = |c: &Constraint| constraint_kind_index(c) <= 2;
+    let mut per_component_min = PER_COMPONENT_FLOOR;
+    let mut subsets: Vec<Vec<Constraint>> = Vec::new();
+    let kinds: HashSet<usize> = built
+        .constraints
+        .iter()
+        .map(constraint_kind_index)
+        .collect();
+    for kind in kinds {
+        subsets.push(
+            built
+                .constraints
+                .iter()
+                .filter(|c| constraint_kind_index(c) != kind)
+                .cloned()
+                .collect(),
+        );
+    }
+    // Weak-only and strong-only solvers (red2's winning class).
+    subsets.push(
+        built
+            .constraints
+            .iter()
+            .filter(|c| !strong(c))
+            .cloned()
+            .collect(),
+    );
+    subsets.push(
+        built
+            .constraints
+            .iter()
+            .filter(|c| strong(c))
+            .cloned()
+            .collect(),
+    );
+    for subset in &subsets {
+        let n = count(subset, PER_COMPONENT_FLOOR, "relational drop-component")?;
+        per_component_min = per_component_min.min(n);
+        if per_component_min == 0 {
+            break;
+        }
+    }
+    Ok(MultiplicityCertificate {
+        branch: "relational-rules".into(),
+        unique_exact,
+        per_clue_min,
+        per_component_min,
+        gate_baselines: crate::extension_gate::baseline_names("relational-rules")
+            .map_or(0, |names| names.len()),
+        budget_used,
+        budget: MULTIPLICITY_NODE_BUDGET * (1 + built.constraints.len() + subsets.len()) as u64,
+    })
 }
 
 /// Deterministic propagation certificate: start from the
@@ -2337,26 +2523,50 @@ pub fn break_report(results: &[(usize, bool)]) -> BreakReport {
 /// The relational-rules extension.
 pub struct RelationalRules;
 
-impl TaskExtension for RelationalRules {
-    fn name(&self) -> &str {
-        "relational-rules"
+impl RelationalRules {
+    /// Layer generation for nested composition: identical
+    /// prompt/ideal, but no multiplicity audit — nested tasks
+    /// carry no per-layer anticheat certificate, and auditing
+    /// every layer on every nested score/verify would tax
+    /// scoring for metadata nobody reads. Standalone
+    /// relational issuance always audits.
+    pub(crate) fn generate_layer(
+        &self,
+        seed: u64,
+        params: &ExtensionParams,
+    ) -> Result<ExtensionTask, String> {
+        self.generate_inner(seed, params, false)
     }
+}
 
-    fn description(&self) -> &str {
-        "dynamic per-seed relational rules between symbols (direction/distance/allowed+forbidden sides/counts/betweenness) interlocked with a colour law; one propagation-certified unique board"
-    }
-
-    fn uniqueness_obligation(&self) -> &str {
-        "constructive witness-first generation: question and solution produced simultaneously; anchor + exact-relative spanning skeleton certifies uniqueness by deterministic propagation (no brute-force search in generation; exact counting is audit-only in tests), and the colour law forces every cell colour from position+symbol, so exactly one board scores verdict 1 (lean/RelationalRules.lean)"
-    }
-
-    fn generate(&self, seed: u64, params: &ExtensionParams) -> Result<ExtensionTask, String> {
+impl RelationalRules {
+    fn generate_inner(
+        &self,
+        seed: u64,
+        params: &ExtensionParams,
+        audit: bool,
+    ) -> Result<ExtensionTask, String> {
         let options = Options::parse(params)?;
         // `build` returns only after the independent
         // correspondence checker has re-derived the witness
         // from the stated rules; that gate is what licenses
         // `unique: true` below.
         let built = build(seed, &options)?;
+        // Anti-cheat multiplicity certificate (next33 red/blue):
+        // exact drop-one-clue / drop-component counts under a
+        // node budget. Over-budget is an explicit refusal of
+        // this attempt, never a passed guarantee. Below-floor
+        // counts are recorded exactly and the verdict metadata
+        // stays diagnostic (declared generator-knowledge
+        // residual 200/200, blue2) — never headline by default.
+        let anticheat_label = if audit {
+            match multiplicity_certificate_built(&built) {
+                Ok(cert) => cert.label(),
+                Err(e) => format!("refused-over-budget:{e}"),
+            }
+        } else {
+            "not-audited:nested-layer".to_string()
+        };
         let metrics = interaction_metrics(&built);
         Ok(ExtensionTask {
             extension: self.name().to_string(),
@@ -2384,11 +2594,30 @@ impl TaskExtension for RelationalRules {
                     max_feasible_rules(built.size, built.glyphs.len()).to_string(),
                 ),
                 ("certificate".into(), built.certificate.clone()),
+                ("anticheat_certificate".into(), anticheat_label),
+                (
+                    "anticheat_verdict".into(),
+                    "diagnostic:declared-residual-generator-knowledge-200/200".into(),
+                ),
                 ("plan".into(), built.plan().replace('\n', "; ")),
             ],
         })
     }
+}
 
+impl TaskExtension for RelationalRules {
+    fn name(&self) -> &str {
+        "relational-rules"
+    }
+    fn description(&self) -> &str {
+        "dynamic per-seed relational rules between symbols (direction/distance/allowed+forbidden sides/counts/betweenness) interlocked with a colour law; one propagation-certified unique board"
+    }
+    fn uniqueness_obligation(&self) -> &str {
+        "constructive witness-first generation: question and solution produced simultaneously; anchor + exact-relative spanning skeleton certifies uniqueness by deterministic propagation (no brute-force search in generation; exact counting is audit-only in tests), and the colour law forces every cell colour from position+symbol, so exactly one board scores verdict 1 (lean/RelationalRules.lean)"
+    }
+    fn generate(&self, seed: u64, params: &ExtensionParams) -> Result<ExtensionTask, String> {
+        self.generate_inner(seed, params, true)
+    }
     fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
         let options = Options::parse(&task.params)?;
         let built = build(task.seed, &options)?;
@@ -2513,10 +2742,17 @@ impl TaskExtension for RelationalRules {
         // Explicit re-check on the rebuilt stated rules, so
         // this entry point does not merely trust `build`.
         let correspondence = verify_correspondence(&built)?;
+        let anticheat_label = match multiplicity_certificate_built(&built) {
+            Ok(cert) => cert.label(),
+            Err(e) => format!("refused-over-budget:{e}"),
+        };
         Ok(
             crate::fairness::raw_task(task).prompt == built.prompt(&options.mode)
                 && task.ideal == built.ideal(&options.mode)
                 && task.meta("certificate") == Some(built.certificate.as_str())
+                && task.meta("anticheat_certificate") == Some(anticheat_label.as_str())
+                && task.meta("anticheat_verdict")
+                    == Some("diagnostic:declared-residual-generator-knowledge-200/200")
                 && task.meta("rules") == Some(built.constraints.len().to_string().as_str())
                 && task.meta("size") == Some(built.size.to_string().as_str())
                 && task.meta("symbols") == Some(built.glyphs.len().to_string().as_str())
