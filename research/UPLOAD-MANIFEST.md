@@ -1,6 +1,8 @@
 # Mizan — research + runs upload manifest (staging list)
 
-Status: **uploaded 2026-12-18.** Prepared 2026-12-18 from `~/workspace/symbol-intelligence-2`. This manifest lists exactly which `research/` and `runs/` files are selected as claim-verifying evidence for the GitHub upload, with byte sizes read from disk. The manifest itself is not counted in the evidence totals below.
+Status: **uploaded 2026-12-18.** Update 2026-12-26: every `.py` row below was archived out of the shipped tree (29 Python files total, SHA-256 manifest in the archive, preserving paths); the evidence JSONL/JSON/log files stay in `runs/` and `research/`, living runner rules survive in `crates/mizan-runner-core`, and the byte totals below are the historical 2026-12-18 selection, not current tree contents.
+
+Original status: **uploaded 2026-12-18.** Prepared 2026-12-18 from `~/workspace/symbol-intelligence-2`. This manifest lists exactly which `research/` and `runs/` files are selected as claim-verifying evidence for the GitHub upload, with byte sizes read from disk. The manifest itself is not counted in the evidence totals below.
 
 ## Inventory (before selection)
 

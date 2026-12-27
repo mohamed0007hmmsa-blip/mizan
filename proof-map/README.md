@@ -22,15 +22,15 @@ and how do I re-verify it?*
 - `proof-map.json` is the single manifest: source, card, crate, lines,
   SHA-256 at classification, correspondence level, Lean files, covered
   capability, explicit gap, and re-verification commands.
-- `../tools/check_proof_map.py` is the gate. It fails when a Rust file has
+- The Rust `check_proof_map` bin (`crates/mizan-gates-a`) is the gate (formerly `tools/check_proof_map.py`, archived 2026-12-26). It fails when a Rust file has
   no card, a card is orphaned/stale, a Lean file is missing, a level is
   unknown, a forbidden executable-proof claim appears, or a source hash
   changed since classification. Changing code therefore forces re-reading
   and reclassifying its segment before the gate passes again.
 
 ```sh
-python3 tools/check_proof_map.py            # gate
-python3 tools/check_proof_map.py --write-cards   # regenerate cards after review
+cargo run --locked -p mizan-gates-a --bin check_proof_map            # gate
+cargo run --locked -p mizan-gates-a --bin check_proof_map -- --write-cards   # regenerate cards after review
 ```
 
 ## Correspondence levels (honest filtering)
@@ -115,8 +115,8 @@ the gate enforces this. Lean mirrors the debt (`RedCounterexamples.lean`
 
 ## Proof-corpus gaps found by audit (2026-12-20)
 
-- `#print axioms` coverage is 4,083 of 4,771 theorems (85.6%, recounted 2026-12-24
-  next16 integration); about 688 theorems
+- `#print axioms` coverage is 4,456 of 5,150 theorems (86.5%, recounted 2026-12-26
+  next33 integration); about 694 theorems
   have no axiom print, so the `sorryAx` grep cannot see them. Worst:
   `RustCorrespondence` 45/172, `GrandProof` 26/123, `AttackBounds`
   11/42. Closing this needs a generated audit file printing axioms for every

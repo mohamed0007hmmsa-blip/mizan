@@ -4,7 +4,10 @@ This directory holds the **raw evidence** behind the numbers in
 `research/leaderboard-20261218.md` and
 `research/final-benchmark-evaluation.md`: the exact task batteries,
 the prompts as presented, the models' verbatim replies, the scored
-rows, the small run logs, and the runner scripts that produced them.
+rows, and the small run logs. The runner scripts that produced
+them were archived 2026-12-26 outside the shipped tree with a
+SHA-256 manifest; evidence files stay here and living runner
+rules survive in `crates/mizan-runner-core`.
 The full selection (with per-file purpose and byte sizes) is listed in
 `research/UPLOAD-MANIFEST.md`. Nothing here is a summary: if a number
 in the leaderboard is disputed, recount it from these rows.
@@ -57,21 +60,21 @@ in the leaderboard is disputed, recount it from these rows.
 3. Count only scored rows: rows with provider errors / null verdict
    are evidence of an interrupted run, never zeros. Empty replies that
    were scored 0 are labelled as such in the leaderboard.
-4. To rescore Muse answers against the battery:
-   `python3 runs/muse_score.py` (defaults to the shipped battery,
-   answers and results paths; already-scored ids are skipped).
-   **Copy the results file first** — the scorer appends (through the
-   at-write auto-seal, so appending to the shipped legacy file is
-   refused; use a new results filename, or post-hoc seal the copy
-   first and the appends chain as an explicit mixed seal).
-   Likewise `python3 runs/final_rust_battery.py batch <model>`
-   batch-rescores a final-Rust JSONL **by appending** to it; never run
-   it on the shipped raw evidence.
+4. Rescoring Muse answers against the battery used the archived
+   `muse_score.py` / `final_rust_battery.py batch` scripts (removed
+   from the shipped tree 2026-12-26; see the archive manifest).
+   They append through the at-write auto-seal, so never run them
+   on the shipped raw evidence — copy first, use a new results
+   filename, or post-hoc seal the copy so appends chain as an
+   explicit mixed seal. The pure scoring rules they used are in
+   `crates/mizan-runner-core`.
 
 ## How to rerun live (your own provider access)
 
-The runners are the original measurement scripts, shipped for
-transparency. They are **not turnkey** and contain **no credentials**:
+The runners were the original measurement scripts, shipped for
+transparency until 2026-12-26, when all Python was archived out
+of the tree (SHA-256 manifest in the archive; evidence stays).
+They are **not turnkey** and contain **no credentials**:
 
 - They call local provider helper scripts under
   `~/workspace/custom-connectors/custom.<provider>/bin/` (TokenRouter,
@@ -79,14 +82,14 @@ transparency. They are **not turnkey** and contain **no credentials**:
   (`rust/target/release/symbol-engine` or `rust/target/debug/symbol-engine`,
   depending on the script). Adapt `HELPER`/`BIN`/`ROOT` paths and supply
   your own provider key through your own helper; never commit a key.
-- Entry points: `final_rust_battery.py prep|batch <file>|<model>`,
+- Archived entry points: `final_rust_battery.py prep|batch <file>|<model>`,
   `noise_ladder_20261218.py prep|deepseek|score-muse`,
   `distort_ladder_20261218.py prep|deepseek|score-muse`,
   `sol_noise_read_20261218.py noise|read`,
   `gemini_measure_20261218.py prep|run`.
-- The DeepSeek READ runners are legacy Python-engine scripts: they need
-  `engine/` plus `runs/mercury_larger_rebuild8_run.py` and
-  `research/shortcut_variant.py` (both shipped for that reason).
+- The DeepSeek READ runners are legacy Python-engine scripts: they
+  needed `engine/` plus the archived `mercury_larger_rebuild8_run.py`
+  and `shortcut_variant.py`.
 - Runners are append-only and resumable: valid scored rows are skipped
   on rerun. To measure fresh, point outputs at new filenames instead of
   overwriting shipped evidence. Respect provider rate limits: a 429 is
@@ -103,7 +106,8 @@ transparency. They are **not turnkey** and contain **no credentials**:
   that cannot be recounted does not ship.
 - Run files are auto-sealed at write time (2026-12-21): every runner
   appends rows only through `append_sealed_row` in
-  `tools/integrity_seal.py` (prep prompt files through
+  the Rust seal (`crates/mizan-seal-incident`, bin `integrity_seal`;
+  prep prompt files through
   `write_sealed_rows`), which fsyncs each row -- provider-error rows
   included, no-data stays no-data -- then atomically replaces the
   sidecar seal `<file>.seal.json` over the whole file, under a file
@@ -143,7 +147,8 @@ transparency. They are **not turnkey** and contain **no credentials**:
   model-visible prompt, so a third party can prove the regenerated
   ideal is the scored one. Historical extension/READ task files
   (Sol waves, noise/distort ladders) save no ideal and stay labelled
-  ideal-not-saved by `tools/independent_reproduction.py`; they are
+  ideal-not-saved by the Rust `independent_reproduction` bin
+  (`crates/mizan-small-tools`); they are
   not back-filled.
 - Distort seed policy `advance-1000-recorded-v1` (2026-12-21):
   a `noise-distort-letter` seed that cannot issue (ineligible
@@ -156,7 +161,8 @@ transparency. They are **not turnkey** and contain **no credentials**:
   certificate gate is never weakened to make a seed issue, and
   the pool is not filtered (that would change every seed's
   entry and break regeneration). Applied in
-  `distort_ladder_20261218.py` and the Sol all-branches writer.
+  the archived distort ladder and Sol all-branches writer; the
+  policy itself now lives in `crates/mizan-runner-core`.
   Known bias, disclosed in
   `research/distort-seed-policy-20261221.md`: multiplication
   entries never enter the distort branch, and reseeds from that
