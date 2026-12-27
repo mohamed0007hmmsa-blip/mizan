@@ -8,7 +8,7 @@
 //! Declared fixes vs the Python as-is in the current tree:
 //! - READ imports no longer crash the whole harness (the point).
 //! - rescore_spatial's UNEXPLAINED branch referenced an undefined
-//!   `task` (NameError if ever hit); here it uses tasks[tid], the
+//!   `task` (NameError if ever hit); here it uses tasks\[tid], the
 //!   evident intent, matching rescore_extension.
 
 use crate::json::{parse, Value};
