@@ -1,4 +1,4 @@
-//! Rust infer_calibration_check: [path]. Python ignores argv and
+//! Rust infer_calibration_check: `[path]`. Python ignores argv and
 //! always reads the default run file; accepting an optional path is
 //! a declared superset (default identical).
 use mizan_small_tools::common::discover_root;

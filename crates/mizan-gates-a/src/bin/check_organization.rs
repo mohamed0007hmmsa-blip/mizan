@@ -64,7 +64,7 @@ fn is_space(c: char) -> bool {
 fn is_ident_start(c: char) -> bool {
     c.is_ascii_alphabetic() || c == '_'
 }
-/// IDENT = [A-Za-z_][\w']* ; returns end index if matched at `i`.
+/// IDENT = \[A-Za-z_]\[\w']* ; returns end index if matched at `i`.
 fn ident_end(c: &[char], i: usize) -> Option<usize> {
     if i >= c.len() || !is_ident_start(c[i]) {
         return None;

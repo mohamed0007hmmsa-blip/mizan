@@ -1,4 +1,4 @@
-//! Rust bayes_calibration_check: [path] (default root runs file).
+//! Rust bayes_calibration_check: `[path]` (default root runs file).
 use mizan_small_tools::common::discover_root;
 use std::path::PathBuf;
 fn main() {
