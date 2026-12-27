@@ -12,22 +12,23 @@ loudly when a binding is missing or stale.
   theorem links (Lean file + theorem name, bundles allowed), code link
   (Rust file + symbol), test link (file + test name), and a status that
   must be earned by the links present.
-- `tools/check_premise_registry.py` — machine checker (stdlib only).
+- `cargo run --locked -p gates-b --bin check_premise_registry -- --root .` — machine checker (Rust binary in `gates-b`,
+  converted from the former `tools/check_premise_registry.py`).
   Verifies every named symbol exists, declaration hashes are fresh
   (drift fails), file-hash drift warns (`--strict-file-hash` fails),
   theorem spans contain no sorry/admit, status is consistent with
   links, unknown keys fail.  `unlinked` leaves FAIL by default;
   `--allow-unlinked` is audit-only declared debt.
 - Atlas integration: `code-atlas.toml` sets `premise_registry` +
-  `premise_root`; `code_atlas.premise_stats()` adds `premise_*` counts
+  `premise_root`; the Rust `code_atlas` binary adds `premise_*` counts
   to the Atlas summary.  Unconfigured = zero behaviour change.
 
 Run the gate:
 
 ```sh
-python3 tools/check_premise_registry.py --root . \
+cargo run --locked -p gates-b --bin check_premise_registry -- --root . \
   proof-map/premise-registry.json          # fails on unlinked debt
-python3 tools/check_premise_registry.py --root . --allow-unlinked \
+cargo run --locked -p gates-b --bin check_premise_registry -- --root . --allow-unlinked \
   proof-map/premise-registry.json          # audit view
 ```
 

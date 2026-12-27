@@ -54,9 +54,9 @@ against the new-file budget below.
 ## Ratchet gate
 
 ```sh
-python3 tools/check_organization.py            # gate: duplication must not rise
-python3 tools/check_organization.py --report   # audit: top duplicate groups
-python3 tools/check_proof_map.py               # segment -> proof card gate
+cargo run --locked -p mizan-gates-a --bin check_organization            # gate: duplication must not rise
+cargo run --locked -p mizan-gates-a --bin check_organization -- --report   # audit: top duplicate groups
+cargo run --locked -p mizan-gates-a --bin check_proof_map               # segment -> proof card gate
 sh lean/count.sh                               # theorem/index count gate
 ```
 
@@ -82,7 +82,7 @@ counts them.
 2. Change one seam at a time. Splits are move-only with re-exports preserving
    public paths; behavior changes are separate changes.
 3. Run the smallest gate first (owning crate tests + proof-map + organization),
-   then equivalence batteries touched, then the full workspace/Lean gate.
+   then the direct Rust tests touched, then the full workspace/Lean gate.
 4. New file budget: aim below 1,500 lines and one responsibility. A new large
    file, or growth of an existing large file, needs a split plan in the same
    change.

@@ -6,8 +6,8 @@
         {
           "description": "Every reported record is live/provider-labelled; mock, synthetic, planted and in-agent records are separate files or explicitly excluded with counts.",
           "evidence_paths": [
-            "tools/publish_evidence.py",
-            "tools/integrity_seal.py"
+            "crates/mizan-publish-tools/src/evidence.rs",
+            "crates/mizan-seal-incident/src/seal.rs"
           ],
           "id": "live-only-records",
           "kind": "checklist"
@@ -15,8 +15,7 @@
         {
           "description": "Measured claims carry an integrity seal over raw records; changed or substituted records reject publication.",
           "evidence_paths": [
-            "tools/integrity_seal.py",
-            "tools/test_integrity_seal.py"
+            "crates/mizan-seal-incident/src/seal.rs"
           ],
           "id": "sealed-raw-records",
           "kind": "automated_gate"
@@ -42,7 +41,7 @@
         {
           "description": "Provider, engine and model failures are separate counts; provider errors have no score and are never zero.",
           "evidence_paths": [
-            "tools/publish_evidence.py"
+            "crates/mizan-publish-tools/src/evidence.rs"
           ],
           "id": "provider-errors-separate",
           "kind": "checklist"
@@ -50,7 +49,7 @@
         {
           "description": "Measured claims require denominator and settings in the evidence packet.",
           "evidence_paths": [
-            "tools/publish_evidence.py"
+            "crates/mizan-publish-tools/src/evidence.rs"
           ],
           "id": "denominator-and-settings",
           "kind": "automated_gate"
@@ -84,7 +83,7 @@
         {
           "description": "Publication freezes the manifest, rejects live-tree movement during the gate, and pushes only from the frozen stage.",
           "evidence_paths": [
-            "tools/publish_corrections.py"
+            "crates/mizan-publish-tools/src/publish.rs"
           ],
           "id": "frozen-stage-diff",
           "kind": "automated_gate"
@@ -111,7 +110,7 @@
           "description": "Run the context tracker check for every reported run; STALE runs are history labelled with their engine, never current.",
           "evidence_paths": [
             "docs/AUTO_UPLOAD.md",
-            "tools/integrity_seal.py"
+            "crates/mizan-seal-incident/src/seal.rs"
           ],
           "id": "context-freshness",
           "kind": "checklist"
@@ -119,7 +118,7 @@
         {
           "description": "Measured publication seals battery, seeds, Lean ruler and raw records together.",
           "evidence_paths": [
-            "tools/integrity_seal.py"
+            "crates/mizan-seal-incident/src/seal.rs"
           ],
           "id": "ruler-seal",
           "kind": "automated_gate"
@@ -213,7 +212,7 @@
         {
           "description": "A transformation that leaves the prompt unchanged fails loudly; ideal answers score verdict 1 under the transformed prompt.",
           "evidence_paths": [
-            "runs/final_rust_battery.py"
+            "crates/mizan-runner-core/src/lib.rs"
           ],
           "id": "transformation-must-change",
           "kind": "regression_test"
@@ -221,7 +220,7 @@
         {
           "description": "Corrections re-score saved raw replies against the prompt as printed and preserve historical records unchanged.",
           "evidence_paths": [
-            "tools/integrity_seal.py"
+            "crates/mizan-seal-incident/src/seal.rs"
           ],
           "id": "rescore-from-raw",
           "kind": "checklist"
@@ -247,7 +246,7 @@
         {
           "description": "Incident gate requires same_tasks_and_seeds and stratified_order true for measurement completion; battery order is stratified round-robin.",
           "evidence_paths": [
-            "tools/incident_protocol.py"
+            "crates/mizan-seal-incident/src/incident.rs"
           ],
           "id": "stratified-interleaving",
           "kind": "automated_gate"
@@ -255,7 +254,7 @@
         {
           "description": "Unequal denominators are named and never merged into one ranking.",
           "evidence_paths": [
-            "tools/publish_evidence.py"
+            "crates/mizan-publish-tools/src/evidence.rs"
           ],
           "id": "unequal-denominators-named",
           "kind": "checklist"
@@ -280,7 +279,7 @@
         {
           "description": "Incident gate requires settings_verified true and named settings for measurement completion.",
           "evidence_paths": [
-            "tools/incident_protocol.py"
+            "crates/mizan-seal-incident/src/incident.rs"
           ],
           "id": "settings-verified-first",
           "kind": "automated_gate"
@@ -311,10 +310,10 @@
       "completion_rule": "State files/lines scanned and claim classes checked; subset review is never whole-project review.",
       "controls": [
         {
-          "description": "audit_claims.py scans every publishable line for refuted wording, statistic contradictions and unqualified absolutes.",
+          "description": "The Rust audit_claims gate (crates/gates-b) scans every publishable line for refuted wording, statistic contradictions and unqualified absolutes.",
           "evidence_paths": [
-            "tools/audit_claims.py",
-            "tools/test_audit_claims.py"
+            "crates/gates-b/src/bin/audit_claims.rs",
+            "crates/gates-b/tests/ported_audit_claims.rs"
           ],
           "id": "line-by-line-claim-audit",
           "kind": "automated_gate"
@@ -323,7 +322,7 @@
           "description": "docs/FACTS.json is generated from code and the audit fails when stored facts disagree.",
           "evidence_paths": [
             "docs/FACTS.json",
-            "tools/audit_claims.py"
+            "crates/gates-b/src/bin/audit_claims.rs"
           ],
           "id": "facts-single-source",
           "kind": "automated_gate"
@@ -351,8 +350,8 @@
         {
           "description": "Evidence packets without content_verification are rejected however exact the diff is.",
           "evidence_paths": [
-            "tools/publish_evidence.py",
-            "tools/test_publish_corrections.py"
+            "crates/mizan-publish-tools/src/evidence.rs",
+            "crates/mizan-publish-tools/tests/ported_publish_corrections.rs"
           ],
           "id": "content-verification-required",
           "kind": "automated_gate"
@@ -360,7 +359,7 @@
         {
           "description": "Success requires exact readback and CI success on the pushed commit itself.",
           "evidence_paths": [
-            "tools/publish_corrections.py"
+            "crates/mizan-publish-tools/src/publish.rs"
           ],
           "id": "readback-and-ci",
           "kind": "automated_gate"
@@ -376,7 +375,7 @@
         "publish",
         "docs",
         "README.md",
-        "tools/publish*.py"
+        "crates/mizan-publish-tools/src/publish.rs"
       ],
       "what_happened": "506/506 matching files proved transfer, while the correction itself was incomplete in the local tree."
     },
@@ -386,7 +385,7 @@
         {
           "description": "Read back remote tree, release assets, checksums and CI on the exact commit before claiming availability.",
           "evidence_paths": [
-            "tools/publish_corrections.py",
+            "crates/mizan-publish-tools/src/publish.rs",
             "docs/AUTO_UPLOAD.md"
           ],
           "id": "published-reality-check",
@@ -395,7 +394,7 @@
         {
           "description": "Publish manifest names deliberate exclusions, including the release workflow the connector cannot write.",
           "evidence_paths": [
-            "tools/publish_corrections.py"
+            "crates/mizan-publish-tools/src/publish.rs"
           ],
           "id": "exclusions-named",
           "kind": "automated_gate"
@@ -430,7 +429,7 @@
         {
           "description": "Verdict/content validity is checked before scoring; invalid rows are engine errors outside denominator and mean.",
           "evidence_paths": [
-            "tools/publish_evidence.py"
+            "crates/mizan-publish-tools/src/evidence.rs"
           ],
           "id": "invalid-row-classification",
           "kind": "checklist"
@@ -457,7 +456,7 @@
           "description": "Admission recomputes violations and re-proves the uniqueness certificate; flags alone prove nothing.",
           "evidence_paths": [
             "crates/engine-uniqueness/src/propagate.rs",
-            "tools/publish_evidence.py"
+            "crates/mizan-publish-tools/src/evidence.rs"
           ],
           "id": "reprove-at-admission",
           "kind": "automated_gate"
@@ -490,7 +489,7 @@
         {
           "description": "Clean ideal passes and planted extra/unknown/trailing/prose variants fail in every sibling scorer.",
           "evidence_paths": [
-            "tools/audit_claims.py",
+            "crates/gates-b/src/bin/audit_claims.rs",
             "crates/engine-verify/src/verify.rs"
           ],
           "id": "positive-and-negative-controls",
@@ -556,7 +555,7 @@
         {
           "description": "Incident gate requires kill_criteria tested/killed/untested lists for claim completion.",
           "evidence_paths": [
-            "tools/incident_protocol.py"
+            "crates/mizan-seal-incident/src/incident.rs"
           ],
           "id": "kill-criteria-first",
           "kind": "automated_gate"
@@ -592,7 +591,7 @@
           "evidence_paths": [
             "lean/count.sh",
             "lean/build.sh",
-            "tools/publish_evidence.py"
+            "crates/mizan-publish-tools/src/evidence.rs"
           ],
           "id": "lean-counter-and-axioms",
           "kind": "automated_gate"
@@ -600,7 +599,7 @@
         {
           "description": "Premises are labelled assumptions and cannot be the basis of an upload or claimed proven.",
           "evidence_paths": [
-            "tools/publish_evidence.py"
+            "crates/mizan-publish-tools/src/evidence.rs"
           ],
           "id": "assumptions-labelled",
           "kind": "automated_gate"
@@ -625,7 +624,7 @@
         {
           "description": "Publish lock, frozen stage, live-tree movement check and remote-head recheck stop stale-snapshot pushes.",
           "evidence_paths": [
-            "tools/publish_corrections.py"
+            "crates/mizan-publish-tools/src/publish.rs"
           ],
           "id": "freeze-and-head-check",
           "kind": "automated_gate"
@@ -660,8 +659,8 @@
         {
           "description": "Local and multi-defined symbols are scoped by document/target and planted-truth precision/recall is remeasured.",
           "evidence_paths": [
-            "tools/test_code_atlas.py",
-            "tools/code_atlas.py"
+            "crates/mizan-atlas-tools/tests/atlas_cli.rs",
+            "crates/mizan-atlas-tools/src/bin/code_atlas.rs"
           ],
           "id": "scoped-identity-regression",
           "kind": "regression_test"
@@ -682,7 +681,7 @@
       "source": "MEMORY.md Code Atlas accuracy fixes",
       "title": "Code Atlas merged local symbols and inflated impact",
       "triggers": [
-        "tools/code_atlas.py",
+        "crates/mizan-atlas-tools/src/bin/code_atlas.rs",
         "docs/CODE_ATLAS.md",
         "claim"
       ],
@@ -694,7 +693,7 @@
         {
           "description": "Caches are inert data formats; loading a cache never executes code.",
           "evidence_paths": [
-            "tools/test_code_atlas.py"
+            "crates/mizan-atlas-tools/tests/atlas_cli.rs"
           ],
           "id": "inert-cache-format",
           "kind": "regression_test"
@@ -702,8 +701,8 @@
         {
           "description": "Fingerprint covers content of code, proof cards, compiler index, tool source and schema; same-size edits invalidate.",
           "evidence_paths": [
-            "tools/code_atlas.py",
-            "tools/test_code_atlas.py"
+            "crates/mizan-atlas-tools/src/bin/code_atlas.rs",
+            "crates/mizan-atlas-tools/tests/atlas_cli.rs"
           ],
           "id": "content-fingerprint-all-inputs",
           "kind": "regression_test"
@@ -736,7 +735,7 @@
         {
           "description": "Incident gate requires failures count, limits, denominator where applicable, and a different independent verifier.",
           "evidence_paths": [
-            "tools/incident_protocol.py"
+            "crates/mizan-seal-incident/src/incident.rs"
           ],
           "id": "exact-denominators",
           "kind": "automated_gate"
@@ -763,7 +762,7 @@
         {
           "description": "Incident gate requires activity state and last_activity; blocked requires a named reason.",
           "evidence_paths": [
-            "tools/incident_protocol.py"
+            "crates/mizan-seal-incident/src/incident.rs"
           ],
           "id": "activity-evidence",
           "kind": "automated_gate"
@@ -796,7 +795,7 @@
         {
           "description": "Lock claims state exactly what is bound and that pre-lock grinding needs external randomness or registry.",
           "evidence_paths": [
-            "tools/integrity_seal.py",
+            "crates/mizan-seal-incident/src/seal.rs",
             "docs/AUTO_UPLOAD.md"
           ],
           "id": "lock-scope-labelled",
@@ -805,8 +804,8 @@
         {
           "description": "Freshness claims require salted pre-run commitment anchored outside the repository; local timestamps are rejected as proof.",
           "evidence_paths": [
-            "tools/integrity_seal.py",
-            "tools/publish_evidence.py"
+            "crates/mizan-seal-incident/src/seal.rs",
+            "crates/mizan-publish-tools/src/evidence.rs"
           ],
           "id": "freshness-needs-anchor",
           "kind": "automated_gate"
@@ -832,7 +831,7 @@
         {
           "description": "Incident gate requires contamination_status on every measurement completion claim.",
           "evidence_paths": [
-            "tools/incident_protocol.py"
+            "crates/mizan-seal-incident/src/incident.rs"
           ],
           "id": "contamination-label-inseparable",
           "kind": "automated_gate"
@@ -885,7 +884,7 @@
           "kind": "automated_gate",
           "description": "Publish freeze and live-tree movement check bound the damage; restoration is verified byte-identical against the frozen stage.",
           "evidence_paths": [
-            "tools/publish_corrections.py"
+            "crates/mizan-publish-tools/src/publish.rs"
           ]
         }
       ],
@@ -910,7 +909,7 @@
           "kind": "automated_gate",
           "description": "MAX_PUSH_BYTES is 512 KiB of raw file bytes per push chunk (single oversize files go alone via chunk_push_paths); the comment records the measured HTTP 413 at a 6,672,684-byte single chunk and that the connector CLI bound is not the MCP body bound.",
           "evidence_paths": [
-            "tools/publish_corrections.py"
+            "crates/mizan-publish-tools/src/publish.rs"
           ]
         },
         {
@@ -918,7 +917,7 @@
           "kind": "regression_test",
           "description": "Regression tests pin the 512 KiB cap, byte-cap compliance except single-oversize chunks, the file-count cap, exact-once in-order path preservation, and that the actual 98-file changed set from the evidence packet splits into more than one chunk each within cap or single-file, re-measured from live file sizes on every gate run.",
           "evidence_paths": [
-            "tools/test_publish_corrections.py"
+            "crates/mizan-publish-tools/tests/ported_publish_corrections.rs"
           ]
         }
       ],

@@ -38,18 +38,19 @@ live direction overrides both.
    and fairness holes, overstated claims. Every objection is
    logged with severity.
 3. **Build with gates.** Code + Lean proof/refutation +
-   adversarial tests + equivalence where the ruler could move.
+   adversarial tests + direct Rust tests where the ruler could move.
    New families/adapters enter only through the certificate
    gate; no non-unique branch, ever.
 4. **Independent verification.** Manager re-runs formatting,
-   strict lint, full tests, docs, equivalence, proof count and
+   strict lint, full tests, docs, proof count and
    full Lean build; numbers are re-read from output, incidents
    disclosed.
 5. **Upload and read back.** A finished proven/tested improvement is
-   uploaded automatically through `tools/publish_corrections.py` with an
+   uploaded automatically through the Rust `publish_corrections`
+   binary (`cargo run --locked -p mizan-publish-tools --bin publish_corrections --`) with an
    evidence packet (`docs/AUTO_UPLOAD.md`): proven/tested/measured/refuted
    basis, assumptions labelled and never claimed as proven, frozen
-   manifest, full Lean/test/equivalence gate, whole-tree remote
+   manifest, full Lean/direct-Rust-test gate, whole-tree remote
    comparison, push from the frozen stage, exact readback, and CI for the
    exact commit. Pending or failed CI is reported as such, never as green.
 6. **Copilot final review on the new commit.** Copilot criticizes

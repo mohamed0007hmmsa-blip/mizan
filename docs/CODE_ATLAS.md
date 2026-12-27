@@ -3,12 +3,14 @@
 ## Why this ships with the project
 
 Mizan's code is large and genuinely hard to hold in one head, human
-or model: 102 Rust files (137,230 lines) across ten crates, plus 123 Lean
-files (93,741 lines) and 102 proof cards. A newcomer — or a model asked
+or model: 193 Rust files (205,464 lines) across eighteen crates, plus 134 Lean
+files (101,489 lines) and 193 proof cards. A newcomer — or a model asked
 to change one precise region — needs to know what connects to what,
 what a change would touch, and where reality departs from the
 declared architecture. So the project ships its own map-maker:
-`tools/code_atlas.py` (stdlib only), with committed views in
+the Rust `code_atlas` binary (`cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root .`,
+crate `mizan-atlas-tools`, converted from the former
+`tools/code_atlas.py`), with committed views in
 [`docs/code-atlas/`](code-atlas/) and generated data in
 `tools/code-atlas/out/` (git-ignored).
 
@@ -169,48 +171,50 @@ real but near-trivial, since semantic coupling dominates by
 construction; deviation from the declared architecture is 0
 (relative score 1.0). Planted-pattern strength test: at least
 9/10 planted crates detected, at most 1/10 mixed crates false
-alarms (asserted in `tools/test_code_atlas.py`, 30 tests).
+alarms (asserted in the Python original's test suite, 30 tests,
+at that measurement; the Rust conversion is differential-tested
+against that original).
 
 ## Usage
 
 ```sh
 # Fast approximate map + views + summary
-python3 tools/code_atlas.py
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root .
 
 # Compiler-accurate semantic dimension (about a minute here)
-python3 tools/code_atlas.py --run-scip
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --run-scip
 
 # What depends on this file/symbol, through which dimensions?
-python3 tools/code_atlas.py --impact scoring.rs --depth 2
-python3 tools/code_atlas.py --impact verdict --dimensions D3_semantic,D4_proof
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --impact scoring.rs --depth 2
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --impact verdict --dimensions D3_semantic,D4_proof
 
 # Precise line search with stable numeric IDs (fast path, no graph)
-python3 tools/code_atlas.py --search "fn verdict"
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --search "fn verdict"
 
 # Exact declaration search (syntax-level; calls/mentions excluded)
-python3 tools/code_atlas.py --definitions verdict
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --definitions verdict
 
 # Relation-fingerprint similarity and systematic patterns
-python3 tools/code_atlas.py --similar scoring.rs --top 5
-python3 tools/code_atlas.py --patterns
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --similar scoring.rs --top 5
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --patterns
 
 # Measured drift/signal audit and guarded unproven suggestions
-python3 tools/code_atlas.py --audit
-python3 tools/code_atlas.py --suggestions
-python3 tools/code_atlas.py --fuzz-plan          # executes nothing
-python3 tools/code_atlas.py --run-fuzz --fuzz-limit 1
-python3 tools/code_atlas.py --write-baseline atlas-baseline.json
-python3 tools/code_atlas.py --baseline atlas-baseline.json --audit
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --audit
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --suggestions
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --fuzz-plan          # executes nothing
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --run-fuzz --fuzz-limit 1
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --write-baseline atlas-baseline.json
+cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root . --baseline atlas-baseline.json --audit
 
 # Local vs GitHub remote: what exists here but not there (or differs)?
-python3 tools/atlas_remote_diff.py --fetch-remote \
+cargo run --locked -p mizan-atlas-tools --bin atlas_remote_diff -- --fetch-remote \
     --write-remote-manifest /tmp/remote-manifest.json
-python3 tools/atlas_remote_diff.py \
+cargo run --locked -p mizan-atlas-tools --bin atlas_remote_diff -- \
     --remote-manifest /tmp/remote-manifest.json --depth 2
 
-# Tests (synthetic workspace + SCIP protobuf round-trip)
-python3 tools/test_code_atlas.py
-python3 tools/test_atlas_remote_diff.py
+# Tests (Rust crate tests; the Python originals' suites were the
+# differential-testing oracle for the conversion)
+cargo test --locked -p mizan-atlas-tools
 
 # Atlas laws in Lean (tooling proof, beside the tool)
 lean tools/code-atlas/CodeAtlasProofs.lean
@@ -225,10 +229,11 @@ the committed copies should be refreshed in the same change.
 
 ## Local-vs-remote diff layer
 
-`tools/atlas_remote_diff.py` (added 2026-12-20 at Mohamed's request)
+The Rust `atlas_remote_diff` binary (`cargo run --locked -p mizan-atlas-tools --bin atlas_remote_diff --`,
+added 2026-12-20 as `tools/atlas_remote_diff.py` at Mohamed's request)
 compares the local publishable manifest — the same file definition
 and named exclusions as the upload gate in
-`tools/publish_corrections.py`, each file hashed with SHA-256 and
+the Rust `publish_corrections` binary, each file hashed with SHA-256 and
 its git blob SHA-1 — against a remote manifest, and classifies
 every path as identical, differing, local-only, or remote-only,
 with counts over both denominators. Deliberate exclusions (for
@@ -253,7 +258,7 @@ against unverified evidence is never reported as matching GitHub.
 Exit codes separate the three outcomes (0 verified match,
 3 verified difference, 4 unknown; `--require-match` collapses to a
 single gate failure), and the publish gate runs
-`tools/test_atlas_remote_diff.py` so a regression in this rule
+the atlas crate tests so a regression in this rule
 blocks uploading. Hash equality proves byte identity only — not
 that either side is correct, proven, or safe to publish; publishing
 itself stays with the evidence-gated publish tool.
@@ -263,7 +268,7 @@ itself stays with the evidence-gated publish tool.
 A duplicate candidate becomes a refactor only through the loop:
 candidate → impact set → proposed extraction (one shared helper /
 one clear abstraction, not mechanical deletion) → full tests +
-equivalence + fuzz → Lean equivalence/spec-preservation certificate
+direct Rust tests + fuzz → Lean equivalence/spec-preservation certificate
 where a semantic model exists → accept or reject. The objective is
 clarity + proof strength + development speed at huge code size, not
 minimum lines. `CodeAtlasProofs.lean` proves the abstract laws
@@ -330,7 +335,7 @@ unsafe hotspots, sorry/axiom review, and gated compression
 review. Every suggestion carries
 `status: "unproven_suggestion"`, `claimed_as_proven: false`,
 its evidence, and the acceptance gates (review; Lean build with
-no `sorryAx` where a Lean claim is made; Rust tests/equivalence;
+no `sorryAx` where a Lean claim is made; direct Rust tests;
 fuzz/property tests; proof-map/organization gates). Suggestions
 are never edges, never deviation, and never proof coverage;
 disabling them (`suggestions = false`) changes no edge and no
@@ -388,7 +393,7 @@ gated compression reviews); deviation still 0. Atlas tests
 unique-best uniqueness, tied-top-scores refutation, hash-drift
 and drift-candidate predicates, unproven-suggestion
 non-acceptance), compiled with Lean 4.36.0, exit 0, no
-`sorryAx`. These prove the abstract rules, not that this Python
+`sorryAx`. These prove the abstract rules, not that this
 implementation realizes them; that remains an executable-test
 claim.
 
@@ -403,7 +408,7 @@ claim.
   conservative file-unit closure, not exact symbol-level slicing;
   hash IDs assume no collision.  Lean proves the abstract laws in
   `CodeAtlasProofs.lean` under their stated premises; it does not
-  prove this Python implementation realizes those models.  That
+  prove this implementation realizes those models.  That
   correspondence is an executable-test claim only.
 - Lean-side edges are containment + explicit proof-card
   declarations; there is no

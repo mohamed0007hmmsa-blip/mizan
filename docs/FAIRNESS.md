@@ -74,12 +74,13 @@ only format statement.
 Form-block + declared equivalence added, not yet under the
 registry certificate: core WRITE word/symbol prompts and scorer
 (blank/edge whitespace = form defect), custom semantic scorer,
-READ prompts (Python + Rust; scorer already whitespace-tolerant).
+READ prompts (Python + Rust at that date; the Python engine was
+since deleted; scorer already whitespace-tolerant).
 
 Not yet migrated — excluded from fairness-certified headline
 claims until they mount the same contract: semantic, axes,
 compositional scorers/prompts; Python engine families other
-than READ prompt. Their strictness was audited; migration is
+than READ prompt (historical: that engine was since deleted). Their strictness was audited; migration is
 the next rung, not silently claimed done.
 
 ## Evidence

@@ -31,8 +31,10 @@ the registry validator — that is exactly how errors repeat.
 
 ## The forced form
 
-`tools/incident_protocol.py` validates the registry and any packet's
-`incident_review`. Publication (`tools/publish_evidence.py`) rejects
+The Rust `incident_protocol` binary
+(`cargo run --locked -p mizan-seal-incident --bin incident_protocol --`) validates the registry and any packet's
+`incident_review`. Publication (evidence validation in the
+`mizan-publish-tools` crate, run through `publish_corrections`) rejects
 a packet without it. The review must state:
 
 - the registry SHA-256 it was reviewed against (a stale incident
@@ -57,7 +59,7 @@ a packet without it. The review must state:
 Generate the required checklist before starting work:
 
 ```sh
-python3 tools/incident_protocol.py --check-registry --checklist \
+cargo run --locked -p mizan-seal-incident --bin incident_protocol -- --check-registry --checklist \
   --file-pattern 'crates/**' --claim-type prompt --claim-type scoring
 ```
 

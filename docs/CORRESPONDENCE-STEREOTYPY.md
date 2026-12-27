@@ -119,9 +119,9 @@ rules) are forbidden from mentioning the representative, or it
 would stop being fresh and the next novel symbol could slip
 through; the difficulty floor also tests a novel-symbol
 one-cell neighbour. Implemented identically in Rust
-(`uniqueness::enforce_uniqueness_expanded`) and the Python
-reference (`engine.uniqueness.enforce_uniqueness_expanded`),
-so seed-for-seed equivalence holds; constrained tasks are
+(`uniqueness::enforce_uniqueness_expanded`) and, at that date, the
+Python reference (`engine.uniqueness.enforce_uniqueness_expanded`,
+since deleted), so seed-for-seed equivalence held; constrained tasks are
 unchanged. The seed-7 unconstrained battery is kept as a
 regression test: the domain-extension attack now finds 0
 counterexamples among its unique tasks, and the same attack

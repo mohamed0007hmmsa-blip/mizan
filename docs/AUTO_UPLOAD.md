@@ -13,12 +13,13 @@ executable claims, and every assumption labelled as an assumption.
 One command, from the repository root:
 
 ```sh
-python3 tools/publish_corrections.py \
+cargo run --locked -p mizan-publish-tools --bin publish_corrections -- \
   --evidence research/publish-evidence.json \
   --message "Publish verified corrections"
 ```
 
-`tools/publish_corrections.py` then, in order:
+The Rust `publish_corrections` binary (crate `mizan-publish-tools`,
+converted from the former `tools/publish_corrections.py`) then, in order:
 
 1. **Manifest.** Lists every publishable file. Deliberate exclusions are
    named in its output: build output (`target/`, `target-tmp/`,
@@ -38,9 +39,10 @@ python3 tools/publish_corrections.py \
    the full local gate there: `cargo fmt --check`, Clippy with warnings
    denied, the workspace tests, `cargo doc` with warnings denied, the
    proof-map gate, the organization ratchet, the Code Atlas tests, this
-   tool's own tests, the Lean counter, the full Lean build (which fails
-   on any `sorryAx`), and the four Python–Rust equivalence batteries.
-   Equivalence is part of the gate, not an optional extra, and
+   tool's own tests, the Lean counter, and the full Lean build (which fails
+   on any `sorryAx`). The Python reference and its equivalence batteries
+   were deleted; direct Rust tests are part of the gate, not an
+   optional extra, and
    `--skip-gates` is rejected. If the live tree changed while the gate
    ran, the run stops and must be rerun.
 4. **Secret, stale-claim, and license check.** A secret-pattern hit, a
@@ -105,7 +107,7 @@ published, and read back with the improvement it authorises:
       "id": "tested-claim",
       "text": "Exact executable claim",
       "status": "tested",
-      "evidence_refs": [{"path": "tools/test_example.py",
+      "evidence_refs": [{"path": "crates/engine-verify/tests/proptest_scoring.rs",
                          "result": "passed in the full gate"}]
     },
     {
@@ -126,13 +128,13 @@ published, and read back with the improvement it authorises:
     }
   ],
   "refutations_attempted": ["Counterexample or shortcut attempt and outcome"],
-  "file_patterns": ["README.md", "lean/*.lean", "tools/test_*.py"]
+  "file_patterns": ["README.md", "lean/*.lean", "crates/*/src/*.rs"]
 }
 ```
 
 Measured claims additionally require `denominator`, `settings`, and an
 `integrity_seal` object naming a seal file produced by
-`tools/integrity_seal.py` plus its `seal_sha256`. The gate recomputes
+`cargo run --locked -p mizan-seal-incident --bin integrity_seal --` plus its `seal_sha256`. The gate recomputes
 every sealed digest against the frozen manifest: battery file and
 per-task seed/spec/prompt digests, every `lean/*.lean` file plus
 `lean-toolchain`, raw run files with per-row/per-reply digests, the
@@ -148,7 +150,7 @@ local-clock timestamp and hashes of small public seeds prove neither
 time nor absence from training data.
 Refuted claims cite Lean or executable evidence like tested claims. The
 packet does not prove anything by itself; it makes the claim boundary
-machine-checkable, while the Lean build, tests, equivalence, readback,
+machine-checkable, while the Lean build, direct Rust tests, readback,
 and CI supply the evidence.
 
 ## What "automatic" means here
@@ -159,7 +161,7 @@ command, and the command refuses to publish anything unverified,
 assumption-based, divergent, or partial. It does not remove the
 connector's write approval, and it does not watch the filesystem and push
 half-finished edits: an improvement is uploaded when it is complete, its
-evidence packet passes, and the full Lean/test/equivalence gate passes,
+evidence packet passes, and the full Lean/direct-Rust-test gate passes,
 which is the earliest moment uploading it is honest.
 
 ## Comprehensive audit protocol (permanent, 2026-12-20)
@@ -169,7 +171,8 @@ trees matched file by file, while the refuted wording still lived in
 files the correction never opened.  File match proves transfer, not
 completeness.  Permanent rules, enforced in code:
 
-1. **Line-by-line claim audit, blocking.** `tools/audit_claims.py`
+1. **Line-by-line claim audit, blocking.** `cargo run --locked -p gates-b --bin audit_claims -- --source .`
+   (Rust binary in `gates-b`, converted from `tools/audit_claims.py`)
    inventories every publishable file, scans every line, and blocks
    the publish on any refuted wording, any statistic claim in a
    current-facing file that contradicts facts computed from the code,
@@ -185,7 +188,7 @@ completeness.  Permanent rules, enforced in code:
    commit.
 3. **Single source of truth for numbers.** `docs/FACTS.json` is
    generated from the code by
-   `python3 tools/audit_claims.py --write-facts docs/FACTS.json`
+   `cargo run --locked -p gates-b --bin audit_claims -- --source . --write-facts docs/FACTS.json`
    (crate/Rust/Lean file, line, theorem, function and inline-test
    counts; direct external dependencies; lockfile packages; licence).
    The audit fails if the stored facts disagree with the code, so
@@ -203,7 +206,7 @@ harder. `docs/INCIDENT_REGISTRY.json` records 27 incidents with
 triggers, controls, residual risk and completion rules; every
 incident carries at least one machine-checkable control. Every
 evidence packet must carry `incident_review` validated by
-`tools/incident_protocol.py`: registry hash, owner and a different
+`cargo run --locked -p mizan-seal-incident --bin incident_protocol --`: registry hash, owner and a different
 independent verifier, inferred relevant incidents all reviewed, every
 relevant control passing with evidenced path, and a completion claim
 whose scope does not exceed its checked denominator. The publish gate

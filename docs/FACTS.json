@@ -8,7 +8,7 @@
   "functions": "fn declarations in crates/**/*.rs",
   "inline_tests": "#[test] markers in crates/**/*.rs"
  },
- "crates": 10,
+ "crates": 18,
  "crate_names": [
   "engine-audit",
   "engine-cli",
@@ -19,21 +19,29 @@
   "engine-rules",
   "engine-text",
   "engine-uniqueness",
-  "engine-verify"
+  "engine-verify",
+  "gates-b",
+  "mizan-atlas-tools",
+  "mizan-gates-a",
+  "mizan-publish-tools",
+  "mizan-runner-core",
+  "mizan-seal-incident",
+  "mizan-small-tools",
+  "mizan-tools-shared"
  ],
- "rust_files": 102,
- "rust_lines": 137230,
- "rust_functions": 3713,
- "rust_inline_tests": 915,
- "lean_files": 123,
- "lean_lines": 93741,
- "lean_theorems": 4771,
- "lean_print_axioms": 4083,
- "proof_cards": 102,
+ "rust_files": 193,
+ "rust_lines": 205464,
+ "rust_functions": 5564,
+ "rust_inline_tests": 1192,
+ "lean_files": 134,
+ "lean_lines": 101489,
+ "lean_theorems": 5150,
+ "lean_print_axioms": 4456,
+ "proof_cards": 193,
  "direct_external_dependencies": {
   "proptest": "{ version = \"1\", default-features = false, features = [\"std\", \"handle-panics\"] }"
  },
- "lockfile_packages": 26,
+ "lockfile_packages": 34,
  "lockfile_external_packages": 16,
  "licence_apache_2_only": true
 }
