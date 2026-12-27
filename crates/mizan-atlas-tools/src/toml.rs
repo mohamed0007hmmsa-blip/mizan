@@ -1,5 +1,5 @@
 //! TOML subset sufficient for code-atlas.toml: top-level
-//! key = value pairs, [table] headers, strings (basic/literal,
+//! key = value pairs, `[table]` headers, strings (basic/literal,
 //! single/multiline), bool, int, float, arrays, inline tables,
 //! comments. Parse error strings are NOT tomllib's (declared).
 

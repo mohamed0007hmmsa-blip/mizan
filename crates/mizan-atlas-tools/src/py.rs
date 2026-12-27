@@ -95,7 +95,7 @@ pub fn lower(s: &str) -> String {
     s.to_lowercase()
 }
 
-/// s[:n] by chars.
+/// `s[:n]` by chars.
 pub fn char_prefix(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
@@ -105,7 +105,7 @@ pub fn char_len(s: &str) -> usize {
 }
 
 /// Approximate datetime.fromisoformat acceptance (Python 3.11+):
-/// YYYY-MM-DD [ [Tt ] HH:MM[:SS[.frac]] [offset] ] and offset forms
+/// `YYYY-MM-DD [ [Tt ] HH:MM[:SS[.frac]] [offset] ]` and offset forms
 /// ±HH:MM[:SS[.frac]] / ±HHMM / ±HH. Also week dates are accepted by
 /// 3.11+ fromisoformat; not replicated (declared limit).
 pub fn isoformat_valid(s: &str) -> bool {

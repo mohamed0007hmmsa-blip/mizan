@@ -251,7 +251,7 @@ fn match_engine_at(chars: &[char], i: usize) -> Option<(String, String, usize)> 
     }
 }
 
-/// findall for \b<prefix>::([a-z_]+)
+/// `findall for \b<prefix>::([a-z_]+)`
 fn find_prefix_refs(text: &str, prefix: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
     let lit: Vec<char> = format!("{prefix}::").chars().collect();
