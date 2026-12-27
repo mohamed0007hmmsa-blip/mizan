@@ -27,7 +27,37 @@
 //!   | shift(a,dx,dy) | mx(a) | my(a) | rot(a) | scale(a,k)
 //! ```
 //! Every finite drawing is describable: row-run unions are the
-//! fallback. V1 taught-format text is still accepted.
+//! fallback.
+//!
+//! READ ruler v2 (2026-12-25 next33, red/blue cycle 2):
+//! the READ scorer accepts exactly the taught grammar below
+//! ([`gate_read_description`]: 12 heads, 21 regions, canonical
+//! form/bounds, checked SIZE) and rejects everything else —
+//! v1 ROW/COLORS/SYMBOLS/PARITY/MIRROR/RULE/SHAPE/MODE/UNIQUE,
+//! sugar RECT/FRAME/CIRCLE/RING/ELLIPSE/LINE/STEPS/POLY,
+//! TASK/SEED bookkeeping, and the untaught `none` region are
+//! refused, never silently accepted or stripped
+//! ([`regenerate_read`]). `regenerate_dsl` itself stays the
+//! internal evaluator (v1/sugar still parse there for internal
+//! round-trips); only the READ path is taught-only. MIRRORX/Y/
+//! BOTH copy FILLED cells onto their reflections and never
+//! overwrite with empty (what "reflect the drawing onto
+//! itself" says; mirroring after a FILL copies the fill too).
+//! The economy reference is a search reference
+//! ([`encode_optimal`]: declared strategy space A-E plus
+//! merged runs, near-fold+patch, region algebra and greedy
+//! dictionary restarts, all verified, shortest wins) —
+//! shortest over that declared space, NOT a proven absolute
+//! minimum; a stronger future search can beat it and
+//! economy2 = min(1.25, reference/model) plus the length
+//! ratio will show it instead of capping it away at 1.0.
+//! Gated READ count (diagnostic, headline=false until the
+//! anti-cheat gate passes): correct AND economy2 >= tau(size)
+//! AND (not pure rect-transcription shape OR economy2 >=
+//! 0.99), on the discriminating-task denominator (tasks where
+//! fill+deviation transcription is not already
+//! reference-optimal); raw counts printed beside it. Old READ
+//! economy scores are history, not comparable to ruler v2.
 
 use engine_core::blocks::{Block, Drawing};
 use std::collections::BTreeMap;
@@ -37,7 +67,7 @@ type Grid = Vec<Vec<Cell>>;
 type Mask = Vec<Vec<bool>>;
 
 /// Rules taught to the model before a READ task (DSL v2).
-pub const DSL_V2_RULES: &str = "Description language (the engine understands exactly this; learn it, then give the SHORTEST description in this language that regenerates exactly this drawing):\nSIZE w h\nPAINT region color symbol   -- paint a region; PAINT region . erases\nFILL color symbol | FILL .  -- whole grid\nregion: all, rect(x0,y0,x1,y1), frame(x0,y0,x1,y1,t) border,\n circle(cx,cy,r), ring(cx,cy,r), ellipse(cx,cy,rx,ry),\n line(x0,y0,x1,y1), steps(x0,y0,dx,dy,n) staircase,\n poly(x,y;x,y;...) filled polygon, parity(0|1) checkerboard,\n bands(x,k,phase) or bands(y,k,phase) stripes,\n union(a,b) inter(a,b) sub(a,b) xor(a,b) not(a),\n shift(a,dx,dy) mx(a) my(a) rot(a) scale(a,k) transforms\nMIRRORX | MIRRORY | MIRRORBOTH -- reflect drawing onto itself\nTILE px py -- repeat top-left tile; SHIFT dx dy; FLIPX FLIPY ROT90\nEND\nCoordinates are 0-based, x right, y down. Lines apply in order.\nExamples: a red frame: SIZE 5 5 / PAINT frame(0,0,4,4,1) red * / END.\nA checkerboard: SIZE 4 4 / FILL blue o / PAINT parity(0) red * / END.\nA disc with a hole: PAINT sub(circle(4,4,4),circle(4,4,2)) green #.\nAny correct description is accepted; shorter correct scores higher economy. The shortest possible is judged inside this language only.";
+pub const DSL_V2_RULES: &str = "Description language (the engine understands exactly this and nothing else; learn it, then give the SHORTEST description in this language that regenerates exactly this drawing):\nSIZE w h\nPAINT region color symbol   -- paint a region; PAINT region . erases\nFILL color symbol | FILL .  -- whole grid\nregion: all, rect(x0,y0,x1,y1), frame(x0,y0,x1,y1,t) border,\n circle(cx,cy,r), ring(cx,cy,r), ellipse(cx,cy,rx,ry),\n line(x0,y0,x1,y1), steps(x0,y0,dx,dy,n) staircase,\n poly(x,y;x,y;...) filled polygon, parity(0|1) checkerboard,\n bands(x,k,phase) or bands(y,k,phase) stripes,\n union(a,b) inter(a,b) sub(a,b) xor(a,b) not(a),\n shift(a,dx,dy) mx(a) my(a) rot(a) scale(a,k) transforms\nMIRRORX | MIRRORY | MIRRORBOTH -- copy filled cells onto their reflections (empty cells never overwrite; mirroring after a FILL copies the fill too)\nTILE px py -- repeat top-left tile; SHIFT dx dy; FLIPX FLIPY ROT90\nEND\nCoordinates are 0-based, x right, y down. Lines apply in order.\nExact form (the scorer rejects anything else): SIZE first exactly once, END last exactly once; exactly single spaces inside a line, no tabs or other whitespace, no spaces inside a region; canonical decimal integers only (no +, no leading zeros, no -0); coordinates inside the grid and rect/frame corners in order; frame thickness t, circle/ring radius, ellipse radii, scale factor and bands k between 1 and max(w,h) (circle radius may be 0); bands phase in [0, 2k); shift and SHIFT offsets with |dx| < w and |dy| < h; steps count n in [1, 2*max(w,h)] and |dx| <= w, |dy| <= h; poly at least 3 points inside the grid; TILE px in [1,w], py in [1,h]; ROT90 only on a square grid; colour is lowercase letters, symbol is exactly one character other than '.'; region nesting at most 64 deep. Declared equivalences only: blank lines are ignored, CRLF line endings, and leading/trailing spaces on a line never change correctness (form defect only).\nExamples: a red frame: SIZE 5 5 / PAINT frame(0,0,4,4,1) red * / END.\nA checkerboard: SIZE 4 4 / FILL blue o / PAINT parity(0) red * / END.\nA disc with a hole: PAINT sub(circle(4,4,4),circle(4,4,2)) green #.\nAny correct description in this language is accepted; correctness is exact regeneration. Economy (reported separately, ruler v2): economy = min(1.25, reference_length / your_length) if correct, else 0, where the reference is the shortest description the engine's declared search finds in this language (not a proven absolute minimum). The gated READ count additionally requires economy >= tau(size) with tau = 0.85 if max(w,h) <= 5, 0.80 if max(w,h) <= 8, else 0.75, and a pure rect-transcription description (only FILL and PAINT of rect/union-of-rects) counts only at economy >= 0.99; gated counts use the discriminating-task denominator (tasks where fill+deviation transcription is not already reference-optimal), raw counts beside them. READ is diagnostic (headline=false) until the anti-cheat gate passes.";
 
 // ---------- region evaluation ----------
 
@@ -454,6 +484,8 @@ pub fn regenerate_dsl(text: &str) -> Result<Drawing, String> {
         matches!(
             head,
             "PAINT"
+                | "FILL"
+                | "TILE"
                 | "MIRRORX"
                 | "MIRRORY"
                 | "MIRRORBOTH"
@@ -608,7 +640,11 @@ pub fn regenerate_dsl(text: &str) -> Result<Drawing, String> {
                             grid[y][x] = src[y][w - 1 - x].clone();
                         } else if ln == "FLIPY" {
                             grid[y][x] = src[h - 1 - y][x].clone();
-                        } else {
+                        } else if src[y][x].is_some() {
+                            // Copy-filled semantics (READ ruler
+                            // v2): mirror copies filled cells
+                            // onto reflections, never overwrites
+                            // with empty.
                             if ln != "MIRRORY" {
                                 grid[y][w - 1 - x] = src[y][x].clone();
                             }
@@ -692,6 +728,1325 @@ pub fn regenerate_dsl(text: &str) -> Result<Drawing, String> {
     Drawing::try_from_cells(w, h, blocks)
 }
 
+// ---------- READ taught-grammar gate (ruler v2) ----------
+
+/// Line heads taught by [`DSL_V2_RULES`]. Anything else (v1
+/// ROW/COLORS/SYMBOLS/PARITY/MIRROR/RULE/SHAPE/MODE/UNIQUE,
+/// sugar RECT/FRAME/CIRCLE/RING/ELLIPSE/LINE/STEPS/POLY,
+/// TASK/SEED bookkeeping) is rejected on the READ path.
+pub const READ_TAUGHT_HEADS: [&str; 12] = [
+    "SIZE",
+    "PAINT",
+    "FILL",
+    "MIRRORX",
+    "MIRRORY",
+    "MIRRORBOTH",
+    "TILE",
+    "SHIFT",
+    "FLIPX",
+    "FLIPY",
+    "ROT90",
+    "END",
+];
+
+/// Region names taught by [`DSL_V2_RULES`] (21; `none` is not
+/// taught and is rejected).
+pub const READ_TAUGHT_REGIONS: [&str; 21] = [
+    "all", "rect", "frame", "circle", "ring", "ellipse", "line", "steps", "poly", "parity",
+    "bands", "union", "inter", "sub", "xor", "not", "shift", "mx", "my", "rot", "scale",
+];
+
+fn canon_int(s: &str) -> Option<i64> {
+    if s.is_empty() {
+        return None;
+    }
+    let digits = s.strip_prefix('-').unwrap_or(s);
+    if digits.is_empty()
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+        || (digits.len() > 1 && digits.starts_with('0'))
+        || s == "-0"
+    {
+        return None;
+    }
+    s.parse::<i64>().ok()
+}
+
+struct RegionGate<'a> {
+    s: &'a [u8],
+    i: usize,
+    w: i64,
+    h: i64,
+    nodes: usize,
+}
+
+impl RegionGate<'_> {
+    fn eat(&mut self, c: u8) -> Result<(), String> {
+        if self.i < self.s.len() && self.s[self.i] == c {
+            self.i += 1;
+            Ok(())
+        } else {
+            Err(format!("expected {} in region", c as char))
+        }
+    }
+    fn ident(&mut self) -> Result<String, String> {
+        let st = self.i;
+        while self.i < self.s.len() && self.s[self.i].is_ascii_alphabetic() {
+            self.i += 1;
+        }
+        if st == self.i {
+            return Err("expected region name".into());
+        }
+        Ok(String::from_utf8_lossy(&self.s[st..self.i]).into_owned())
+    }
+    fn int(&mut self) -> Result<i64, String> {
+        let st = self.i;
+        if self.i < self.s.len() && self.s[self.i] == b'-' {
+            self.i += 1;
+        }
+        while self.i < self.s.len() && self.s[self.i].is_ascii_digit() {
+            self.i += 1;
+        }
+        let tok = std::str::from_utf8(&self.s[st..self.i]).map_err(|_| "bad int")?;
+        canon_int(tok).ok_or_else(|| format!("non-canonical integer {tok:?} in region"))
+    }
+    fn ints(&mut self, n: usize) -> Result<Vec<i64>, String> {
+        self.eat(b'(')?;
+        let mut v = Vec::new();
+        for k in 0..n {
+            if k > 0 {
+                self.eat(b',')?;
+            }
+            v.push(self.int()?);
+        }
+        self.eat(b')')?;
+        Ok(v)
+    }
+    fn in_x(&self, x: i64) -> Result<(), String> {
+        if (0..self.w).contains(&x) {
+            Ok(())
+        } else {
+            Err(format!("x {x} outside grid"))
+        }
+    }
+    fn in_y(&self, y: i64) -> Result<(), String> {
+        if (0..self.h).contains(&y) {
+            Ok(())
+        } else {
+            Err(format!("y {y} outside grid"))
+        }
+    }
+    fn region(&mut self, depth: usize) -> Result<(), String> {
+        if depth > 64 {
+            return Err("region nesting > 64".into());
+        }
+        self.nodes += 1;
+        if self.nodes > 10_000 {
+            return Err("region node cap".into());
+        }
+        let name = self.ident()?;
+        if !READ_TAUGHT_REGIONS.contains(&name.as_str()) {
+            return Err(format!("untaught region {name:?}"));
+        }
+        let maxd = self.w.max(self.h);
+        match name.as_str() {
+            "all" => Ok(()),
+            "rect" | "frame" | "line" => {
+                let v = self.ints(if name == "frame" { 5 } else { 4 })?;
+                self.in_x(v[0])?;
+                self.in_y(v[1])?;
+                self.in_x(v[2])?;
+                self.in_y(v[3])?;
+                if name != "line" && (v[2] < v[0] || v[3] < v[1]) {
+                    return Err("corners out of order".into());
+                }
+                if name == "frame" && !(1..=maxd).contains(&v[4]) {
+                    return Err("frame thickness out of range".into());
+                }
+                Ok(())
+            }
+            "circle" | "ring" => {
+                let v = self.ints(3)?;
+                self.in_x(v[0])?;
+                self.in_y(v[1])?;
+                let lo = if name == "ring" { 1 } else { 0 };
+                if !(lo..=maxd).contains(&v[2]) {
+                    return Err("radius out of range".into());
+                }
+                Ok(())
+            }
+            "ellipse" => {
+                let v = self.ints(4)?;
+                self.in_x(v[0])?;
+                self.in_y(v[1])?;
+                if !(1..=maxd).contains(&v[2]) || !(1..=maxd).contains(&v[3]) {
+                    return Err("ellipse radii out of range".into());
+                }
+                Ok(())
+            }
+            "steps" => {
+                let v = self.ints(5)?;
+                self.in_x(v[0])?;
+                self.in_y(v[1])?;
+                if v[2].abs() > self.w || v[3].abs() > self.h || !(1..=2 * maxd).contains(&v[4]) {
+                    return Err("steps args out of range".into());
+                }
+                Ok(())
+            }
+            "poly" => {
+                self.eat(b'(')?;
+                let mut pts = 0usize;
+                loop {
+                    let x = self.int()?;
+                    self.eat(b',')?;
+                    let y = self.int()?;
+                    self.in_x(x)?;
+                    self.in_y(y)?;
+                    pts += 1;
+                    if pts > 4 * (self.w + self.h) as usize {
+                        return Err("poly point cap".into());
+                    }
+                    if self.eat(b';').is_err() {
+                        break;
+                    }
+                }
+                self.eat(b')')?;
+                if pts < 3 {
+                    return Err("poly needs >=3 points".into());
+                }
+                Ok(())
+            }
+            "parity" => {
+                let v = self.ints(1)?;
+                if v[0] != 0 && v[0] != 1 {
+                    return Err("parity takes 0 or 1".into());
+                }
+                Ok(())
+            }
+            "bands" => {
+                self.eat(b'(')?;
+                let axis = self.ident()?;
+                if axis != "x" && axis != "y" {
+                    return Err("bands axis must be x or y".into());
+                }
+                self.eat(b',')?;
+                let k = self.int()?;
+                self.eat(b',')?;
+                let phase = self.int()?;
+                self.eat(b')')?;
+                if !(1..=maxd).contains(&k) || !(0..2 * k).contains(&phase) {
+                    return Err("bands k/phase out of canonical range".into());
+                }
+                Ok(())
+            }
+            "union" | "inter" | "sub" | "xor" => {
+                self.eat(b'(')?;
+                self.region(depth + 1)?;
+                self.eat(b',')?;
+                self.region(depth + 1)?;
+                self.eat(b')')
+            }
+            "not" | "mx" | "my" | "rot" => {
+                self.eat(b'(')?;
+                self.region(depth + 1)?;
+                self.eat(b')')
+            }
+            "shift" => {
+                self.eat(b'(')?;
+                self.region(depth + 1)?;
+                self.eat(b',')?;
+                let dx = self.int()?;
+                self.eat(b',')?;
+                let dy = self.int()?;
+                self.eat(b')')?;
+                if dx.abs() >= self.w || dy.abs() >= self.h {
+                    return Err("shift outside grid extent".into());
+                }
+                Ok(())
+            }
+            "scale" => {
+                self.eat(b'(')?;
+                self.region(depth + 1)?;
+                self.eat(b',')?;
+                let k = self.int()?;
+                self.eat(b')')?;
+                if !(1..=maxd).contains(&k) {
+                    return Err("scale factor out of range".into());
+                }
+                Ok(())
+            }
+            _ => unreachable!(),
+        }
+    }
+}
+
+fn valid_read_color(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase())
+}
+
+fn valid_read_symbol(s: &str) -> bool {
+    let mut ch = s.chars();
+    matches!((ch.next(), ch.next()), (Some(c), None) if c != '.' && !c.is_whitespace())
+}
+
+/// Full taught-grammar gate for READ answers (ruler v2):
+/// heads + regions + canonical form/bounds, checked SIZE
+/// (checked_mul via `description::check_grid_size`, 1M-cell
+/// cap — no wrap, no huge allocation). Declared equivalences
+/// only: blank lines ignored, CRLF, leading/trailing spaces
+/// on a line. Returns (w, h).
+pub fn gate_read_description(text: &str) -> Result<(usize, usize), String> {
+    if text.chars().count() > 1_000_000 {
+        return Err("description length cap".into());
+    }
+    if text
+        .chars()
+        .any(|c| c.is_whitespace() && !matches!(c, ' ' | '\n' | '\r'))
+    {
+        return Err("tab/other whitespace not in taught form".into());
+    }
+    let mut lines: Vec<&str> = Vec::new();
+    for raw in text.split('\n') {
+        let ln = raw.strip_suffix('\r').unwrap_or(raw);
+        if ln.contains('\r') {
+            return Err("stray CR".into());
+        }
+        let t = ln.trim_matches(' ');
+        if t.is_empty() {
+            continue; // declared: blank lines ignored
+        }
+        if t.contains("  ") {
+            return Err(format!("double space in {t:?}"));
+        }
+        lines.push(t);
+    }
+    if lines.len() < 2 || lines.len() > 10_000 {
+        return Err("line count out of range".into());
+    }
+    if *lines.last().unwrap() != "END" {
+        return Err("must end with END".into());
+    }
+    if lines.iter().filter(|l| **l == "END").count() != 1 {
+        return Err("duplicate END".into());
+    }
+    let st: Vec<&str> = lines[0].split(' ').collect();
+    if st.len() != 3 || st[0] != "SIZE" {
+        return Err("first line must be SIZE w h".into());
+    }
+    let w = canon_int(st[1]).filter(|v| *v > 0).ok_or("bad SIZE w")? as usize;
+    let h = canon_int(st[2]).filter(|v| *v > 0).ok_or("bad SIZE h")? as usize;
+    crate::description::check_grid_size(w, h)?;
+    for ln in &lines[1..lines.len() - 1] {
+        let toks: Vec<&str> = ln.split(' ').collect();
+        let head = toks[0];
+        if !READ_TAUGHT_HEADS.contains(&head) || head == "SIZE" || head == "END" {
+            return Err(format!("untaught/misplaced line head {head:?}"));
+        }
+        match head {
+            "PAINT" => {
+                let ok_val = (toks.len() == 3 && toks[2] == ".")
+                    || (toks.len() == 4 && valid_read_color(toks[2]) && valid_read_symbol(toks[3]));
+                if !ok_val {
+                    return Err(format!("bad PAINT value in {ln:?}"));
+                }
+                let mut p = RegionGate {
+                    s: toks[1].as_bytes(),
+                    i: 0,
+                    w: w as i64,
+                    h: h as i64,
+                    nodes: 0,
+                };
+                p.region(0)?;
+                if p.i != toks[1].len() {
+                    return Err(format!("trailing region text in {ln:?}"));
+                }
+            }
+            "FILL" => {
+                let ok = (toks.len() == 2 && toks[1] == ".")
+                    || (toks.len() == 3 && valid_read_color(toks[1]) && valid_read_symbol(toks[2]));
+                if !ok {
+                    return Err(format!("bad FILL in {ln:?}"));
+                }
+            }
+            "MIRRORX" | "MIRRORY" | "MIRRORBOTH" | "FLIPX" | "FLIPY" | "ROT90" => {
+                if toks.len() != 1 {
+                    return Err(format!("bad {head} line"));
+                }
+                if head == "ROT90" && w != h {
+                    return Err("ROT90 needs square".into());
+                }
+            }
+            "TILE" => {
+                if toks.len() != 3 {
+                    return Err("bad TILE".into());
+                }
+                let px = canon_int(toks[1]).ok_or("bad TILE px")?;
+                let py = canon_int(toks[2]).ok_or("bad TILE py")?;
+                if !(1..=w as i64).contains(&px) || !(1..=h as i64).contains(&py) {
+                    return Err("TILE out of range".into());
+                }
+            }
+            "SHIFT" => {
+                if toks.len() != 3 {
+                    return Err("bad SHIFT".into());
+                }
+                let dx = canon_int(toks[1]).ok_or("bad SHIFT dx")?;
+                let dy = canon_int(toks[2]).ok_or("bad SHIFT dy")?;
+                if dx.abs() >= w as i64 || dy.abs() >= h as i64 {
+                    return Err("SHIFT outside grid extent".into());
+                }
+            }
+            _ => return Err(format!("unhandled head {head}")),
+        }
+    }
+    Ok((w, h))
+}
+
+/// READ-path regeneration: taught-grammar gate first, then the
+/// fixed-mirror evaluator. Untaught rules are refused, never
+/// accepted or stripped. (Internal round-trips keep using
+/// [`regenerate_dsl`] / `description::regenerate_drawing`.)
+pub fn regenerate_read(text: &str) -> Result<Drawing, String> {
+    let (w, h) = gate_read_description(text)?;
+    // SIZE/END with no operation lines: the empty drawing.
+    if text.lines().filter(|l| !l.trim().is_empty()).count() == 2 {
+        return Drawing::try_empty(w, h);
+    }
+    match regenerate_dsl(text) {
+        Ok(d) => Ok(d),
+        // A gate-passed description that regenerates the
+        // all-empty drawing (SIZE/END, FILL ., erase-all) is
+        // a valid taught answer with partial content, not a
+        // form failure. The internal evaluator rejects empty
+        // drawings for round-trip purposes; the READ path
+        // must score them (honest-incorrect batches depend
+        // on this). Caught by product remeasurement:
+        // honest-incorrect official batch was 0/240.
+        Err(e) if e.contains("empty drawing") => Drawing::try_empty(w, h),
+        Err(e) => Err(e),
+    }
+}
+
+/// Normalised description length (whitespace collapsed), the
+/// length economy is computed over.
+pub fn read_norm_len(text: &str) -> usize {
+    text.lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+        .chars()
+        .count()
+}
+
+/// Economy ruler v2: min(1.25, reference/model) if correct,
+/// else 0. Beating the search reference is visible (>1)
+/// instead of capped away at 1.0.
+pub fn read_economy(correct: bool, reference_len: usize, model_len: usize) -> f64 {
+    if correct && model_len > 0 {
+        (reference_len as f64 / model_len as f64).min(1.25)
+    } else {
+        0.0
+    }
+}
+
+/// Size-aware gated-READ threshold tau(size), stated in the
+/// prompt: 0.85 (max <= 5), 0.80 (max <= 8), else 0.75.
+pub fn read_tau(w: usize, h: usize) -> f64 {
+    let m = w.max(h);
+    if m <= 5 {
+        0.85
+    } else if m <= 8 {
+        0.80
+    } else {
+        0.75
+    }
+}
+
+/// Pure rect-transcription shape: only FILL + PAINT of
+/// rect/union-of-rects regions.
+pub fn read_transcription_shape(text: &str) -> bool {
+    for ln in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if ln.starts_with("SIZE ") || ln == "END" || ln.starts_with("FILL ") {
+            continue;
+        }
+        if let Some(rest) = ln.strip_prefix("PAINT ") {
+            let region = rest.split(' ').next().unwrap_or("");
+            let mut names_ok = true;
+            let mut cur = String::new();
+            for c in region.chars() {
+                if c.is_ascii_alphabetic() {
+                    cur.push(c);
+                } else {
+                    if !cur.is_empty() && cur != "rect" && cur != "union" {
+                        names_ok = false;
+                    }
+                    cur.clear();
+                }
+            }
+            if names_ok {
+                continue;
+            }
+        }
+        return false;
+    }
+    true
+}
+
+/// Gated READ verdict (diagnostic): correct AND economy2 >=
+/// tau(size) AND (not transcription shape OR economy2 >= 0.99).
+/// Correctness itself is never gated; this is the compression-
+/// evidence count, reported on the discriminating denominator
+/// with raw counts beside it.
+pub fn read_gated(correct: bool, economy: f64, w: usize, h: usize, text: &str) -> bool {
+    correct && economy >= read_tau(w, h) && (!read_transcription_shape(text) || economy >= 0.99)
+}
+
+// ---------- search-reference candidates (ruler v2) ----------
+// Merged runs, fill+deviation, near-fold+patch, region
+// algebra and greedy dictionary restarts, ported from the
+// red/blue cycle-2 blue prototype. Every candidate is
+// verified through the taught-grammar gate before it can
+// become the reference; the reference is the shortest over
+// this declared space, not a proven absolute minimum.
+// Compute budget (declared): greedy+algebra run only when
+// w*h <= 900 (product READ sizes are far below; larger
+// drawings use strategies A-E + merged + near-fold).
+
+fn cover_mask(m: &Mask) -> Vec<String> {
+    let (h, w) = (m.len(), m[0].len());
+    let mut used = vec![vec![false; w]; h];
+    let mut rects = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            if used[y][x] || !m[y][x] {
+                continue;
+            }
+            let mut x1 = x;
+            while x1 + 1 < w && !used[y][x1 + 1] && m[y][x1 + 1] {
+                x1 += 1;
+            }
+            let mut y1 = y;
+            'grow: while y1 + 1 < h {
+                for xx in x..=x1 {
+                    if used[y1 + 1][xx] || !m[y1 + 1][xx] {
+                        break 'grow;
+                    }
+                }
+                y1 += 1;
+            }
+            for row in used.iter_mut().take(y1 + 1).skip(y) {
+                for cell in row.iter_mut().take(x1 + 1).skip(x) {
+                    *cell = true;
+                }
+            }
+            rects.push(format!("rect({x},{y},{x1},{y1})"));
+        }
+    }
+    rects
+}
+
+fn deviation_lines(cur: &Grid, target: &Grid) -> Vec<String> {
+    let mut values: Vec<Cell> = Vec::new();
+    for c in target.iter().flatten() {
+        if !values.contains(c) {
+            values.push(c.clone());
+        }
+    }
+    let mut lines = Vec::new();
+    for v in &values {
+        let m: Mask = (0..target.len())
+            .map(|y| {
+                (0..target[0].len())
+                    .map(|x| &target[y][x] == v && &cur[y][x] != v)
+                    .collect()
+            })
+            .collect();
+        for chunk in cover_mask(&m).chunks(64) {
+            lines.push(format!("PAINT {} {}", union_text(chunk), val_text(v)));
+        }
+    }
+    lines
+}
+
+fn dominant_cell(grid: &Grid) -> Cell {
+    let mut counts: BTreeMap<Cell, usize> = BTreeMap::new();
+    for c in grid.iter().flatten() {
+        *counts.entry(c.clone()).or_default() += 1;
+    }
+    counts
+        .into_iter()
+        .max_by_key(|(_, n)| *n)
+        .map(|(v, _)| v)
+        .unwrap_or(None)
+}
+
+fn wrap_text(w: usize, h: usize, lines: &[String]) -> String {
+    format!("SIZE {w} {h}\n{}\nEND", lines.join("\n"))
+}
+
+/// Fill-dominant + deviation transcription text (the copy
+/// strategy the discriminating denominator is defined against).
+pub fn fill_deviation_text(d: &Drawing) -> String {
+    let grid = grid_of(d);
+    let base = dominant_cell(&grid);
+    let cur = vec![vec![base.clone(); d.width]; d.height];
+    let mut lines = vec![format!("FILL {}", val_text(&base))];
+    lines.extend(deviation_lines(&cur, &grid));
+    wrap_text(d.width, d.height, &lines)
+}
+
+/// Discriminating task: fill+deviation transcription is not
+/// already reference-optimal (its economy2 < 0.99). Counting
+/// non-discriminating tasks as compression evidence was the
+/// red leak; excluding them from the gated denominator is
+/// the declared fix.
+pub fn read_discriminating(d: &Drawing, reference_len: usize) -> bool {
+    let fd = fill_deviation_text(d);
+    let correct = regenerate_read(&fd).map(|r| &r == d).unwrap_or(false);
+    read_economy(correct, reference_len, read_norm_len(&fd)) < 0.99
+}
+
+fn merged_runs_text(grid: &Grid, transpose: bool) -> String {
+    let (h, w) = (grid.len(), grid[0].len());
+    let gg: Grid = if transpose {
+        (0..w)
+            .map(|x| (0..h).map(|y| grid[y][x].clone()).collect())
+            .collect()
+    } else {
+        grid.to_vec()
+    };
+    let mut rects: Vec<(usize, usize, usize, usize, Cell)> = Vec::new();
+    for (y, row) in gg.iter().enumerate() {
+        let mut x = 0usize;
+        while x < row.len() {
+            if row[x].is_none() {
+                x += 1;
+                continue;
+            }
+            let x0 = x;
+            let v = row[x].clone();
+            while x + 1 < row.len() && row[x + 1] == v {
+                x += 1;
+            }
+            let x1 = x;
+            x += 1;
+            if let Some(r) = rects
+                .iter_mut()
+                .find(|r| r.0 == x0 && r.2 == x1 && r.3 + 1 == y && r.4 == v)
+            {
+                r.3 = y;
+            } else {
+                rects.push((x0, y, x1, y, v));
+            }
+        }
+    }
+    let mut lines: Vec<String> = rects
+        .iter()
+        .map(|(x0, y0, x1, y1, v)| {
+            if transpose {
+                format!("PAINT rect({y0},{x0},{y1},{x1}) {}", val_text(v))
+            } else {
+                format!("PAINT rect({x0},{y0},{x1},{y1}) {}", val_text(v))
+            }
+        })
+        .collect();
+    if lines.is_empty() {
+        lines.push("FILL .".into());
+    }
+    wrap_text(w, h, &lines)
+}
+
+fn near_fold_candidates(grid: &Grid) -> Vec<String> {
+    let (h, w) = (grid.len(), grid[0].len());
+    let mut bodies: Vec<Vec<String>> = Vec::new();
+    for (cmd, dw, dh) in [
+        ("MIRRORX", w.div_ceil(2), h),
+        ("MIRRORY", w, h.div_ceil(2)),
+        ("MIRRORBOTH", w.div_ceil(2), h.div_ceil(2)),
+    ] {
+        let sub: Grid = grid[..dh].iter().map(|r| r[..dw].to_vec()).collect();
+        let mut variants = vec![paint_lines(&sub, &None)];
+        let mut counts: BTreeMap<Cell, usize> = BTreeMap::new();
+        for c in sub.iter().flatten() {
+            *counts.entry(c.clone()).or_default() += 1;
+        }
+        for base in counts.keys() {
+            let mut l = vec![format!("FILL {}", val_text(base))];
+            l.extend(paint_lines(&sub, base));
+            variants.push(l);
+        }
+        for mut l in variants {
+            l.push(cmd.into());
+            bodies.push(l);
+        }
+    }
+    for py in 1..h {
+        for px in 1..w {
+            if px * py >= w * h / 2 {
+                continue;
+            }
+            let sub: Grid = grid[..py].iter().map(|r| r[..px].to_vec()).collect();
+            if sub.iter().flatten().all(|c| c.is_none()) {
+                continue;
+            }
+            let mut l = paint_lines(&sub, &None);
+            l.push(format!("TILE {px} {py}"));
+            bodies.push(l);
+            let base = dominant_cell(&sub);
+            let mut l2 = vec![format!("FILL {}", val_text(&base))];
+            l2.extend(paint_lines(&sub, &base));
+            l2.push(format!("TILE {px} {py}"));
+            bodies.push(l2);
+        }
+    }
+    let mut out = Vec::new();
+    for body in bodies {
+        let text = wrap_text(w, h, &body);
+        let cur: Grid = match regenerate_dsl(&text) {
+            Ok(d) => grid_of(&d),
+            Err(e) if e.contains("empty drawing") => vec![vec![None; w]; h],
+            Err(_) => continue,
+        };
+        if cur.len() != h || cur[0].len() != w {
+            continue;
+        }
+        let mut l = body;
+        l.extend(deviation_lines(&cur, grid));
+        out.push(wrap_text(w, h, &l));
+    }
+    out
+}
+
+fn region_mask_of(expr: &str, w: usize, h: usize) -> Option<Mask> {
+    let text = format!("SIZE {w} {h}\nPAINT {expr} red *\nEND");
+    regenerate_dsl(&text).ok().map(|d| {
+        (0..h)
+            .map(|y| (0..w).map(|x| d.at(x, y).is_some()).collect())
+            .collect()
+    })
+}
+
+fn expr_for_mask(m: &Mask, cache: &mut std::collections::HashMap<String, Option<Mask>>) -> String {
+    let (h, w) = (m.len(), m[0].len());
+    let exact = union_text(&cover_mask(m));
+    let mut best = exact.clone();
+    let mut best_len = best.len();
+    let pts: Vec<(usize, usize)> = (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .filter(|&(x, y)| m[y][x])
+        .collect();
+    if pts.is_empty() {
+        return "sub(all,all)".into();
+    }
+    let (x0, x1) = (
+        pts.iter().map(|p| p.0).min().unwrap(),
+        pts.iter().map(|p| p.0).max().unwrap(),
+    );
+    let (y0, y1) = (
+        pts.iter().map(|p| p.1).min().unwrap(),
+        pts.iter().map(|p| p.1).max().unwrap(),
+    );
+    let mut approx: Vec<String> = vec![
+        "all".into(),
+        "parity(0)".into(),
+        "parity(1)".into(),
+        format!("rect({x0},{y0},{x1},{y1})"),
+        format!("inter(rect({x0},{y0},{x1},{y1}),parity(0))"),
+        format!("inter(rect({x0},{y0},{x1},{y1}),parity(1))"),
+        format!("line({x0},{y0},{x1},{y1})"),
+        format!("line({x0},{y1},{x1},{y0})"),
+    ];
+    for k in 2..=6usize {
+        for phase in 0..k {
+            approx.push(format!("bands(x,{k},{phase})"));
+            approx.push(format!("bands(y,{k},{phase})"));
+            approx.push(format!(
+                "inter(rect({x0},{y0},{x1},{y1}),bands(x,{k},{phase}))"
+            ));
+            approx.push(format!(
+                "inter(rect({x0},{y0},{x1},{y1}),bands(y,{k},{phase}))"
+            ));
+        }
+    }
+    for t in 1..=3usize {
+        approx.push(format!("frame({x0},{y0},{x1},{y1},{t})"));
+        approx.push(format!("frame(0,0,{},{},{t})", w - 1, h - 1));
+    }
+    let (cx, cy) = ((x0 + x1) / 2, (y0 + y1) / 2);
+    for r in 0..=w.max(h) {
+        approx.push(format!("circle({cx},{cy},{r})"));
+        if r > 0 {
+            approx.push(format!("ring({cx},{cy},{r})"));
+        }
+    }
+    for rx in [
+        ((x1 - x0) / 2).max(1),
+        ((x1 - x0) / 2 + 1).max(1),
+        (x1 - x0).max(1),
+    ] {
+        for ry in [
+            ((y1 - y0) / 2).max(1),
+            ((y1 - y0) / 2 + 1).max(1),
+            (y1 - y0).max(1),
+        ] {
+            approx.push(format!("ellipse({cx},{cy},{rx},{ry})"));
+        }
+    }
+    let left: Mask = (0..h)
+        .map(|y| (0..w).map(|x| m[y][x] && x < w.div_ceil(2)).collect())
+        .collect();
+    let top: Mask = (0..h)
+        .map(|y| (0..w).map(|x| m[y][x] && y < h.div_ceil(2)).collect())
+        .collect();
+    let quarter: Mask = (0..h)
+        .map(|y| {
+            (0..w)
+                .map(|x| m[y][x] && x < w.div_ceil(2) && y < h.div_ceil(2))
+                .collect()
+        })
+        .collect();
+    for (sub, tf) in [(&left, "mx"), (&top, "my")] {
+        let a = union_text(&cover_mask(sub));
+        if a != "sub(all,all)" {
+            approx.push(format!("union({a},{tf}({a}))"));
+        }
+    }
+    let a = union_text(&cover_mask(&quarter));
+    if a != "sub(all,all)" {
+        approx.push(format!(
+            "union(union({a},mx({a})),union(my({a}),mx(my({a}))))"
+        ));
+    }
+    for k in 2..=4usize {
+        let coarse: Mask = (0..h)
+            .map(|y| {
+                (0..w)
+                    .map(|x| {
+                        let (sx, sy) = (x * k, y * k);
+                        sx < w && sy < h && m[sy][sx]
+                    })
+                    .collect()
+            })
+            .collect();
+        let a = union_text(&cover_mask(&coarse));
+        if a != "sub(all,all)" {
+            approx.push(format!("scale({a},{k})"));
+        }
+    }
+    for e in approx {
+        if e.len() >= best_len + 40 {
+            continue;
+        }
+        let key = format!("{w}x{h}:{e}");
+        let am = cache
+            .entry(key)
+            .or_insert_with(|| region_mask_of(&e, w, h))
+            .clone();
+        let Some(am) = am else { continue };
+        let add: Mask = (0..h)
+            .map(|y| (0..w).map(|x| m[y][x] && !am[y][x]).collect())
+            .collect();
+        let del: Mask = (0..h)
+            .map(|y| (0..w).map(|x| am[y][x] && !m[y][x]).collect())
+            .collect();
+        let mut cand = e.clone();
+        let add_r = cover_mask(&add);
+        if !add_r.is_empty() {
+            if add_r.len() > 24 {
+                continue;
+            }
+            cand = format!("union({cand},{})", union_text(&add_r));
+        }
+        let del_r = cover_mask(&del);
+        if !del_r.is_empty() {
+            if del_r.len() > 24 {
+                continue;
+            }
+            cand = format!("sub({cand},{})", union_text(&del_r));
+        }
+        if cand.len() < best_len {
+            if let Some(cm) = region_mask_of(&cand, w, h) {
+                if cm == *m {
+                    best = cand;
+                    best_len = best.len();
+                }
+            }
+        }
+    }
+    best
+}
+
+fn region_algebra_candidates(grid: &Grid) -> Vec<String> {
+    let (h, w) = (grid.len(), grid[0].len());
+    let mut cache = std::collections::HashMap::new();
+    let mut values: Vec<Cell> = Vec::new();
+    for c in grid.iter().flatten() {
+        if !values.contains(c) {
+            values.push(c.clone());
+        }
+    }
+    let mut out = Vec::new();
+    for base in &values {
+        let mut lines = vec![format!("FILL {}", val_text(base))];
+        for v in &values {
+            if v == base {
+                continue;
+            }
+            let m: Mask = grid
+                .iter()
+                .map(|row| row.iter().map(|c| c == v).collect())
+                .collect();
+            lines.push(format!(
+                "PAINT {} {}",
+                expr_for_mask(&m, &mut cache),
+                val_text(v)
+            ));
+        }
+        out.push(wrap_text(w, h, &lines));
+    }
+    let mut lines = Vec::new();
+    for v in &values {
+        if v.is_none() {
+            continue;
+        }
+        let m: Mask = grid
+            .iter()
+            .map(|row| row.iter().map(|c| c == v).collect())
+            .collect();
+        lines.push(format!(
+            "PAINT {} {}",
+            expr_for_mask(&m, &mut cache),
+            val_text(v)
+        ));
+    }
+    if !lines.is_empty() {
+        out.push(wrap_text(w, h, &lines));
+    }
+    out
+}
+
+/// Greedy dictionary search over the taught grammar (actions:
+/// PAINT dictionary region/value + whole-grid ops), restarts
+/// over the cost exponent. Mechanical compression, included
+/// in the reference so it cannot saturate economy unseen.
+fn greedy_search(grid: &Grid, restarts: usize) -> Vec<String> {
+    let (h, w) = (grid.len(), grid[0].len());
+    let ncell = w * h;
+    let words = ncell.div_ceil(64);
+    let bit = |x: usize, y: usize| y * w + x;
+    let mut values: Vec<Cell> = Vec::new();
+    for c in grid.iter().flatten() {
+        if !values.contains(c) {
+            values.push(c.clone());
+        }
+    }
+    let target: Vec<Vec<u64>> = values
+        .iter()
+        .map(|v| {
+            let mut m = vec![0u64; words];
+            for y in 0..h {
+                for x in 0..w {
+                    if &grid[y][x] == v {
+                        m[bit(x, y) / 64] |= 1u64 << (bit(x, y) % 64);
+                    }
+                }
+            }
+            m
+        })
+        .collect();
+    let mut dict: Vec<(String, Vec<u64>)> = Vec::new();
+    let mut add_region = |text: String, pred: &dyn Fn(usize, usize) -> bool| {
+        let mut m = vec![0u64; words];
+        for y in 0..h {
+            for x in 0..w {
+                if pred(x, y) {
+                    m[bit(x, y) / 64] |= 1u64 << (bit(x, y) % 64);
+                }
+            }
+        }
+        if m.iter().any(|&v| v != 0) {
+            dict.push((text, m));
+        }
+    };
+    add_region("all".into(), &|_, _| true);
+    for p in 0..2usize {
+        add_region(format!("parity({p})"), &move |x, y| (x + y) % 2 == p);
+    }
+    for k in 2..=6usize {
+        for phase in 0..k {
+            add_region(format!("bands(x,{k},{phase})"), &move |x, _| {
+                ((x + phase) / k) % 2 == 0
+            });
+            add_region(format!("bands(y,{k},{phase})"), &move |_, y| {
+                ((y + phase) / k) % 2 == 0
+            });
+        }
+    }
+    for y0 in 0..h {
+        for y1 in y0..h {
+            for x0 in 0..w {
+                for x1 in x0..w {
+                    add_region(format!("rect({x0},{y0},{x1},{y1})"), &move |x, y| {
+                        x >= x0 && x <= x1 && y >= y0 && y <= y1
+                    });
+                }
+            }
+        }
+    }
+    let mut boxes: Vec<(usize, usize, usize, usize)> = vec![
+        (0, 0, w - 1, h - 1),
+        (0, 0, w.div_ceil(2) - 1, h - 1),
+        (0, 0, w - 1, h.div_ceil(2) - 1),
+    ];
+    for v in &values {
+        let pts: Vec<(usize, usize)> = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .filter(|&(x, y)| &grid[y][x] == v)
+            .collect();
+        if !pts.is_empty() {
+            boxes.push((
+                pts.iter().map(|p| p.0).min().unwrap(),
+                pts.iter().map(|p| p.1).min().unwrap(),
+                pts.iter().map(|p| p.0).max().unwrap(),
+                pts.iter().map(|p| p.1).max().unwrap(),
+            ));
+        }
+    }
+    for (x0, y0, x1, y1) in boxes {
+        for p in 0..2usize {
+            add_region(
+                format!("inter(rect({x0},{y0},{x1},{y1}),parity({p}))"),
+                &move |x, y| x >= x0 && x <= x1 && y >= y0 && y <= y1 && (x + y) % 2 == p,
+            );
+        }
+        for k in 2..=4usize {
+            for phase in 0..k {
+                add_region(
+                    format!("inter(rect({x0},{y0},{x1},{y1}),bands(x,{k},{phase}))"),
+                    &move |x, y| {
+                        x >= x0 && x <= x1 && y >= y0 && y <= y1 && ((x + phase) / k) % 2 == 0
+                    },
+                );
+                add_region(
+                    format!("inter(rect({x0},{y0},{x1},{y1}),bands(y,{k},{phase}))"),
+                    &move |x, y| {
+                        x >= x0 && x <= x1 && y >= y0 && y <= y1 && ((y + phase) / k) % 2 == 0
+                    },
+                );
+            }
+        }
+        for t in 1..=3usize {
+            add_region(format!("frame({x0},{y0},{x1},{y1},{t})"), &move |x, y| {
+                x >= x0
+                    && x <= x1
+                    && y >= y0
+                    && y <= y1
+                    && (x - x0 < t || x1 - x < t || y - y0 < t || y1 - y < t)
+            });
+        }
+    }
+    // Exact speedups (reference unchanged): for a dictionary
+    // region rm and target value mask tm, the greedy delta
+    // gain-loss equals |rm&tm| - |rm&correct| exactly, so the
+    // first term is precomputed once per (region, value) and
+    // the second once per region per step. Cost powers are
+    // cached by their exact integer cost and alpha bits; the
+    // noise stream is consumed in the same order as before
+    // (only for delta > 0 candidates, same loop order).
+    let dict_target: Vec<Vec<i64>> = dict
+        .iter()
+        .map(|(_, rm)| {
+            target
+                .iter()
+                .map(|tm| {
+                    (0..words)
+                        .map(|i| (rm[i] & tm[i]).count_ones() as i64)
+                        .sum()
+                })
+                .collect()
+        })
+        .collect();
+    let val_lens: Vec<usize> = values.iter().map(|v| val_text(v).len()).collect();
+    let dict_max_target: Vec<i64> = dict_target
+        .iter()
+        .map(|row| row.iter().copied().max().unwrap_or(0))
+        .collect();
+    // Cost powers for every restart alpha and integer cost,
+    // precomputed as a table (same f64 values as cost.powf).
+    let alphas = [0.0f64, 0.3, 0.5, 0.7, 0.85, 1.0, 1.15, 1.3];
+    let pow_table: Vec<Vec<f64>> = alphas
+        .iter()
+        .map(|&a| (0..=255usize).map(|c| (c as f64).powf(a)).collect())
+        .collect();
+    #[derive(Clone)]
+    struct Op {
+        line: String,
+        kind: u8,
+        a: i64,
+        b: i64,
+    }
+    let mut ops: Vec<Op> = vec![
+        Op {
+            line: "MIRRORX".into(),
+            kind: 0,
+            a: 0,
+            b: 0,
+        },
+        Op {
+            line: "MIRRORY".into(),
+            kind: 1,
+            a: 0,
+            b: 0,
+        },
+        Op {
+            line: "MIRRORBOTH".into(),
+            kind: 2,
+            a: 0,
+            b: 0,
+        },
+        Op {
+            line: "FLIPX".into(),
+            kind: 3,
+            a: 0,
+            b: 0,
+        },
+        Op {
+            line: "FLIPY".into(),
+            kind: 4,
+            a: 0,
+            b: 0,
+        },
+    ];
+    if w == h {
+        ops.push(Op {
+            line: "ROT90".into(),
+            kind: 5,
+            a: 0,
+            b: 0,
+        });
+    }
+    for py in 2..h {
+        for px in 2..w {
+            if px * py <= w * h / 2 {
+                ops.push(Op {
+                    line: format!("TILE {px} {py}"),
+                    kind: 6,
+                    a: px as i64,
+                    b: py as i64,
+                });
+            }
+        }
+    }
+    for dy in -3..=3i64 {
+        for dx in -3..=3i64 {
+            if (dx != 0 || dy != 0) && dx.abs() < w as i64 && dy.abs() < h as i64 {
+                ops.push(Op {
+                    line: format!("SHIFT {dx} {dy}"),
+                    kind: 7,
+                    a: dx,
+                    b: dy,
+                });
+            }
+        }
+    }
+    let apply_op = |cur: &Grid, op: &Op| -> Grid {
+        let mut out: Grid = vec![vec![None; w]; h];
+        match op.kind {
+            0..=2 => {
+                out = cur.to_vec();
+                for y in 0..h {
+                    for x in 0..w {
+                        if cur[y][x].is_none() {
+                            continue;
+                        }
+                        if op.kind != 1 {
+                            out[y][w - 1 - x] = cur[y][x].clone();
+                        }
+                        if op.kind != 0 {
+                            out[h - 1 - y][x] = cur[y][x].clone();
+                        }
+                        if op.kind == 2 {
+                            out[h - 1 - y][w - 1 - x] = cur[y][x].clone();
+                        }
+                    }
+                }
+            }
+            3 => {
+                for y in 0..h {
+                    for x in 0..w {
+                        out[y][x] = cur[y][w - 1 - x].clone();
+                    }
+                }
+            }
+            4 => {
+                for y in 0..h {
+                    for x in 0..w {
+                        out[y][x] = cur[h - 1 - y][x].clone();
+                    }
+                }
+            }
+            5 => {
+                for y in 0..h {
+                    for x in 0..w {
+                        out[x][w - 1 - y] = cur[y][x].clone();
+                    }
+                }
+            }
+            6 => {
+                for y in 0..h {
+                    for x in 0..w {
+                        out[y][x] = cur[y % op.b as usize][x % op.a as usize].clone();
+                    }
+                }
+            }
+            _ => {
+                for y in 0..h as i64 {
+                    for x in 0..w as i64 {
+                        let (nx, ny) = (x + op.a, y + op.b);
+                        if nx >= 0 && ny >= 0 && nx < w as i64 && ny < h as i64 {
+                            out[ny as usize][nx as usize] = cur[y as usize][x as usize].clone();
+                        }
+                    }
+                }
+            }
+        }
+        out
+    };
+    let mismatches = |cur: &Grid| -> usize {
+        (0..h)
+            .map(|y| (0..w).filter(|&x| cur[y][x] != grid[y][x]).count())
+            .sum()
+    };
+    let mut results = Vec::new();
+    for restart in 0..restarts {
+        let alpha_idx = restart % alphas.len();
+        let alpha = alphas[alpha_idx];
+        let noise = if restart < alphas.len() { 0.0 } else { 0.15 };
+        let mut rng_state =
+            0x9e3779b97f4a7c15u64 ^ (restart as u64).wrapping_mul(0x2545F4914F6CDD1D);
+        let mut next_rand = move || {
+            rng_state ^= rng_state << 13;
+            rng_state ^= rng_state >> 7;
+            rng_state ^= rng_state << 17;
+            (rng_state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut cur: Grid = vec![vec![None; w]; h];
+        let mut lines: Vec<String> = Vec::new();
+        let mut last_value: Option<usize> = None;
+        let mut seen: std::collections::HashSet<Vec<Cell>> = std::collections::HashSet::new();
+        for _step in 0..80 {
+            let mm = mismatches(&cur);
+            if mm == 0 {
+                break;
+            }
+            let mut correct = vec![0u64; words];
+            for y in 0..h {
+                for x in 0..w {
+                    if cur[y][x] == grid[y][x] {
+                        correct[bit(x, y) / 64] |= 1u64 << (bit(x, y) % 64);
+                    }
+                }
+            }
+            let mut best: Option<(f64, usize, usize, i64)> = None;
+            for (di, (text, rm)) in dict.iter().enumerate() {
+                let rm_correct: i64 = (0..words)
+                    .map(|i| (rm[i] & correct[i]).count_ones() as i64)
+                    .sum();
+                if dict_max_target[di] <= rm_correct {
+                    continue;
+                }
+                for vi in 0..values.len() {
+                    let delta = dict_target[di][vi] - rm_correct;
+                    if delta <= 0 {
+                        continue;
+                    }
+                    let merge_discount = if last_value == Some(vi) {
+                        7usize
+                    } else {
+                        13usize
+                    };
+                    let cost_int = text.len() + merge_discount + val_lens[vi];
+                    let cost_pow = if cost_int <= 255 {
+                        pow_table[alpha_idx][cost_int]
+                    } else {
+                        (cost_int as f64).powf(alpha)
+                    };
+                    let mut score = delta as f64 / cost_pow;
+                    if noise > 0.0 {
+                        score *= 1.0 + noise * (next_rand() - 0.5);
+                    }
+                    if best.map(|b| score > b.0).unwrap_or(true) {
+                        best = Some((score, di, vi, delta));
+                    }
+                }
+            }
+            let mut best_op: Option<(f64, usize, Grid)> = None;
+            if !lines.is_empty() {
+                for (oi, op) in ops.iter().enumerate() {
+                    let nxt = apply_op(&cur, op);
+                    let delta = mm as i64 - mismatches(&nxt) as i64;
+                    if delta <= 0 {
+                        continue;
+                    }
+                    let cost = op.line.len() as f64 + 1.0;
+                    let score = delta as f64 / cost.powf(alpha);
+                    if best_op.as_ref().map(|b| score > b.0).unwrap_or(true) {
+                        best_op = Some((score, oi, nxt));
+                    }
+                }
+            }
+            let paint_score = best.map(|b| b.0).unwrap_or(f64::MIN);
+            let op_score = best_op.as_ref().map(|b| b.0).unwrap_or(f64::MIN);
+            if op_score > paint_score {
+                let (_, oi, nxt) = best_op.unwrap();
+                let flat: Vec<Cell> = nxt.iter().flatten().cloned().collect();
+                if !seen.insert(flat) {
+                    break;
+                }
+                lines.push(ops[oi].line.clone());
+                cur = nxt;
+                last_value = None;
+            } else if let Some((_, di, vi, _)) = best {
+                let (text, rm) = &dict[di];
+                for y in 0..h {
+                    for x in 0..w {
+                        if rm[bit(x, y) / 64] >> (bit(x, y) % 64) & 1 == 1 {
+                            cur[y][x] = values[vi].clone();
+                        }
+                    }
+                }
+                if last_value == Some(vi) {
+                    if let Some(last) = lines.last_mut() {
+                        let val = val_text(&values[vi]);
+                        if let Some(region) = last
+                            .strip_prefix("PAINT ")
+                            .and_then(|r| r.strip_suffix(&format!(" {val}")))
+                        {
+                            let region = region.to_string();
+                            *last = format!("PAINT union({region},{text}) {val}");
+                        } else {
+                            lines.push(format!("PAINT {text} {}", val_text(&values[vi])));
+                        }
+                    }
+                } else {
+                    lines.push(format!("PAINT {text} {}", val_text(&values[vi])));
+                }
+                last_value = Some(vi);
+            } else {
+                break;
+            }
+        }
+        if mismatches(&cur) > 0 {
+            lines.extend(deviation_lines(&cur, grid));
+        }
+        if lines.is_empty() {
+            lines.push("FILL .".into());
+        }
+        results.push(wrap_text(w, h, &lines));
+    }
+    results
+}
+
 // ---------- optimal encoder over declared strategy space ----------
 
 /// Encoder result with optimality certificate (within language).
@@ -708,6 +2063,9 @@ pub struct Encoded {
     pub exhaustive_over_declared_space: bool,
     /// Length of the old v1 canonical description, for comparison.
     pub old_canonical_length: usize,
+    /// Declared search space the reference is shortest over
+    /// (not a proven absolute minimum).
+    pub search_space: &'static str,
 }
 
 fn grid_of(d: &Drawing) -> Grid {
@@ -751,9 +2109,9 @@ fn rect_cover(grid: &Grid, v: &Cell) -> Vec<String> {
                 }
                 y1 += 1;
             }
-            for yy in y..=y1 {
-                for xx in x..=x1 {
-                    used[yy][xx] = true;
+            for row in used.iter_mut().take(y1 + 1).skip(y) {
+                for cell in row.iter_mut().take(x1 + 1).skip(x) {
+                    *cell = true;
                 }
             }
             rects.push(format!("rect({x},{y},{x1},{y1})"));
@@ -763,11 +2121,13 @@ fn rect_cover(grid: &Grid, v: &Cell) -> Vec<String> {
 }
 
 fn union_text(rects: &[String]) -> String {
+    // Empty cover = taught empty region sub(all,all); the
+    // untaught `none` region is rejected on the READ path.
     rects
         .iter()
         .cloned()
         .reduce(|a, b| format!("union({a},{b})"))
-        .unwrap_or_else(|| "none".into())
+        .unwrap_or_else(|| "sub(all,all)".into())
 }
 
 fn paint_lines(grid: &Grid, base: &Cell) -> Vec<String> {
@@ -777,9 +2137,16 @@ fn paint_lines(grid: &Grid, base: &Cell) -> Vec<String> {
             values.push(c.clone());
         }
     }
+    // Chunk unions at 64 rects (region depth cap is 64, so a
+    // many-rect cover is never silently discarded).
     values
         .iter()
-        .map(|v| format!("PAINT {} {}", union_text(&rect_cover(grid, v)), val_text(v)))
+        .flat_map(|v| {
+            rect_cover(grid, v)
+                .chunks(64)
+                .map(|chunk| format!("PAINT {} {}", union_text(chunk), val_text(v)))
+                .collect::<Vec<_>>()
+        })
         .collect()
 }
 
@@ -943,6 +2310,18 @@ fn candidates(d: &Drawing, depth: usize) -> Vec<String> {
             }
         }
     }
+    if depth == 1 {
+        // Search reference (ruler v2): merged runs, near-fold
+        // + patch; region algebra + greedy dictionary restarts
+        // within the declared compute budget (w*h <= 900).
+        out.push(merged_runs_text(&grid, false));
+        out.push(merged_runs_text(&grid, true));
+        out.extend(near_fold_candidates(&grid));
+        if w * h <= 900 {
+            out.extend(region_algebra_candidates(&grid));
+            out.extend(greedy_search(&grid, 32));
+        }
+    }
     out
 }
 
@@ -962,28 +2341,33 @@ fn sub_drawing(d: &Drawing, w: usize, h: usize) -> Result<Drawing, String> {
     Drawing::try_from_cells(w, h, blocks)
 }
 
-/// Encode with the shortest description in the declared strategy
-/// space; certificate included. Never longer than v1 canonical.
+/// Search reference (READ ruler v2): shortest description in
+/// the declared search space (strategies A-E + merged runs +
+/// near-fold+patch + region algebra + greedy dictionary
+/// restarts 1-32 within the w*h <= 900 compute budget), every
+/// candidate verified through the taught-grammar gate. The v1
+/// canonical text is NOT a candidate (untaught on the READ
+/// path); its length is kept only as a comparison field.
+/// Shortest over the declared space, not a proven absolute
+/// minimum.
 pub fn encode_optimal(d: &Drawing) -> Result<Encoded, String> {
     crate::description::check_encodable(d)?;
     let old = crate::description::canonical_description(d)?;
     let mut cands = candidates(d, 1);
-    cands.push(old.clone());
     let n = cands.len();
-    // Verify shortest-first: first exact roundtrip is the optimum
-    // over the enumerated space (all shorter candidates failed).
-    cands.sort_by_key(|c| c.chars().count());
+    cands.sort_by_key(|c| read_norm_len(c));
     cands.dedup();
     let best = cands
         .into_iter()
-        .find(|c| regenerate_dsl(c).map(|r| &r == d).unwrap_or(false))
-        .ok_or("no DSL description regenerates drawing")?;
+        .find(|c| regenerate_read(c).map(|r| &r == d).unwrap_or(false))
+        .ok_or("no taught-grammar description regenerates drawing")?;
     Ok(Encoded {
-        length: best.chars().count(),
+        length: read_norm_len(&best),
         text: best,
         candidates_evaluated: n,
         exhaustive_over_declared_space: true,
         old_canonical_length: old.chars().count(),
+        search_space: "A-E+merged-runs+near-fold-patch+region-algebra+greedy-dictionary-32 (w*h<=900; else A-E+merged+near-fold)",
     })
 }
 
@@ -1006,8 +2390,7 @@ mod tests {
             .unwrap();
         assert!(d.at(4, 0).is_some() && d.at(4, 4).is_none());
         let e = encode_optimal(&d).unwrap();
-        assert_eq!(regenerate_dsl(&e.text).unwrap(), d);
-        assert!(e.length <= e.old_canonical_length);
+        assert_eq!(regenerate_read(&e.text).unwrap(), d);
         let f = regenerate_dsl("SIZE 5 5\nFRAME 0 0 4 4 1 red *\nEND").unwrap();
         assert_eq!(f.n_filled(), 16);
         let g =
@@ -1020,7 +2403,7 @@ mod tests {
     }
 
     #[test]
-    fn random_roundtrip_and_not_longer_than_old() {
+    fn random_roundtrip_taught_grammar_reference() {
         let mut next = rng(0x1234_5678_9abc_def1);
         let vals = [("red", "*"), ("blue", "o"), ("green", "#")];
         for trial in 0..60 {
@@ -1042,8 +2425,9 @@ mod tests {
             }
             let d = Drawing::try_from_cells(w, h, blocks).unwrap();
             let e = encode_optimal(&d).unwrap();
-            assert_eq!(regenerate_dsl(&e.text).unwrap(), d, "trial {trial}");
-            assert!(e.length <= e.old_canonical_length, "trial {trial}");
+            // Ruler v2: reference is taught-grammar only; it may
+            // exceed the untaught v1 canonical length (declared).
+            assert_eq!(regenerate_read(&e.text).unwrap(), d, "trial {trial}");
             assert!(e.exhaustive_over_declared_space && e.candidates_evaluated > 0);
         }
     }
@@ -1167,5 +2551,100 @@ mod tests {
         ] {
             assert!(regenerate_dsl(text).is_err(), "{text:?}");
         }
+    }
+
+    #[test]
+    fn read_gate_taught_only_and_mirror_copy_filled() {
+        // Mirror copy-filled: sparse domain folds without erasing.
+        let d = regenerate_read(
+            "SIZE 3 3\nPAINT rect(0,0,1,0) red *\nPAINT rect(1,1,1,1) red *\nMIRRORY\nEND",
+        )
+        .unwrap();
+        assert_eq!(d.n_filled(), 5);
+        assert!(d.at(0, 2).is_some() && d.at(2, 0).is_none());
+        // Taught regions/heads accepted.
+        for region in [
+            "all",
+            "rect(0,0,1,1)",
+            "frame(0,0,2,2,1)",
+            "circle(1,1,1)",
+            "ring(1,1,1)",
+            "ellipse(1,1,1,1)",
+            "line(0,0,2,2)",
+            "steps(0,0,1,1,2)",
+            "poly(0,0;2,0;0,2)",
+            "parity(0)",
+            "bands(x,2,1)",
+            "union(all,rect(0,0,0,0))",
+            "inter(all,parity(1))",
+            "sub(all,rect(0,0,0,0))",
+            "xor(all,parity(0))",
+            "not(rect(0,0,0,0))",
+            "shift(rect(0,0,0,0),1,1)",
+            "mx(rect(0,0,0,0))",
+            "my(rect(0,0,0,0))",
+            "rot(rect(0,0,0,0))",
+            "scale(rect(0,0,0,0),2)",
+        ] {
+            assert!(
+                regenerate_read(&format!("SIZE 3 3\nPAINT {region} red *\nEND")).is_ok(),
+                "{region}"
+            );
+        }
+        // Untaught / non-canonical probes rejected, never scored.
+        for text in [
+            "SIZE 3 3\nROW 0: 0-1 red *\nEND",
+            "SIZE 3 3\nRECT 0 0 1 0 red *\nEND",
+            "SIZE 3 3\nPAINT none red *\nEND",
+            "SIZE 3 3\nPAINT not(none) .\nPAINT all red *\nEND",
+            "TASK T1\nSIZE 3 3\nFILL red *\nEND",
+            "SEED 7\nSIZE 3 3\nFILL red *\nEND",
+            "SIZE 3 3\nSHAPE line\nFILL red *\nEND",
+            "SIZE  3 3\nFILL red *\nEND",
+            "SIZE\t3 3\nFILL red *\nEND",
+            "SIZE 03 3\nFILL red *\nEND",
+            "SIZE +3 3\nFILL red *\nEND",
+            "SIZE 3 3\nPAINT rect( 0,0,1,0) red *\nEND",
+            "SIZE 3 3\nPAINT bands(x,2,4) red *\nEND",
+            "SIZE 3 3\nPAINT rect(0,0,3,0) red *\nEND",
+            "SIZE 3 3\nPAINT shift(rect(0,0,0,0),3,0) red *\nEND",
+            "SIZE 4294967296 4294967296\nFILL red *\nEND",
+            "SIZE 18446744073709551615 3\nFILL red *\nEND",
+            "SIZE 3 3\nFILL red *\nEND\nEND",
+            "SIZE 3 3\nSIZE 3 3\nFILL red *\nEND",
+            "SIZE 3 3\npaint all red *\nEND",
+        ] {
+            assert!(regenerate_read(text).is_err(), "{text:?}");
+        }
+        // Declared equivalences: blank lines / CRLF / edge spaces.
+        assert!(regenerate_read("\n  SIZE 2 2\r\n\r\nFILL red *\r\nEND\n").is_ok());
+        // Empty-result taught descriptions are valid answers
+        // (partial content), never form failures.
+        for text in [
+            "SIZE 3 3\nEND",
+            "SIZE 3 3\nFILL .\nEND",
+            "SIZE 3 3\nPAINT all .\nEND",
+            "SIZE 3 3\nFILL red *\nPAINT all .\nEND",
+        ] {
+            let d = regenerate_read(text).unwrap();
+            assert_eq!(d.n_filled(), 0, "{text:?}");
+        }
+        // Economy/tau/shape/gate semantics.
+        assert_eq!(read_economy(true, 125, 100), 1.25);
+        assert_eq!(read_economy(false, 125, 100), 0.0);
+        assert_eq!(read_tau(5, 5), 0.85);
+        assert_eq!(read_tau(8, 8), 0.80);
+        assert_eq!(read_tau(13, 13), 0.75);
+        let transcription = "SIZE 3 3\nFILL blue o\nPAINT rect(0,0,1,0) red *\nEND";
+        assert!(read_transcription_shape(transcription));
+        assert!(!read_gated(true, 0.90, 13, 13, transcription));
+        assert!(read_gated(true, 0.99, 13, 13, transcription));
+        assert!(read_gated(
+            true,
+            0.80,
+            13,
+            13,
+            "SIZE 3 3\nPAINT parity(0) red *\nEND"
+        ));
     }
 }

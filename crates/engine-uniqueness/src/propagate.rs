@@ -38,7 +38,7 @@
 //! EMPTY first (bit 0), then every (colour, symbol) pair, colours
 //! outer.
 
-use engine_core::blocks::{Block, Drawing};
+use engine_core::blocks::{is_valid_token, Block, Drawing};
 use engine_core::program::Rule;
 use engine_rules::rules::{
     cells_in_direction, try_check_rule, try_pyramid_cells, validate_rule_params,
@@ -72,10 +72,20 @@ pub const MAX_PROPAGATE_ALPHABET_PAIRS: usize = 4096;
 /// so this sits above that; the per-kind work estimate below
 /// prices what each rule actually materialises.
 pub const MAX_PROPAGATE_RULES: usize = 4_194_304;
-/// Largest total rule-parameter bytes [`propagate`] accepts
-/// (private rules on a 1,000,000-cell grid carry ~30MB; one
-/// forged `equal_division` values list must not dwarf that).
+/// Largest total rule kind + parameter bytes [`propagate`]
+/// accepts (private rules on a 1,000,000-cell grid carry
+/// ~30MB; one forged `equal_division` values list must not
+/// dwarf that). Kind bytes count too: they were unpriced, and
+/// the validator's error label repr-escapes a forged kind at
+/// up to 4x its length per rule (2026-12-24 audit: twenty
+/// 1MB control-char kinds cost ~7s of validation alone).
 pub const MAX_PROPAGATE_RULE_PARAM_BYTES: usize = 67_108_864;
+/// Largest kind + parameter bytes in any single rule. Bounds
+/// the validator error label and the compiled label one rule
+/// can materialise (an `equal_division` values list of a
+/// million short values still fits); the total bound above
+/// prices the sum.
+pub const MAX_PROPAGATE_RULE_BYTES: usize = 4_194_304;
 /// Largest domain-mask word count (`cells * ceil((pairs+1)/64)`)
 /// [`propagate`] accepts: domains are one mask allocation per
 /// cell, so cells and palette size multiply (1,000,000 cells x
@@ -83,9 +93,14 @@ pub const MAX_PROPAGATE_RULE_PARAM_BYTES: usize = 67_108_864;
 pub const MAX_PROPAGATE_DOMAIN_WORDS: u128 = 16_777_216;
 /// Deterministic work budget for one [`propagate`] call, in
 /// estimated units: the preflight setup estimate (dedup, token
-/// cloning, domains, per-kind compiled structures) plus a
-/// per-rule scan charge on every fixpoint round and probing
-/// trial. There is no node budget here to price any of this --
+/// cloning, domains, per-kind compiled structures, alphabet
+/// bytes cloned into a proven assignment) plus a per-rule scan
+/// charge on every fixpoint round and probing trial and a
+/// per-restriction charge for the certificate step string
+/// (its label is cloned into every step: a 10KB count value
+/// on a 100x100 grid produced 100MB of steps from a 10KB
+/// input before the label was priced, 2026-12-24 audit).
+/// There is no node budget here to price any of this --
 /// 2,000 adjacency rules on a 64x64 grid cost ~22s / ~820MiB
 /// of compiled neighbour lists, and 20,000 count rules on a
 /// 100x100 grid ~8s of fixpoint scanning (2026-12-24 audit).
@@ -100,6 +115,93 @@ pub const MAX_PROPAGATE_WORK: u128 = 268_435_456;
 /// Maximum probe fixpoints per `propagate` call. Exhausting it
 /// means "stalled", never a guess.
 pub const PROBE_BUDGET: usize = 4000;
+
+/// Longest rule kind that can be registered (the longest,
+/// `adjacency_require`, is 17 bytes); longer kinds compile to
+/// unsatisfiable without echoing the forged text.
+const MAX_RULE_KIND_BYTES: usize = 64;
+
+/// Length of `text` after JSON string escaping (the form steps
+/// and assignment blocks take in [`PropagationResult::to_json`]).
+/// A control character is a valid alphabet token and escapes to
+/// six bytes; charging the raw length priced a 10KB control
+/// colour on a 50x50 grid at 25MB of blocks while its JSON was
+/// 150MB and took ~8s of per-character escaping (next18 audit).
+/// Plain tokens escape to themselves, so legit charges are
+/// unchanged.
+fn json_escaped_len(text: &str) -> u128 {
+    text.chars()
+        .map(|c| match c {
+            '"' | '\\' | '\n' | '\r' | '\t' => 2,
+            c if (c as u32) < 0x20 => 6,
+            c => c.len_utf8() as u128,
+        })
+        .sum()
+}
+
+/// True when a rule is certainly invalid AND validating it
+/// would materialise a huge error label: the validator
+/// repr-escapes the offending parameter (up to 4x, formatted
+/// per character), so sixteen hand-built count rules with a
+/// 4MB control-char value cost ~28s of validation in setup
+/// estimate + compile, charged only their parameter bytes
+/// (next18 audit). Every condition here is a subset of the
+/// validator's own rejections -- no registered kind needs
+/// more than five parameters or a key over 32 bytes, integer/
+/// enum parameters are at most 20 bytes when valid, and no
+/// valid parameter value is empty or carries whitespace, a
+/// control character, `|` or `;` -- so short-circuiting to a
+/// bounded unsatisfiable label never accepts or reinterprets
+/// a rule; it only skips building the echo.
+/// Plain-token forbidden characters (whitespace, control,
+/// `|`, `;`), byte-fast for the ASCII case: a huge valid token
+/// is scanned here in estimate and compile, and a per-character
+/// Unicode class check cost ~8ns/char (next18 audit). Any
+/// non-ASCII byte falls back to the exact character check.
+fn has_plain_token_forbidden(v: &str) -> bool {
+    if v.bytes().any(|b| b >= 0x80) {
+        v.chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '|' || c == ';')
+    } else {
+        v.bytes()
+            .any(|b| b <= b' ' || b == 0x7f || b == b'|' || b == b';')
+    }
+}
+
+fn certainly_invalid(rule: &Rule) -> bool {
+    // Any plain-token-forbidden character in the kind, a key, or
+    // a value, at ANY length: valid kinds/keys are plain ASCII
+    // and try_rule_params rejects such values outright, so this
+    // stays a subset of the validator's rejections. The next18
+    // >1024-only gate left two repr-echo holes (next19 audit):
+    // 60,000 count rules with a 1024-byte control-char target
+    // took 18.0s / 583MB of per-character repr formatting and
+    // label storage, and 900,000 unknown-kind rules with a
+    // 64-byte control-char kind took 8.6s / 473MB, both with
+    // refusal=false; the x-char controls took 1.1s / 1.3s.
+    if has_plain_token_forbidden(&rule.kind)
+        || rule.params.len() > 8
+        || rule
+            .params
+            .iter()
+            .any(|(k, _)| k.len() > 32 || has_plain_token_forbidden(k))
+    {
+        return true;
+    }
+    let token_keys: &[&str] = match rule.kind.as_str() {
+        "count" | "percentage" => &["value"],
+        "mixed" => &["value1", "value2"],
+        "equal_division" => &["values"],
+        "position" => &["color", "symbol"],
+        "adjacency_ban" | "adjacency_require" => &["first", "second"],
+        _ => &[],
+    };
+    rule.params.iter().any(|(k, v)| {
+        v.is_empty()
+            || has_plain_token_forbidden(v)
+            || (v.len() > 1024 && !token_keys.contains(&k.as_str()))
+    })
+}
 
 /// Result of [`propagate`] / [`prove_unique`]: status is "proven",
 /// "stalled", or "contradiction" (a domain emptied -- on a valid
@@ -450,9 +552,16 @@ impl Propagator {
         }
         let count = new.popcount();
         // Each restriction allocates a mask and (usually) a
-        // certificate step string; charge both so step volume
-        // is priced by the same budget.
-        self.charge(self.words as u128 + 16);
+        // certificate step string embedding the rule label;
+        // charge the label's JSON-escaped bytes plus the step
+        // suffix so total step volume (raw and serialised) is
+        // bounded by the same budget. Exhaustion
+        // aborts here, before the step is pushed: one rule
+        // restricting many cells must not allocate its whole
+        // step volume before the next scan charge notices.
+        if !self.charge(self.words as u128 + 48 + json_escaped_len(reason)) {
+            return Err(Contradiction("work budget exhausted".to_string()));
+        }
         self.domains[idx] = new;
         if self.collect_steps {
             let (x, y) = self.xy(idx);
@@ -499,11 +608,24 @@ impl Propagator {
     }
 
     fn compile(&self, rule: &Rule) -> Compiled {
+        // A forged megabyte kind must not reach the validator,
+        // whose error label repr-escapes it at up to 4x length;
+        // every registered kind is far below this bound.
+        if rule.kind.len() > MAX_RULE_KIND_BYTES {
+            return Compiled::Unsatisfiable {
+                label: "rule kind exceeds the registered-kind length bound".to_string(),
+            };
+        }
         // Corrupt/hand-built rules (unknown kind/target/op/axis/
         // direction/radius/shape, bad or missing integers) are
         // unsatisfiable, never reinterpreted and never a panic:
         // previously e.g. axis="diagonal" compiled as horizontal
         // and propagate() could return "proven".
+        if certainly_invalid(rule) {
+            return Compiled::Unsatisfiable {
+                label: "rule parameters are not plain tokens".to_string(),
+            };
+        }
         if let Err(e) = validate_rule_params(rule) {
             return Compiled::Unsatisfiable { label: e };
         }
@@ -1037,29 +1159,56 @@ impl Propagator {
         let cells = self.n_cells as u128;
         let words = self.words as u128;
         let tokens = self.tokens.len() as u128;
-        match entry {
-            Compiled::Position { .. } => words + 16,
-            Compiled::Exclusion { cells: cs, .. } | Compiled::Construction { cells: cs, .. } => {
-                cs.len() as u128 * (words + 4)
+        // The fixpoint clones the compiled entry before every
+        // scan, label included: a 1MB count label on a 400-cell
+        // chain grid was cloned once per round (6.4GB of copying
+        // for sixteen such rules) while the scan charge priced
+        // only cells (next18 audit). Charge the label bytes.
+        let label = match entry {
+            Compiled::Position { label, .. }
+            | Compiled::Exclusion { label, .. }
+            | Compiled::Construction { label, .. }
+            | Compiled::Symmetry { label, .. }
+            | Compiled::Tiling { label, .. }
+            | Compiled::Count { label, .. }
+            | Compiled::EqualDivision { label, .. }
+            | Compiled::Adjacency { label, .. }
+            | Compiled::Unsatisfiable { label } => label.len() as u128,
+            Compiled::Nop => 0,
+        };
+        label
+            + match entry {
+                Compiled::Position { .. } => words + 16,
+                // Cells/pairs Vec clone (8/16 bytes per entry)
+                // plus a restrict mask clone per entry:
+                // 2,000 full-grid exclusions on 100x100 took
+                // 4.3s / 166MB before refusing, 500 proved in
+                // 1.7s, while a full-budget count scan refuses
+                // in 0.72s (next19 audit).
+                Compiled::Exclusion { cells: cs, .. }
+                | Compiled::Construction { cells: cs, .. } => cs.len() as u128 * (words + 28),
+                Compiled::Symmetry { pairs, .. } => pairs.len() as u128 * (words * 2 + 20),
+                // Per pair, every filled bit of each end is tested
+                // against the other end's mask.
+                Compiled::Tiling { pairs, .. } => {
+                    pairs.len() as u128 * (tokens * words * 2 + words + 20)
+                }
+                Compiled::Count { .. } => cells * (words * 2 + 16),
+                Compiled::EqualDivision { masks, .. } => {
+                    // + per-mask clone allocation in the
+                    // fixpoint entry clone (next19 audit).
+                    (masks.len() as u128 + 1) * cells * (words + 4)
+                        + masks.len() as u128 * (words * 2 + 24)
+                }
+                // Per cell: compiled-rule clone (one neighbour Vec
+                // per cell), domain clone, neighbour scan, and (ban)
+                // every first-mask bit tested against neighbours.
+                Compiled::Adjacency { neighbours, .. } => {
+                    let nb: u128 = neighbours.iter().map(|v| v.len() as u128).sum();
+                    cells * (words * 4 + 88 + tokens * words / 8) + nb * 12
+                }
+                Compiled::Nop | Compiled::Unsatisfiable { .. } => 1,
             }
-            Compiled::Symmetry { pairs, .. } => pairs.len() as u128 * (words * 2 + 4),
-            // Per pair, every filled bit of each end is tested
-            // against the other end's mask.
-            Compiled::Tiling { pairs, .. } => {
-                pairs.len() as u128 * (tokens * words * 2 + words + 4)
-            }
-            Compiled::Count { .. } => cells * (words * 2 + 16),
-            Compiled::EqualDivision { masks, .. } => {
-                (masks.len() as u128 + 1) * cells * (words + 4) + masks.len() as u128 * words
-            }
-            // Per cell: domain clone, neighbour scan, and (ban)
-            // every first-mask bit tested against neighbours.
-            Compiled::Adjacency { neighbours, .. } => {
-                let nb: u128 = neighbours.iter().map(|v| v.len() as u128).sum();
-                cells * (words * 4 + 64 + tokens * words / 8) + nb * 4
-            }
-            Compiled::Nop | Compiled::Unsatisfiable { .. } => 1,
-        }
     }
 
     /// Iterate all propagators until no domain changes. Returns
@@ -1070,10 +1219,13 @@ impl Propagator {
         loop {
             let mut changed = false;
             for i in 0..self.compiled.len() {
-                let entry = self.compiled[i].clone();
-                if !self.charge(self.scan_cost(&entry)) {
+                // Charge before cloning: the clone of a compiled
+                // adjacency rule is itself cells-sized, and a
+                // refused scan must not pay it first.
+                if !self.charge(self.scan_cost(&self.compiled[i])) {
                     return Err(Contradiction("work budget exhausted".to_string()));
                 }
+                let entry = self.compiled[i].clone();
                 changed |= self.prop_one(&entry)?;
             }
             if !changed {
@@ -1155,22 +1307,53 @@ fn setup_estimate(
             symbols.len()
         ));
     }
+    // Alphabet tokens must be usable block tokens: an empty or
+    // delimiter-bearing colour/symbol (e.g. "a:b", "a b") can be
+    // forced into a singleton domain by construction/count rules
+    // that never name it, and reconstruction then panicked in
+    // Block::new (next20 audit: 16/16 invalid tokens panicked).
+    // Refuse typed before setup; valid tokens (incl. control-char
+    // colours, which is_valid_token allows) are unaffected.
+    if colors
+        .iter()
+        .chain(symbols.iter())
+        .any(|t| !is_valid_token(t))
+    {
+        return Err(
+            "propagation alphabet contains an empty or delimiter-bearing \
+             token; alphabet tokens must be valid block tokens"
+                .to_string(),
+        );
+    }
     if rules.len() > MAX_PROPAGATE_RULES {
         return Err(format!(
             "propagation rule list of {} exceeds {MAX_PROPAGATE_RULES} rules",
             rules.len()
         ));
     }
+    let rule_bytes = |r: &Rule| {
+        r.params
+            .iter()
+            .map(|(k, v)| k.len().saturating_add(v.len()))
+            .fold(r.kind.len(), usize::saturating_add)
+    };
     let param_bytes: usize = rules
         .iter()
-        .flat_map(|r| r.params.iter())
-        .map(|(k, v)| k.len() + v.len())
+        .map(rule_bytes)
         .fold(0usize, usize::saturating_add);
     if param_bytes > MAX_PROPAGATE_RULE_PARAM_BYTES {
         return Err(format!(
-            "propagation rule parameters of {param_bytes} bytes exceed \
-             {MAX_PROPAGATE_RULE_PARAM_BYTES}"
+            "propagation rule kind+parameter bytes of {param_bytes} exceed \
+             {MAX_PROPAGATE_RULE_PARAM_BYTES} bytes"
         ));
+    }
+    if let Some(big) = rules.iter().map(rule_bytes).max() {
+        if big > MAX_PROPAGATE_RULE_BYTES {
+            return Err(format!(
+                "propagation single rule of {big} kind+parameter bytes exceeds \
+                 {MAX_PROPAGATE_RULE_BYTES} bytes"
+            ));
+        }
     }
     let tokens = pairs.unwrap_or(0) as u128 + 1;
     let words = tokens.div_ceil(64);
@@ -1181,30 +1364,72 @@ fn setup_estimate(
         ));
     }
     // Setup work: quadratic alphabet dedup, token string
-    // cloning (each colour cloned per symbol and vice versa),
-    // one domain mask allocation per cell, parameter scanning.
+    // cloning (each colour cloned per symbol and vice versa,
+    // charged at full byte length -- a long colour name is
+    // cloned into every token, then again into every block of
+    // a proven assignment, which the cells term prices), one
+    // domain mask allocation per cell, parameter scanning and
+    // compiled-label storage at full byte length.
     let color_bytes: u128 = colors.iter().map(|c| c.len() as u128).sum();
     let symbol_bytes: u128 = symbols.iter().map(|c| c.len() as u128).sum();
-    let mut work: u128 = (colors.len() as u128).pow(2)
-        + (symbols.len() as u128).pow(2)
-        + (color_bytes * symbols.len() as u128 + symbol_bytes * colors.len() as u128) / 8
-        + cells * (words + 8)
-        + param_bytes as u128 / 8;
-    let int = |rule: &Rule, key: &str| -> i64 { rule.get(key).parse::<i64>().unwrap_or(0) };
+    // Escaped, not raw: assignment blocks serialise through
+    // JSON escaping (control colour = 6x, next18 audit).
+    let max_token_bytes = colors
+        .iter()
+        .map(|c| json_escaped_len(c))
+        .max()
+        .unwrap_or(0)
+        + symbols
+            .iter()
+            .map(|c| json_escaped_len(c))
+            .max()
+            .unwrap_or(0);
+    // Alphabet dedup compares strings pairwise; price the
+    // bytes compared, not just the pair count (4,096 colours
+    // of 4KB sharing a prefix compared 33GB while charged
+    // 16.7M pairs, next18 audit).
+    let max_color_len = colors.iter().map(|c| c.len()).max().unwrap_or(0) as u128;
+    let max_symbol_len = symbols.iter().map(|c| c.len()).max().unwrap_or(0) as u128;
+    let dedup = |n: usize, max_len: u128| (n as u128) * (n as u128) / 2 * max_len.max(1);
+    let mut work: u128 = dedup(colors.len(), max_color_len)
+        + dedup(symbols.len(), max_symbol_len)
+        + color_bytes * symbols.len() as u128
+        + symbol_bytes * colors.len() as u128
+        + cells * (words + 8 + max_token_bytes)
+        // Parameter bytes are scanned again in compile
+        // (pre-screen + validator plain-token/token checks).
+        + param_bytes as u128 * 3;
+    let int = |rule: &Rule, key: &str| -> i64 {
+        rule.get_opt(key).unwrap_or("").parse::<i64>().unwrap_or(0)
+    };
+    fn get<'a>(rule: &'a Rule, key: &str) -> &'a str {
+        rule.get_opt(key).unwrap_or("")
+    }
     for rule in rules {
         work += 64;
-        if validate_rule_params(rule).is_err() {
+        if rule.kind.len() > MAX_RULE_KIND_BYTES || certainly_invalid(rule) {
             continue; // compiles to Unsatisfiable, materialises nothing
         }
+        // No validator call here: it re-scanned every parameter
+        // byte with Unicode class checks (twice per rule across
+        // estimate + compile, ~400ms for sixteen 1MB values,
+        // next18 audit). Charging a corrupt rule as if valid is
+        // the safe direction -- it can only refuse typed in
+        // setup instead of contradicting in compile, never
+        // prove -- and compile still validates exactly.
         work += match rule.kind.as_str() {
-            // Token membership + bit lookup scan the token list.
-            "position" => tokens * 2,
+            // Token membership + bit lookup scan the token list,
+            // comparing colour/symbol strings byte by byte.
+            "position" => {
+                tokens * 2
+                    + 2 * tokens * (get(rule, "color").len() + get(rule, "symbol").len()) as u128
+            }
             "exclusion" => {
                 let xs =
                     (int(rule, "x1").min(width as i64 - 1) - int(rule, "x0").max(0) + 1).max(0);
                 let ys =
                     (int(rule, "y1").min(height as i64 - 1) - int(rule, "y0").max(0) + 1).max(0);
-                xs as u128 * ys as u128 * 8
+                xs as u128 * ys as u128 * 24
             }
             "construction" => {
                 let (apex_x, apex_y, rows) =
@@ -1214,35 +1439,65 @@ fn setup_estimate(
                     && apex_y.saturating_add(rows - 1) < height as i64
                     && apex_x.saturating_sub(rows - 1) >= 0
                     && apex_x.saturating_add(rows - 1) < width as i64;
-                if fits && rule.get("shape") == "pyramid" {
-                    (rows as u128).pow(2) * 8
+                if fits && get(rule, "shape") == "pyramid" {
+                    (rows as u128).pow(2) * 24
                 } else {
                     0
                 }
             }
             "symmetry" => cells * 16,
-            "tiling" => cells * 24,
+            // Degenerate period (0 in either axis) compiles
+            // through a HashSet dedup: 3 hash inserts per cell
+            // per rule, measured ~4.8x the CPU of the plain-push
+            // path at the same charge (next22 audit: R=10 on
+            // 1024x1024, cpu 4.82-5.06s before a late refusal,
+            // vs 1.02s for period (1,1)). Price the inserts.
+            "tiling" => {
+                if int(rule, "period_x") == 0 || int(rule, "period_y") == 0 {
+                    cells * 96
+                } else {
+                    cells * 24
+                }
+            }
             // One neighbour Vec allocation per cell.
-            "adjacency_ban" | "adjacency_require" => cells * 64 + tokens * 2,
+            "adjacency_ban" | "adjacency_require" => {
+                cells * 64
+                    + tokens * 2
+                    + tokens * (get(rule, "first").len() + get(rule, "second").len()) as u128
+            }
             // A target mask scans every token and ORs a mask
             // per matching token (one symbol row / colour
             // column of the token table).
             "count" => {
-                let matches = if rule.get("target") == "color" {
+                let matches = if get(rule, "target") == "color" {
                     symbols.len()
                 } else {
                     colors.len()
                 } as u128;
-                tokens + matches * words * 2
+                // Target-mask construction compares the value
+                // against every token: price bytes, not tokens
+                // (3,200 rules x 10KB value x 4,096 tokens
+                // compared 131GB, next18 audit).
+                tokens + matches * words * 2 + tokens * get(rule, "value").len() as u128
             }
             "equal_division" => {
-                let values = rule.get("values").matches(',').count() as u128 + 1;
-                let matches = if rule.get("target") == "color" {
+                let values = get(rule, "values").matches(',').count() as u128 + 1;
+                let matches = if get(rule, "target") == "color" {
                     symbols.len()
                 } else {
                     colors.len()
                 } as u128;
-                values * (tokens + matches * words * 2 + 17)
+                // Per value, compile also allocates a mask,
+                // sorts for distinctness, clones + reprs the
+                // value into the label, and the validator
+                // splits/token-checks it: 2M one-byte values
+                // charged 62M units took 4.4s / 430MB, and
+                // three such rules 9.1s / 697MB before the
+                // scan refusal (next19 audit; one long value
+                // of the same bytes: 0.31s / 34MB). Price the
+                // per-value compile work, not just its mask.
+                values * (tokens + matches * words * 2 + 145)
+                    + tokens * get(rule, "values").len() as u128
             }
             _ => 0,
         };
@@ -1378,6 +1633,11 @@ fn probe_fixpoint(prop: &mut Propagator) -> Result<&'static str, Contradiction> 
                 prop.domains = saved_domains;
                 prop.steps = saved_steps;
                 prop.collect_steps = saved_collect;
+                if prop.refusal.is_some() {
+                    // Budget exhaustion is not a refutation of
+                    // this token; never remove on its basis.
+                    return Err(Contradiction("work budget exhausted".to_string()));
+                }
                 if outcome.is_err() {
                     let token = prop.tokens[bit_pos].clone();
                     let (x, y) = prop.xy(idx);
@@ -1431,6 +1691,121 @@ pub fn prove_unique(
     let result = propagate(rules, width, height, colors, symbols, probe);
     if result.status != "proven" {
         return result;
+    }
+    // Price the checker pass before running it: try_check_rule
+    // compares each rule's value against every filled cell
+    // (and equal_division dedups its values pairwise), work
+    // the propagation budget never charged -- 1,000 count
+    // rules with a 10KB common-prefix value on a proven
+    // 50x50 grid compared 25GB in the checker, 4.2s total
+    // vs 1.1s propagate-only (next19 audit). Over-estimate
+    // is the safe direction: stalled + typed refusal, never
+    // a proven verdict on unchecked rules.
+    {
+        let assignment_ref = result
+            .assignment
+            .as_ref()
+            .expect("proven result carries an assignment");
+        let filled = assignment_ref.n_filled() as u128;
+        let max_block = assignment_ref
+            .filled_cells()
+            .iter()
+            .map(|b| (b.color.len() + b.symbol.len()) as u128)
+            .max()
+            .unwrap_or(0);
+        let mut estimate = filled * (max_block + 16);
+        for rule in rules {
+            let max_param = rule
+                .params
+                .iter()
+                .map(|(k, v)| (k.len() + v.len()) as u128)
+                .max()
+                .unwrap_or(0);
+            let param_bytes: u128 = rule
+                .params
+                .iter()
+                .map(|(k, v)| (k.len() + v.len()) as u128)
+                .sum();
+            estimate += filled * (max_param + max_block + 16) * 8 + param_bytes * 4;
+            // Every checker except position scans the stored grid
+            // (filled_cells / storage iteration), priced here by
+            // cells_total, not filled: 20,000 satisfied percentage
+            // or mixed rules (Nop in propagation) on a 512x512 grid
+            // with filled=1 proved in 7.4s+ of checker storage
+            // scans charged ~500 units/rule (next20 audit; measured
+            // ~9ns per stored cell per rule, budget unit ~2.7ns).
+            // Position checkers are O(1), so private position pins
+            // on large grids stay exempt.
+            if rule.kind != "position" {
+                estimate += result.cells_total as u128 * 4;
+                // Count/exclusion checkers are also not free per
+                // rule on a 1x1 grid (cells term = 4): next24
+                // audit prove_unique 760,000 count rules (just
+                // under budget at ~352 units/rule) median cpu
+                // 2.73s and 1,000,000 exclusion rules (~236
+                // units/rule) median cpu 3.29s, both crossing
+                // the 2.50s underpricing bar; exclusion+count
+                // and exclusion+position combos also crossed.
+                // Price per-rule checker work kind-specifically:
+                // count +160 caps admitted at ~524k, exclusion
+                // +240 caps at ~563k (500k legit scale of each
+                // still admitted).
+                if rule.kind == "count" {
+                    estimate += 160;
+                } else if rule.kind == "exclusion" {
+                    estimate += 240;
+                } else if rule.kind == "construction"
+                    || rule.kind == "mixed"
+                    || rule.kind == "percentage"
+                {
+                    // next25 audit: pure kinds stayed under the
+                    // 2.50s underpricing bar at max admitted R
+                    // (construction 699k median cpu 2.27s, mixed
+                    // 678k 2.18s, percentage 746k 1.90s) but an
+                    // INTERLEAVED construction+mixed+percentage
+                    // combo just under the summed checker budget
+                    // took median cpu 2.55s (blocked same trio
+                    // 2.08s; interleaving defeats checker cache/
+                    // branch locality). Price these three kinds
+                    // +80 units/rule: caps admitted at ~578k /
+                    // ~564k / ~610k (500k legit scale of each
+                    // still admitted).
+                    estimate += 80;
+                }
+            } else {
+                // Position checker is O(1) in cells but not free
+                // per rule: validator + token lookup per pin.
+                // next23 audit: prove_unique with 850,000 pins on
+                // 1x1 (just under checker budget at ~300
+                // units/rule) took median cpu 2.68s vs 1.16s
+                // propagate-only, crossing the 2.50s underpricing
+                // bar. Price the per-pin checker work: +160
+                // units/rule caps admitted pins at ~583k
+                // (500k legit scale still admitted).
+                estimate += 160;
+            }
+            if rule.kind == "equal_division" {
+                if let Some(values) = rule.get_opt("values") {
+                    let count = values.matches(',').count() as u128 + 1;
+                    estimate += count * values.len() as u128;
+                }
+            }
+            if estimate > MAX_PROPAGATE_WORK {
+                return PropagationResult {
+                    status: "stalled".to_string(),
+                    assignment: None,
+                    steps: result.steps,
+                    n_steps: result.n_steps,
+                    cells_forced: result.cells_forced,
+                    cells_total: result.cells_total,
+                    refusal: Some(format!(
+                        "prove_unique checker estimate exceeds the work budget of \
+                         {MAX_PROPAGATE_WORK} units; rule checking against the \
+                         assignment is not otherwise priced"
+                    )),
+                };
+            }
+        }
     }
     let assignment = result
         .assignment
@@ -1861,6 +2236,362 @@ mod tests {
         let out = propagate(&[], 1, 1, &colors, &symbols, false);
         assert_eq!(out.status, "contradiction");
         assert!(out.refusal.is_none());
+    }
+
+    #[test]
+    fn adversarial_label_alphabet_kind_amplification_20261224() {
+        // Step-label amplification: a 10KB count value on a
+        // ~100k-cell grid produced ~1GB of certificate steps
+        // (label cloned per restriction) from a 10KB input.
+        // Now the label bytes are charged per restriction and
+        // the alphabet bytes per proven block, so this refuses
+        // typed before setup instead of proving with the steps.
+        let value = "x".repeat(10_000);
+        let colors = vec![value.clone()];
+        let symbols = vec!["*".to_string()];
+        let rules = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "color"),
+                ("value", value.as_str()),
+                ("n", "99856"),
+                ("op", "=="),
+            ],
+        )];
+        let out = propagate(&rules, 316, 316, &colors, &symbols, false);
+        assert_eq!(out.status, "stalled");
+        assert!(out.assignment.is_none());
+        assert!(out
+            .refusal
+            .as_deref()
+            .is_some_and(|r| r.contains("work budget")));
+        assert!(out.steps.iter().map(|s| s.len()).sum::<usize>() < 1_000_000);
+        // Alphabet amplification with a small label: count by
+        // symbol, huge colour cloned into every proven block.
+        let colors = vec!["y".repeat(10_000)];
+        let rules = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "symbol"),
+                ("value", "*"),
+                ("n", "99856"),
+                ("op", "=="),
+            ],
+        )];
+        let out = propagate(&rules, 316, 316, &colors, &symbols, false);
+        assert_eq!(out.status, "stalled");
+        assert!(out.assignment.is_none());
+        assert!(out.refusal.is_some());
+        // Kind bytes: twenty 1MB control-char kinds were
+        // unpriced and cost ~7s of validator repr-escaping.
+        // Now kind bytes count toward the byte bounds and an
+        // over-long kind compiles unsatisfiable un-echoed.
+        let (colors, symbols) = alphabets();
+        let forged: Vec<Rule> = (0..20)
+            .map(|_| Rule {
+                kind: "\u{1}".repeat(1_000_000),
+                params: Vec::new(),
+            })
+            .collect();
+        let out = propagate(&forged, 2, 2, &colors, &symbols, false);
+        assert_eq!(out.status, "contradiction");
+        assert!(out.assignment.is_none());
+        // A single rule above the per-rule byte bound refuses
+        // typed, even under the total bound.
+        let big_rule = vec![Rule {
+            kind: "equal_division".into(),
+            params: vec![
+                ("target".into(), "color".into()),
+                ("values".into(), "r".repeat(MAX_PROPAGATE_RULE_BYTES + 1)),
+                ("each".into(), "1".into()),
+            ],
+        }];
+        let out = propagate(&big_rule, 2, 2, &colors, &symbols, false);
+        assert_eq!(out.status, "stalled");
+        assert!(out.refusal.as_deref().is_some_and(|r| r.contains("bytes")));
+        // In-bound long-ish alphabet still proves identically:
+        // 100-byte colour on a small grid is priced, not banned.
+        let color = "c".repeat(100);
+        let colors = vec![color.clone()];
+        let rules = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "color"),
+                ("value", color.as_str()),
+                ("n", "4"),
+                ("op", "=="),
+            ],
+        )];
+        let out = propagate(&rules, 2, 2, &colors, &["*".to_string()], false);
+        assert_eq!(out.status, "proven");
+        assert!(out.refusal.is_none());
+    }
+
+    #[test]
+    fn adversarial_clone_compare_escape_validator_20261225() {
+        // H1 label clone per probe trial: sixteen 1MB count
+        // labels on a stalled 5x5 grid are cloned by every
+        // probing fixpoint (75 trials, 1.2GB of copying) while
+        // the scan charge priced only cells; now it refuses.
+        let value = "x".repeat(1_000_000);
+        let rules: Vec<Rule> = (0..16)
+            .map(|_| {
+                Rule::from_pairs(
+                    "count",
+                    &[
+                        ("target", "color"),
+                        ("value", value.as_str()),
+                        ("n", "0"),
+                        ("op", "=="),
+                    ],
+                )
+            })
+            .collect();
+        let (colors, _symbols) = alphabets();
+        let out = propagate(&rules, 5, 5, &colors, &["*".to_string()], true);
+        assert_eq!(out.status, "stalled");
+        assert!(out.refusal.is_some());
+        // H2 compile compare bytes: count value compared against
+        // every token; long common-prefix value refuses in setup.
+        let colors64: Vec<String> = (0..64)
+            .map(|i| format!("{}{}", "x".repeat(9_999), (b'a' + (i % 26) as u8) as char))
+            .collect();
+        let symbols64: Vec<String> = (0..64).map(|i| format!("s{i}")).collect();
+        let value = format!("{}!", "x".repeat(9_999));
+        let rules: Vec<Rule> = (0..3200)
+            .map(|_| {
+                Rule::from_pairs(
+                    "count",
+                    &[
+                        ("target", "color"),
+                        ("value", value.as_str()),
+                        ("n", "0"),
+                        ("op", "=="),
+                    ],
+                )
+            })
+            .collect();
+        let out = propagate(&rules, 1, 1, &colors64, &symbols64, false);
+        assert_eq!(out.status, "stalled");
+        assert!(out.refusal.is_some());
+        // H2b alphabet dedup compare bytes.
+        let many: Vec<String> = (0..4096)
+            .map(|i| format!("{}{i:04}", "x".repeat(3996)))
+            .collect();
+        let rules = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "symbol"),
+                ("value", "*"),
+                ("n", "1"),
+                ("op", "=="),
+            ],
+        )];
+        let out = propagate(&rules, 1, 1, &many, &["*".to_string()], false);
+        assert_eq!(out.status, "stalled");
+        assert!(out.refusal.is_some());
+        // H3 JSON escape: control-char colour escapes 6x in the
+        // assignment JSON; priced escaped, this refuses typed
+        // instead of proving with a 600MB serialisation
+        // (at 50x50 the escaped charge is 150M units, in budget).
+        let colors = vec!["\u{1}".repeat(10_000)];
+        let rules = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "symbol"),
+                ("value", "*"),
+                ("n", "10000"),
+                ("op", "=="),
+            ],
+        )];
+        let out = propagate(&rules, 100, 100, &colors, &["*".to_string()], false);
+        assert_eq!(out.status, "stalled");
+        assert!(out.refusal.is_some());
+        // H4 validator label: hand-built invalid rules with a
+        // huge control-char value contradict with a bounded
+        // label, never a repr-escaped echo (status only here;
+        // the timing regression is in the next18 evidence).
+        let mut bad = "\u{1}".repeat(1_000_000);
+        bad.push(' ');
+        let rules: Vec<Rule> = (0..4)
+            .map(|_| Rule {
+                kind: "count".into(),
+                params: vec![
+                    ("n".into(), "0".into()),
+                    ("op".into(), "==".into()),
+                    ("target".into(), "color".into()),
+                    ("value".into(), bad.clone()),
+                ],
+            })
+            .collect();
+        let (colors, symbols) = alphabets();
+        let out = propagate(&rules, 2, 2, &colors, &symbols, false);
+        assert_eq!(out.status, "contradiction");
+        assert!(out.assignment.is_none());
+        // In-bound legit still proves identically.
+        let rules = vec![
+            Rule::from_pairs(
+                "position",
+                &[("x", "0"), ("y", "0"), ("color", "red"), ("symbol", "*")],
+            ),
+            Rule::from_pairs(
+                "exclusion",
+                &[("x0", "1"), ("y0", "0"), ("x1", "1"), ("y1", "0")],
+            ),
+        ];
+        let (colors, symbols) = alphabets();
+        let out = propagate(&rules, 2, 1, &colors, &symbols, true);
+        assert_eq!(out.status, "proven");
+        assert!(out.refusal.is_none());
+    }
+
+    #[test]
+    fn adversarial_eqdiv_validator_checker_20261225() {
+        // next19: 2M one-byte equal_division values refuse typed
+        // in setup (per-value compile work priced), not proven
+        // after 4.4s / 430MB of mask/sort/label allocation.
+        let values = vec!["a"; 2_000_000].join(",");
+        let rules = vec![Rule::from_pairs(
+            "equal_division",
+            &[
+                ("target", "color"),
+                ("values", values.as_str()),
+                ("each", "0"),
+            ],
+        )];
+        let out = propagate(
+            &rules,
+            1,
+            1,
+            &["red".to_string()],
+            &["*".to_string()],
+            false,
+        );
+        assert_eq!(out.status, "stalled");
+        assert!(out.refusal.is_some());
+        // next19: control-char kind/key/value at any length
+        // contradict with a bounded label (no repr echo).
+        let rules: Vec<Rule> = (0..1000)
+            .map(|_| Rule {
+                kind: "\u{1}".repeat(64),
+                params: vec![],
+            })
+            .collect();
+        let (colors, symbols) = alphabets();
+        let out = propagate(&rules, 2, 2, &colors, &symbols, false);
+        assert_eq!(out.status, "contradiction");
+        assert!(out.refusal.is_none());
+        // next19: prove_unique checker work is priced; a proven
+        // grid whose checker would compare long values against
+        // every filled cell per rule refuses typed, never
+        // "proven" unchecked.
+        let (g, l, r) = (20usize, 2000usize, 200usize);
+        let color = "x".repeat(l);
+        let value = format!("{}!", "x".repeat(l - 1));
+        let n = (g * g).to_string();
+        let mut rules = vec![Rule::from_pairs(
+            "count",
+            &[
+                ("target", "color"),
+                ("value", color.as_str()),
+                ("n", n.as_str()),
+                ("op", "=="),
+            ],
+        )];
+        for _ in 0..r {
+            rules.push(Rule::from_pairs(
+                "count",
+                &[
+                    ("target", "color"),
+                    ("value", value.as_str()),
+                    ("n", "0"),
+                    ("op", "=="),
+                ],
+            ));
+        }
+        let mut blocks = Vec::new();
+        for y in 0..g {
+            for x in 0..g {
+                blocks.push(Block::new(x, y, color.clone(), "*".to_string()));
+            }
+        }
+        let ideal = Drawing::from_cells(g, g, blocks);
+        let out = prove_unique(&rules, &ideal, g, g, &[color], &["*".to_string()], false);
+        assert_eq!(out.status, "stalled");
+        assert!(out.refusal.is_some());
+    }
+
+    #[test]
+    fn adversarial_invalid_alphabet_and_checker_scan_20261225() {
+        // next20: invalid alphabet tokens refuse typed, never panic
+        // in reconstruction (16/16 panicked before the gate).
+        for tok in ["", "a b", "a:b", "a,b", "a=b", "a|b", "a;b", "a\tb"] {
+            let rules = vec![Rule::from_pairs(
+                "construction",
+                &[
+                    ("shape", "pyramid"),
+                    ("apex_x", "0"),
+                    ("apex_y", "0"),
+                    ("rows", "1"),
+                ],
+            )];
+            let out = propagate(&rules, 1, 1, &[tok.to_string()], &["*".to_string()], false);
+            assert_eq!(out.status, "stalled", "tok={tok:?}");
+            assert!(out.refusal.is_some(), "tok={tok:?}");
+            let out = propagate(
+                &rules,
+                1,
+                1,
+                &["red".to_string()],
+                &[tok.to_string()],
+                false,
+            );
+            assert_eq!(out.status, "stalled", "tok={tok:?}");
+            assert!(out.refusal.is_some(), "tok={tok:?}");
+        }
+        // next20: prove_unique checker storage scan is priced by
+        // cells_total for non-position rules: many satisfied
+        // percentage rules on a mostly-empty grid refuse typed
+        // instead of scanning the stored grid per rule unpriced.
+        let g = 512usize;
+        let gm = (g - 1).to_string();
+        let mut rules = vec![
+            Rule::from_pairs(
+                "exclusion",
+                &[("x0", "1"), ("y0", "0"), ("x1", &gm), ("y1", &gm)],
+            ),
+            Rule::from_pairs(
+                "exclusion",
+                &[("x0", "0"), ("y0", "1"), ("x1", "0"), ("y1", &gm)],
+            ),
+            Rule::from_pairs(
+                "position",
+                &[("x", "0"), ("y", "0"), ("color", "red"), ("symbol", "*")],
+            ),
+        ];
+        for _ in 0..20_000 {
+            rules.push(Rule::from_pairs(
+                "percentage",
+                &[
+                    ("target", "color"),
+                    ("value", "blue"),
+                    ("p", "0"),
+                    ("op", "=="),
+                ],
+            ));
+        }
+        let ideal = Drawing::from_cells(g, g, vec![Block::new(0, 0, "red", "*")]);
+        let out = prove_unique(
+            &rules,
+            &ideal,
+            g,
+            g,
+            &["red".to_string(), "blue".to_string()],
+            &["*".to_string()],
+            false,
+        );
+        assert_eq!(out.status, "stalled");
+        assert!(out.refusal.is_some());
     }
 
     #[test]

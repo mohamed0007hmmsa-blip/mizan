@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-verify/src/scoring.rs` (1962 lines, 55 functions, 19 inline tests at snapshot)
+- **Segment:** `crates/engine-verify/src/scoring.rs` (2103 lines, 57 functions, 20 inline tests at snapshot)
 - **Crate:** `engine-verify`
-- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `05ad76a64a1f97efe914a396c565999870c31786a848261836d47a8640ac4880`
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Source SHA-256 at classification:** `622a459d157793152b0348c80deeff883797b38051358ccd55f23d7f70d0cbd2`
 
 ## Canonical Lean file(s)
 
@@ -20,7 +20,7 @@ Fixed verdict and configurable relative scoring; try_rule/form_violation_count c
 
 ## Explicit gap / refutation boundary
 
-f64 arithmetic and profile parsing tested.
+DEMOTED direct->partial next33: segment changed in integration (safety/anticheat/language), Lean mirror no longer exact for new code. f64 arithmetic and profile parsing tested.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,
@@ -31,12 +31,12 @@ equivalence/fuzz checks, and re-verification at admission boundaries.
 ```sh
   cargo test -p engine-verify
   sh lean/build.sh
-  python3 tools/check_proof_map.py
+  cargo run --locked -p mizan-gates-a --bin check_proof_map
 ```
 
-If the source hash changes, `check_proof_map.py` fails. Re-read the segment,
+If the source hash changes, the `check_proof_map` gate fails. Re-read the segment,
 reclassify it honestly, update the manifest hash/lines, then regenerate:
 
 ```sh
-python3 tools/check_proof_map.py --write-cards
+cargo run --locked -p mizan-gates-a --bin check_proof_map -- --write-cards
 ```

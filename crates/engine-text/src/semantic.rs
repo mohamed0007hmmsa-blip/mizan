@@ -953,6 +953,7 @@ impl SemanticTask {
                     content_cells_total: self.ideal().n_filled(),
                     form_score: 0.0,
                     form_issue_count: 1,
+                    closeness: None,
                 },
                 classification: "undecodable".to_string(),
                 decoded_text: None,

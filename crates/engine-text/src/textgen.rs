@@ -344,6 +344,12 @@ pub fn parse_rule_line(line: &str) -> Result<Rule, String> {
 
 /// The canonical minimal text for `task` (TASK/SEED bookkeeping
 /// lines included; see [`strip_task_seed_lines`]).
+/// **Scorer-side only, never executor-facing**: the ROW lines
+/// are the ideal itself and TASK/SEED are engine-private, so
+/// a description in an executor file hands over the answer
+/// (red/blue 2026-12-26). Executor files carry `prompt` /
+/// `prompt_symbol` only (engine-cli schema-3 executor view,
+/// which rejects description/TASK/SEED content).
 pub fn describe(task: &Task) -> String {
     let mut lines = vec![
         format!("TASK {}", task.task_id),
@@ -710,7 +716,7 @@ pub fn read_prompt(task: &Task) -> String {
     let rows = task.ideal.rows_as_text();
     let mut lines: Vec<String> = vec![
         "You are solving a reading task. No internet, no tools, no search.".into(),
-        "Below is a drawing as rows of colour=symbol cells (. means empty). First, the relative description format is taught explicitly; then find the SHORTEST description in this language that the engine understands and that regenerates exactly this drawing. A shorter correct description scores higher economy, reported separately from correctness. Any description in this format that regenerates the drawing exactly is correct.".into(),
+        "Below is a drawing as rows of colour=symbol cells (. means empty). First, the description language is taught explicitly; the engine understands exactly that language and nothing else. Then find the SHORTEST description in this language that regenerates exactly this drawing. Correctness is exact regeneration; economy (ruler v2, diagnostic) is reported separately as min(1.25, reference_length / your_length) if correct, else 0. Any description in this language that regenerates the drawing exactly is correct.".into(),
         "".into(),
         crate::dsl::DSL_V2_RULES.into(),
         "".into(),
@@ -721,7 +727,7 @@ pub fn read_prompt(task: &Task) -> String {
     ];
     lines.extend(rows);
     lines.push("".into());
-    lines.push("ANSWER FORM (exact): reply with the description only — no explanation, no extra text, no code fence. First line SIZE <width> <height>, then the format lines in the order they apply, last line END. Keywords and colour names are case-sensitive, single spaces between tokens, no space before a colon. Requested exact form: no blank lines, no leading or trailing spaces, no trailing newline. (Declared scoring equivalence: blank lines or leading/trailing whitespace alone never change correctness — form defect only.) Skeleton:\nSIZE <width> <height>\n<format lines>\nEND".into());
+    lines.push("ANSWER FORM (exact): reply with the description only — no explanation, no extra text, no code fence. First line SIZE <width> <height>, then the format lines in the order they apply, last line END. Keywords and colour names are case-sensitive, exactly single spaces inside a line, no spaces inside a region, canonical integers as stated in the language rules above. Requested exact form: no blank lines, no leading or trailing spaces, no trailing newline. (Declared scoring equivalence: blank lines, CRLF, or leading/trailing spaces on a line alone never change correctness — form defect only.) Skeleton:\nSIZE <width> <height>\n<format lines>\nEND".into());
     lines.join("\n")
 }
 

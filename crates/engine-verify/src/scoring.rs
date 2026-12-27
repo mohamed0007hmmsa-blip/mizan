@@ -228,6 +228,72 @@ impl ScoringProfile {
         Ok(())
     }
 
+    /// Headline guard (red/blue cycle 2, 2026-12-25): a profile
+    /// may headline relative scores only if a fully-wrong answer
+    /// cannot score ~1. Requires `validate()` plus: every
+    /// weight in [0, 1e6]; full-mismatch cell penalty >= 1
+    /// (normalize: `cell_weight >= 1`; raw:
+    /// `cell_weight * cells_total >= 1`); no inert weights
+    /// (form weights with `count_form=false`); semantic weight
+    /// only when `semantic_correct` is verifier-derived, never
+    /// caller-supplied. Kind-only / form-only / semantic-only
+    /// profiles are diagnostic by construction: label them and
+    /// never compare them with headline relative scores.
+    pub fn validate_headline(
+        &self,
+        cells_total: usize,
+        semantic_verifier_derived: bool,
+    ) -> Result<(), String> {
+        self.validate()?;
+        let weights = [
+            ("cell", self.cell_weight),
+            ("rule", self.rule_weight),
+            ("form", self.form_weight),
+            ("semantic", self.semantic_weight),
+        ];
+        for (label, w) in weights {
+            if w > 1e6 {
+                return Err(format!(
+                    "{label} weight {w} exceeds the headline cap 1e6; diagnostic only"
+                ));
+            }
+        }
+        for (kind, w) in self.rule_kind_weights.iter().chain(&self.form_kind_weights) {
+            if *w > 1e6 {
+                return Err(format!(
+                    "kind weight {kind}={w} exceeds the headline cap 1e6; diagnostic only"
+                ));
+            }
+        }
+        if cells_total == 0 {
+            return Err("headline guard needs cells_total >= 1".into());
+        }
+        let full_mismatch_penalty = if self.normalize {
+            self.cell_weight
+        } else {
+            self.cell_weight * cells_total as f64
+        };
+        if full_mismatch_penalty < 1.0 {
+            return Err(format!(
+                "full-mismatch cell penalty {full_mismatch_penalty} < 1: a fully-wrong answer could score ~1 under this profile; diagnostic only, never headline"
+            ));
+        }
+        if !self.count_form
+            && (self.form_weight > 0.0 || self.form_kind_weights.values().any(|w| *w > 0.0))
+        {
+            return Err(
+                "inert form weights with count_form=false; diagnostic only, never headline".into(),
+            );
+        }
+        if self.semantic_weight > 0.0 && !semantic_verifier_derived {
+            return Err(
+                "semantic weight requires verifier-derived semantic_correct, never a caller-supplied value; diagnostic only, never headline"
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+
     fn rule_weight_for(&self, kind: &str) -> f64 {
         self.rule_kind_weights
             .get(kind)
@@ -1958,5 +2024,80 @@ mod tests {
             (cases, engine_core::fnv1a_of(stream)),
             (245_760, 2_088_809_750_309_793_253)
         );
+    }
+
+    #[test]
+    fn headline_guard_rejects_wrong_answer_wins_profiles() {
+        // Default profile headlines; boundary raw profile passes.
+        assert!(ScoringProfile::default()
+            .validate_headline(169, false)
+            .is_ok());
+        let boundary = ScoringProfile {
+            cell_weight: 1.0 / 169.0,
+            normalize: false,
+            ..ScoringProfile::default()
+        };
+        assert!(boundary.validate_headline(169, false).is_ok());
+        let cell_rule = ScoringProfile {
+            cell_weight: 1.0,
+            rule_weight: 2.0,
+            ..ScoringProfile::default()
+        };
+        assert!(cell_rule.validate_headline(169, false).is_ok());
+        // Every gaming variant is diagnostic-only.
+        let variants = [
+            ScoringProfile {
+                cell_weight: 0.0,
+                ..ScoringProfile::default()
+            },
+            ScoringProfile {
+                cell_weight: 0.0,
+                rule_weight: 1.0,
+                ..ScoringProfile::default()
+            },
+            ScoringProfile {
+                cell_weight: 0.0,
+                form_weight: 1.0,
+                ..ScoringProfile::default()
+            },
+            ScoringProfile {
+                cell_weight: 0.0,
+                semantic_weight: 1.0,
+                ..ScoringProfile::default()
+            },
+            ScoringProfile {
+                cell_weight: 1e308,
+                ..ScoringProfile::default()
+            },
+            ScoringProfile {
+                cell_weight: -1.0,
+                ..ScoringProfile::default()
+            },
+            ScoringProfile {
+                cell_weight: f64::NAN,
+                ..ScoringProfile::default()
+            },
+            ScoringProfile {
+                cell_weight: 1.0,
+                form_weight: 1.0,
+                count_form: false,
+                ..ScoringProfile::default()
+            },
+            ScoringProfile {
+                cell_weight: 1.0,
+                semantic_weight: 1.0,
+                ..ScoringProfile::default()
+            },
+        ];
+        for (i, v) in variants.iter().enumerate() {
+            assert!(v.validate_headline(169, false).is_err(), "variant {i}");
+        }
+        // Semantic weight is fine only when verifier-derived.
+        let semantic = ScoringProfile {
+            cell_weight: 1.0,
+            semantic_weight: 1.0,
+            ..ScoringProfile::default()
+        };
+        assert!(semantic.validate_headline(169, true).is_ok());
     }
 }
