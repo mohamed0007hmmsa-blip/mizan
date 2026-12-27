@@ -24,6 +24,14 @@ members = [
     "crates/engine-complexity",
     "crates/engine-extensions",
     "crates/engine-cli",
+    "crates/mizan-publish-tools",
+    "crates/mizan-atlas-tools",
+    "crates/mizan-seal-incident",
+    "crates/gates-b",
+    "crates/mizan-gates-a",
+    "crates/mizan-tools-shared",
+    "crates/mizan-small-tools",
+    "crates/mizan-runner-core",
 ]
 
 [workspace.package]

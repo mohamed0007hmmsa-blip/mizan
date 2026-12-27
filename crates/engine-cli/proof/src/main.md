@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-cli/src/main.rs` (2349 lines, 52 functions, 11 inline tests at snapshot)
+- **Segment:** `crates/engine-cli/src/main.rs` (2821 lines, 56 functions, 14 inline tests at snapshot)
 - **Crate:** `engine-cli`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `a0871f91cfbe6e8a212f1f41bf1b30144ce0daa7901decf64cd6a2ec477c53b7`
+- **Source SHA-256 at classification:** `1ddf368a4870a732d7047877b986e2abfedd911ced40f64cae8fbb92883d673b`
 
 ## Canonical Lean file(s)
 
@@ -29,12 +29,12 @@ equivalence/fuzz checks, and re-verification at admission boundaries.
 ```sh
   cargo test -p engine-cli
   sh lean/build.sh
-  python3 tools/check_proof_map.py
+  cargo run --locked -p mizan-gates-a --bin check_proof_map
 ```
 
-If the source hash changes, `check_proof_map.py` fails. Re-read the segment,
+If the source hash changes, the `check_proof_map` gate fails. Re-read the segment,
 reclassify it honestly, update the manifest hash/lines, then regenerate:
 
 ```sh
-python3 tools/check_proof_map.py --write-cards
+cargo run --locked -p mizan-gates-a --bin check_proof_map -- --write-cards
 ```

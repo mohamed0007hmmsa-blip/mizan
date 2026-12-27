@@ -6,19 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once a release is tagged (the crate is not published to crates.io).
 
-## [Unreleased] - current main after v0.1.0
+## [Unreleased] - current main after v0.1.2
 
 `v0.1.0` was published on 2026-12-18 from an older commit and has
 no downloadable program archive or checksum attached. The entries
 below include that first release and later work on current `main`;
 entries dated after 2026-12-18 are not part of the v0.1.0 release
-commit. Mizan is a fixed-ruler engine for measuring language
+commit, and are not necessarily part of the v0.1.1 or v0.1.2
+release commits either. Mizan is a fixed-ruler engine for measuring language
 models' general capabilities textually.
 The ruler does not change between runs: tasks are generated fresh from seeds,
 and every task admitted to headline measurement carries a proven-unique
 solution, generated together with its ideal reference answer.
 Release notes: [`docs/RELEASE-v0.1.0.md`](docs/RELEASE-v0.1.0.md).
 Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
+
+### Releases since v0.1.0
+
+- **`v0.1.2` (2026-12-26):** current release named in the
+  README; tagged after the Atlas triple-binding document
+  (`docs/atlas-triple-binding.md`: code, Lean proof, and
+  deterministic explanation bound together) and a clippy fix.
+  macOS is deferred to a later release.
+- **`v0.1.1`:** first release carrying Linux and Windows
+  builds with checksums (v0.1.0 had no downloadable archive);
+  macOS deferred.
 
 ### Added
 

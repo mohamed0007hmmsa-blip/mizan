@@ -1,19 +1,86 @@
-# Mizan (ميزان)
+# Mizan (ميزان) — two engines in one project
 
-Mizan is a fixed-ruler, proof-first measurement engine for language
-models. It generates fresh text tasks from a seed, constructs the
-ideal answer together with each task, and admits a task to headline
-measurement only when a certificate proves a unique ideal
-(or one declared acceptance/equivalence class). The model receives the task text, not the ideal, the
-seed, or the task id. Its reply is scored deterministically; no
-language model judges another model.
+This repository contains **two engines**, built from the same
+generalized idea (typed relations, deviation from a proven ideal,
+and impact of a change):
 
-Current tracks include symbol drawing, semantic and compositional
-drawing, noisy and mixed-language decoding, letter distortion,
-dynamic relational rules, nested and mosaic tasks, custom questions
-with a known answer, cross-lingual variants, and READ descriptions.
-Manual user tests and adaptive attack rounds are separate diagnostic
-tools; they do not enter the headline score.
+1. **Mizan, the measurement engine.** It measures language models
+   with a fixed ruler: it generates a fresh text task from a seed,
+   constructs the ideal answer together with the task, and scores
+   the model's reply deterministically. No language model judges
+   another model. The model receives the task text only — never
+   the ideal, the seed, or the task id.
+2. **Atlas (أطلس), the code engine.** It applies the same ideas to
+   software itself: a typed relation graph over code, its Lean
+   proofs, and generated explanations, so a reader (human or model)
+   can see what connects to what, what a change would touch, and
+   where reality departs from the declared architecture. Its
+   triple binding ties each code segment to its Lean proof and a
+   deterministic no-omission English explanation: change any one
+   and the binding breaks until all three agree again
+   (`docs/atlas-triple-binding.md`, `docs/CODE_ATLAS.md`).
+
+## Words used here, in plain terms
+
+- **Ideal:** the one accepted answer (or one declared
+  acceptance/equivalence class), constructed and certified with
+  the task. A task enters headline measurement only when a
+  certificate proves that ideal is unique.
+- **Verdict:** `1` only for a complete correct reply; otherwise
+  `0`. Content (what the reply says) and form (layout/format
+  defects) are reported separately beside the verdict.
+- **Headline measurement:** the fixed, comparable measurement —
+  the score that would be published as *the* result.
+- **Diagnostic:** an exploratory or adaptive test used to find a
+  ceiling, an error pattern, or a cheat. Diagnostics never enter
+  headline scores.
+- **Fixed ruler:** the verdict, ideal, and task rules do not change
+  to flatter a model. Clarified prompt wording, a changed task
+  distribution, or a scoring-profile change is a different ruler
+  version and must be labelled; old and new scores are not silently
+  merged.
+- **Sculpting (نحت الشروط):** breaking the big claim "this score
+  measures general capabilities" into small conditions, then
+  proving or refuting each one until what is left is explicit.
+- **General capabilities, not certified general intelligence:**
+  strong performance is evidence for general capabilities and a
+  necessary gate, not a sufficient certificate. Premise `hH` —
+  held-out performance is general capability itself rather than
+  narrow skill or schema memorisation — remains explicit and
+  unproven.
+
+## Honest status today: headline refused
+
+**No headline score is issued today.** The anti-cheat /
+memorization gate (`docs/ANTICHEAT_GATE.md`,
+`crates/engine-audit/src/anticheat_gate.rs`) currently records
+**pass 0/11 branches, fail 10/11, unknown 1/11** — so headline
+issuance is **refused for 11/11 branches**. The CLI leaderboard
+report calls `engine_audit::headline::require_current_headline`
+for every branch before printing and, on refusal, prints the
+per-branch reasons and labels the whole report diagnostic /
+non-headline. Every number produced today is therefore a
+diagnostic measurement, not a headline measurement, until each
+branch passes the gate with product-scope evidence.
+
+The proof claim is likewise partial, stated exactly:
+**sculpting 28/73** conditions discharged (a share of conditions,
+not a probability that general intelligence is measured), and
+**0/12** top-level conditions fully guaranteed. Lean proves
+stated mathematical models under named premises and includes
+refutations; it does not by itself prove the Rust executable
+correct on every input, and it does not prove a score equals
+general intelligence. No independent reproduction or external
+adoption is claimed yet. The project is licensed under
+Apache-2.0 only (see License at the end).
+
+Current Mizan tracks include symbol drawing, semantic and
+compositional drawing, noisy and mixed-language decoding, letter
+distortion, dynamic relational rules, nested and mosaic tasks,
+custom questions with a known answer, cross-lingual variants,
+and READ descriptions. Manual user tests and adaptive attack
+rounds are separate diagnostic tools; they do not enter the
+headline score.
 
 The measurement protocol is raw-model measurement: no internet, no
 tools, and no thinking limit for the tested model. Disclosure: the
@@ -26,34 +93,60 @@ relay may still add hidden instructions or limits, so results are
 labelled as model-as-reached through that route. Model score and
 harness gain are reported separately.
 
-## Words used in this README
+## See one task
 
-- **Ideal:** the unique accepted answer, or the declared
-  acceptance/equivalence class, constructed and certified with the task.
-- **Verdict:** `1` only for a complete correct reply; otherwise `0`.
-- **Content and form:** what the reply says, scored separately from
-  layout and format defects.
-- **Headline measurement:** the fixed, comparable measurement. Every
-  headline task has a certificate-proven unique ideal.
-- **Diagnostic:** an adaptive or exploratory test used to find a
-  ceiling or error pattern. Diagnostics never enter headline scores.
-- **Fixed ruler:** the verdict, ideal, and task rules do not change
-  to flatter a model. Clarified prompt wording, a changed task
-  distribution, or a scoring-profile change is a different ruler
-  version and must be labelled; old and new scores are not silently
-  merged.
+Mizan writes a fresh task, constructs its ideal answer at the same time,
+and certifies the ideal is the only accepted answer before the task is
+used (`unique: true` in the engine output for this task). The model
+sees only the task text — never the ideal, the seed, or the id. The
+example below is verbatim engine output
+(`symbol-engine gen --seed 7 --family symmetry --size 5x5`), not
+hand-written; the seed is shown here only so you can regenerate it.
+
+Task the model receives:
+
+```text
+Draw on a 5 by 5 grid of blocks, x from 0 to 4 left to right, y from 0 to 4 top to bottom. The base shape family is rectangle solid; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require. Use only these symbols: -, *, #, +. Use only these colours: red, blue, green, yellow. General rules: Exactly 19 blocks hold color yellow. Exactly 19 blocks hold symbol -. The filled blocks are divided equally among color yellow, 19 each. The filled blocks are divided equally among symbol -, 19 each. The rectangle from x=4, y=0 to x=4, y=2 is empty. The block at x=0, y=4 must be yellow -. The block at x=1, y=0 must be yellow -. The block at x=1, y=4 must be yellow -. The drawing is symmetric across the vertical axis. There is exactly one drawing that satisfies all the rules. ANSWER FORM (exact): answer with ONLY the drawing: 5 lines in top-to-bottom order, each line 5 cells separated by commas with no spaces; each cell is colour=symbol, or . for an empty cell. No explanation, no other text, no code fence. Requested exact form: no blank lines, no leading or trailing spaces, no trailing newline. (Declared scoring equivalence: blank lines or leading/trailing whitespace alone never change correctness — form defect only.) Skeleton: one line of 5 comma-separated cells, repeated 5 times.
+```
+
+Ideal answer, constructed and certified with the task:
+
+```text
+.,yellow=-,yellow=-,yellow=-,.
+.,yellow=-,yellow=-,yellow=-,.
+.,yellow=-,yellow=-,yellow=-,.
+yellow=-,yellow=-,yellow=-,yellow=-,yellow=-
+yellow=-,yellow=-,yellow=-,yellow=-,yellow=-
+```
+
+![Rendering of the example task ideal grid](docs/example-task.svg)
+
+The image is a rendering of that ideal grid, generated from the same
+engine output; it is not a UI screenshot. Scoring is deterministic:
+verdict 1 only for a complete correct reply, otherwise 0, with content
+error and form defects reported separately. No language model judges
+another model. While the anti-cheat gate passes 0 of 11 branches (fail 10/11, unknown 1/11),
+every number Mizan prints today is diagnostic, not a headline score.
 
 ## Try Mizan
 
-**Prebuilt downloads are not published yet.** The GitHub Releases
-page has the older `v0.1.0` release with no downloadable program
-archive or checksum attached. Do not trust an archive from another
-source.
+**Prebuilt builds exist:** the GitHub Releases page carries
+`v0.1.2` with Linux and Windows builds and checksums attached
+(macOS is deferred to a later release). Do not trust a build
+from another source.
 
-Today Mizan runs from a clone and therefore needs Git and Rust
-1.88 or newer. Python is not needed to run the engine; it is used
-by some examples, internal direct Rust tests, Code Atlas and
-proof-counting tooling, and research scripts. Provider calls from
+Mizan also runs from a clone, which needs Git and Rust
+1.88 or newer. Python is not needed to run the engine or its
+gates: the former Python tools under `tools/` were converted to
+Rust binaries in the workspace crates (`mizan-gates-a`,
+`gates-b`, `mizan-atlas-tools`, `mizan-publish-tools`,
+`mizan-seal-incident`, `mizan-small-tools`), differential-tested
+against the Python originals. This repository tree contains
+no `.py` files: Python appears only in the score-input
+wrapping example below and inside the `lean/*.sh` helper
+scripts; research/measurement driver scripts live outside
+this tree and are not part of the published repository.
+Provider calls from
 the UI use the system `curl` program for HTTPS; the engine
 runtime itself links only the Rust standard library (the UI
 shells out to system `curl` for provider calls and to the OS
@@ -82,7 +175,8 @@ in process memory only and does not write it to disk or logs;
 disconnecting or stopping erases the server's stored copy, not
 copies in your browser or at the provider.
 
-A no-programming download remains a goal, not a current claim.
+The `v0.1.2` Linux/Windows builds need no programming or Rust;
+macOS users build from a clone until that build is published.
 
 ## Current status and limits
 
@@ -102,22 +196,24 @@ A no-programming download remains a goal, not a current claim.
 - **External evidence:** no independent reproduction or external
   adoption is claimed yet. Difficulty calibration, ranking
   stability, and transfer still need accumulated external evidence.
-- **CI:** GitHub Actions runs Rust, Rust direct tests, and
-  Lean jobs. A green run proves repeatability on that commit, not
-  measurement validity. Check the Actions page for the exact commit
+- **CI:** GitHub Actions runs Rust, Rust direct tests, Lean, and
+  traceability-gate jobs (the Rust gate binaries). A green run
+  proves repeatability on that commit, not measurement validity. Check the Actions page for the exact commit
   you are reading.
 - **Code size is not the claim:** the codebase is large and complex,
   so the project ships a Code Atlas that applies the same generalized
   relation, deviation, and impact ideas to its own code. Accuracy of
   measurement and analysis comes first; speed is evaluated after it.
 
-## Beside the measurement engine: what else was built
+## The second engine: Atlas, and the tooling around it
 
-The measurement engine is the product. Beside it, the project
-built the tooling that keeps a codebase this size honest, applying
-the engine's own generalized algorithm to the code itself:
+Atlas is the second engine in this project (see the top of this
+README): the measurement engine's own generalized algorithm
+applied to code, proof, and explanation. Around it sits the
+tooling that keeps a codebase this size honest:
 
-- **Code Atlas** (`tools/code_atlas.py`, `docs/CODE_ATLAS.md`):
+- **Code Atlas** (`cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root .`,
+  `docs/CODE_ATLAS.md`):
   a typed multilayer relation graph over the code — structure,
   declared dependencies, semantic definition/reference edges
   (compiler-accurate via rust-analyzer SCIP when supplied,
@@ -128,7 +224,7 @@ the engine's own generalized algorithm to the code itself:
   compression accepted only through tests + Lean
   spec preservation. Its abstract laws and refutations are proven
   beside the tool in `tools/code-atlas/CodeAtlasProofs.lean`
-  (123 theorems; not counted in the measurement proof corpus).
+  (195 theorems; not counted in the measurement proof corpus).
   It is generalized by a simple `code-atlas.toml` config to any
   Rust + Lean 4 project and was measured inertly on external
   verification/critical-cryptography repositories (reports under
@@ -137,6 +233,21 @@ the engine's own generalized algorithm to the code itself:
   at every function — semantic precision is inherited from
   rust-analyzer, pattern similarity is a coarse signal, and it
   proves nothing about general intelligence.
+- **Atlas triple binding** (`docs/atlas-triple-binding.md`):
+  each code segment is bound to its Lean proof and a deterministic
+  English explanation generated from extracted facts, with
+  completeness (no omitted extracted detail) as a hard gate; any
+  change to code, proof, explanation, or assumptions breaks the
+  binding and is refused until they agree again. Measured on the
+  isolated prototype registry: 164/164 segments, 11,562/11,562
+  extracted facts covered, deletion/code/proof/explanation/
+  assumption/swap mutations rejected (164/164, proof mutations
+  92/92 where a Lean file is bound; 72/164 segments have no bound
+  Lean file and are declared openly). Honest limits: completeness
+  is relative to automatically extracted facts, hash integrity
+  alone does not prove an explanation true, token counts are a
+  declared estimate, and this is a novel composition of existing
+  parts — not a claim of world-first.
 - **Proof map and organization gates:** every Rust file carries
   an adjacent certificate card linking its segment to Lean files,
   covered capability, and stated gap (`crates/*/proof/`,
@@ -146,7 +257,8 @@ the engine's own generalized algorithm to the code itself:
   honestly: organizational coverage is complete, line-by-line
   proof coverage is not yet, and the docs say so with counts.
 - **Automatic proven-improvement upload**
-  (`tools/publish_corrections.py`, `docs/AUTO_UPLOAD.md`): a
+  (`cargo run --locked -p mizan-publish-tools --bin publish_corrections --`,
+  `docs/AUTO_UPLOAD.md`): a
   finished improvement is uploaded only with an evidence packet
   (proven/tested/measured/refuted basis, labelled assumptions),
   a frozen full gate including the Lean build and direct Rust tests, file-by-file remote comparison and readback, and CI
@@ -175,15 +287,16 @@ More detail: [Code Atlas](docs/CODE_ATLAS.md),
 [development loop](docs/development-loop.md), and
 [release notes for the older v0.1.0](docs/RELEASE-v0.1.0.md).
 The release notes are historical for that older release; current
-`main` contains later work and still has no downloadable archive.
+`main` contains later work, and `v0.1.2` carries the Linux and
+Windows builds named above.
 
 ## Quickstart
 
 The repository root is the Cargo workspace root — there is no
-`rust/` subdirectory to enter. The Python reference (`./engine/`),
-Lean proofs (`./lean/`), research notes (`./research/`) and
-measurement runs (`./runs/`) sit at the same root, alongside
-`crates/`. From a fresh clone, at the repository root:
+`rust/` subdirectory to enter. The Python reference engine
+(`./engine/`) was deleted; Lean proofs (`./lean/`), research
+notes (`./research/`) and measurement runs (`./runs/`) sit at
+the same root, alongside `crates/`. From a fresh clone, at the repository root:
 
 ```sh
 cargo build
@@ -205,7 +318,7 @@ Exact output of the command above:
 <summary>Exact <code>gen</code> output (seed 42, pyramid, 7x7)</summary>
 
 ```json
-{"seed": 42, "family": "pyramid", "width": 7, "height": 7, "unique": true, "ideal_rows": [".,.,.,.,.,.,.", ".,.,red=#,.,.,.,.", ".,red=#,red=#,red=#,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,."], "rules": [{"kind": "construction", "params": {"apex_x": "2", "apex_y": "1", "rows": "2", "shape": "pyramid"}}, {"kind": "count", "params": {"n": "4", "op": "==", "target": "color", "value": "red"}}, {"kind": "count", "params": {"n": "4", "op": "==", "target": "symbol", "value": "#"}}, {"kind": "equal_division", "params": {"each": "4", "target": "color", "values": "red"}}, {"kind": "equal_division", "params": {"each": "4", "target": "symbol", "values": "#"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "1", "y": "2"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "2", "y": "1"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "3", "y": "2"}}], "prompt": "Draw on a 7 by 7 grid of blocks, x from 0 to 6 left to right, y from 0 to 6 top to bottom. The base shape family is pyramid; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require. Use only these symbols: -, *, #, +. Use only these colours: red, blue, green, yellow. General rules: Every cell of the pyramid with apex at x=2, y=1 and 2 rows (row widths 1, 3, 5 and so on downward) is filled; this rule alone does not forbid filled cells elsewhere. Exactly 4 blocks hold color red. Exactly 4 blocks hold symbol #. The filled blocks are divided equally among color red, 4 each. The filled blocks are divided equally among symbol #, 4 each. The block at x=1, y=2 must be red #. The block at x=2, y=1 must be red #. The block at x=3, y=2 must be red #. There is exactly one drawing that satisfies all the rules. Answer with ONLY the drawing: 7 lines, each line 7 cells separated by commas; each cell is colour=symbol, or . for an empty cell. No explanation, no other text.", "prompt_symbol": "You are solving a drawing task. No internet, no tools, no search. Think as long as you need, then answer with ONLY the drawing: 7 lines, each line exactly 14 characters. Each cell is two characters: a colour letter followed by a symbol, for example R- or B+. Colour letters: R=red, B=blue, G=green, Y=yellow. An empty cell is .. (two dots). No commas, no spaces, no explanation, just the drawing.\n\nDraw on a 7 by 7 grid of blocks, x from 0 to 6 left to right, y from 0 to 6 top to bottom. The base shape family is pyramid; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require. Use only these symbols: -, *, #, +. Use only these colours: R, B, G, Y. General rules: Every cell of the pyramid with apex at x=2, y=1 and 2 rows (row widths 1, 3, 5 and so on downward) is filled; this rule alone does not forbid filled cells elsewhere. Exactly 4 blocks hold color R. Exactly 4 blocks hold symbol #. The filled blocks are divided equally among color R, 4 each. The filled blocks are divided equally among symbol #, 4 each. The block at x=1, y=2 must be R #. The block at x=2, y=1 must be R #. The block at x=3, y=2 must be R #. There is exactly one drawing that satisfies all the rules.", "description": "TASK PROP0000002a-pyramid-7x7\nSEED 42\nSIZE 7 7\nSHAPE pyramid\nMODE constrained\nSYMBOLS -,*,#,+\nCOLORS red,blue,green,yellow\nROW 1: 2 red #\nROW 2: 1-3 red #\nRULE construction shape=pyramid apex_x=2 apex_y=1 rows=2\nRULE count target=color value=red n=4 op===\nRULE count target=symbol value=# n=4 op===\nRULE equal_division target=color values=red each=4\nRULE equal_division target=symbol values=# each=4\nRULE position x=1 y=2 color=red symbol=#\nRULE position x=2 y=1 color=red symbol=#\nRULE position x=3 y=2 color=red symbol=#\nUNIQUE yes\nEND\n"}
+{"seed": 42, "family": "pyramid", "width": 7, "height": 7, "unique": true, "ideal_rows": [".,.,.,.,.,.,.", ".,.,red=#,.,.,.,.", ".,red=#,red=#,red=#,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,.", ".,.,.,.,.,.,."], "rules": [{"kind": "construction", "params": {"apex_x": "2", "apex_y": "1", "rows": "2", "shape": "pyramid"}}, {"kind": "count", "params": {"n": "4", "op": "==", "target": "color", "value": "red"}}, {"kind": "count", "params": {"n": "4", "op": "==", "target": "symbol", "value": "#"}}, {"kind": "equal_division", "params": {"each": "4", "target": "color", "values": "red"}}, {"kind": "equal_division", "params": {"each": "4", "target": "symbol", "values": "#"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "1", "y": "2"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "2", "y": "1"}}, {"kind": "position", "params": {"color": "red", "symbol": "#", "x": "3", "y": "2"}}], "prompt": "Draw on a 7 by 7 grid of blocks, x from 0 to 6 left to right, y from 0 to 6 top to bottom. The base shape family is pyramid; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require. Use only these symbols: -, *, #, +. Use only these colours: red, blue, green, yellow. General rules: Every cell of the pyramid with apex at x=2, y=1 and 2 rows (row widths 1, 3, 5 and so on downward) is filled; this rule alone does not forbid filled cells elsewhere. Exactly 4 blocks hold color red. Exactly 4 blocks hold symbol #. The filled blocks are divided equally among color red, 4 each. The filled blocks are divided equally among symbol #, 4 each. The block at x=1, y=2 must be red #. The block at x=2, y=1 must be red #. The block at x=3, y=2 must be red #. There is exactly one drawing that satisfies all the rules. ANSWER FORM (exact): answer with ONLY the drawing: 7 lines in top-to-bottom order, each line 7 cells separated by commas with no spaces; each cell is colour=symbol, or . for an empty cell. No explanation, no other text, no code fence. Requested exact form: no blank lines, no leading or trailing spaces, no trailing newline. (Declared scoring equivalence: blank lines or leading/trailing whitespace alone never change correctness — form defect only.) Skeleton: one line of 7 comma-separated cells, repeated 7 times.", "prompt_symbol": "You are solving a drawing task. No internet, no tools, no search. Think as long as you need, then answer with ONLY the drawing: 7 lines, each line exactly 14 characters. Each cell is two characters: a colour letter followed by a symbol, for example R- or B+. Colour letters: R=red, B=blue, G=green, Y=yellow. An empty cell is .. (two dots). No commas, no spaces, no explanation, just the drawing. Requested exact form: no blank lines, no leading or trailing spaces, no trailing newline. (Declared scoring equivalence: blank lines or leading/trailing whitespace alone never change correctness — form defect only.)\n\nDraw on a 7 by 7 grid of blocks, x from 0 to 6 left to right, y from 0 to 6 top to bottom. The base shape family is pyramid; that label is not an extra rule, and the general rules below are the complete specification, including any empty cells or deviations they require. Use only these symbols: -, *, #, +. Use only these colours: R, B, G, Y. General rules: Every cell of the pyramid with apex at x=2, y=1 and 2 rows (row widths 1, 3, 5 and so on downward) is filled; this rule alone does not forbid filled cells elsewhere. Exactly 4 blocks hold color R. Exactly 4 blocks hold symbol #. The filled blocks are divided equally among color R, 4 each. The filled blocks are divided equally among symbol #, 4 each. The block at x=1, y=2 must be R #. The block at x=2, y=1 must be R #. The block at x=3, y=2 must be R #. There is exactly one drawing that satisfies all the rules.", "description": "TASK PROP0000002a-pyramid-7x7\nSEED 42\nSIZE 7 7\nSHAPE pyramid\nMODE constrained\nSYMBOLS -,*,#,+\nCOLORS red,blue,green,yellow\nROW 1: 2 red #\nROW 2: 1-3 red #\nRULE construction shape=pyramid apex_x=2 apex_y=1 rows=2\nRULE count target=color value=red n=4 op===\nRULE count target=symbol value=# n=4 op===\nRULE equal_division target=color values=red each=4\nRULE equal_division target=symbol values=# each=4\nRULE position x=1 y=2 color=red symbol=#\nRULE position x=2 y=1 color=red symbol=#\nRULE position x=3 y=2 color=red symbol=#\nUNIQUE yes\nEND\n", "shortcut_gate": "full:13-cheap-baselines-admitted"}
 ```
 
 </details>
@@ -232,13 +345,14 @@ cargo clippy --all-targets -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
 
-**CI status:** GitHub Actions runs three jobs — Rust,
-Rust direct tests, and Lean — on pushes to `main`, pull
-requests, and manual dispatch. There is no dependency-audit job in
-CI; `cargo audit` is a local check (see `docs/SECURITY-SCAN.md`).
-No downloadable Windows, macOS, or Linux archive or checksum is
-published yet. The local gates above overlap CI, but proof-map,
-organization, and Code Atlas checks are additional local gates.
+**CI status:** GitHub Actions runs four jobs — Rust,
+Rust direct tests, Lean, and the traceability gates (proof-map,
+premise registry, organization, claims audit, all as Rust gate
+binaries) — on pushes to `main`, pull requests, and manual
+dispatch. There is no dependency-audit job in CI; `cargo audit`
+is a local check (see `docs/SECURITY-SCAN.md`). Release `v0.1.2`
+carries Linux and Windows builds with checksums; macOS is
+deferred. Code Atlas checks remain an additional local gate.
 
 Proof check, one command from the repository root:
 
@@ -258,31 +372,35 @@ Minimum Rust version to build and run the engine: 1.88
 (edition 2021), as declared in the workspace `Cargo.toml`.
 The full property-test suite can require a newer Rust because
 the test-only proptest dependency currently requires 1.88.
-`python3` is used for the score-input wrapping above,
-direct Rust tests, Code Atlas, proof counting, and research
-tooling; the engine itself has no Python runtime dependency.
+`python3` is used only for the score-input wrapping above and
+inside the `lean/*.sh` helper scripts (this tree has no `.py`
+files; research tooling lives outside it); the engine and
+its gates (Code Atlas, proof-map, organization, premise,
+claims) are Rust and have no Python runtime dependency.
 
 ## Status: what is implemented, what is evidence, what is not yet external
 
 | Area | Status | Evidence and limits |
 |---|---|---|
-| Rust engine: ten crates, CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`, `analyze`, `adaptive`, `diagnose`, `escalate`, `attack`, `compare`, `manual`, `trace`, `space`, `attack-rounds`, `ui`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
+| Rust engine: eighteen crates (ten engine crates plus the Rust tool/gate crates), CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`, `analyze`, `adaptive`, `diagnose`, `escalate`, `attack`, `compare`, `manual`, `trace`, `space`, `attack-rounds`, `ui`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
 | Per-task uniqueness for headline tasks | Implemented | Each headline family presents its declared certificate (forced propagation, exhaustive counting, injective encoding, relational skeleton, semantic construction, mosaic reconstruction, READ semantic acceptance, or a declared equivalence class); unproven tasks stay out of headline measurement. |
 | Rust direct tests | Implemented | Workspace unit/property/fuzz/adversarial tests run by CI directly on Rust; Python reference removed 2026-12-22, historical equivalence in research certificate. |
-| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` importing 63 modules (Foundation plus 62 of the 107 family files; FairnessFix standalone, GeneralizedProof and DefinitionsIntegrated compiled after Master) and composing them into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
-| CI + release downloads | CI live; downloads not yet | GitHub Actions runs Rust, Rust-direct, and Lean jobs; no dependency-audit job is in CI. No Windows, macOS, or Linux archive or checksum is published yet. |
+| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` importing 63 modules (Foundation plus 62 others; the remaining 70 of the 134 Lean files are standalone fortification/empirical/direct-model files compiled by `lean/build.sh`) and composing them into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
+| CI + release downloads | CI live; v0.1.2 Linux+Windows builds attached | GitHub Actions runs Rust, Rust-direct, Lean, and traceability-gate jobs; no dependency-audit job is in CI. Release `v0.1.2` carries Linux and Windows builds with checksums; macOS is deferred to a later release. |
 | Model results | One full 30-task comparison round (2026-12-18, corrected 2026-12-19) plus later diagnostic/partial rounds | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
 | External replication / adoption | None claimed yet | No external users or independent replication are reported; `ROADMAP.md` milestones are goals, not results. |
-| Generated code maps (`docs/`) | Older maps dated 2026-12-18, stale; Code Atlas views dated 2026-12-20 | The Dec-18 maps (`python3 tools/gen_code_map.py`, `cargo arc`, `cargo atlas`) predate relational/mosaic/nested/crosslingual, syndrome/manual/thinking-trace, and UI/analysis. The newer Code Atlas views are separate; see `docs/CODE_ATLAS.md` for their measured scope and limits. |
+| Generated code maps (`docs/`) | Older maps dated 2026-12-18, stale; Code Atlas views dated 2026-12-20 | The Dec-18 maps (then `python3 tools/gen_code_map.py`, now `MIZAN_GEN_CODE_MAP_ROOT=. cargo run --locked -p mizan-atlas-tools --bin gen_code_map`, `cargo arc`, `cargo atlas`) predate relational/mosaic/nested/crosslingual, syndrome/manual/thinking-trace, and UI/analysis. The newer Code Atlas views are separate; see `docs/CODE_ATLAS.md` for their measured scope and limits. |
 
 ## Architecture
 
-Ten crates with an acyclic dependency graph. They are not all
+Eighteen crates with an acyclic dependency graph (ten engine
+crates plus the Rust tool/gate crates). They are not all
 small: several modules are large split candidates, tracked by the
 organization gate — see [ARCHITECTURE.md](ARCHITECTURE.md) for
 the graph, module map, data flow and the generated 3D code map
-(`docs/code-map-3d.html`, regenerate with
-`python3 tools/gen_code_map.py`). Some modules mirror Python modules;
+(`docs/code-map-3d.html`, regenerate with the
+`gen_code_map` binary named in the status table above). Some modules mirror the deleted Python reference
+modules (table below, historical correspondence);
 many Rust modules have no Python counterpart. On the equivalence
 batteries below, the same seed gives the same task and byte-identical
 prompt, symbol prompt, and description. That requires reproducing
@@ -292,7 +410,7 @@ seeding), and `drawing::PySet` emulates the CPython 3.12 set table
 (candidate lists are built from sets, then `rng.choice`/`shuffle`
 run over them).
 
-| Rust | Python | Contents |
+| Rust | Python (deleted reference, historical) | Contents |
 |---|---|---|
 | `crates/engine-core/src/pyrng.rs` | `random.Random` | bit-exact MT19937 |
 | `crates/engine-core/src/blocks.rs` | `engine/blocks.py` | `Block`, `Drawing` — one cell = colour + symbol |
@@ -321,7 +439,7 @@ run over them).
 | `crates/engine-complexity/src/{adaptive,diagnostic,error_patterns}.rs` | — | ceiling finding, weakness diagnostic, error-pattern attack/compare |
 | `crates/engine-complexity/src/{syndrome_witness,dual_witness,unified_witness,pcas_lc}.rs` | — | deviation witness + locked confirmation (**unvalidated as weakness confirmation**: K6a untested, K6b split verdict, K6d killed in its literal form (pre-lock grinding not prevented; context-bound lock is a partial fix, no in-repo caller migrated), only K6c certificate fuzzing survived; syndrome `Puzzle` is scorer-private, only `PresentedPuzzle` (`n`/`q`/`r`) is presentable; see K1–K7 status below) |
 | `crates/engine-complexity/src/{manual_tests,thinking_trace,diversity,adversarial,shortcut_gate}.rs` | — | manual tests, thinking traces, diversity, adversarial suite, shortcut gate |
-| `crates/engine-extensions/src/*.rs` | — | eight registered extensions + general witness-first kernel (`general.rs`) |
+| `crates/engine-extensions/src/*.rs` | — | seventeen registered extensions (eight original families plus nine diagnostic prototypes, `headline=false`) + general witness-first kernel (`general.rs`) |
 | `crates/engine-cli/src/{battery,leaderboard,analysis,ui}.rs` | — | batteries, leaderboard, offline analysis, easy UI |
 | `crates/engine-cli/src/main.rs` | — | CLI (below) |
 | `crates/engine-cli/examples/legacy_dump.rs` | — | equivalence dump for the legacy generator |
@@ -665,8 +783,11 @@ symbol-engine extension battery --name relational-rules \
     --count 20 --seed-start 7000 --param level=13
 ```
 
-Three further registered extensions (eight in total, as
-`extension list` reports): `crosslingual-invariance` (the same
+Three further original extensions, plus nine diagnostic
+prototypes (`chained-nested-v5`, the four `*-v2` and the four
+`*-v4` language families; all `headline=false`, no real-model
+evidence yet) — seventeen registered in total, as
+`extension list` reports. The three original ones are: `crosslingual-invariance` (the same
 question and proven ideal in Arabic/English/German variants
 sharing an engine-private `pair_id`), `nested-attack`
 (request inside request inside plan: nested relational layers
@@ -723,9 +844,9 @@ sh lean/build.sh
   symbols + one fresh representative symbol, which decides the
   whole infinite symbol domain — never over the finite palette
   alone (`uniqueness::enforce_uniqueness_expanded`).
-- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 119 files,
-  4,771 theorems, 93,741 lines, one linked structure composed by
-  `lean/Master.lean`, which imports 63 modules in total (Foundation plus 62 of the 115 family files; the rest are standalone fortification/empirical/direct-model files compiled by `lean/build.sh`),
+- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 134 files,
+  5,150 theorems, 101,489 lines, one linked structure composed by
+  `lean/Master.lean`, which imports 63 modules in total (Foundation plus 62 others; the remaining 70 of the 134 files are standalone fortification/empirical/direct-model files compiled by `lean/build.sh`),
   index in `lean/INDEX.md`, recountable with `lean/count.sh`), including
   mandatory refutations: e.g. success without general capability
   gets provably harder/costlier as engine complexity and coverage
@@ -737,7 +858,9 @@ sh lean/build.sh
   with narrow skill or memorisation. `held_out` measures the
   specification gap; it does not discharge hH.
 - **Shortcut gain is a lower bound**: the audit covers exactly the
-  nine named no-global-planning baselines, never all shortcuts.
+  nine named no-global-planning baselines (the separate issuance
+  shortcut gate runs thirteen prompt-only cheap baselines), never
+  all shortcuts.
 - **Semantic uniqueness** rests on caller assertion of the answer
   plus injective glyph composition on normalised answers; public
   conditions alone do not uniquely determine a glyph.
@@ -766,7 +889,7 @@ Mizan's evidence layers, full detail in
   in the current environment — so the earlier verified counts
   in the certificate/matrix are historical, not current-code
   proof),
-  proptest suites (36,864 configured cases/run, dev-dependency only),
+  proptest suites (18,432 configured cases/run across five blocks, dev-dependency only),
   boundary attacks (0 false pass).
 - **Gates** — `cargo fmt --check`, `clippy -D warnings`,
   `cargo test`, rustdoc `-D warnings`, direct Rust test batteries:

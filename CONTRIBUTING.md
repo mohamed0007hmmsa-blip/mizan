@@ -12,9 +12,9 @@ welcome.
 
 - Read `README.md` and `ARCHITECTURE.md` to understand the crate layout
   and the measurement rules. The repository root is the Cargo workspace
-  root (ten crates under `crates/`); the Python reference (`./engine/`),
-  Lean proofs (`./lean/`), research notes (`./research/`) and runs
-  (`./runs/`) sit at the same root. All commands below run from there.
+  root (seventeen crates under `crates/`); the Python reference
+  (`./engine/`) was deleted, and Lean proofs (`./lean/`), research
+  notes (`./research/`) and runs (`./runs/`) sit at the same root. All commands below run from there.
 - For anything larger than a small fix, open an issue first so the design
   can be agreed before code is written.
 - By contributing, you agree that your contribution will be licensed under
@@ -23,9 +23,9 @@ welcome.
 ## The gates
 
 Every pull request must pass all of the following locally. GitHub
-Actions currently runs the Rust, equivalence, and Lean jobs; the
-proof-map, organization, and Code Atlas checks below are additional
-local gates until they are added to CI:
+Actions runs the Rust, Rust-direct, Lean, and traceability-gate
+jobs (proof-map, premise, organization, claims as Rust binaries);
+the Code Atlas checks below are an additional local gate:
 
 ```sh
 cargo build --all-targets
@@ -33,21 +33,18 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
-python3 tools/check_proof_map.py
-python3 tools/check_organization.py
-python3 tools/audit_claims.py  # blocking claim audit; facts in docs/FACTS.json
-# Python tooling needs 3.11+ (tomllib); CI pins 3.12
-python3 tools/test_code_atlas.py
-python3 tools/test_publish_corrections.py
-python3 tools/test_incident_protocol.py
-python3 tools/incident_protocol.py --check-registry
+cargo run --locked -p mizan-gates-a --bin check_proof_map
+cargo run --locked -p mizan-gates-a --bin check_organization
+cargo run --locked -p gates-b --bin audit_claims -- --source .  # blocking claim audit; facts in docs/FACTS.json
+cargo test --locked -p mizan-atlas-tools -p mizan-publish-tools -p mizan-seal-incident
+cargo run --locked -p mizan-seal-incident --bin incident_protocol -- --check-registry
 ```
 
 - **Publishing improvements:** every finished proven/tested improvement
-  is uploaded through `python3 tools/publish_corrections.py --evidence
+  is uploaded through `cargo run --locked -p mizan-publish-tools --bin publish_corrections -- --evidence
   <packet>` (see `docs/AUTO_UPLOAD.md`): evidence packet with a
   proven/tested/measured/refuted basis and labelled assumptions, frozen
-  manifest, full Lean/test/equivalence gate, whole-tree remote
+  manifest, full Lean/direct-Rust-test gate, whole-tree remote
   comparison, bounded push of changed files only from the frozen stage,
   exact readback, and CI checked on the pushed commit. Assumptions and
   hypotheses are never the basis of an upload and never claimed as
@@ -55,7 +52,7 @@ python3 tools/incident_protocol.py --check-registry
   finished proven/tested improvement only in the local copy.
 
 - **Incident memory:** before starting, generate the required
-  checklist with `python3 tools/incident_protocol.py --checklist
+  checklist with `cargo run --locked -p mizan-seal-incident --bin incident_protocol -- --checklist
   --file-pattern '<pattern>' --claim-type <type>` and satisfy every
   relevant control in `docs/INCIDENT_REGISTRY.json` (see
   `docs/INCIDENT_PROTOCOL.md`). A new incident is registered in the
@@ -66,20 +63,20 @@ python3 tools/incident_protocol.py --check-registry
   under `crates/<crate>/proof/` (see `proof-map/README.md`). Changing a
   source file changes its hash and fails this gate until the segment is
   re-read, reclassified honestly in `proof-map/proof-map.json`, and its
-  card regenerated with `python3 tools/check_proof_map.py --write-cards`.
+  card regenerated with `cargo run --locked -p mizan-gates-a --bin check_proof_map -- --write-cards`.
   No segment may be claimed executable-proven.
 
 - **Organization:** one canonical home per proof/helper (see
   `docs/CODE_ORGANIZATION.md`). Generic Lean lemmas live once in
   `lean/Foundation.lean`; family files import them instead of re-proving.
-  `tools/check_organization.py` is a ratchet: exact duplicate Lean
+  The Rust `check_organization` gate is a ratchet: exact duplicate Lean
   statements and full re-proof groups may fall, never rise.
 - **Code Atlas:** the codebase is large; before changing a precise
-  region, check its impact with `python3 tools/code_atlas.py
+  region, check its impact with `cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root .
   --impact <file-or-symbol>` (see `docs/CODE_ATLAS.md`). Semantic
   edges are compiler-accurate only with `--run-scip`; approximate
   edges must never be quoted as exact. Compression candidates from
-  the atlas are accepted only through the test/equivalence/Lean
+  the atlas are accepted only through the direct-Rust-test/Lean
   gate, never by mechanical deletion.
 - **Format:** `cargo fmt` clean; do not hand-format against rustfmt.
 - **Clippy:** zero warnings. Fix the code rather than adding `#[allow]`;
@@ -96,20 +93,23 @@ The Rust engine must remain equivalent to the reference behavior it
 replaces. If your change touches generation, scoring, parsing, or any
 task semantics:
 
-- Run the Rust direct tests checks (`equivalence*.py`, against
-  the Python reference in `./engine/`) and report the actual output in
-  your pull request. CI (`.github/workflows/ci.yml`) has three
-  jobs — Rust gates, the direct Rust test batteries, and the Lean
-  corpus (`sh lean/build.sh`) — but a green badge is not a
+- Run the direct Rust tests (`cargo test --workspace
+  --all-targets`; the Python reference and its `equivalence*.py`
+  harnesses were deleted) and report the actual output in
+  your pull request. CI (`.github/workflows/ci.yml`) has four
+  jobs — Rust gates, the direct Rust test batteries, the Lean
+  corpus (`sh lean/build.sh`), and the traceability gates (Rust
+  gate binaries) — but a green badge is not a
   substitute for reporting the actual output of the checks
   your change touches. There is no dependency-audit job in CI
-  (`cargo audit` is a local check) and no release workflow on
-  GitHub yet, so no prebuilt archive is claimed as published.
+  (`cargo audit` is a local check). Release `v0.1.2` carries
+  Linux and Windows builds with checksums; macOS is deferred.
 - Any intentional behavioral difference must be named explicitly, with
   the reason and the evidence that the new behavior is correct. Silent
   divergence is treated as a bug.
-- Python is internal only (direct Rust tests and measurement drivers);
-  it must never become a runtime requirement of the engine.
+- Python is internal only (`lean/*.sh` helpers, examples, and
+  research/measurement drivers); it must never become a runtime
+  requirement of the engine or its gates.
 
 ## One file, one owner
 

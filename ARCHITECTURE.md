@@ -10,16 +10,22 @@ In that fixed-core sense, the ruler does not change: tasks are generated fresh f
 solution is constructed together with the task, and a headline
 task is issued only when its solution is *proven* unique.
 
-The engine is Rust only. Python (`./engine/`, at the repository
-root alongside `crates/`) is internal: the
-reference implementation the Rust port is checked against by the
-direct Rust tests, never a runtime requirement. Lean proofs
+The engine is Rust only. The Python reference (`./engine/`) was
+deleted; the Rust engine is tested directly, and Python is never
+a runtime requirement (it remains only in `lean/*.sh` helpers,
+examples, and research scripts). Lean proofs
 live in `./lean/` and stay Lean. The repository root is the
 Cargo workspace root; there is no `rust/` subdirectory.
 
-The engine is a Cargo **workspace of ten crates** with an acyclic
-dependency graph. They are not all small: the current tree has
-102 Rust files in `crates/` and 137,230 lines, and several modules are large split
+The engine is a Cargo **workspace of eighteen crates** with an acyclic
+dependency graph: ten engine crates plus eight tool/gate crates
+(`mizan-gates-a`, `gates-b`, `mizan-seal-incident`, `mizan-atlas-tools`,
+`mizan-publish-tools`, `mizan-tools-shared`, `mizan-small-tools`,
+`mizan-runner-core`)
+holding the Rust conversions of the former Python tools in
+`tools/` (differential-tested against those originals; CI and
+docs now run the Rust binaries). They are not all small: the current tree has
+193 Rust files in `crates/` and 205,464 lines, and several modules are large split
 candidates tracked by the organization gate.
 Dependencies point one way only: vocabulary at the bottom,
 measurement design at the top, CLI as the composition root. The
@@ -256,15 +262,15 @@ capabilities (قدرات عامة) is unchanged; hH remains
 unproven. Detail: `research/k1-k7-status-matrix-20261220.md`
 and `research/k-status-matrix-post-fixes-20261220.md`.
 
-The ported families checked by the four direct Rust tests
-mirror their Python counterparts; Rust-only families have no
-Python counterpart, and seed-for-seed identity holds only
-within a stated engine version (for example
+The ported families mirror their deleted Python counterparts;
+Rust-only families have no Python counterpart, and seed-for-seed
+identity holds only within a stated engine version (for example
 `engine/blocks.py` → `blocks.rs`, `engine/shortcut_audit.py` →
-`audit.rs`, `random.Random` → `pyrng.rs`). On direct Rust test batteries, the same seed gives
-the same task and byte-identical prompt/description; that is why CPython
-behaviour (RNG stream, set iteration order) is reproduced
-exactly where the Python engine depends on it.
+`audit.rs`, `random.Random` → `pyrng.rs`). The same seed gives
+the same task and byte-identical prompt/description as the
+historical reference; that is why CPython behaviour (RNG stream,
+set iteration order) is reproduced exactly where already-issued
+tasks depend on it.
 
 ## Data flow: seed → task → prompt → score
 
@@ -507,7 +513,7 @@ clear format plus proven exact regeneration.
 - **Segment certificate map** — every Rust file has one adjacent
   card under `crates/<crate>/proof/` mirroring its path, generated
   from `proof-map/proof-map.json` and gated by
-  `python3 tools/check_proof_map.py`. The card names the canonical
+  `cargo run --locked -p mizan-gates-a --bin check_proof_map`. The card names the canonical
   Lean file(s) in `./lean/`, the correspondence level
   (direct-model / partial-model / empirical-only / interface-only),
   the covered capability, and the explicit gap. No segment is
@@ -534,28 +540,23 @@ clear format plus proven exact regeneration.
   explicit and unproven by design; `held_out` measures the
   specification gap, it does not discharge hH.
 
-## Equivalence story
+## Equivalence story (historical)
 
-The ruler must not change, so the Rust engine is checked
-field-by-field against the Python reference (`./engine/`) by
-four harnesses at the repository root (Python is only the
-checker here, never a runtime
-dependency). Build first, then:
+The ruler must not change, so the Rust engine was checked
+field-by-field against the Python reference (`./engine/`, since
+deleted) by four equivalence harnesses. That evidence is
+historical; the current gate is direct Rust testing:
 
 ```sh
 cargo build --all-targets
 cargo test --workspace --all-targets
-cargo test --workspace --all-targets
-cargo test --workspace --all-targets
-cargo test --workspace --all-targets
 ```
 
-Each exits nonzero on any mismatch (only embedded wall-clock
-seconds in `uniqueness_detail` are normalised; node counts must
-match exactly). The levels ladder is covered by the
-`levels-ladder-42-3` case in `equivalence_axes.py`, which runs
-the real `ladder_tasks` → `generate_task` path in both
-languages. The workspace restructure itself was verified by
+Each harness exited nonzero on any mismatch (only embedded
+wall-clock seconds in `uniqueness_detail` were normalised; node
+counts had to match exactly). The levels ladder was covered by
+the `levels-ladder-42-3` case in the deleted `equivalence_axes.py`.
+The workspace restructure itself was verified by
 re-running all four harnesses plus `cargo fmt --check`,
 `cargo clippy --all-targets -- -D warnings` and `cargo test`
 (74 tests then, same count as the single crate; the suite has
@@ -567,8 +568,10 @@ total, not re-run in the docs refresh).
 ## Code map and the tools that generate it
 
 The current map-maker is the **Code Atlas**
-([`docs/CODE_ATLAS.md`](docs/CODE_ATLAS.md),
-`tools/code_atlas.py`): because the codebase is large and complex
+([`docs/CODE_ATLAS.md`](docs/CODE_ATLAS.md); the Rust
+`code_atlas` binary,
+`cargo run --locked -p mizan-atlas-tools --bin code_atlas -- --root .`):
+because the codebase is large and complex
 for humans and models alike, the project ships the engine's own
 generalized algorithm pointed at its code — typed relation
 dimensions (structure / declared / semantic / proof / duplication /
@@ -592,7 +595,7 @@ from `use` statements. Drag to rotate, wheel to zoom, click a
 node to focus its neighbours. Regenerate everything with:
 
 ```sh
-python3 tools/gen_code_map.py
+MIZAN_GEN_CODE_MAP_ROOT=. cargo run --locked -p mizan-atlas-tools --bin gen_code_map
 ```
 
 which also rewrites `docs/cargo-tree.txt`, `docs/depgraph.dot`
@@ -619,7 +622,7 @@ Mizan itself is Apache-2.0 only, and GPL code is not merged.
 | cargo-atlas | 0.19.1 | MIT OR Apache-2.0 (verified in that external crate's published source (`Cargo.toml` and its license files, not files in this repository); bundled Pele 1.8.0 renderer MIT, per its `NOTICE`) | file-level call-dependency diagram of all ten packages including `engine-extensions`: `docs/atlas-dependencies.svg` (SVG needs Node.js ≥ 20); generated 2026-12-18 from the then-current workspace (atlas reported: drew all 10 packages); stale for modules added since |
 
 The two SVG diagrams are generated from the real workspace
-(not by `tools/gen_code_map.py`) with, from the repository root:
+(not by the `gen_code_map` binary) with, from the repository root:
 
 ```sh
 cargo arc -o docs/arc-diagram.svg

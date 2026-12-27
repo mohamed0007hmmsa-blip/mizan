@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-audit/src/eb_pooling.rs` (800 lines, 27 functions, 14 inline tests at snapshot)
 - **Crate:** `engine-audit`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `1a770f580a327cea0d993142981f26a6c6e256424ead3a6dcc10901485a3fc21`
+- **Source SHA-256 at classification:** `7d3b71859513e3335dfeb8ae4b1f0acd36e1cef5ff2cf6a4e512d919c309eada`
 
 ## Canonical Lean file(s)
 
@@ -30,12 +30,12 @@ equivalence/fuzz checks, and re-verification at admission boundaries.
 ```sh
   cargo test -p engine-audit eb_pooling
   sh lean/build.sh
-  python3 tools/check_proof_map.py
+  cargo run --locked -p mizan-gates-a --bin check_proof_map
 ```
 
-If the source hash changes, `check_proof_map.py` fails. Re-read the segment,
+If the source hash changes, the `check_proof_map` gate fails. Re-read the segment,
 reclassify it honestly, update the manifest hash/lines, then regenerate:
 
 ```sh
-python3 tools/check_proof_map.py --write-cards
+cargo run --locked -p mizan-gates-a --bin check_proof_map -- --write-cards
 ```

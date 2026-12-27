@@ -21,7 +21,7 @@ from memory; numbers are re-read from real output.
 
 ## Equivalence
 
-- [ ] Rust direct tests checks run (`equivalence*.py`), output
+- [ ] Rust direct tests checks run (`cargo test --workspace --all-targets`), output
       attached, **or** this change cannot affect generation, scoring,
       parsing, or task semantics (explain why below).
 - Intentional behavioral differences, if any, and the evidence the new

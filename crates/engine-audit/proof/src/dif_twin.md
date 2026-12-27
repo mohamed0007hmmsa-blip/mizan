@@ -29,13 +29,13 @@ equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ```sh
   cargo test -p engine-audit dif_twin
-  python3 tools/check_proof_map.py
-  python3 tools/check_organization.py
+  cargo run --locked -p mizan-gates-a --bin check_proof_map
+  cargo run --locked -p mizan-gates-a --bin check_organization
 ```
 
-If the source hash changes, `check_proof_map.py` fails. Re-read the segment,
+If the source hash changes, the `check_proof_map` gate fails. Re-read the segment,
 reclassify it honestly, update the manifest hash/lines, then regenerate:
 
 ```sh
-python3 tools/check_proof_map.py --write-cards
+cargo run --locked -p mizan-gates-a --bin check_proof_map -- --write-cards
 ```

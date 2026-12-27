@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-audit/src/manski.rs` (528 lines, 19 functions, 8 inline tests at snapshot)
 - **Crate:** `engine-audit`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `093e4b5c33039a5728e6baffb6cd8666ef6b7f4632f662bef980f067cdb3e67e`
+- **Source SHA-256 at classification:** `f0af4e6be1a9966553fb0981b7eff1e64e8f534447917f42bee8b4903e004bcb`
 
 ## Canonical Lean file(s)
 
@@ -29,13 +29,13 @@ equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ```sh
   cargo test -p engine-audit manski
-  python3 tools/check_proof_map.py
-  python3 tools/check_organization.py
+  cargo run --locked -p mizan-gates-a --bin check_proof_map
+  cargo run --locked -p mizan-gates-a --bin check_organization
 ```
 
-If the source hash changes, `check_proof_map.py` fails. Re-read the segment,
+If the source hash changes, the `check_proof_map` gate fails. Re-read the segment,
 reclassify it honestly, update the manifest hash/lines, then regenerate:
 
 ```sh
-python3 tools/check_proof_map.py --write-cards
+cargo run --locked -p mizan-gates-a --bin check_proof_map -- --write-cards
 ```
