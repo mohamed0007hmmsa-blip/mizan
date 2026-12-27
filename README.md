@@ -1,5 +1,25 @@
 # Mizan (ميزان) — two engines in one project
 
+> **Diagnostic today — headline refused.** Anti-cheat gate pass
+> **0/11** branches (fail 10/11, unknown 1/11 in the product
+> registry), so no headline score is issued; every number is
+> diagnostic. Sculpting 28/73, conditions 0/12 fully guaranteed.
+
+| Engine | What it does | Start |
+|---|---|---|
+| **Mizan** | Fixed-ruler measurement of language models | [Try Mizan](#try-mizan) · [See one task](#see-one-task) |
+| **Atlas** | Code + Lean proof + complete explanation binding | [Code Atlas](docs/CODE_ATLAS.md) · [Triple binding](docs/atlas-triple-binding.md) |
+
+**Start here:** [Architecture](ARCHITECTURE.md) ·
+[Lean index](lean/INDEX.md) ·
+[Verification matrix](research/verification-matrix.md) ·
+[Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
+
+Separate releases are planned as `mizan-v*` and `atlas-v*` tags
+with their own notes, checksums, changelog, and compatibility
+matrix; separation is not claimed until those artifacts exist.
+Results must record the Mizan and Atlas versions used.
+
 This repository contains **two engines**, built from the same
 generalized idea (typed relations, deviation from a proven ideal,
 and impact of a change):
@@ -15,8 +35,9 @@ and impact of a change):
    proofs, and generated explanations, so a reader (human or model)
    can see what connects to what, what a change would touch, and
    where reality departs from the declared architecture. Its
-   triple binding ties each code segment to its Lean proof and a
-   deterministic no-omission English explanation: change any one
+   triple binding ties each registered code segment to its bound
+   Lean proof (where one is bound; unbound segments are declared)
+   and a deterministic explanation complete over extracted facts: change any one
    and the binding breaks until all three agree again
    (`docs/atlas-triple-binding.md`, `docs/CODE_ATLAS.md`).
 
@@ -234,9 +255,11 @@ tooling that keeps a codebase this size honest:
   rust-analyzer, pattern similarity is a coarse signal, and it
   proves nothing about general intelligence.
 - **Atlas triple binding** (`docs/atlas-triple-binding.md`):
-  each code segment is bound to its Lean proof and a deterministic
-  English explanation generated from extracted facts, with
-  completeness (no omitted extracted detail) as a hard gate; any
+  each registered code segment is bound to its Lean proof where
+  one is bound (72/164 prototype segments had none, declared) and
+  a deterministic English explanation generated from extracted
+  facts, with completeness over extracted facts (not all semantic
+  detail) as a hard gate; any
   change to code, proof, explanation, or assumptions breaks the
   binding and is refused until they agree again. Measured on the
   isolated prototype registry: 164/164 segments, 11,562/11,562
