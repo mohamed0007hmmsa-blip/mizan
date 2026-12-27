@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-gates-a/src/bin/check_organization.rs` (1212 lines, 33 functions, 0 inline tests at snapshot)
 - **Crate:** `mizan-gates-a`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `310f38e523b61397b3f3ed62186a355aad6cfaa47ba153b1eccf4def057a251b`
+- **Source SHA-256 at classification:** `11b545ddaaa63ef95bba40a1a81b89aa4f4a3532acb15eaa44a2be8ff5b4c5c1`
 
 ## Canonical Lean file(s)
 

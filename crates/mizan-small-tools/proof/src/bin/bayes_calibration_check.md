@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-small-tools/src/bin/bayes_calibration_check.rs` (26 lines, 1 functions, 0 inline tests at snapshot)
 - **Crate:** `mizan-small-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `7eecfd5b1c44df9984d882048f266cbce1d57bcc459e3fa4df7f183032ec1e65`
+- **Source SHA-256 at classification:** `a31e20b47a715b9767f5af5affd8c6578cb9863ad54c05e5c5c39b9ad10b7d8f`
 
 ## Canonical Lean file(s)
 

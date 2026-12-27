@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-atlas-tools/src/py.rs` (374 lines, 17 functions, 0 inline tests at snapshot)
 - **Crate:** `mizan-atlas-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `c13204d9c3ef75fb0a85481b92b8d8682d3f231e7ce11005742bd14744a943db`
+- **Source SHA-256 at classification:** `b1577b2fef4ccda2d8c835916a6a40600ffedafef490e07e22e62ccd6327b16e`
 
 ## Canonical Lean file(s)
 

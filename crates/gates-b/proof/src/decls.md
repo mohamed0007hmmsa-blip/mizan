@@ -6,7 +6,7 @@
 - **Segment:** `crates/gates-b/src/decls.rs` (510 lines, 14 functions, 0 inline tests at snapshot)
 - **Crate:** `gates-b`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `7a8fb4fd79eb75f5278b672a367be27c86903f10c9c93ab2b6ab02587a17dd87`
+- **Source SHA-256 at classification:** `ef26e1dfc8d672e3a9d383f2ad76bfcd41b3cc04464e01796c928002a4c8096e`
 
 ## Canonical Lean file(s)
 

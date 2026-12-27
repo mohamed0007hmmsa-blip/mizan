@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-cli/src/binding.rs` (1329 lines, 27 functions, 5 inline tests at snapshot)
 - **Crate:** `engine-cli`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `e207bc8ccd6024fb9683c0e9b7bb745409ea0279eef5c745126717eb2e09bbd1`
+- **Source SHA-256 at classification:** `c58d38907ff73dafae54f1f17296bcb95f416e041ec0da7e7cf8f9e6baeda20b`
 
 ## Canonical Lean file(s)
 

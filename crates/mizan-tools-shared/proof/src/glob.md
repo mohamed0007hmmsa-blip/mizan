@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-tools-shared/src/glob.rs` (241 lines, 11 functions, 0 inline tests at snapshot)
 - **Crate:** `mizan-tools-shared`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `a3716a64adbce483544d327e377fbde2e61c65865dea3159fee23c7cd3e8ccbc`
+- **Source SHA-256 at classification:** `de5b979cacb70056e8b2fd29133c7a61ab1cff7228f29bb5108be60926f901eb`
 
 ## Canonical Lean file(s)
 

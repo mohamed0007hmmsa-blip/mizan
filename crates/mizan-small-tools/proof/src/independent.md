@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-small-tools/src/independent.rs` (2670 lines, 50 functions, 0 inline tests at snapshot)
 - **Crate:** `mizan-small-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `b252d5a6979863650a4296164f48569666b086e2d98e85d038f9434580c96e57`
+- **Source SHA-256 at classification:** `09a8542479452c7aa3286cb6613af9b50e77b0e3e92f3458d40a014cb4fa468e`
 
 ## Canonical Lean file(s)
 

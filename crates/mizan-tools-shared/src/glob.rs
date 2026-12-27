@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// fnmatch.fnmatchcase: * matches everything including '/',
-/// ? any single char, [seq]/[!seq] character classes.
+/// ? any single char, `[seq]/[!seq]` character classes.
 pub fn fnmatch(name: &str, pat: &str) -> bool {
     let n: Vec<char> = name.chars().collect();
     let p: Vec<char> = pat.chars().collect();

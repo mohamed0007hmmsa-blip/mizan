@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-core/src/helpers.rs` (800 lines, 39 functions, 8 inline tests at snapshot)
 - **Crate:** `engine-core`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `642bf2bfc42b5dfb7cf669bf89f87260fa25a92d87234745403eee41d06cfa85`
+- **Source SHA-256 at classification:** `41783e7af52129d03337588c9aedc91b2845fd7d6fc5aee58f210b74bb3159cd`
 
 ## Canonical Lean file(s)
 

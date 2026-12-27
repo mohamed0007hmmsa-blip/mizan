@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs` (1169 lines, 20 functions, 0 inline tests at snapshot)
 - **Crate:** `mizan-atlas-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `86f80003e6e2516b86b3e1f9da58181c7c1bda2d23e1379826a019e9e29a0bac`
+- **Source SHA-256 at classification:** `ded9aa287af3ba4ebceaf9fa70f8d8c4fa231749d663781b4a6183bb85622e87`
 
 ## Canonical Lean file(s)
 

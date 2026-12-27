@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-atlas-tools/src/bin/gen_code_map.rs` (796 lines, 17 functions, 0 inline tests at snapshot)
 - **Crate:** `mizan-atlas-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `e087f5149b008e236d991a21deabda9b02d8255495b7c80d8c311ed8c14ea276`
+- **Source SHA-256 at classification:** `3dda0aba82f893b47b1537e3c8641ae1ca53adf016c94da0585c3b4dc155f674`
 
 ## Canonical Lean file(s)
 

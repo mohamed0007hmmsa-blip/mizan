@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-small-tools/src/bin/infer_calibration_check.rs` (28 lines, 1 functions, 0 inline tests at snapshot)
 - **Crate:** `mizan-small-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `2467b92e4105231fc87ed6891a00e0486d168e61e1f636bb049fb8f299c4b1d5`
+- **Source SHA-256 at classification:** `cbfbe89acb96ad9a00cfecb9544ca98572c88b136f0c13adbdc2eec2178667c5`
 
 ## Canonical Lean file(s)
 

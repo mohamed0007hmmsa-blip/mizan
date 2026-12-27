@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-atlas-tools/src/toml.rs` (468 lines, 18 functions, 0 inline tests at snapshot)
 - **Crate:** `mizan-atlas-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `613b61c40df17f01aadd0f80a967e0d08fee0165a42b45db8616f1aa33758f5d`
+- **Source SHA-256 at classification:** `7d46fe5a310d6286915d45eec034b81eaf7434373ba9cda757f595936fd2e5eb`
 
 ## Canonical Lean file(s)
 

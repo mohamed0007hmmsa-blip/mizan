@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-atlas-tools/src/globmatch.rs` (165 lines, 6 functions, 0 inline tests at snapshot)
 - **Crate:** `mizan-atlas-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `9b3b60ff3c89d891214f4f170bd9420011744c9ce06ab943de902acbea5accac`
+- **Source SHA-256 at classification:** `2f3e99c2dddb73bbed4049b879267280c1f7de0d6bb0c906ecc955b20833d292`
 
 ## Canonical Lean file(s)
 
