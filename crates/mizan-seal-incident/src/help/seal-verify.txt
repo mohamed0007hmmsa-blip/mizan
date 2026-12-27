@@ -1,0 +1,6 @@
+usage: integrity_seal.py verify [-h] [--root ROOT] --seal SEAL
+
+options:
+  -h, --help   show this help message and exit
+  --root ROOT
+  --seal SEAL

@@ -1,0 +1,63 @@
+usage: integrity_seal.py [-h]
+                         {create,verify,seal-run,verify-run,seal-manifest,verify-manifest}
+                         ...
+
+SHA-256 integrity seals for Mizan measurement records. A seal binds, by exact-
+byte SHA-256 digests and domain-separated Merkle roots, the four things a
+published result depends on: * task generation (battery file, per-task
+seed/spec/prompt digests), * the Lean ruler specification (every
+``lean/*.lean`` file plus the pinned toolchain), * raw records (run files,
+per-row digests, per-reply digests), and * the published results (report file
+and the README results section). What this proves, and what it does not: * It
+is tamper-evident: changing any sealed byte, row, seed, prompt, Lean file, or
+table text after sealing changes a digest/root and the publish gate rejects
+the packet. Deleting or reordering raw rows is caught by the per-row Merkle
+root, not only by the file digest. * It does not prove the sealed bytes were
+honest when first written, it does not prove a model had not seen similar
+tasks in training, and a local-clock timestamp proves nothing about time. A
+freshness claim is accepted only for a salted pre-run commitment anchored
+outside this repository (RFC 3161, a transparency log, or a public commit made
+before the model calls) with the salt revealed afterwards; hashing a small
+seed alone is dictionary-searchable and is not a commitment. The current seal
+is retrospective and claims no freshness. * Seals form a hash chain: a seal
+for the same run as its predecessor must keep the task-generation, Lean-ruler,
+and raw-record roots identical; only the published-results root may move (for
+example when the README table is rewritten). A new run gets a new run id. Per-
+run-file seals (``seal-run`` / ``verify-run``, 2026-12-21) are the lightweight
+half of the same machinery, for run files the heavyweight publish seal does
+not cover (it needs a battery, a report, a README section, and the whole Lean
+ruler, so in practice only 3 of the 32 ``runs/*.jsonl`` files were ever
+sealed). A run seal binds one JSONL file's exact bytes, every row digest, and
+an order-binding hash chain over the rows, so a consistent reply+score edit, a
+deleted, inserted, or reordered row, or a truncation is detected against the
+seal. A file with no seal is reported as ``legacy-unsealed`` (exit 3), never
+as sealed. ``kind`` is ``at-write`` (sealed when the run finished) or ``post-
+hoc`` (sealed later over historical bytes: proves only "unchanged since the
+post-hoc date", never honesty at write time). Trust boundary, stated plainly:
+an attacker who can rewrite BOTH the run file and its seal (recomputing every
+digest) is undetectable by this tool alone; detection then needs an external
+anchor for ``seal_sha256`` (the publish evidence packet, a public commit, a
+transparency log) recorded before the tampering. At-write auto-sealing
+(2026-12-21): every run writer appends through ``append_sealed_row`` (the one
+shared helper; prep prompt files use ``write_sealed_rows``). Each append
+fsyncs the row, then atomically replaces the sidecar seal ``<file>.seal.json``
+with a fresh seal over the whole file, under an exclusive file lock, so
+concurrent writers serialize and a crash leaves either the old seal over a
+verifiable prefix plus a clearly labelled unsealed tail (status ``sealed-
+prefix-plus-unsealed-tail``, ``verify-run`` exit 4) or the new complete seal
+-- never a false "complete". Provenance is per segment inside the sealed body:
+appending to a post-hoc-sealed file yields ``kind: mixed`` with the old rows'
+segment still ``post-hoc`` and only the new rows ``at-write``; appending to a
+legacy unsealed file is refused (the operator must first post-hoc seal it
+explicitly or start a new file), so old rows are never retroactively labelled
+at-write. Appending after any tamper, after seal deletion, or onto an unsealed
+tail is refused without modifying the file. At-write sealing proves rows are
+unchanged since each append was sealed; it does not prove a row was honest
+when composed, and rewriting file + seal together still needs the external
+anchor above.
+
+positional arguments:
+  {create,verify,seal-run,verify-run,seal-manifest,verify-manifest}
+
+options:
+  -h, --help            show this help message and exit

@@ -1,0 +1,15 @@
+[package]
+name = "mizan-tools-shared"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Shared std-only helpers unifying the duplicated tool-crate libraries (next31 team3)"
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mizan_tools_shared"
+path = "src/lib.rs"
+
+[dependencies]
+

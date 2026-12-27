@@ -1,0 +1,27 @@
+[package]
+name = "mizan-seal-incident"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Rust conversion of integrity_seal and incident_protocol (next30, std-only, differential-tested vs Python original)"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+
+[lib]
+name = "mizan_seal_incident"
+path = "src/lib.rs"
+
+[[bin]]
+name = "incident_protocol"
+path = "src/bin/incident_protocol.rs"
+
+[[bin]]
+name = "integrity_seal"
+path = "src/bin/integrity_seal.rs"
+
+[dependencies]
+mizan-tools-shared = { path = "../mizan-tools-shared" }

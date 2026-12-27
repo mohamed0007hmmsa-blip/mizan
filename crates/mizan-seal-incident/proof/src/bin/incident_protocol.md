@@ -1,0 +1,39 @@
+# Proof certificate card — `crates/mizan-seal-incident/src/bin/incident_protocol.rs`
+
+> Adjacent index card, generated from `proof-map/proof-map.json`.
+> Canonical proofs live once in `lean/`; do not copy theorem bodies here.
+
+- **Segment:** `crates/mizan-seal-incident/src/bin/incident_protocol.rs` (220 lines, 3 functions, 0 inline tests at snapshot)
+- **Crate:** `mizan-seal-incident`
+- **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
+- **Source SHA-256 at classification:** `5d5182f9e9322658e2e4cafdf845a74a5b2bdfa7115e55717d338b97e04343f8`
+
+## Canonical Lean file(s)
+
+- None. This segment makes no Lean theorem claim.
+
+## Capability covered
+
+Rust conversion of integrity_seal and incident_protocol; differential-tested vs Python original.
+
+## Explicit gap / refutation boundary
+
+No Lean model for this segment (SealDirect.lean covers the seal core logic only); equivalence evidence is differential testing only.
+
+This card does **not** prove that the compiled Rust binary equals the Lean
+model. Correspondence evidence is the named model plus executable tests,
+equivalence/fuzz checks, and re-verification at admission boundaries.
+
+## Re-verify
+
+```sh
+  cargo test -p mizan-seal-incident
+  cargo run --locked -p mizan-gates-a --bin check_proof_map
+```
+
+If the source hash changes, the `check_proof_map` gate fails. Re-read the segment,
+reclassify it honestly, update the manifest hash/lines, then regenerate:
+
+```sh
+cargo run --locked -p mizan-gates-a --bin check_proof_map -- --write-cards
+```

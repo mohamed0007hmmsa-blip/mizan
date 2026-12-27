@@ -1,0 +1,17 @@
+[package]
+name = "mizan-small-tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Rust conversions of the small Python tools in rust/tools (next31 team4, isolated; coordinator integrates)"
+
+[dependencies]
+mizan-tools-shared = { path = "../mizan-tools-shared" }
+engine-generation = { path = "../engine-generation" }
+engine-text = { path = "../engine-text" }
+
+[[bin]]
+name = "read-leg"
+path = "src/bin/read_leg.rs"

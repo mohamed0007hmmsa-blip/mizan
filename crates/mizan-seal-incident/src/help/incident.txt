@@ -1,0 +1,35 @@
+usage: incident_protocol.py [-h] [--root ROOT] [--check-registry]
+                            [--checklist] [--file-pattern FILE_PATTERN]
+                            [--claim-type CLAIM_TYPE]
+
+Incident-memory protocol gate for Mizan. Mohamed's rule (2026-12-20): review
+old conversation/incident records, extract what prevents falling into the same
+error twice, and program the protocol so forgetting is hard. "Reviewed" is not
+a result. This module makes that rule machine-checkable: *
+``docs/INCIDENT_REGISTRY.json`` is the canonical incident memory. Every
+incident names what happened, the root cause, trigger patterns (file globs
+and/or claim types), controls, residual risk and the completion rule. Every
+incident must carry at least one machine-checkable control (automated gate or
+regression test); a checklist alone is not a programmed prevention. * A
+work/evidence packet must carry ``incident_review``: the registry hash it was
+reviewed against, owner and a *different* independent verifier, claim types,
+file patterns, every relevant incident reviewed, and a passing check with an
+evidence path for *every* control of every relevant incident. * Relevance is
+inferred, not self-selected: an incident is relevant when a trigger glob
+matches a declared file pattern or a trigger equals a declared claim type.
+Omitting a relevant incident, a control, or the independent verifier rejects
+the packet. * Completion scope is checked against denominators: a whole-
+project or published claim requires checked == total; a measurement claim
+requires denominator, settings and separated provider errors. The gate cannot
+prove judgement inside free-text fields. It forces the fields, the
+denominator, the independent verifier and the control evidence to exist before
+completion may be claimed.
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root containing docs/ and tools/
+  --check-registry      validate the registry and its evidence paths
+  --checklist           print required incident controls for the declared file
+                        patterns and claim types
+  --file-pattern FILE_PATTERN
+  --claim-type CLAIM_TYPE

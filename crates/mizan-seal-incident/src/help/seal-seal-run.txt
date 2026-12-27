@@ -1,0 +1,9 @@
+usage: integrity_seal.py seal-run [-h] [--root ROOT] --file FILE --out OUT
+                                  --kind {at-write,post-hoc}
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT
+  --file FILE
+  --out OUT
+  --kind {at-write,post-hoc}

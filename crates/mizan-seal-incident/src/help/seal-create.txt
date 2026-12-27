@@ -1,0 +1,16 @@
+usage: integrity_seal.py create [-h] [--root ROOT] --out OUT --seal-id SEAL_ID
+                                --run-id RUN_ID --engine-build ENGINE_BUILD
+                                --battery BATTERY --raw RAW --report REPORT
+                                --readme-heading README_HEADING
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT
+  --out OUT
+  --seal-id SEAL_ID
+  --run-id RUN_ID
+  --engine-build ENGINE_BUILD
+  --battery BATTERY
+  --raw RAW
+  --report REPORT
+  --readme-heading README_HEADING

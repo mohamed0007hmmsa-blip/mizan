@@ -1,0 +1,10 @@
+usage: integrity_seal.py verify-run [-h] [--root ROOT] --file FILE
+                                    [--seal SEAL] [--allow-legacy]
+
+options:
+  -h, --help      show this help message and exit
+  --root ROOT
+  --file FILE
+  --seal SEAL
+  --allow-legacy  exit 0 for legacy-unsealed (the status is still printed as
+                  such)

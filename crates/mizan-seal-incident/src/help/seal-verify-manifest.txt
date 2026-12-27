@@ -1,0 +1,9 @@
+usage: integrity_seal.py verify-manifest [-h] [--root ROOT] --manifest
+                                         MANIFEST [--glob GLOB]
+
+options:
+  -h, --help           show this help message and exit
+  --root ROOT
+  --manifest MANIFEST
+  --glob GLOB          also report files matching this glob that the manifest
+                       does not cover (legacy)

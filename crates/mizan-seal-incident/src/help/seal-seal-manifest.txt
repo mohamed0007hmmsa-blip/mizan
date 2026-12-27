@@ -1,0 +1,9 @@
+usage: integrity_seal.py seal-manifest [-h] [--root ROOT] --glob GLOB --out
+                                       OUT --kind {at-write,post-hoc}
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT
+  --glob GLOB           e.g. 'runs/*.jsonl'
+  --out OUT
+  --kind {at-write,post-hoc}
