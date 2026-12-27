@@ -18,7 +18,7 @@
 //!   metadata, no params, no slot/order indices, no
 //!   description (the canonical description carries TASK/SEED
 //!   bookkeeping and ROW lines that *are* the ideal).
-//!   [`validate_executor_json`] rejects any file carrying a
+//!   `validate_executor_json` rejects any file carrying a
 //!   forbidden key at any depth, and refuses legacy
 //!   schema-2 batteries with an explicit versioned error.
 //! * **scorer view** — operator-side: the same `task_ref`s
@@ -47,7 +47,7 @@
 //! outside this module) selects entry `(seed/3) % 1560` and
 //! variant `seed % 3`, so `prompt(seed) == prompt(seed+4680)`
 //! exactly and consecutive seeds walk ideal-sharing triples.
-//! [`generate_crosslingual_battery`] therefore never feeds
+//! `generate_crosslingual_battery` therefore never feeds
 //! it consecutive seeds: slot seeds are SHA-256-mapped from
 //! the battery secret (slot order carries no seed adjacency
 //! and no 4680 period), and presentation order is a
@@ -64,7 +64,7 @@
 //!
 //! Backward compatibility. Legacy schema-2 battery files
 //! (core, extension wrapper or bare, single-task gen
-//! output) remain *scorable*: [`parse_scorer_json`] reads
+//! output) remain *scorable*: `parse_scorer_json` reads
 //! them as scorer registries with synthesized `legacy-…`
 //! refs plus unambiguous `<family>:<seed>` aliases. They
 //! are refused as executor files (versioned refusal above).
