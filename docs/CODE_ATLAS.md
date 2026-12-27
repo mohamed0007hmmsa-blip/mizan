@@ -3,7 +3,7 @@
 ## Why this ships with the project
 
 Mizan's code is large and genuinely hard to hold in one head, human
-or model: 193 Rust files (205,464 lines) across eighteen crates, plus 134 Lean
+or model: 193 Rust files (205,532 lines) across eighteen crates, plus 134 Lean
 files (101,489 lines) and 193 proof cards. A newcomer — or a model asked
 to change one precise region — needs to know what connects to what,
 what a change would touch, and where reality departs from the

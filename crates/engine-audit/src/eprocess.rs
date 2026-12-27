@@ -280,7 +280,7 @@ impl EProcess {
     /// (alpha must be fixed before seeing data; choosing
     /// it post hoc always "rejects" — Lean refutation).
     pub fn rejected(&self, alpha: f64) -> Option<bool> {
-        valid_alpha(alpha).then(|| self.max_log_value >= -alpha.ln())
+        valid_alpha(alpha).then_some(self.max_log_value >= -alpha.ln())
     }
 
     /// Report bundle for one stream under a premise status.

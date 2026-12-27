@@ -206,7 +206,7 @@ impl RunState {
             e.2 += r.content_error;
         }
         map.into_iter()
-            .map(|(f, (s, t, sum, pe, ee))| (f, (s, t, (t > 0).then(|| sum / t as f64), pe, ee)))
+            .map(|(f, (s, t, sum, pe, ee))| (f, (s, t, (t > 0).then_some(sum / t as f64), pe, ee)))
             .collect()
     }
     fn to_json(&self) -> String {

@@ -324,7 +324,7 @@ pub fn collect_patterns(observations: &[PatternObservation]) -> Vec<PatternStat>
                 systematic: occurrences >= SYSTEMATIC_MIN_OCCURRENCES
                     && rate >= SYSTEMATIC_MIN_RATE,
                 mean_content_error: (!vals.is_empty())
-                    .then(|| vals.iter().sum::<f64>() / vals.len() as f64),
+                    .then_some(vals.iter().sum::<f64>() / vals.len() as f64),
                 min_level: rows.iter().map(|r| r.level).min().unwrap_or(0),
                 max_level: rows.iter().map(|r| r.level).max().unwrap_or(0),
                 key,
@@ -2301,7 +2301,7 @@ pub fn precise_score(observations: &[PatternObservation]) -> PreciseScore {
     let passes = valid.iter().filter(|o| o.passed).count();
     let mean = |f: fn(&PatternObservation) -> Option<f64>| {
         let vals: Vec<f64> = valid.iter().filter_map(|o| f(o)).collect();
-        (!vals.is_empty()).then(|| vals.iter().sum::<f64>() / vals.len() as f64)
+        (!vals.is_empty()).then_some(vals.iter().sum::<f64>() / vals.len() as f64)
     };
     let patterns = collect_patterns(observations);
     let mut weakness_strengths: Vec<(String, f64)> = patterns

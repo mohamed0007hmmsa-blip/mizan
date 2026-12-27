@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-audit/src/eprocess.rs` (695 lines, 32 functions, 9 inline tests at snapshot)
 - **Crate:** `engine-audit`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `6fe04cb3ecd2930583b69ff226abc6324fc09656575aa4a2913c4e52f7732bc7`
+- **Source SHA-256 at classification:** `9d2f8ba40ed35815085ead3647628dd90615e07c349be00900cf88265f5ff864`
 
 ## Canonical Lean file(s)
 

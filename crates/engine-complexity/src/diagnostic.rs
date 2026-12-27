@@ -191,7 +191,7 @@ pub fn weakness_profile(observations: &[Observation]) -> Vec<DomainProfile> {
                     .filter_map(|r| f(r))
                     .filter(|v| v.is_finite() && (0.0..=1.0).contains(v))
                     .collect();
-                (!vals.is_empty()).then(|| vals.iter().sum::<f64>() / vals.len() as f64)
+                (!vals.is_empty()).then_some(vals.iter().sum::<f64>() / vals.len() as f64)
             };
             let contradictory = match (confirmed_pass, confirmed_fail) {
                 (Some(pass), Some(fail)) => fail <= pass,

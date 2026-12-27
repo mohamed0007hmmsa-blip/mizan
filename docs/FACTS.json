@@ -30,8 +30,8 @@
   "mizan-tools-shared"
  ],
  "rust_files": 193,
- "rust_lines": 205464,
- "rust_functions": 5564,
+ "rust_lines": 205532,
+ "rust_functions": 5565,
  "rust_inline_tests": 1192,
  "lean_files": 134,
  "lean_lines": 101489,

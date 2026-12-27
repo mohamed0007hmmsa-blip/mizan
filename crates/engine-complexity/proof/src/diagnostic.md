@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/src/diagnostic.rs` (522 lines, 15 functions, 7 inline tests at snapshot)
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `fdc72a32097bea60dafdb3ed04ef1f1916ae488c073db1464b91c67f274a1f37`
+- **Source SHA-256 at classification:** `dc7b3a078c9dc3fabb088a8ace435cd7e4e2f25cba78a3628cd9b99a343afe30`
 
 ## Canonical Lean file(s)
 

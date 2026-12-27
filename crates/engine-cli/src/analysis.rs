@@ -250,7 +250,7 @@ impl LabelAnalysis {
 
     /// Strict rate, or `None` when nothing was scored.
     pub fn strict_rate(&self) -> Option<f64> {
-        (self.scored_rows > 0).then(|| self.strict_passes() as f64 / self.scored_rows as f64)
+        (self.scored_rows > 0).then_some(self.strict_passes() as f64 / self.scored_rows as f64)
     }
 }
 
@@ -637,7 +637,7 @@ fn coverage_json(passes: usize, n: usize) -> String {
 }
 
 fn rate_json(passes: usize, n: usize) -> String {
-    let rate = (n > 0).then(|| passes as f64 / n as f64);
+    let rate = (n > 0).then_some(passes as f64 / n as f64);
     format!(
         "{{\"n\":{},\"passes\":{},\"rate\":{},\"wilson95\":{},{}}}",
         n,
@@ -654,7 +654,7 @@ fn mean_json(values: &[f64]) -> String {
     // mean actually averages. An overflowed mean of finite
     // huge values renders null via `fmt_num`, never inf.
     let finite: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
-    let mean = (!finite.is_empty()).then(|| finite.iter().sum::<f64>() / finite.len() as f64);
+    let mean = (!finite.is_empty()).then_some(finite.iter().sum::<f64>() / finite.len() as f64);
     format!("{{\"n\":{},\"mean\":{}}}", finite.len(), opt_num(mean))
 }
 
@@ -755,7 +755,7 @@ fn repeatability_json(rows: &[Row]) -> String {
             opt_num(content_variance)
         ));
     }
-    let mean_of = |xs: &[f64]| (!xs.is_empty()).then(|| xs.iter().sum::<f64>() / xs.len() as f64);
+    let mean_of = |xs: &[f64]| (!xs.is_empty()).then_some(xs.iter().sum::<f64>() / xs.len() as f64);
     format!(
         "{{\"repeated_ids\":{},\"repeated_rows\":{},\"singleton_ids\":{},\"flip_ids\":{},\"agreement_rate\":{},\"pairwise_agreement_rate\":{},\"mean_verdict_variance\":{},\"max_verdict_variance\":{},\"mean_content_error_variance\":{},\"by_id\":[{}]}}",
         repeated.len(),
@@ -763,8 +763,8 @@ fn repeatability_json(rows: &[Row]) -> String {
         groups.len() - repeated.len(),
         repeated.len() - agree_ids,
         opt_num((!repeated.is_empty())
-            .then(|| agree_ids as f64 / repeated.len() as f64)),
-        opt_num((pair_total > 0).then(|| pair_agree as f64 / pair_total as f64)),
+            .then_some(agree_ids as f64 / repeated.len() as f64)),
+        opt_num((pair_total > 0).then_some(pair_agree as f64 / pair_total as f64)),
         opt_num(mean_of(&verdict_variances)),
         opt_num(verdict_variances.iter().copied().reduce(f64::max)),
         opt_num(mean_of(&content_variances)),
@@ -873,7 +873,7 @@ fn noise_dose_json(rows: &[Row]) -> String {
             let span = curve[curve.len() - 1].0 - curve[0].0;
             (
                 Some(cumulative),
-                (span > 0.0).then(|| cumulative / span),
+                (span > 0.0).then_some(cumulative / span),
                 Some(curve[0].0),
                 Some(curve[curve.len() - 1].0),
             )
@@ -1062,7 +1062,7 @@ fn cross_lingual_json(rows: &[Row]) -> String {
             .iter()
             .map(|(_, g)| {
                 let xs: Vec<f64> = g.iter().filter_map(|r| r.content_error_rate).collect();
-                (!xs.is_empty()).then(|| xs.iter().sum::<f64>() / xs.len() as f64)
+                (!xs.is_empty()).then_some(xs.iter().sum::<f64>() / xs.len() as f64)
             })
             .collect();
         let content_abs = if content_means.iter().all(|m| m.is_some()) {
@@ -1101,7 +1101,7 @@ fn cross_lingual_json(rows: &[Row]) -> String {
     if pair_entries.is_empty() {
         return no_data("language and pair_id present but no pair_id has two or more languages");
     }
-    let mean_of = |xs: &[f64]| (!xs.is_empty()).then(|| xs.iter().sum::<f64>() / xs.len() as f64);
+    let mean_of = |xs: &[f64]| (!xs.is_empty()).then_some(xs.iter().sum::<f64>() / xs.len() as f64);
     format!(
         "{{\"status\":\"ok\",\"language_rows\":{},\"pair_id_rows\":{},\"paired_groups\":{},\"agreement_rate\":{},\"mean_abs_delta\":{},\"mean_signed_delta\":{},\"signed_delta_pairs\":{},\"mean_content_abs_delta\":{},\"by_language\":[{}],\"pairs\":[{}]}}",
         language_rows.len(),
