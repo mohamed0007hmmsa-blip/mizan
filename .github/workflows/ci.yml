@@ -57,7 +57,7 @@ jobs:
   lean:
     name: Lean proofs (pinned toolchain)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Install pinned Lean toolchain (leanprover/lean4:v4.36.0)
@@ -68,6 +68,10 @@ jobs:
         run: lean --version
       - name: Build proofs and check axioms
         run: sh lean/build.sh
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Axiom gate (every declaration printed, allowlist exact)
+        run: cargo run --locked -p mizan-gates-a --bin check_axiom_gate -- --dir lean --allowlist crates/mizan-gates-a/allowlist/corpus_allowlist.json --jobs 4
 
   traceability:
     name: Traceability gates (proof-map, premise, organization, claims)
@@ -75,11 +79,19 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build traceability gate binaries
+        run: cargo build --locked -p mizan-gates-a -p gates-b
       - name: Proof-map gate (every Rust segment mapped, cards fresh)
-        run: python3 tools/check_proof_map.py
+        run: cargo run --locked -p mizan-gates-a --bin check_proof_map
       - name: Premise registry (binding integrity; unlinked leaves declared)
-        run: python3 tools/check_premise_registry.py --allow-unlinked --allow-stale-hash
+        run: cargo run --locked -p gates-b --bin check_premise_registry -- --root . --allow-unlinked --allow-stale-hash
       - name: Organization ratchet (duplication does not rise)
-        run: python3 tools/check_organization.py
+        run: cargo run --locked -p mizan-gates-a --bin check_organization
       - name: Claims audit (docs numbers match code; FACTS.json fresh)
-        run: python3 tools/audit_claims.py
+        run: cargo run --locked -p gates-b --bin audit_claims -- --source .
+      - name: Never-again registry gate
+        run: cargo run --locked -p gates-b --bin check_never_again
+      - name: No-jump corpus extraction
+        run: cargo run --locked -p gates-b --bin check_no_jump -- extract --lean-dir lean
