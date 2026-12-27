@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-extensions/src/dataset.rs` (848 lines, 17 functions, 5 inline tests at snapshot)
+- **Segment:** `crates/engine-extensions/src/dataset.rs` (1678 lines, 20 functions, 7 inline tests at snapshot)
 - **Crate:** `engine-extensions`
-- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `f2753e30405936d11f6edb823a12e778e9cce51cb183c210a4c5b535945f944f`
+- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Source SHA-256 at classification:** `29fa3be6bbbd259e669aba7fecea62e6a233487e917f69756bee695a1a7396e6`
 
 ## Canonical Lean file(s)
 
@@ -20,7 +20,7 @@ Direct mirror of built-in trilingual dataset enumeration (1638 entries, distinct
 
 ## Explicit gap / refutation boundary
 
-Model != executed Rust; correspondence differential-tested (15,508 rows, 0 diffs, team3 next16), not extracted. JsonValue::parse (custom.rs) and file IO are declared parameters; executed Rust = Lean still 0/102..
+DEMOTED direct->partial next33: segment changed in integration (safety/anticheat/language), Lean mirror no longer exact for new code. Model != executed Rust; correspondence differential-tested (15,508 rows, 0 diffs, team3 next16), not extracted. JsonValue::parse (custom.rs) and file IO are declared parameters; executed Rust = Lean still 0/102..
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,
@@ -31,12 +31,12 @@ equivalence/fuzz checks, and re-verification at admission boundaries.
 ```sh
   cargo test -p engine-extensions
   sh lean/build.sh
-  python3 tools/check_proof_map.py
+  cargo run --locked -p mizan-gates-a --bin check_proof_map
 ```
 
-If the source hash changes, `check_proof_map.py` fails. Re-read the segment,
+If the source hash changes, the `check_proof_map` gate fails. Re-read the segment,
 reclassify it honestly, update the manifest hash/lines, then regenerate:
 
 ```sh
-python3 tools/check_proof_map.py --write-cards
+cargo run --locked -p mizan-gates-a --bin check_proof_map -- --write-cards
 ```

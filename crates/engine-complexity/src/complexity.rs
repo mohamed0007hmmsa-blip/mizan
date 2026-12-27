@@ -6020,10 +6020,13 @@ mod tests {
     }
     #[test]
     fn valid_output_fingerprint_20261220() {
+        // Re-baselined 2026-12-26 (worker D, H1): WriteResult
+        // JSON now carries the whole closeness_vector beside
+        // raw content_error_rate.
         let s = valid_outputs_20261220();
         assert_eq!(
             (s.len(), engine_core::fnv1a(&s)),
-            (4448, 4784308779113019092),
+            (7348, 8480429901897008025),
             "{s}"
         );
     }

@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-extensions/src/lang_v2.rs` (2307 lines, 85 functions, 5 inline tests at snapshot)
 - **Crate:** `engine-extensions`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `9bce3a91f761e39d64091e5a5b3c5a7296c5e47e62b8e718402c49864b50262b`
+- **Source SHA-256 at classification:** `d106a204271de9ef2ae34203a22954da0f75e8c2ab8892c5feb8e17fdf462021`
 
 ## Canonical Lean file(s)
 
@@ -33,12 +33,12 @@ equivalence/fuzz checks, and re-verification at admission boundaries.
 ```sh
   cargo test -p engine-extensions
   sh lean/build.sh
-  python3 tools/check_proof_map.py
+  cargo run --locked -p mizan-gates-a --bin check_proof_map
 ```
 
-If the source hash changes, `check_proof_map.py` fails. Re-read the segment,
+If the source hash changes, the `check_proof_map` gate fails. Re-read the segment,
 reclassify it honestly, update the manifest hash/lines, then regenerate:
 
 ```sh
-python3 tools/check_proof_map.py --write-cards
+cargo run --locked -p mizan-gates-a --bin check_proof_map -- --write-cards
 ```

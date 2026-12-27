@@ -1004,6 +1004,13 @@ impl Registry {
         let _ = registry.register(Box::new(crate::lang_v2::MixedLanguageV2));
         let _ = registry.register(Box::new(crate::lang_v2::CrosslingualV2));
         let _ = registry.register(Box::new(crate::lang_v2::DistortV2));
+        // Language v4 (2026-12-25 next33): red/blue cycle-2
+        // redesigns beside v2, diagnostic/headline=false,
+        // narrowed claim (binding+composition, not comprehension).
+        let _ = registry.register(Box::new(crate::lang_v4::NoiseChannelV4));
+        let _ = registry.register(Box::new(crate::lang_v4::MixedLanguageV4));
+        let _ = registry.register(Box::new(crate::lang_v4::CrosslingualV4));
+        let _ = registry.register(Box::new(crate::lang_v4::DistortV4));
         registry
     }
 
@@ -1969,7 +1976,10 @@ mod tests {
         // Re-pinned 2026-12-22 maintenance: fairness-fix headline/
         // shortcut_gate labels + skeleton header restriction changed
         // seed-7 task JSON/prompt bytes deliberately; ideals unchanged.
-        assert_eq!(format!("{h:016x}"), "aa141460c6736a98");
+        // Re-pinned 2026-12-25 next33 integration: language v4
+        // branches joined built-ins (diagnostic, headline=false)
+        // and drawing anticheat metadata added; deliberate change.
+        assert_eq!(format!("{h:016x}"), "a2528fb55e5df4d0");
 
         // A forged acceptance class: scorer passes everything and
         // `verdict_one_is_legitimate` blesses everything. The
