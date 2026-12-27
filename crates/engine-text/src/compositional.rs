@@ -1177,6 +1177,7 @@ impl CompositionalTask {
                     content_cells_total: 0,
                     form_score: 0.0,
                     form_issue_count: 1,
+                    closeness: None,
                 },
                 per_part: Vec::new(),
                 form_issues: vec![issue],
@@ -3200,6 +3201,7 @@ mod tests {
                 content_cells_total: 4,
                 form_score: 0.25,
                 form_issue_count: 1,
+                closeness: None,
             };
             w.result = v;
             w.verdict = v;
@@ -3228,11 +3230,11 @@ mod tests {
                 json.matches("null").count()
             );
             assert_eq!(nested_bare(&json), 0, "{json}");
-            // verdict/content/form duplicates + 8 nested write;
+            // verdict/content/form duplicates + 9 nested write (incl. closeness_vector null);
             // error rates are integer-derived and stay finite.
             assert_eq!(
                 json.matches("null").count(),
-                if v.is_finite() { 0 } else { 11 },
+                if v.is_finite() { 1 } else { 12 },
                 "{json}"
             );
         }
@@ -3261,6 +3263,7 @@ mod tests {
                 content_cells_total: 4,
                 form_score: 0.25,
                 form_issue_count: 1,
+                closeness: None,
             },
             per_part: vec![PartDiagnostic {
                 index: 0,
@@ -3277,7 +3280,7 @@ mod tests {
         let json = result.to_json();
         assert_eq!(
             nested_fnv(&json),
-            (858, 0x2afed28672ff668a),
+            (884, 0x1df35e97da5c754c),
             "actual fingerprint for {json}"
         );
     }

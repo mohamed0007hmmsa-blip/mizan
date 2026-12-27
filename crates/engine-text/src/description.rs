@@ -3,9 +3,14 @@
 //! Mirror of `engine/description.py`: the model is taught the
 //! format explicitly and asked for the SHORTEST description that
 //! regenerates exactly the drawing; any description that does so
-//! is correct (semantic acceptance), economy is reported
-//! separately as canonical_length / model_length capped at 1.
-//! The canonical text is the shortest the engine constructs, NOT
+//! is correct (semantic acceptance). READ ruler v2
+//! (2026-12-25): the scorer accepts exactly the taught DSL
+//! grammar (`dsl::gate_read_description`), economy2 =
+//! min(1.25, search_reference / model) if correct else 0,
+//! gated count on the discriminating denominator, diagnostic
+//! (headline=false) until the anti-cheat gate passes; old
+//! economy scores are history. The reference text is the
+//! shortest the engine's declared search constructs, NOT
 //! a proven absolute minimum (general shortest description is
 //! uncomputable; restricted-family counting bounds are proven in
 //! `lean/DescriptionEconomy.lean`).
@@ -14,11 +19,14 @@ use engine_core::blocks::{is_valid_token, Block, Drawing, COLORS};
 use engine_core::program::SHAPE_KINDS;
 use std::collections::BTreeMap;
 
-/// Format rules taught in every READ prompt.
+/// Legacy v1 internal description format (history; NOT taught
+/// in READ prompts and refused on the READ path — READ teaches
+/// `dsl::DSL_V2_RULES` only). Retained for internal round-trips.
 pub const READ_FORMAT_RULES: &str = "Description format (the engine understands exactly this):\nSIZE w h\nFILL color symbol   -- optional base filling every cell (FILL . = empty base)\nROW yspec: run; run -- yspec is y, y-y, or y,y,...; a run is\n    xspec color symbol, xspec symbol, xspec . (empty), or\n    xspec alt color,color symbol (colours alternate by x);\n    xspec is x, x-x, or x,x-x,...\nRECT x0-x1 y0-y1 color symbol   -- or RECT x0-x1 y0-y1 .\nPARITY even=color odd=color symbol -- recolour filled cells by (x+y) parity\nMIRROR vertical|horizontal|both -- reflect the drawing onto itself\nTILE px py -- repeat the top-left px by py tile over the whole grid\nEND\nLines apply in order. Find the SHORTEST description in this format that regenerates exactly this drawing. A shorter correct description scores higher economy; any description that regenerates the drawing exactly is correct.";
 
-/// Worked example taught in every READ prompt.
-pub const READ_TAUGHT_EXAMPLE: &str = "EXAMPLE (a different, tiny drawing -- format only):\ndrawing rows: red=* red=* . / . red=* . / red=* red=* .\nshortest description:\nSIZE 3 3\nROW 0,2: 0-1 red *\nROW 1: 1 red *\nEND";
+/// Worked example taught in every READ prompt (taught DSL,
+/// demonstrates copy-filled MIRROR semantics).
+pub const READ_TAUGHT_EXAMPLE: &str = "EXAMPLE (a different, tiny drawing -- format only):\ndrawing rows: red=* red=* . / . red=* . / red=* red=* .\nshortest description:\nSIZE 3 3\nPAINT rect(0,0,1,0) red *\nPAINT rect(1,1,1,1) red *\nMIRRORY\nEND";
 
 type Cell = Option<(String, String)>;
 
@@ -968,39 +976,124 @@ pub fn canonical_length(drawing: &Drawing) -> Result<usize, String> {
         .count())
 }
 
-/// Semantic READ verification wired to the taught format:
-/// correct iff the description regenerates exactly the ideal
-/// drawing (old canonical language also accepted); economy
-/// reported separately.
+/// READ ruler-v2 score: verdict / partial content / form /
+/// economy2 from one re-score function shared with the
+/// leaderboard official-batch validator.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReadRulerV2Score {
+    /// Exact regeneration verdict.
+    pub correct: bool,
+    /// Mismatched cells / total cells (1.0 on grammar/size failure).
+    pub content_error: f64,
+    /// 1.0 on grammar/size failure, else 0.0.
+    pub form_error: f64,
+    /// min(1.25, reference/model) if correct else 0.
+    pub economy: f64,
+    /// Search-reference length (declared space, not proven optimum).
+    pub reference_length: usize,
+    /// Normalised model length; every submitted line counts
+    /// (no TASK/SEED stripping).
+    pub model_length: usize,
+    /// Gated compression-evidence verdict (diagnostic).
+    pub gated: bool,
+    /// Whether this task is in the discriminating denominator.
+    pub discriminating: bool,
+    /// Human-readable issues.
+    pub issues: Vec<String>,
+}
+
+/// Score one READ answer under ruler v2: taught-grammar gate
+/// and fixed-mirror regeneration only. No exact-match shortcut
+/// against the task's internal description and no TASK/SEED
+/// stripping — untaught text is refused, never repaired.
+pub fn score_read_ruler_v2(
+    task: &engine_core::program::Task,
+    model_text: &str,
+) -> ReadRulerV2Score {
+    let model_length = crate::dsl::read_norm_len(model_text);
+    let reference_length = crate::dsl::encode_optimal(&task.ideal)
+        .map(|e| e.length)
+        .unwrap_or(0);
+    let discriminating =
+        reference_length > 0 && crate::dsl::read_discriminating(&task.ideal, reference_length);
+    let fail = |issues: Vec<String>| ReadRulerV2Score {
+        correct: false,
+        content_error: 1.0,
+        form_error: 1.0,
+        economy: 0.0,
+        reference_length,
+        model_length,
+        gated: false,
+        discriminating,
+        issues,
+    };
+    if task.ideal.n_filled() == 0 {
+        return fail(vec!["ideal drawing is empty; nothing to read".into()]);
+    }
+    let drawing = match crate::dsl::regenerate_read(model_text) {
+        Ok(d) => d,
+        Err(e) => return fail(vec![format!("taught-grammar gate: {e}")]),
+    };
+    if drawing.width != task.ideal.width || drawing.height != task.ideal.height {
+        return fail(vec![format!(
+            "size mismatch: description is {}x{}, drawing is {}x{}",
+            drawing.width, drawing.height, task.ideal.width, task.ideal.height
+        )]);
+    }
+    let total = (task.ideal.width * task.ideal.height) as f64;
+    let mismatched = (0..task.ideal.height)
+        .map(|y| {
+            (0..task.ideal.width)
+                .filter(|&x| drawing.at(x, y) != task.ideal.at(x, y))
+                .count()
+        })
+        .sum::<usize>() as f64;
+    let content_error = if total > 0.0 { mismatched / total } else { 1.0 };
+    let correct = mismatched == 0.0;
+    let economy = crate::dsl::read_economy(correct, reference_length, model_length);
+    ReadRulerV2Score {
+        correct,
+        content_error,
+        form_error: 0.0,
+        economy,
+        reference_length,
+        model_length,
+        gated: crate::dsl::read_gated(
+            correct,
+            economy,
+            task.ideal.width,
+            task.ideal.height,
+            model_text,
+        ),
+        discriminating,
+        issues: if correct {
+            Vec::new()
+        } else {
+            vec![format!(
+                "{mismatched:.0} of {total:.0} cells differ from the drawing"
+            )]
+        },
+    }
+}
+
+/// Semantic READ verification (ruler v2): correct iff the
+/// taught-grammar description regenerates exactly the ideal
+/// drawing; economy2 reported separately. Old economy scores
+/// are history, not comparable.
 pub fn verify_read_semantic(
     task: &engine_core::program::Task,
     model_text: &str,
 ) -> engine_verify::verify::ReadResult {
-    // An empty ideal with an empty answer previously scored
-    // 1.0 (both normalised texts empty): no drawing was
-    // described, so nothing was read. Generated ideals are
-    // never empty; this only closes the hand-built case.
-    if task.ideal.n_filled() == 0 {
-        return engine_verify::verify::ReadResult {
-            result: 0.0,
-            correct: false,
-            issues: vec!["ideal drawing is empty; nothing to read".into()],
-            reference_length: 0,
-            model_length: model_text.chars().count(),
-            economy: 0.0,
-            canonical_length: 0,
-        };
+    let score = score_read_ruler_v2(task, model_text);
+    engine_verify::verify::ReadResult {
+        result: if score.correct { 1.0 } else { 0.0 },
+        correct: score.correct,
+        issues: score.issues,
+        reference_length: score.reference_length,
+        model_length: score.model_length,
+        economy: score.economy,
+        canonical_length: score.reference_length,
     }
-    let canon = crate::dsl::encode_optimal(&task.ideal)
-        .map(|e| e.length)
-        .unwrap_or(0);
-    engine_verify::verify::verify_read_with_parser(task, model_text, canon, |text| {
-        crate::dsl::regenerate_dsl(text).ok().or_else(|| {
-            crate::textgen::parse_description(text)
-                .ok()
-                .map(|t| t.ideal)
-        })
-    })
 }
 
 #[cfg(test)]

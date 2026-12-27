@@ -2567,6 +2567,7 @@ impl CustomTask {
                     content_cells_total: self.ideal().n_filled(),
                     form_score: 0.0,
                     form_issue_count: 1,
+                    closeness: None,
                 },
                 classification: "undecodable".to_string(),
                 decoded_text: None,
@@ -4535,6 +4536,7 @@ mod tests {
                 content_cells_total: 4,
                 form_score: 0.25,
                 form_issue_count: 1,
+                closeness: None,
             };
             w.result = v;
             w.verdict = v;
@@ -4564,10 +4566,10 @@ mod tests {
                 json.matches("null").count()
             );
             assert_eq!(nested_bare(&json), 0, "{json}");
-            // Own verdict + 8 nested write.
+            // Own verdict + 9 nested write (incl. closeness_vector null).
             assert_eq!(
                 json.matches("null").count(),
-                if v.is_finite() { 0 } else { 9 },
+                if v.is_finite() { 1 } else { 10 },
                 "{json}"
             );
         }
@@ -4608,12 +4610,13 @@ mod tests {
                 content_cells_total: 4,
                 form_score: 0.25,
                 form_issue_count: 1,
+                closeness: None,
             },
         };
         let json = result.to_json();
         assert_eq!(
             nested_fnv(&json),
-            (762, 0x59c94d85ecf65779),
+            (788, 0x797ffc6949f8d2e7),
             "actual fingerprint for {json}"
         );
     }

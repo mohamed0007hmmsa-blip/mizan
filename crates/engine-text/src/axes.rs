@@ -2216,6 +2216,7 @@ impl AxesTask {
                 content_cells_total: self.content_positions.len(),
                 form_score: 0.0,
                 form_issue_count: issues.len(),
+                closeness: None,
             }
         } else {
             verify_drawing(&self.task, drawing)
@@ -4347,6 +4348,7 @@ mod tests {
             content_cells_total: 4,
             form_score: 0.25,
             form_issue_count: 1,
+            closeness: None,
         }
     }
 
@@ -4407,10 +4409,10 @@ mod tests {
                 json.matches("null").count()
             );
             assert_eq!(nested_bare(&json), 0, "{json}");
-            // verdict duplicate + 5 diagnostics + 8 nested write.
+            // verdict duplicate + 5 diagnostics + 9 nested write (incl. closeness_vector null).
             assert_eq!(
                 json.matches("null").count(),
-                if v.is_finite() { 0 } else { 14 },
+                if v.is_finite() { 1 } else { 15 },
                 "{json}"
             );
         }
@@ -4427,7 +4429,7 @@ mod tests {
         let json = result.to_json();
         assert_eq!(
             nested_fnv(&json),
-            (966, 0x42e88a531ceb6adf),
+            (992, 0x35541ff3d2d38d01),
             "actual fingerprint for {json}"
         );
     }
