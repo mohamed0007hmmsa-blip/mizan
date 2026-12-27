@@ -1,0 +1,31 @@
+[package]
+name = "mizan-gates-a"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Rust conversion of check_proof_map and check_organization gates (next30, std-only, differential-tested vs Python original)"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+
+[lib]
+name = "mizan_gates_a"
+path = "src/lib.rs"
+
+[[bin]]
+name = "check_organization"
+path = "src/bin/check_organization.rs"
+
+[[bin]]
+name = "check_proof_map"
+path = "src/bin/check_proof_map.rs"
+
+[dependencies]
+mizan-tools-shared = { path = "../mizan-tools-shared" }
+
+[[bin]]
+name = "check_axiom_gate"
+path = "src/bin/check_axiom_gate.rs"

@@ -1,0 +1,38 @@
+# Proof certificate card — `crates/mizan-gates-a/src/axiom_gate.rs`
+
+> Adjacent index card, generated from `proof-map/proof-map.json`.
+> Canonical proofs live once in `lean/`; do not copy theorem bodies here.
+
+- **Segment:** `crates/mizan-gates-a/src/axiom_gate.rs` (1293 lines, 27 functions, 0 inline tests at snapshot)
+- **Crate:** `mizan-gates-a`
+- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
+- **Source SHA-256 at classification:** `eb2ff056e917eb00b4b485ccb71918cab2ada4869b813161b867c722b8e30860`
+
+## Canonical Lean file(s)
+
+- None. This segment makes no Lean theorem claim.
+
+## Capability covered
+
+Checker-hole axiom gate: generated #print axioms for every extracted declaration, fail-closed on sorryAx/undeclared axiom/native_decide outside exact allowlist; full corpus 7885/7885 PASS 2026-12-26.
+
+## Explicit gap / refutation boundary
+
+Syntactic extraction, not elaborator-based; anonymous instance/example and macro-generated declarations have warning backstop only; 47 allowlist entries need human review.
+
+This card does **not** prove that the compiled Rust binary equals the Lean
+model. Correspondence evidence is the named model plus executable tests,
+equivalence/fuzz checks, and re-verification at admission boundaries.
+
+## Re-verify
+
+```sh
+  cargo test -p mizan-gates-a
+```
+
+If the source hash changes, the `check_proof_map` gate fails. Re-read the segment,
+reclassify it honestly, update the manifest hash/lines, then regenerate:
+
+```sh
+cargo run --locked -p mizan-gates-a --bin check_proof_map -- --write-cards
+```

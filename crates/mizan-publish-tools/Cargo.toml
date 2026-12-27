@@ -1,0 +1,27 @@
+[package]
+name = "mizan-publish-tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Rust conversion of publish_evidence and publish_corrections (next30, std-only, differential-tested vs Python original)"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+
+[lib]
+name = "mizan_publish_tools"
+path = "src/lib.rs"
+
+[[bin]]
+name = "publish_corrections"
+path = "src/bin/publish_corrections.rs"
+
+[[bin]]
+name = "publish_evidence"
+path = "src/bin/publish_evidence.rs"
+
+[dependencies]
+mizan-tools-shared = { path = "../mizan-tools-shared" }
