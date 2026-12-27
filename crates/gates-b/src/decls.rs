@@ -205,7 +205,7 @@ pub fn strip_lean_comments_audit(text: &str) -> String {
     out.into_iter().collect()
 }
 
-/// Hash of original lines[start:end], each rstripped, joined by \n.
+/// `Hash of original lines[start:end], each rstripped, joined by \n.`
 pub fn span_hash(lines: &[String], start: usize, end: usize) -> String {
     let body: Vec<&str> = lines[start..end].iter().map(|l| rstrip(l)).collect();
     sha256_hex(body.join("\n").as_bytes())

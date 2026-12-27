@@ -4,7 +4,7 @@
 //!    JSON instead of code_atlas.build_cached (the graph builder is
 //!    the unconverted part of code_atlas.py). Without it and without
 //!    --no-impact, a cached atlas under
-//!    <root>/tools/code-atlas/out/ is used if present; otherwise a
+//!    `<root>/tools`/code-atlas/out/ is used if present; otherwise a
 //!    loud STOP error instead of building the graph.
 //!  * MIZAN_GITHUB_CLI env overrides the connector CLI path
 //!    (default /opt/hatch/bin/github, as in publish_corrections.py).
