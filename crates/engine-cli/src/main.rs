@@ -45,6 +45,13 @@
 //!   Profile JSON keys: preset, families, sizes, contents,
 //!   symbols, permutation, seed_start, count, custom_specs,
 //!   strict_distinct, seed_encoding, max_attempts_per_slot.
+//!   `--view executor|scorer|legacy` (default legacy, the
+//!   schema-2 file carrying seed+ideal, scorer-side only):
+//!   executor emits the schema-3 executor view (task_ref +
+//!   prompt only, no seed/ideal/answer — the file the tested
+//!   model/runner may see), scorer emits the schema-3 scorer
+//!   view binding task_refs to seed/ideal/provenance under
+//!   one binding_hash shared with the executor view.
 //! * `score [--profile profile.json]` -- reads JSON from stdin
 //!   `{task:{...gen output...}, answer:"..."}` and prints
 //!   `{verdict,content_score,form_score,content_error_rate,
@@ -63,9 +70,13 @@
 //!   obligations; `validate --name N` probes the contract
 //!   invariants; `gen --name N --seed S [--param k=v ...]` emits
 //!   one task `{extension,seed,params,unique,prompt,ideal,
-//!   metadata}`; `battery --name N --count C --seed-start S
-//!   [--param k=v ...]` emits a strict-distinct battery from a
-//!   validated extension; `score --name N --seed S [--param k=v
+//!   metadata}` (`--view executor|scorer` emits the schema-3
+//!   views instead); `battery --name N --count C --seed-start S
+//!   [--param k=v ...] [--view executor|scorer|legacy]` emits a
+//!   strict-distinct battery from a validated extension
+//!   (crosslingual-invariance always through secret-mapped
+//!   seeds + shuffled presentation, breaking its 4680 seed
+//!   period and ideal-triple order leak); `score --name N --seed S [--param k=v
 //!   ...]` reads `{"answer": "..."}` from stdin, regenerates the
 //!   task deterministically and prints verdict + content/form +
 //!   classification. Every measurement entry point here (`gen`,
@@ -88,14 +99,25 @@
 //!   with a colour law, one CSP-certified unique board. `extension dataset [--data-file path]` reports
 //!   built-in (and user) dataset size, distinct count, forms.
 //!
-//! * `leaderboard [--format md|json] [--require-provenance] LABEL=results.jsonl
-//!   [--note LABEL=text] ...` -- leaderboard by capability
+//! * `leaderboard [--format md|json] [--require-provenance]
+//!   [--official-scorer scorer.json [--official-executor
+//!   executor.json] [--max-provider-error-fraction F]]
+//!   LABEL=results.jsonl [--note LABEL=text] ...` --
+//!   leaderboard by capability
 //!   track (spatial 2D, noise/multilingual, glyph drawing,
 //!   semantic/compositional, custom question, READ economy)
 //!   from result JSONL files; per-track strict/content/error
 //!   first, overall only alongside them, never one merged
 //!   number alone. Duplicate scored rows collapse only when
 //!   identical; provider errors are counted separately.
+//!   With `--official-scorer`, admission is official:
+//!   exact-once against the scorer battery registry, every
+//!   reply re-scored, provider-error rows only with
+//!   provider-failure text + usage_present:false under the
+//!   attrition bound (default 0.5), diagnostic
+//!   headline=false rows refused; `--official-executor`
+//!   cross-checks the executor view against the scorer file.
+//!   Row-only mode stays diagnostic.
 //! * `analyze LABEL=results.jsonl ...` -- provider-neutral
 //!   offline replay/report over existing result JSONL (no
 //!   provider calls, headline ruler unchanged): per-label
@@ -148,6 +170,10 @@ use engine::adaptive::{ladder_json, AdaptiveState, Track};
 use engine::battery::{
     battery_canary, derive_secret_seed, generate_battery, seed_commitment, task_fingerprint,
     BatteryProfile,
+};
+use engine::binding::{
+    core_battery_views, cross_check_views, extension_battery_views, generate_crosslingual_battery,
+    official_registry, parse_scorer_json, validate_executor_json, CROSSLINGUAL_EXTENSION,
 };
 use engine::compositional::{generate_compositional_task, CompositionalOptions};
 use engine::custom::{generate_custom_task, JsonValue};
@@ -235,7 +261,7 @@ fn run(args: &[String]) -> Result<String, String> {
         // a usage error or need a terminal (Mohamed, 2026-12-18).
         None => engine::ui::cmd_ui(&[]),
         _ => Err(
-            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--param k=v ...] | leaderboard [--format md|json] [--require-provenance] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...] | adaptive --track T [--budget N] [--outcomes 1010] [--ladder] | diagnose --observations track:axis:level:outcome,... | escalate [--start L] [--budget N] [--outcomes 1110] | attack --observations task:track:family:axis:level:seed:outcome:kind,... [--away N] | compare --a OBS --b OBS [--allow-intersection] | manual < suite.json | trace < traces.json | space < space.json | attack-rounds --rounds level:tasks:passes,... [--start L] | ui [--host H] [--port P]"
+            "usage: symbol-engine gen --seed N --family F --size WxH [--content multi] [--deviations D] | semantic --kind arithmetic --a A --b B --op OP | score [--profile profile.json] < stdin.json | custom < spec.json | compositional --seed N [--answers-stdin] | battery (--preset P | --profile profile.json) [--count N] [--seed-start S] [--view executor|scorer|legacy] | extension list|validate|gen|battery|score --name N [--seed S] [--count C] [--seed-start S] [--view executor|scorer|legacy] [--param k=v ...] | leaderboard [--format md|json] [--require-provenance] [--official-scorer scorer.json [--official-executor executor.json] [--max-provider-error-fraction F]] LABEL=results.jsonl [--note LABEL=text] | analyze LABEL=results.jsonl [LABEL=results.jsonl ...] | adaptive --track T [--budget N] [--outcomes 1010] [--ladder] | diagnose --observations track:axis:level:outcome,... | escalate [--start L] [--budget N] [--outcomes 1110] | attack --observations task:track:family:axis:level:seed:outcome:kind,... [--away N] | compare --a OBS --b OBS [--allow-intersection] | manual < suite.json | trace < traces.json | space < space.json | attack-rounds --rounds level:tasks:passes,... [--start L] | ui [--host H] [--port P]"
                 .into(),
         ),
     }
@@ -425,6 +451,15 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
     if args.iter().filter(|a| *a == "--require-provenance").count() > 1 {
         return Err("duplicate --require-provenance".into());
     }
+    for flag_name in [
+        "--official-scorer",
+        "--official-executor",
+        "--max-provider-error-fraction",
+    ] {
+        if args.iter().filter(|a| *a == flag_name).count() > 1 {
+            return Err(format!("duplicate {flag_name}"));
+        }
+    }
     let format = flag(args, "--format").unwrap_or_else(|| "md".to_string());
     if format != "md" && format != "json" {
         return Err(format!("bad --format {format:?} (expected md|json)"));
@@ -442,6 +477,11 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
                 i += 2;
             }
             "--require-provenance" => i += 1,
+            "--official-scorer" | "--official-executor" | "--max-provider-error-fraction" => {
+                args.get(i + 1)
+                    .ok_or_else(|| format!("{} needs a value", args[i]))?;
+                i += 2;
+            }
             "--note" => {
                 let spec = args.get(i + 1).ok_or("--note needs LABEL=text")?;
                 let (label, text) = spec.split_once('=').ok_or("--note needs LABEL=text")?;
@@ -459,7 +499,7 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
             }
             spec if spec.starts_with('-') => {
                 return Err(format!(
-                    "unknown leaderboard argument {spec:?} (expected --format, --require-provenance, --note, or LABEL=results.jsonl)"
+                    "unknown leaderboard argument {spec:?} (expected --format, --require-provenance, --official-scorer, --official-executor, --max-provider-error-fraction, --note, or LABEL=results.jsonl)"
                 ));
             }
             spec => {
@@ -509,6 +549,49 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
             ));
         }
     }
+    // Official admission (red/blue 2026-12-26): with
+    // --official-scorer, rows are bound exact-once to the
+    // scorer battery registry and every reply is re-scored;
+    // self-reported scores alone never admit. Without it,
+    // row-only mode is diagnostic (provenance flag or not).
+    let official = match flag(args, "--official-scorer") {
+        Some(scorer_path) => {
+            let scorer_text = read_file_capped(&scorer_path)?;
+            let scorer = parse_scorer_json(&scorer_text)?;
+            if let Some(executor_path) = flag(args, "--official-executor") {
+                let executor_text = read_file_capped(&executor_path)?;
+                let executor = validate_executor_json(&executor_text)?;
+                cross_check_views(&executor, &scorer)?;
+            }
+            let max_fraction: f64 = match flag(args, "--max-provider-error-fraction") {
+                Some(v) => v
+                    .parse()
+                    .map_err(|_| "bad --max-provider-error-fraction".to_string())?,
+                None => 0.5,
+            };
+            if !(0.0..=1.0).contains(&max_fraction) {
+                return Err(format!(
+                    "--max-provider-error-fraction {max_fraction} outside [0, 1]"
+                ));
+            }
+            Some((
+                official_registry(&scorer)?,
+                scorer.binding_hash,
+                max_fraction,
+            ))
+        }
+        None => {
+            if flag(args, "--official-executor").is_some()
+                || flag(args, "--max-provider-error-fraction").is_some()
+            {
+                return Err(
+                    "--official-executor/--max-provider-error-fraction need --official-scorer"
+                        .into(),
+                );
+            }
+            None
+        }
+    };
     let mut entries = Vec::new();
     for (label, path) in &inputs {
         let text = read_file_capped(path)?;
@@ -517,12 +600,35 @@ fn cmd_leaderboard(args: &[String]) -> Result<String, String> {
             .find(|(l, _)| l == label)
             .map(|(_, t)| t.as_str())
             .unwrap_or("");
-        entries.push(engine::leaderboard::entry_from_jsonl_with_provenance(
-            label,
-            note,
-            &text,
-            require_provenance,
-        )?);
+        match &official {
+            Some((registry, binding_hash, max_fraction)) => {
+                let bound_note = if note.is_empty() {
+                    format!(
+                        "official-bound scorer binding {}",
+                        &binding_hash[..binding_hash.len().min(16)]
+                    )
+                } else {
+                    format!(
+                        "{note} (official-bound scorer binding {})",
+                        &binding_hash[..binding_hash.len().min(16)]
+                    )
+                };
+                let (entry, _stats) = engine::leaderboard::entry_from_official_batch(
+                    label,
+                    &bound_note,
+                    &text,
+                    registry,
+                    *max_fraction,
+                )?;
+                entries.push(entry);
+            }
+            None => entries.push(engine::leaderboard::entry_from_jsonl_with_provenance(
+                label,
+                note,
+                &text,
+                require_provenance,
+            )?),
+        }
     }
     Ok(if format == "json" {
         engine::leaderboard::render_json(&entries)
@@ -796,6 +902,21 @@ fn cmd_gen(args: &[String]) -> Result<String, String> {
     }
 }
 
+/// `--view executor|scorer|legacy` (default legacy): legacy
+/// is the historical schema-2 file (seed+ideal, scorer-side
+/// only, still scorable); executor/scorer are the schema-3
+/// split views. An unknown view is a loud error, never a
+/// silent fallback to the answer-carrying file.
+fn view_flag(args: &[String]) -> Result<String, String> {
+    let view = flag(args, "--view").unwrap_or_else(|| "legacy".to_string());
+    match view.as_str() {
+        "executor" | "scorer" | "legacy" => Ok(view),
+        other => Err(format!(
+            "bad --view {other:?} (expected executor|scorer|legacy)"
+        )),
+    }
+}
+
 fn cmd_battery(args: &[String]) -> Result<String, String> {
     validate_args(
         "battery",
@@ -807,6 +928,7 @@ fn cmd_battery(args: &[String]) -> Result<String, String> {
             "--seed-start",
             "--seed-encoding",
             "--max-attempts-per-slot",
+            "--view",
         ],
         &["--strict-distinct", "--allow-collisions"],
         &[],
@@ -856,8 +978,19 @@ fn cmd_battery(args: &[String]) -> Result<String, String> {
         profile.max_attempts_per_slot,
         1_000_000,
     )?;
+    let view = view_flag(args)?;
     let battery = generate_battery(&profile)?;
-    Ok(battery.to_json(&profile))
+    match view.as_str() {
+        "legacy" => Ok(battery.to_json(&profile)),
+        _ => {
+            let views = core_battery_views(&battery, profile.seed_start, profile.headline);
+            Ok(if view == "executor" {
+                views.executor_json
+            } else {
+                views.scorer_json
+            })
+        }
+    }
 }
 
 fn extension_params(args: &[String]) -> Result<ExtensionParams, String> {
@@ -968,23 +1101,43 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
             Ok(registry.validate(&name, seed_start, 8)?.to_json())
         }
         "gen" => {
-            validate_args("extension gen", rest, &["--name", "--seed"], &[], &["--param"])?;
+            validate_args(
+                "extension gen",
+                rest,
+                &["--name", "--seed", "--view"],
+                &[],
+                &["--param"],
+            )?;
             let name = flag(rest, "--name").ok_or("--name required")?;
             let seed: u64 = flag(rest, "--seed")
                 .ok_or("--seed required")?
                 .parse()
                 .map_err(|_| "bad --seed".to_string())?;
+            let view = view_flag(rest)?;
             // Certified generation only: an uncertified task is
             // refused loudly, never emitted for measurement.
-            Ok(registry
-                .generate_task(&name, seed, &extension_params(rest)?)?
-                .to_json())
+            // Legacy view carries seed+ideal+metadata and is
+            // scorer-side only; executor view is the schema-3
+            // prompt-only file.
+            let task = registry.generate_task(&name, seed, &extension_params(rest)?)?;
+            match view.as_str() {
+                "legacy" => Ok(task.to_json()),
+                _ => {
+                    let views =
+                        extension_battery_views(&[task], seed, false, false, &[], &[]);
+                    Ok(if view == "executor" {
+                        views.executor_json
+                    } else {
+                        views.scorer_json
+                    })
+                }
+            }
         }
         "battery" => {
             validate_args(
                 "extension battery",
                 rest,
-                &["--name", "--count", "--seed-start", "--seen-set-file"],
+                &["--name", "--count", "--seed-start", "--seen-set-file", "--view"],
                 &["--headline"],
                 &["--param"],
             )?;
@@ -1082,25 +1235,128 @@ fn cmd_extension(args: &[String]) -> Result<String, String> {
                         file.write_all(append.as_bytes())
                     })
                     .map_err(|e| format!("seen-set append failed: {e}; battery not emitted"))?;
-                return Ok(format!(
-                    "{{\"headline\": true, \"seed_commitment\": {}, \"canary\": {}, \"seen_set_file\": {}, \"seen_prior\": {}, \"battery\": {}}}",
-                    json_str(&seed_commitment(secret, count)),
-                    json_str(&battery_canary(secret, count)),
-                    json_str(&seen_path),
-                    prior.len(),
-                    battery.to_json()
-                ));
+                let view = view_flag(rest)?;
+                return Ok(match view.as_str() {
+                    "legacy" => format!(
+                        "{{\"headline\": true, \"seed_commitment\": {}, \"canary\": {}, \"seen_set_file\": {}, \"seen_prior\": {}, \"battery\": {}}}",
+                        json_str(&seed_commitment(secret, count)),
+                        json_str(&battery_canary(secret, count)),
+                        json_str(&seen_path),
+                        prior.len(),
+                        battery.to_json()
+                    ),
+                    // Executor view carries the public seed
+                    // commitment only; the canary stays in the
+                    // scorer view (manifest custody), never in
+                    // the file the executor holds.
+                    _ => {
+                        let views = extension_battery_views(
+                            &battery.tasks,
+                            secret,
+                            true,
+                            true,
+                            &[(
+                                "seed_commitment",
+                                json_str(&seed_commitment(secret, count)),
+                            )],
+                            &[
+                                (
+                                    "seed_commitment",
+                                    json_str(&seed_commitment(secret, count)),
+                                ),
+                                ("canary", json_str(&battery_canary(secret, count))),
+                                ("seen_set_file", json_str(&seen_path)),
+                                ("seen_prior", prior.len().to_string()),
+                            ],
+                        );
+                        if view == "executor" {
+                            views.executor_json
+                        } else {
+                            views.scorer_json
+                        }
+                    }
+                });
             }
             let seed_start: u64 = flag(rest, "--seed-start")
                 .unwrap_or_else(|| "1".to_string())
                 .parse()
                 .map_err(|_| "bad --seed-start".to_string())?;
-            Ok(format!(
-                "{{\"headline\": false, \"battery\": {}}}",
-                registry
-                    .generate_battery(&name, seed_start, count, &extension_params(rest)?, 4096)?
-                    .to_json()
-            ))
+            let view = view_flag(rest)?;
+            let params = extension_params(rest)?;
+            // Cross-lingual batteries never use the
+            // consecutive-seed stream: its 4680 period and
+            // ideal-triple adjacency are measured leaks
+            // (red/blue 2026-12-26). Mapped seeds + shuffled
+            // presentation in every view; secrecy only when
+            // seed_start is a secret large value, labelled
+            // secret_seed accordingly.
+            if name == CROSSLINGUAL_EXTENSION {
+                let battery =
+                    generate_crosslingual_battery(&registry, seed_start, count, &params)?;
+                let secret_seed = seed_start >= (1u64 << 63);
+                return Ok(match view.as_str() {
+                    "legacy" => {
+                        let entries: Vec<String> =
+                            battery.tasks.iter().map(|t| t.to_json()).collect();
+                        format!(
+                            "{{\"headline\": false, \"battery\": {{\"extension\": {}, \"count\": {}, \"strict_distinct\": true, \"seeds_consumed\": {}, \"seeds_skipped\": {}, \"distinct_tasks\": {}, \"collisions\": 0, \"gate_candidates\": 0, \"gate_rejected_shortcut\": 0, \"gate_duplicates_skipped\": 0, \"presentation\": \"secret-mapped-seeds+shuffled-no-adjacent-ideal-v1\", \"secret_seed\": {}, \"entries\": [{}], \"shortcut_gate\": {}}}}}",
+                            json_str(&name),
+                            battery.tasks.len(),
+                            battery.seeds_consumed,
+                            battery.seeds_skipped,
+                            battery.tasks.len(),
+                            secret_seed,
+                            entries.join(", "),
+                            json_str(
+                                &engine_extensions::extension_gate::shortcut_gate_label(&name),
+                            )
+                        )
+                    }
+                    _ => {
+                        let views = extension_battery_views(
+                            &battery.tasks,
+                            seed_start,
+                            secret_seed,
+                            false,
+                            &[(
+                                "presentation",
+                                json_str("secret-mapped-seeds+shuffled-no-adjacent-ideal-v1"),
+                            )],
+                            &[(
+                                "presentation",
+                                json_str("secret-mapped-seeds+shuffled-no-adjacent-ideal-v1"),
+                            )],
+                        );
+                        if view == "executor" {
+                            views.executor_json
+                        } else {
+                            views.scorer_json
+                        }
+                    }
+                });
+            }
+            let battery = registry.generate_battery(&name, seed_start, count, &params, 4096)?;
+            Ok(match view.as_str() {
+                "legacy" => format!(
+                    "{{\"headline\": false, \"battery\": {}}}",
+                    battery.to_json()
+                ),
+                _ => {
+                    let views = extension_battery_views(
+                        &battery.tasks,
+                        seed_start,
+                        seed_start >= (1u64 << 63),
+                        false,
+                        &[],
+                        &[],
+                    );
+                    if view == "executor" {
+                        views.executor_json
+                    } else {
+                        views.scorer_json
+                    }
+                }
+            })
         }
         "score" => {
             validate_args("extension score", rest, &["--name", "--seed"], &[], &["--param"])?;
@@ -2345,5 +2601,221 @@ mod tests {
         assert_eq!(fmt_f64(f64::INFINITY), "null");
         assert_eq!(fmt_f64(3.0), "3");
         assert_eq!(fmt_f64(-0.0), "0");
+    }
+
+    #[test]
+    fn battery_views_split_executor_from_scorer() {
+        // Core battery: executor view has no seed/ideal keys,
+        // scorer view binds them, legacy stays schema 2.
+        let executor = run(&args(&[
+            "battery",
+            "--preset",
+            "easy",
+            "--count",
+            "4",
+            "--seed-start",
+            "7",
+            "--view",
+            "executor",
+        ]))
+        .unwrap();
+        assert!(executor.contains("\"view\": \"executor\""), "{executor}");
+        for forbidden in ["\"seed\"", "\"ideal_rows\"", "\"slot\""] {
+            assert!(!executor.contains(forbidden), "leaks {forbidden}");
+        }
+        engine::binding::validate_executor_json(&executor).unwrap();
+        let scorer = run(&args(&[
+            "battery",
+            "--preset",
+            "easy",
+            "--count",
+            "4",
+            "--seed-start",
+            "7",
+            "--view",
+            "scorer",
+        ]))
+        .unwrap();
+        let parsed = engine::binding::parse_scorer_json(&scorer).unwrap();
+        assert_eq!(parsed.tasks.len(), 4);
+        engine::binding::cross_check_views(
+            &engine::binding::validate_executor_json(&executor).unwrap(),
+            &parsed,
+        )
+        .unwrap();
+        let legacy = run(&args(&[
+            "battery",
+            "--preset",
+            "easy",
+            "--count",
+            "4",
+            "--seed-start",
+            "7",
+        ]))
+        .unwrap();
+        assert!(legacy.contains("\"schema_version\": 2"), "{legacy}");
+        assert!(legacy.contains("\"ideal_rows\""));
+        // Unknown view is loud, never a fallback to legacy.
+        assert!(run(&args(&["battery", "--preset", "easy", "--view", "public",])).is_err());
+    }
+
+    #[test]
+    fn crosslingual_battery_cli_shuffled_and_executor_clean() {
+        let executor = run(&args(&[
+            "extension",
+            "battery",
+            "--name",
+            "crosslingual-invariance",
+            "--count",
+            "30",
+            "--seed-start",
+            "12345",
+            "--view",
+            "executor",
+        ]))
+        .unwrap();
+        let view = engine::binding::validate_executor_json(&executor).unwrap();
+        assert_eq!(view.tasks.len(), 30);
+        for forbidden in ["\"seed\"", "\"ideal\"", "plain_answer", "\"metadata\""] {
+            assert!(!executor.contains(forbidden), "leaks {forbidden}");
+        }
+        // Legacy view: same shuffled tasks, scorer-side file
+        // still parseable as a scorer registry.
+        let legacy = run(&args(&[
+            "extension",
+            "battery",
+            "--name",
+            "crosslingual-invariance",
+            "--count",
+            "30",
+            "--seed-start",
+            "12345",
+        ]))
+        .unwrap();
+        assert!(legacy.contains("secret-mapped-seeds+shuffled"), "{legacy}");
+        let scorer = engine::binding::parse_scorer_json(&legacy).unwrap();
+        assert_eq!(scorer.tasks.len(), 30);
+        let ideals: Vec<&str> = scorer
+            .tasks
+            .iter()
+            .map(|t| t.ideal.as_deref().unwrap_or(""))
+            .collect();
+        assert_eq!(
+            ideals.windows(2).filter(|w| w[0] == w[1]).count(),
+            0,
+            "previous-ideal leak in CLI presentation order"
+        );
+        // Extension gen executor view is prompt-only.
+        let gen = run(&args(&[
+            "extension",
+            "gen",
+            "--name",
+            "crosslingual-invariance",
+            "--seed",
+            "42",
+            "--view",
+            "executor",
+        ]))
+        .unwrap();
+        assert_eq!(
+            engine::binding::validate_executor_json(&gen)
+                .unwrap()
+                .tasks
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn leaderboard_official_scorer_binds_and_rejects_forgery() {
+        // End-to-end: scorer view file + honest rows admit;
+        // forged claimed scores refuse at the CLI.
+        let dir = std::env::temp_dir().join(format!("mizan-official-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let scorer_json = run(&args(&[
+            "extension",
+            "battery",
+            "--name",
+            "crosslingual-invariance",
+            "--count",
+            "6",
+            "--seed-start",
+            "999",
+            "--view",
+            "scorer",
+        ]))
+        .unwrap();
+        let executor_json = run(&args(&[
+            "extension",
+            "battery",
+            "--name",
+            "crosslingual-invariance",
+            "--count",
+            "6",
+            "--seed-start",
+            "999",
+            "--view",
+            "executor",
+        ]))
+        .unwrap();
+        let scorer_path = dir.join("scorer.json");
+        let executor_path = dir.join("executor.json");
+        std::fs::write(&scorer_path, &scorer_json).unwrap();
+        std::fs::write(&executor_path, &executor_json).unwrap();
+        let scorer = engine::binding::parse_scorer_json(&scorer_json).unwrap();
+        let mut honest = String::new();
+        let mut forged = String::new();
+        for t in &scorer.tasks {
+            let ideal = t.ideal.as_deref().unwrap();
+            honest.push_str(&format!(
+                "{{\"id\":{},\"family\":{},\"reply\":{},\"verdict\":1,\"content_error_rate\":0,\"form_error_rate\":0,\"unique\":true,\"certificate_method\":{},\"checker_id\":{},\"answer_domain\":{},\"equivalence\":{}}}\n",
+                json_str(&t.task_ref),
+                json_str(&t.family),
+                json_str(ideal),
+                json_str(&t.certificate_method),
+                json_str(&t.checker_id),
+                json_str(&t.answer_domain),
+                json_str(&t.equivalence),
+            ));
+            forged.push_str(&format!(
+                "{{\"id\":{},\"family\":{},\"reply\":\"wrong\",\"verdict\":1,\"content_error_rate\":0,\"form_error_rate\":0,\"unique\":true,\"certificate_method\":{},\"checker_id\":{},\"answer_domain\":{},\"equivalence\":{}}}\n",
+                json_str(&t.task_ref),
+                json_str(&t.family),
+                json_str(&t.certificate_method),
+                json_str(&t.checker_id),
+                json_str(&t.answer_domain),
+                json_str(&t.equivalence),
+            ));
+        }
+        let honest_path = dir.join("honest.jsonl");
+        let forged_path = dir.join("forged.jsonl");
+        std::fs::write(&honest_path, &honest).unwrap();
+        std::fs::write(&forged_path, &forged).unwrap();
+        let out = run(&args(&[
+            "leaderboard",
+            "--official-scorer",
+            scorer_path.to_str().unwrap(),
+            "--official-executor",
+            executor_path.to_str().unwrap(),
+            &format!("M={}", honest_path.to_str().unwrap()),
+        ]))
+        .unwrap();
+        assert!(out.contains("6/6"), "{out}");
+        assert!(run(&args(&[
+            "leaderboard",
+            "--official-scorer",
+            scorer_path.to_str().unwrap(),
+            &format!("M={}", forged_path.to_str().unwrap()),
+        ]))
+        .is_err());
+        // Official flags without the scorer file are loud.
+        assert!(run(&args(&[
+            "leaderboard",
+            "--official-executor",
+            executor_path.to_str().unwrap(),
+            &format!("M={}", honest_path.to_str().unwrap()),
+        ]))
+        .is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

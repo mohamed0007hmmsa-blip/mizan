@@ -5,20 +5,21 @@
 
 - **Segment:** `crates/engine-complexity/examples/diversity_measure.rs` (267 lines, 3 functions, 1 inline tests at snapshot)
 - **Crate:** `engine-complexity`
-- **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
+- **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `f3429bcf6a2abbb6f1ff3b07e049476868629dd788f853b882fc24d745343594`
 
 ## Canonical Lean file(s)
 
+- [`lean/DiversityMeasureDirect.lean`](../../../../lean/DiversityMeasureDirect.lean)
 - [`lean/EmpiricalExamples.lean`](../../../../lean/EmpiricalExamples.lean)
 
 ## Capability covered
 
-Governing laws of its pure helpers in lean/EmpiricalExamples.lean with Rust empirical_laws correspondence tests and fuzz round 2 fixes; the measurement/dump output itself remains empirical.
+Governing laws of its pure helpers in lean/EmpiricalExamples.lean with Rust empirical_laws correspondence tests and fuzz round 2 fixes; the measurement/dump output itself remains empirical Direct mirror DiversityMeasureDirect.lean integrated next33, differential-verified (team2-binding report)..
 
 ## Explicit gap / refutation boundary
 
-Example output may contain private task data and is not headline evidence; f64 arithmetic, wall timings, downstream library behaviour and simulation outcomes are empirical, not proven.
+Model != executed Rust: correspondence differential-tested, not extracted; stub-oracle scope declared in source report. Example output may contain private task data and is not headline evidence; f64 arithmetic, wall timings, downstream library behaviour and simulation outcomes are empirical, not proven.
 
 This card does **not** prove that the compiled Rust binary equals the Lean
 model. Correspondence evidence is the named model plus executable tests,
@@ -29,12 +30,12 @@ equivalence/fuzz checks, and re-verification at admission boundaries.
 ```sh
   cargo test -p engine-complexity
   sh lean/build.sh
-  python3 tools/check_proof_map.py
+  cargo run --locked -p mizan-gates-a --bin check_proof_map
 ```
 
-If the source hash changes, `check_proof_map.py` fails. Re-read the segment,
+If the source hash changes, the `check_proof_map` gate fails. Re-read the segment,
 reclassify it honestly, update the manifest hash/lines, then regenerate:
 
 ```sh
-python3 tools/check_proof_map.py --write-cards
+cargo run --locked -p mizan-gates-a --bin check_proof_map -- --write-cards
 ```

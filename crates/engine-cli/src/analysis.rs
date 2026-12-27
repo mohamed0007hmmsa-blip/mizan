@@ -16,7 +16,7 @@
 //! (usually `params.language`), `pair_id`, `verdict`,
 //! `content_error_rate`, `form_error_rate`, `economy`
 //! (fallback `economy_score`, else derived as
-//! `min(1, canonical_length / model_length)` when both lengths
+//! `min(1.25, canonical_length / model_length)` when both lengths
 //! are present), `model_length`, and `canonical_length`.
 //!
 //! Row accounting is explicit and lossless:
@@ -464,12 +464,13 @@ pub fn analyze_jsonl(label: &str, text: &str) -> Result<LabelAnalysis, String> {
         let economy = field_num(&row, "economy")
             .or_else(|| field_num(&row, "economy_score"))
             .or_else(|| match (canonical_length, model_length) {
-                (Some(c), Some(m)) if m > 0.0 => Some((c / m).min(1.0)),
+                // Ruler v2 derived economy caps at 1.25.
+                (Some(c), Some(m)) if m > 0.0 => Some((c / m).min(1.25)),
                 _ => None,
             });
         if let Some(e) = economy {
-            if !e.is_finite() || e < 0.0 {
-                return Err(format!("{at}: economy {e} is negative or non-finite"));
+            if !e.is_finite() || !(0.0..=1.25).contains(&e) {
+                return Err(format!("{at}: economy {e} outside [0, 1.25] (ruler v2)"));
             }
         }
         let explicit_track = field_text(&row, "track");
@@ -636,7 +637,7 @@ fn coverage_json(passes: usize, n: usize) -> String {
 }
 
 fn rate_json(passes: usize, n: usize) -> String {
-    let rate = (n > 0).then_some(passes as f64 / n as f64);
+    let rate = (n > 0).then(|| passes as f64 / n as f64);
     format!(
         "{{\"n\":{},\"passes\":{},\"rate\":{},\"wilson95\":{},{}}}",
         n,
@@ -762,8 +763,8 @@ fn repeatability_json(rows: &[Row]) -> String {
         groups.len() - repeated.len(),
         repeated.len() - agree_ids,
         opt_num((!repeated.is_empty())
-            .then_some(agree_ids as f64 / repeated.len() as f64)),
-        opt_num((pair_total > 0).then_some(pair_agree as f64 / pair_total as f64)),
+            .then(|| agree_ids as f64 / repeated.len() as f64)),
+        opt_num((pair_total > 0).then(|| pair_agree as f64 / pair_total as f64)),
         opt_num(mean_of(&verdict_variances)),
         opt_num(verdict_variances.iter().copied().reduce(f64::max)),
         opt_num(mean_of(&content_variances)),
@@ -872,7 +873,7 @@ fn noise_dose_json(rows: &[Row]) -> String {
             let span = curve[curve.len() - 1].0 - curve[0].0;
             (
                 Some(cumulative),
-                (span > 0.0).then_some(cumulative / span),
+                (span > 0.0).then(|| cumulative / span),
                 Some(curve[0].0),
                 Some(curve[curve.len() - 1].0),
             )

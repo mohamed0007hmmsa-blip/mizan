@@ -114,5 +114,11 @@ pub mod battery;
 /// Leaderboard by capability track, never one merged number alone.
 pub mod leaderboard;
 
+/// Executor/scorer battery views (schema 3: executor file
+/// carries no seed/ideal/answer), cross-lingual mapped-seed
+/// shuffle breaking the 4680 period, and the scorer-file
+/// registry official leaderboard admission binds to.
+pub mod binding;
+
 /// Easy local web UI for non-programmers (key in memory only).
 pub mod ui;
