@@ -496,7 +496,7 @@ pub fn eb_pooling_report(cells: &[CellCount], premise: EbPremise) -> Option<EbRe
         .map(|c| EbCellReport {
             successes: c.successes,
             trials: c.trials,
-            raw_rate: (c.trials > 0).then(|| c.successes as f64 / c.trials as f64),
+            raw_rate: (c.trials > 0).then_some(c.successes as f64 / c.trials as f64),
             shrunk_rate: shrunk_rate(alpha, beta, c.successes, c.trials)
                 .expect("fitted prior is valid and counts were checked"),
             shrinkage_weight: shrinkage_weight(prior_strength, c.trials)

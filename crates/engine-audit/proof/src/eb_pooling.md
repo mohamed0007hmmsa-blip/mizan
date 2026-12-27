@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-audit/src/eb_pooling.rs` (800 lines, 27 functions, 14 inline tests at snapshot)
 - **Crate:** `engine-audit`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `7d3b71859513e3335dfeb8ae4b1f0acd36e1cef5ff2cf6a4e512d919c309eada`
+- **Source SHA-256 at classification:** `1a770f580a327cea0d993142981f26a6c6e256424ead3a6dcc10901485a3fc21`
 
 ## Canonical Lean file(s)
 

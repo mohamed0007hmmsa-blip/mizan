@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-audit/src/manski.rs` (528 lines, 19 functions, 8 inline tests at snapshot)
 - **Crate:** `engine-audit`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `f0af4e6be1a9966553fb0981b7eff1e64e8f534447917f42bee8b4903e004bcb`
+- **Source SHA-256 at classification:** `093e4b5c33039a5728e6baffb6cd8666ef6b7f4632f662bef980f067cdb3e67e`
 
 ## Canonical Lean file(s)
 
