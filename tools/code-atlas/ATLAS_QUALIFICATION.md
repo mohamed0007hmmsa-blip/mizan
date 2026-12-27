@@ -1,5 +1,7 @@
 # Atlas qualification pack (C13/C14/C15/C20/C6/C7 evidence)
 
+Historical-scope note (2026-12-26): this pack qualified the Python Atlas. That implementation and its 183-test suite are archived (SHA-256 manifest); the shipped Atlas is the Rust `crates/mizan-atlas-tools` conversion, differentially tested against the Python original (64/73 fixture cases equal modulo tracebacks, 9 declared divergences) with CLI regression tests in `tests/atlas_cli.rs` — narrower than the archived suite, declared. References below to `code_atlas.py` / `test_code_atlas.py` are the historical qualification record, not current shipped files. Premise stats now delegate to the Rust `check_premise_registry` bin (`crates/gates-b`).
+
 Analogue only: Mizan is not airborne/automotive software; no
 DO-178C/ISO 26262/Common Criteria certification is claimed or
 implied. The standards supply the *shape* of honest evidence:
@@ -23,7 +25,7 @@ TD3 = low (sole checker, no independent check).
 | U2 | Proof-coverage / deviation verdict (`deviation_report`, cards) | 2 | 2 | **TCL2** | False "covered" hides a gap; premise registry + proof-map gates partially independent |
 | U3 | Impact query for change decisions (`impact`, `--impact`) | 2 | 2 | **TCL2** | Missed dependent = dangerous direction; differential-tested vs brute closure |
 | U4 | Drift/baseline audit (`build_security_audit`, `--audit/--baseline`) | 2 | 2 | **TCL2** | False "unchanged" hides drift; hash premise declared |
-| U5 | Premise-binding stats (`premise_stats`) | 2 | 1 | **TCL1** | Delegates to `check_premise_registry.py`; Atlas only surfaces its verdict (independent checker) |
+| U5 | Premise-binding stats (`premise_stats`) | 2 | 1 | **TCL1** | Delegates to the Rust `check_premise_registry` bin (formerly `check_premise_registry.py`); Atlas only surfaces its verdict (independent checker) |
 | U6 | Suggestions (`build_suggestions`, `--suggestions`) | 1 | 3 | **TCL1** | Labelled unproven, validator enforces never-claimed-proven; TI1 by isolation — rises to TI2 if any consumer feeds claims |
 | U7 | Fuzz plan, build only (`build_fuzz_plan`, `--fuzz-plan`) | 1 | 3 | **TCL1** | Executes nothing; ranking advisory |
 | U8 | Fuzz execution (`run_fuzz_plan`, `--run-fuzz`) | 2 | 2 | **TCL2** | Executes allowlisted cargo-test in analysed repo; allowlist validator + timeout; wrong command = code execution risk |
