@@ -46,11 +46,11 @@
 //! Row-only validation still accepts a consistent forgery —
 //! no row-only check can close that — so row-only mode is
 //! diagnostic and must never headline. Official admission is
-//! [`validate_official_read_batch`]: exact-once admission
+//! `validate_official_read_batch`: exact-once admission
 //! against the expected task registry, registry-bound fields,
 //! and every reply re-scored (verdict / partial content /
 //! form / economy, tolerance 5.1e-7). General official
-//! admission is [`entry_from_official_batch`]: exact-once
+//! admission is `entry_from_official_batch`: exact-once
 //! against a scorer-battery registry
 //! (`crate::binding::official_registry`), every reply
 //! re-scored, provider-error rows admitted only with
@@ -61,7 +61,7 @@
 //! forged self-reported rows 200/200, relabelled failures
 //! 100% on n=1). Per-task dumb floor:
 //! adjusted content is computed per task against that task's
-//! all-empty floor ([`adjusted_content_per_task`]); form is
+//! all-empty floor (`adjusted_content_per_task`); form is
 //! never averaged into a composite.
 
 use engine_text::custom::JsonValue;
