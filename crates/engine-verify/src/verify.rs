@@ -30,6 +30,7 @@
 //! calls in Python), kept local so verify does not depend on the
 //! textgen module's surface; the two must agree byte for byte.
 
+use crate::closeness::{closeness_vector_with_verdict, ClosenessVector};
 use engine_core::blocks::{check_allocatable, is_valid_token, Block, Drawing};
 use engine_core::program::Task;
 use engine_core::{json_f64, json_str, py_repr_str, py_splitlines};
@@ -647,6 +648,20 @@ pub struct WriteResult {
     pub form_score: f64,
     /// Form issue count.
     pub form_issue_count: usize,
+    /// Closeness vector (verdict + raw + filled-F1 + named
+    /// baselines + excess) computed from the ideal/candidate
+    /// pair by the production scorer (red measure 2026-12-26,
+    /// H1: the vector module had 0 production callers and raw
+    /// content error was published alone). `None` only when no
+    /// ideal/candidate pair exists on this construction path
+    /// (hand-built results, dimension-mismatched drawings);
+    /// `to_json` then emits `"closeness_vector": null` beside
+    /// the raw rate instead of omitting it silently. The
+    /// vector's candidate verdict is the exact-ideal verdict;
+    /// on a non-unique task a rule-satisfying non-ideal drawing
+    /// can carry result verdict 1.0 beside vector verdict 0 --
+    /// declared, both shown.
+    pub closeness: Option<ClosenessVector>,
 }
 
 impl WriteResult {
@@ -732,7 +747,7 @@ impl WriteResult {
              \"cells_total\": {}, \"content_score\": {}, \
              \"content_cells_matching\": {}, \"content_cells_total\": {}, \
              \"form_score\": {}, \"form_issue_count\": {}, \
-             \"content_error_rate\": {}, \"form_error_rate\": {}, \
+             \"content_error_rate\": {}, \"closeness_vector\": {}, \"form_error_rate\": {}, \
              \"rules_satisfied_fraction\": {}, \
              \"contentful_rules_fraction\": {}, \
              \"closeness_key\": [{}, {}, {}, {}], \"rules\": [{}]}}",
@@ -755,6 +770,10 @@ impl WriteResult {
             json_f64(self.form_score),
             self.form_issue_count,
             json_f64(self.content_error_rate()),
+            match &self.closeness {
+                Some(v) => v.to_json(),
+                None => "null".to_string(),
+            },
             json_f64(self.form_error_rate()),
             json_f64(self.rules_satisfied_fraction()),
             json_f64(self.contentful_rules_fraction()),
@@ -780,8 +799,11 @@ pub struct ReadResult {
     pub reference_length: usize,
     /// Model answer length.
     pub model_length: usize,
-    /// Relative economy, reported separately from correctness:
-    /// canonical_length / model_length capped at 1.0 (0 if wrong).
+    /// Relative economy, reported separately from correctness.
+    /// Ruler v2 (engine-text `verify_read_semantic`):
+    /// min(1.25, reference/model) if correct, else 0. The
+    /// legacy exact-match core below caps at 1.0; its scores
+    /// are history, not comparable to ruler v2.
     pub economy: f64,
     /// Shortest engine-constructed description length (relative
     /// reference, not a proven absolute minimum).
@@ -1074,6 +1096,11 @@ pub fn verify_drawing(task: &Task, drawing: &Drawing) -> WriteResult {
     // with count 0 read as exact-ideal in the scoring layer
     // (full relative grade for a non-ideal drawing).
     let form_issue_count = form_issues.len();
+    // H1 wiring: the closeness vector is computed here, in the
+    // production scorer, from the exact ideal/candidate pair.
+    let closeness =
+        closeness_vector_with_verdict(ideal, drawing, verdict_value == 1.0 && drawing == ideal)
+            .ok();
     WriteResult {
         result: result_value,
         verdict: verdict_value,
@@ -1098,6 +1125,7 @@ pub fn verify_drawing(task: &Task, drawing: &Drawing) -> WriteResult {
         content_cells_total: cells_total,
         form_score: 1.0,
         form_issue_count,
+        closeness,
     }
 }
 
@@ -1250,6 +1278,14 @@ pub fn try_verify_answer_lines(
     // Count agrees with the list, including a uniqueness issue
     // on a cleanly parsed answer (previously count 0 there).
     result.form_issue_count = result.form_issues.len();
+    // Recompute the vector with the final verdict (form issues
+    // may have zeroed it after verify_drawing computed it).
+    result.closeness = closeness_vector_with_verdict(
+        &task.ideal,
+        &drawing,
+        result.verdict == 1.0 && drawing == task.ideal,
+    )
+    .ok();
     Ok(result)
 }
 
@@ -1303,14 +1339,13 @@ fn line_issues(ideal_lines: &[&str], model_lines: &[&str]) -> Vec<String> {
     issues
 }
 
-/// Verify a READ answer with semantic acceptance: `parse`
-/// regenerates a drawing from the model text (taught relative
-/// format or old canonical language, wired by the caller in
-/// engine-text); if it equals the ideal drawing the answer is
-/// CORRECT whatever its wording. `canonical_length` is the
-/// shortest engine-constructed description length; economy =
-/// min(1, canonical_length / model_length) is reported
-/// separately from correctness (result is 1.0 iff correct).
+/// Legacy READ exact-match core with a caller parser. NOT the
+/// READ ruler-v2 path: semantic READ scoring lives in
+/// engine-text (`verify_read_semantic` / `score_read_ruler_v2`,
+/// taught-grammar gate, no exact-match shortcut, no TASK/SEED
+/// stripping, economy2 capped at 1.25). This function keeps
+/// its historical behaviour for internal exact-match checks;
+/// its economy (capped at 1.0) is history.
 pub fn verify_read_with_parser<F>(
     task: &Task,
     model_text: &str,
@@ -1373,10 +1408,10 @@ where
     }
 }
 
-/// Verify a READ answer: exact-match core. The semantic path is
-/// [`verify_read_with_parser`] wired in engine-text
-/// (`verify_read_semantic`); unwired, a reworded-but-correct
-/// description scores 0 here -- stated, not hidden.
+/// Verify a READ answer: legacy exact-match core. The semantic
+/// ruler-v2 path is engine-text `verify_read_semantic`;
+/// unwired, a reworded-but-correct description scores 0 here
+/// -- stated, not hidden.
 pub fn verify_read(task: &Task, model_text: &str) -> ReadResult {
     let reference = normalise_text(&strip_task_seed_lines(&task.description))
         .chars()
@@ -1762,6 +1797,7 @@ mod tests {
                 content_cells_total: 4,
                 form_score: 0.25,
                 form_issue_count: 1,
+                closeness: None,
             };
             w.result = v;
             w.verdict = v;
@@ -1777,11 +1813,13 @@ mod tests {
             );
             assert_eq!(nested_bare(&json), 0, "{json}");
             if v.is_finite() {
-                assert_eq!(json.matches("null").count(), 0, "{json}");
+                // closeness_vector: null (hand-built result).
+                assert_eq!(json.matches("null").count(), 1, "{json}");
             } else {
                 // result, verdict, test_a, test_b, content, form,
-                // derived form_error_rate, closeness_key[0].
-                assert_eq!(json.matches("null").count(), 8, "{json}");
+                // derived form_error_rate, closeness_key[0],
+                // closeness_vector.
+                assert_eq!(json.matches("null").count(), 9, "{json}");
             }
             let r = ReadResult {
                 result: v,
@@ -1829,6 +1867,7 @@ mod tests {
             content_cells_total: 4,
             form_score: 0.25,
             form_issue_count: 1,
+            closeness: None,
         };
         let r = ReadResult {
             result: 1.0,
@@ -1842,7 +1881,7 @@ mod tests {
         let joined = format!("{}\n{}", w.to_json(), r.to_json());
         assert_eq!(
             nested_fnv(&joined),
-            (686, 0xf1aef7c79eb4ceda),
+            (712, 0x7584058fb8ee8968),
             "actual fingerprint for {joined}"
         );
     }
@@ -1890,5 +1929,35 @@ mod tests {
         let tokens: Vec<String> = ["x", "y", "z", "w"].iter().map(|s| s.to_string()).collect();
         assert_eq!(row_content_matches(Some(&tokens), &ideal, 3), 0);
         assert_eq!(row_content_matches(None, &ideal, 3), 0);
+    }
+
+    #[test]
+    fn closeness_vector_wired_into_production_scorer() {
+        // H1 planted fault: empty candidate against a sparse
+        // ideal must carry the whole vector (raw beside F1=0
+        // and baselines) in the production result and its JSON,
+        // never raw content error alone.
+        let t = task(true);
+        let empty = verify_drawing(&t, &Drawing::empty(3, 2));
+        let v = empty.closeness.as_ref().expect("vector wired");
+        assert!(!v.candidate().verdict());
+        assert_eq!(v.candidate().filled_f1(), 0.0);
+        assert_eq!(v.baselines().len(), 9);
+        let json = empty.to_json();
+        for key in [
+            "\"content_error_rate\"",
+            "\"closeness_vector\"",
+            "\"filled_f1\"",
+            "\"baselines\"",
+            "\"excess_f1_pp_vs_strongest\"",
+        ] {
+            assert!(json.contains(key), "missing {key} in {json}");
+        }
+        // Exact ideal: vector verdict 1, F1 1.
+        let exact = verify_drawing(&t, &t.ideal.clone());
+        let v = exact.closeness.as_ref().expect("vector wired");
+        assert!(v.candidate().verdict());
+        assert_eq!(v.candidate().filled_f1(), 1.0);
+        println!("H1 planted: vector beside raw in production JSON 2/2");
     }
 }

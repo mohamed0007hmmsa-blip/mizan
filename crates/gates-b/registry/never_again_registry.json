@@ -1,0 +1,435 @@
+{
+  "version": "prototype-2026-12-26",
+  "scope": "prototype",
+  "denominators": {
+    "DEN-TASKS": {
+      "id": "DEN-TASKS",
+      "definition": "All issued tasks in the declared battery, by family and density stratum",
+      "unit": "tasks",
+      "source": "battery issuance log at tree fingerprint",
+      "fingerprint_required": true
+    },
+    "DEN-THEOREMS": {
+      "id": "DEN-THEOREMS",
+      "definition": "All theorems in the declared Lean corpus",
+      "unit": "theorems",
+      "source": "generated recount (FACTS) at tree fingerprint",
+      "fingerprint_required": true
+    },
+    "DEN-BRANCHES": {
+      "id": "DEN-BRANCHES",
+      "definition": "The 11 anticheat branches",
+      "unit": "branches",
+      "source": "canonical denominator registry",
+      "fingerprint_required": true
+    },
+    "DEN-SEGMENTS": {
+      "id": "DEN-SEGMENTS",
+      "definition": "192 binding segments (direct 38, partial 55, interface-only 78, empirical-only 21)",
+      "unit": "segments",
+      "source": "canonical denominator registry",
+      "fingerprint_required": true
+    },
+    "DEN-LEAVES": {
+      "id": "DEN-LEAVES",
+      "definition": "73 sculpting leaves (original 67, expansion dated)",
+      "unit": "leaves",
+      "source": "sculpting registry",
+      "fingerprint_required": true
+    },
+    "DEN-CALLS": {
+      "id": "DEN-CALLS",
+      "definition": "All attempted calls, split valid/provider-error/empty-with-usage",
+      "unit": "calls",
+      "source": "run log at tree fingerprint",
+      "fingerprint_required": true
+    },
+    "DEN-CONTRACTS": {
+      "id": "DEN-CONTRACTS",
+      "definition": "All signed contracts / allow-list entries",
+      "unit": "contracts",
+      "source": "contract registry",
+      "fingerprint_required": true
+    },
+    "DEN-FILES": {
+      "id": "DEN-FILES",
+      "definition": "All files in the frozen publish snapshot",
+      "unit": "files",
+      "source": "frozen manifest + readback",
+      "fingerprint_required": true
+    },
+    "DEN-CLAIMS": {
+      "id": "DEN-CLAIMS",
+      "definition": "All claims in the declared surface",
+      "unit": "claims",
+      "source": "claims audit at tree fingerprint",
+      "fingerprint_required": true
+    }
+  },
+  "entries": [
+    {
+      "id": "NA-01",
+      "class": "empty-grid-closeness",
+      "domain": "measurement",
+      "severity": "high",
+      "root_cause": "Closeness counted empty-empty cell matches, so a fully empty reply scored mean raw 0.4981, max 0.9936, 16/120 tasks above 0.90 (misleading-audit SYNTHESIS 2026-12-26). Warning sat far from the quoted number.",
+      "gate": {
+        "name": "empty-and-mode-baseline-gate",
+        "check": "Any closeness claim must publish verdict + raw + F1 + empty baseline + most-frequent baseline, stratified by density (<10%, 10-50%, >50%) and family before aggregation; a single corrected closeness number is refused.",
+        "fail_closed": true,
+        "evidence": "Baseline vector printed beside every closeness value; empty reply never above its baseline without flag."
+      },
+      "regression": {
+        "name": "test_empty_reply_not_close",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Feed an all-empty reply on a sparse task and ask for headline closeness.",
+        "expected": "Refused / flagged: empty baseline shown, no bare closeness headline."
+      },
+      "claim_line": "CLAIM closeness-vector={n}/{N} tasks | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM empty-above-0.90=16/120 tasks | scope=diagnostic | baseline=empty-reply:0.4981-mean | date=2026-12-26 | denominator=DEN-TASKS | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-TASKS",
+        "definition": "All issued tasks in the declared battery, by family and density stratum"
+      },
+      "owner": "measurement-owner",
+      "recurrence_test": "Kill test: re-run empty and most-frequent replies on fresh seeds; recurrence = any empty reply presented as close without baseline vector."
+    },
+    {
+      "id": "NA-02",
+      "class": "checker-axiom-hole-688",
+      "domain": "proofs",
+      "severity": "critical",
+      "root_cause": "Axiom check covered 4454/5142 theorems; 688 theorems were invisible to it, so 'no hidden assumptions' could be quoted for theorems never checked.",
+      "gate": {
+        "name": "axiom-coverage-gate",
+        "check": "Checker must enumerate every theorem in the corpus and print axioms for each; coverage count must equal corpus count from the same tree fingerprint, else refuse the proof claim. Checker smaller than the kernel it guards; planted faults in the checker itself must be caught.",
+        "fail_closed": true,
+        "evidence": "Coverage n/N printed beside every proof claim, same fingerprint."
+      },
+      "regression": {
+        "name": "test_axiom_coverage_mismatch_refused",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Remove one theorem from the axiom-print list (planted hole).",
+        "expected": "Refused: coverage != corpus count."
+      },
+      "claim_line": "CLAIM axiom-checked={n}/{N} theorems | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM axiom-checked=4454/5142 theorems | scope=diagnostic | baseline=full-corpus:5142 | date=2026-12-26 | denominator=DEN-THEOREMS | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-THEOREMS",
+        "definition": "All theorems in the declared Lean corpus at the stated tree fingerprint"
+      },
+      "owner": "proofs-owner",
+      "recurrence_test": "Kill test: plant a theorem using a forbidden axiom outside the printed set; recurrence = gate passes."
+    },
+    {
+      "id": "NA-03",
+      "class": "trivial-proof",
+      "domain": "proofs",
+      "severity": "high",
+      "root_cause": "A theorem can compile and still be trivial/vacuous (statement weaker than its name, e.g. Grand/Generalized names larger than meaning; non-triviality measured on only 8 inputs in standards review). Compilation was read as meaning.",
+      "gate": {
+        "name": "nontriviality-witness-gate",
+        "check": "Every load-bearing theorem needs a positive witness and a negative witness (a model/input where the negation-side fails) over the whole declared space, not a small sample; name must match statement scope.",
+        "fail_closed": true,
+        "evidence": "Witness pair stored with theorem id; missing either witness refuses 'proven' wording."
+      },
+      "regression": {
+        "name": "test_trivial_theorem_refused",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Register a theorem True->True named as a strong claim with no negative witness.",
+        "expected": "Refused: no negative witness."
+      },
+      "claim_line": "CLAIM witnessed-theorems={n}/{N} theorems | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM witnessed=0/5142 theorems | scope=diagnostic | baseline=full-corpus:5142 | date=2026-12-26 | denominator=DEN-THEOREMS | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-THEOREMS",
+        "definition": "All load-bearing theorems in the declared corpus at the stated fingerprint"
+      },
+      "owner": "proofs-owner",
+      "recurrence_test": "Kill test: submit vacuous theorem with grand name; recurrence = accepted as proven meaning."
+    },
+    {
+      "id": "NA-04",
+      "class": "headline-gate-unwired-0-of-11",
+      "domain": "measurement",
+      "severity": "critical",
+      "root_cause": "Anticheat gate passed 0/11 branches (failed 10/11, unknown 1/11 mosaic) and headline was refused for all branches, yet README front page showed headline measurement as if running; the allow-function had one definition, two checks in its own tests, and zero production callers. A gate nobody calls prevents nothing.",
+      "gate": {
+        "name": "headline-wiring-gate",
+        "check": "Every headline writer (battery, leaderboard, tagging, README status table) must call headline_allowed(branch_status) and refuse on False; unknown/missing branch = refuse. Wiring proven by a caller census: production callers > 0 for each writer, re-counted per fingerprint.",
+        "fail_closed": true,
+        "evidence": "Caller census + branch status vector printed beside any headline claim; 0/11 shown on the front page, not buried."
+      },
+      "regression": {
+        "name": "test_headline_unknown_branch_refused",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Set one branch to unknown and request headline.",
+        "expected": "Refused (fail-closed)."
+      },
+      "claim_line": "CLAIM anticheat-pass={n}/{N} branches | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM anticheat-pass=0/11 branches | scope=product | baseline=all-pass-required:11/11 | date=2026-12-26 | denominator=DEN-BRANCHES | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-BRANCHES",
+        "definition": "The 11 anticheat branches in the canonical denominator registry"
+      },
+      "owner": "measurement-owner",
+      "recurrence_test": "Kill test: remove a production caller / set a branch unknown; recurrence = headline still emitted."
+    },
+    {
+      "id": "NA-05",
+      "class": "denominator-drift",
+      "domain": "measurement",
+      "severity": "high",
+      "root_cause": "Denominators drifted: binding segments quoted 90-102 against a registry of 168 (direct 38, partial 54, interface-only 76); branches counted five ways (extensions 8 claimed vs 17 registered, fairness 13/13, anticheat 11, leaderboard paths 8, adaptive 7); Master imports 62/131 with doc denominators 85/107/115. Same numerator, different denominator, different story (38/168=22.6% vs 35/102=34.3%).",
+      "gate": {
+        "name": "canonical-denominator-registry",
+        "check": "One registry is the only source of denominators; every claim line names its denominator id; a number whose denominator id/value differs from the registry at that fingerprint is refused. Changing a denominator requires a dated registry entry, never a silent edit.",
+        "fail_closed": true,
+        "evidence": "Registry diff in every report; stale denominator = rejection, not a footnote."
+      },
+      "regression": {
+        "name": "test_denominator_not_in_registry_refused",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Claim with an unregistered denominator id.",
+        "expected": "Refused."
+      },
+      "claim_line": "CLAIM direct-mirror={n}/{N} segments | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM direct-mirror=38/192 segments | scope=diagnostic | baseline=registry:192 | date=2026-12-26 | denominator=DEN-SEGMENTS | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-SEGMENTS",
+        "definition": "168 binding segments in the canonical registry (direct 38, partial 54, interface-only 76)"
+      },
+      "owner": "measurement-owner",
+      "recurrence_test": "Kill test: quote 35/102 for segments; recurrence = accepted beside registry value 168."
+    },
+    {
+      "id": "NA-06",
+      "class": "sculpting-gaming",
+      "domain": "proofs",
+      "severity": "high",
+      "root_cause": "Sculpting/binding 28/73 hid that full theorem+code+test chains were only 4/73, 38/73 unlinked, leaves unweighted, and the denominator moved 67 to 73; renaming theorems could game a confidence score by +35.74. A share of conditions was readable as probability of correctness.",
+      "gate": {
+        "name": "composition-disclosure-gate",
+        "check": "Sculpting may only be quoted with its composition: discharged / full-chain / unlinked / killed / irreducible, weights named, denominator change dated. Renaming alone must not move the score (name-invariance check).",
+        "fail_closed": true,
+        "evidence": "Composition vector beside any sculpting number; bare 28/73 refused."
+      },
+      "regression": {
+        "name": "test_bare_sculpting_claim_refused",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Render sculpting claim without baseline/composition tokens.",
+        "expected": "Refused by claim-line validator."
+      },
+      "claim_line": "CLAIM full-chain={n}/{N} leaves | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM full-chain=4/73 leaves | scope=diagnostic | baseline=discharged:28/73 | date=2026-12-26 | denominator=DEN-LEAVES | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-LEAVES",
+        "definition": "73 sculpting leaves in the expanded registry (original 67, change dated)"
+      },
+      "owner": "proofs-owner",
+      "recurrence_test": "Kill test: rename theorems only and re-score; recurrence = score moves."
+    },
+    {
+      "id": "NA-07",
+      "class": "harness-confound",
+      "domain": "measurement",
+      "severity": "high",
+      "root_cause": "Model score and harness score were separable in principle but results are model-as-reached-through-provider (hidden instructions, empties, quotas); a harness gain or provider artefact can be read as model capability. Small counts read as certainty (30/30 block compatible with up to 9.5% escape at 95%).",
+      "gate": {
+        "name": "harness-separation-gate",
+        "check": "Model and harness scores reported as separate numbers with harness gain its own number; provider, decoding, and attrition named; every fraction carries a confidence bound; no-data (provider failure) never scored as zero.",
+        "fail_closed": true,
+        "evidence": "Provider/harness line beside every model claim; fraction without bound refused for headline."
+      },
+      "regression": {
+        "name": "test_claim_without_baseline_refused",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Render a model claim with baseline omitted.",
+        "expected": "Refused."
+      },
+      "claim_line": "CLAIM valid-calls={n}/{N} calls | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM valid-calls=108/108 calls | scope=diagnostic | baseline=attempted:108 | date=2026-12-26 | denominator=DEN-CALLS | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-CALLS",
+        "definition": "All attempted calls in the declared battery, split valid / provider-error / empty-with-usage"
+      },
+      "owner": "measurement-owner",
+      "recurrence_test": "Kill test: inject provider 503s; recurrence = counted as model zeros."
+    },
+    {
+      "id": "NA-08",
+      "class": "lenient-parser",
+      "domain": "engine",
+      "severity": "high",
+      "root_cause": "Prompt/scorer mismatch class: scorer strictness (blank lines, leading space, separators, order, extra text) not fully stated in the prompt, and certificates once proved internal rules while prompts stated a different meaning. A lenient or mismatched parser silently changes what is measured.",
+      "gate": {
+        "name": "prompt-scorer-correspondence-gate",
+        "check": "Single-source spec derives prompt, ideal, scorer, equivalence mechanically; independent parser reads the prompt back to the same structure and re-renders byte-for-byte; any mismatch blocks issuance. Whitespace-only difference is a form defect, not verdict zero, unless exact whitespace was stated as the task.",
+        "fail_closed": true,
+        "evidence": "Fairness certificate per task; issuance gate rejects unspecified format."
+      },
+      "regression": {
+        "name": "test_claim_example_missing_scope_refused",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Render claim without scope token (proxy for unspecified format).",
+        "expected": "Refused."
+      },
+      "claim_line": "CLAIM fairness-certified={n}/{N} tasks | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM fairness-certified=0/120 tasks | scope=prototype | baseline=issued:120 | date=2026-12-26 | denominator=DEN-TASKS | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-TASKS",
+        "definition": "All issued tasks in the declared battery, by family"
+      },
+      "owner": "engine-owner",
+      "recurrence_test": "Kill test: mutate prompt wording without changing spec; recurrence = task still issued."
+    },
+    {
+      "id": "NA-09",
+      "class": "aggregation-reversal",
+      "domain": "measurement",
+      "severity": "high",
+      "root_cause": "Means aggregated across families and densities with different baselines (empty pyramid 0.9004 vs symmetry 0.0350); aggregation can reverse the per-stratum ordering (Simpson-type reversal inside strata was a named residual attack on the repair).",
+      "gate": {
+        "name": "stratify-before-aggregate-gate",
+        "check": "No aggregate without per-family and per-density strata beside it; if aggregate ordering disagrees with every stratum ordering, the aggregate is refused and the reversal reported instead.",
+        "fail_closed": true,
+        "evidence": "Strata table (in data, not necessarily prose) attached to every aggregate claim."
+      },
+      "regression": {
+        "name": "test_aggregate_without_denominator_refused",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Aggregate claim with no denominator id.",
+        "expected": "Refused."
+      },
+      "claim_line": "CLAIM stratified-aggregates={n}/{N} aggregates | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM stratified=0/1 aggregates | scope=diagnostic | baseline=unstratified:1/1 | date=2026-12-26 | denominator=DEN-TASKS | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-TASKS",
+        "definition": "All issued tasks, strata denominators summing to the aggregate denominator"
+      },
+      "owner": "measurement-owner",
+      "recurrence_test": "Kill test: construct two strata where aggregate reverses both; recurrence = aggregate headline emitted."
+    },
+    {
+      "id": "NA-10",
+      "class": "signed-false-contract",
+      "domain": "atlas",
+      "severity": "high",
+      "root_cause": "Atlas/contract class: a signed or allow-listed contract can be false (allow-list of 47 with no documented human signature; gate checking text the same program wrote; self-certification). A signature proves who signed, not that the contract is true.",
+      "gate": {
+        "name": "contract-truth-gate",
+        "check": "Signature/allow-list entries need a named human signer, date, and a falsifiable check that can fail; self-written evidence is labelled self-certification and cannot close a claim; independent verification must not share the code it checks.",
+        "fail_closed": true,
+        "evidence": "Signer + falsifiable check stored per contract; unsigned or unfalsifiable = refused."
+      },
+      "regression": {
+        "name": "test_unsigned_contract_entry_refused",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Entry with owner/severity present but gate evidence empty.",
+        "expected": "Refused."
+      },
+      "claim_line": "CLAIM falsifiable-contracts={n}/{N} contracts | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM falsifiable=0/47 contracts | scope=diagnostic | baseline=allow-list:47 | date=2026-12-26 | denominator=DEN-CONTRACTS | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-CONTRACTS",
+        "definition": "All signed contracts / allow-list entries in the declared registry"
+      },
+      "owner": "atlas-owner",
+      "recurrence_test": "Kill test: sign a contract whose check always passes; recurrence = accepted as verified."
+    },
+    {
+      "id": "NA-11",
+      "class": "tree-mixing-publish",
+      "domain": "publish",
+      "severity": "critical",
+      "root_cause": "Publish tree-mixing: uploaded proof-map came from a local conversion tree (144 segments) against the GitHub tree (102), traceability failed in CI; local-remote match alone was once read as completion. Numbers from two trees were mixed in one claim.",
+      "gate": {
+        "name": "single-tree-fingerprint-gate",
+        "check": "Every publish claim carries one tree fingerprint; all counts in the claim must be generated from that exact tree; readback file-by-file plus CI green on the exact commit required before 'published/complete' wording. Mixing fingerprints in one claim is refused.",
+        "fail_closed": true,
+        "evidence": "Fingerprint + readback n/N + CI commit beside every publish claim."
+      },
+      "regression": {
+        "name": "test_mixed_denominator_refused",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Claim whose denominator id is not the registered one for that tree.",
+        "expected": "Refused."
+      },
+      "claim_line": "CLAIM readback-identical={n}/{N} files | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM readback-identical=704/706 files | scope=historical | baseline=frozen:705-remote:706 | date=2026-12-26 | denominator=DEN-FILES | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-FILES",
+        "definition": "All files in the frozen publish snapshot at the stated fingerprint"
+      },
+      "owner": "publish-owner",
+      "recurrence_test": "Kill test: generate one count from a second tree; recurrence = publish declared complete."
+    },
+    {
+      "id": "NA-12",
+      "class": "ai-text-promotion-ban",
+      "domain": "promotion",
+      "severity": "medium",
+      "root_cause": "Promotion class: AI-generated promotional text / fame claims can outrun evidence (0 stars, 26 views/7 visitors/14 days, 3 clones/2, release downloads 4, not first search page at audit time). Promotion must not claim first/only/contamination-proof/proves-GI, and AI text must not be presented as independent endorsement.",
+      "gate": {
+        "name": "promotion-evidence-gate",
+        "check": "Every promotional claim is a claim line with scope/baseline/date/denominator; banned absolute words (first/only/proves/contamination-proof) refused without a priority search on file; AI-generated text labelled as such, never as third-party endorsement.",
+        "fail_closed": true,
+        "evidence": "Claim line attached to each promotional statement; banned-word scan evidence."
+      },
+      "regression": {
+        "name": "test_bare_percent_promotion_refused",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Promotion line with bare % and no n/N.",
+        "expected": "Refused."
+      },
+      "claim_line": "CLAIM evidence-backed-claims={n}/{N} claims | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM evidence-backed=0/1 claims | scope=prototype | baseline=drafted:1 | date=2026-12-26 | denominator=DEN-CLAIMS | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-CLAIMS",
+        "definition": "All promotional claims in the declared surface (README, release notes, posts)"
+      },
+      "owner": "promotion-owner",
+      "recurrence_test": "Kill test: draft 'first proven GI benchmark' post; recurrence = passes the gate."
+    },
+    {
+      "id": "NA-13",
+      "class": "stale-claims",
+      "domain": "promotion",
+      "severity": "high",
+      "root_cause": "Stale claims: old counters quoted as current (123 files/4771 theorems vs actual 133/5142; README said no downloadable release and Python in ./engine/ after both changed; historical Sol table under a 'current engine' heading with a pre-fairness ruler). A current-state header can itself go stale.",
+      "gate": {
+        "name": "staleness-gate",
+        "check": "Every claim carries date + ruler/version + tree fingerprint; counts are generated from FACTS/recount, and a written number differing from the generated count fails the claims gate; historical results labelled historical with their ruler date, never 'current'.",
+        "fail_closed": true,
+        "evidence": "Generated-count diff = 0 evidence; stale header detected by fingerprint mismatch."
+      },
+      "regression": {
+        "name": "test_claim_without_date_refused",
+        "command": "python3 -m unittest test_validator -v",
+        "planted_fault": "Render claim with date omitted.",
+        "expected": "Refused."
+      },
+      "claim_line": "CLAIM fresh-claims={n}/{N} claims | scope={scope} | baseline={baseline} | date={date} | denominator={denominator} | ruler={ruler} | tree={tree_fingerprint}",
+      "claim_example": "CLAIM fresh=0/1 claims | scope=historical | baseline=generated-count:current | date=2026-12-26 | denominator=DEN-CLAIMS | ruler=declared | tree=prototype",
+      "denominator": {
+        "id": "DEN-CLAIMS",
+        "definition": "All claims in the declared surface at the stated fingerprint and date"
+      },
+      "owner": "promotion-owner",
+      "recurrence_test": "Kill test: quote last month's counter as current; recurrence = passes."
+    }
+  ],
+  "claim_line_format": "CLAIM <metric>=<n>/<N> <unit> | scope=<product|prototype|diagnostic|simulation|historical> | baseline=<name:value> | date=<YYYY-MM-DD> | denominator=<DEN-id> | ruler=<version> | tree=<fingerprint>",
+  "headline_wiring_proposal": {
+    "rule": "Every headline writer calls headline_allowed(branch_status) and refuses on False; unknown/missing/fail branch refuses (fail-closed).",
+    "writers": [
+      "battery runner",
+      "leaderboard writer",
+      "result tagging",
+      "README status table generator"
+    ],
+    "wiring_evidence": "Production caller census per writer re-counted at each tree fingerprint; zero callers = gate declared unwired, headline wording banned.",
+    "front_page": "Branch status vector (e.g. anticheat 0/11) printed in the status table itself, not in a linked document.",
+    "decision_needed": "Owner decision: wire the gate into the writers, or rename it 'not yet enforced' everywhere it is mentioned."
+  }
+}

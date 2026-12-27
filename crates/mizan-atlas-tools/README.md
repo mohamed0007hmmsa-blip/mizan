@@ -1,0 +1,5 @@
+# mizan-atlas-tools
+
+Rust conversion of atlas_remote_diff, gen_code_map, and code_atlas (all modes: search, definitions, impact, similar, patterns, audit, suggestions, fuzz-plan, run-fuzz, baseline, write, cache, SCIP input). Std-only Rust, no external crates. Differential-tested against the former Python original in `tools/` (archived 2026-12-26 with SHA-256 manifest; declared divergences: generalization defaults, help text, default out dir `<root>/code-atlas-out`, no SCIP auto-discovery, error wording without Python tracebacks, cache fingerprint frame). CLI regression tests: `tests/atlas_cli.rs`.
+
+2026-12-26 (worker C): `src/atlas_repair.rs` — Atlas repair closures, product-feasible subset: gate intersection (AND, fail-closed), re-derivation of trust/tier/grade from evidence, auto tiers L0/L1/L2 (over- and under-claim rejected), calibrated trust with displayed denominator/coverage/saturation, semantic identity, freshness only after full verification, strict schema (duplicate keys, id/label allowlists). Signed intent/anchor/history/governance remainder declared in the module doc. Tests: `tests/atlas_repair.rs`.

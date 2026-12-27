@@ -1,0 +1,30 @@
+[package]
+name = "mizan-atlas-tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Rust conversion of atlas_remote_diff, gen_code_map, code_atlas core subset (next30, std-only, differential-tested vs Python original)"
+readme = "README.md"
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+
+[lib]
+name = "mizan_atlas_tools"
+path = "src/lib.rs"
+
+[[bin]]
+name = "atlas_remote_diff"
+path = "src/bin/atlas_remote_diff.rs"
+
+[[bin]]
+name = "code_atlas"
+path = "src/bin/code_atlas.rs"
+
+[[bin]]
+name = "gen_code_map"
+path = "src/bin/gen_code_map.rs"
+
+[dependencies]
