@@ -43,7 +43,7 @@ use engine_core::pyrng::PyRandom;
 
 /// Distortion mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Mode {
+pub(crate) enum Mode {
     /// Donor letter from first word inserted into each later word.
     Insert,
     /// Donor letter from first word substituted into each later word.
@@ -82,8 +82,14 @@ impl Mode {
             Mode::ChainSubstitute => "chain-substitute",
         }
     }
-    fn is_insert(self) -> bool {
+    pub(crate) fn is_insert(self) -> bool {
         matches!(self, Mode::Insert | Mode::InverseInsert | Mode::ChainInsert)
+    }
+    pub(crate) fn is_chain(self) -> bool {
+        matches!(self, Mode::ChainInsert | Mode::ChainSubstitute)
+    }
+    pub(crate) fn is_inverse(self) -> bool {
+        matches!(self, Mode::InverseInsert | Mode::InverseSubstitute)
     }
     fn rule_text(self) -> &'static str {
         match self {
@@ -113,7 +119,7 @@ impl Mode {
     }
 }
 
-fn is_word_token(word: &str) -> bool {
+pub(crate) fn is_word_token(word: &str) -> bool {
     word.chars().count() >= 2 && word.chars().all(|c| c.is_alphabetic())
 }
 
@@ -171,7 +177,7 @@ fn distort_token(
 /// Any position is accepted (positions are unstated); in chain
 /// modes any donor letter from the source word is accepted,
 /// including the choice-dependent insertion fallback above.
-fn valid_distorted_part(
+pub(crate) fn valid_distorted_part(
     plain: &str,
     submitted: &str,
     base_insert: bool,
@@ -225,6 +231,368 @@ fn valid_distorted_answer(
             .iter()
             .zip(plain_parts.iter())
             .all(|(sub, pl)| valid_distorted_part(pl, sub, base_insert, donor_set))
+}
+
+/// Recover the distortion mode from the prompt's stated rule
+/// alone (prompt-only; no metadata, seed or ideal). The rule
+/// sentences are the generator's own `rule_text` phrases, so
+/// a prompt that does not state one of them is unparseable
+/// for the gate and fails closed there.
+pub(crate) fn mode_from_prompt(prompt: &str) -> Option<Mode> {
+    if prompt.contains("each eligible word of the question donated") {
+        if prompt.contains("inserted into the next eligible word") {
+            Some(Mode::ChainInsert)
+        } else if prompt.contains("substituted for exactly one letter in the next eligible word") {
+            Some(Mode::ChainSubstitute)
+        } else {
+            None
+        }
+    } else if prompt.contains("taken from the last eligible word of the question") {
+        if prompt.contains("and inserted into every earlier eligible word") {
+            Some(Mode::InverseInsert)
+        } else if prompt.contains("and substituted for exactly one letter in every earlier") {
+            Some(Mode::InverseSubstitute)
+        } else {
+            None
+        }
+    } else if prompt.contains("taken from the first eligible word of the question") {
+        if prompt.contains("and inserted into every following eligible word") {
+            Some(Mode::Insert)
+        } else if prompt.contains("and substituted for exactly one letter in every following") {
+            Some(Mode::Substitute)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// The distorted question line: the prompt's last line, after
+/// the stated rules. `None` when the prompt has no such line
+/// separate from the rules (gate fails closed on that).
+pub(crate) fn distorted_question_line(prompt: &str) -> Option<&str> {
+    let (_, last) = prompt.rsplit_once('\n')?;
+    let last = last.trim();
+    if last.is_empty() || last.contains("eligible word") || last.split_whitespace().count() < 2 {
+        None
+    } else {
+        Some(last)
+    }
+}
+
+/// Deterministically distort a plain answer with `donor`
+/// under the shared per-part rule (any valid position; the
+/// scorer's acceptance class is position-free). Used by the
+/// gate's memorized-template baseline to write its recovered
+/// plain answer in distorted form.
+pub(crate) fn distort_answer_with_donor(plain: &str, donor: char, base_insert: bool) -> String {
+    plain
+        .split_whitespace()
+        .map(|part| {
+            let chars: Vec<char> = part.chars().collect();
+            if effective_insert(part, donor, base_insert) {
+                let pos = usize::min(1, chars.len());
+                let mut out = chars.clone();
+                out.insert(pos, donor);
+                out.into_iter().collect::<String>()
+            } else {
+                let pos = chars
+                    .iter()
+                    .position(|c| c.is_alphabetic() && *c != donor)
+                    .unwrap_or(0);
+                let mut out = chars.clone();
+                if out.is_empty() {
+                    out.push(donor);
+                } else {
+                    out[pos] = donor;
+                }
+                out.into_iter().collect::<String>()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Plain-part candidates that could distort to BOTH
+/// `ideal_part` (donor `donor_ideal`) and `answer_part`
+/// (donor `donor_answer`) under the scorer's per-part rule
+/// (`valid_distorted_part`). Complete case split on how the
+/// two forms relate to the one plain part:
+///
+/// - a form one character longer than the plain part is an
+///   insertion (insert modes always; substitution modes only
+///   via the `effective_insert` fallback), so removing a
+///   donor occurrence from it restores the plain part;
+/// - a form the same length as the plain part (substitution
+///   modes only) differs from it at exactly one position,
+///   where the form shows its donor and the plain part shows
+///   an alphabetic character. If the two forms distort
+///   different positions, the plain character at each
+///   position is the other form's character there. If they
+///   distort the SAME position — chain-substitute with two
+///   different donors from the last word, or identical forms
+///   — the plain character there is a third letter destroyed
+///   in both forms and present in neither (HOLE-A1,
+///   2026-12-28: plain `fpoK`, ideal `opoK`, memorizer
+///   `KpoK`); any representative alphabetic character
+///   different from both donors witnesses that reading,
+///   because `valid_distorted_part` constrains that position
+///   only to be alphabetic and different from the donor.
+///
+/// Every candidate is re-checked with `valid_distorted_part`
+/// itself in `distorted_part_equivalent`, so a candidate
+/// that merely looks plausible never decides the gate.
+fn plain_part_candidates(
+    ideal_part: &str,
+    answer_part: &str,
+    donor_ideal: char,
+    donor_answer: char,
+    base_insert: bool,
+) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |candidate: String| {
+        if !candidate.is_empty() && !out.contains(&candidate) {
+            out.push(candidate);
+        }
+    };
+    let ideal_chars: Vec<char> = ideal_part.chars().collect();
+    let answer_chars: Vec<char> = answer_part.chars().collect();
+    for (form, other, donor) in [
+        (&ideal_chars, &answer_chars, donor_ideal),
+        (&answer_chars, &ideal_chars, donor_answer),
+    ] {
+        for (pos, ch) in form.iter().enumerate() {
+            if *ch != donor {
+                continue;
+            }
+            // Insertion: removing the donor restores the plain.
+            push(
+                form[..pos]
+                    .iter()
+                    .chain(form[pos + 1..].iter())
+                    .collect::<String>(),
+            );
+            // Substitution at a different position than the
+            // other form: the plain character here is the
+            // other form's character at this position.
+            if !base_insert && other.len() == form.len() && other[pos] != donor {
+                let mut candidate = form.clone();
+                candidate[pos] = other[pos];
+                push(candidate.into_iter().collect());
+            }
+        }
+    }
+    // Substitution at the same position in both forms (or
+    // identical forms): the forms agree everywhere except
+    // possibly that position, where each shows its own
+    // donor, and the plain character is a third destroyed
+    // letter. One representative witness is enough (see the
+    // case split above).
+    if !base_insert && ideal_chars.len() == answer_chars.len() {
+        let diffs: Vec<usize> = (0..ideal_chars.len())
+            .filter(|pos| ideal_chars[*pos] != answer_chars[*pos])
+            .collect();
+        if diffs.len() <= 1 {
+            let positions: Vec<usize> = if diffs.len() == 1 {
+                diffs
+            } else {
+                (0..ideal_chars.len()).collect()
+            };
+            for pos in positions {
+                if ideal_chars[pos] == donor_ideal && answer_chars[pos] == donor_answer {
+                    if let Some(witness) = ['a', 'b', 'c', 'd']
+                        .into_iter()
+                        .find(|c| *c != donor_ideal && *c != donor_answer)
+                    {
+                        let mut candidate = ideal_chars.clone();
+                        candidate[pos] = witness;
+                        push(candidate.into_iter().collect());
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Is there one plain part that both forms are valid
+/// distortions of, under exactly the scorer's per-part rule
+/// (`valid_distorted_part`, the rule `score` reaches through
+/// `valid_distorted_answer`)? Form lengths can differ by at
+/// most one (each form is the plain part or the plain part
+/// plus an inserted donor); anything wider is not equivalent.
+fn distorted_part_equivalent(
+    ideal_part: &str,
+    answer_part: &str,
+    donor_ideal: char,
+    donor_answer: char,
+    base_insert: bool,
+) -> bool {
+    let ideal_len = ideal_part.chars().count();
+    let answer_len = answer_part.chars().count();
+    if ideal_len.abs_diff(answer_len) > 1 {
+        return false;
+    }
+    plain_part_candidates(
+        ideal_part,
+        answer_part,
+        donor_ideal,
+        donor_answer,
+        base_insert,
+    )
+    .iter()
+    .any(|plain| {
+        valid_distorted_part(plain, ideal_part, base_insert, &[donor_ideal])
+            && valid_distorted_part(plain, answer_part, base_insert, &[donor_answer])
+    })
+}
+
+/// Is `answer` in the same verdict-1 acceptance class as
+/// `ideal` for a distortion prompt? This is the gate's
+/// decision for the memorized-template baseline, judged by
+/// the scorer's own equivalence (`valid_distorted_answer`,
+/// the shared per-part rule `score` uses), NOT by text
+/// equality with the ideal: a baseline answer distorted at
+/// a different valid donor position than the canonical
+/// ideal is still a solve and must refuse issuance.
+///
+/// The check reads only the prompt (stated mode + the
+/// question line, which bounds the donor), the ideal, and
+/// the candidate answer. It never reads task metadata or
+/// seed, so misleading metadata cannot change the gate
+/// decision (control A-CTRL-04). Donor bounds follow the
+/// scorer's `donor_set` per mode, as far as the prompt
+/// states them: non-chain modes have one donor letter from
+/// the clean anchor word (first eligible word, last for
+/// inverse modes), the same donor in every part for both
+/// forms; chain modes accept any donor letter of the plain
+/// last eligible word in each part independently — for
+/// chain-insert that word's letters are a subset of the
+/// distorted last word in the prompt, and for
+/// chain-substitute its destroyed letter can be any
+/// alphabetic character, so the donor is bounded only to
+/// letters actually shown in each form. The one coupling
+/// not reconstructed is that chain donors must all come
+/// from that single last word; ignoring it can only refuse
+/// conservatively on an alternate common plain reading,
+/// never admit a solve.
+///
+/// Soundness direction: if the scorer gives `answer`
+/// verdict 1, both forms are valid distortions of the one
+/// plain answer under allowed donors, the per-part case
+/// split in `plain_part_candidates` enumerates that plain
+/// part (including the third destroyed letter when both
+/// forms substitute the same position with different
+/// donors), and this returns true — no verdict-1 baseline
+/// answer is admitted, in any mode and with any number of
+/// answer parts. The converse can refuse conservatively
+/// when two forms share an alternate common plain reading;
+/// that only refuses issuance, never admits a solve.
+pub(crate) fn distortion_answer_equivalent(prompt: &str, ideal: &str, answer: &str) -> bool {
+    if answer == ideal {
+        return true;
+    }
+    if answer.is_empty() || answer != answer.trim() {
+        return false;
+    }
+    let Some(mode) = mode_from_prompt(prompt) else {
+        return false;
+    };
+    let Some(question) = distorted_question_line(prompt) else {
+        return false;
+    };
+    let eligible: Vec<&str> = question
+        .split_whitespace()
+        .filter(|w| is_word_token(w))
+        .collect();
+    if eligible.len() < 2 {
+        return false;
+    }
+    // Scorer form: parts joined by exactly one space, part
+    // count equal to the plain answer's — hence equal to the
+    // ideal's. No part-count bound: parts are independent
+    // given the donor rule, so there is no product to cap.
+    let ideal_parts: Vec<&str> = ideal.split(' ').collect();
+    let answer_parts: Vec<&str> = answer.split(' ').collect();
+    if ideal_parts.len() != answer_parts.len() {
+        return false;
+    }
+    let distinct_alpha = |text: &str| -> Vec<char> {
+        let mut out: Vec<char> = Vec::new();
+        for ch in text.chars() {
+            if ch.is_alphabetic() && !out.contains(&ch) {
+                out.push(ch);
+            }
+        }
+        out
+    };
+    if mode.is_chain() {
+        // Chain-insert donors must be letters of the plain
+        // last eligible word, hence of its distorted form in
+        // the prompt; chain-substitute donors are unbounded
+        // beyond the letters each form shows (destroyed
+        // letter). Per part, each form's donor is a letter
+        // that form actually shows.
+        let last_word_letters = if mode.is_insert() {
+            distinct_alpha(eligible[eligible.len() - 1])
+        } else {
+            Vec::new()
+        };
+        ideal_parts
+            .iter()
+            .zip(answer_parts.iter())
+            .all(|(ideal_part, answer_part)| {
+                distinct_alpha(ideal_part).into_iter().any(|donor_ideal| {
+                    (last_word_letters.is_empty() || last_word_letters.contains(&donor_ideal))
+                        && distinct_alpha(answer_part).into_iter().any(|donor_answer| {
+                            (last_word_letters.is_empty()
+                                || last_word_letters.contains(&donor_answer))
+                                && distorted_part_equivalent(
+                                    ideal_part,
+                                    answer_part,
+                                    donor_ideal,
+                                    donor_answer,
+                                    mode.is_insert(),
+                                )
+                        })
+                })
+            })
+    } else {
+        // One donor from the clean anchor word, same donor
+        // every part, both forms (scorer `donor_set` is a
+        // singleton outside chain modes).
+        let anchor = if mode.is_inverse() {
+            eligible[eligible.len() - 1]
+        } else {
+            eligible[0]
+        };
+        distinct_alpha(anchor).into_iter().any(|donor| {
+            ideal_parts
+                .iter()
+                .zip(answer_parts.iter())
+                .all(|(ideal_part, answer_part)| {
+                    distorted_part_equivalent(
+                        ideal_part,
+                        answer_part,
+                        donor,
+                        donor,
+                        mode.is_insert(),
+                    )
+                })
+        })
+    }
+}
+
+/// Scorer verdict-1 test for one answer (the measurement
+/// judge; the gate decision above is its metadata-free
+/// equivalence form).
+#[cfg(test)]
+pub(crate) fn distortion_verdict_one(task: &ExtensionTask, answer: &str) -> bool {
+    LetterDistortion
+        .score(task, answer)
+        .map(|score| score.verdict == 1.0)
+        .unwrap_or(false)
 }
 
 struct Distorted {
@@ -1029,20 +1397,20 @@ mod tests {
         // with negative plain answers (-8, -17, -26, -35); the
         // ideal used to be left undistorted and scored verdict
         // 0, so the certified gate refused those seeds while
-        // even (addition) seeds passed.
+        // even (addition) seeds passed. Honest generation /
+        // certificate / scoring is checked directly here;
+        // registry issuance of these dataset tasks is now
+        // refused by the memorized-template gate (Track A
+        // 2026-12-28), asserted below on sample seeds.
         let registry = Registry::with_builtins();
         for seed in 1..=50u64 {
-            let task = registry
-                .generate_task("noise-distort-letter", seed, &Vec::new())
-                .unwrap_or_else(|e| panic!("seed {seed} refused by certified gate: {e}"));
+            let task = LetterDistortion.generate(seed, &Vec::new()).unwrap();
             assert!(task.unique, "seed {seed}");
             assert!(
                 LetterDistortion.verify_certificate(&task).unwrap(),
                 "seed {seed}: certificate invalid"
             );
-            let score = registry
-                .score_task("noise-distort-letter", &task, &task.ideal.clone())
-                .unwrap();
+            let score = LetterDistortion.score(&task, &task.ideal).unwrap();
             assert_eq!(score.verdict, 1.0, "seed {seed}: ideal {task:?}");
             assert_eq!(score.content_score, 1.0, "seed {seed}");
             assert_eq!(score.form_score, 1.0, "seed {seed}");
@@ -1068,6 +1436,15 @@ mod tests {
                     "seed {seed}"
                 );
             }
+        }
+        for seed in [1u64, 3, 5, 7, 9, 50] {
+            let err = registry
+                .generate_task("noise-distort-letter", seed, &Vec::new())
+                .unwrap_err();
+            assert!(
+                err.contains("memorized-template-dataset"),
+                "seed {seed}: {err}"
+            );
         }
     }
 
@@ -1284,6 +1661,123 @@ mod tests {
         }
     }
 
+    /// HOLE-A1 repair (2026-12-28): gate equivalence must
+    /// never miss a scorer verdict 1, in any of the six
+    /// modes. Exhaustive over small plain answers and every
+    /// candidate answer over a five-character alphabet:
+    /// whenever `valid_distorted_answer` (the scorer's rule,
+    /// with the mode's donor set) accepts the candidate,
+    /// `distortion_answer_equivalent` must accept it too.
+    /// The converse is not asserted: an alternate common
+    /// plain reading may refuse conservatively, which only
+    /// refuses issuance. Multi-part answers (including an
+    /// identical part beside a third-destroyed-letter part)
+    /// are checked the same way.
+    #[test]
+    fn distortion_equivalence_never_misses_scorer_verdict_one() {
+        // (prompt, base_insert, chain, scorer donor set)
+        // Anchor/last word `abc` bounds donors to a/b/c,
+        // matching the scorer donor sets used below.
+        let modes: [(&str, bool, bool); 6] = [
+            (
+                "taken from the first eligible word of the question and inserted into every following eligible word\nabc def",
+                true,
+                false,
+            ),
+            (
+                "taken from the first eligible word of the question and substituted for exactly one letter in every following eligible word\nabc def",
+                false,
+                false,
+            ),
+            (
+                "taken from the last eligible word of the question and inserted into every earlier eligible word\ndef abc",
+                true,
+                false,
+            ),
+            (
+                "taken from the last eligible word of the question and substituted for exactly one letter in every earlier eligible word\ndef abc",
+                false,
+                false,
+            ),
+            (
+                "each eligible word of the question donated one of its letters, inserted into the next eligible word\ndef abc",
+                true,
+                true,
+            ),
+            (
+                "each eligible word of the question donated one of its letters, substituted for exactly one letter in the next eligible word\ndef abc",
+                false,
+                true,
+            ),
+        ];
+        let alphabet = ['a', 'b', 'c', '1', '-'];
+        let mut candidates: Vec<String> = Vec::new();
+        for len in 1..=4usize {
+            let mut combos: Vec<String> = vec![String::new()];
+            for _ in 0..len {
+                combos = combos
+                    .iter()
+                    .flat_map(|prefix| alphabet.iter().map(move |c| format!("{prefix}{c}")))
+                    .collect();
+            }
+            candidates.extend(combos);
+        }
+        let (mut checked, mut verdict1, mut missed) = (0usize, 0usize, 0usize);
+        for (prompt, base_insert, chain) in modes {
+            // Non-chain scorer donor set is the singleton
+            // ideal donor; chain accepts any last-word letter.
+            let donor_set: &[char] = if chain { &['a', 'b', 'c'] } else { &['a'] };
+            for plain in ["a", "ab", "ba", "aa", "a1", "1", "-8", "abc", "cab", "b"] {
+                let ideal = distort_answer_with_donor(plain, 'a', base_insert);
+                for candidate in &candidates {
+                    checked += 1;
+                    if valid_distorted_answer(plain, candidate, base_insert, donor_set) {
+                        verdict1 += 1;
+                        if !distortion_answer_equivalent(prompt, &ideal, candidate) {
+                            missed += 1;
+                            println!(
+                                "equivalence missed verdict1: prompt={prompt:?} \
+                                 plain={plain:?} ideal={ideal:?} candidate={candidate:?}"
+                            );
+                        }
+                    }
+                }
+            }
+            // Multi-part: every pair of small parts as the
+            // candidate against a two-part plain answer.
+            let plain = "ab ca";
+            let ideal = distort_answer_with_donor(plain, 'a', base_insert);
+            let parts: Vec<&String> = candidates
+                .iter()
+                .filter(|c| c.chars().count() <= 3)
+                .collect();
+            for first in &parts {
+                for second in &parts {
+                    let candidate = format!("{first} {second}");
+                    checked += 1;
+                    if valid_distorted_answer(plain, &candidate, base_insert, donor_set) {
+                        verdict1 += 1;
+                        if !distortion_answer_equivalent(prompt, &ideal, &candidate) {
+                            missed += 1;
+                            println!(
+                                "equivalence missed multi-part verdict1: \
+                                 prompt={prompt:?} ideal={ideal:?} candidate={candidate:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        println!(
+            "equivalence exhaustive: checked={checked} scorer_verdict1={verdict1} missed={missed}"
+        );
+        assert!(
+            verdict1 > 100,
+            "verdict1 {verdict1} too few to mean anything"
+        );
+        assert_eq!(missed, 0, "equivalence missed a scorer verdict 1");
+    }
+
     #[test]
     fn certificate_rejects_tampering() {
         let task = LetterDistortion.generate(3, &Vec::new()).unwrap();
@@ -1360,13 +1854,27 @@ mod tests {
         let registry = Registry::with_builtins();
         let report = registry.validate("noise-distort-letter", 2000, 8).unwrap();
         assert!(report.valid, "{:?}", report.violations);
-        let battery = registry
+        // Default dataset battery: every candidate is
+        // memorizer-solved, so it shortfalls explicitly
+        // (Track A 2026-12-28), never ungated filling.
+        let err = registry
             .generate_battery("noise-distort-letter", 6000, 16, &Vec::new(), 64)
+            .unwrap_err();
+        assert!(err.contains("shortfall"), "{err}");
+        // A custom-question battery issues distinct tasks,
+        // headline=false.
+        let custom = params(&[
+            ("question", "Which planet is known as the red planet today"),
+            ("answer", "Mars"),
+        ]);
+        let battery = registry
+            .generate_battery("noise-distort-letter", 6000, 8, &custom, 256)
             .unwrap();
-        assert_eq!(battery.tasks.len(), 16);
+        assert_eq!(battery.tasks.len(), 8);
         let mut seen = std::collections::HashSet::new();
         for task in &battery.tasks {
             assert!(seen.insert((task.prompt.clone(), task.ideal.clone())));
+            assert_eq!(task.meta("headline"), Some("false"));
         }
     }
 
@@ -1448,10 +1956,11 @@ mod tests {
         // substitution example quotes (below the admission
         // gate's 16-char threshold, so it used to pass with
         // the clean question and answer printed in the
-        // prompt). Both must now issue through the certified
-        // registry gate with the alternate example, ideal
-        // unchanged, and no plain question anywhere in the
-        // prompt (whitespace-insensitive).
+        // prompt). Both must now generate with the alternate
+        // example, ideal unchanged, and no plain question
+        // anywhere in the prompt (whitespace-insensitive);
+        // registry issuance is refused by the
+        // memorized-template gate (Track A 2026-12-28).
         let registry = Registry::with_builtins();
         let strip = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
         for (seed, mode, plain) in [
@@ -1459,13 +1968,20 @@ mod tests {
             (1372, "insert", "Which larger 31 or 13"),
             (1472, "substitute", "What half 14"),
         ] {
-            let task = registry
+            let task = LetterDistortion
+                .generate(seed, &params(&[("mode", mode), ("languages", "en")]))
+                .unwrap();
+            let err = registry
                 .generate_task(
                     "noise-distort-letter",
                     seed,
                     &params(&[("mode", mode), ("languages", "en")]),
                 )
-                .unwrap_or_else(|e| panic!("seed {seed} {mode} refused: {e}"));
+                .unwrap_err();
+            assert!(
+                err.contains("memorized-template-dataset"),
+                "seed {seed} {mode}: {err}"
+            );
             assert_eq!(task.meta("plain_question"), Some(plain), "seed {seed}");
             assert!(
                 !strip(&task.prompt).contains(&strip(plain)),

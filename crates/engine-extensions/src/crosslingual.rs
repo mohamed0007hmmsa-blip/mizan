@@ -737,37 +737,32 @@ mod tests {
             .validate("crosslingual-invariance", 1000, 8)
             .unwrap();
         assert!(report.valid, "{:?}", report.violations);
-        // Rotate battery: consecutive triples of one pair each.
-        let battery = registry
-            .generate_battery("crosslingual-invariance", 3000, 12, &Vec::new(), 64)
-            .unwrap();
-        assert_eq!(battery.tasks.len(), 12);
+        // BLUE A (2026-12-28): default built-in issuance is
+        // refused by the memorized-template gate (explicit
+        // shortfall, never ungated filling), in rotate and
+        // single-language modes alike. The pairing contract
+        // itself is exercised directly on generated variants
+        // (contract probes, not issuance).
+        for (seed, p) in [
+            (3000u64, Vec::new()),
+            (500u64, params(&[("language", "ar")])),
+        ] {
+            let err = registry
+                .generate_battery("crosslingual-invariance", seed, 12, &p, 64)
+                .unwrap_err();
+            assert!(err.contains("shortfall"), "{err}");
+        }
+        let variants = Crosslingual.generate_variants(1000, &Vec::new()).unwrap();
+        assert_eq!(variants.len(), 3);
+        assert!(variants
+            .iter()
+            .all(|t| t.meta("pair_id") == variants[0].meta("pair_id")));
+        assert!(variants.iter().all(|t| t.ideal == variants[0].ideal));
         let mut seen = HashSet::new();
-        for task in &battery.tasks {
-            assert!(seen.insert((task.prompt.clone(), task.ideal.clone())));
+        for task in &variants {
+            assert!(seen.insert(task.prompt.clone()));
             assert!(task.unique);
         }
-        for triple in battery.tasks.chunks(3) {
-            assert!(triple
-                .iter()
-                .all(|t| t.meta("pair_id") == triple[0].meta("pair_id")));
-            assert!(triple.iter().all(|t| t.ideal == triple[0].ideal));
-        }
-        // Single-language battery stays strict-distinct too.
-        let battery = registry
-            .generate_battery(
-                "crosslingual-invariance",
-                500,
-                16,
-                &params(&[("language", "ar")]),
-                64,
-            )
-            .unwrap();
-        assert_eq!(battery.tasks.len(), 16);
-        assert!(battery
-            .tasks
-            .iter()
-            .all(|t| t.meta("language") == Some("ar")));
     }
 
     fn fingerprint(prompt: &str, ideal: &str) -> String {

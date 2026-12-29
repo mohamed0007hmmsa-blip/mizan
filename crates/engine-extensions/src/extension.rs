@@ -59,6 +59,41 @@
 use engine_core::{fmt_f64, json_str};
 use std::collections::HashSet;
 
+/// Branches explicitly excluded from headline measurement,
+/// independent of shortcut gating (2026-12-28 Track A): the
+/// four old language branches, plus (BLUE B2, 2026-12-28) the
+/// newly wired spatial/semantic issuance
+/// (`spatial-coupled`, `semantic-transform`).
+/// `noise-distort-letter` (v1)
+/// joined the shortcut gate with a memorized-template
+/// baseline, but gating is not headline admission — its
+/// anti-cheat registry entry still fails and the headline
+/// stays refused (pass 0/11, fail 11/11), so every issued
+/// v1 task keeps `headline=false` by this list, not by the
+/// accident of being ungated. The spatial/semantic branches
+/// likewise keep `headline=false` by this list: wiring them
+/// into issuance is not headline admission, and a future
+/// shortcut-gate baseline must not open a headline route for
+/// them by side effect. Removing a branch from this
+/// list is a headline decision, never a side effect of
+/// adding a gate baseline. (The v2/v4/chained/nested
+/// diagnostic branches carry generator-side
+/// `headline=false`; this list covers the branches whose
+/// generator does not label them.)
+pub const HEADLINE_EXCLUDED_BRANCHES: [&str; 6] = [
+    "noise-channel",
+    "mixed-language",
+    "noise-distort-letter",
+    "crosslingual-invariance",
+    "spatial-coupled",
+    "semantic-transform",
+];
+
+/// True iff `branch` is explicitly headline-excluded above.
+pub fn headline_excluded(branch: &str) -> bool {
+    HEADLINE_EXCLUDED_BRANCHES.contains(&branch)
+}
+
 /// Parameters for one extension task: ordered `key=value` pairs.
 /// Extensions parse and validate their own keys and must reject
 /// unknown keys loudly (a mistyped parameter must never silently
@@ -834,9 +869,12 @@ fn task_admission_violations_inner(
     // branches noise/mixed/crosslingual/distort v2) refuse any
     // task a named prompt-visible cheap baseline reproduces
     // exactly, and fail closed when the gate cannot parse the
-    // prompt. The old language branches have no baseline class
-    // and stay labelled not-gated (see extension_gate); they
-    // are never silently claimed gated.
+    // prompt. The old noise/mixed/crosslingual branches have
+    // no baseline class and stay labelled not-gated (see
+    // extension_gate); they are never silently claimed gated.
+    // Distortion v1 is gated by the memorized-template
+    // baseline judged by scorer equivalence, and stays
+    // headline-excluded explicitly (HEADLINE_EXCLUDED_BRANCHES).
     if include_shortcut_gate {
         match crate::extension_gate::gate_task(task) {
             crate::extension_gate::GateOutcome::NotGated
@@ -999,7 +1037,8 @@ impl Registry {
         let _ = registry.register(Box::new(crate::mosaic::Mosaic));
         let _ = registry.register(Box::new(crate::chained::ChainedNestedV5));
         // Language redesigns (2026-12-21): new names beside the
-        // old not-gated families, diagnostic/headline=false.
+        // old families (distortion v1 gated but headline-
+        // excluded since 2026-12-28), diagnostic/headline=false.
         let _ = registry.register(Box::new(crate::lang_v2::NoiseChannelV2));
         let _ = registry.register(Box::new(crate::lang_v2::MixedLanguageV2));
         let _ = registry.register(Box::new(crate::lang_v2::CrosslingualV2));
@@ -1011,6 +1050,15 @@ impl Registry {
         let _ = registry.register(Box::new(crate::lang_v4::MixedLanguageV4));
         let _ = registry.register(Box::new(crate::lang_v4::CrosslingualV4));
         let _ = registry.register(Box::new(crate::lang_v4::DistortV4));
+        // Spatial/semantic (BLUE B2, 2026-12-28): the fixed
+        // general-kernel adapters wired into actual issuance,
+        // replacing the old spatial/semantic issuance on this
+        // path. Explicitly headline-excluded above and ungated
+        // (no shortcut-gate baseline class yet), so every
+        // issued task carries headline=false; headline stays
+        // pass 0/11, fail 11/11, refused.
+        let _ = registry.register(Box::new(crate::general::SpatialCoupledExtension));
+        let _ = registry.register(Box::new(crate::general::SemanticTransformExtension));
         registry
     }
 
@@ -1148,7 +1196,15 @@ impl Registry {
                     // labelled on the task itself; certification
                     // below refuses it without the label, so the
                     // exclusion cannot be stripped silently.
-                    if !crate::extension_gate::is_gated(extension.name()) {
+                    // Track A (2026-12-28): headline exclusion is
+                    // also explicit per branch
+                    // (HEADLINE_EXCLUDED_BRANCHES), independent
+                    // of gating — distortion v1 is now gated by
+                    // a memorized-template baseline and still
+                    // issues only with headline=false.
+                    if headline_excluded(extension.name())
+                        || !crate::extension_gate::has_shortcut_gate(extension.name())
+                    {
                         task.metadata
                             .retain(|(k, _)| k != "headline" && k != "shortcut_gate");
                         task.metadata
@@ -1200,22 +1256,90 @@ impl Registry {
         raw.prompt = crate::fairness::strip_answer_form(extension.name(), &task.prompt).to_string();
         let stored_cert = raw.meta("fairness_certificate").map(str::to_string);
         raw.metadata.retain(|(k, _)| k != "fairness_certificate");
-        // Gap 4: ungated branches carry registry-added
-        // headline=false + shortcut_gate label; require the
-        // label, then strip both before regeneration compare
-        // (the generator does not produce them).
-        let gated = crate::extension_gate::is_gated(extension.name());
+        // Gap 4: ungated and explicitly headline-excluded
+        // branches carry registry-added headline=false +
+        // shortcut_gate label; require the label, then strip
+        // both before regeneration compare (the generator
+        // does not produce them). Gating distortion v1 does
+        // not remove its exclusion label requirement.
+        let excluded = headline_excluded(extension.name())
+            || !crate::extension_gate::has_shortcut_gate(extension.name());
         let mut violations = Vec::new();
-        if !gated {
-            if task.meta("headline") != Some("false") {
+        // HOLE-A2 (red held-out attack, 2026-12-28): duplicate
+        // keys must be refused on the task as presented,
+        // BEFORE any label is stripped for regeneration.
+        // `meta` reads the first value, so a duplicate
+        // `headline=true` appended after `headline=false`
+        // certified while a last-wins reader saw `true`; the
+        // admission duplicate check never saw it because both
+        // labels were stripped first. Same for a duplicated
+        // `shortcut_gate` or fairness certificate: ambiguous
+        // bookkeeping is refused, never resolved by order.
+        for (label, pairs) in [("params", &task.params), ("metadata", &task.metadata)] {
+            let mut keys: Vec<&str> = pairs.iter().map(|(k, _)| k.as_str()).collect();
+            keys.sort_unstable();
+            if keys.windows(2).any(|w| w[0] == w[1]) {
+                violations.push(format!(
+                    "{label} contain a duplicated key; refusing ambiguous \
+                     bookkeeping (first-wins and last-wins readers would disagree)"
+                ));
+            }
+        }
+        // Label values are checked exactly, not merely read
+        // once: an excluded/ungated task must carry exactly
+        // one `headline=false` and exactly one `shortcut_gate`
+        // label with the registry's own value for this branch
+        // (deleting or forging either certified before this
+        // repair). A gated branch's generator may label
+        // `headline=false` itself (diagnostic v2/v4/chained/
+        // nested branches, bound by regeneration below), but
+        // no generator emits a `shortcut_gate` metadata label
+        // or `headline=true`, so either is forged here.
+        let headline_values: Vec<&str> = task
+            .metadata
+            .iter()
+            .filter(|(k, _)| k == "headline")
+            .map(|(_, v)| v.as_str())
+            .collect();
+        let shortcut_values: Vec<&str> = task
+            .metadata
+            .iter()
+            .filter(|(k, _)| k == "shortcut_gate")
+            .map(|(_, v)| v.as_str())
+            .collect();
+        if excluded {
+            if headline_values != ["false"] {
                 violations.push(
-                    "ungated branch task without headline=false exclusion label; \
-                     refusing headline admission for a branch with no cheap-baseline gate"
+                    "headline-excluded branch task without exactly one headline=false \
+                     exclusion label; refusing headline admission for an excluded or \
+                     ungated branch"
                         .to_string(),
                 );
             }
+            let expected_label = crate::extension_gate::shortcut_gate_label(extension.name());
+            if shortcut_values.len() != 1 || shortcut_values[0] != expected_label {
+                violations.push(format!(
+                    "headline-excluded branch task without exactly one shortcut_gate \
+                     label {expected_label:?}; refusing a deleted or forged gate label"
+                ));
+            }
             raw.metadata
                 .retain(|(k, _)| k != "headline" && k != "shortcut_gate");
+        } else {
+            if headline_values.iter().any(|v| *v != "false") {
+                violations.push(
+                    "task carries a headline label other than headline=false; \
+                     no generator emits one, refusing a forged headline label"
+                        .to_string(),
+                );
+            }
+            if !shortcut_values.is_empty() {
+                violations.push(
+                    "task carries a shortcut_gate metadata label its generator never \
+                     emits; refusing a forged gate label"
+                        .to_string(),
+                );
+            }
         }
         violations.extend(task_admission_violations(extension, &raw));
         match crate::fairness::fairness_gate(extension, &raw) {
@@ -1484,7 +1608,11 @@ impl Registry {
         // Shortcut-gate accounting (2026-12-21): candidates =
         // issued + gate-rejected + duplicate-skipped, checked
         // before emission. Not-gated branches report zeroes.
-        let gated = crate::extension_gate::is_gated(name);
+        // Accounting follows the baseline class itself, so a
+        // gated-but-headline-excluded branch (distortion v1)
+        // still advances seeds past memorizer refusals with
+        // exact counts.
+        let gated = crate::extension_gate::has_shortcut_gate(name);
         let (mut gate_candidates, mut gate_rejected_shortcut, mut gate_duplicates_skipped) =
             (0usize, 0usize, 0usize);
         // Candidate seeds are examined once each, in increasing
@@ -1945,7 +2073,32 @@ mod tests {
         let registry = Registry::with_builtins();
         let mut stream: Vec<u8> = Vec::new();
         for name in registry.names() {
-            let task = registry.generate_task(name, 7, &Vec::new()).unwrap();
+            // Track A (2026-12-28): distortion v1 seed 7 is
+            // memorizer-solved and refused issuance; it no
+            // longer contributes issued bytes to the stream.
+            if name == "noise-distort-letter" {
+                let err = registry.generate_task(name, 7, &Vec::new()).unwrap_err();
+                assert!(err.contains("memorized-template-dataset"), "{err}");
+                continue;
+            }
+            // BLUE A (2026-12-28): the other three v1 language
+            // branches joined the shortcut gate with set-valued
+            // memorizer baselines; a seed-7 task reproduced by
+            // that baseline is refused issuance and contributes
+            // no issued bytes (same pattern as distortion v1
+            // above). Any other refusal is still a failure.
+            let task = match registry.generate_task(name, 7, &Vec::new()) {
+                Ok(task) => task,
+                Err(err)
+                    if matches!(
+                        name,
+                        "noise-channel" | "mixed-language" | "crosslingual-invariance"
+                    ) && err.contains("shortcut gate") =>
+                {
+                    continue;
+                }
+                Err(err) => panic!("{name} seed 7 issuance failed: {err}"),
+            };
             stream.extend(
                 task.prompt
                     .bytes()
@@ -1979,7 +2132,18 @@ mod tests {
         // Re-pinned 2026-12-25 next33 integration: language v4
         // branches joined built-ins (diagnostic, headline=false)
         // and drawing anticheat metadata added; deliberate change.
-        assert_eq!(format!("{h:016x}"), "a2528fb55e5df4d0");
+        // Re-pinned 2026-12-28 Track A: distortion v1 seed 7
+        // refused by the memorized-template gate and excluded
+        // from the issued stream above; every other branch's
+        // seed-7 bytes unchanged.
+        // Re-pinned 2026-12-28 BLUE B2: spatial-coupled and
+        // semantic-transform joined the built-ins (wired
+        // issuance, headline=false), adding their seed-7 tasks;
+        // v1 language seed-7 tasks reproduced by the BLUE A
+        // memorizer baselines are gate-refused and excluded
+        // above. Deliberate change, ideals of existing
+        // branches unchanged.
+        assert_eq!(format!("{h:016x}"), "c4ade37077f607a1");
 
         // A forged acceptance class: scorer passes everything and
         // `verdict_one_is_legitimate` blesses everything. The

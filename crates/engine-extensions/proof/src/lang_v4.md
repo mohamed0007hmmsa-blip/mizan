@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-extensions/src/lang_v4.rs` (2287 lines, 71 functions, 4 inline tests at snapshot)
+- **Segment:** `crates/engine-extensions/src/lang_v4.rs` (3913 lines, 114 functions, 6 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-extensions`
-- **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `9e70c5819c9e7fc822665d87b9addfa8776def2602d7aea4aebcd4bb8d99605b`
+- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
+- **Source SHA-256 at classification:** `a21912e13b0b3fc9bee5e650c764078f00c079e6ff6f5f23c805232da39ef2c6`
 
 ## Canonical Lean file(s)
 
@@ -14,14 +14,15 @@
 
 ## Capability covered
 
-Language v4 diagnostic branches, fresh lexicon, composed ops, narrowed claim.
+Language-branch v5 redesign (2026-12-28) replacing v4 semantics under legacy registered names (noise-channel-v4, mixed-language-v4, crosslingual-invariance-v4, noise-distort-letter-v4): meaning-dependent composition — fresh operator definitions as small natural-language programs (base rule + exception/negation/quantifier scope + quantified adjustment + optional negated contrast/distractor, shuffled clauses), shuffled-sentence discourse with ordinal/relational application order, negated decoys; certificate re-checks from prompt only that semantic features are active. Named gate baselines: component-blind phrase table, keyword-slot positional, base-only, mention-order, negation-blind, v4 partial-ignore/MAP/copy/constant. All four diagnostic, headline=false. File grew 2287->3913 lines; card's 'v4 fresh lexicon/composed ops' describes the killed design (component-blind parser scored 400/400).
 
 ## Explicit gap / refutation boundary
 
-No Lean mirror yet; executable tests + measured remeasurement only, headline diagnostic/refused per anticheat gate.
+No Lean mirror; executable tests + measured remeasurement only — real generator/scorer logic, not an interface segment. No real-model evidence yet; a parser that composes clause semantics is the honest class measured, not a defeated cheat. Legacy -v4 names pending coordinator rename. Headline 0/11 refused.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

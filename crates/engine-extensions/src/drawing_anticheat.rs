@@ -236,6 +236,57 @@ pub fn composed_overlay(top: &str, bottom: &str, empty: &str) -> String {
     out.join("\n")
 }
 
+/// One cost-ratio series point: task size and the ratio
+/// memorizer-cost / honest-cost at that size, in one declared
+/// unit. Ratios from unproven table-size counting (reachable
+/// set not established) must not be entered here as passes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CostPoint {
+    /// Task size (declared unit, e.g. depth or cells).
+    pub size: usize,
+    /// Memorizer cost divided by honest cost.
+    pub ratio: f64,
+}
+
+/// Memorization-bar cost pillar, exactly as locked:
+/// at least 3 sizes spanning at least 4x, non-decreasing
+/// ratio, R(max) >= 100 and growth >= 10x. Anything else is
+/// an honest kill of the pillar claim, with the reason named
+/// — never a rounded-up pass.
+pub fn cost_ratio_verdict(points: &[CostPoint]) -> Result<(), String> {
+    if points.len() < 3 {
+        return Err(format!(
+            "cost pillar killed: {} sizes, need >= 3",
+            points.len()
+        ));
+    }
+    let mut sorted = points.to_vec();
+    sorted.sort_by_key(|p| p.size);
+    let (min_size, max_size) = (sorted[0].size, sorted[sorted.len() - 1].size);
+    if min_size == 0 || max_size < 4 * min_size {
+        return Err(format!(
+            "cost pillar killed: sizes {min_size}..{max_size} span < 4x"
+        ));
+    }
+    if sorted.iter().any(|p| !p.ratio.is_finite() || p.ratio < 0.0) {
+        return Err("cost pillar killed: non-finite or negative ratio".into());
+    }
+    if sorted.windows(2).any(|w| w[1].ratio < w[0].ratio) {
+        return Err("cost pillar killed: ratio not non-decreasing".into());
+    }
+    let (r_min, r_max) = (sorted[0].ratio, sorted[sorted.len() - 1].ratio);
+    if r_max < 100.0 {
+        return Err(format!("cost pillar killed: R(max) {r_max} < 100"));
+    }
+    if r_min <= 0.0 || r_max / r_min < 10.0 {
+        return Err(format!(
+            "cost pillar killed: growth {}x < 10x",
+            if r_min > 0.0 { r_max / r_min } else { 0.0 }
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -329,5 +380,98 @@ mod tests {
         );
         // Composition of empties stays empty (never invents ink).
         assert_eq!(composed_overlay("..\n..", "..\n..", "."), "..\n..");
+    }
+    #[test]
+    fn cost_ratio_pillar_bar_and_kills() {
+        let pass = [
+            CostPoint {
+                size: 1,
+                ratio: 4.0,
+            },
+            CostPoint {
+                size: 2,
+                ratio: 40.0,
+            },
+            CostPoint {
+                size: 4,
+                ratio: 400.0,
+            },
+        ];
+        assert!(cost_ratio_verdict(&pass).is_ok());
+        // Refutations: each locked condition killed separately.
+        for (label, points) in [
+            ("too few sizes", &pass[..2]),
+            (
+                "span < 4x",
+                &[
+                    CostPoint {
+                        size: 2,
+                        ratio: 4.0,
+                    },
+                    CostPoint {
+                        size: 3,
+                        ratio: 40.0,
+                    },
+                    CostPoint {
+                        size: 4,
+                        ratio: 400.0,
+                    },
+                ][..],
+            ),
+            (
+                "decreasing",
+                &[
+                    CostPoint {
+                        size: 1,
+                        ratio: 40.0,
+                    },
+                    CostPoint {
+                        size: 2,
+                        ratio: 4.0,
+                    },
+                    CostPoint {
+                        size: 4,
+                        ratio: 400.0,
+                    },
+                ][..],
+            ),
+            (
+                "R(max) < 100",
+                &[
+                    CostPoint {
+                        size: 1,
+                        ratio: 1.0,
+                    },
+                    CostPoint {
+                        size: 2,
+                        ratio: 5.0,
+                    },
+                    CostPoint {
+                        size: 4,
+                        ratio: 99.0,
+                    },
+                ][..],
+            ),
+            (
+                "growth < 10x",
+                &[
+                    CostPoint {
+                        size: 1,
+                        ratio: 50.0,
+                    },
+                    CostPoint {
+                        size: 2,
+                        ratio: 80.0,
+                    },
+                    CostPoint {
+                        size: 4,
+                        ratio: 400.0,
+                    },
+                ][..],
+            ),
+        ] {
+            let err = cost_ratio_verdict(points).unwrap_err();
+            assert!(err.contains("killed"), "{label}: {err}");
+        }
     }
 }

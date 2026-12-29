@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-extensions/src/mosaic.rs` (4778 lines, 144 functions, 29 inline tests at snapshot)
+- **Segment:** `crates/engine-extensions/src/mosaic.rs` (5249 lines, 151 functions, 33 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-extensions`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `f842d8f76f520ee38a5500aa00fb0fc8e4285a079c742860afd217b303ecadf2`
+- **Source SHA-256 at classification:** `9d6f2310358caae387272cbe8bc0c4fd2d6efb99117367f40963d76162c265e8`
 
 ## Canonical Lean file(s)
 
@@ -15,14 +15,15 @@
 
 ## Capability covered
 
-Explosion and interlocking-law bounds.
+Mosaic constructive generation core: Mechanism/MechanismRegistry, eight mechanism families (tiling, symmetry-orbit, path/thread, region-partition, word-weave, glyph stamp, arithmetic lattice, nested frame) with interlocked colour+weave laws, mounts (NoiseMount, RelationalMount, GlyphWordMount), and independent certificate verification (verify_core_certificate with independently written independent_grid) gating every unique:true emission. File grew 4778->5200 lines.
 
 ## Explicit gap / refutation boundary
 
-Concrete mechanisms/surface diversity empirical.
+Lean (MosaicExplosion/DiverseGeneration) proves explosion/interlocking-law bounds only; concrete mechanisms, surface diversity and the independent-verifier correspondence are empirical/tested, not mirrored. Headline 0/11 refused.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-extensions/src/lang_v2.rs` (2307 lines, 85 functions, 5 inline tests at snapshot)
+- **Segment:** `crates/engine-extensions/src/lang_v2.rs` (2307 lines, 85 functions, 5 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-extensions`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `d106a204271de9ef2ae34203a22954da0f75e8c2ab8892c5feb8e17fdf462021`
@@ -24,8 +24,9 @@ Four redesigned language families (noise/mixed/crosslingual/distort v2), diagnos
 
 Concrete pseudo-lexicon generation, rendering and cheap-baseline resistance tested; no word-meaning knowledge required and no GI claim; real-model twin-arm evidence absent.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify
