@@ -133,13 +133,13 @@
    "code": {
     "file": "crates/engine-verify/src/verify.rs",
     "name": "verify_drawing",
-    "sha256": "bdfd151cf3b0cc73ff2473b0177accc90178b713f0d2d6a6b131bf584944ec0a",
-    "decl_sha256": "5dd90eeedeb19c8ac48d724cf9f8d8c71fe37c30cf68d4fe2554f19fd78c15b1"
+    "sha256": "7d27a1ad0860e178bbaa4899676c8bf1de452dca8beb3b0b2d02470f35045f6b",
+    "decl_sha256": "fa3b33718d848d5ddc50ced29e9a8cee71a338722388785f125ba637b4bed5c1"
    },
    "test": {
     "file": "crates/engine-verify/src/verify.rs",
     "name": "verdict_economy_and_tests",
-    "sha256": "bdfd151cf3b0cc73ff2473b0177accc90178b713f0d2d6a6b131bf584944ec0a",
+    "sha256": "7d27a1ad0860e178bbaa4899676c8bf1de452dca8beb3b0b2d02470f35045f6b",
     "decl_sha256": "1c1697c8d5bb720c5758bc2f1fd7a2cea92c2551de64275fe4ebc776b0e7ad31"
    },
    "status": "tested",
@@ -152,13 +152,13 @@
    "code": {
     "file": "crates/engine-text/src/prompt_ast.rs",
     "name": "check_correspondence",
-    "sha256": "94ea6951e424d03b5869f73e313a3db1a05b531100524870d146c4d8658eaa55",
-    "decl_sha256": "ae569f3677d99e5875e7b9847bd42631bc9d29db1ec0e2857f93593a44313b35"
+    "sha256": "3f5f7fb959b9b020ea80e78b4cb872dff167e94ccac5751c42604b1f024b09b1",
+    "decl_sha256": "1bd24c98454de90c58e5a5b58afefcd49c2a98022f711e7fcc9bbdaf69385192"
    },
    "test": {
     "file": "crates/engine-text/src/prompt_ast.rs",
     "name": "prompt_round_trips_all_rule_kinds",
-    "sha256": "94ea6951e424d03b5869f73e313a3db1a05b531100524870d146c4d8658eaa55",
+    "sha256": "3f5f7fb959b9b020ea80e78b4cb872dff167e94ccac5751c42604b1f024b09b1",
     "decl_sha256": "edbdda7744d38b525a79331a5f96f08fd426373e6eaa063dec1dcafebf85cb71"
    },
    "status": "tested"
@@ -170,13 +170,13 @@
    "code": {
     "file": "crates/engine-verify/src/verify.rs",
     "name": "verify_drawing",
-    "sha256": "bdfd151cf3b0cc73ff2473b0177accc90178b713f0d2d6a6b131bf584944ec0a",
-    "decl_sha256": "5dd90eeedeb19c8ac48d724cf9f8d8c71fe37c30cf68d4fe2554f19fd78c15b1"
+    "sha256": "7d27a1ad0860e178bbaa4899676c8bf1de452dca8beb3b0b2d02470f35045f6b",
+    "decl_sha256": "fa3b33718d848d5ddc50ced29e9a8cee71a338722388785f125ba637b4bed5c1"
    },
    "test": {
     "file": "crates/engine-verify/src/verify.rs",
     "name": "unique_guard_and_ranking",
-    "sha256": "bdfd151cf3b0cc73ff2473b0177accc90178b713f0d2d6a6b131bf584944ec0a",
+    "sha256": "7d27a1ad0860e178bbaa4899676c8bf1de452dca8beb3b0b2d02470f35045f6b",
     "decl_sha256": "fc6ff564610c3ee7cbfbc80dfb2976b120ec762c07a508457f8165e6a78d70c9"
    },
    "status": "empirical",
@@ -290,7 +290,7 @@
    "code": {
     "file": "crates/engine-complexity/src/shortcut_gate.rs",
     "name": "gate_task",
-    "sha256": "255773f891442376035c1c1e69c7dbe324e5160348095ffb504cad7adabaf237",
+    "sha256": "7105fba17a31cef4c4f1327e08b890857fd9779c7498e7e3b332b5059ca2de6e",
     "decl_sha256": "3e6bf286c741772f68cc546523fbf665205f0a755d5e1e95ffd76fbd51839696"
    },
    "test": {
@@ -346,7 +346,7 @@
    "code": {
     "file": "crates/engine-cli/src/ui.rs",
     "name": "call_provider",
-    "sha256": "525f0d59793be10e220ba5e345e512cfbec7e725a7c4782ad6890da09a63d93d",
+    "sha256": "77d25091c341704ceb9779fab97cbfed58f6514b0ae3cc6648c525766d15b284",
     "decl_sha256": "8910a1a2dfe37e576035ce1f646fdd8dd6280bf7c5414d52d78f11747ac4306e"
    },
    "test": null,
@@ -441,14 +441,14 @@
    "code": {
     "file": "crates/engine-extensions/src/extension.rs",
     "name": "with_builtins",
-    "sha256": "e06e6ca61cd2053ea6a76fc69dac91f8b519a19c8a787b1ad6edc512ebcd67d4",
-    "decl_sha256": "a609d471746d4044828b2a246ca9927e3e82297f9e032dea8961fdcb43e7e873"
+    "sha256": "619c60afadaf99afa90e2efc5bc5c3eea47ebbf512762fb3bb4b5c1717b565ba",
+    "decl_sha256": "0935e6d6053f4a29112c35ea3054092afb943aae9a499113f18c246dcd267890"
    },
    "test": {
     "file": "crates/engine-extensions/src/extension.rs",
     "name": "audit_core_registry_forgery_and_degenerate_inputs",
-    "sha256": "e06e6ca61cd2053ea6a76fc69dac91f8b519a19c8a787b1ad6edc512ebcd67d4",
-    "decl_sha256": "dbd462b63b12be5f3ae9a69d32e311c95abed48ef34ace66349322d8d6943fdf"
+    "sha256": "619c60afadaf99afa90e2efc5bc5c3eea47ebbf512762fb3bb4b5c1717b565ba",
+    "decl_sha256": "0fd403bba204edffae021483c8cbc72fc8c73112c4cb835526c843bdcf80b499"
    },
    "status": "empirical",
    "note": "sculpting KILLED; quantitative claim measured externally, product test does not re-verify number. KILLED as measured (READ removable on 1 model, 2/10 components uncovered). Registry::with_builtins enumerates the built-in branches; no product code encodes a capability-component coverage matrix or removability analysis."
@@ -593,8 +593,8 @@
    "code": {
     "file": "crates/engine-extensions/src/extension.rs",
     "name": "with_builtins",
-    "sha256": "e06e6ca61cd2053ea6a76fc69dac91f8b519a19c8a787b1ad6edc512ebcd67d4",
-    "decl_sha256": "a609d471746d4044828b2a246ca9927e3e82297f9e032dea8961fdcb43e7e873"
+    "sha256": "619c60afadaf99afa90e2efc5bc5c3eea47ebbf512762fb3bb4b5c1717b565ba",
+    "decl_sha256": "0935e6d6053f4a29112c35ea3054092afb943aae9a499113f18c246dcd267890"
    },
    "test": null,
    "status": "unlinked",
@@ -607,8 +607,8 @@
    "code": {
     "file": "crates/engine-cli/src/leaderboard.rs",
     "name": "render_markdown",
-    "sha256": "cd9cad8c0ea5e8e97768d7efc3d79b2bea1e85abab3eafe928cab433120b0025",
-    "decl_sha256": "2f9170d9ec77e8ea5f5d12e3094e3eceb55cc24dbe3bfd7c2160e2fa50d03c4b"
+    "sha256": "6235086c0e3591db450558e854480a387d0eaa8e0b0de5a104c2c20f8c20af17",
+    "decl_sha256": "48945c555be7f610f33d3a349e48430c854f99fc2523766373bc74bc45a04b5f"
    },
    "test": null,
    "status": "unlinked",
@@ -1267,8 +1267,8 @@
    "code": {
     "file": "crates/engine-extensions/src/extension.rs",
     "name": "with_builtins",
-    "sha256": "e06e6ca61cd2053ea6a76fc69dac91f8b519a19c8a787b1ad6edc512ebcd67d4",
-    "decl_sha256": "a609d471746d4044828b2a246ca9927e3e82297f9e032dea8961fdcb43e7e873"
+    "sha256": "619c60afadaf99afa90e2efc5bc5c3eea47ebbf512762fb3bb4b5c1717b565ba",
+    "decl_sha256": "0935e6d6053f4a29112c35ea3054092afb943aae9a499113f18c246dcd267890"
    },
    "test": null,
    "status": "unlinked",
@@ -1454,7 +1454,7 @@
    "code": {
     "file": "crates/engine-cli/src/ui.rs",
     "name": "call_provider",
-    "sha256": "525f0d59793be10e220ba5e345e512cfbec7e725a7c4782ad6890da09a63d93d",
+    "sha256": "77d25091c341704ceb9779fab97cbfed58f6514b0ae3cc6648c525766d15b284",
     "decl_sha256": "8910a1a2dfe37e576035ce1f646fdd8dd6280bf7c5414d52d78f11747ac4306e"
    },
    "test": null,
