@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/mizan-seal-incident/src/bin/incident_protocol.rs` (220 lines, 3 functions, 0 inline tests at snapshot)
+- **Segment:** `crates/mizan-seal-incident/src/bin/incident_protocol.rs` (220 lines, 3 functions, 0 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-seal-incident`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
 - **Source SHA-256 at classification:** `5d5182f9e9322658e2e4cafdf845a74a5b2bdfa7115e55717d338b97e04343f8`
@@ -20,8 +20,9 @@ Rust conversion of integrity_seal and incident_protocol; differential-tested vs 
 
 No Lean model for this segment (SealDirect.lean covers the seal core logic only); equivalence evidence is differential testing only.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

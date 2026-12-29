@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/mizan-small-tools/tests/ported.rs` (997 lines, 38 functions, 30 inline tests at snapshot)
+- **Segment:** `crates/mizan-small-tools/tests/ported.rs` (1004 lines, 38 functions, 30 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-small-tools`
-- **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `0a90be068370c0d45fade38946baa81047a77c40ccfef7e22b25fcdb8eb7a46d`
+- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
+- **Source SHA-256 at classification:** `8f6cf0e3a849b43a67d56086ace8d8f7bdfa0337b1e7c7e11e5bede3a9258dbf`
 
 ## Canonical Lean file(s)
 
@@ -18,10 +18,11 @@ Small Python tools converted to Rust (next31); differential vs Python, one decla
 
 ## Explicit gap / refutation boundary
 
-No Lean model; equivalence evidence is differential testing only.
+Tests only; no Lean model, equivalence evidence is differential testing vs Python (one declared float last-digit case). A test file is empirical evidence, not an interface/boundary segment.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

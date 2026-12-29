@@ -1,10 +1,11 @@
 Mizan (ميزان) — start here / ابدأ من هنا
 ========================================
 
-NOTE: this file ships inside a release archive. Release v0.1.2
-carries Linux and Windows archives (macOS deferred); reading
-this file in the repository does not by itself mean you have
-that archive. Inside a published archive: no programming, no
+NOTE: this file ships inside a release archive (Linux and
+Windows archives; macOS deferred, no macOS archive). The
+archive version is the version on the release page you
+downloaded it from. Reading this file in the repository does
+not by itself mean you have an archive. Inside a published archive: no programming, no
 Rust, no terminal needed.
 لا برمجة ولا راست ولا طرفية.
 
@@ -12,8 +13,6 @@ Rust, no terminal needed.
    - Windows: double-click symbol-engine.exe
      (if Windows SmartScreen warns because the file is unsigned:
       More info -> Run anyway)
-   - macOS: right-click symbol-engine -> Open -> Open
-     (needed once because the file is unsigned)
    - Linux: run ./symbol-engine in this folder
      (chmod +x symbol-engine first if needed)
 2. Your browser opens http://127.0.0.1:7878 by itself.

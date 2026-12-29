@@ -58,9 +58,11 @@ fn int(v: &Value) -> i64 {
 
 /// Real-file tests need saved run data under runs/, which is
 /// deliberately not shipped in the repository (multi-MB answer
-/// files). Declared skip: when the data is absent (clean CI
-/// checkout) the test reports the reason and returns; when the
-/// data is present locally every assertion runs unchanged.
+/// files). SILENT-GREEN GATE (2026-12-28): absent data FAILS
+/// LOUDLY by default. A declared skip is allowed only when the
+/// runner explicitly sets MIZAN_ALLOW_DECLARED_SKIPS=1 (CI does,
+/// visibly, in ci.yml); the skip is then declared, never silent,
+/// and these tests must not be counted as passes in any claim.
 fn require_saved_runs() -> bool {
     let needed = [
         "runs/sol-all-branches-20261220.jsonl",
@@ -73,12 +75,17 @@ fn require_saved_runs() -> bool {
         .collect();
     if missing.is_empty() {
         true
-    } else {
+    } else if std::env::var("MIZAN_ALLOW_DECLARED_SKIPS").as_deref() == Ok("1") {
         eprintln!(
-            "SKIP declared: saved run data absent from this checkout: {}",
+            "SKIP declared (MIZAN_ALLOW_DECLARED_SKIPS=1): saved run data absent: {}",
             missing.join(", ")
         );
         false
+    } else {
+        panic!(
+            "saved run data absent: {} — failing loudly instead of              silent-green pass; set MIZAN_ALLOW_DECLARED_SKIPS=1 only              for a declared skip that is excluded from pass claims",
+            missing.join(", ")
+        );
     }
 }
 

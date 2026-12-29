@@ -11,9 +11,9 @@ evidence). Entry points: `evaluate_current_registry()`,
 CLI leaderboard report path (`leaderboard::render_markdown` /
 `render_json`): every required branch is checked before any
 number prints, and on refusal the report carries the per-branch
-reasons and a diagnostic / non-headline label. Current registry:
-0/11 PASS, so headline is refused and every report is
-diagnostic.
+reasons and a diagnostic / non-headline label. Current registry (2026-12-29): pass 0/11, fail 11/11,
+unknown 0/11, so headline is refused for 11/11 branches and
+every report is diagnostic. Sculpting 28/73, conditions 0/12.
 
 ## Rule
 
@@ -71,7 +71,12 @@ scope (positive evidence); a clean prototype result is only
 UNKNOWN for the product claim (absence of evidence at smaller
 size is not product evidence).
 
-## Current registry (2026-12-25 evidence)
+## Historical registry snapshot (2026-12-25 evidence; superseded)
+
+The table below is the dated 2026-12-25 snapshot (then pass
+0/11, fail 10/11, unknown 1/11 mosaic). It is history, not the
+current registry: the current result is pass 0/11, fail 11/11,
+unknown 0/11 (banner above).
 
 Populated from the red/blue synthesis and team reports via the
 anticheat team3 and memorization teamC registries, exact n/n with
@@ -80,8 +85,8 @@ sources. Unknown stays unknown: cost-ratio series unmeasured in
 at product maximum size, mosaic honest/certificate records
 missing (not invented).
 
-**Result: PASS 0/11, FAIL 10/11, UNKNOWN 1/11 (mosaic).
-Headline issuance REFUSED for every branch.**
+**Result then (2026-12-25): PASS 0/11, FAIL 10/11, UNKNOWN 1/11 (mosaic).
+Headline issuance REFUSED for every branch, then and now.**
 
 | branch | verdict | binding evidence |
 |---|---|---|

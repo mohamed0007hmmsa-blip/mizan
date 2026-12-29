@@ -6,7 +6,7 @@
   "proof_cards": "crates/**/proof/**/*.md",
   "theorems": "theorem declarations, comments stripped",
   "functions": "fn declarations in crates/**/*.rs",
-  "inline_tests": "#[test] markers in crates/**/*.rs"
+  "declared_test_marker_lines": "declared #[test] marker lines (trim(line) == #[test]) in crates/**/*.rs; not a test count, not a bound; residuals named at the counter claim site"
  },
  "crates": 18,
  "crate_names": [
@@ -29,15 +29,15 @@
   "mizan-small-tools",
   "mizan-tools-shared"
  ],
- "rust_files": 193,
- "rust_lines": 205532,
- "rust_functions": 5565,
- "rust_inline_tests": 1192,
- "lean_files": 134,
- "lean_lines": 101489,
- "lean_theorems": 5150,
- "lean_print_axioms": 4456,
- "proof_cards": 193,
+ "rust_files": 238,
+ "rust_lines": 402112,
+ "rust_functions": 9191,
+ "rust_declared_test_marker_lines": 1938,
+ "lean_files": 163,
+ "lean_lines": 116407,
+ "lean_theorems": 6041,
+ "lean_print_axioms": 5216,
+ "proof_cards": 238,
  "direct_external_dependencies": {
   "proptest": "{ version = \"1\", default-features = false, features = [\"std\", \"handle-panics\"] }"
  },

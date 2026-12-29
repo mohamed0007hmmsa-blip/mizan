@@ -358,8 +358,8 @@ pub mod compat {
 
 #[cfg(test)]
 mod tests {
-    use crate::compat::{gates_a, publish, seal, small_tools};
-    use crate::json::Flavor;
+    use crate::compat::{atlas, gates_a, publish, seal, small_tools};
+    use crate::json::{parse_flavor, Flavor, Value};
 
     // Ported from the deleted helper copies (next32 migration):
     // seal json.rs tests, gates-a/seal/small sha256 vectors,
@@ -496,11 +496,220 @@ mod tests {
             p("\n\nx").err().unwrap(),
             "Expecting value: line 1 column 3 (char 2)"
         );
-        // Huge ints degrade to float (i64 flavour, like atlas).
+        // Huge ints are exact Int text, never degraded to float
+        // (grade6 Decision 4 re-applying LOCK6C Decision 3;
+        // declared behaviour change vs the old i64-or-float path).
         assert_eq!(
-            p("9223372036854775808").unwrap().as_f64(),
-            Some(9.223372036854776e18)
+            p("9223372036854775808").unwrap(),
+            Value::Int("9223372036854775808".into())
         );
+        // Probe S1 (29 cases, inside this existing test): shared
+        // Atlas/SmallTools exact big-int, dumps round-trip exact.
+        let big300 = format!("1{}", "0".repeat(299));
+        let exact11: Vec<(String, String)> = [
+            "9223372036854775807",
+            "-9223372036854775808",
+            "9223372036854775808",
+            "-9223372036854775809",
+            "18446744073709551615",
+            "1000000000000000000000000000000",
+            "-1000000000000000000000000000000",
+        ]
+        .iter()
+        .map(|s| (s.to_string(), s.to_string()))
+        .chain([
+            (big300.clone(), big300),
+            ("-0".into(), "0".into()),
+            (
+                "[9223372036854775808]".into(),
+                "[9223372036854775808]".into(),
+            ),
+            (
+                "{\"a\":9223372036854775808}".into(),
+                "{\"a\": 9223372036854775808}".into(),
+            ),
+        ])
+        .collect();
+        assert_eq!(exact11.len(), 11);
+        let mut s1 = 0u64;
+        for flavor in [Flavor::Atlas, Flavor::SmallTools] {
+            for (src, want_dumps) in &exact11 {
+                let v = parse_flavor(src, flavor).unwrap();
+                assert!(
+                    !matches!(v, Value::Float(_)),
+                    "S1 {flavor:?} {src}: degraded to Float"
+                );
+                if !src.starts_with(['[', '{']) {
+                    assert_eq!(v, Value::Int(want_dumps.clone()), "S1 {flavor:?} {src}");
+                }
+                let dumped = v.dumps_flavor(None, false, false, flavor);
+                assert_eq!(&dumped, want_dumps, "S1 dumps {flavor:?} {src}");
+                assert_eq!(
+                    parse_flavor(&dumped, flavor).unwrap(),
+                    v,
+                    "S1 round-trip {flavor:?} {src}"
+                );
+                s1 += 1;
+            }
+            // Float-syntax guards stay Float, never routed to Int.
+            for src in ["1e400", "9223372036854775808.0"] {
+                assert!(
+                    matches!(parse_flavor(src, flavor).unwrap(), Value::Float(_)),
+                    "S1 float guard {flavor:?} {src}"
+                );
+                s1 += 1;
+            }
+        }
+        // SmallTools lax `01` normalises; sign-only still errors.
+        assert_eq!(p("01").unwrap(), Value::Int("1".into()));
+        s1 += 1;
+        assert!(p("-").is_err());
+        s1 += 1;
+        // Atlas strict grammar unchanged: `01` still errors.
+        assert!(atlas::json::parse("01").is_err());
+        s1 += 1;
+        assert_eq!(s1, 29);
+        println!("s1/29");
+        // Probe S2 (84 assertions, grade6 Decision 2): exact
+        // int/float equality, 3 flavors x 14 cases x both orders.
+        // Expected values are Python's (verified vs Python 3.12.3).
+        let s2_cases: Vec<(Value, Value, bool)> = vec![
+            (
+                Value::Int("9223372036854775809".into()),
+                Value::Float(9223372036854775808.0),
+                false,
+            ),
+            (
+                Value::Int("9223372036854775808".into()),
+                Value::Float(9223372036854775808.0),
+                true,
+            ),
+            (
+                Value::Int("-9223372036854775809".into()),
+                Value::Float(-9223372036854775808.0),
+                false,
+            ),
+            (
+                Value::Int("9007199254740993".into()),
+                Value::Float(9007199254740992.0),
+                false,
+            ),
+            (
+                Value::Int("9007199254740992".into()),
+                Value::Float(9007199254740992.0),
+                true,
+            ),
+            (Value::Int("0".into()), Value::Float(-0.0), true),
+            (
+                Value::Int(format!("1{}", "0".repeat(30))),
+                Value::Float(1e30),
+                false,
+            ),
+            (Value::Int("5".into()), Value::Float(5.5), false),
+            (Value::Int("5".into()), Value::Float(5.0), true),
+            (
+                Value::Int("18446744073709551617".into()),
+                Value::Float(18446744073709551616.0),
+                false,
+            ),
+            (
+                Value::Int(format!("1{}", "0".repeat(499))),
+                Value::Float(f64::INFINITY),
+                false,
+            ),
+            (
+                Value::Arr(vec![Value::Int("9223372036854775809".into())]),
+                Value::Arr(vec![Value::Float(9223372036854775808.0)]),
+                false,
+            ),
+            (Value::Bool(true), Value::Float(1.0), true),
+            (
+                Value::Int("9223372036854775809".into()),
+                Value::Float(f64::NAN),
+                false,
+            ),
+        ];
+        assert_eq!(s2_cases.len(), 14);
+        let mut s2 = 0u64;
+        for flavor in [Flavor::GatesB, Flavor::Atlas, Flavor::SmallTools] {
+            for (a, b, want) in &s2_cases {
+                assert_eq!(
+                    a.py_eq_flavor(b, flavor),
+                    *want,
+                    "S2 {flavor:?} {a:?} {b:?}"
+                );
+                s2 += 1;
+                assert_eq!(
+                    b.py_eq_flavor(a, flavor),
+                    *want,
+                    "S2 rev {flavor:?} {b:?} {a:?}"
+                );
+                s2 += 1;
+            }
+        }
+        assert_eq!(s2, 84);
+        println!("s2/84");
+        // Probe S3 (27 assertions, grade6 Decision 3): shared
+        // parse depth cap 128 total containers, typed refusal.
+        fn alternating(n: usize) -> String {
+            let mut src = String::new();
+            let mut closers = Vec::new();
+            for i in 0..n {
+                if i % 2 == 0 {
+                    src.push('[');
+                    closers.push(']');
+                } else {
+                    src.push_str("{\"a\":");
+                    closers.push('}');
+                }
+            }
+            src.push('1');
+            src.extend(closers.iter().rev());
+            src
+        }
+        let subtree127 = format!("{}1{}", "[".repeat(127), "]".repeat(127));
+        let s3_accept: Vec<String> = vec![
+            format!("{}1{}", "[".repeat(128), "]".repeat(128)),
+            format!("{}[]{}", "[".repeat(127), "]".repeat(127)),
+            alternating(128),
+            format!("[{subtree127},{subtree127}]"),
+        ];
+        let s3_refuse: Vec<String> = vec![
+            format!("{}1{}", "[".repeat(129), "]".repeat(129)),
+            format!("{}[]{}", "[".repeat(128), "]".repeat(128)),
+            alternating(129),
+            format!(
+                "{}{}1{}{}",
+                "[".repeat(100),
+                "{\"a\":".repeat(100),
+                "}".repeat(100),
+                "]".repeat(100)
+            ),
+            format!("{}1{}", "[".repeat(10_000), "]".repeat(10_000)),
+        ];
+        let mut s3 = 0u64;
+        for flavor in [Flavor::GatesB, Flavor::Atlas, Flavor::SmallTools] {
+            for src in &s3_accept {
+                assert!(
+                    parse_flavor(src, flavor).is_ok(),
+                    "S3 accept {flavor:?} depth128"
+                );
+                s3 += 1;
+            }
+            for src in &s3_refuse {
+                match parse_flavor(src, flavor) {
+                    Err(e) => assert!(
+                        e.0.contains("Maximum nesting depth"),
+                        "S3 refuse {flavor:?}: {}",
+                        e.0
+                    ),
+                    Ok(_) => panic!("S3 refuse {flavor:?}: accepted beyond 128"),
+                }
+                s3 += 1;
+            }
+        }
+        assert_eq!(s3, 27);
+        println!("s3/27");
     }
 
     #[test]

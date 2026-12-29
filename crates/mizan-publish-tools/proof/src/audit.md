@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/mizan-publish-tools/src/audit.rs` (553 lines, 11 functions, 2 inline tests at snapshot)
+- **Segment:** `crates/mizan-publish-tools/src/audit.rs` (655 lines, 13 functions, 1 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-publish-tools`
-- **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `18774f1e221cc8dfec616dd37277a1b46efccf807024b603721d08d60351af9b`
+- **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
+- **Source SHA-256 at classification:** `c73d8a797838529d34cc5f1e9c4e9cf0d4767a7d5f72e7e8b1fb815dd87d5913`
 
 ## Canonical Lean file(s)
 
@@ -14,14 +14,15 @@
 
 ## Capability covered
 
-Rust conversion of publish_evidence and publish_corrections; differential-tested vs Python original.
+Publish audit library: port of audit_claims audit()/compute_facts() (path publish_corrections calls before any write), incl. declared #[test] marker-line counting with named residuals; differential-tested vs Python original. File grew 553->655 lines.
 
 ## Explicit gap / refutation boundary
 
-No Lean model; equivalence evidence is differential testing only, shared Python-semantics helpers duplicated across tool crates pending dedup.
+No Lean model; equivalence evidence is differential testing only — real audit logic, not an interface segment. Shared Python-semantics helpers partly unified in mizan-tools-shared; remaining duplication pending dedup.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

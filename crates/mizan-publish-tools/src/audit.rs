@@ -6,6 +6,44 @@ use crate::re::Regex;
 use crate::Contents;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Declared `#[test]` marker lines (silent-green rung3,
+/// 2026-12-28, yellow LOCK.md section 3): exactly the number
+/// of lines where trim(line) == "#[test]". This is explicitly
+/// NOT a test count and not an upper or lower bound on one in
+/// either direction; phantom-error-versus-real-tests is
+/// withdrawn as a claim, not asserted as 0. The attribute/
+/// cfg/string-strip parsing of rung2 was the killed textual
+/// root and is removed from the counting path.
+///
+/// Named residuals, not claimed exhaustive. Counted marker
+/// lines that may not be real tests: same-line attributes
+/// (a cfg(any()) attribute sharing a line with another
+/// attribute or with the fn, above or below the marker,
+/// C1-C4); marker nested in a fn body (C5); inner
+/// #![cfg(any())] crate (C6); cfg(any()) on an enclosing
+/// fn/module/impl (C7 and module form); exact marker line
+/// inside a block comment or raw string; marker inside a
+/// macro_rules! definition body. Real tests this count may
+/// miss: marker and fn on one line; same-line attribute
+/// forms where the marker itself shares the line;
+/// cfg_attr-generated tests; macro-generated tests (e.g.
+/// proptest!); path/argument attributes (e.g. tokio::test);
+/// a marker split across lines. Unicode/line-ending
+/// residuals (repair 2026-12-28, red): trim is Rust Unicode
+/// whitespace, so a marker line wrapped in NBSP (U+00A0),
+/// ideographic space (U+3000), ogham space mark (U+1680),
+/// or narrow NBSP (U+202F) is counted although rustc does
+/// not accept those characters as whitespace around an
+/// attribute (counted, not a real test). Conversely a real
+/// marker prefixed with BOM (U+FEFF), LRM (U+200E), or RLM
+/// (U+200F), all rustc-valid before an attribute, is missed
+/// because trim does not strip them, and a marker separated
+/// by CR-only line endings is missed because lines() splits
+/// on LF/CRLF only.
+fn count_declared_test_marker_lines(text: &str) -> usize {
+    text.lines().filter(|line| line.trim() == "#[test]").count()
+}
+
 pub struct AuditReport {
     pub files_scanned: usize,
     pub lines_scanned: usize,
@@ -93,7 +131,7 @@ pub struct Facts {
     pub rust_files: usize,
     pub rust_lines: usize,
     pub rust_functions: usize,
-    pub rust_inline_tests: usize,
+    pub rust_declared_test_marker_lines: usize,
     pub lean_files: usize,
     pub lean_lines: usize,
     pub lean_theorems: usize,
@@ -122,7 +160,7 @@ impl Facts {
             "rust_files" => num(self.rust_files),
             "rust_lines" => num(self.rust_lines),
             "rust_functions" => num(self.rust_functions),
-            "rust_inline_tests" => num(self.rust_inline_tests),
+            "rust_declared_test_marker_lines" => num(self.rust_declared_test_marker_lines),
             "lean_files" => num(self.lean_files),
             "lean_lines" => num(self.lean_lines),
             "lean_theorems" => num(self.lean_theorems),
@@ -158,8 +196,8 @@ impl Facts {
                     Value::Str("fn declarations in crates/**/*.rs".into()),
                 ),
                 (
-                    "inline_tests".into(),
-                    Value::Str("#[test] markers in crates/**/*.rs".into()),
+                    "declared_test_marker_lines".into(),
+                    Value::Str("declared #[test] marker lines (trim(line) == #[test]) in crates/**/*.rs; not a test count, not a bound; residuals named at the counter claim site".into()),
                 ),
             ]),
             _ => return None,
@@ -207,9 +245,9 @@ pub fn compute_facts(contents: &Contents) -> Facts {
         true,
     );
     let functions: usize = rust.iter().map(|r| fn_rx.count_matches(&texts[*r])).sum();
-    let inline_tests: usize = rust
+    let declared_test_marker_lines: usize = rust
         .iter()
-        .map(|r| texts[*r].matches("#[test]").count())
+        .map(|r| count_declared_test_marker_lines(&texts[*r]))
         .sum();
 
     let mut direct_external: BTreeMap<String, String> = BTreeMap::new();
@@ -262,7 +300,7 @@ pub fn compute_facts(contents: &Contents) -> Facts {
         rust_files: rust.len(),
         rust_lines: rust.iter().map(|r| line_count(&texts[*r])).sum(),
         rust_functions: functions,
-        rust_inline_tests: inline_tests,
+        rust_declared_test_marker_lines: declared_test_marker_lines,
         lean_files: lean.len(),
         lean_lines: lean.iter().map(|r| texts[*r].matches('\n').count()).sum(),
         lean_theorems: theorems,
@@ -549,5 +587,69 @@ pub fn audit(contents: &Contents) -> AuditReport {
         lines_scanned,
         historical_notes,
         blocking,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::count_declared_test_marker_lines;
+
+    /// Lock section-5 fixture table: expected declared-marker
+    /// count fixed before the run. Counted lines are marked in
+    /// the comment; total 9.
+    #[test]
+    fn declared_marker_fixture_table_matches_lock_section5() {
+        let fixture = [
+            "#[test]",                // counted: honest own line
+            "    #[test]",            // counted: indented own line
+            "// #[test]",             // not counted
+            "let s = \"#[test]\";",   // not counted
+            "#[test] // trailing",    // not counted
+            "x.matches(\"#[test]\")", // not counted
+            "#[test] fn x() {}",      // not counted
+            "/*",
+            "#[test]", // counted: block-comment residual
+            "*/",
+            "#[cfg(any())] #[allow(dead_code)]", // same-line pair above (C1-C4)
+            "#[test]",                           // counted: C1-C4 residual
+            "fn a() {}",
+            "#[test]", // counted: pair below (C1-C4)
+            "#[cfg(any())] fn b() {}",
+            "fn outer() {",
+            "#[test]", // counted: nested fn (C5)
+            "fn inner() {}",
+            "}",
+            "#![cfg(any())]",
+            "#[test]", // counted: inner-cfg crate (C6)
+            "fn c() {}",
+            "#[cfg(any())]",
+            "fn enclosing() {",
+            "#[test]", // counted: enclosing cfg fn (C7)
+            "fn d() {}",
+            "}",
+            "let s = r#\"",
+            "#[test]", // counted: raw-string residual
+            "\"#;",
+        ]
+        .join("\n");
+        assert_eq!(count_declared_test_marker_lines(&fixture), 9);
+        assert_eq!(count_declared_test_marker_lines(""), 0);
+        // Own-line cfg above or below no longer excludes: the
+        // marker line is counted, per the narrowed claim.
+        assert_eq!(
+            count_declared_test_marker_lines("#[cfg(any())]\n#[test]\nfn a() {}\n"),
+            1
+        );
+        assert_eq!(
+            count_declared_test_marker_lines("#[test]\n#[cfg(any())]\nfn a() {}\n"),
+            1
+        );
+        // Macro-definition body marker line is counted too.
+        assert_eq!(
+            count_declared_test_marker_lines(
+                "macro_rules! gen {\n    () => {\n        #[test]\n        fn a() {}\n    }\n}\n"
+            ),
+            1
+        );
     }
 }

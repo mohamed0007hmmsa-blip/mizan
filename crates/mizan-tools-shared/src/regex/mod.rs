@@ -133,6 +133,13 @@ pub struct Regex {
     /// Folded possible first chars, when the pattern cannot match
     /// empty and every branch starts with a literal char.
     first_set: Option<FirstSet>,
+    /// Loop-head `Split`s (target of a back-edge `Jmp`): the
+    /// repetition points where backtracking can revisit the
+    /// same (pc, pos) state from many search starts.
+    loop_splits: Vec<bool>,
+    /// Whether failed loop-split states may be memoised across
+    /// search starts (see `prog_failure_cache_info`).
+    failure_cacheable: bool,
 }
 
 pub struct Match {
@@ -209,6 +216,7 @@ impl Regex {
         } else {
             first_chars(&node).map(FirstSet::from_set)
         };
+        let (failure_cacheable, loop_splits) = prog_failure_cache_info(&prog);
         Regex {
             prog,
             groups: parser.groups,
@@ -216,10 +224,44 @@ impl Regex {
             first,
             literals,
             first_set,
+            loop_splits,
+            failure_cacheable,
         }
     }
 
-    fn run_at(&self, text: &Rc<Vec<char>>, start: usize) -> Option<Match> {
+    /// Failure cache for one search, or `None` when
+    /// memoisation is unsound for this program (epsilon cycle;
+    /// see `prog_failure_cache_info`). There is deliberately
+    /// no text-length threshold: the old `text_len > 4096`
+    /// gate was a product-reachable cliff (silent-green
+    /// rung-6 held-out H-R1) — `audit_claims` applies stat
+    /// patterns per line, so a 4096-char digit-run line took
+    /// ~8.4 s unmemoised while 4097 chars took ~3 ms. The
+    /// soundness argument never depended on length, and the
+    /// cost on short texts is one small-buffer lookup per
+    /// loop-split visit plus a join frame, with no allocation
+    /// (see `FailSet`; patterns without a loop split are not
+    /// cacheable and pay nothing). Always-on removes the
+    /// cliff at every length instead of relocating it: even
+    /// a 64-char threshold would leave `.*.*.*b` at ~0.4 s
+    /// unmemoised just below it.
+    fn cache_for<'a>(&'a self, set: &'a mut FailSet) -> Option<FailCache<'a>> {
+        if self.failure_cacheable {
+            Some(FailCache {
+                set,
+                loop_splits: &self.loop_splits,
+            })
+        } else {
+            None
+        }
+    }
+
+    fn run_at(
+        &self,
+        text: &Rc<Vec<char>>,
+        start: usize,
+        cache: Option<FailCache>,
+    ) -> Option<Match> {
         // Empty caps when there are no groups: Save resizes, and
         // the common search path avoids an allocation per position.
         let caps = if self.groups == 0 {
@@ -228,7 +270,7 @@ impl Regex {
             vec![None; self.groups + 1]
         };
         let visited = Vec::new();
-        let (end, mut caps) = run(&self.prog, 0, text, start, caps, &visited)?;
+        let (end, mut caps) = run(&self.prog, 0, text, start, caps, &visited, cache)?;
         if caps.is_empty() {
             caps.push(None);
         }
@@ -276,6 +318,7 @@ impl Regex {
             }
             return None;
         }
+        let mut cache_set = FailSet::default();
         for start in from..=text.len() {
             if let Some(set) = &self.first_set {
                 if start >= text.len() || !set.contains(fold_char(text[start])) {
@@ -306,7 +349,8 @@ impl Regex {
                     continue;
                 }
             }
-            if let Some(m) = self.run_at(text, start) {
+            let cache = self.cache_for(&mut cache_set);
+            if let Some(m) = self.run_at(text, start, cache) {
                 return Some(m);
             }
         }
@@ -319,7 +363,9 @@ impl Regex {
         self.search_chars(text, 0).is_some()
     }
     pub fn match_at_start_chars(&self, text: &Rc<Vec<char>>) -> Option<Match> {
-        self.run_at(text, 0)
+        let mut cache_set = FailSet::default();
+        let cache = self.cache_for(&mut cache_set);
+        self.run_at(text, 0, cache)
     }
     pub fn find_iter_chars(&self, text: &Rc<Vec<char>>) -> Vec<Match> {
         let mut out = Vec::new();
@@ -336,12 +382,16 @@ impl Regex {
     /// Python `pattern.match(text)` (anchored at 0, not full).
     pub fn match_at_start(&self, text: &str) -> Option<Match> {
         let chars: Rc<Vec<char>> = Rc::new(text.chars().collect());
-        self.run_at(&chars, 0)
+        let mut cache_set = FailSet::default();
+        let cache = self.cache_for(&mut cache_set);
+        self.run_at(&chars, 0, cache)
     }
     /// Python `pattern.fullmatch(text)`.
     pub fn fullmatch(&self, text: &str) -> Option<Match> {
         let chars: Rc<Vec<char>> = Rc::new(text.chars().collect());
-        let m = self.run_at(&chars, 0)?;
+        let mut cache_set = FailSet::default();
+        let cache = self.cache_for(&mut cache_set);
+        let m = self.run_at(&chars, 0, cache)?;
         if m.end == chars.len() {
             Some(m)
         } else {
@@ -381,6 +431,178 @@ impl Regex {
 
 type Caps = Vec<Option<(usize, usize)>>;
 
+/// Memoised failed loop-split states for one search over one
+/// text.  Sound only when `prog_failure_cache_info` allows it:
+/// this engine has no backreferences, so whether the rest of
+/// the program can match from (pc, pos) never depends on the
+/// captures recorded so far; assertions and lookarounds depend
+/// only on pos and text.  The one context that could change
+/// the answer is the epsilon-loop guard (`visited`): a state
+/// that failed because the guard blocked an epsilon cycle
+/// might succeed with a different guard set.  Memoisation is
+/// therefore enabled only when the program's epsilon graph
+/// (Split/Jmp/Save/Assert/Look edges, i.e. transitions that
+/// consume nothing) is acyclic, which proves the guard can
+/// never block: revisiting an epsilon pc without consuming
+/// would be a cycle in that graph.  Initial `visited` is
+/// always empty at every `run` entry (search start or
+/// lookaround).  Only loop-head splits are memoised: those
+/// are the repetition states a search revisits from many
+/// starts (e.g. `[\d,]*` over a 62,060-char digit run in
+/// the product tree made plain backtracking quadratic in
+/// the run length, on top of the stack overflow).
+struct FailCache<'a> {
+    set: &'a mut FailSet,
+    loop_splits: &'a [bool],
+}
+
+/// Failure-cache set: inline small buffer, spilling to a
+/// hash set. Always-on memoisation (H-R1) puts a lookup on
+/// every loop-split visit, including short texts, where the
+/// first insert would otherwise allocate a hash table per
+/// search (measured: that allocation, not the hashing, was
+/// the visible short-text cost). Short searches record only
+/// a handful of failures, so they stay in the inline buffer
+/// with a linear scan and never allocate; long searches
+/// spill once and get O(1) lookups. The hash set uses a
+/// fast non-cryptographic hasher: keys are internal
+/// `(pc, pos)` integer pairs, never attacker-chosen strings,
+/// so hash-flooding resistance is not needed here. This is
+/// the rustc-hash FxHash multiply-rotate scheme, implemented
+/// locally to stay std-only.
+struct FailSet {
+    small: [(usize, usize); 16],
+    small_len: usize,
+    large:
+        Option<std::collections::HashSet<(usize, usize), std::hash::BuildHasherDefault<FxHasher>>>,
+}
+
+impl Default for FailSet {
+    fn default() -> Self {
+        FailSet {
+            small: [(0, 0); 16],
+            small_len: 0,
+            large: None,
+        }
+    }
+}
+
+impl FailSet {
+    fn contains(&self, key: &(usize, usize)) -> bool {
+        match &self.large {
+            Some(set) => set.contains(key),
+            None => self.small[..self.small_len].contains(key),
+        }
+    }
+    fn insert(&mut self, key: (usize, usize)) {
+        if let Some(set) = &mut self.large {
+            set.insert(key);
+        } else if self.small_len < self.small.len() {
+            if !self.small[..self.small_len].contains(&key) {
+                self.small[self.small_len] = key;
+                self.small_len += 1;
+            }
+        } else {
+            let mut set: std::collections::HashSet<
+                (usize, usize),
+                std::hash::BuildHasherDefault<FxHasher>,
+            > = self.small.iter().copied().collect();
+            set.insert(key);
+            self.large = Some(set);
+        }
+    }
+}
+
+#[derive(Default)]
+struct FxHasher {
+    hash: u64,
+}
+
+impl FxHasher {
+    fn add(&mut self, word: u64) {
+        // FxHash constant (golden-ratio derived, as in rustc-hash).
+        self.hash = (self.hash.rotate_left(5) ^ word).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+}
+
+impl std::hash::Hasher for FxHasher {
+    fn finish(&self) -> u64 {
+        self.hash
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(8) {
+            let mut buf = [0u8; 8];
+            buf[..chunk.len()].copy_from_slice(chunk);
+            self.add(u64::from_le_bytes(buf));
+        }
+    }
+    fn write_usize(&mut self, n: usize) {
+        self.add(n as u64);
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.add(n);
+    }
+}
+
+/// (memoisation sound?, per-pc loop-head-split flags)
+fn prog_failure_cache_info(prog: &[Inst]) -> (bool, Vec<bool>) {
+    let mut loop_splits = vec![false; prog.len()];
+    for inst in prog {
+        if let Inst::Jmp(target) = inst {
+            if matches!(prog.get(*target), Some(Inst::Split(..))) {
+                loop_splits[*target] = true;
+            }
+        }
+    }
+    // Iterative DFS cycle check on the epsilon graph.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Mark {
+        Open,
+        Done,
+    }
+    let mut marks: Vec<Option<Mark>> = vec![None; prog.len()];
+    let epsilon_edges = |pc: usize| -> Vec<usize> {
+        match &prog[pc] {
+            Inst::Split(a, b) => vec![*a, *b],
+            Inst::Jmp(target) => vec![*target],
+            Inst::Save(_) | Inst::Assert(_) | Inst::LookAhead { .. } | Inst::LookBehind { .. } => {
+                vec![pc + 1]
+            }
+            Inst::Char(..) | Inst::Any(_) | Inst::Class { .. } | Inst::Match => Vec::new(),
+        }
+    };
+    for root in 0..prog.len() {
+        if marks[root].is_some() {
+            continue;
+        }
+        // (pc, next edge index)
+        let mut stack: Vec<(usize, usize)> = vec![(root, 0)];
+        marks[root] = Some(Mark::Open);
+        while let Some(&(pc, edge)) = stack.last() {
+            let edges = epsilon_edges(pc);
+            if edge >= edges.len() {
+                marks[pc] = Some(Mark::Done);
+                stack.pop();
+                continue;
+            }
+            stack.last_mut().unwrap().1 += 1;
+            let next = edges[edge];
+            if next >= prog.len() {
+                continue;
+            }
+            match marks[next] {
+                Some(Mark::Open) => return (false, loop_splits),
+                Some(Mark::Done) => {}
+                None => {
+                    marks[next] = Some(Mark::Open);
+                    stack.push((next, 0));
+                }
+            }
+        }
+    }
+    (loop_splits.iter().any(|b| *b), loop_splits)
+}
+
 fn run(
     prog: &[Inst],
     mut pc: usize,
@@ -388,20 +610,53 @@ fn run(
     mut pos: usize,
     mut caps: Caps,
     visited: &[(usize, usize)],
+    mut cache: Option<FailCache>,
 ) -> Option<(usize, Caps)> {
+    // Iterative backtracking VM with an explicit heap stack.
+    //
+    // This used to recurse on every `Split`, so call-stack depth
+    // grew with the number of repetitions consumed (`.*`,
+    // `[\d,]*`, `\s*`, ... over a long line).  That overflowed
+    // the main-thread stack in `audit_claims --write-facts` on
+    // the product tree (single lines up to ~800k chars;
+    // silent-green rung 6).  The explicit stack below is an
+    // exact simulation of the recursive version: a `Split`
+    // pushes its second branch (with snapshots of caps and the
+    // epsilon-loop guard) and takes the first branch; any
+    // failure pops the most recent pushed branch.  Leftmost-
+    // first order, greediness, captures and guard semantics are
+    // unchanged; only the depth bound moves from call stack to
+    // heap.  Lookahead/lookbehind still call `run` recursively,
+    // but that depth is bounded by lookaround nesting in the
+    // pattern, never by text length.
+    enum Frame {
+        /// Second branch of a `Split`, to try on failure.
+        Branch {
+            pc: usize,
+            pos: usize,
+            caps: Caps,
+            visited: Vec<(usize, usize)>,
+        },
+        /// Marker below a memoised loop-split's branch frame:
+        /// popped only when both branches failed, recording
+        /// the split state as failed in the cache.
+        Join { pc: usize, pos: usize },
+    }
     // Epsilon-loop guard: (pc, pos) pairs seen since the last
     // consumed char on this path.  Prevents `(?:)*`-style hangs.
     let mut visited: Vec<(usize, usize)> = visited.to_vec();
+    let mut stack: Vec<Frame> = Vec::new();
     loop {
-        match &prog[pc] {
+        let failed = match &prog[pc] {
             Inst::Match => return Some((pos, caps)),
             Inst::Char(c, icase) => {
                 if pos < text.len() && char_eq(text[pos], *c, *icase) {
                     pos += 1;
                     pc += 1;
                     visited.clear();
+                    false
                 } else {
-                    return None;
+                    true
                 }
             }
             Inst::Any(dotall) => {
@@ -409,8 +664,9 @@ fn run(
                     pos += 1;
                     pc += 1;
                     visited.clear();
+                    false
                 } else {
-                    return None;
+                    true
                 }
             }
             Inst::Class {
@@ -422,71 +678,115 @@ fn run(
                     pos += 1;
                     pc += 1;
                     visited.clear();
+                    false
                 } else {
-                    return None;
+                    true
                 }
             }
             Inst::Split(a, b) => {
+                let (a, b) = (*a, *b);
+                let memoised = cache
+                    .as_ref()
+                    .is_some_and(|c| c.loop_splits.get(pc).copied().unwrap_or(false));
                 if visited.contains(&(pc, pos)) {
-                    return None;
+                    true
+                } else if memoised && cache.as_ref().is_some_and(|c| c.set.contains(&(pc, pos))) {
+                    // Known-failed repetition state: prune.
+                    true
+                } else {
+                    visited.push((pc, pos));
+                    if memoised {
+                        stack.push(Frame::Join { pc, pos });
+                    }
+                    stack.push(Frame::Branch {
+                        pc: b,
+                        pos,
+                        caps: caps.clone(),
+                        visited: visited.clone(),
+                    });
+                    pc = a;
+                    false
                 }
-                visited.push((pc, pos));
-                if let Some(r) = run(prog, *a, text, pos, caps.clone(), &visited) {
-                    return Some(r);
-                }
-                pc = *b;
             }
             Inst::Jmp(target) => {
+                let target = *target;
                 if visited.contains(&(pc, pos)) {
-                    return None;
+                    true
+                } else {
+                    visited.push((pc, pos));
+                    pc = target;
+                    false
                 }
-                visited.push((pc, pos));
-                pc = *target;
             }
             Inst::Save(slot) => {
+                let slot = *slot;
                 if visited.contains(&(pc, pos)) {
-                    return None;
+                    true
+                } else {
+                    visited.push((pc, pos));
+                    // Slots are 2*group (start) and 2*group+1 (end).
+                    let group = slot / 2;
+                    if group >= caps.len() {
+                        caps.resize(group + 1, None);
+                    }
+                    if slot % 2 == 0 {
+                        caps[group] = Some((pos, usize::MAX));
+                    } else if let Some((start, _)) = caps[group] {
+                        caps[group] = Some((start, pos));
+                    }
+                    pc += 1;
+                    false
                 }
-                visited.push((pc, pos));
-                // Slots are 2*group (start) and 2*group+1 (end).
-                let group = slot / 2;
-                if group >= caps.len() {
-                    caps.resize(group + 1, None);
-                }
-                if slot % 2 == 0 {
-                    caps[group] = Some((pos, usize::MAX));
-                } else if let Some((start, _)) = caps[group] {
-                    caps[group] = Some((start, pos));
-                }
-                pc += 1;
             }
             Inst::Assert(kind) => {
+                let kind = *kind;
                 if visited.contains(&(pc, pos)) {
-                    return None;
+                    true
+                } else {
+                    visited.push((pc, pos));
+                    if assert_ok(kind, text, pos) {
+                        pc += 1;
+                        false
+                    } else {
+                        true
+                    }
                 }
-                visited.push((pc, pos));
-                if !assert_ok(*kind, text, pos) {
-                    return None;
-                }
-                pc += 1;
             }
             Inst::LookAhead {
                 negated,
                 prog: sub,
                 groups,
             } => {
+                let (negated, groups) = (*negated, *groups);
                 if visited.contains(&(pc, pos)) {
-                    return None;
+                    true
+                } else {
+                    visited.push((pc, pos));
+                    let sub_caps = vec![None; groups + 1];
+                    // No length threshold here either (H-R1);
+                    // the sub-cache is still fresh per search
+                    // start, so lookahead-miss blowup across
+                    // starts (rung-6 H-R4) is NOT fixed by this.
+                    let (sub_cacheable, sub_loop_splits) = prog_failure_cache_info(sub);
+                    let mut sub_set = FailSet::default();
+                    let sub_cache = if sub_cacheable {
+                        Some(FailCache {
+                            set: &mut sub_set,
+                            loop_splits: &sub_loop_splits,
+                        })
+                    } else {
+                        None
+                    };
+                    let found = run(sub, 0, text, pos, sub_caps, &[], sub_cache);
+                    // Captures inside a positive lookahead are kept by
+                    // Python; none of the gates' patterns capture there.
+                    if found.is_some() == negated {
+                        true
+                    } else {
+                        pc += 1;
+                        false
+                    }
                 }
-                visited.push((pc, pos));
-                let sub_caps = vec![None; groups + 1];
-                let found = run(sub, 0, text, pos, sub_caps, &[]);
-                // Captures inside a positive lookahead are kept by
-                // Python; none of the gates' patterns capture there.
-                if found.is_some() == *negated {
-                    return None;
-                }
-                pc += 1;
             }
             Inst::LookBehind {
                 negated,
@@ -494,23 +794,66 @@ fn run(
                 groups,
                 width,
             } => {
+                let (negated, groups, width) = (*negated, *groups, *width);
                 if visited.contains(&(pc, pos)) {
-                    return None;
-                }
-                visited.push((pc, pos));
-                let found = if pos >= *width {
-                    let sub_caps = vec![None; groups + 1];
-                    match run(sub, 0, text, pos - width, sub_caps, &[]) {
-                        Some((end, _)) if end == pos => Some(()),
-                        _ => None,
-                    }
+                    true
                 } else {
-                    None
-                };
-                if found.is_some() == *negated {
-                    return None;
+                    visited.push((pc, pos));
+                    let found = if pos >= width {
+                        let sub_caps = vec![None; groups + 1];
+                        let (sub_cacheable, sub_loop_splits) = prog_failure_cache_info(sub);
+                        let mut sub_set = FailSet::default();
+                        let sub_cache = if sub_cacheable {
+                            Some(FailCache {
+                                set: &mut sub_set,
+                                loop_splits: &sub_loop_splits,
+                            })
+                        } else {
+                            None
+                        };
+                        match run(sub, 0, text, pos - width, sub_caps, &[], sub_cache) {
+                            Some((end, _)) if end == pos => Some(()),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    if found.is_some() == negated {
+                        true
+                    } else {
+                        pc += 1;
+                        false
+                    }
                 }
-                pc += 1;
+            }
+        };
+        if failed {
+            loop {
+                match stack.pop() {
+                    Some(Frame::Branch {
+                        pc: branch_pc,
+                        pos: branch_pos,
+                        caps: branch_caps,
+                        visited: branch_visited,
+                    }) => {
+                        pc = branch_pc;
+                        pos = branch_pos;
+                        caps = branch_caps;
+                        visited = branch_visited;
+                        break;
+                    }
+                    Some(Frame::Join {
+                        pc: join_pc,
+                        pos: join_pos,
+                    }) => {
+                        // Both branches of this loop-split
+                        // failed: memoise and keep failing.
+                        if let Some(c) = cache.as_mut() {
+                            c.set.insert((join_pc, join_pos));
+                        }
+                    }
+                    None => return None,
+                }
             }
         }
     }
@@ -1212,5 +1555,201 @@ fn fixed_width(node: &Node) -> Option<usize> {
                 None
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Flags, Regex};
+
+    /// Silent-green rung 6 regression: `run` used to recurse on
+    /// every `Split`, so stack depth grew with the number of
+    /// repetitions consumed.  `audit_claims --write-facts`
+    /// overflowed on the product tree: the stat-claim patterns
+    /// `(\d[\d,]*)\s+...` meet a 62,060-char digit run at
+    /// crates/mizan-atlas-tools/tests/atlas_partition_binding.rs
+    /// line 9311 (and single lines up to ~800k chars elsewhere).
+    /// Plain backtracking over that run is also quadratic in
+    /// its length (every search start re-consumes the run),
+    /// which is why the unlimited-stack run timed out; the
+    /// failed-state memoisation in `run` makes it linear.
+    /// These inputs overflowed (abort, exit 134) before the
+    /// iterative explicit-stack rewrite of `run`; they must
+    /// now complete.
+    #[test]
+    fn long_repetition_does_not_overflow_stack() {
+        // `.*` over a long line, matching and backtracking-fail.
+        let ctx = Regex::with_flags(r"files\b.*\blines\b", Flags::I);
+        let hit = format!("123 Rust files {} lines", "x".repeat(200_000));
+        assert!(ctx.is_match(&hit));
+        let miss = format!("123 Rust files {}", "x".repeat(200_000));
+        assert!(!ctx.is_match(&miss));
+        // `[\d,]*` over a long digit/comma run, capture intact.
+        let stat = Regex::new(r"(\d[\d,]*)\s+Rust files?\b");
+        let digits = format!("1{} Rust files", ",1".repeat(100_000));
+        let m = stat.search(&digits).expect("stat claim matches");
+        assert_eq!(m.group(1).map(|g| g.len()), Some(200_001));
+        // Same run with no following claim: every search start
+        // fails; without memoisation this is quadratic in the
+        // run length and does not finish in bounded time.
+        let no_claim = format!("1{} widgets", ",1".repeat(100_000));
+        assert!(!stat.is_match(&no_claim));
+        let zeros = "0".repeat(200_000);
+        assert!(!stat.is_match(&zeros));
+        // `\s*` / `\w+` over long runs (fn-declaration shape).
+        let fn_re = Regex::with_flags(r"^\s*fn\s+\w+", Flags::M);
+        let padded = format!("{}fn {}", " ".repeat(200_000), "a".repeat(50_000));
+        assert!(fn_re.is_match(&padded));
+    }
+
+    /// The iterative rewrite must preserve leftmost-first
+    /// backtracking, greediness, captures and the epsilon-loop
+    /// guard exactly.
+    #[test]
+    fn backtracking_semantics_preserved() {
+        let m = Regex::new(r"(ab|a)b").search("ab").expect("alt backtracks");
+        assert_eq!(m.group(1).as_deref(), Some("a"));
+        let m = Regex::new(r"(a+)(a*)").search("aaa").expect("greedy split");
+        assert_eq!(m.group(1).as_deref(), Some("aaa"));
+        assert_eq!(m.group(2).as_deref(), Some(""));
+        let m = Regex::new(r"a.*?b").search("axbxb").expect("lazy");
+        assert_eq!(m.as_str(), "axb");
+        let m = Regex::new(r"a.*b").search("axbxb").expect("greedy");
+        assert_eq!(m.as_str(), "axbxb");
+        assert!(
+            Regex::new(r"(?:)*a").is_match("a"),
+            "epsilon loop terminates"
+        );
+        // Nullable repeat body: epsilon cycle, memoisation must
+        // stay off and the guard must still terminate correctly.
+        assert!(Regex::new(r"(?:a?)*b").is_match("aaab"));
+        assert!(!Regex::new(r"(?:a?)*b").is_match("aaa"));
+        assert!(Regex::new(r"(?:a*)*b").is_match("aaab"));
+        assert!(Regex::new(r"a(?=b)b").is_match("ab"), "lookahead");
+        assert!(!Regex::new(r"a(?!b)b").is_match("ab"), "negative lookahead");
+        assert!(Regex::new(r"(?<=a)b").is_match("ab"), "lookbehind");
+    }
+
+    /// Silent-green rung 7 (H-R1): memoisation is now active
+    /// at every text length, including short texts where it
+    /// used to be off. These patterns are epsilon-acyclic
+    /// with loop splits, so the failure cache really is on
+    /// (asserted, not assumed); spans and captures must stay
+    /// exactly the leftmost-first backtracking results,
+    /// including cases where a failed loop state recorded
+    /// from one search start is pruned from another and where
+    /// captures recorded before the loop differ per start.
+    #[test]
+    fn memoised_short_text_semantics_preserved() {
+        // (pattern, text, expected (start, end, groups))
+        let cases: &[(&str, &str, Option<(usize, usize, &[Option<&str>])>)] = &[
+            // Greedy first star keeps everything; second empty.
+            (r"(a*)(a*)b", "aaab", Some((0, 4, &[Some("aaa"), Some("")]))),
+            (r"(a*)(a*)b", "aaa", None),
+            // Both pluses must share: backtrack first down.
+            (r"(a+)(a+)b", "aaab", Some((0, 4, &[Some("aa"), Some("a")]))),
+            (r"(a+)(a+)b", "aab", Some((0, 3, &[Some("a"), Some("a")]))),
+            (r"(a+)(a+)b", "ab", None),
+            // Stat shape: first start fails after consuming,
+            // the match is the later digit run; the recorded
+            // failures must not prune it.
+            (
+                r"(\d[\d,]*)\s+lines\b",
+                "123 456 lines",
+                Some((4, 13, &[Some("456")])),
+            ),
+            (r"(\d[\d,]*)\s+lines\b", "123 456 widgets", None),
+            (
+                r"(\d[\d,]{4,})\s+(?:Rust\s+)?lines\b",
+                "12,345 Rust lines",
+                Some((0, 17, &[Some("12,345")])),
+            ),
+            // Alternation inside a star: greedy takes "ab",
+            // backtracks to "a" so the trailing b can match.
+            (r"(?:ab|a)*b", "aab", Some((0, 3, &[]))),
+            (r"(?:ab|a)*b", "aba", Some((0, 2, &[]))),
+            (r"(?:ab|a)*b", "aa", None),
+            // Lazy and greedy dot loops, hit and miss.
+            (r"a.*?b", "axbxb", Some((0, 3, &[]))),
+            (r"a.*b", "axbxb", Some((0, 5, &[]))),
+            (r".*.*b", "aaab", Some((0, 4, &[]))),
+            (r".*.*b", "aaa", None),
+            // Bounded repeat then star over the same class.
+            (r"a{2,}b", "aaab", Some((0, 4, &[]))),
+            (r"a{2,}b", "ab", None),
+            // Word/space loops with captures on both sides.
+            (
+                r"(\w+)\s+(\w+)",
+                "  foo bar",
+                Some((2, 9, &[Some("foo"), Some("bar")])),
+            ),
+            // Lookahead whose subprogram has a loop split.
+            (r"(?=\d+$)\d+", "123", Some((0, 3, &[]))),
+            (r"(?=\d+$)\d+", "12a", None),
+        ];
+        for (pattern, text, expected) in cases {
+            let re = Regex::new(pattern);
+            assert!(
+                re.failure_cacheable,
+                "{pattern}: test must exercise the memoised path"
+            );
+            let got = re.search(text);
+            match (got, expected) {
+                (None, None) => {}
+                (Some(m), Some((start, end, groups))) => {
+                    assert_eq!((m.start, m.end), (*start, *end), "{pattern} on {text:?}");
+                    for (i, group) in groups.iter().enumerate() {
+                        assert_eq!(
+                            m.group(i + 1).as_deref(),
+                            *group,
+                            "{pattern} on {text:?} group {}",
+                            i + 1
+                        );
+                    }
+                }
+                (got, expected) => panic!(
+                    "{pattern} on {text:?}: got {:?}, expected {:?}",
+                    got.map(|m| (m.start, m.end)),
+                    expected.map(|(s, e, _)| (s, e))
+                ),
+            }
+        }
+    }
+
+    /// H-R1 cliff regression: the exact rung-6 shapes at
+    /// n=4096 (previously ~8.4 s release for the digit miss,
+    /// >15 s timeout for `.*.*.*b`) must now complete in
+    /// bounded time, with no cliff against n=4097. The bound
+    /// is deliberately generous (loaded 1.5-CPU box, debug
+    /// build) while still far below the pre-fix times.
+    #[test]
+    fn memo_threshold_cliff_removed_at_4096() {
+        use std::time::{Duration, Instant};
+        let stat = Regex::new(r"(\d[\d,]{4,})\s+(?:Rust\s+)?(?:physical\s+|indexed\s+)?lines\b");
+        assert!(stat.failure_cacheable);
+        for n in [4096usize, 4097] {
+            let text = "1".repeat(n);
+            let t = Instant::now();
+            assert!(!stat.is_match(&text), "digit miss n={n}");
+            assert!(
+                t.elapsed() < Duration::from_secs(5),
+                "digit miss n={n} took {:?} (cliff is back?)",
+                t.elapsed()
+            );
+        }
+        // Hit at the same length still captures the whole run.
+        let hit = format!("{} lines", "1".repeat(4096));
+        let m = stat.search(&hit).expect("digit hit n=4096");
+        assert_eq!(m.group(1).map(|g| g.len()), Some(4096));
+        let triple = Regex::new(r".*.*.*b");
+        assert!(triple.failure_cacheable);
+        let text = "a".repeat(4096);
+        let t = Instant::now();
+        assert!(!triple.is_match(&text), "triple-dot miss n=4096");
+        assert!(
+            t.elapsed() < Duration::from_secs(5),
+            "triple-dot miss n=4096 took {:?} (cliff is back?)",
+            t.elapsed()
+        );
     }
 }

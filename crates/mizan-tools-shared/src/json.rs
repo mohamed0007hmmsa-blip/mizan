@@ -8,7 +8,12 @@
 //! Canonical [`Value`]: `Int(String)` arbitrary precision,
 //! `Arr`/`Obj` insertion-ordered. `RawNum(raw, is_int_syntax)` is
 //! produced only by the Publish/GatesA flavors, which preserve the
-//! source token.
+//! source token. GatesB/Atlas/SmallTools/Seal preserve integer
+//! syntax exactly at any magnitude (no float degradation), compare
+//! int/float exactly, and GatesB/Atlas/SmallTools refuse parse
+//! nesting beyond 128 total containers typed (Seal 2000, GatesA
+//! 400, Publish uncapped — declared residuals; dumps/repr/eq/drop
+//! recursion on hand-constructed deep values is not capped).
 
 use crate::pytext::{py_repr_str_flavor, ReprFlavor};
 use std::cmp::Ordering;
@@ -287,9 +292,10 @@ impl Value {
             _ => None,
         }
     }
-    /// Python `==`, flavor-exact (int/float exactness differs:
-    /// gates-b f64 fallback beyond 2^53, seal exact decimal,
-    /// publish i128-clamped + f64).
+    /// Python `==`, flavor-exact (int/float comparison is exact
+    /// decimal-text for GatesB/Atlas/SmallTools/Seal; Publish
+    /// i128-clamped + f64 and GatesA f64 fallback are declared
+    /// legacy residuals, unchanged).
     pub fn py_eq_flavor(&self, other: &Value, flavor: Flavor) -> bool {
         match (self, other) {
             (Value::Null, Value::Null) => true,
@@ -512,19 +518,33 @@ fn numeric_eq(a: &Value, b: &Value, flavor: Flavor) -> bool {
     }
 }
 
+/// Python `int == float`, decided exactly (grade6 Decision 2):
+/// non-finite or non-integral float is never equal; an integral
+/// finite float is compared by its exact decimal text against the
+/// normalised integer text, with `-0.0` normalised to `0`. The
+/// integer text is never converted to f64 on this path, so
+/// `2^63+1 == 2^63.0` is false as in Python. GatesA keeps its
+/// legacy f64 fallback (declared residual); Publish never reaches
+/// here (its own arm in `numeric_eq`).
 fn int_float_eq(int_text: &str, f: f64, flavor: Flavor) -> bool {
-    if flavor == Flavor::Seal {
-        if !f.is_finite() || f.fract() != 0.0 {
-            return false;
+    if flavor == Flavor::GatesA {
+        if f.is_finite() && f.fract() == 0.0 && f.abs() < 9.007_199_254_740_992e15 {
+            return int_text == format!("{}", f as i64);
         }
-        return format!("{f:.0}") == int_text;
+        return int_text.parse::<f64>().is_ok_and(|x| x == f);
     }
-    // gates-b
-    if f.is_finite() && f.fract() == 0.0 && f.abs() < 9.007_199_254_740_992e15 {
-        int_text == format!("{}", f as i64)
-    } else {
-        int_text.parse::<f64>().is_ok_and(|x| x == f)
+    if !f.is_finite() || f.fract() != 0.0 {
+        return false;
     }
+    if !int_text.bytes().any(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let int_norm = normalize_int(int_text);
+    if f == 0.0 {
+        // Covers -0.0: Python `0 == -0.0` is True.
+        return int_norm == "0";
+    }
+    format!("{f:.0}") == int_norm
 }
 
 pub fn dedup(pairs: &[(String, Value)]) -> Vec<(String, Value)> {
@@ -874,6 +894,24 @@ impl Parser {
             _ => {}
         }
         self.skip_ws();
+        // Grade6 Decision 3: GatesB/Atlas/SmallTools cap total
+        // container depth (array+object combined; `depth` is the
+        // container-path length, siblings do not accumulate) at
+        // 128. A container starting at depth 128 would be the
+        // 129th, so refuse typed; scalars inside 128 containers
+        // (depth 128, non-container peek) still parse. Refusal
+        // happens before recursing deeper, so depth 10,000
+        // returns this error instead of aborting. Parse only:
+        // dumps/repr/eq/drop on hand-constructed deep values is
+        // a declared residual.
+        if matches!(
+            self.flavor,
+            Flavor::GatesB | Flavor::Atlas | Flavor::SmallTools
+        ) && depth >= 128
+            && matches!(self.peek(), Some('{') | Some('['))
+        {
+            return Err(ParseError("Maximum nesting depth exceeded (128)".into()));
+        }
         match self.peek() {
             Some('{') => self.object(depth),
             Some('[') => self.array(depth),
@@ -1239,8 +1277,10 @@ impl Parser {
         let start = self.pos;
         if self.flavor == Flavor::SmallTools {
             // Lax grammar: -?digits*(.digits*)?([eE][+-]?digits*)?
-            // then i64 (degrading huge ints to float) or f64; parse
-            // failures surface the Rust error text verbatim.
+            // Integer syntax is preserved exactly at any magnitude
+            // (normalised: `01` -> `1`, `-0` -> `0`); float syntax
+            // is f64. Parse failures (e.g. sign-only `-`) surface
+            // the Rust error text verbatim.
             if self.peek() == Some('-') {
                 self.pos += 1;
             }
@@ -1272,13 +1312,13 @@ impl Parser {
                     .map(Value::Float)
                     .map_err(|e| ParseError(e.to_string()));
             }
-            return match text.parse::<i64>() {
-                Ok(i) => Ok(Value::Int(i.to_string())),
-                Err(_) => text
-                    .parse::<f64>()
-                    .map(Value::Float)
-                    .map_err(|e| ParseError(e.to_string())),
-            };
+            if text.bytes().any(|b| b.is_ascii_digit()) {
+                return Ok(Value::Int(normalize_int(&text)));
+            }
+            return text
+                .parse::<f64>()
+                .map(Value::Float)
+                .map_err(|e| ParseError(e.to_string()));
         }
         if self.flavor == Flavor::GatesA {
             // Lax: consume [-0-9.eE+]* then f64-parse.
@@ -1368,11 +1408,9 @@ impl Parser {
                 if is_float {
                     Value::Float(text.parse().unwrap_or(f64::NAN))
                 } else {
-                    match text.parse::<i64>() {
-                        Ok(i) => Value::Int(i.to_string()),
-                        // Declared atlas limit: huge ints degrade.
-                        Err(_) => Value::Float(text.parse().unwrap_or(f64::NAN)),
-                    }
+                    // Exact Int text at any magnitude (strict
+                    // grammar already validated; `-0` -> `0`).
+                    Value::Int(normalize_int(&text))
                 }
             }
             _ => {
