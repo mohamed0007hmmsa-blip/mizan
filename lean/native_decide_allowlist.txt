@@ -1,0 +1,13 @@
+# Exact native_decide tactic-count allowlist (2026-12-29).
+# Format: <File.lean> <exact comment-stripped tactic count>
+# Ratchet: check_no_native_decide.sh fails on ANY mismatch --
+# a count above the line, a count below it (stale headroom), a
+# native_decide in a file not listed here, or a listed file that
+# no longer exists. Lowering a count requires lowering its line
+# in the same reviewed change; raising one requires the same.
+# Total: 47 tactics in 4 files. Each use depends on a
+# per-theorem native_decide axiom, disclosed by #print axioms.
+MixedDirect.lean 14
+DatasetDirect.lean 12
+CrosslingualDirect.lean 12
+LeaderboardDirect.lean 9

@@ -25,6 +25,9 @@ echo "lean $VER (pinned $PIN)"
 # Via sh, not ./count.sh: files uploaded through the GitHub API can
 # lose the executable bit, which made CI fail with exit 126.
 sh ./count.sh
+# native_decide ratchet: exact allowlist (47 tactics / 4 files),
+# fails on any extra, missing, or outside-file use.
+sh ./check_no_native_decide.sh
 OUT="${OUT:-.olean-out}"
 mkdir -p "$OUT"
 export LEAN_PATH="$OUT"
@@ -59,8 +62,18 @@ for f in files:
         m = re.match(r"import\s+([A-Za-z0-9_'.]+)", line)
         if m:
             top = m.group(1).split(".")[0]
-            if top in mods and top != f[:-5]:
+            if top == f[:-5]:
+                print(f"FAIL self-import: {f}", file=sys.stderr); sys.exit(1)
+            if top in mods:
                 ds.add(top)
+            elif top not in ("Init", "Lean"):
+                # Missing local module (or an undeclared external
+                # dependency: this corpus is core-only, no
+                # Mathlib/Std) must fail here, loudly, not as a
+                # confusing compile error or a stale-olean pass.
+                print(f"FAIL missing import {m.group(1)} in {f}: "
+                      "not a local module and not Lean core (Init/Lean)",
+                      file=sys.stderr); sys.exit(1)
     deps[f[:-5]] = ds
 done, order = set(), []
 while len(order) < len(files):
