@@ -90,3 +90,41 @@ This is not a claim of world-first. Private or unindexed work may exist.
 - Segments without a bound Lean file: 72/164. For those, the triple is code, explanation, and assumptions without proof, declared openly rather than hidden.
 - Token counts are a declared estimate, not a specific model's tokenizer.
 - This was an isolated prototype measurement; product integration is after the running merge round, with review.
+
+## Atlas binds itself (2026-12-27, integrated in the product; 36/36 since 2026-12-28 rung10)
+
+The triple binding is now applied to Atlas itself in the shipped
+tree, not in an isolated packet. Denominator declared (36 named
+segments, denominator lock v2 rung10 expansion 2026-12-28): the 33
+segments of crate `mizan-atlas-tools`, the two `reproduce_atlas`
+segments in `mizan-small-tools` (items 34-35), and the gate segment
+`crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs` itself
+(item 36 of 36), bound to the same standard. Declared residual:
+`outside_denominator` lists the 11 other `mizan-gates-a` segments,
+and every segment of every other crate is outside this denominator
+by declaration (36 named segments only, of 234 proof-map entries).
+Per segment, `proof-map/atlas-selfbind-registry.json`,
+`proof-map/ATLAS-SELFBIND-EXPLANATION.md` and
+`lean/AtlasSelfBind.lean` bind source and proof-card fingerprints,
+correspondence level, proof-map Lean link, contract text,
+extracted items (1311 fn of 1640 items under the declared syntactic
+scope; 0 of 36 segments without extracted items) and the
+deterministic explanation. The Rust gate `check_atlas_selfbind`
+regenerates and verifies all three byte-for-byte and is wired in
+CI traceability; the Lean file's 59 theorems all print no axioms.
+Behavioral obligations (obligations lock v3, 2026-12-28): 230
+registered executable obligations (at least 4 per segment, at least
+8 in each segment with at least 50 extracted fn; distinct body-named
+target fn 107 of 1311, naming-inflation guard), each with a named
+planted fault, gate-enforced floors. An append-only local hash-chain anchor
+(`proof-map/atlas-anchor.json`, outside the `--write` regeneration
+path) detects a coordinated rewrite of the bound set while the
+anchor file is intact.
+
+Limits, inseparable from those counts: model-level binding plus
+sampled behavioral obligations plus local anchor only — not code
+correctness, not Rust = Lean execution equivalence, not
+completeness over the 1311 extracted fn. Rewriting the anchor file
+too is detected only once an anchor root is published outside the
+repo, which is pending Mohamed's decision (no key generated in
+his identity).
