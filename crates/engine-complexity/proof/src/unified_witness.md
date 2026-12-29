@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/unified_witness.rs` (474 lines, 18 functions, 6 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/unified_witness.rs` (474 lines, 18 functions, 6 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `f70573b420f994fcdbf0753f1e7d187531d29b701ed0a35ab4fa52a19b83125d`
@@ -23,8 +23,9 @@ Merged decoding/mutual puncture protection; direct model of file own logic in le
 
 Parent dual/syndrome mechanisms are inputs (syndrome decoder still partial), trial-division vs Miller-Rabin primality decision, error kinds not text; field/presentation/calibration boundaries remain; model != executed Rust.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/infer_select.rs` (1220 lines, 37 functions, 6 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/infer_select.rs` (1220 lines, 37 functions, 6 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `924086807449189921212692e32b8385abfd8916ada1c9c3f800d945d18d97c4`
@@ -20,8 +20,9 @@ v2 generalized weakness inference: feature-conditional logistic likelihood rows 
 
 Diagnostic only, not enabled: clean held-out not passed (research/infer-select-20261221.md clean_heldout=false, enabled=false); logistic rows, calibration fit, lookahead value and simulation gains are empirical, matched simulation favours v2 by construction, Rust-Lean correspondence tested not proven.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/tests/shortcut_gate_adversarial.rs` (394 lines, 9 functions, 7 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/tests/shortcut_gate_adversarial.rs` (394 lines, 9 functions, 7 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `739248bba9e137baf35c66a98c8bea1c5397c9e932d29f5225e4db06f46159cc`
@@ -21,8 +21,9 @@ Governing shortcut-gate laws model-proven in Lean (gate admission/rejection, opt
 
 Model != executed Rust: correspondence differential-tested, not extracted; stub-oracle scope declared in source report. Executed Rust not proven equal to the Lean model; tests sample behavior, they do not prove the whole program.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify
