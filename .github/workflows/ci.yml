@@ -15,7 +15,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  RUSTUP_TOOLCHAIN: stable
+  RUSTUP_TOOLCHAIN: "1.88.0"
 
 jobs:
   rust:
@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.88.0
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
@@ -35,7 +35,16 @@ jobs:
       - name: Build
         run: cargo build --workspace --locked
       - name: Test
-        run: cargo test --workspace --locked
+        # Declared skips only: no Lean / no saved runs in this job.
+        # Skipped tests are excluded from pass claims (silent-green
+        # gate); the lean job runs axiom tests for real below.
+        env:
+          MIZAN_ALLOW_DECLARED_SKIPS: "1"
+        run: |
+          cargo test --workspace --locked -- --nocapture 2>&1 | tee /tmp/test.log
+          skips=$(grep -c "SKIP declared" /tmp/test.log || true)
+          echo "DECLARED SKIPS (excluded from pass claims): $skips (expected 27 = 14 saved-runs + 13 lean)"
+          test "$skips" -eq 27
       - name: Documentation
         env:
           RUSTDOCFLAGS: -D warnings
@@ -47,16 +56,26 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.88.0
       - uses: Swatinem/rust-cache@v2
       - name: Build workspace and examples
         run: cargo build --workspace --all-targets --locked
       - name: Direct Rust tests (incl. proptest/fuzz harnesses)
-        run: cargo test --workspace --all-targets --locked
+        env:
+          MIZAN_ALLOW_DECLARED_SKIPS: "1"
+        run: |
+          cargo test --workspace --all-targets --locked -- --nocapture 2>&1 | tee /tmp/test.log
+          skips=$(grep -c "SKIP declared" /tmp/test.log || true)
+          echo "DECLARED SKIPS (excluded from pass claims): $skips (expected 27)"
+          test "$skips" -eq 27
 
   lean:
     name: Lean proofs (pinned toolchain)
     runs-on: ubuntu-latest
+    # build.sh compiles the corpus; the axiom gate then recompiles
+    # audit copies with a generated #print axioms for EVERY
+    # declaration (full-corpus run measured ~16 min at --jobs 6
+    # locally, 2026-12-26), so the job budget covers both.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -68,8 +87,17 @@ jobs:
         run: lean --version
       - name: Build proofs and check axioms
         run: sh lean/build.sh
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.88.0
       - uses: Swatinem/rust-cache@v2
+      # Checker-hole gate (2026-12-26): generated #print axioms
+      # for every extracted declaration, fail-closed on sorryAx,
+      # undeclared axioms, and native_decide outside the exact
+      # allowlist. The old grep in build.sh only saw prints that
+      # already existed in-file (705/5,160 theorems had none).
+      - name: Axiom gate tests for real (Lean present, no skips)
+        env:
+          MIZAN_REQUIRE_LEAN: "1"
+        run: cargo test --locked -p mizan-gates-a --test axiom_gate --test silent_green
       - name: Axiom gate (every declaration printed, allowlist exact)
         run: cargo run --locked -p mizan-gates-a --bin check_axiom_gate -- --dir lean --allowlist crates/mizan-gates-a/allowlist/corpus_allowlist.json --jobs 4
 
@@ -79,19 +107,68 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.88.0
       - uses: Swatinem/rust-cache@v2
+      # Rust gate binaries (converted from the former Python tools in
+      # tools/*.py, differential-tested against them). Explicit
+      # --root/--source: the gates-b binaries default to their
+      # executable's grandparent, which under cargo run is target/.
       - name: Build traceability gate binaries
         run: cargo build --locked -p mizan-gates-a -p gates-b
       - name: Proof-map gate (every Rust segment mapped, cards fresh)
         run: cargo run --locked -p mizan-gates-a --bin check_proof_map
+      # Atlas self-binding (2026-12-27; 26 segments 2026-12-28 lock
+      # v1): registry, explanation and lean/AtlasSelfBind.lean must
+      # equal deterministic regeneration from the live tree for the
+      # 26 named denominator segments (23 mizan-atlas-tools +
+      # reproduce_atlas x2 in mizan-small-tools + the gate segment
+      # itself), 178 registered behavioral obligations validated (at least 4 per segment, at least 8 in big segments, distinct body-named target fn 92 of 663), and
+      # the append-only anchor chain verified fail-closed.
+      # Model-level binding plus sampled obligations plus local
+      # anchor, not Rust=Lean; no silent skip. Behavioral
+      # obligations execute in the workspace test job above.
+      - name: Atlas self-binding gate (26 segments, model-level + obligations + local anchor)
+        run: cargo run --locked -p mizan-gates-a --bin check_atlas_selfbind
+      - name: Atlas anchor check (hash chain, fail-closed)
+        run: cargo run --locked -p mizan-gates-a --bin check_atlas_selfbind -- --anchor-check
       - name: Premise registry (binding integrity; unlinked leaves declared)
         run: cargo run --locked -p gates-b --bin check_premise_registry -- --root . --allow-unlinked --allow-stale-hash
       - name: Organization ratchet (duplication does not rise)
         run: cargo run --locked -p mizan-gates-a --bin check_organization
+      - name: Research provenance gate
+        run: sh research/check_provenance.sh
       - name: Claims audit (docs numbers match code; FACTS.json fresh)
         run: cargo run --locked -p gates-b --bin audit_claims -- --source .
+      # Never-again registry (2026-12-26): fail-closed registry
+      # structure, canonical denominators, claim-line form.
       - name: Never-again registry gate
         run: cargo run --locked -p gates-b --bin check_never_again
+      # No-jump checker corpus extraction (2026-12-26): the
+      # claim-checking mode needs a claims file; extraction here
+      # proves the checker reads the shipped corpus and reports
+      # print-axioms coverage. Claim files are checked with
+      # `check_no_jump check --lean-dir lean --claims FILE
+      # [--axiom-report REPORT]` when a claim is made.
       - name: No-jump corpus extraction
         run: cargo run --locked -p gates-b --bin check_no_jump -- extract --lean-dir lean
+      # Atlas general gate (pattern v8, yellow lock + amendment
+      # 2026-12-28): Rust parser silent-green scan, other
+      # languages lexical, denominator manifest over every
+      # regular file under crates except the target/ artifact
+      # class. Anchor + fingerprint + macro identifier multiset
+      # pinned literal below; updating any pin is a deliberate
+      # reviewed change (fingerprint/macro pin need non-author
+      # review), never auto-updated. Pins detect drift; a
+      # coordinated tree+pin rewrite in one commit is not
+      # resisted (declared).
+      - name: Atlas general gate (declared root crates, pinned)
+        run: >
+          cargo run --locked -p mizan-atlas-tools --bin atlas_general_gate --
+          --root crates
+          --anchor 0f77a3af8bbcffcf8e6d657f380d9a70c6ef0965f9b38459c1ada07adbabedfc
+          --fingerprint 4f4c48c180056098d2381f2692323ef1657c4eb57808cbc849482e0184b0165e
+          --macro-pin 'crates/engine-verify/tests/proptest_scoring.rs::proptest![prop_coherent_exact_ideal_penalty_zero,prop_raw_contradictory_never_exact_never_perfect,prop_score_violations_invariants]'
+          --macro-pin 'crates/engine-verify/tests/proptest_scoring.rs::proptest![prop_monotonicity_worsening_never_helps]'
+          --macro-pin 'crates/engine-verify/tests/proptest_scoring.rs::proptest![prop_exact_ideal_characterisation]'
+          --macro-pin 'crates/engine-verify/tests/proptest_scoring.rs::proptest![prop_from_json_arbitrary_no_panic,prop_parse_answer_text_arbitrary_no_panic,prop_parse_symbol_answer_arbitrary_no_panic]'
+          --macro-pin 'crates/engine-verify/tests/proptest_scoring.rs::proptest![prop_closeness_verdict_first_dominance,prop_profile_json_roundtrip]'
