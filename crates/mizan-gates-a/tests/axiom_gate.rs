@@ -1,8 +1,11 @@
 //! Planted-fault regression tests for check_axiom_gate.
 //! Honest fixtures must PASS; every planted fault must be REJECTED
-//! with its named violation kind. Lean-dependent: if no Lean binary
-//! is found the test skips unless MIZAN_REQUIRE_LEAN=1 (then it
-//! fails loudly rather than passing silently).
+//! with its named violation kind. Lean-dependent.
+//! SILENT-GREEN GATE (2026-12-28): no Lean binary FAILS LOUDLY by
+//! default. Declared skip only with MIZAN_ALLOW_DECLARED_SKIPS=1
+//! (CI rust jobs set it visibly; CI lean job runs these tests with
+//! Lean installed and MIZAN_REQUIRE_LEAN=1). Skipped tests must
+//! never be counted as passes in any claim.
 use mizan_gates_a::axiom_gate::*;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -18,7 +21,12 @@ fn lean_or_skip() -> Option<PathBuf> {
                 std::env::var("MIZAN_REQUIRE_LEAN").is_err(),
                 "MIZAN_REQUIRE_LEAN=1 but no lean binary found"
             );
-            eprintln!("SKIP: no lean binary");
+            assert_eq!(
+                std::env::var("MIZAN_ALLOW_DECLARED_SKIPS").as_deref(),
+                Ok("1"),
+                "no lean binary: failing loudly instead of silent-green                  pass; set MIZAN_ALLOW_DECLARED_SKIPS=1 only for a                  declared skip excluded from pass claims"
+            );
+            eprintln!("SKIP declared (MIZAN_ALLOW_DECLARED_SKIPS=1): no lean binary");
             None
         }
     }
