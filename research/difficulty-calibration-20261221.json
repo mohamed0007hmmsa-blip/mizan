@@ -1,4 +1,16 @@
 {
+ "provenance": {
+  "legacy": true,
+  "recorded_at": "2026-12-29",
+  "original_file_date": "2026-12-21",
+  "inputs": [
+   "saved section: saved-run rows (sol_wave1, noise_*, distort_*, relational_compare_*, spatial_*) as recorded in this file",
+   "fresh section: fresh-run rows (relational, mosaic, nested_depth3, relational_fixed_*, spatial) as recorded in this file",
+   "exact generating command and input file paths were not recorded in the original file and are unknown"
+  ],
+  "commit": "unknown",
+  "note": "Provenance object added 2026-12-29 during repo-fixes round; it records what is known about this legacy file and explicitly marks the generating commit/command unknown rather than reconstructing them. Data sections unchanged."
+ },
  "saved": {
   "sol_wave1": {
    "counts": {

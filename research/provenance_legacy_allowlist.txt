@@ -1,0 +1,27 @@
+# Exact legacy allowlist for check_provenance.sh (2026-12-29).
+# These 19 pre-existing research/*.json files predate the
+# provenance requirement and are exempt by exact name only.
+# Any other research/*.json without a provenance object fails;
+# a stale entry (file gone) also fails. Adding a name here is
+# a reviewed change, never a way to silence a new file.
+external-text-experiment-practical-c-20261220-claude-prompts.json
+external-text-experiment-practical-c-20261220-summary.json
+external-text-experiment-practical-c-20261220.json
+independent-reproduction-20261221.json
+integrity-seal-current-retest-20261220-seq2.json
+integrity-seal-current-retest-20261220-seq3.json
+integrity-seal-current-retest-20261220-seq5.json
+integrity-seal-current-retest-20261220.json
+integrity-seal-sol-all-branches-20261220-seq4.json
+integrity-seal-sol-all-branches-20261220-seq6.json
+publish-evidence-20261220-stale-claim.json
+publish-evidence-20261220.json
+publish-evidence-20261221.json
+publish-evidence-audit-protocol-20261220.json
+publish-evidence-combined-20261220.json
+publish-evidence-current-retest-20261220.json
+publish-evidence-incident-protocol-20261220.json
+publish-evidence-integrity-seal-20261220.json
+run-seals-posthoc-20261221.json
+code-atlas-generalization-20261220/results.json
+code-atlas-zk-20261220/results.json
