@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-cli/examples/adversarial_dump.rs` (191 lines, 7 functions, 4 inline tests at snapshot)
+- **Segment:** `crates/engine-cli/examples/adversarial_dump.rs` (191 lines, 7 functions, 4 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-cli`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `24d239fce025d9769e57a9e655317ac4e60c35cc292dd2bc797ebe104351cd88`
@@ -21,8 +21,9 @@ Governing laws of its pure helpers in lean/EmpiricalExamples.lean with Rust empi
 
 Model != executed Rust: correspondence differential-tested, not extracted; stub-oracle scope declared in source report. Example output may contain private task data and is not headline evidence; f64 arithmetic, wall timings, downstream library behaviour and simulation outcomes are empirical, not proven.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

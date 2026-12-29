@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/examples/infer_kernel_pred_measure.rs` (1054 lines, 27 functions, 1 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/examples/infer_kernel_pred_measure.rs` (1054 lines, 27 functions, 1 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `8b7b3073c4274781c78920b9da8c23a3454c85dfeaffdc394135cf9b7833fa80`
@@ -20,8 +20,9 @@ Governing laws of its pure helpers in lean/EmpiricalMeasure.lean with Rust empir
 
 Example output may contain private task data and is not headline evidence; f64 arithmetic, wall timings, downstream library behaviour and simulation outcomes are empirical, not proven.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

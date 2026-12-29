@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/complexity.rs` (6169 lines, 134 functions, 17 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/complexity.rs` (6169 lines, 134 functions, 17 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `f10e191046f41b092ed1d61e83120b864de27ae3ffa86dbe45957477575ef005`
@@ -21,8 +21,9 @@ Complexity mechanism bounds/refutations; next11 team5: hand-mutated empty semant
 
 Concrete mechanisms and difficulty empirical.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

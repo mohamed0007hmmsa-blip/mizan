@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-cli/src/battery.rs` (3584 lines, 80 functions, 37 inline tests at snapshot)
+- **Segment:** `crates/engine-cli/src/battery.rs` (3584 lines, 80 functions, 37 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-cli`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `4bd12bfd1594350b1782fb3a2eb07375b655a2db96f178206848c44ee8ed05ad`
@@ -22,8 +22,9 @@ Distinct battery/admission/track separation; mandatory shortcut-gate admission a
 
 CLI orchestration/provider behavior tested; gate bounds named baselines only.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

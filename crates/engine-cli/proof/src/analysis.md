@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-cli/src/analysis.rs` (2338 lines, 77 functions, 31 inline tests at snapshot)
+- **Segment:** `crates/engine-cli/src/analysis.rs` (2338 lines, 77 functions, 31 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-cli`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `b3d02c6ad288bc83e890b5ba1ac88453a1d290465cfb2b8bc9dea03279302cde`
@@ -25,8 +25,9 @@ Wilson/Hoeffding/empirical-Bernstein intervals (coverage conditional on declared
 
 Descriptive analysis, not construct validity; interval coverage conditional on declared premise, dependence/adaptive refuted; e-values conditional on per-stream factor premise declared not discharged in replay, so no headline gating.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

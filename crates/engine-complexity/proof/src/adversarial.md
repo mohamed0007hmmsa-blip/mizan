@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/adversarial.rs` (793 lines, 17 functions, 7 inline tests at snapshot)
+- **Segment:** `crates/engine-complexity/src/adversarial.rs` (793 lines, 17 functions, 7 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `be45d3246de5a195de4b0439934e850a5e9350a90765fdde7ed6473482cc570b`
@@ -22,8 +22,9 @@ Direct model of suite own logic in lean/AdversarialDirect.lean (2026-12-24 team3
 
 Sub-mechanisms (fuzz/audit/correspondence/mutation/spec/stereotypy) are inputs, detail wording not modelled; search effectiveness/difficulty empirical; model != executed Rust.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

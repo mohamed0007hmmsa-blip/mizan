@@ -140,17 +140,38 @@ impl Track {
 /// while the anticheat/memorization gate refuses (currently
 /// 0/11 PASS, so every report is diagnostic -- the honest
 /// state, not a bug).
+///
+/// Fields are private (A11, 2026-12-28): the only constructor
+/// in the product is [`headline_status`], so a caller cannot
+/// forge `HeadlineStatus { passing: 11, required: 11,
+/// refusals: vec![] }` by struct literal and print an ALLOWED
+/// banner the gate never granted. Counts are read through the
+/// getters; `failing()` is derived from `refusals`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeadlineStatus {
-    /// Branches that obtained a headline permit.
-    pub passing: usize,
-    /// Branches required for a headline.
-    pub required: usize,
-    /// `(branch, refusal reasons)` for every refused branch.
-    pub refusals: Vec<(String, Vec<String>)>,
+    passing: usize,
+    required: usize,
+    refusals: Vec<(String, Vec<String>)>,
 }
 
 impl HeadlineStatus {
+    /// Branches that obtained a headline permit.
+    pub fn passing(&self) -> usize {
+        self.passing
+    }
+    /// Branches required for a headline.
+    pub fn required(&self) -> usize {
+        self.required
+    }
+    /// `(branch, refusal reasons)` for every refused branch.
+    pub fn refusals(&self) -> &[(String, Vec<String>)] {
+        &self.refusals
+    }
+    /// Branches refused a headline permit (derived, never stored
+    /// separately, so it cannot disagree with `refusals`).
+    pub fn failing(&self) -> usize {
+        self.refusals.len()
+    }
     /// True only when every required branch passed.
     pub fn allowed(&self) -> bool {
         self.refusals.is_empty() && self.passing == self.required && self.required > 0
@@ -189,18 +210,39 @@ pub fn headline_status() -> HeadlineStatus {
     }
 }
 
+/// One next-step sentence for a newcomer reading the report,
+/// shared by the markdown banner and the JSON headline object
+/// so the two formats cannot drift. A headline needs BOTH the
+/// anticheat/memorization gate and branch-validity for every
+/// branch -- anticheat alone never opens it.
+fn headline_next_step(status: &HeadlineStatus) -> &'static str {
+    if status.allowed() {
+        "Next step: every required branch passed both the anticheat/memorization gate and branch-validity; quote the per-track rows beside any overall number, never the overall alone."
+    } else {
+        "Next step: read the per-track rows below as diagnostics only; a headline needs every branch to pass both the anticheat/memorization gate and branch-validity -- see the refusal reasons below."
+    }
+}
+
 fn headline_banner_md(status: &HeadlineStatus) -> String {
     if status.allowed() {
         return format!(
-            "**Headline status: ALLOWED ({}/{} branches pass the anticheat/memorization gate).**\n\n",
-            status.passing, status.required
+            "**Headline status: ALLOWED (pass {}/{}, fail {}/{} branches; anticheat/memorization gate + branch-validity).**\n\n{}\n\n",
+            status.passing(),
+            status.required(),
+            status.failing(),
+            status.required(),
+            headline_next_step(status)
         );
     }
     let mut out = format!(
-        "**Headline status: REFUSED ({}/{} branches pass the anticheat/memorization gate) -- this report is diagnostic / non-headline. Do not quote any number below as a headline score.**\n\nRefusal reasons by branch:\n",
-        status.passing, status.required
+        "**Headline status: REFUSED (pass {}/{}, fail {}/{} branches; anticheat/memorization gate + branch-validity) -- this report is diagnostic / non-headline. Do not quote any number below as a headline score.**\n\n{}\n\nRefusal reasons by branch:\n",
+        status.passing(),
+        status.required(),
+        status.failing(),
+        status.required(),
+        headline_next_step(status)
     );
-    for (branch, reasons) in &status.refusals {
+    for (branch, reasons) in status.refusals() {
         out.push_str(&format!("- `{branch}`: {}\n", reasons.join("; ")));
     }
     out.push('\n');
@@ -209,7 +251,7 @@ fn headline_banner_md(status: &HeadlineStatus) -> String {
 
 fn headline_json(status: &HeadlineStatus) -> String {
     let refusals: Vec<String> = status
-        .refusals
+        .refusals()
         .iter()
         .map(|(branch, reasons)| {
             format!(
@@ -223,12 +265,18 @@ fn headline_json(status: &HeadlineStatus) -> String {
             )
         })
         .collect();
+    // Additive fields only (D10, 2026-12-28): failing_branches
+    // and next_step are new; no existing key renamed/removed,
+    // and both counts are derived from the gate status, never
+    // written by hand.
     format!(
-        "{{\"status\":\"{}\",\"label\":\"{}\",\"passing_branches\":{},\"required_branches\":{},\"refusals\":[{}]}}",
+        "{{\"status\":\"{}\",\"label\":\"{}\",\"passing_branches\":{},\"required_branches\":{},\"failing_branches\":{},\"next_step\":{},\"refusals\":[{}]}}",
         if status.allowed() { "allowed" } else { "refused" },
         status.label(),
-        status.passing,
-        status.required,
+        status.passing(),
+        status.required(),
+        status.failing(),
+        engine_core::json_str(headline_next_step(status)),
         refusals.join(",")
     )
 }
@@ -1599,19 +1647,37 @@ mod tests {
         // registry is 0/11, so both formats must say REFUSED /
         // diagnostic with per-branch reasons, never headline.
         let status = headline_status();
-        assert_eq!(status.required, 11);
+        assert_eq!(status.required(), 11);
         assert_eq!(
-            status.passing, 0,
+            status.passing(),
+            0,
             "registry changed: update this test deliberately"
         );
-        assert_eq!(status.refusals.len(), 11);
+        assert_eq!(status.refusals().len(), 11);
+        assert_eq!(status.failing(), 11);
         assert!(!status.allowed());
         assert_eq!(status.label(), "diagnostic_non_headline");
-        assert!(status.refusals.iter().all(|(_, r)| !r.is_empty()));
+        assert!(status.refusals().iter().all(|(_, r)| !r.is_empty()));
         let e = entry_from_jsonl("m", "note", SAMPLE).unwrap();
         let md = render_markdown(std::slice::from_ref(&e));
-        assert!(md.contains("Headline status: REFUSED (0/11"), "{md}");
+        // D10 (2026-12-28): explicit derived pass AND fail
+        // counts plus a next-step line naming both gates.
+        assert!(
+            md.contains(&format!(
+                "Headline status: REFUSED (pass {}/{}, fail {}/{}",
+                status.passing(),
+                status.required(),
+                status.failing(),
+                status.required()
+            )),
+            "{md}"
+        );
         assert!(md.contains("diagnostic / non-headline"), "{md}");
+        assert!(md.contains("Next step:"), "{md}");
+        assert!(
+            md.contains("anticheat/memorization gate and branch-validity"),
+            "{md}"
+        );
         for branch in engine_audit::anticheat_gate::REQUIRED_BRANCHES {
             assert!(
                 md.contains(&format!("`{branch}`:")),
@@ -1629,8 +1695,14 @@ mod tests {
         );
         assert!(json.contains("\"passing_branches\":0"), "{json}");
         assert!(json.contains("\"required_branches\":11"), "{json}");
+        // Additive D10 fields; old keys above stay intact and
+        // the whole document still parses as JSON.
+        assert!(json.contains("\"failing_branches\":11"), "{json}");
+        assert!(json.contains("\"next_step\":\"Next step:"), "{json}");
+        assert!(json.contains("branch-validity"), "{json}");
+        assert!(JsonValue::parse(&json).is_ok(), "{json}");
         // Empty report is still labelled, never a silent headline.
-        assert!(render_markdown(&[]).contains("REFUSED (0/11"));
+        assert!(render_markdown(&[]).contains("REFUSED (pass 0/11, fail 11/11"));
         assert!(render_json(&[]).contains("\"status\":\"refused\""));
     }
 
@@ -1795,6 +1867,15 @@ mod tests {
         // + JSON headline object (0/11, per-branch reasons), and
         // again 2026-12-26 (worker D, H1) for the explicit RAW /
         // no-closeness-vector labelling of mean content error.
+        // Re-baselined once 2026-12-28 (Track D gate 1) after a
+        // line-by-line diff audit: before-D render was already
+        // 43407 (C branch-validity refusal reasons had grown
+        // the banner past the 35369 pin -- declared C debt, red
+        // before D); D10 then added only the derived
+        // pass/fail counts + next-step line in markdown and
+        // the additive failing_branches/next_step JSON fields.
+        // Synthetic data rows/numbers were deep-equal in the
+        // audit; nothing else moved.
         let a = entry_from_jsonl("A", "note", SAMPLE).unwrap();
         let b = entry_from_jsonl(
             "B",
@@ -1812,10 +1893,10 @@ mod tests {
         assert!(rendered.contains("Mean content error (RAW, no F1/baseline vector)"));
         assert!(rendered.contains("raw_unaccompanied_no_closeness_vector"));
         assert!(rendered.contains("unavailable_scalar_rows_no_drawings"));
-        assert_eq!(rendered.len(), 35369, "fingerprint len {}", rendered.len());
+        assert_eq!(rendered.len(), 43853, "fingerprint len {}", rendered.len());
         assert_eq!(
             fnv1a(&rendered),
-            0x21da_ef78_6567_e7dd,
+            0x6f47_180a_63b2_c415,
             "fingerprint {:016x}",
             fnv1a(&rendered)
         );
