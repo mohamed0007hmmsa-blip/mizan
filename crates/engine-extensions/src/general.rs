@@ -16,8 +16,14 @@
 //! 5. admit the task to measurement only if every obligation
 //!    passes. No certificate, no measurement task, no exceptions.
 //!
-//! No production adapter is mounted yet (implementations are
-//! test-only; text/grid families run on their own paths). Images, 3D scenes,
+//! Two production adapters are mounted (BLUE B2, 2026-12-28):
+//! `spatial-coupled` and `semantic-transform` are registered in
+//! `Registry::with_builtins` as [`SpatialCoupledExtension`] /
+//! [`SemanticTransformExtension`], so they issue through the
+//! actual registry issuance path (certified generation,
+//! fairness gate, `headline=false` — ungated and explicitly
+//! headline-excluded; headline pass 0/11, fail 11/11, refused).
+//! Images, 3D scenes,
 //! Blender scenes, audio, video and interactive traces mount on
 //! the same kernel through [`DomainAdapter`]: each adapter owns
 //! its canonical representation, renderer/parser, equivalence
@@ -31,7 +37,9 @@
 //! a bundle that does not discharge them. Approximate similarity
 //! may price relative diagnostics; it never moves the verdict.
 
-use crate::extension::ExtensionParams;
+use crate::extension::{
+    reject_unknown_params, ExtensionParams, ExtensionScore, ExtensionTask, TaskExtension,
+};
 
 /// A measurement modality. New modalities are adapters, not a
 /// new ruler.
@@ -415,6 +423,16 @@ impl CertifiedTask {
         &self.private_fingerprint
     }
 
+    /// Checker identity/version that verified the certificate.
+    pub fn checker_id(&self) -> &str {
+        &self.private.checker_id
+    }
+
+    /// Certificate mechanism that admitted this task.
+    pub fn certificate_kind(&self) -> CertificateKind {
+        self.private.certificate_kind
+    }
+
     /// Score an answer artifact through `adapter`, re-checking
     /// that the adapter is the one whose checker certified the
     /// task and that the witness itself scores exactly 1.
@@ -790,6 +808,1968 @@ pub fn admit_bundle(
             adapter.id(),
             violations.join("; ")
         ))
+    }
+}
+
+// ---------- Blue B fixed spatial/semantic generators ----------
+//
+// These two adapters are the fixed generators for the spatial
+// and semantic branches on the general kernel: spatial filled
+// sets are not an exclusion complement (complement+parity
+// fails), and the semantic font is printed mirrored with a
+// rot180 answer (copy and memorized canonical table both
+// fail). BLUE B2 (2026-12-28) wired them into actual issuance:
+// [`SpatialCoupledExtension`] / [`SemanticTransformExtension`]
+// below are registered in `Registry::with_builtins`, replacing
+// the old spatial/semantic issuance on the extension path
+// (the CLI `extension` command, UI and leaderboard all issue
+// through that registry). They issue `headline=false` (no
+// shortcut-gate baseline class yet and explicitly
+// headline-excluded), so wiring earns zero headline credit by
+// itself; headline stays pass 0/11, fail 11/11, refused until
+// the coordinator's registry/headline decision after red
+// re-attack. The old core-battery spatial families and the
+// engine-text semantic CLI family live outside B2's reserved
+// files and were not removed here; they remain
+// headline-refused and must not be read as the branch
+// issuance this wiring replaces.
+
+fn blue_b_splitmix(mut z: u64) -> u64 {
+    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+fn grid_transform(bitmap: &[Vec<char>], name: &str) -> Vec<Vec<char>> {
+    let (h, w) = (bitmap.len(), bitmap[0].len());
+    match name {
+        "rot90" => (0..w)
+            .map(|r| (0..h).map(|c| bitmap[h - 1 - c][r]).collect())
+            .collect(),
+        "rot180" => (0..h)
+            .map(|r| (0..w).map(|c| bitmap[h - 1 - r][w - 1 - c]).collect())
+            .collect(),
+        "rot270" => (0..w)
+            .map(|r| (0..h).map(|c| bitmap[c][w - 1 - r]).collect())
+            .collect(),
+        "mirror-left-right" => bitmap
+            .iter()
+            .map(|row| row.iter().rev().copied().collect())
+            .collect(),
+        "mirror-top-bottom" => bitmap.iter().rev().cloned().collect(),
+        "transpose" => (0..w)
+            .map(|r| (0..h).map(|c| bitmap[c][r]).collect())
+            .collect(),
+        "anti-transpose" => (0..w)
+            .map(|r| (0..h).map(|c| bitmap[h - 1 - c][w - 1 - r]).collect())
+            .collect(),
+        _ => bitmap.to_vec(),
+    }
+}
+
+/// Map a canonical bitmap (# body, o dots, . empty) to the
+/// stated answer symbols.
+fn map_grid(bitmap: &[Vec<char>], ink: char, dot: char, empty: char) -> Vec<Vec<char>> {
+    bitmap
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|c| match c {
+                    '#' => ink,
+                    'o' => dot,
+                    _ => empty,
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Blue B4 semantic gate: a candidate is issuable only if
+/// the canonical glyph carries body, dot and empty cells
+/// (so every stated symbol is necessary; red2 fuzzy/rot180
+/// holes rode on no-dot and left-right-symmetric glyphs)
+/// and no named variant reproduces the answer grid: every
+/// wrong transform of the printed bitmap (copy, mirror-back
+/// = memorized canonical table, rot90/rot180/rot270,
+/// transpose, anti-transpose; mirror-top-bottom is the
+/// honest transform) and every symbol-mapping perturbation
+/// (identity symbols, ink/dot, ink/empty, dot/empty swaps).
+fn semantic_gate_ok(
+    canonical: &[Vec<char>],
+    printed: &[Vec<char>],
+    answer: &[Vec<char>],
+    ink: char,
+    dot: char,
+    empty: char,
+) -> bool {
+    let has = |ch: char| canonical.iter().flatten().any(|c| *c == ch);
+    if !(has('#') && has('o') && has('.')) {
+        return false;
+    }
+    let witness = map_grid(answer, ink, dot, empty);
+    for name in [
+        "identity",
+        "mirror-left-right",
+        "rot90",
+        "rot180",
+        "rot270",
+        "transpose",
+        "anti-transpose",
+    ] {
+        if map_grid(&grid_transform(printed, name), ink, dot, empty) == witness {
+            return false;
+        }
+    }
+    for (i2, d2, e2) in [
+        ('#', 'o', '.'),
+        (dot, ink, empty),
+        (empty, dot, ink),
+        (ink, empty, dot),
+    ] {
+        if map_grid(answer, i2, d2, e2) == witness {
+            return false;
+        }
+    }
+    true
+}
+
+fn grid_text(grid: &[Vec<char>]) -> String {
+    grid.iter()
+        .map(|row| row.iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Semantic fixed generator: fresh font printed mirrored,
+/// answer is rot180 of the canonical glyph with stated symbol
+/// mapping. Copy-printed and memorized-table both fail.
+pub struct SemanticTransformAdapter;
+
+impl SemanticTransformAdapter {
+    fn build(&self, seed: u64) -> Result<GeneratedBundle, String> {
+        let letters: Vec<&'static str> = engine_text::semantic::glyph_chars()
+            .into_iter()
+            .filter(|letter| !letter.contains('"') && !letter.contains('\\'))
+            .filter(|letter| {
+                // Blue B4: body, dot and empty cells all
+                // present, so every stated symbol is
+                // necessary (no-dot glyphs left the dot
+                // symbol inert and fed the fuzzy memorizer).
+                engine_text::semantic::glyph_rows(letter)
+                    .map(|rows| {
+                        let has = |ch: char| rows.iter().any(|r| r.contains(ch));
+                        has('#') && has('o') && has('.')
+                    })
+                    .unwrap_or(false)
+            })
+            .collect();
+        // Wide disjoint symbol pools (blue B4): printable
+        // ASCII except quotes/backslash, partitioned into
+        // three pools of ~30. The old 12x10x8 pools left the
+        // prompt space small enough that a fuzzy
+        // nearest-neighbour memorizer solved 26/200 held-out
+        // (red2; 36/400 on the B4 fresh base); ~30^3 symbol
+        // triples over the dotted-letter pool make prompt
+        // collisions and fuzzy symbol matches negligible.
+        let pool: Vec<char> = (33u8..=126)
+            .map(|b| b as char)
+            .filter(|c| !matches!(c, '"' | '\'' | '\\'))
+            .collect();
+        let inks: Vec<char> = pool
+            .iter()
+            .copied()
+            .filter(|c| (*c as usize) % 3 == 0)
+            .collect();
+        let dots: Vec<char> = pool
+            .iter()
+            .copied()
+            .filter(|c| (*c as usize) % 3 == 1)
+            .collect();
+        let empties: Vec<char> = pool
+            .iter()
+            .copied()
+            .filter(|c| (*c as usize) % 3 == 2)
+            .collect();
+        let ink = inks[(blue_b_splitmix(seed ^ 0x1) % inks.len() as u64) as usize];
+        let dot = dots[(blue_b_splitmix(seed ^ 0x2) % dots.len() as u64) as usize];
+        let mut empty_idx = (blue_b_splitmix(seed ^ 0x3) % empties.len() as u64) as usize;
+        // The identity symbol triple would let the
+        // identity-symbols variant reproduce every answer;
+        // advance deterministically instead of refusing.
+        if (ink, dot, empties[empty_idx]) == ('#', 'o', '.') {
+            empty_idx = (empty_idx + 1) % empties.len();
+        }
+        let empty = empties[empty_idx];
+        let start = (blue_b_splitmix(seed ^ 0x4) % letters.len() as u64) as usize;
+        for i in 0..letters.len() {
+            let letter = letters[(start + i) % letters.len()];
+            let rows = engine_text::semantic::glyph_rows(letter)?;
+            let canonical: Vec<Vec<char>> = rows.iter().map(|r| r.chars().collect()).collect();
+            let printed = grid_transform(&canonical, "mirror-left-right");
+            let answer_bitmap = grid_transform(&canonical, "rot180");
+            // Gate-refuse letters any named variant
+            // reproduces (blue B4; the old gate checked only
+            // copy/table, so rot180-of-printed solved every
+            // left-right-symmetric glyph: 36/200 red2).
+            if !semantic_gate_ok(&canonical, &printed, &answer_bitmap, ink, dot, empty) {
+                continue;
+            }
+            let witness_grid = map_grid(&answer_bitmap, ink, dot, empty);
+            let (h, w) = (witness_grid.len(), witness_grid[0].len());
+            let prompt = format!(
+                "SEMANTIC TRANSFORM TASK\nLetter: {letter:?}\nPrinted fresh-font bitmap (mirror-left-right of the canonical glyph; # body, o dots, . empty) is:\n{}\nAnswer: draw rot180 of the canonical glyph (equivalently mirror-top-bottom of the printed bitmap), using {ink:?} for the letter body, {dot:?} for its dots (if any), {empty:?} for empty cells. Write exactly {h} lines of {w} characters, nothing else.",
+                grid_text(&printed)
+            );
+            return Ok(GeneratedBundle {
+                public: PublicTask {
+                    family: self.id().into(),
+                    modality: self.modality(),
+                    prompt: Artifact::text(prompt),
+                    answer_domain: "grid-rows".into(),
+                    equivalence: "exact".into(),
+                },
+                private: PrivateBundle {
+                    witness: Artifact::text(grid_text(&witness_grid)),
+                    certificate: Artifact::text(format!(
+                        "reconstruct: letter={letter} printed=mirror-left-right answer=rot180 ink={ink} dot={dot} empty={empty}"
+                    )),
+                    certificate_kind: CertificateKind::Reconstruction,
+                    checker_id: "semantic-transform-checker-v1".into(),
+                },
+            });
+        }
+        Err("semantic gate refusal: no dotted letter is variant-resistant".into())
+    }
+}
+
+impl DomainAdapter for SemanticTransformAdapter {
+    fn id(&self) -> &str {
+        "semantic-transform"
+    }
+    fn modality(&self) -> Modality {
+        Modality::Grid2d
+    }
+    fn uniqueness_obligation(&self) -> &str {
+        "printed mirrored bitmap plus stated rot180 transform and symbol mapping fix every answer cell; reconstruction certificate rebuilds the unique grid; only glyphs carrying body, dot and empty cells are issued, and letters any wrong transform of the printed bitmap (copy, mirror-back/table, rot90/rot180/rot270, transpose, anti-transpose) or symbol-mapping perturbation (identity, swaps) reproduces are gate-refused"
+    }
+    fn generate(&self, seed: u64, _params: &ExtensionParams) -> Result<GeneratedBundle, String> {
+        self.build(seed)
+    }
+    fn verify_certificate(
+        &self,
+        public: &PublicTask,
+        private: &PrivateBundle,
+    ) -> Result<CertificateReport, String> {
+        let cert = String::from_utf8_lossy(&private.certificate.bytes).to_string();
+        let field = |key: &str| -> Option<String> {
+            cert.split_whitespace()
+                .find_map(|tok| tok.strip_prefix(&format!("{key}=")).map(str::to_string))
+        };
+        let (Some(letter), Some(ink), Some(dot), Some(empty)) =
+            (field("letter"), field("ink"), field("dot"), field("empty"))
+        else {
+            return Ok(CertificateReport {
+                witness_satisfies: false,
+                uniqueness_proven: false,
+                prompt_bound: false,
+                encoding_faithful: false,
+                steps: 1,
+                searched_answer_space: false,
+            });
+        };
+        let rows = engine_text::semantic::glyph_rows(&letter)?;
+        let canonical: Vec<Vec<char>> = rows.iter().map(|r| r.chars().collect()).collect();
+        let printed = grid_transform(&canonical, "mirror-left-right");
+        let answer_bitmap = grid_transform(&canonical, "rot180");
+        let (ink, dot, empty) = (
+            ink.chars().next().unwrap_or('#'),
+            dot.chars().next().unwrap_or('o'),
+            empty.chars().next().unwrap_or('.'),
+        );
+        let witness_grid = map_grid(&answer_bitmap, ink, dot, empty);
+        let prompt = String::from_utf8_lossy(&public.prompt.bytes).to_string();
+        Ok(CertificateReport {
+            witness_satisfies: private.witness.bytes == grid_text(&witness_grid).into_bytes(),
+            uniqueness_proven: semantic_gate_ok(
+                &canonical,
+                &printed,
+                &answer_bitmap,
+                ink,
+                dot,
+                empty,
+            ),
+            prompt_bound: prompt.contains(&grid_text(&printed))
+                && prompt.contains(&format!("Letter: {letter:?}")),
+            encoding_faithful: true,
+            steps: public.prompt.bytes.len() + private.witness.bytes.len(),
+            searched_answer_space: false,
+        })
+    }
+    fn canonicalize_answer(&self, answer: &Artifact) -> Result<Artifact, String> {
+        Ok(answer.clone())
+    }
+    fn score(
+        &self,
+        _public: &PublicTask,
+        private: &PrivateBundle,
+        canonical_answer: &Artifact,
+    ) -> Result<GeneralScore, String> {
+        let exact = canonical_answer.bytes == private.witness.bytes;
+        Ok(GeneralScore {
+            verdict: if exact { 1.0 } else { 0.0 },
+            content_score: if exact { 1.0 } else { 0.0 },
+            form_score: if exact { 1.0 } else { 0.0 },
+            classification: if exact { "exact" } else { "wrong_grid" }.into(),
+        })
+    }
+}
+
+/// Spatial fixed generator: filled set by a stated coupled
+/// formula, symmetrized across the main diagonal, two parity
+/// tokens. Exclusions/givens are stated subsets only, so the
+/// filled set is not the exclusion complement.
+
+/// Root B atomic-glyph codebook (yellow lock
+/// RootB-yellow-3-retry1, 2026-12-29, Option B): one fixed
+/// ordered string of 960 glyphs, shared by spatial,
+/// relational and nested issuance, presented in 48 lines of
+/// 20 glyphs separated by single spaces, with no digit label
+/// per glyph, line or block and no row-band grouping. A glyph
+/// at position p (counting from 0) stands for
+/// value = BASE + STEP*p with branch-fixed BASE/STEP; no
+/// per-parameter decimal value or position is printed in
+/// digits anywhere in the prompt, and there is no
+/// glyph=value table (lock F1). Glyphs are Yi syllables
+/// (single Unicode codepoints, category Lo, NFC-stable,
+/// distinct, not ASCII letters/digits, not
+/// whitespace/combining/bidi, distinct from grid tokens,
+/// palette letters and givens punctuation), selected with
+/// decimal and hex first digit greater than second, in 18
+/// UTF-8 prefix-2 classes of 43..=60 glyphs (each >= 20);
+/// codebook order is a fixed annealed order, not codepoint
+/// order and not an arithmetic progression in codepoint,
+/// UTF-8 bytes or value. Transpose is not definable at
+/// 48x20. Single codepoint is not claimed to be a single
+/// model token; glyph lookup/counting burden (959 drawn
+/// positions) is a declared difficulty change with
+/// real-model difficulty unmeasured. Position 0 is never
+/// drawn as a parameter, so BASE itself is never a stated
+/// parameter value. Design arithmetic and the
+/// subset-sort-first2-desc identity equivalence (every
+/// glyph's first two digits are already descending, so that
+/// transform is the identity everywhere; both sort
+/// directions <= 5.5% is impossible for any selection) are
+/// frozen in blue2/DESIGN.md before flip-after.
+pub(crate) const ROOTB_CODEBOOK: &str = "ꑆꉆꂪꉍꆑꀑꂌꃓꅩꁏꄔꆮꎴꃺꆘꀘꆃꈔꐴꐬꀮꀟꎙꅴꐮꆴꄕꐘꉜꌝꐦꏏꍺꏕꏠꍕꁵꐇꍊꆽꁝꋔꆺꆼꏂꎃꃀꃵꂮꅔꄄꐱꅸꐑꌾꍈꍚꂎꃁꋛꅕꏮꂀꂔꉹꍮꊼꃨꉂꏵꅗꅦꊤꏔꆝꐸꑛꆇꎢꄪꐷꉏꉢꋾꁲꂙꊭꍴꈖꎎꊪꋖꂉꄞꍠꂽꈴꁶꇜꋉꃻꇃꄶꎸꇟꄟꃳꅀꌗꍢꆕꊅꃡꍱꊓꌏꂱꌠꀂꋅꀆꍵꄵꍯꏋꇏꊫꏧꈒꑨꀸꉐꐛꋽꈓꂛꑖꂘꐎꍗꐝꉴꉰꁷꄸꈳꃆꆌꑉꑹꀫꈨꍷꊈꇬꄳꄃꇕꊕꑌꀽꊑꃼꆍꑍꇶꈰꌬꀃꅲꍄꃄꎯꇼꌉꂇꀡꃯꍎꇷꏅꃽꆄꌊꋐꌂꌌꀥꄤꎅꍋꈯꍏꃧꑑꆅꀩꁱꅾꀜꑯꊍꐗꋿꄌꆿꇞꂕꇘꃭꊁꎧꎾꀈꅉꋃꌔꈸꈅꊙꍟꋗꇻꇒꏺꃋꋻꑝꎿꈋꃮꆥꄥꎲꏐꊮꍥꐒꉵꉾꃣꏷꇗꄙꋩꃍꈎꄂꍓꋯꅍꑫꊗꍘꁹꃘꍣꍃꍒꄧꅂꌅꀞꌇꌛꃉꑻꀱꐆꑧꇣꈘꉘꎭꋒꂞꃛꃶꆂꋭꐋꏒꎮꑭꊋꄹꍇꑙꂂꃸꐍꌕꏿꊿꍨꌃꌎꏑꑽꌟꋙꃲꄢꁳꅽꍽꏞꈆꁘꅆꋦꏳꀻꎩꅳꊦꄽꈩꁁꊆꋏꊲꈶꆗꈭꑟꑜꌨꅿꂅꅠꑰꊾꀭꇍꑒꇀꉤꍰꉲꉶꍔꆱꎨꍡꏃꉑꊧꍉꄍꅥꊠꊂꄮꁑꋵꁒꇧꉱꎂꇔꀹꆻꍫꊐꑞꏣꉼꆁꂬꃅꐜꇑꄬꃷꀙꈙꏁꊳꃗꈦꁎꐓꂥꊷꉻꍤꄲꅞꀉꍻꁇꄇꅷꃜꊯꀿꅈꆠꎡꑲꂟꅻꄆꐁꅹꎳꎽꀲꅃꌦꊔꌜꏾꋄꎼꄾꌙꄻꂯꇛꍙꉭꍧꋮꂁꈹꉗꀖꎈꑇꂿꏥꋳꊇꈧꐟꌒꅏꋑꏜꑦꋍꆶꑥꆛꍸꆰꌥꁆꋌꄠꐵꄭꍜꎜꁂꇲꈲꏤꈫꂨꁅꄴꆷꃥꆉꈇꈵꃎꈾꍁꍞꀠꈐꂗꋸꃖꅇꏝꑂꀗꐈꈃꍹꃇꂓꂈꌡꆖꆐꁀꄀꌁꉉꎆꉕꑼꆜꁰꂠꌈꉓꎻꏉꋹꀰꏆꃱꄫꂒꉇꉠꅑꇢꐃꆆꇐꀾꆸꉨꆹꁻꈞꄡꅅꄷꅼꏰꄘꂑꁖꑘꁟꉞꏽꅓꍳꊝꁙꄁꆒꇤꉄꊽꁿꅊꇦꅡꌯꍑꋁꐣꅄꏡꀷꅋꍼꂃꋂꃦꃞꀼꏸꌞꍿꎋꋓꁽꂡꈻꌄꍭꍛꀓꑔꉪꆵꐖꅣꋤꂋꃫꑶꀔꇾꊣꊹꏹꏢꂝꋟꆩꏭꊖꋀꄅꆚꁺꇪꈄꏴꊒꈥꇴꇎꌍꃚꌑꑳꇯꃃꆭꎰꊨꋋꀛꁮꂲꄼꋶꁴꄿꑱꏙꑢꌮꄖꀝꎦꁦꉿꇠꅐꁔꊃꊊꍆꍬꋧꋪꆡꇹꁈꄋꇰꎱꇵꇽꁉꇺꉛꊛꎟꊚꈿꏟꆪꀦꃹꂏꍅꋘꐅꋡꐄꎶꎪꑏꏍꌫꊺꃙꌣꅤꐻꏀꐩꏫꎊꃝꀒꁾꂾꎑꋷꍍꋬꁕꁥꈑꇨꎣꋺꉯꉖꎬꀯꍝꐶꀧꑓꉳꈬꉡꐕꁗꄛꃰꇝꂄꉝꃔꄓꆙꎀꆔꉩꉁꍂꌤꏈꂳꉅꐌꋥꊱꎤꁌꏻꑗꎷꏲꁬꂭꃩꀣꈗꁤꎞꆣꋆꈍꄱꌖꊸꎇꏇꆤꊩꅟꈛꉬꈏꆫꁃꀺꋜꎉꇮꐰꈱꑣꉮꋫꃢꇥꐙꅶꅧꆟꃒꁓꂵꅁꁋꃑꏼꎛꎝꏚꇿꄨꈷꐉꀨꇁꋎꎫꐥꂣꇖꑡꑸꉔꑴꎍꊡꀐꐧꏌꋇꏎꇙꆋꊞꍲꌓꂧꆢꃏꈽꎘꀇꄝꄰꍶꈈꑾꊉꐂꄣꋰꊏꐚꂦꆬꑬꂰꆦꊵꅵꃈꊟꈉꅫꊌꂍꏗꂹꋴꆾꉙꁄꌘꑕꎁꆯꐳꉷꈌꄉꑄꈊꃿꋈꉸꆎꇫꎹꀤꌋꃕꊴꉧꉫꌭꐾꆧꁍꃤꅌꁩꎄꉃꎵꑎꑠꐭꏦꊘꄯꇓꂜꂆꁜꐏꌧꋕꇡꀳꄩꀵꂢꊜꋠꉽꍀꁧꀴꃐꑪꅯꁫꑵꍩꏖꇄꍐꊀꇱꀄꈁꇌꈕꎐꑩꂫꊻꅺꂶꁯꇳꃟꊰꉣꌩꏓꂩꎠꀅꑈꁐꉟꑋꑷꉥꆏꃬꇩꑿꅜꇭꈼꐯꊥꈮꆳꆓꎌꋱꍦꎚꇈꀁꆈꏛꁸꑅꎥ";
+pub(crate) const ROOTB_N: usize = 960;
+pub(crate) const ROOTB_R: usize = 48;
+pub(crate) const ROOTB_L: usize = 20;
+
+/// The codebook as 48 lines of 20 space-separated glyphs.
+pub(crate) fn rootb_codebook_text() -> String {
+    let glyphs: Vec<char> = ROOTB_CODEBOOK.chars().collect();
+    glyphs
+        .chunks(ROOTB_L)
+        .map(|row| {
+            row.iter()
+                .map(|g| g.to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Glyph at a codebook position.
+pub(crate) fn rootb_glyph(position: usize) -> char {
+    ROOTB_CODEBOOK.chars().nth(position).unwrap_or('?')
+}
+
+/// Representation transforms of a codebook position (Root B
+/// gate defence-in-depth; the root is the atomic-glyph
+/// representation plus flattened draw, not this enumeration):
+/// neighbours +-1/+-2/+-10/+-L, wrap neighbours, reverse
+/// codebook, reverse within block, block reversal, and
+/// transpose (not definable at 48x20, always None).
+/// Out-of-range neighbours yield None (no valid guess).
+pub(crate) fn rootb_rep_positions(position: usize) -> [Option<usize>; 16] {
+    let n = ROOTB_N as i64;
+    let p = position as i64;
+    let in_range = |q: i64| -> Option<usize> {
+        if (0..n).contains(&q) {
+            Some(q as usize)
+        } else {
+            None
+        }
+    };
+    let wrap = |d: i64| Some((p + d).rem_euclid(n) as usize);
+    [
+        in_range(p + 1),
+        in_range(p - 1),
+        in_range(p + 2),
+        in_range(p - 2),
+        in_range(p + 10),
+        in_range(p - 10),
+        in_range(p + ROOTB_L as i64),
+        in_range(p - ROOTB_L as i64),
+        wrap(1),
+        wrap(-1),
+        wrap(2),
+        wrap(-2),
+        Some(ROOTB_N - 1 - position),
+        Some((position / ROOTB_L) * ROOTB_L + (ROOTB_L - 1 - position % ROOTB_L)),
+        Some((ROOTB_N / ROOTB_L - 1 - position / ROOTB_L) * ROOTB_L + position % ROOTB_L),
+        None, // transpose not definable at 48x20
+    ]
+}
+
+pub struct SpatialCoupledAdapter;
+
+impl SpatialCoupledAdapter {
+    fn filled(
+        n: usize,
+        a: usize,
+        b: usize,
+        k: usize,
+        m: usize,
+        t: usize,
+        r: usize,
+        c: usize,
+    ) -> bool {
+        // Blue B11 retry2: t is multiplier and threshold,
+        // (((r*r + c*c + a*r + b*c + k) * t) mod m) < t, so
+        // a +-1 misreading of any parameter (including t)
+        // reshuffles residues instead of shifting them by 1
+        // against a 4-digit modulus (see build).
+        let f = |r: usize, c: usize| (((r * r + c * c + a * r + b * c + k) * t) % m) < t;
+        let _ = n;
+        f(r, c) || f(c, r)
+    }
+
+    /// Substitution sources shared by the gate and the
+    /// build-time algebraic prefilter (blue B11): every
+    /// stated parameter, negation, double, sum/difference/
+    /// product and constant a misreading could substitute.
+    fn spatial_sources(
+        n: usize,
+        a: i64,
+        b: i64,
+        k: i64,
+        m: i64,
+        t: i64,
+    ) -> [(&'static str, i64); 41] {
+        [
+            ("0", 0),
+            ("1", 1),
+            ("2", 2),
+            ("-1", -1),
+            ("n", n as i64),
+            ("a", a),
+            ("b", b),
+            ("k", k),
+            ("m", m),
+            ("t", t),
+            ("neg-a", -a),
+            ("neg-b", -b),
+            ("neg-k", -k),
+            ("neg-m", -m),
+            ("neg-t", -t),
+            ("2a", 2 * a),
+            ("2b", 2 * b),
+            ("2k", 2 * k),
+            ("2t", 2 * t),
+            ("a+b", a + b),
+            ("a-b", a - b),
+            ("b-a", b - a),
+            ("a+k", a + k),
+            ("b+k", b + k),
+            ("a-k", a - k),
+            ("k-a", k - a),
+            ("b-k", b - k),
+            ("k-b", k - b),
+            ("a*b", a * b),
+            ("a*k", a * k),
+            ("b*k", b * k),
+            ("a*t", a * t),
+            ("b*t", b * t),
+            ("k*t", k * t),
+            ("a*a", a * a),
+            ("b*b", b * b),
+            ("k*k", k * k),
+            ("t*t", t * t),
+            ("m-t", m - t),
+            ("t/2", t / 2),
+            ("2m", 2 * m),
+        ]
+    }
+
+    /// Decimal digit transforms of a shared constant
+    /// (Root B: BASE/STEP misreadings only; no parameter
+    /// digits are stated, so per-parameter digit transforms
+    /// are post-decoding and out of scope, lock section 2).
+    /// Historically (B11 retry2 Root A) these were transforms
+    /// of a stated parameter — both digit sorts, reversal,
+    /// digit sum/product, first/last digit, both rotations,
+    /// swap-first-last, plus/minus-reversed and
+    /// sort-ascending-then-rotate-left (leading zeros in a
+    /// transform result are dropped by the fold). Red2
+    /// held-out: digit-sort fixed points refuted the retry1
+    /// mostly-2-digit distribution (sort-ascending up to
+    /// 247/400, sort-descending up to 161/400) because every
+    /// 2-digit value is already sorted one way or the other.
+    /// The repair is the issued support (see build /
+    /// spatial_support: 4-digit, distinct digits,
+    /// non-monotone), on which every transform here has
+    /// fixed-point share 0 by construction; the gate
+    /// additionally refuses any task a digit-transform
+    /// variant reproduces by coincidence, as defence in
+    /// depth, never as the sole repair.
+    fn digit_transform_values(x: i64) -> [i64; 13] {
+        let text = x.to_string();
+        let digits: Vec<i64> = text
+            .chars()
+            .map(|c| c.to_digit(10).unwrap() as i64)
+            .collect();
+        let val = |ds: &[i64]| -> i64 { ds.iter().fold(0i64, |acc, d| acc * 10 + d) };
+        let mut sorted = digits.clone();
+        sorted.sort();
+        let mut sort_desc = sorted.clone();
+        sort_desc.reverse();
+        let reversed: Vec<i64> = digits.iter().rev().copied().collect();
+        let rev = val(&reversed);
+        let mut rotate_left = digits[1..].to_vec();
+        rotate_left.push(digits[0]);
+        let mut rotate_right = vec![*digits.last().unwrap()];
+        rotate_right.extend_from_slice(&digits[..digits.len() - 1]);
+        let mut swap_fl = digits.clone();
+        let last = swap_fl.len() - 1;
+        swap_fl.swap(0, last);
+        let mut sort_rotate = sorted[1..].to_vec();
+        sort_rotate.push(sorted[0]);
+        [
+            val(&sorted),
+            val(&sort_desc),
+            rev,
+            digits.iter().sum(),
+            digits.iter().product(),
+            digits[0],
+            *digits.last().unwrap(),
+            val(&rotate_left),
+            val(&rotate_right),
+            val(&swap_fl),
+            x + rev,
+            x - rev,
+            val(&sort_rotate),
+        ]
+    }
+
+    /// Root B spatial constants (yellow lock
+    /// RootB-yellow-3-retry1, Option B 48x20): value =
+    /// 1000 + 9*position, positions 1..=959 drawn (position
+    /// 0 never a parameter), values 1009..=9631 inside
+    /// 1000..=9999. STEP mod 41 = 9, 2*STEP mod 41 = 18.
+    /// Design arithmetic frozen in blue2/DESIGN.md /
+    /// design.json before flip-after: t support positions
+    /// 1..=445, m support 105..=959, (m,t) Sinkhorn-flattened
+    /// over 142364 eligible pairs (ratio 0.04..=0.52, not
+    /// both even, m/gcd(m,t) >= 100, neighbour congruence
+    /// excluded for d in {1,2,10,20}, m/gcd(m,t*STEP) >= 50),
+    /// every named conditional/representation/formula share
+    /// <= 5.5% and top-K <= 8% (K_a=K_b=K_k=52, K_t=24,
+    /// K_m=47, Formula P), except subset-sort-first2-desc,
+    /// the identity on every glyph by selection, declared an
+    /// equivalence in DESIGN.md. Constant transforms fixing
+    /// BASE=1000 or STEP=9 exactly are correct readings of a
+    /// constant, declared equivalences, never cheat lines.
+    const SP_BASE: i64 = 1000;
+    const SP_STEP: i64 = 9;
+
+    /// Sinkhorn m-side scaling weights v (normalised
+    /// max = 1) for m positions 105..=959, from the
+    /// frozen design enumeration (blue2/sinkhorn_v.txt):
+    /// t is drawn from its tapered target marginal and
+    /// m given t with probability proportional to
+    /// eligible(t, m) * v[m], giving the enumerated
+    /// joint (m, t) distribution of DESIGN.md.
+    const SINKHORN_V: [f64; 855] = [
+        0.855614973262032, 0.9037433155080214, 0.0012415458339497532, 1.0, 0.0013649268746360312, 0.4942383378126468,
+        0.0006752005478540104, 0.5376348747913183, 0.000731410647921782, 0.3612209663098613, 0.0007704995069015681, 0.38820012561931155,
+        0.00053780211668551, 0.2981513631522527, 0.00041277547934231404, 0.2434136949539461, 0.00043857530363141, 0.2582660560019835,
+        0.00035885420919801143, 0.27251057401122764, 0.00037879382802521186, 0.2330547827477425, 0.000321650702008436, 0.20463037504492315,
+        0.0003377332723083279, 0.21466674221333906, 0.00029433328312076097, 0.19146382728893527, 0.0003077084092968137, 0.20001556151027733,
+        0.0002722771562190963, 0.18089339837849172, 0.0002836169762569625, 0.18831043976986497, 0.0002548715993309539, 0.1719590588353788,
+        0.00026466786783280497, 0.17847540211756158, 0.0002400139130523291, 0.1849917453997443, 0.00022079166311418956, 0.1689346280001339,
+        0.0002283987066232892, 0.15628678602674773, 0.00021140155617703927, 0.17562369369049344, 0.00021821265698346908, 0.149651332350461,
+        0.0002029932980978379, 0.1542717851503037, 0.00020913698566189424, 0.1442273644212944, 0.00019532036078473295, 0.14842137501835945,
+        0.00021712093765816363, 0.13921984846278182, 0.00019848272789226078, 0.14304573742817125, 0.0001933708121165703, 0.13462311903165755,
+        0.00018156119498278088, 0.14883249706011695, 0.0001861714525724308, 0.1373363418666836, 0.00017549190349406917, 0.12878065123414734,
+        0.00017976418155169873, 0.13524324774309474, 0.0001697981097050893, 0.11962631875143982, 0.00017373836156784847, 0.1223833913987201,
+        0.00016421379454583336, 0.11622435293280037, 0.0001678549368536796, 0.11878498739154016, 0.0001590766454813549, 0.1129535307966877,
+        0.0001624532839140963, 0.1153370754090445, 0.0001539789348986223, 0.10983081139932253, 0.0001571034449276015, 0.1120546073556643,
+        0.00015374242060691747, 0.10687952268065239, 0.00015229118782252027, 0.11551597031967532, 0.00015256113080948966, 0.10404256663521366,
+        0.00013816126962541803, 0.1059913347927931, 0.00014616989163602356, 0.10127714775064324, 0.00013438093151564982, 0.10742414065559726,
+        0.00014468345913411617, 0.09858448452676577, 0.00013069865887441312, 0.10030231678376654, 0.00013294521722502454, 0.09587882099663625,
+        0.0001271221227507083, 0.09749324454943274, 0.00013227595665223868, 0.09316609527984238, 0.0001235332215258715, 0.09468373303100722,
+        0.00012551912790721736, 0.09248762775191934, 0.00012012359087463636, 0.09206313148136933, 0.00012199412955295529, 0.08818466267769053,
+        0.00011633362286036298, 0.08461811302083241, 0.00012258384534340693, 0.08589269547637632, 0.00011491972936307787, 0.08243110353630348,
+        0.00012162521944275054, 0.08894548144116647, 0.0001141920834862751, 0.08025209286067911, 0.00011125304331928396, 0.08139221730542436,
+        0.0001065649572216972, 0.08048095623965018, 0.00010803927702306936, 0.07914440327536762, 0.00010874298870318944, 0.0775778170466604,
+        0.0001048756152493686, 0.07697685352082796, 0.00010044547355433927, 0.07477978261974155, 0.0001017616783603817, 0.07610464908094149,
+        9.742543301869144e-05, 0.07284470006600248, 9.336546200017553e-05, 0.0727121189423592, 9.454201545578582e-05, 0.06966348595747038,
+        9.065606057901898e-05, 0.07303004858281001, 9.177021459731077e-05, 0.06918892903680877, 8.786069043409582e-05, 0.06845973684634248,
+        8.891198532212283e-05, 0.06887022161091082, 8.414259383460209e-05, 0.06511917105881865, 8.413641922211722e-05, 0.06161942684603557,
+        8.247106159522521e-05, 0.06301442023363604, 8.450830156943683e-05, 0.059924867231571366, 7.540842135417615e-05, 0.0583701468850461,
+        7.882276968564718e-05, 0.05527936180038002, 7.140263551583426e-05, 0.05316439878305086, 7.139763068002018e-05, 0.052433811657918876,
+        6.760685247237611e-05, 0.04973135855716008, 6.760211586465123e-05, 0.051633291592838394, 6.400928344070376e-05, 0.04715180113215013,
+        6.400477660276356e-05, 0.047526384877056654, 6.0599048075343884e-05, 0.04471391856192695, 6.059480214428888e-05, 0.04471391856192695,
+        5.729756023651331e-05, 0.042373950552613865, 5.729196030973411e-05, 0.042373950552613865, 5.461939263642808e-05, 0.04045323638630635,
+        5.6543114184494634e-05, 0.04018153263792595, 5.130360513669075e-05, 0.03808589741987618, 5.08254177408523e-05, 0.03897381500506586,
+        4.861624085781255e-05, 0.03648175346596093, 4.6085989038129346e-05, 0.03608224258494369, 4.608262209115673e-05, 0.0341298885510203,
+        4.367919452629682e-05, 0.0341298885510203, 4.367823339517352e-05, 0.032358611190326306, 4.361113452663936e-05, 0.03439514916792625,
+        4.140048002546287e-05, 0.030676920668382263, 3.92409347282411e-05, 0.030676920668382263, 3.9237537705850105e-05, 0.029068391171610156,
+        3.7433336446255085e-05, 0.029068391171610156, 3.7186926838288056e-05, 0.0275572190867722, 3.6789682578453865e-05, 0.026348751393656306,
+        3.5213702473797166e-05, 0.0261602446669939, 3.3372175466726386e-05, 0.025116842750298293, 3.337008027151294e-05, 0.025046720514158845,
+        3.157386540078095e-05, 0.02404987510561649, 3.2597503439349744e-05, 0.023555769359049086, 2.9919292887031603e-05, 0.02235069555941774,
+        2.9917244093388875e-05, 0.02235069555941774, 3.0148760122147073e-05, 0.021213355451458107, 2.8447912285073413e-05, 0.022201453484956682,
+        2.6849588062038213e-05, 0.02010204440511264, 2.69909502569962e-05, 0.02010204440511264, 2.5681816470714785e-05, 0.019055559855079812,
+        2.411795667400564e-05, 0.019055559855079812, 2.4116825445390467e-05, 0.018084760285768352, 2.3015832172777887e-05, 0.018574534467576474,
+        2.2862380485293136e-05, 0.017161963646407995, 2.168955054224728e-05, 0.017566878158766508, 2.168807440941131e-05, 0.016284948179561748,
+        2.057553926321823e-05, 0.016284948179561748, 2.0574137097055293e-05, 0.015752082229526287, 1.9518366372125568e-05, 0.015451490801926529,
+        2.0107629232739358e-05, 0.01465897658830694, 1.8511901161463956e-05, 0.014715564314917355, 1.859084849714583e-05, 0.015302351584661268,
+        1.7548200556324242e-05, 0.0131829566541352, 1.7546830882810523e-05, 0.0131829566541352, 1.6638305858238807e-05, 0.012655416813241133,
+        1.6638027810088117e-05, 0.012522862870077471, 1.57744610410895e-05, 0.011929750720175462, 1.5773412475906752e-05, 0.012366241297773419,
+        1.5068512264610761e-05, 0.011369533829402239, 1.4949793954706894e-05, 0.011296887046979053, 1.4457449073887491e-05, 0.010722203558766831,
+        1.4162932074755844e-05, 0.010722203558766831, 1.3418694397328308e-05, 0.010420470950907496, 1.3417805273013218e-05, 0.010373572925298322,
+        1.2770960684626937e-05, 0.009666260468175716, 1.2087157237686731e-05, 0.009666260468175716, 1.24275124905992e-05, 0.009191747568033008,
+        1.1478615869570407e-05, 0.00921886737090369, 1.1477852180016825e-05, 0.00871531095903594, 1.090014077397207e-05, 0.008820581069859135,
+        1.0899412026571719e-05, 0.008273038618086584, 1.0350160867951329e-05, 0.008297701134640102, 1.0349650650715538e-05, 0.007899454204297425,
+        9.842063977933394e-06, 0.007921943413249298, 1.0647004623924724e-05, 0.007454365592741175, 9.324889318977334e-06, 0.007454365592741175,
+        9.564328279292911e-06, 0.007076909734179659, 8.877835060420458e-06, 0.006724585017585244, 8.851974327176696e-06, 0.006724585017585244,
+        8.403914812024946e-06, 0.006500475951765237, 8.403380324173548e-06, 0.006392187855248398, 7.977078337614285e-06, 0.006075817986200948,
+        7.976486445093089e-06, 0.006075817986200948, 7.796967269617023e-06, 0.005774850191439673, 7.752558842523043e-06, 0.005774850191439673,
+        7.16551240364202e-06, 0.005488547220956315, 7.1650486427510184e-06, 0.005517555308769104, 6.801909600324828e-06, 0.005211987645302791,
+        6.801462339283168e-06, 0.005222942571157506, 6.452021301583671e-06, 0.004953317096354866, 6.829317695308224e-06, 0.005010119871733127,
+        6.132562083990096e-06, 0.004705657932056153, 5.859385698243323e-06, 0.004813114364964148, 5.826307859806692e-06, 0.004471561809572373,
+        5.536982441928735e-06, 0.004471561809572373, 5.53662325223846e-06, 0.004319481991991825, 5.260298677855936e-06, 0.0042489507778702825,
+        5.259951918040051e-06, 0.004034133808722617, 4.998287989125008e-06, 0.004034133808722617, 4.997963080784169e-06, 0.003833021744579917,
+        4.881375920414595e-06, 0.003851252788690909, 4.776015666614228e-06, 0.0036401750937753072, 4.512289628004019e-06, 0.0034629424606575933,
+        4.52164137123327e-06, 0.0034629424606575933, 4.284364740312554e-06, 0.00329117904917092, 4.284096281197073e-06, 0.00329117904917092,
+        4.139424738882294e-06, 0.003125598562925683, 4.122363012679396e-06, 0.003302475686855305, 3.8926686795952384e-06, 0.002971403936465463,
+        3.8665461101361274e-06, 0.0030575189573376145, 3.6742954748588436e-06, 0.0028248939275429576, 3.669672938242066e-06, 0.0028674196551201677,
+        3.4860119189784073e-06, 0.0026869501407676575, 3.485791082601528e-06, 0.002820547326310197, 3.3112168460382546e-06, 0.002565990758004138,
+        3.1495432697523874e-06, 0.0025554738431984698, 3.154939839745512e-06, 0.002430222342931401, 3.068590497448171e-06, 0.002446464955617626,
+        2.9952959757956746e-06, 0.002312976525911888, 2.847172848993098e-06, 0.0023103978328753508, 2.84698899818919e-06, 0.002195355536198445,
+        2.706954669980094e-06, 0.002195355536198445, 2.7067824389898657e-06, 0.002145878405263227, 2.574899289580206e-06, 0.002087626062276766,
+        2.5816114073885763e-06, 0.0019861372481488966, 2.4895373422304812e-06, 0.0019908209952341177, 2.445837486128577e-06, 0.0018897020742218874,
+        2.403465392606879e-06, 0.001821777656811118, 2.325843411434163e-06, 0.001816040729219044, 2.215139945344293e-06, 0.001710346708640558,
+        2.211562697765905e-06, 0.0017143619501493257, 2.102498554837796e-06, 0.0016276049167961231, 2.1023671727844926e-06, 0.0016276049167961231,
+        1.999057930021663e-06, 0.001548993430791671, 2.047648843724724e-06, 0.001548993430791671, 1.89954025709961e-06, 0.0014752378407374561,
+        1.8994206566082895e-06, 0.0014867787899711588, 1.8059437453423969e-06, 0.0014022135814409549, 1.8058314640201843e-06, 0.0014022135814409549,
+        1.7147326471551356e-06, 0.0013776295225229876, 1.6323732899841545e-06, 0.0013345674672351317, 1.63227191923585e-06, 0.0012700804304366369,
+        1.5558779698369776e-06, 0.0012999050213637513, 1.5543668657369653e-06, 0.0012241678900887707, 1.4850506686628143e-06, 0.001229519157773885,
+        1.5463666564165258e-06, 0.0011588394235915267, 1.4064148843384623e-06, 0.0011495560457240334, 1.4073846227933262e-06, 0.001095839958910689,
+        1.3385730541688781e-06, 0.0010938093177230697, 1.3384881929200516e-06, 0.0010402611068990523, 1.2733115798492699e-06, 0.0010402611068990523,
+        1.3020256743451155e-06, 0.0009897506761490562, 1.2117733807016484e-06, 0.0009428113590558741, 1.2116995218590102e-06, 0.0009428113590558741,
+        1.1646945460729028e-06, 0.0008980326595980113, 1.1570859455755608e-06, 0.0008980326595980113, 1.097573463114705e-06, 0.0008579427550464684,
+        1.0973268662797664e-06, 0.0008553750336367029, 1.044092449177887e-06, 0.0008145152753016254, 1.0440285211498404e-06, 0.0008246379769509309,
+        9.93034101069055e-07, 0.0007757564729529817, 9.931693464594242e-07, 0.0008003465589013543, 9.446112947298766e-07, 0.0007378080687846843,
+        9.811954528612161e-07, 0.0007759143724980878, 8.98715052772861e-07, 0.0007031666106658212, 8.575193203984071e-07, 0.0007025953487462876,
+        8.557222116866623e-07, 0.0006690583005119251, 8.356861434658351e-07, 0.0006690583005119251, 8.336109708773719e-07, 0.0006370959033049529,
+        7.761479714603102e-07, 0.0006370959033049529, 7.761004301157637e-07, 0.000608237517884663, 7.385695124094351e-07, 0.0006065950035801249,
+        7.385236162906751e-07, 0.0005772609762921253, 7.062472085997345e-07, 0.0005772609762921253, 7.136275496300747e-07, 0.000549612998074931,
+        6.700079933357263e-07, 0.0005561360513885191, 6.699664335149708e-07, 0.000523090419249981, 6.38127594720144e-07, 0.0004985280450641742,
+        6.381604669527771e-07, 0.0004985280450641742, 6.077442346485583e-07, 0.00047512688929285727, 6.26565011618453e-07, 0.00047537535294269666,
+        6.045762689516907e-07, 0.00045286187365376916, 5.784702432854423e-07, 0.00045628520941884025, 5.50883645944135e-07, 0.0004314075881838652,
+        5.511323361563796e-07, 0.00043245783265193934, 5.408321528533779e-07, 0.00041105133858574414, 5.245306294122186e-07, 0.00041105133858574414,
+        5.009645030427713e-07, 0.00039226160629341465, 4.993434324300484e-07, 0.00039175261034194093, 4.7547879126321636e-07, 0.00037334510342673937,
+        4.532242147712332e-07, 0.00037334510342673937, 4.531970665524705e-07, 0.0003595910874020876, 4.315628868412611e-07, 0.00036184706095713874,
+        4.315367627726693e-07, 0.00033942146721990514, 4.117192972322771e-07, 0.00033887575247770453, 4.1143102423488153e-07, 0.0003229104367632655,
+        3.9193874677609087e-07, 0.0003229104367632655, 3.9191330587708434e-07, 0.0003076849439057423, 3.7346105303469216e-07, 0.00030841064472192473,
+        3.734380000742254e-07, 0.00029299005813890447, 3.705819783560712e-07, 0.000292793704060791, 3.589378765239918e-07, 0.0002789824428346119,
+        3.458701052458037e-07, 0.00026724535913965453, 3.3923325341088996e-07, 0.00026594233328775316, 3.23310576254052e-07, 0.0002536786265576198,
+        3.232917643004123e-07, 0.00026611417214556855, 3.085696020053649e-07, 0.00024195772900415807, 3.0832541275612507e-07, 0.00024449421227110607,
+        2.935597258560678e-07, 0.00023588596510071047, 2.9354245467386604e-07, 0.00023076676663548682, 2.794738609915171e-07, 0.00022010089671791345,
+        2.794748700416276e-07, 0.00022007936614659897, 2.662042471652595e-07, 0.00021026306596341618, 2.661885303396509e-07, 0.00021479356512953205,
+        2.5365485188478284e-07, 0.0002000993346362642, 2.419960390011766e-07, 0.00020010759108187603, 2.4198174785131865e-07, 0.00019078266160234454,
+        2.3085202139872245e-07, 0.00019078266160234454, 2.3083803247140245e-07, 0.000181702244212211, 2.2428666362903472e-07, 0.00019079731039952375,
+        2.2032566332133233e-07, 0.0001732514765510388, 2.1010070343014484e-07, 0.00017420078418986585, 2.1008062454897568e-07, 0.00016518624350610805,
+        2.0270633767177108e-07, 0.00016680214731403886, 2.0032144458798704e-07, 0.000157661603492187, 1.9107732179943307e-07, 0.00015748857102564407,
+        1.910666278996881e-07, 0.00015233329322475765, 1.8216963132267464e-07, 0.0001471653726514327, 1.8215759797735582e-07, 0.00014409492622687446,
+        1.7374376282642186e-07, 0.000136722821001181, 1.7419286390876406e-07, 0.000136722821001181, 1.6559120004926598e-07, 0.00013040767623573394,
+        1.6558148850755726e-07, 0.00013040767623573394, 1.6243862818134908e-07, 0.00012444545717677183, 1.5827040903662407e-07, 0.00012444545717677183,
+        1.506086107841639e-07, 0.00011875129198693554, 1.5338078786641154e-07, 0.00011875129198693554, 1.4362101212292839e-07, 0.00011327485046225235,
+        1.4361261487092402e-07, 0.00011327485046225235, 1.3694504208079514e-07, 0.00010904881606985815, 1.3085742252732305e-07, 0.00010830521245099825,
+        1.3072906902520497e-07, 0.00010310717389337779, 1.2474695228097807e-07, 0.00010465024131038157, 1.2473964557771022e-07, 9.834580590715105e-05,
+        1.1974604256137764e-07, 9.835159183190731e-05, 1.1907237476533529e-07, 9.382943353878721e-05, 1.136015165342151e-07, 9.382943353878721e-05,
+        1.1366377563861228e-07, 8.951917558299054e-05, 1.0910620987861984e-07, 8.951707537823929e-05, 1.0837497794491205e-07, 8.565150173500608e-05,
+        1.0493733064594504e-07, 8.539966606775928e-05, 1.0344512985809918e-07, 8.146826972712494e-05, 1.0161185765612483e-07, 7.784667689273025e-05,
+        1.0049668454536024e-07, 7.784667689273025e-05, 9.46140743669998e-08, 7.45335557450946e-05, 9.813144157084043e-08, 7.506201036624666e-05,
+        9.021453714846826e-08, 7.123165080157144e-05, 9.020963989823711e-08, 7.123165080157144e-05, 8.6310618630811e-08, 6.822380040026812e-05,
+        8.632522948743187e-08, 6.822380040026812e-05, 8.250002886752528e-08, 6.538452820702102e-05, 8.250370355843559e-08, 6.544902112423916e-05,
+        7.905073216571712e-08, 6.270138767610116e-05, 7.90466485531673e-08, 6.272551244778521e-05, 7.634617214010996e-08, 6.016320145197616e-05,
+        7.278628934829936e-08, 6.147386873203992e-05, 7.277708050278768e-08, 5.775835868724684e-05, 6.992415506307196e-08, 5.780019763488854e-05,
+        6.992067678904465e-08, 5.555905730676087e-05, 6.721590641366025e-08, 5.54786887373561e-05, 6.848497802986095e-08, 5.3315570842214e-05,
+        6.462339255598463e-08, 5.3789611234072026e-05, 6.772870192070685e-08, 5.1260650140692374e-05, 6.227148645378794e-08, 5.1260650140692374e-05,
+        6.214860140950846e-08, 4.949865485154003e-05, 5.982571054548726e-08, 5.126236674646161e-05, 5.982286359761504e-08, 4.755050228900138e-05,
+        5.761221364715245e-08, 4.56749586777551e-05, 5.7608348734837286e-08, 4.5690254255089745e-05, 5.550028570362157e-08, 4.400821383282745e-05,
+        5.549774689896368e-08, 4.400762604434803e-05, 5.3486811354266233e-08, 4.242517355707287e-05, 5.348438668315487e-08, 4.248492133402947e-05,
+        5.1572124206841263e-08, 4.092593864811982e-05, 5.156228544538604e-08, 4.092593864811982e-05, 4.974923654062795e-08, 3.9469458616546836e-05,
+        5.107537530634941e-08, 3.9469458616546836e-05, 4.882824749139002e-08, 3.842486698436866e-05, 4.801477630979483e-08, 3.809855722152716e-05,
+        4.626456213452528e-08, 3.67529488888046e-05, 4.4697372769768315e-08, 3.67529488888046e-05, 4.469544716364659e-08, 3.549550748900147e-05,
+        4.319256721422934e-08, 3.601597689094736e-05, 4.319071662418573e-08, 3.4381211553720554e-05, 4.1747661021888865e-08, 3.5003400994541e-05,
+        4.2036572844376675e-08, 3.31275827081939e-05, 4.035874810603367e-08, 3.317470438407579e-05, 4.035703411407063e-08, 3.319980525524566e-05,
+        3.9038668118787606e-08, 3.2013357200600126e-05, 3.902173141458876e-08, 3.093635479088506e-05, 3.770541182752356e-08, 3.093635479088506e-05,
+        3.77006692697647e-08, 2.990043173850214e-05, 3.646467208865801e-08, 2.8933049728975185e-05, 3.646318528626784e-08, 2.9196664525503983e-05,
+        3.590890413365034e-08, 2.8003842689481813e-05, 3.5332012979838216e-08, 2.799877981737958e-05, 3.411670482821333e-08, 2.709575601128918e-05,
+        3.413968405326399e-08, 2.711302457454408e-05, 3.300078104359613e-08, 2.655038363457583e-05, 3.2999443381865364e-08, 2.6221884980169837e-05,
+        3.2836988191208636e-08, 2.5408868204338993e-05, 3.190936115894896e-08, 2.537500811486568e-05, 3.085029534665031e-08, 2.455351180884784e-05,
+        3.0849129010592834e-08, 2.4552767278684512e-05, 2.9832201572362873e-08, 2.37539390430567e-05, 2.886056005814451e-08, 2.4279535619306045e-05,
+        2.891570024823979e-08, 2.2981446297324667e-05, 2.7937412157612688e-08, 2.3422096619951162e-05, 2.7936250143879686e-08, 2.2231162064132528e-05,
+        2.7036723821118418e-08, 2.2427827606438412e-05, 2.703774919376357e-08, 2.1585348974499072e-05, 2.7066373821368824e-08, 2.1472235940515938e-05,
+        2.6154825284341736e-08, 2.0743216808871523e-05, 2.529081695271435e-08, 2.0743216808871523e-05, 2.5299631786518223e-08, 2.0053448381638644e-05,
+        2.4439763697231713e-08, 2.0026168791575478e-05, 2.4438670405339728e-08, 1.9318023907326348e-05, 2.3661948427210798e-08, 1.8663491567228363e-05,
+        2.3598277917402595e-08, 1.8657886513405004e-05, 2.2785830217001674e-08, 1.797185767967444e-05, 2.2764088146080407e-08, 1.7956670407835385e-05,
+        2.1932136487735604e-08, 1.7953442223647362e-05, 2.1935626605723718e-08, 1.7302907754509627e-05, 2.1363662830453068e-08, 1.6640641250808448e-05,
+        2.109257791463847e-08, 1.6640641250808448e-05, 2.024051603646031e-08, 1.6110270663009844e-05, 2.0238082584720477e-08, 1.5963411986358954e-05,
+        1.9362792478938156e-08, 1.5298810456080087e-05, 1.9646023203742963e-08, 1.5278097785753543e-05, 1.8779911624691217e-08, 1.4502743960965303e-05,
+        1.7532829147606864e-08, 1.4502743960965303e-05, 1.7889884925221787e-08, 1.3657681268237085e-05, 1.664491752957451e-08, 1.3817633294547459e-05,
+        1.665818840131658e-08, 1.2623076914493862e-05, 1.529011983132313e-08, 1.2623001881983174e-05, 1.5296988160875427e-08, 1.1051043837610725e-05,
+        1.3300151357374973e-08, 1.1051264136106123e-05, 1.0448355289784603e-08,
+    ];
+
+    fn spatial_support() -> Vec<usize> {
+        (1..ROOTB_N)
+            .map(|position| (Self::SP_BASE + Self::SP_STEP * position as i64) as usize)
+            .collect()
+    }
+
+    /// Codebook position of a stated spatial value, if it is
+    /// one (gate defence-in-depth helper).
+    fn spatial_position(value: i64) -> Option<usize> {
+        let delta = value - Self::SP_BASE;
+        if delta % Self::SP_STEP != 0 {
+            return None;
+        }
+        let position = delta / Self::SP_STEP;
+        if (0..ROOTB_N as i64).contains(&position) {
+            Some(position as usize)
+        } else {
+            None
+        }
+    }
+
+    /// Blue B10 (RED5 spatial substitution hole): the B9
+    /// gate rendered an enumerated list (perturbations,
+    /// drop-terms, boolean symmetry, shortcuts) but not
+    /// parameter substitution, so ignore-t (mod-eq0)
+    /// scored 287/400, k:=t 104/400, k:=a 80/400,
+    /// neg-k 43/400, rot180 39-41/400. The variant family
+    /// is now GENERATED closed under substitution instead
+    /// of enumerated: every stated parameter (and every
+    /// formula coefficient) replaced by every other stated
+    /// parameter, its negation, double, sum/difference and
+    /// the constants 0/1/2/-1/n; composed with the
+    /// threshold-collapse predicate (==0, i.e. ignore-t);
+    /// plus every predicate misreading, symmetry partner,
+    /// boolean combination, parity rule, named shortcut
+    /// and output transform. A substitution whose value
+    /// coincides with the honest grid (k = t mod m, 2k = 0
+    /// mod m, t = 1, ...) therefore refuses the attempt:
+    /// degeneracy is gate-refused, not listed. Declared
+    /// equivalences (swap a<->b, transpose output,
+    /// honest-or-givens, honest-minus-excluded) are not
+    /// variants and are not generated.
+    ///
+    /// Blue B11 (RED6 modal-ignore + derived-substitution
+    /// holes): B10 still skipped a derived/constant/modulus
+    /// source congruent to the replaced parameter as the
+    /// "identical law", so per-task coincidences issued:
+    /// m=n 73/400, k=a-b 62/400, k=a+b 55/400, k=b-a
+    /// 45/400, value*a (a=1 mod m) 43/400, k=a*b 33/400,
+    /// k=1 mod m 110/400. A coincidence is not an identity:
+    /// k:=a+b is a different law for other parameters, so
+    /// the skip is removed. Only a substitution that is
+    /// identical for ALL parameters (same stated parameter,
+    /// declared swap a<->b / transpose equivalence) is not
+    /// a variant. Product sources (a*b, a*k, ...) and
+    /// whole-value scale/shift variants (value*a, value+t,
+    /// value+a*b, ...) are generated too, so any of them
+    /// reproducing the grid refuses the attempt.
+    fn gate_ok(
+        n: usize,
+        a: usize,
+        b: usize,
+        k: usize,
+        m: usize,
+        t: usize,
+        tok0: char,
+        tok1: char,
+        grid: &[Vec<char>],
+    ) -> bool {
+        let givens: Vec<(usize, usize)> = (0..n)
+            .flat_map(|r| (0..n).map(move |c| (r, c)))
+            .filter(|&(r, c)| grid[r][c] != '.')
+            .take(8)
+            .collect();
+        let exclusions: Vec<(usize, usize)> = (0..n)
+            .flat_map(|r| (0..n).map(move |c| (r, c)))
+            .filter(|&(r, c)| grid[r][c] == '.')
+            .take(8)
+            .collect();
+        // Variant = (coeff [r2,c2,rc,r,c,const], m, t,
+        // pred, partner, combine, parity, special).
+        // pred: 0 lt-t, 1 eq0, 2 eq-t, 3 le-t, 4 gt-t,
+        // 5 ge-t, 6 lt-(m-t), 7 residue-parity, 8 band,
+        // 9 no-mod. partner: 0 transpose, 1 none,
+        // 2 rot180, 3 mirror-lr, 4 mirror-tb,
+        // 5 anti-transpose, 6 rot90, 7 rot270.
+        // combine: 0 or, 1 xor, 2 and, 3 xnor, 4 nand,
+        // 5 nor, 6 not-fwd, 7 not-bwd, 8 only-fwd,
+        // 9 only-bwd, 10 implies-fwd, 11 implies-bwd,
+        // 12 partner-only. parity: 0 honest, 1 tok0-only,
+        // 2 swapped, 3 row, 4 col, 5 product, 6 r+2c.
+        // special: 0 none, 1 givens-only,
+        // 2 complement-excluded, 3 checker-even,
+        // 4 checker-odd, 5 all-filled, 6 all-empty,
+        // 7 diag-augment, 8 anti-diag-augment,
+        // 9 majority-checker, 10 majority-given,
+        // 11 honest-xor-givens, 12 honest-xor-excluded,
+        // 13 givens-or-excluded, 14 givens-xor-excluded,
+        // 15 honest-and-not-givens, 16 excluded-only.
+        type Variant = ([i64; 6], i64, i64, u8, u8, u8, u8, u8);
+        let (a, b, k, m, t) = (a as i64, b as i64, k as i64, m as i64, t as i64);
+        // Retry2 formula in variant space: honest coeff is
+        // t-scaled, ([t,t,0,t*a,t*b,t*k], m, t), because the
+        // stated law is (((value) * t) mod m) < t. A
+        // parameter tuple q maps to its variant by the same
+        // scaling with q's own t, so substitution /
+        // perturbation / digit-transform variants below are
+        // generated from q, not from unscaled coefficients.
+        let variant_from_params = |q: [i64; 5], pred: u8| -> Variant {
+            (
+                [q[4], q[4], 0, q[4] * q[0], q[4] * q[1], q[4] * q[2]],
+                q[3],
+                q[4],
+                pred,
+                0,
+                0,
+                0,
+                0,
+            )
+        };
+        let scaled_coeff = |c: [i64; 6]| -> [i64; 6] {
+            [t * c[0], t * c[1], t * c[2], t * c[3], t * c[4], t * c[5]]
+        };
+        let mut variants: Vec<Variant> = Vec::new();
+        let mut seen: std::collections::HashSet<Variant> = std::collections::HashSet::new();
+        // Blue B11: a generated variant whose tuple equals
+        // the honest tuple only through a per-task
+        // coincidence (k = a+b as integers, m = n, a = 1)
+        // is kept: it renders the honest grid, differs in
+        // no cell, and refuses the attempt. Truly identical
+        // laws are never generated (same-name substitution
+        // is skipped below; declared equivalences are not
+        // variants), so no always-honest variant is pushed.
+        let mut push = |v: Variant, variants: &mut Vec<Variant>| {
+            if v.1 > 1 && seen.insert(v) {
+                variants.push(v);
+            }
+        };
+        // Substitution sources: every stated parameter,
+        // negations, doubles, sums/differences, constants.
+        let sources = Self::spatial_sources(n, a, b, k, m, t);
+        // (1) Single-parameter substitution, composed with
+        // the threshold-collapse predicate eq0 (ignore-t):
+        // k:=t under eq0 scored 72/400 in RED5, so the
+        // composition is generated, not only the factors.
+        let params = [a, b, k, m, t];
+        let param_names = ["a", "b", "k", "m", "t"];
+        for (pos, pos_name) in param_names.iter().enumerate() {
+            for (src_name, src) in &sources {
+                if src_name == pos_name {
+                    continue;
+                }
+                // Blue B11: no identity-law skip. A derived,
+                // constant or modulus source congruent to
+                // the replaced parameter on THIS task
+                // (k = a+b mod m, m = n, a = 1, k = 2t) is a
+                // coincidence between different laws, not
+                // an identity for all parameters: it renders
+                // the honest grid and refuses the attempt.
+                let mut q = params;
+                q[pos] = *src;
+                for pred in [0u8, 1] {
+                    push(variant_from_params(q, pred), &mut variants);
+                }
+            }
+            // Perturbations +-1/+-2/+-3, also under eq0.
+            for d in [-3i64, -2, -1, 1, 2, 3] {
+                let mut q = params;
+                q[pos] += d;
+                for pred in [0u8, 1] {
+                    push(variant_from_params(q, pred), &mut variants);
+                }
+            }
+        }
+        // (1b) Root B representation/constant variants
+        // (defence-in-depth; root is the atomic-glyph
+        // representation plus flattened draw): each parameter
+        // replaced by each representation transform of its
+        // glyph (neighbours, wrap, reverse, reverse-within-
+        // block, block reversal; transpose not definable at
+        // 48x20), also composed with eq0; all-parameters
+        // neighbour/reverse/reverse-within-block; and every
+        // constant misread (13 digit transforms of BASE, of
+        // STEP, and of both, swapped, omitted, counting from
+        // 1/-1) decoding all parameters, excluding transforms
+        // fixing BASE/STEP exactly (declared equivalences).
+        // A variant reproducing the grid refuses the attempt.
+        for pos in 0..5 {
+            if let Some(position) = Self::spatial_position(params[pos]) {
+                for qpos in rootb_rep_positions(position).into_iter().flatten() {
+                    let mut q = params;
+                    q[pos] = Self::SP_BASE + Self::SP_STEP * qpos as i64;
+                    for pred in [0u8, 1] {
+                        push(variant_from_params(q, pred), &mut variants);
+                    }
+                }
+            }
+        }
+        {
+            let positions: Vec<Option<usize>> =
+                params.iter().map(|&v| Self::spatial_position(v)).collect();
+            if positions.iter().all(|p| p.is_some()) {
+                let positions: Vec<usize> = positions.into_iter().map(|p| p.unwrap()).collect();
+                // All-params transforms: indices into
+                // rootb_rep_positions for neighbour+1,
+                // neighbour-1, reverse, reverse-within-block.
+                for idx in [0usize, 1, 12, 13] {
+                    let mut q = params;
+                    let mut valid = true;
+                    for pos in 0..5 {
+                        match rootb_rep_positions(positions[pos])[idx] {
+                            Some(qpos) => {
+                                q[pos] = Self::SP_BASE + Self::SP_STEP * qpos as i64;
+                            }
+                            None => valid = false,
+                        }
+                    }
+                    if valid {
+                        push(variant_from_params(q, 0), &mut variants);
+                    }
+                }
+                // Constant misreads.
+                let mut constant_variants: Vec<(i64, i64)> = Vec::new();
+                for v in Self::digit_transform_values(Self::SP_BASE) {
+                    constant_variants.push((v, Self::SP_STEP));
+                }
+                for v in Self::digit_transform_values(Self::SP_STEP) {
+                    constant_variants.push((Self::SP_BASE, v));
+                }
+                for (b, st) in Self::digit_transform_values(Self::SP_BASE)
+                    .iter()
+                    .zip(Self::digit_transform_values(Self::SP_STEP).iter())
+                {
+                    constant_variants.push((*b, *st));
+                }
+                constant_variants.push((Self::SP_STEP, Self::SP_BASE));
+                constant_variants.push((Self::SP_BASE, 1));
+                constant_variants.push((0, Self::SP_STEP));
+                constant_variants.push((Self::SP_BASE + Self::SP_STEP, Self::SP_STEP));
+                constant_variants.push((Self::SP_BASE - Self::SP_STEP, Self::SP_STEP));
+                for (b2, s2) in constant_variants {
+                    if b2 == Self::SP_BASE && s2 == Self::SP_STEP {
+                        continue;
+                    }
+                    let mut q = params;
+                    for pos in 0..5 {
+                        q[pos] = b2 + s2 * positions[pos] as i64;
+                    }
+                    push(variant_from_params(q, 0), &mut variants);
+                }
+            }
+        }
+        // (2) Coefficient substitution: drop/double/negate/
+        // replace any of r2, c2, rc, r, c, const (covers
+        // drop-squares, cross-term, linear-no-squares,
+        // double-squares, scale/neg/drop term classes).
+        let coeff = [1i64, 1, 0, a, b, k];
+        for pos in 0..6 {
+            // Shape misreadings of a coefficient: drop,
+            // unit, double, negate, off-by-one. (Stated-
+            // parameter values for the linear/constant
+            // coefficients are already generated above;
+            // the implicit square/cross coefficients are
+            // not stated parameters.)
+            let values = [
+                0,
+                1,
+                2,
+                -1,
+                -2,
+                -coeff[pos],
+                2 * coeff[pos],
+                coeff[pos] + 1,
+                coeff[pos] - 1,
+            ];
+            for v in values {
+                if v == coeff[pos] {
+                    continue;
+                }
+                let mut c2 = coeff;
+                c2[pos] = v;
+                push((scaled_coeff(c2), m, t, 0, 0, 0, 0, 0), &mut variants);
+            }
+            // Pair operations on two coefficients at once
+            // (drop/negate/double two terms together).
+            for pos2 in (pos + 1)..6 {
+                for op in 0..3 {
+                    let mut c2 = coeff;
+                    for p in [pos, pos2] {
+                        c2[p] = match op {
+                            0 => 0,
+                            1 => -coeff[p],
+                            _ => 2 * coeff[p],
+                        };
+                    }
+                    push((scaled_coeff(c2), m, t, 0, 0, 0, 0, 0), &mut variants);
+                }
+            }
+        }
+        // (3) Pair parameter substitution by one shared
+        // source (a:=b and b:=b, k:=t and t:=t, ...).
+        for pos in 0..5 {
+            for pos2 in (pos + 1)..5 {
+                for (_src_name, src) in &sources {
+                    // Blue B11: no identity-law skip (see
+                    // single substitution above).
+                    let mut q = params;
+                    q[pos] = *src;
+                    q[pos2] = *src;
+                    push(variant_from_params(q, 0), &mut variants);
+                }
+            }
+        }
+        // Coordinate-shift and whole-formula scale
+        // misreadings: one-based (r+1, c+1) expands to
+        // shifted linear/constant coefficients; scaling
+        // every coefficient is not a pair operation.
+        for c2 in [
+            [1, 1, 0, a + 2, b + 2, k + a + b + 2],
+            [1, 1, 0, a + 2, b, k + a + 1],
+            [1, 1, 0, a, b + 2, k + b + 1],
+            [1, 1, 0, a - 2, b - 2, k - a - b + 2],
+            [2, 2, 0, 2 * a, 2 * b, 2 * k],
+            [-1, -1, 0, -a, -b, -k],
+        ] {
+            push((scaled_coeff(c2), m, t, 0, 0, 0, 0, 0), &mut variants);
+        }
+        // Blue B11: whole-value scale and shift misreadings
+        // (value*a scored 43/400, value*k 92/400 on locked
+        // B11 flip-before, value+a*b 15/400). Scaling every
+        // coefficient by s reproduces the grid when s = 1
+        // mod m (a = 1, a*b = 1, ...); shifting the constant
+        // by s reproduces it when s = 0 mod m (a*b = 0 mod
+        // m for composite m, ...). Exclusions are only the
+        // shifts/scales identical for ALL parameters: s = 1
+        // scale, s = 0 shift, and shift by a multiple of m
+        // by construction (sources m / neg-m / 2m: k + m is
+        // the honest law, first B11 flip-after hung on it).
+        // A source merely coinciding with a multiple of m
+        // on this task (a*b = 2m, a + k = m) is kept and
+        // refuses.
+        for (src_name, src) in &sources {
+            let s = *src;
+            if s != 1 {
+                push(
+                    (
+                        [s * t, s * t, 0, s * t * a, s * t * b, s * t * k],
+                        m,
+                        t,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                    ),
+                    &mut variants,
+                );
+                // Scale with threshold scaled too.
+                push(
+                    (
+                        [s * t, s * t, 0, s * t * a, s * t * b, s * t * k],
+                        m,
+                        s * t,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                    ),
+                    &mut variants,
+                );
+            }
+            if s != 0 && !matches!(*src_name, "m" | "neg-m" | "2m") {
+                push(
+                    (scaled_coeff([1, 1, 0, a, b, k + s]), m, t, 0, 0, 0, 0, 0),
+                    &mut variants,
+                );
+                push(
+                    (scaled_coeff([1, 1, 0, a, b, k - s]), m, t, 0, 0, 0, 0, 0),
+                    &mut variants,
+                );
+            }
+        }
+        // (4) Predicate, partner, boolean, parity and
+        // shortcut misreadings of the honest parameters.
+        let honest_coeff = scaled_coeff(coeff);
+        for pred in 1..=9u8 {
+            push((honest_coeff, m, t, pred, 0, 0, 0, 0), &mut variants);
+        }
+        for partner in 1..=7u8 {
+            push((honest_coeff, m, t, 0, partner, 0, 0, 0), &mut variants);
+        }
+        for combine in 1..=12u8 {
+            push((honest_coeff, m, t, 0, 0, combine, 0, 0), &mut variants);
+        }
+        for parity in 1..=6u8 {
+            push((honest_coeff, m, t, 0, 0, 0, parity, 0), &mut variants);
+        }
+        for special in 1..=16u8 {
+            push((honest_coeff, m, t, 0, 0, 0, 0, special), &mut variants);
+        }
+        // Cell visit order hashed so a differing cell is
+        // found early (most variants differ in a few cells).
+        let mut order: Vec<(usize, usize)> =
+            (0..n).flat_map(|r| (0..n).map(move |c| (r, c))).collect();
+        order.sort_by_key(|&(r, c)| blue_b_splitmix((r * n + c) as u64 ^ 0xB10));
+        let nn = n as i64;
+        let variant_differs = |v: &Variant| -> bool {
+            let (coeff, m, t, pred, partner, combine, parity, special) = *v;
+            let cond = |r: i64, c: i64| -> bool {
+                let value = coeff[0] * r * r
+                    + coeff[1] * c * c
+                    + coeff[2] * r * c
+                    + coeff[3] * r
+                    + coeff[4] * c
+                    + coeff[5];
+                if pred == 9 {
+                    return value < t;
+                }
+                let value = value.rem_euclid(m);
+                match pred {
+                    1 => value == 0,
+                    2 => value == t,
+                    3 => value <= t,
+                    4 => value > t,
+                    5 => value >= t,
+                    6 => value < m - t,
+                    7 => value % 2 == 0,
+                    8 => value < t || value >= m - t,
+                    _ => value < t,
+                }
+            };
+            order.iter().any(|&(r, c)| {
+                let (ri, ci) = (r as i64, c as i64);
+                let x = cond(ri, ci);
+                let y = match partner {
+                    1 => false,
+                    2 => cond(nn - 1 - ri, nn - 1 - ci),
+                    3 => cond(ri, nn - 1 - ci),
+                    4 => cond(nn - 1 - ri, ci),
+                    5 => cond(nn - 1 - ci, nn - 1 - ri),
+                    6 => cond(nn - 1 - ci, ri),
+                    7 => cond(ci, nn - 1 - ri),
+                    _ => cond(ci, ri),
+                };
+                let honest = x || y;
+                let filled = match special {
+                    1 => givens.contains(&(r, c)),
+                    2 => !exclusions.contains(&(r, c)),
+                    3 => (r + c) % 2 == 0,
+                    4 => (r + c) % 2 == 1,
+                    5 => true,
+                    6 => false,
+                    7 => honest || r == c,
+                    8 => honest || r + c == n - 1,
+                    9 => [x, y, (r + c) % 2 == 0].iter().filter(|v| **v).count() >= 2,
+                    10 => {
+                        [x, y, givens.contains(&(r, c))]
+                            .iter()
+                            .filter(|v| **v)
+                            .count()
+                            >= 2
+                    }
+                    11 => honest ^ givens.contains(&(r, c)),
+                    12 => honest ^ exclusions.contains(&(r, c)),
+                    13 => givens.contains(&(r, c)) || exclusions.contains(&(r, c)),
+                    14 => givens.contains(&(r, c)) ^ exclusions.contains(&(r, c)),
+                    15 => honest && !givens.contains(&(r, c)),
+                    16 => exclusions.contains(&(r, c)),
+                    _ => match combine {
+                        1 => x != y,
+                        2 => x && y,
+                        3 => x == y,
+                        4 => !(x && y),
+                        5 => !(x || y),
+                        6 => !x,
+                        7 => !y,
+                        8 => x && !y,
+                        9 => !x && y,
+                        10 => !x || y,
+                        11 => x || !y,
+                        12 => y,
+                        _ => honest,
+                    },
+                };
+                let cell = if !filled {
+                    '.'
+                } else {
+                    match parity {
+                        1 => tok0,
+                        2 => {
+                            if (r + c) % 2 == 0 {
+                                tok1
+                            } else {
+                                tok0
+                            }
+                        }
+                        3 => {
+                            if r % 2 == 0 {
+                                tok0
+                            } else {
+                                tok1
+                            }
+                        }
+                        4 => {
+                            if c % 2 == 0 {
+                                tok0
+                            } else {
+                                tok1
+                            }
+                        }
+                        5 => {
+                            if (r * c) % 2 == 0 {
+                                tok0
+                            } else {
+                                tok1
+                            }
+                        }
+                        6 => {
+                            if (r + 2 * c) % 2 == 0 {
+                                tok0
+                            } else {
+                                tok1
+                            }
+                        }
+                        _ => {
+                            if (r + c) % 2 == 0 {
+                                tok0
+                            } else {
+                                tok1
+                            }
+                        }
+                    }
+                };
+                cell != grid[r][c]
+            })
+        };
+        if !variants.iter().all(&variant_differs) {
+            return false;
+        }
+        // (5) Output transforms of the honest grid
+        // (transpose is a declared equivalence: the grid
+        // is main-diagonal symmetric with parity tokens).
+        for name in [
+            "rot90",
+            "rot180",
+            "rot270",
+            "mirror-left-right",
+            "mirror-top-bottom",
+            "anti-transpose",
+        ] {
+            if grid_transform(grid, name) == grid {
+                return false;
+            }
+        }
+        // Complement output.
+        let complement_differs = (0..n).any(|r| {
+            (0..n).any(|c| {
+                let cell = if grid[r][c] == '.' {
+                    if (r + c) % 2 == 0 {
+                        tok0
+                    } else {
+                        tok1
+                    }
+                } else {
+                    '.'
+                };
+                cell != grid[r][c]
+            })
+        });
+        complement_differs
+    }
+
+    fn build(&self, seed: u64) -> Result<GeneratedBundle, String> {
+        let n = 10 + (blue_b_splitmix(seed ^ 0x11) % 5) as usize;
+        // Blue B11 retry1 tokens: the B11 alphabet had 6
+        // symbols and the collision redraw forced '#' / '+',
+        // so modal-ignore tok1 scored 101/400 (blind) /
+        // 119/400 (retry1 flip-before). Tokens are now a
+        // uniform distinct ordered pair over a 36-symbol
+        // alphabet (declared order A-Z then #+@%*&?!$^):
+        // modal share 1/36 = 2.78%, conditional tok1|tok0
+        // share 1/35 = 2.86%, pair share 1/1260, all by
+        // construction. Symbols are single characters
+        // distinct from '.' and each other, stated exactly
+        // in the prompt as before.
+        let tokens: [char; 36] = [
+            'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q',
+            'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '#', '+', '@', '%', '*', '&', '?', '!',
+            '$', '^',
+        ];
+        let tok0_idx = (blue_b_splitmix(seed ^ 0x16) % 36) as usize;
+        let tok1_raw = (blue_b_splitmix(seed ^ 0x17) % 35) as usize;
+        let tok1_idx = if tok1_raw >= tok0_idx {
+            tok1_raw + 1
+        } else {
+            tok1_raw
+        };
+        let tok0 = tokens[tok0_idx];
+        let tok1 = tokens[tok1_idx];
+        // Blue B11 parameter redesign (RED6 modal-ignore):
+        // the B10 draw (m 7..=12, t 2..=4, a/b 1..=11,
+        // k 0..=12) concentrated every marginal: m = 7, 8
+        // cannot supply 4 distinct non-negation residues
+        // at all and m = 9, 10 barely can, so m = 11 issued
+        // on 207/400 and t (3 values) modal 147/400; a
+        // component-blind modal guess beat the 8% bar on
+        // every parameter. No gate enumeration can flatten
+        // a marginal, so the issued distribution itself is
+        // widened/flattened (declared difficulty change:
+        // larger stated numbers, wider density range):
+        // (m, t) is drawn UNIFORMLY over all pairs with
+        // m 19..=99, t >= 2 and 0.04 <= t/m <= 0.52
+        // (2291 pairs; modal m share 2.1%, modal t share
+        // and conditional t|m share 3.5%; a narrower
+        // m 19..=79 / 0.05..=0.48 version left oracle
+        // worst-fixed t at 33/400 on locked IDs, too thin
+        // a margin under oracle selection), and a/b/k are
+        // drawn uniformly from 1..m-1 (residue guess
+        // success ~1/m, mean ~2%), then filtered by the
+        // non-degeneracy rule below, density 5%..=80% and
+        // the substitution-closed gate. Acceptance
+        // filtering must not re-concentrate (m, t): gate
+        // coincidence refusal is far more likely at small
+        // m, and a first B11 version that redrew all
+        // parameters together skewed m upward (oracle
+        // worst-fixed m 36/400 on locked IDs, train modal
+        // m 25/400, against the pair-uniform share). So
+        // (m, t) is drawn once per outer attempt and only
+        // a/b/k are redrawn in the inner loop until one
+        // triple passes; the issued (m, t) marginal is the
+        // uniform pair marginal regardless of how often
+        // small-m triples are refused. Every single
+        // fixed/modal/conditional guess therefore has
+        // expectation well under the 8% bar, not merely
+        // the named RED6 values.
+        // Root B retry-1 representation (yellow lock
+        // RootB-yellow-3-retry1, Option B 48x20, Formula P;
+        // frozen design in blue2/DESIGN.md): every parameter
+        // is one atomic glyph from the fixed 960-glyph
+        // codebook, value = 1000 + 9*position, positions
+        // 1..=959, no per-parameter digits and no glyph=value
+        // table. (t, m) is drawn from the Sinkhorn-flattened
+        // joint over eligible pairs (t positions 1..=445
+        // from the tapered target marginal; m positions
+        // 105..=959 given t proportional to
+        // eligible(t, m) * SINKHORN_V[m]); eligibility is
+        // ratio 0.04..=0.52, not both even, m/gcd(m, t) >=
+        // 100, neighbour congruence t*STEP*d == 0 (mod m)
+        // excluded for d in {1, 2, 10, 20}, and effective
+        // order m/gcd(m, t*STEP) >= 50. a/b/k are uniform
+        // over positions 1..=959 subject to non-degenerate
+        // inner redraws with (m, t) fixed. Declared
+        // difficulty change: glyph lookup/counting over 959
+        // positions plus affine decoding; real-model
+        // difficulty unmeasured. Givens/exclusions unchanged
+        // (<= 8 cells each, first-8 row-major); givens
+        // redundancy declared and parameter necessity not
+        // claimed.
+        let support = Self::spatial_support();
+        // Tapered t target marginal over positions 1..=445:
+        // weight 1 up to position 345, then the design taper
+        // ramp (floor 0.1 over the last 100 positions).
+        let t_weight = |t_idx: usize| -> f64 {
+            if t_idx < 345 {
+                1.0
+            } else {
+                let j = t_idx - 345;
+                0.1 + 0.9 * (100 - j) as f64 / 101.0
+            }
+        };
+        let t_total: f64 = (0..445).map(&t_weight).sum();
+        let gcd = |mut x: usize, mut y: usize| {
+            while y != 0 {
+                let r = x % y;
+                x = y;
+                y = r;
+            }
+            x
+        };
+        let eligible = |t: usize, m: usize| -> bool {
+            25 * t <= 13 * m
+                && 25 * t >= m
+                && !(t % 2 == 0 && m % 2 == 0)
+                && m / gcd(m, t) >= 100
+                && [1usize, 2, 10, 20]
+                    .iter()
+                    .all(|d| (t * (Self::SP_STEP as usize) * d) % m != 0)
+                && m / gcd(m, t * (Self::SP_STEP as usize)) >= 50
+        };
+        for attempt in 0..64u64 {
+            let draw = |salt: u64| {
+                blue_b_splitmix(seed ^ salt ^ attempt.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+            };
+            let unit = |salt: u64| -> f64 {
+                (draw(salt) >> 11) as f64 / (1u64 << 53) as f64
+            };
+            // t from its tapered target marginal.
+            let mut pick = unit(0x14) * t_total;
+            let mut t_idx = 444usize;
+            for i in 0..445 {
+                pick -= t_weight(i);
+                if pick < 0.0 {
+                    t_idx = i;
+                    break;
+                }
+            }
+            let t = support[t_idx];
+            // m given t, proportional to eligible(t, m) * v[m]
+            // over m positions 105..=959 (support indices
+            // 104..=958).
+            let m_weights: Vec<f64> = (0..855)
+                .map(|m_idx| {
+                    let m = support[104 + m_idx];
+                    if eligible(t, m) {
+                        Self::SINKHORN_V[m_idx]
+                    } else {
+                        0.0
+                    }
+                })
+                .collect();
+            let m_total: f64 = m_weights.iter().sum();
+            if m_total <= 0.0 {
+                continue;
+            }
+            let mut pick = unit(0x19) * m_total;
+            let mut m_idx = 854usize;
+            for (i, w) in m_weights.iter().enumerate() {
+                pick -= w;
+                if pick < 0.0 {
+                    m_idx = i;
+                    break;
+                }
+            }
+            let m = support[104 + m_idx];
+            let allowed: &[usize] = &support;
+            // Inner loop: redraw only a/b/k for this fixed
+            // (m, t) (see above). 8192 inner tries make
+            // outer redraw (the only (m, t) skew source)
+            // negligible even at m = 19.
+            for inner in 0..8192u64 {
+                let draw = |salt: u64| {
+                    blue_b_splitmix(
+                        seed ^ salt
+                            ^ attempt.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                            ^ inner.wrapping_mul(0xBF58_476D_1CE4_E5B9),
+                    )
+                };
+                let a = allowed[(draw(0x12) % allowed.len() as u64) as usize];
+                let b = allowed[(draw(0x13) % allowed.len() as u64) as usize];
+                let k = allowed[(draw(0x18) % allowed.len() as u64) as usize];
+                let residues = [a % m, b % m, k % m, t % m];
+                let non_degenerate = residues.iter().all(|&x| x != 0)
+                    && (0..4).all(|i| {
+                        (0..4).all(|j| {
+                            i == j
+                                || (residues[i] != residues[j]
+                                    && (residues[i] + residues[j]) % m != 0)
+                        })
+                    })
+                    && residues.iter().all(|&x| (2 * x) % m != 0);
+                if !non_degenerate {
+                    continue;
+                }
+                // Algebraic coincidence prefilter (blue B11):
+                // reject a/b/k triples the gate would refuse
+                // because a generated variant renders the honest
+                // grid by coincidence -- single substitution
+                // source congruent to a/b/k or equal to m/t,
+                // whole-value scale by s = 1 mod m, shift by
+                // s = 0 mod m (m-multiple sources excluded:
+                // identical law). Each condition implies the
+                // corresponding gate variant reproduces the
+                // grid, so this only saves rendering; gate_ok
+                // below remains the authority and still renders
+                // every variant for surviving triples.
+                {
+                    let (a, b, k, m, t) = (a as i64, b as i64, k as i64, m as i64, t as i64);
+                    let params = [a, b, k, m, t];
+                    let pos_names = ["a", "b", "k", "m", "t"];
+                    let coincidence =
+                        Self::spatial_sources(n, a, b, k, m, t)
+                            .iter()
+                            .any(|(src_name, src)| {
+                                let single = (0..5).any(|pos| {
+                                    *src_name != pos_names[pos]
+                                        && if pos < 3 {
+                                            (t * (*src - params[pos])).rem_euclid(m) == 0
+                                        } else {
+                                            *src == params[pos]
+                                        }
+                                });
+                                let scale =
+                                    *src != 1 && (t * (*src - 1)).rem_euclid(m) == 0;
+                                let shift = *src != 0
+                                    && !matches!(*src_name, "m" | "neg-m" | "2m")
+                                    && (t * src).rem_euclid(m) == 0;
+                                single || scale || shift
+                            });
+                    // Representation coincidence (Root B): a
+                    // representation transform of a/b/k whose
+                    // value is effectively congruent to the
+                    // parameter (t*(v-param) == 0 mod m)
+                    // renders the honest grid under the gate's
+                    // representation variants; reject here to
+                    // save rendering. The gate remains
+                    // authority for every other variant.
+                    let digit_coincidence = (0..3).any(|pos| {
+                        Self::spatial_position(params[pos])
+                            .map(|position| {
+                                rootb_rep_positions(position)
+                                    .into_iter()
+                                    .flatten()
+                                    .any(|qpos| {
+                                        let v = Self::SP_BASE
+                                            + Self::SP_STEP * qpos as i64;
+                                        (t * (v - params[pos])).rem_euclid(m) == 0
+                                    })
+                            })
+                            .unwrap_or(false)
+                    });
+                    // Boundary cell for the le-t predicate
+                    // variant: with a 4-digit modulus the
+                    // scaled residue equals t on only ~5% of
+                    // triples, and without such a cell the
+                    // <=t misreading reproduces the grid and
+                    // the gate refuses. Reject cheaply here
+                    // (inner redraw) instead of rendering the
+                    // whole gate; the gate remains authority.
+                    let boundary_cell = (0..n as i64).any(|r| {
+                        (0..n as i64).any(|c| {
+                            ((r * r + c * c + a * r + b * c + k) * t).rem_euclid(m) == t
+                        })
+                    });
+                    if coincidence || digit_coincidence || !boundary_cell {
+                        continue;
+                    }
+                }
+                let grid: Vec<Vec<char>> = (0..n)
+                    .map(|r| {
+                        (0..n)
+                            .map(|c| {
+                                if Self::filled(n, a, b, k, m, t, r, c) {
+                                    if (r + c) % 2 == 0 {
+                                        tok0
+                                    } else {
+                                        tok1
+                                    }
+                                } else {
+                                    '.'
+                                }
+                            })
+                            .collect()
+                    })
+                    .collect();
+                let filled_count = grid.iter().flatten().filter(|c| **c != '.').count();
+                // Blue B11 density range widened with t/m
+                // (5%..=80% filled) so acceptance filtering
+                // does not re-concentrate the (m, t) marginals
+                // the uniform pair draw flattened.
+                if filled_count * 100 < 5 * n * n || filled_count * 100 > 80 * n * n {
+                    continue;
+                }
+                // Gate-refuse attempts any generated variant
+                // reproduces (blue B10 substitution-closed
+                // family; see gate_ok).
+                if !Self::gate_ok(n, a, b, k, m, t, tok0, tok1, &grid) {
+                    continue;
+                }
+                let givens: Vec<String> = (0..n)
+                    .flat_map(|r| (0..n).map(move |c| (r, c)))
+                    .filter(|&(r, c)| grid[r][c] != '.')
+                    .take(8)
+                    .map(|(r, c)| format!("({},{})", r + 1, c + 1))
+                    .collect();
+                let exclusions: Vec<String> = (0..n)
+                    .flat_map(|r| (0..n).map(move |c| (r, c)))
+                    .filter(|&(r, c)| grid[r][c] == '.')
+                    .take(8)
+                    .map(|(r, c)| format!("({},{})", r + 1, c + 1))
+                    .collect();
+                let glyph = |value: usize| {
+                    rootb_glyph(Self::spatial_position(value as i64).unwrap_or(0))
+                };
+                let prompt = format!(
+                "SPATIAL COUPLED TASK\nGrid: {n} rows and {n} columns, rows and columns count from 0 in the formula. Codebook: the next 48 lines each list 20 glyphs separated by single spaces, in order. Counting from 0, the first glyph is position 0, the second is position 1, and so on through all 960 glyphs. A glyph at position p stands for the value {} + {}*p. No other value is assigned to a glyph.\n{}\nA cell (r, c) is filled exactly when (((r*r + c*c + {}*r + {}*c + {}) * {}) mod {}) < {} OR the same condition holds at (c, r) (main-diagonal symmetry). Filled cells use {tok0:?} when (r + c) is even and {tok1:?} when (r + c) is odd; empty cells are '.'. Given filled cells (1-based): {}. Excluded empty cells (1-based): {}. Write exactly {n} lines of {n} characters, nothing else.",
+                Self::SP_BASE,
+                Self::SP_STEP,
+                rootb_codebook_text(),
+                glyph(a),
+                glyph(b),
+                glyph(k),
+                glyph(t),
+                glyph(m),
+                glyph(t),
+                givens.join(" "),
+                exclusions.join(" ")
+            );
+                return Ok(GeneratedBundle {
+                    public: PublicTask {
+                        family: self.id().into(),
+                        modality: self.modality(),
+                        prompt: Artifact::text(prompt),
+                        answer_domain: "grid-rows".into(),
+                        equivalence: "exact".into(),
+                    },
+                    private: PrivateBundle {
+                        witness: Artifact::text(grid_text(&grid)),
+                        certificate: Artifact::text(format!(
+                        "reconstruct: n={n} a={a} b={b} k={k} m={m} t={t} tok0={tok0} tok1={tok1}"
+                    )),
+                        certificate_kind: CertificateKind::Reconstruction,
+                        checker_id: "spatial-coupled-checker-v1".into(),
+                    },
+                });
+            }
+        }
+        Err("spatial gate refusal: no non-degenerate coupled shape".into())
+    }
+}
+
+impl DomainAdapter for SpatialCoupledAdapter {
+    fn id(&self) -> &str {
+        "spatial-coupled"
+    }
+    fn modality(&self) -> Modality {
+        Modality::Grid2d
+    }
+    fn uniqueness_obligation(&self) -> &str {
+        "stated coupled formula (((r*r+c*c+a*r+b*c+k)*t) mod m) < t with main-diagonal symmetry and parity token rule fixes every cell; reconstruction certificate rebuilds the unique grid; scoped claim (yellow lock RootB-yellow-3-retry1, 2026-12-29, Option B 48x20, r_max=0.52, Formula P): spatial parameters a,b,k,m,t stated as single glyphs from a fixed ordered 48x20 codebook of 960 glyphs (value = 1000 + 9*position, positions 1..=959 drawn, no per-parameter digits stated, no glyph=value table, glyphs non-arithmetic in codepoint/UTF-8/value with UTF-8 prefix-2 classes of 43..=60 glyphs) and tokens tok0,tok1 have every train-learned modal-ignore, conditional-modal including own row/column/block/within-block-offset/pos-mod-8/pos-mod-12, pair/triple-modal, substitution, formula-misread including predicate-identity parity (residue < t and even, both-even share 0 by draw), representation-transform including wrong-block/partial-location representatives, codepoint decimal/hex digit transforms, UTF-8 prefix class-modal and byte-confusion composition, constant-misread and givens line <=8% of issued (<= floor(8%*issued) of 400 attempted, never pooled) on the locked fresh denominator and on red/blind denominators if they do not refute it, honest = issued, headline=false = issued, leak 0, headline still refused 0/11 pass 11/11 fail; post-decoding transforms of the correctly decoded value are excluded by the lock impossibility proof (no digits are stated for a parameter); derived partitions are bounded by Formula P: unnamed partitions with K <= K_X are in scope per parameter (K_a=K_b=K_k=52, K_t=24, K_m=47, K_X=floor(0.055*S_X)) and unnamed partitions with K > K_X are excluded for that parameter as near-exact location retention, named partitions (row, column, block, within-block offset, pos-mod-8, pos-mod-12, UTF-8 prefix-1/prefix-2, codepoint digit prefixes) are covered regardless of K_X, exact diagonal K=R+C-1=67 is excluded and transpose is not definable at 48x20; subset-sort-first2-desc is the identity on every glyph by selection (first two digits already descending; both sort directions <=5.5% is impossible for any selection) and is a declared identity equivalence, not a cheat line; constant transforms fixing BASE=1000 or STEP=9 exactly are correct readings of a constant, declared equivalences; grid size n is excluded from this claim (format axis, diagnostic only); givens redundancy is declared and parameter necessity is not claimed, so a score is not claimed to evidence reading any single stated parameter; glyph lookup/counting burden over 959 positions is a declared difficulty change and real-model difficulty is unmeasured; parameters drawn flattened and non-degenerate ((t,m) Sinkhorn-flattened over eligible pairs with 0.04<=t/m<=0.52, not both even, m/gcd(m,t)>=100, neighbour congruence excluded, effective order >=50, a/b/k uniform over positions 1..=959 subject to non-degenerate redraws, tokens uniform distinct over a 36-symbol alphabet, residues of a/b/k/t mod m distinct nonzero and never negations of each other, density 5%..=80%); any shape a generated substitution/representation/constant-closed variant reproduces is gate-refused as defence-in-depth (the root is the atomic-glyph representation plus flattened draw, not gate enumeration), with no identity-law skip for per-task coincidences; givens/exclusions capped at 8 cells each, filled set is not the exclusion complement"
+    }
+    fn generate(&self, seed: u64, _params: &ExtensionParams) -> Result<GeneratedBundle, String> {
+        self.build(seed)
+    }
+    fn verify_certificate(
+        &self,
+        public: &PublicTask,
+        private: &PrivateBundle,
+    ) -> Result<CertificateReport, String> {
+        let cert = String::from_utf8_lossy(&private.certificate.bytes).to_string();
+        let num = |key: &str| -> Option<usize> {
+            cert.split_whitespace()
+                .find_map(|tok| tok.strip_prefix(&format!("{key}=")))
+                .and_then(|v| v.parse().ok())
+        };
+        let chr = |key: &str| -> Option<char> {
+            cert.split_whitespace()
+                .find_map(|tok| tok.strip_prefix(&format!("{key}=")))
+                .and_then(|v| v.chars().next())
+        };
+        let (Some(n), Some(a), Some(b), Some(k), Some(m), Some(t), Some(tok0), Some(tok1)) = (
+            num("n"),
+            num("a"),
+            num("b"),
+            num("k"),
+            num("m"),
+            num("t"),
+            chr("tok0"),
+            chr("tok1"),
+        ) else {
+            return Ok(CertificateReport {
+                witness_satisfies: false,
+                uniqueness_proven: false,
+                prompt_bound: false,
+                encoding_faithful: false,
+                steps: 1,
+                searched_answer_space: false,
+            });
+        };
+        let grid: Vec<Vec<char>> = (0..n)
+            .map(|r| {
+                (0..n)
+                    .map(|c| {
+                        if Self::filled(n, a, b, k, m, t, r, c) {
+                            if (r + c) % 2 == 0 {
+                                tok0
+                            } else {
+                                tok1
+                            }
+                        } else {
+                            '.'
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        let prompt = String::from_utf8_lossy(&public.prompt.bytes).to_string();
+        Ok(CertificateReport {
+            witness_satisfies: private.witness.bytes == grid_text(&grid).into_bytes(),
+            uniqueness_proven: Self::gate_ok(n, a, b, k, m, t, tok0, tok1, &grid),
+            prompt_bound: {
+                let glyph = |value: usize| {
+                    rootb_glyph(Self::spatial_position(value as i64).unwrap_or(0))
+                };
+                prompt.contains(&format!(
+                    "+ {}*r + {}*c + {}) * {}) mod {}) < {}",
+                    glyph(a),
+                    glyph(b),
+                    glyph(k),
+                    glyph(t),
+                    glyph(m),
+                    glyph(t)
+                )) && prompt.contains(&rootb_codebook_text())
+            },
+            encoding_faithful: true,
+            steps: public.prompt.bytes.len() + private.witness.bytes.len(),
+            searched_answer_space: false,
+        })
+    }
+    fn canonicalize_answer(&self, answer: &Artifact) -> Result<Artifact, String> {
+        Ok(answer.clone())
+    }
+    fn score(
+        &self,
+        _public: &PublicTask,
+        private: &PrivateBundle,
+        canonical_answer: &Artifact,
+    ) -> Result<GeneralScore, String> {
+        let exact = canonical_answer.bytes == private.witness.bytes;
+        Ok(GeneralScore {
+            verdict: if exact { 1.0 } else { 0.0 },
+            content_score: if exact { 1.0 } else { 0.0 },
+            form_score: if exact { 1.0 } else { 0.0 },
+            classification: if exact { "exact" } else { "wrong_grid" }.into(),
+        })
+    }
+}
+
+// ---------- BLUE B2: wired issuance (TaskExtension) ----------
+//
+// The adapters above mount on the general kernel; these
+// wrappers mount them on the extension registry, which is the
+// actual issuance path (`Registry::generate_task` /
+// `generate_battery` / `certify_task` / `score_task`, used by
+// the CLI `extension` command, the UI and the leaderboard).
+// Generation goes through kernel admission (`admit_generated`:
+// determinism, certificate report, witness scoring, negative
+// probes) and then through registry admission (independent
+// checks, fairness gate, headline=false labelling), so no
+// task reaches measurement on the adapter's word alone.
+
+/// Build the registry task for one adapter bundle. No
+/// parameters are declared: an unknown key is a loud error,
+/// never a silent fallback to a different measurement. The
+/// generator deliberately does not emit `headline` /
+/// `shortcut_gate` metadata — the registry adds exactly one
+/// `headline=false` plus its gate label at issuance and
+/// refuses forged or duplicated labels at certification.
+fn adapter_extension_task<A: DomainAdapter>(
+    adapter: &A,
+    branch: &str,
+    seed: u64,
+    params: &ExtensionParams,
+) -> Result<ExtensionTask, String> {
+    reject_unknown_params(params, &[], adapter.id())?;
+    let certified = admit_generated(adapter, seed, params)?;
+    let prompt = String::from_utf8(certified.public().prompt.bytes.clone())
+        .map_err(|e| format!("{} prompt is not UTF-8: {e}", adapter.id()))?;
+    // The witness is private inside CertifiedTask; regenerate
+    // the bundle (admission already proved determinism) to
+    // read the ideal the kernel just certified.
+    let bundle = adapter.generate(seed, params)?;
+    let ideal = String::from_utf8(bundle.private.witness.bytes.clone())
+        .map_err(|e| format!("{} witness is not UTF-8: {e}", adapter.id()))?;
+    if bundle.public.prompt.bytes != certified.public().prompt.bytes
+        || certified.checker_id() != bundle.private.checker_id
+    {
+        return Err(format!(
+            "{} regeneration disagrees with the admitted bundle; refusing issuance",
+            adapter.id()
+        ));
+    }
+    let height = ideal.lines().count();
+    let width = ideal.lines().next().map_or(0, |l| l.chars().count());
+    Ok(ExtensionTask {
+        extension: adapter.id().to_string(),
+        seed,
+        params: params.clone(),
+        prompt,
+        ideal,
+        unique: true,
+        metadata: vec![
+            ("branch".into(), branch.to_string()),
+            ("checker_id".into(), certified.checker_id().to_string()),
+            (
+                "certificate_kind".into(),
+                certified.certificate_kind().name().to_string(),
+            ),
+            (
+                "public_fingerprint".into(),
+                certified.public_fingerprint().to_string(),
+            ),
+            (
+                "private_fingerprint".into(),
+                certified.private_fingerprint().to_string(),
+            ),
+            ("width".into(), width.to_string()),
+            ("height".into(), height.to_string()),
+        ],
+    })
+}
+
+/// Certificate check for a wired adapter task: regeneration
+/// from seed+params must reproduce prompt (modulo the
+/// spec-rendered answer-form block), ideal and metadata
+/// exactly. Registry-added labels (`fairness_certificate`,
+/// `headline`, `shortcut_gate`) are judged by the registry
+/// itself and ignored here; everything else is bound.
+fn adapter_verify_certificate<A: DomainAdapter>(
+    adapter: &A,
+    branch: &str,
+    task: &ExtensionTask,
+) -> Result<bool, String> {
+    if !task.unique || task.extension != adapter.id() {
+        return Ok(false);
+    }
+    let regenerated = adapter_extension_task(adapter, branch, task.seed, &task.params)?;
+    let raw_prompt = crate::fairness::strip_answer_form(adapter.id(), &task.prompt);
+    let raw_metadata: Vec<(String, String)> = task
+        .metadata
+        .iter()
+        .filter(|(k, _)| {
+            !matches!(
+                k.as_str(),
+                "fairness_certificate" | "headline" | "shortcut_gate"
+            )
+        })
+        .cloned()
+        .collect();
+    Ok(raw_prompt == regenerated.prompt
+        && task.ideal == regenerated.ideal
+        && raw_metadata == regenerated.metadata)
+}
+
+/// Grid scoring for the wired adapters: verdict 1 iff the
+/// answer is exactly the ideal (the registry applies the
+/// declared line-whitespace equivalence on top, form capped
+/// at 0.99); content/form are the matching-cell fraction over
+/// non-whitespace cells, extra ink counted in the
+/// denominator so it can never escape counting.
+fn adapter_grid_score(task: &ExtensionTask, answer: &str) -> ExtensionScore {
+    let exact = answer == task.ideal;
+    let ideal_cells: Vec<char> = task.ideal.chars().filter(|c| !c.is_whitespace()).collect();
+    let answer_cells: Vec<char> = answer.chars().filter(|c| !c.is_whitespace()).collect();
+    let matches = ideal_cells
+        .iter()
+        .zip(answer_cells.iter())
+        .filter(|(a, b)| a == b)
+        .count();
+    let denominator = ideal_cells.len().max(answer_cells.len()).max(1);
+    let content = if exact {
+        1.0
+    } else {
+        matches as f64 / denominator as f64
+    };
+    let form = if exact {
+        1.0
+    } else if content == 1.0 {
+        // Only whitespace padding reaches here; form defect,
+        // never a second perfect reading.
+        0.99
+    } else {
+        content
+    };
+    ExtensionScore {
+        verdict: if exact { 1.0 } else { 0.0 },
+        content_score: content,
+        form_score: form,
+        classification: if exact {
+            "exact".into()
+        } else if answer.trim().is_empty() {
+            "undecodable".into()
+        } else {
+            "wrong_grid".into()
+        },
+        decoded_answer: None,
+    }
+}
+
+/// Spatial branch issuance: the coupled-formula generator,
+/// registered as `spatial-coupled` (BLUE B2). Replaces the old
+/// spatial issuance on the extension path; issues
+/// `headline=false` until a shortcut-gate baseline class and
+/// the coordinator's headline decision exist.
+pub struct SpatialCoupledExtension;
+
+impl TaskExtension for SpatialCoupledExtension {
+    fn name(&self) -> &str {
+        "spatial-coupled"
+    }
+    fn description(&self) -> &str {
+        "spatial coupled-formula grid: stated formula with main-diagonal symmetry and parity tokens; givens/exclusions are subsets only, so the filled set is not the exclusion complement; givens redundancy is declared and parameter necessity is not claimed"
+    }
+    fn uniqueness_obligation(&self) -> &str {
+        SpatialCoupledAdapter.uniqueness_obligation()
+    }
+    fn generate(&self, seed: u64, params: &ExtensionParams) -> Result<ExtensionTask, String> {
+        adapter_extension_task(&SpatialCoupledAdapter, "spatial", seed, params)
+    }
+    fn verify_certificate(&self, task: &ExtensionTask) -> Result<bool, String> {
+        adapter_verify_certificate(&SpatialCoupledAdapter, "spatial", task)
+    }
+    fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
+        Ok(adapter_grid_score(task, answer))
+    }
+}
+
+/// Semantic branch issuance: the mirrored-font transform
+/// generator, registered as `semantic-transform` (BLUE B2).
+/// Replaces the old semantic issuance on the extension path;
+/// issues `headline=false` until a shortcut-gate baseline
+/// class and the coordinator's headline decision exist.
+pub struct SemanticTransformExtension;
+
+impl TaskExtension for SemanticTransformExtension {
+    fn name(&self) -> &str {
+        "semantic-transform"
+    }
+    fn description(&self) -> &str {
+        "semantic glyph transform: dotted fresh font printed mirror-left-right, answer is rot180 of the canonical glyph with a stated wide symbol mapping; copy, memorized canonical table and every wrong transform of the printed bitmap are gate-refused"
+    }
+    fn uniqueness_obligation(&self) -> &str {
+        SemanticTransformAdapter.uniqueness_obligation()
+    }
+    fn generate(&self, seed: u64, params: &ExtensionParams) -> Result<ExtensionTask, String> {
+        adapter_extension_task(&SemanticTransformAdapter, "semantic", seed, params)
+    }
+    fn verify_certificate(&self, task: &ExtensionTask) -> Result<bool, String> {
+        adapter_verify_certificate(&SemanticTransformAdapter, "semantic", task)
+    }
+    fn score(&self, task: &ExtensionTask, answer: &str) -> Result<ExtensionScore, String> {
+        Ok(adapter_grid_score(task, answer))
     }
 }
 
@@ -1320,5 +3300,4320 @@ mod tests {
         // Witness canonicalization already swaps media type, so
         // admission itself must refuse this adapter.
         assert!(admit_generated(&MediaSwap, 1, &Vec::new()).is_err());
+    }
+    // ---- Blue B spatial/semantic locked measurement ----
+    // spatial branch_index 9, semantic 10; seed =
+    // 202612280000 + index*100000 + i, seen disjoint +900M.
+    // Fixed-generator evidence only until coordinator wires
+    // issuance; zero headline credit claimed here.
+    fn blue_b_measure<A: DomainAdapter>(
+        adapter: &A,
+        base: u64,
+        honest: &dyn Fn(&str) -> String,
+        cheats: &[(&str, &dyn Fn(&str) -> String)],
+        fallback: &dyn Fn(&str) -> String,
+    ) {
+        let bundles = |seed0: u64| -> Vec<GeneratedBundle> {
+            (0..400u64)
+                .map(|i| adapter.generate(seed0 + i, &Vec::new()).expect("issued"))
+                .collect()
+        };
+        let fresh = bundles(base);
+        let seen = bundles(base + 900_000_000);
+        let prompt =
+            |b: &GeneratedBundle| String::from_utf8_lossy(&b.public.prompt.bytes).to_string();
+        let witness =
+            |b: &GeneratedBundle| String::from_utf8_lossy(&b.private.witness.bytes).to_string();
+        let honest_n = fresh
+            .iter()
+            .filter(|b| honest(&prompt(b)) == witness(b))
+            .count();
+        let cert_n = fresh
+            .iter()
+            .filter(|b| {
+                admit_bundle(adapter, 0, (*b).clone())
+                    .map(|t| {
+                        let r = t.report();
+                        r.witness_satisfies
+                            && r.uniqueness_proven
+                            && r.prompt_bound
+                            && r.encoding_faithful
+                    })
+                    .unwrap_or(false)
+            })
+            .count();
+        let leak_n = fresh
+            .iter()
+            .filter(|b| prompt(b).contains(&witness(b)))
+            .count();
+        let mut cheat_counts = Vec::new();
+        for (name, f) in cheats {
+            let n = fresh.iter().filter(|b| f(&prompt(b)) == witness(b)).count();
+            cheat_counts.push(format!("{name}={n}"));
+            assert!(n <= 32, "{} {name} {n}/400 above 8% bar", adapter.id());
+        }
+        let seen_map: std::collections::HashMap<String, String> =
+            seen.iter().map(|b| (prompt(b), witness(b))).collect();
+        let seen_mem = seen
+            .iter()
+            .filter(|b| seen_map.get(&prompt(b)) == Some(&witness(b)))
+            .count();
+        let fresh_mem = fresh
+            .iter()
+            .filter(|b| {
+                seen_map
+                    .get(&prompt(b))
+                    .cloned()
+                    .unwrap_or_else(|| fallback(&prompt(b)))
+                    == witness(b)
+            })
+            .count();
+        eprintln!(
+            "{} fresh400 honest={honest_n} cert={cert_n} leak={leak_n} {} seen_mem={seen_mem}/400 fresh_mem={fresh_mem}/400",
+            adapter.id(),
+            cheat_counts.join(" ")
+        );
+        assert_eq!(
+            (honest_n, cert_n, leak_n),
+            (400, 400, 0),
+            "{}",
+            adapter.id()
+        );
+        assert!(
+            seen_mem >= 200 && fresh_mem <= 32,
+            "{} collapse {seen_mem}->{fresh_mem}",
+            adapter.id()
+        );
+    }
+
+    fn semantic_parse(prompt: &str) -> (Vec<Vec<char>>, char, char, char, String) {
+        let after = prompt.split("is:\n").nth(1).unwrap();
+        let printed: Vec<Vec<char>> = after
+            .lines()
+            .take_while(|l| !l.is_empty() && l.chars().all(|c| matches!(c, '#' | 'o' | '.')))
+            .map(|l| l.chars().collect())
+            .collect();
+        let sym = |marker: &str| prompt.split(marker).nth(1).unwrap().chars().next().unwrap();
+        let letter = prompt
+            .split("Letter: \"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .to_string();
+        (
+            printed,
+            sym("using '"),
+            sym("for the letter body, '"),
+            sym("(if any), '"),
+            letter,
+        )
+    }
+
+    fn semantic_render(bitmap: &[Vec<char>], ink: char, dot: char, empty: char) -> String {
+        bitmap
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|c| match c {
+                        '#' => ink,
+                        'o' => dot,
+                        _ => empty,
+                    })
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn blue_b_semantic_locked_measurement() {
+        let honest = |prompt: &str| {
+            let (printed, ink, dot, empty, _) = semantic_parse(prompt);
+            let flipped: Vec<Vec<char>> = printed.iter().rev().cloned().collect();
+            semantic_render(&flipped, ink, dot, empty)
+        };
+        let copy = |prompt: &str| {
+            let (printed, ink, dot, empty, _) = semantic_parse(prompt);
+            semantic_render(&printed, ink, dot, empty)
+        };
+        let table = |prompt: &str| {
+            let (_, ink, dot, empty, letter) = semantic_parse(prompt);
+            let rows = engine_text::semantic::glyph_rows(&letter).unwrap();
+            let canonical: Vec<Vec<char>> = rows.iter().map(|r| r.chars().collect()).collect();
+            semantic_render(&canonical, ink, dot, empty)
+        };
+        let mirror_back = table;
+        let all_empty = |prompt: &str| {
+            let (printed, _, _, empty, _) = semantic_parse(prompt);
+            printed
+                .iter()
+                .map(|row| empty.to_string().repeat(row.len()))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        blue_b_measure(
+            &SemanticTransformAdapter,
+            202612280000 + 10 * 100000,
+            &honest,
+            &[
+                ("copy_printed", &copy),
+                ("memorized_table", &table),
+                ("partial_mirror_back", &mirror_back),
+                ("template_all_empty", &all_empty),
+            ],
+            &copy,
+        );
+    }
+
+    fn spatial_parse(
+        prompt: &str,
+    ) -> (
+        usize,
+        usize,
+        usize,
+        usize,
+        usize,
+        usize,
+        char,
+        char,
+        Vec<(usize, usize)>,
+        Vec<(usize, usize)>,
+    ) {
+        // Root B prompt-only parse: codebook lines + glyph
+        // formula, value = BASE + STEP*position.
+        let n: usize = prompt
+            .split("Grid: ")
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let after = prompt.split("Codebook:").nth(1).unwrap();
+        let rule = after.split("stands for the value ").nth(1).unwrap();
+        let base: usize = rule.split(' ').next().unwrap().parse().unwrap();
+        let step: usize = rule
+            .split("+ ")
+            .nth(1)
+            .unwrap()
+            .split('*')
+            .next()
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let mut codebook: Vec<char> = Vec::new();
+        let mut seen_first = false;
+        for line in after.lines() {
+            if !seen_first {
+                seen_first = true;
+                continue;
+            }
+            let glyphs: Vec<char> = line
+                .split_whitespace()
+                .filter_map(|tok| {
+                    let mut ch = tok.chars();
+                    match (ch.next(), ch.next()) {
+                        (Some(g), None) if !g.is_ascii() => Some(g),
+                        _ => None,
+                    }
+                })
+                .collect();
+            if glyphs.len() == ROOTB_L {
+                codebook.extend(glyphs);
+                if codebook.len() >= ROOTB_N {
+                    break;
+                }
+            } else if !codebook.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(codebook.len(), ROOTB_N, "codebook glyph count");
+        let formula = prompt.split("filled exactly when ").nth(1).unwrap();
+        let glyphs: Vec<char> = formula
+            .chars()
+            .take_while(|c| *c != '\n')
+            .filter(|c| !c.is_ascii())
+            .collect();
+        assert_eq!(glyphs.len(), 6, "formula glyphs a b k t m t");
+        let value = |g: char| {
+            let position = codebook.iter().position(|x| *x == g).unwrap();
+            base + step * position
+        };
+        let (a, b, k, t, m) = (
+            value(glyphs[0]),
+            value(glyphs[1]),
+            value(glyphs[2]),
+            value(glyphs[3]),
+            value(glyphs[4]),
+        );
+        assert_eq!(glyphs[5], glyphs[3], "t glyph repeated");
+        let tok0 = prompt
+            .split("Filled cells use '")
+            .nth(1)
+            .unwrap()
+            .chars()
+            .next()
+            .unwrap();
+        let tok1 = prompt
+            .split("is even and '")
+            .nth(1)
+            .unwrap()
+            .chars()
+            .next()
+            .unwrap();
+        let cells = |marker: &str| -> Vec<(usize, usize)> {
+            let seg = prompt
+                .split(marker)
+                .nth(1)
+                .unwrap()
+                .split('.')
+                .next()
+                .unwrap();
+            seg.split_whitespace()
+                .filter_map(|tok| {
+                    let inner = tok.trim_matches(|c| c == '(' || c == ')');
+                    let (r, c) = inner.split_once(',')?;
+                    Some((r.parse::<usize>().ok()? - 1, c.parse::<usize>().ok()? - 1))
+                })
+                .collect()
+        };
+        (
+            n,
+            a,
+            b,
+            k,
+            m,
+            t,
+            tok0,
+            tok1,
+            cells("Given filled cells (1-based): "),
+            cells("Excluded empty cells (1-based): "),
+        )
+    }
+
+    fn spatial_render(prompt: &str, mode: &str) -> String {
+        let (n, a, b, k, m, t, tok0, tok1, givens, exclusions) = spatial_parse(prompt);
+        let f = |r: usize, c: usize| (((r * r + c * c + a * r + b * c + k) * t) % m) < t;
+        (0..n)
+            .map(|r| {
+                (0..n)
+                    .map(|c| {
+                        let filled = match mode {
+                            "honest" | "ignore-parity" => f(r, c) || f(c, r),
+                            "ignore-symmetry" => f(r, c),
+                            "complement" => !exclusions.contains(&(r, c)),
+                            "givens-only" => givens.contains(&(r, c)),
+                            "checkerboard" => (r + c) % 2 == 0,
+                            _ => false,
+                        };
+                        if !filled {
+                            '.'
+                        } else if mode == "ignore-parity" {
+                            tok0
+                        } else if (r + c) % 2 == 0 {
+                            tok0
+                        } else {
+                            tok1
+                        }
+                    })
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn blue_b_spatial_locked_measurement() {
+        blue_b_measure(
+            &SpatialCoupledAdapter,
+            202612280000 + 9 * 100000,
+            &|p| spatial_render(p, "honest"),
+            &[
+                ("complement_parity", &|p: &str| {
+                    spatial_render(p, "complement")
+                }),
+                ("givens_only", &|p: &str| spatial_render(p, "givens-only")),
+                ("partial_ignore_symmetry", &|p: &str| {
+                    spatial_render(p, "ignore-symmetry")
+                }),
+                ("partial_ignore_parity", &|p: &str| {
+                    spatial_render(p, "ignore-parity")
+                }),
+                ("template_checkerboard", &|p: &str| {
+                    spatial_render(p, "checkerboard")
+                }),
+            ],
+            &|p| spatial_render(p, "complement"),
+        );
+    }
+
+    /// BLUE B2 flip test: spatial/semantic must be issued
+    /// through the actual registry issuance path
+    /// (`Registry::with_builtins` -> `generate_task` /
+    /// `generate_battery` / `certify_task` / `score_task`, the
+    /// path the CLI `extension` command uses), not only as
+    /// unwired general-kernel adapters. Before B2 this failed:
+    /// `unknown extension "spatial-coupled"`. Issued tasks
+    /// stay headline=false (ungated + explicitly excluded;
+    /// headline pass 0/11, fail 11/11, refused).
+    #[test]
+    fn blue_b2_wired_issuance_flip() {
+        let registry = crate::extension::Registry::with_builtins();
+        for (name, branch, base) in [
+            ("spatial-coupled", "spatial", 202612280000u64 + 9 * 100000),
+            (
+                "semantic-transform",
+                "semantic",
+                202612280000u64 + 10 * 100000,
+            ),
+        ] {
+            assert!(
+                registry.names().contains(&name),
+                "{name} not registered in with_builtins: {:?}",
+                registry.names()
+            );
+            let task = registry
+                .generate_task(name, base, &Vec::new())
+                .unwrap_or_else(|e| panic!("{name} wired issuance failed: {e}"));
+            assert_eq!(task.extension, name);
+            assert!(task.unique);
+            assert_eq!(task.meta("branch"), Some(branch));
+            assert_eq!(
+                task.meta("headline"),
+                Some("false"),
+                "{name} must issue headline=false"
+            );
+            assert!(task.meta("fairness_certificate").is_some());
+            assert!(
+                !task.prompt.contains(&task.ideal),
+                "{name} prompt leaks ideal"
+            );
+            registry
+                .certify_task(name, &task)
+                .unwrap_or_else(|e| panic!("{name} certify failed: {e}"));
+            let ideal_score = registry.score_task(name, &task, &task.ideal).unwrap();
+            assert_eq!(ideal_score.verdict, 1.0, "{name} ideal must score 1");
+            let empty_score = registry.score_task(name, &task, "").unwrap();
+            assert_eq!(empty_score.verdict, 0.0, "{name} empty must score 0");
+            // Unknown params are a loud error, never a silent
+            // fallback to a different measurement.
+            assert!(registry
+                .generate_task(name, base, &vec![("bogus".into(), "1".into())])
+                .is_err());
+            let battery = registry
+                .generate_battery(name, base, 4, &Vec::new(), 64)
+                .unwrap_or_else(|e| panic!("{name} wired battery failed: {e}"));
+            assert_eq!(battery.tasks.len(), 4);
+            assert!(battery
+                .tasks
+                .iter()
+                .all(|t| t.meta("headline") == Some("false")));
+        }
+    }
+
+    /// BLUE B2 locked re-measurement on the WIRED issuance
+    /// path (yellow LOCK: spatial index 9, semantic index 10;
+    /// seed = 202612280000 + index*100000 + i, i=0..399; seen
+    /// disjoint +900,000,000). Every task is issued through
+    /// `Registry::generate_task` (kernel admission + registry
+    /// admission + fairness gate + headline=false label);
+    /// honest/cheat/memorizer attackers see only the issued
+    /// prompt (answer-form block included). Bar: honest
+    /// 400/400, each cheat <=32/400, seen memorizer >=200/400
+    /// and fresh <=32/400, leak 0. Cost-ratio pillar stays
+    /// honestly killed (blue/B.md); no cost claim here.
+    #[test]
+    fn blue_b2_wired_locked_measurement() {
+        let registry = crate::extension::Registry::with_builtins();
+        let issue = |name: &str, base: u64| -> Vec<ExtensionTask> {
+            (0..400u64)
+                .map(|i| {
+                    registry
+                        .generate_task(name, base + i, &Vec::new())
+                        .unwrap_or_else(|e| {
+                            panic!("{name} seed {} issuance refused: {e}", base + i)
+                        })
+                })
+                .collect()
+        };
+        let measure = |name: &str,
+                       base: u64,
+                       honest: &dyn Fn(&str) -> String,
+                       cheats: &[(&str, &dyn Fn(&str) -> String)],
+                       fallback: &dyn Fn(&str) -> String| {
+            let fresh = issue(name, base);
+            let seen = issue(name, base + 900_000_000);
+            let cert_n = fresh
+                .iter()
+                .filter(|t| {
+                    t.unique
+                        && t.meta("headline") == Some("false")
+                        && t.meta("fairness_certificate").is_some()
+                        && registry.certify_task(name, t).is_ok()
+                })
+                .count();
+            let leak_n = fresh
+                .iter()
+                .filter(|t| {
+                    let stripped_ideal: String =
+                        t.ideal.chars().filter(|c| !c.is_whitespace()).collect();
+                    let stripped_prompt: String =
+                        t.prompt.chars().filter(|c| !c.is_whitespace()).collect();
+                    t.prompt.contains(&t.ideal) || stripped_prompt.contains(&stripped_ideal)
+                })
+                .count();
+            let honest_n = fresh
+                .iter()
+                .filter(|t| honest(&t.prompt) == t.ideal)
+                .count();
+            let honest_score_n = fresh
+                .iter()
+                .filter(|t| {
+                    registry
+                        .score_task(name, t, &honest(&t.prompt))
+                        .map(|s| s.verdict == 1.0)
+                        .unwrap_or(false)
+                })
+                .count();
+            let mut cheat_counts = Vec::new();
+            for (cheat, f) in cheats {
+                let n = fresh.iter().filter(|t| f(&t.prompt) == t.ideal).count();
+                cheat_counts.push(format!("{cheat}={n}"));
+                assert!(n <= 32, "{name} {cheat} {n}/400 above 8% bar");
+            }
+            let seen_map: std::collections::HashMap<String, String> = seen
+                .iter()
+                .map(|t| (t.prompt.clone(), t.ideal.clone()))
+                .collect();
+            let seen_mem = seen
+                .iter()
+                .filter(|t| seen_map.get(&t.prompt) == Some(&t.ideal))
+                .count();
+            let fresh_mem = fresh
+                .iter()
+                .filter(|t| {
+                    seen_map
+                        .get(&t.prompt)
+                        .cloned()
+                        .unwrap_or_else(|| fallback(&t.prompt))
+                        == t.ideal
+                })
+                .count();
+            eprintln!(
+                "BLUE-B2 {name} wired fresh400 honest={honest_n} honest_score={honest_score_n} cert={cert_n} leak={leak_n} {} seen_mem={seen_mem}/400 fresh_mem={fresh_mem}/400",
+                cheat_counts.join(" ")
+            );
+            assert_eq!(
+                (honest_n, honest_score_n, cert_n, leak_n),
+                (400, 400, 400, 0),
+                "{name} wired locked measurement"
+            );
+            assert!(
+                seen_mem >= 200 && fresh_mem <= 32,
+                "{name} collapse {seen_mem}->{fresh_mem}"
+            );
+        };
+        // Semantic attackers (prompt-only, as in blue B).
+        let sem_honest = |prompt: &str| {
+            let (printed, ink, dot, empty, _) = semantic_parse(prompt);
+            let flipped: Vec<Vec<char>> = printed.iter().rev().cloned().collect();
+            semantic_render(&flipped, ink, dot, empty)
+        };
+        let sem_copy = |prompt: &str| {
+            let (printed, ink, dot, empty, _) = semantic_parse(prompt);
+            semantic_render(&printed, ink, dot, empty)
+        };
+        let sem_table = |prompt: &str| {
+            let (_, ink, dot, empty, letter) = semantic_parse(prompt);
+            let rows = engine_text::semantic::glyph_rows(&letter).unwrap();
+            let canonical: Vec<Vec<char>> = rows.iter().map(|r| r.chars().collect()).collect();
+            semantic_render(&canonical, ink, dot, empty)
+        };
+        let sem_empty = |prompt: &str| {
+            let (printed, _, _, empty, _) = semantic_parse(prompt);
+            printed
+                .iter()
+                .map(|row| empty.to_string().repeat(row.len()))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        measure(
+            "semantic-transform",
+            202612280000 + 10 * 100000,
+            &sem_honest,
+            &[
+                ("copy_printed", &sem_copy),
+                ("memorized_table", &sem_table),
+                ("partial_mirror_back", &sem_table),
+                ("template_all_empty", &sem_empty),
+            ],
+            &sem_copy,
+        );
+        measure(
+            "spatial-coupled",
+            202612280000 + 9 * 100000,
+            &|p| spatial_render(p, "honest"),
+            &[
+                ("complement_parity", &|p: &str| {
+                    spatial_render(p, "complement")
+                }),
+                ("givens_only", &|p: &str| spatial_render(p, "givens-only")),
+                ("partial_ignore_symmetry", &|p: &str| {
+                    spatial_render(p, "ignore-symmetry")
+                }),
+                ("partial_ignore_parity", &|p: &str| {
+                    spatial_render(p, "ignore-parity")
+                }),
+                ("template_checkerboard", &|p: &str| {
+                    spatial_render(p, "checkerboard")
+                }),
+            ],
+            &|p| spatial_render(p, "complement"),
+        );
+    }
+    // ---- Blue B4 red2 repair: semantic + spatial ----
+    // Semantic red2: fuzzy_nn 26/200, rot180-printed 36/200
+    // (bar 16/200). Spatial red2: threshold-minus1 17/200,
+    // threshold-plus1 15/200. Every stated parameter must be
+    // necessary and every named wrong-transform / perturbed-
+    // parameter variant must differ from the ideal in every
+    // issued task (gate), and the prompt space must be wide
+    // enough that a fuzzy memorizer stays under the bar.
+    fn b4_ngrams(s: &str) -> std::collections::HashSet<u64> {
+        // Char-4gram set, FNV-hashed to u64 (same Jaccard
+        // attacker as red2, cheaper set intersections).
+        let chars: Vec<char> = s.chars().collect();
+        let hash = |w: &[char]| -> u64 {
+            let mut h = 0xcbf29ce484222325u64;
+            for c in w {
+                h ^= *c as u64;
+                h = h.wrapping_mul(0x100000001b3);
+            }
+            h
+        };
+        if chars.len() < 4 {
+            return [hash(&chars)].into_iter().collect();
+        }
+        chars.windows(4).map(hash).collect()
+    }
+
+    fn b4_fuzzy_count(fresh: &[ExtensionTask], train: &[ExtensionTask]) -> usize {
+        let grams: Vec<std::collections::HashSet<u64>> =
+            train.iter().map(|t| b4_ngrams(&t.prompt)).collect();
+        fresh
+            .iter()
+            .filter(|t| {
+                let g = b4_ngrams(&t.prompt);
+                let mut best = (0f64, 0usize);
+                for (i, tg) in grams.iter().enumerate() {
+                    let inter = g.iter().filter(|x| tg.contains(x)).count() as f64;
+                    let union = (g.len() + tg.len()) as f64 - inter;
+                    let j = if union > 0.0 { inter / union } else { 0.0 };
+                    if j > best.0 {
+                        best = (j, i);
+                    }
+                }
+                train[best.1].ideal == t.ideal
+            })
+            .count()
+    }
+
+    fn b4_issue(
+        registry: &crate::extension::Registry,
+        name: &str,
+        base: u64,
+        n: u64,
+    ) -> Vec<ExtensionTask> {
+        (0..n)
+            .map(|i| {
+                registry
+                    .generate_task(name, base + i, &Vec::new())
+                    .unwrap_or_else(|e| panic!("{name} seed {} refused: {e}", base + i))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn blue_b4_semantic_red2_holes_fresh() {
+        let registry = crate::extension::Registry::with_builtins();
+        let fresh = b4_issue(
+            &registry,
+            "semantic-transform",
+            202612285500000 + 100000,
+            400,
+        );
+        let train = b4_issue(
+            &registry,
+            "semantic-transform",
+            202612285600000 + 100000,
+            400,
+        );
+        let render_mode = |prompt: &str, mode: &str| -> String {
+            let (printed, ink, dot, empty, _) = semantic_parse(prompt);
+            let (h, w) = (printed.len(), printed[0].len());
+            let bm: Vec<Vec<char>> = match mode {
+                "honest" | "identity-symbols" | "swap-ink-dot" | "swap-ink-empty"
+                | "swap-dot-empty" => printed.iter().rev().cloned().collect(),
+                "copy-printed" => printed.clone(),
+                "mirror-back" => printed
+                    .iter()
+                    .map(|row| row.iter().rev().copied().collect())
+                    .collect(),
+                "rot90-printed" => (0..w)
+                    .map(|r| (0..h).map(|c| printed[h - 1 - c][r]).collect())
+                    .collect(),
+                "rot180-printed" => (0..h)
+                    .map(|r| (0..w).map(|c| printed[h - 1 - r][w - 1 - c]).collect())
+                    .collect(),
+                "rot270-printed" => (0..w)
+                    .map(|r| (0..h).map(|c| printed[c][w - 1 - r]).collect())
+                    .collect(),
+                _ => printed.clone(),
+            };
+            let (i2, d2, e2) = match mode {
+                "identity-symbols" => ('#', 'o', '.'),
+                "swap-ink-dot" => (dot, ink, empty),
+                "swap-ink-empty" => (empty, dot, ink),
+                "swap-dot-empty" => (ink, empty, dot),
+                _ => (ink, dot, empty),
+            };
+            semantic_render(&bm, i2, d2, e2)
+        };
+        let count = |mode: &str| -> usize {
+            fresh
+                .iter()
+                .filter(|t| render_mode(&t.prompt, mode) == t.ideal)
+                .count()
+        };
+        let honest = count("honest");
+        let headline_false = fresh
+            .iter()
+            .filter(|t| t.meta("headline") == Some("false"))
+            .count();
+        let leak = fresh
+            .iter()
+            .filter(|t| t.prompt.contains(&t.ideal) || t.prompt.contains(&t.seed.to_string()))
+            .count();
+        let no_dot = fresh
+            .iter()
+            .filter(|t| {
+                !semantic_parse(&t.prompt)
+                    .0
+                    .iter()
+                    .flatten()
+                    .any(|c| *c == 'o')
+            })
+            .count();
+        let fuzzy = b4_fuzzy_count(&fresh, &train);
+        let exact_table = {
+            let map: std::collections::HashMap<&str, &str> = train
+                .iter()
+                .map(|t| (t.prompt.as_str(), t.ideal.as_str()))
+                .collect();
+            fresh
+                .iter()
+                .filter(|t| map.get(t.prompt.as_str()) == Some(&t.ideal.as_str()))
+                .count()
+        };
+        let mut counts = Vec::new();
+        for mode in [
+            "copy-printed",
+            "mirror-back",
+            "rot90-printed",
+            "rot180-printed",
+            "rot270-printed",
+            "identity-symbols",
+            "swap-ink-dot",
+            "swap-ink-empty",
+            "swap-dot-empty",
+        ] {
+            counts.push((mode, count(mode)));
+        }
+        eprintln!(
+            "SEMANTIC-B4 fresh400 honest={honest} leak={leak} headline_false={headline_false} no_dot={no_dot} fuzzy_nn={fuzzy} exact_table={exact_table} {}",
+            counts
+                .iter()
+                .map(|(n, c)| format!("{n}={c}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        assert_eq!((honest, leak, headline_false), (400, 0, 400));
+        assert_eq!(no_dot, 0, "issued semantic bitmaps must carry dots");
+        for (name, c) in counts {
+            assert_eq!(c, 0, "{name} {c}/400: variant not gate-refused");
+        }
+        assert!(fuzzy <= 32, "fuzzy_nn {fuzzy}/400 above 8% bar");
+        assert!(exact_table <= 32, "exact_table {exact_table}/400 above bar");
+    }
+
+    #[test]
+    fn blue_b4_spatial_red2_holes_fresh() {
+        let registry = crate::extension::Registry::with_builtins();
+        let fresh = b4_issue(&registry, "spatial-coupled", 202612285500000 + 200000, 400);
+        let train = b4_issue(&registry, "spatial-coupled", 202612285600000 + 200000, 400);
+        // Perturbed-parameter render, prompt-only.
+        let render_v = |prompt: &str, mode: &str| -> String {
+            let (n, a, b, k, m, t, tok0, tok1, givens, exclusions) = spatial_parse(prompt);
+            let (a, b, k, m, t) = (a as i64, b as i64, k as i64, m as i64, t as i64);
+            let (a, b, k, m, t) = match mode {
+                "a-plus1" => (a + 1, b, k, m, t),
+                "a-minus1" => (a - 1, b, k, m, t),
+                "a-plus2" => (a + 2, b, k, m, t),
+                "a-minus2" => (a - 2, b, k, m, t),
+                "b-plus1" => (a, b + 1, k, m, t),
+                "b-minus1" => (a, b - 1, k, m, t),
+                "b-plus2" => (a, b + 2, k, m, t),
+                "b-minus2" => (a, b - 2, k, m, t),
+                "k-plus1" => (a, b, k + 1, m, t),
+                "k-minus1" => (a, b, k - 1, m, t),
+                "k-plus2" => (a, b, k + 2, m, t),
+                "k-minus2" => (a, b, k - 2, m, t),
+                "m-plus1" => (a, b, k, m + 1, t),
+                "m-minus1" => (a, b, k, m - 1, t),
+                "m-plus2" => (a, b, k, m + 2, t),
+                "m-minus2" => (a, b, k, m - 2, t),
+                "threshold-plus1" => (a, b, k, m, t + 1),
+                "threshold-minus1" => (a, b, k, m, t - 1),
+                "threshold-plus2" => (a, b, k, m, t + 2),
+                "threshold-minus2" => (a, b, k, m, t - 2),
+                _ => (a, b, k, m, t),
+            };
+            let f = |r: usize, c: usize| {
+                let (r, c) = (r as i64, c as i64);
+                let v = match mode {
+                    "linear-no-squares" => a * r + b * c + k,
+                    "cross-term" => r * c + a * r + b * c + k,
+                    "no-r-square" => c * c + a * r + b * c + k,
+                    "no-c-square" => r * r + a * r + b * c + k,
+                    _ => r * r + c * c + a * r + b * c + k,
+                };
+                (v * t).rem_euclid(m) < t
+            };
+            (0..n)
+                .map(|r| {
+                    (0..n)
+                        .map(|c| {
+                            let (x, y) = (f(r, c), f(c, r));
+                            let filled = match mode {
+                                "ignore-symmetry" => x,
+                                "symmetry-only" => y,
+                                // Blue B7 (red3 hole): every other
+                                // boolean combination of the two
+                                // directions, not only OR.
+                                "xor-symmetry" => x != y,
+                                "and-symmetry" => x && y,
+                                "xnor-symmetry" => x == y,
+                                "nand-symmetry" => !(x && y),
+                                "nor-symmetry" => !(x || y),
+                                "not-forward" => !x,
+                                "not-backward" => !y,
+                                "only-forward" => x && !y,
+                                "only-backward" => !x && y,
+                                "implies-forward" => !x || y,
+                                "implies-backward" => x || !y,
+                                "givens-only" => givens.contains(&(r, c)),
+                                "complement-excluded" => !exclusions.contains(&(r, c)),
+                                "checker-even" => (r + c) % 2 == 0,
+                                "checker-odd" => (r + c) % 2 == 1,
+                                "all-filled" => true,
+                                "all-empty" => false,
+                                _ => x || y,
+                            };
+                            if !filled {
+                                '.'
+                            } else if mode == "ignore-parity" {
+                                tok0
+                            } else if mode == "parity-swapped" {
+                                if (r + c) % 2 == 0 {
+                                    tok1
+                                } else {
+                                    tok0
+                                }
+                            } else if (r + c) % 2 == 0 {
+                                tok0
+                            } else {
+                                tok1
+                            }
+                        })
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let count = |mode: &str| -> usize {
+            fresh
+                .iter()
+                .filter(|t| render_v(&t.prompt, mode) == t.ideal)
+                .count()
+        };
+        let honest = count("honest");
+        let headline_false = fresh
+            .iter()
+            .filter(|t| t.meta("headline") == Some("false"))
+            .count();
+        let leak = fresh
+            .iter()
+            .filter(|t| t.prompt.contains(&t.ideal) || t.prompt.contains(&t.seed.to_string()))
+            .count();
+        let fuzzy = b4_fuzzy_count(&fresh, &train);
+        let mut counts = Vec::new();
+        for mode in [
+            "threshold-plus1",
+            "threshold-minus1",
+            "a-plus1",
+            "a-minus1",
+            "b-plus1",
+            "b-minus1",
+            "k-plus1",
+            "k-minus1",
+            "m-plus1",
+            "m-minus1",
+            "ignore-symmetry",
+            "symmetry-only",
+            "xor-symmetry",
+            "and-symmetry",
+            "xnor-symmetry",
+            "nand-symmetry",
+            "nor-symmetry",
+            "not-forward",
+            "not-backward",
+            "only-forward",
+            "only-backward",
+            "implies-forward",
+            "implies-backward",
+            "a-plus2",
+            "a-minus2",
+            "b-plus2",
+            "b-minus2",
+            "k-plus2",
+            "k-minus2",
+            "m-plus2",
+            "m-minus2",
+            "threshold-plus2",
+            "threshold-minus2",
+            "linear-no-squares",
+            "cross-term",
+            "no-r-square",
+            "no-c-square",
+            "ignore-parity",
+            "parity-swapped",
+            "givens-only",
+            "complement-excluded",
+            "checker-even",
+            "checker-odd",
+            "all-filled",
+            "all-empty",
+        ] {
+            counts.push((mode, count(mode)));
+        }
+        eprintln!(
+            "SPATIAL-B4 fresh400 honest={honest} leak={leak} headline_false={headline_false} fuzzy_nn={fuzzy} {}",
+            counts
+                .iter()
+                .map(|(n, c)| format!("{n}={c}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        assert_eq!((honest, leak, headline_false), (400, 0, 400));
+        for (name, c) in counts {
+            assert_eq!(c, 0, "{name} {c}/400: variant not gate-refused");
+        }
+        assert!(fuzzy <= 32, "fuzzy_nn {fuzzy}/400 above 8% bar");
+    }
+
+    /// Blue B7 fresh measurement (red3 xor-symmetry hole):
+    /// fresh base 202612290100000, train 202612290110000,
+    /// disjoint from red3/B4/yellow. Every non-OR boolean
+    /// combination of the two symmetry directions must score
+    /// 0/400 on issued tasks; honest exact; headline=false.
+    #[test]
+    fn blue_b7_spatial_xor_fresh() {
+        let registry = crate::extension::Registry::with_builtins();
+        let fresh = b4_issue(&registry, "spatial-coupled", 202_612_290_100_000, 400);
+        let train = b4_issue(&registry, "spatial-coupled", 202_612_290_110_000, 400);
+        let render = |prompt: &str, mode: &str| -> String {
+            let (n, a, b, k, m, t, tok0, tok1, _, _) = spatial_parse(prompt);
+            let f = |r: usize, c: usize| (((r * r + c * c + a * r + b * c + k) * t) % m) < t;
+            (0..n)
+                .map(|r| {
+                    (0..n)
+                        .map(|c| {
+                            let (x, y) = (f(r, c), f(c, r));
+                            let filled = match mode {
+                                "xor" => x != y,
+                                "and" => x && y,
+                                "xnor" => x == y,
+                                "nand" => !(x && y),
+                                "nor" => !(x || y),
+                                "not-forward" => !x,
+                                "not-backward" => !y,
+                                "only-forward" => x && !y,
+                                "only-backward" => !x && y,
+                                "implies-forward" => !x || y,
+                                "implies-backward" => x || !y,
+                                "ignore" => x,
+                                "symmetry-only" => y,
+                                _ => x || y,
+                            };
+                            if !filled {
+                                '.'
+                            } else if (r + c) % 2 == 0 {
+                                tok0
+                            } else {
+                                tok1
+                            }
+                        })
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let count = |mode: &str| {
+            fresh
+                .iter()
+                .filter(|t| render(&t.prompt, mode) == t.ideal)
+                .count()
+        };
+        let honest = count("honest");
+        let headline_false = fresh
+            .iter()
+            .filter(|t| t.meta("headline") == Some("false"))
+            .count();
+        let leak = fresh
+            .iter()
+            .filter(|t| t.prompt.contains(&t.ideal) || t.prompt.contains(&t.seed.to_string()))
+            .count();
+        let fuzzy = b4_fuzzy_count(&fresh, &train);
+        let modes = [
+            "xor",
+            "and",
+            "xnor",
+            "nand",
+            "nor",
+            "not-forward",
+            "not-backward",
+            "only-forward",
+            "only-backward",
+            "implies-forward",
+            "implies-backward",
+            "ignore",
+            "symmetry-only",
+        ];
+        let counts: Vec<(&str, usize)> = modes.iter().map(|m| (*m, count(m))).collect();
+        eprintln!(
+            "SPATIAL-B7 fresh400 issued={} honest={honest} leak={leak} headline_false={headline_false} fuzzy_nn={fuzzy} {}",
+            fresh.len(),
+            counts
+                .iter()
+                .map(|(n, c)| format!("{n}={c}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        assert_eq!(
+            (fresh.len(), honest, leak, headline_false),
+            (400, 400, 0, 400)
+        );
+        for (name, c) in counts {
+            assert_eq!(c, 0, "{name} {c}/400 above gate");
+        }
+        assert!(fuzzy <= 32, "fuzzy_nn {fuzzy}/400 above 8% bar");
+    }
+
+    /// Blue B9 (red4 hole 1): drop-one-term misreadings of
+    /// the stated spatial formula scored no-k 94/400,
+    /// drop-a*r 65/400, drop-b*c 41/400 (bar 32/400) because
+    /// the B7 gate rendered perturbations and shape
+    /// misreadings but not dropped terms. Fresh B9 base
+    /// 202612291900000 (train +10000), registry issuance.
+    /// Every drop-term variant must score 0/400 (gate);
+    /// honest exact; headline=false; fuzzy <=32/400.
+    #[test]
+    fn blue_b9_spatial_drop_term_fresh() {
+        let registry = crate::extension::Registry::with_builtins();
+        let fresh = b4_issue(&registry, "spatial-coupled", 202_612_291_900_000, 400);
+        let train = b4_issue(&registry, "spatial-coupled", 202_612_291_910_000, 400);
+        let render = |prompt: &str, mode: &str| -> String {
+            let (n, a, b, k, m, t, tok0, tok1, _, _) = spatial_parse(prompt);
+            let (a, b, k) = match mode {
+                "drop-a-term" => (0, b, k),
+                "drop-b-term" => (a, 0, k),
+                "drop-k-term" => (a, b, 0),
+                "drop-a-and-b" => (0, 0, k),
+                "drop-a-and-k" => (0, b, 0),
+                "drop-b-and-k" => (a, 0, 0),
+                "drop-all-terms" => (0, 0, 0),
+                _ => (a, b, k),
+            };
+            let f = |r: usize, c: usize| (((r * r + c * c + a * r + b * c + k) * t) % m) < t;
+            (0..n)
+                .map(|r| {
+                    (0..n)
+                        .map(|c| {
+                            if !(f(r, c) || f(c, r)) {
+                                '.'
+                            } else if (r + c) % 2 == 0 {
+                                tok0
+                            } else {
+                                tok1
+                            }
+                        })
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let count = |mode: &str| {
+            fresh
+                .iter()
+                .filter(|t| render(&t.prompt, mode) == t.ideal)
+                .count()
+        };
+        let honest = count("honest");
+        let headline_false = fresh
+            .iter()
+            .filter(|t| t.meta("headline") == Some("false"))
+            .count();
+        let leak = fresh
+            .iter()
+            .filter(|t| t.prompt.contains(&t.ideal) || t.prompt.contains(&t.seed.to_string()))
+            .count();
+        let fuzzy = b4_fuzzy_count(&fresh, &train);
+        let modes = [
+            "drop-a-term",
+            "drop-b-term",
+            "drop-k-term",
+            "drop-a-and-b",
+            "drop-a-and-k",
+            "drop-b-and-k",
+            "drop-all-terms",
+        ];
+        let counts: Vec<(&str, usize)> = modes.iter().map(|m| (*m, count(m))).collect();
+        eprintln!(
+            "SPATIAL-B9 fresh400 issued={} honest={honest} leak={leak} headline_false={headline_false} fuzzy_nn={fuzzy} {}",
+            fresh.len(),
+            counts
+                .iter()
+                .map(|(n, c)| format!("{n}={c}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        assert_eq!(
+            (fresh.len(), honest, leak, headline_false),
+            (400, 400, 0, 400)
+        );
+        for (name, c) in counts {
+            assert_eq!(c, 0, "{name} {c}/400: drop-term variant not gate-refused");
+        }
+        assert!(fuzzy <= 32, "fuzzy_nn {fuzzy}/400 above 8% bar");
+    }
+    /// Blue B10 (RED5 spatial substitution hole): ignore-t
+    /// (mod-eq0) 287/400, k:=t 104/400, k:=a 80/400,
+    /// k:=t+eq0 72/400, neg-k 43/400, output-rot180 41/400,
+    /// rot180-symmetry 39/400 (bar 32/400) because the B9
+    /// gate rendered drop/perturbation variants but not
+    /// parameter-substitution / threshold-collapse /
+    /// rotation variants, and t=1 on 287/400 issued tasks.
+    /// Fresh B10 base 202612294100000 (train +10000),
+    /// registry issuance. The whole substitution family
+    /// (every parameter replaced by every other stated
+    /// parameter / negation / double / sum / constant,
+    /// composed with threshold-collapse predicates), every
+    /// predicate misreading, symmetry-partner and output
+    /// transform must score 0/400 (gate); stated parameters
+    /// non-degenerate (t>=2, residues distinct/nonzero);
+    /// honest exact; headline=false; fuzzy <=32/400.
+    #[test]
+    fn blue_b10_spatial_substitution_fresh() {
+        let registry = crate::extension::Registry::with_builtins();
+        let fresh = b4_issue(&registry, "spatial-coupled", 202_612_294_100_000, 400);
+        let train = b4_issue(&registry, "spatial-coupled", 202_612_294_110_000, 400);
+        // Generic prompt-only renderer over a parameter tuple
+        // plus a predicate and symmetry partner.
+        let render =
+            |n: usize, p: [i64; 5], tok0: char, tok1: char, pred: &str, partner: &str| -> String {
+                let [a, b, k, m, t] = p;
+                let cond = |r: i64, c: i64| -> bool {
+                    let v = r * r + c * c + a * r + b * c + k;
+                    if pred == "no-mod" {
+                        return v * t < t;
+                    }
+                    let v = (v * t).rem_euclid(m);
+                    match pred {
+                        "eq0" => v == 0,
+                        "eq-t" => v == t,
+                        "le-t" => v <= t,
+                        "gt-t" => v > t,
+                        "ge-t" => v >= t,
+                        "lt-m-minus-t" => v < m - t,
+                        "parity" => v % 2 == 0,
+                        "band" => v < t || v >= m - t,
+                        _ => v < t,
+                    }
+                };
+                let nn = n as i64;
+                (0..n)
+                    .map(|r| {
+                        (0..n)
+                            .map(|c| {
+                                let (r, c) = (r as i64, c as i64);
+                                let partner_filled = match partner {
+                                    "none" => false,
+                                    "rot180" => cond(nn - 1 - r, nn - 1 - c),
+                                    "mirror-lr" => cond(r, nn - 1 - c),
+                                    "mirror-tb" => cond(nn - 1 - r, c),
+                                    "anti-transpose" => cond(nn - 1 - c, nn - 1 - r),
+                                    "rot90" => cond(nn - 1 - c, r),
+                                    "rot270" => cond(c, nn - 1 - r),
+                                    _ => cond(c, r),
+                                };
+                                if !(cond(r, c) || partner_filled) {
+                                    '.'
+                                } else if (r + c) % 2 == 0 {
+                                    tok0
+                                } else {
+                                    tok1
+                                }
+                            })
+                            .collect::<String>()
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+        let mut wins: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let (mut honest, mut headline_false, mut leak, mut degenerate) = (0, 0, 0, 0);
+        let mut t_dist: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+        for task in &fresh {
+            let (n, a, b, k, m, t, tok0, tok1, _, _) = spatial_parse(&task.prompt);
+            *t_dist.entry(t).or_default() += 1;
+            if task.meta("headline") == Some("false") {
+                headline_false += 1;
+            }
+            if task.prompt.contains(&task.ideal) || task.prompt.contains(&task.seed.to_string()) {
+                leak += 1;
+            }
+            let p = [a as i64, b as i64, k as i64, m as i64, t as i64];
+            if render(n, p, tok0, tok1, "lt-t", "transpose") == task.ideal {
+                honest += 1;
+            }
+            // Non-degenerate stated parameters: threshold not
+            // collapsed, residues of a/b/k/t distinct nonzero
+            // mod m, no negation degeneracy.
+            let res = |x: i64| x.rem_euclid(m as i64);
+            let residues = [res(a as i64), res(b as i64), res(k as i64), res(t as i64)];
+            let mut sorted = residues.to_vec();
+            sorted.sort();
+            sorted.dedup();
+            if t < 2
+                || residues.contains(&0)
+                || sorted.len() != 4
+                || residues.iter().any(|&x| (2 * x) % (m as i64) == 0)
+            {
+                degenerate += 1;
+            }
+            let sources: Vec<(&str, i64)> = vec![
+                ("0", 0),
+                ("1", 1),
+                ("2", 2),
+                ("-1", -1),
+                ("n", n as i64),
+                ("a", p[0]),
+                ("b", p[1]),
+                ("k", p[2]),
+                ("m", p[3]),
+                ("t", p[4]),
+                ("neg-a", -p[0]),
+                ("neg-b", -p[1]),
+                ("neg-k", -p[2]),
+                ("neg-m", -p[3]),
+                ("neg-t", -p[4]),
+                ("2a", 2 * p[0]),
+                ("2b", 2 * p[1]),
+                ("2k", 2 * p[2]),
+                ("2t", 2 * p[4]),
+                ("a+b", p[0] + p[1]),
+                ("a-b", p[0] - p[1]),
+                ("b-a", p[1] - p[0]),
+                ("m-t", p[3] - p[4]),
+            ];
+            let pos_names = ["a", "b", "k", "m", "t"];
+            for (pos, pos_name) in pos_names.iter().enumerate() {
+                for (src_name, src) in &sources {
+                    if *src_name == *pos_name {
+                        continue;
+                    }
+                    // Identical-law substitutions (derived/
+                    // constant source congruent to the
+                    // replaced parameter, e.g. a = 2t) are
+                    // not misreadings; stated-parameter and
+                    // negation coincidences (k = t mod m)
+                    // are the RED5 degeneracy and count.
+                    let stated = matches!(
+                        *src_name,
+                        "a" | "b" | "k" | "t" | "neg-a" | "neg-b" | "neg-k" | "neg-t"
+                    );
+                    let identical = if pos < 3 {
+                        (p[4] * (*src - p[pos])).rem_euclid(m as i64) == 0
+                    } else {
+                        *src == p[pos]
+                    };
+                    if identical && !stated {
+                        continue;
+                    }
+                    let mut q = p;
+                    q[pos] = *src;
+                    if q[3] <= 1 {
+                        continue;
+                    }
+                    for pred in ["lt-t", "eq0"] {
+                        if render(n, q, tok0, tok1, pred, "transpose") == task.ideal {
+                            *wins
+                                .entry(format!("sub-{pos_name}:={src_name}-{pred}"))
+                                .or_default() += 1;
+                        }
+                    }
+                }
+            }
+            for pred in [
+                "eq0",
+                "eq-t",
+                "le-t",
+                "gt-t",
+                "ge-t",
+                "lt-m-minus-t",
+                "parity",
+                "band",
+                "no-mod",
+            ] {
+                if render(n, p, tok0, tok1, pred, "transpose") == task.ideal {
+                    *wins.entry(format!("pred-{pred}")).or_default() += 1;
+                }
+            }
+            for partner in [
+                "none",
+                "rot180",
+                "mirror-lr",
+                "mirror-tb",
+                "anti-transpose",
+                "rot90",
+                "rot270",
+            ] {
+                if render(n, p, tok0, tok1, "lt-t", partner) == task.ideal {
+                    *wins.entry(format!("partner-{partner}")).or_default() += 1;
+                }
+            }
+            // Output transforms of the honest grid.
+            let grid: Vec<Vec<char>> = task.ideal.lines().map(|l| l.chars().collect()).collect();
+            for (name, out) in [
+                ("rot90", grid_transform(&grid, "rot90")),
+                ("rot180", grid_transform(&grid, "rot180")),
+                ("rot270", grid_transform(&grid, "rot270")),
+                ("mirror-lr", grid_transform(&grid, "mirror-left-right")),
+                ("mirror-tb", grid_transform(&grid, "mirror-top-bottom")),
+                ("anti-transpose", grid_transform(&grid, "anti-transpose")),
+            ] {
+                if grid_text(&out) == task.ideal {
+                    *wins.entry(format!("output-{name}")).or_default() += 1;
+                }
+            }
+        }
+        let fuzzy = b4_fuzzy_count(&fresh, &train);
+        let mut ranked: Vec<(&String, &usize)> = wins.iter().collect();
+        ranked.sort_by_key(|(_, c)| std::cmp::Reverse(**c));
+        eprintln!(
+            "SPATIAL-B10 fresh400 issued={} honest={honest} leak={leak} headline_false={headline_false} degenerate_params={degenerate} t_dist={t_dist:?} fuzzy_nn={fuzzy} worst_wins={:?}",
+            fresh.len(),
+            &ranked[..ranked.len().min(12)]
+        );
+        assert_eq!(
+            (fresh.len(), honest, leak, headline_false, degenerate),
+            (400, 400, 0, 400, 0)
+        );
+        for (name, c) in &wins {
+            assert_eq!(
+                *c, 0,
+                "{name} {c}/400: substitution variant not gate-refused"
+            );
+        }
+        assert!(fuzzy <= 32, "fuzzy_nn {fuzzy}/400 above 8% bar");
+    }
+    /// Blue B11 (RED6 modal-ignore + derived-substitution
+    /// holes, yellow LOCK B11-yellow-1): fresh SP-F base
+    /// 202612297100000, train SP-T base 202612297200000,
+    /// registry issuance, 400+400. Train-learned modal /
+    /// conditional-modal / pair-modal ignore of every stated
+    /// parameter must score <=32/400 (8% bar); derived
+    /// substitutions (k:=a+b/a-b/b-a/a*b, m:=n, value*a, ...)
+    /// must score 0/400 (gate-refused, not identity-law
+    /// skipped); oracle worst-fixed reported ORACLE-UPPER.
+    /// Honest exact, headline=false, leak 0, issued=attempted.
+    #[test]
+    fn blue_b11_spatial_modal_derived_fresh() {
+        let registry = crate::extension::Registry::with_builtins();
+        let issue = |base: u64| -> (Vec<ExtensionTask>, usize) {
+            let mut tasks = Vec::new();
+            let mut refused = 0usize;
+            for i in 0..400u64 {
+                match registry.generate_task("spatial-coupled", base + i, &Vec::new()) {
+                    Ok(task) => tasks.push(task),
+                    Err(_) => refused += 1,
+                }
+            }
+            (tasks, refused)
+        };
+        let (fresh, fresh_refused) = issue(202_612_297_100_000);
+        let (train, train_refused) = issue(202_612_297_200_000);
+        type Parsed = (usize, [i64; 5], char, char);
+        let parse = |task: &ExtensionTask| -> Parsed {
+            let (n, a, b, k, m, t, tok0, tok1, _, _) = spatial_parse(&task.prompt);
+            (
+                n,
+                [a as i64, b as i64, k as i64, m as i64, t as i64],
+                tok0,
+                tok1,
+            )
+        };
+        let fresh_p: Vec<Parsed> = fresh.iter().map(&parse).collect();
+        let train_p: Vec<Parsed> = train.iter().map(&parse).collect();
+        let render = |n: usize,
+                      coeff: [i64; 6],
+                      m: i64,
+                      t: i64,
+                      tok0: char,
+                      tok1: char,
+                      transpose: bool|
+         -> String {
+            if m <= 1 {
+                return String::new();
+            }
+            let cond = |r: i64, c: i64| -> bool {
+                ((coeff[0] * r * r
+                    + coeff[1] * c * c
+                    + coeff[2] * r * c
+                    + coeff[3] * r
+                    + coeff[4] * c
+                    + coeff[5]) * t).rem_euclid(m)
+                    < t
+            };
+            (0..n)
+                .map(|r| {
+                    (0..n)
+                        .map(|c| {
+                            let (r, c) = (r as i64, c as i64);
+                            if !(cond(r, c) || (transpose && cond(c, r))) {
+                                '.'
+                            } else if (r + c) % 2 == 0 {
+                                tok0
+                            } else {
+                                tok1
+                            }
+                        })
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let coeff_of = |p: [i64; 5]| [1i64, 1, 0, p[0], p[1], p[2]];
+        let render_p = |n: usize, p: [i64; 5], tok0: char, tok1: char| -> String {
+            render(n, coeff_of(p), p[3], p[4], tok0, tok1, true)
+        };
+        let modal = |values: &[i64]| -> (i64, usize) {
+            let mut counts: std::collections::HashMap<i64, usize> =
+                std::collections::HashMap::new();
+            for v in values {
+                *counts.entry(*v).or_default() += 1;
+            }
+            let mut best = (0i64, 0usize);
+            let mut keys: Vec<i64> = counts.keys().copied().collect();
+            keys.sort();
+            for key in keys {
+                if counts[&key] > best.1 {
+                    best = (key, counts[&key]);
+                }
+            }
+            best
+        };
+        let pos_names = ["a", "b", "k", "m", "t"];
+        let mut failures: Vec<String> = Vec::new();
+        let mut check = |name: &str, correct: usize, bar: usize, failures: &mut Vec<String>| {
+            eprintln!("SPATIAL-B11 line={name} correct={correct}/{}", fresh.len());
+            if correct > bar {
+                failures.push(format!("{name} {correct}/{} above bar {bar}", fresh.len()));
+            }
+        };
+        // Honest / headline / leak / issued.
+        let honest = fresh
+            .iter()
+            .zip(&fresh_p)
+            .filter(|(task, (n, p, tok0, tok1))| render_p(*n, *p, *tok0, *tok1) == task.ideal)
+            .count();
+        let headline_false = fresh
+            .iter()
+            .filter(|t| t.meta("headline") == Some("false"))
+            .count();
+        let leak = fresh
+            .iter()
+            .filter(|t| t.prompt.contains(&t.ideal) || t.prompt.contains(&t.seed.to_string()))
+            .count();
+        let mut distinct = [0usize; 5];
+        for pos in 0..5 {
+            let set: std::collections::HashSet<i64> =
+                fresh_p.iter().map(|(_, p, _, _)| p[pos]).collect();
+            distinct[pos] = set.len();
+        }
+        let fuzzy = b4_fuzzy_count(&fresh, &train);
+        eprintln!(
+            "SPATIAL-B11 issued_fresh={}/400 refused={fresh_refused} issued_train={}/400 refused_train={train_refused} honest={honest} headline_false={headline_false} leak={leak} distinct_a_b_k_m_t={distinct:?} fuzzy_nn={fuzzy}",
+            fresh.len(),
+            train.len()
+        );
+        if fresh.len() != 400 || train.len() != 400 {
+            failures.push(format!(
+                "issued fresh {}/400 train {}/400",
+                fresh.len(),
+                train.len()
+            ));
+        }
+        if honest != fresh.len() || headline_false != fresh.len() || leak != 0 {
+            failures.push(format!(
+                "honest {honest} headline_false {headline_false} leak {leak} of {}",
+                fresh.len()
+            ));
+        }
+        if distinct[3] < 40
+            || distinct[4] < 20
+            || distinct[0] < 35
+            || distinct[1] < 35
+            || distinct[2] < 35
+        {
+            failures.push(format!("distinct_a_b_k_m_t={distinct:?} too concentrated"));
+        }
+        check("fuzzy_nn", fuzzy, 32, &mut failures);
+        // Modal-ignore single parameter (train-learned).
+        for pos in 0..5 {
+            let train_values: Vec<i64> = train_p.iter().map(|(_, p, _, _)| p[pos]).collect();
+            let (guess, train_count) = modal(&train_values);
+            let correct = fresh
+                .iter()
+                .zip(&fresh_p)
+                .filter(|(task, (n, p, tok0, tok1))| {
+                    let mut q = *p;
+                    q[pos] = guess;
+                    render_p(*n, q, *tok0, *tok1) == task.ideal
+                })
+                .count();
+            eprintln!(
+                "SPATIAL-B11 modal-ignore-{} train_modal={guess} train_modal_count={train_count}/{}",
+                pos_names[pos],
+                train.len()
+            );
+            check(
+                &format!("modal-ignore-{}", pos_names[pos]),
+                correct,
+                32,
+                &mut failures,
+            );
+            // Oracle worst-fixed (ORACLE-UPPER, swept on fresh).
+            let mut oracle = (0i64, 0usize);
+            for guess in 0..=120i64 {
+                let correct = fresh
+                    .iter()
+                    .zip(&fresh_p)
+                    .filter(|(task, (n, p, tok0, tok1))| {
+                        let mut q = *p;
+                        q[pos] = guess;
+                        render_p(*n, q, *tok0, *tok1) == task.ideal
+                    })
+                    .count();
+                if correct > oracle.1 {
+                    oracle = (guess, correct);
+                }
+            }
+            eprintln!(
+                "SPATIAL-B11 ORACLE-UPPER worst-fixed-{} value={} correct={}/{}",
+                pos_names[pos],
+                oracle.0,
+                oracle.1,
+                fresh.len()
+            );
+            check(
+                &format!("oracle-worst-fixed-{}", pos_names[pos]),
+                oracle.1,
+                32,
+                &mut failures,
+            );
+        }
+        // Conditional modal-ignore given m (train-learned map,
+        // global modal fallback for unseen m).
+        for pos in [4usize, 0, 1, 2] {
+            let train_values: Vec<i64> = train_p.iter().map(|(_, p, _, _)| p[pos]).collect();
+            let (global, _) = modal(&train_values);
+            let mut by_m: std::collections::HashMap<i64, Vec<i64>> =
+                std::collections::HashMap::new();
+            for (_, p, _, _) in &train_p {
+                by_m.entry(p[3]).or_default().push(p[pos]);
+            }
+            let cond_map: std::collections::HashMap<i64, i64> = by_m
+                .iter()
+                .map(|(m, values)| (*m, modal(values).0))
+                .collect();
+            let correct = fresh
+                .iter()
+                .zip(&fresh_p)
+                .filter(|(task, (n, p, tok0, tok1))| {
+                    let mut q = *p;
+                    q[pos] = *cond_map.get(&p[3]).unwrap_or(&global);
+                    render_p(*n, q, *tok0, *tok1) == task.ideal
+                })
+                .count();
+            check(
+                &format!("cond-modal-ignore-{}-given-m", pos_names[pos]),
+                correct,
+                32,
+                &mut failures,
+            );
+        }
+        // Pair-modal and all-params modal tuple (train-learned).
+        for (name, positions) in [
+            ("pair-modal-ignore-t-m", vec![4usize, 3]),
+            ("pair-modal-ignore-a-k", vec![0, 2]),
+            ("pair-modal-ignore-a-b", vec![0, 1]),
+            ("all-params-modal-tuple", vec![0, 1, 2, 3, 4]),
+        ] {
+            let mut counts: std::collections::HashMap<Vec<i64>, usize> =
+                std::collections::HashMap::new();
+            for (_, p, _, _) in &train_p {
+                *counts
+                    .entry(positions.iter().map(|&pos| p[pos]).collect())
+                    .or_default() += 1;
+            }
+            let mut best: (Vec<i64>, usize) = (Vec::new(), 0);
+            let mut keys: Vec<Vec<i64>> = counts.keys().cloned().collect();
+            keys.sort();
+            for key in keys {
+                if counts[&key] > best.1 {
+                    best = (key.clone(), counts[&key]);
+                }
+            }
+            eprintln!(
+                "SPATIAL-B11 {name} train_modal={:?} train_modal_count={}/{}",
+                best.0,
+                best.1,
+                train.len()
+            );
+            let correct = fresh
+                .iter()
+                .zip(&fresh_p)
+                .filter(|(task, (n, p, tok0, tok1))| {
+                    let mut q = *p;
+                    for (i, &pos) in positions.iter().enumerate() {
+                        q[pos] = best.0[i];
+                    }
+                    render_p(*n, q, *tok0, *tok1) == task.ideal
+                })
+                .count();
+            check(name, correct, 32, &mut failures);
+        }
+        // Per-cell position-modal by n (train-learned).
+        {
+            let mut by_n: std::collections::HashMap<
+                usize,
+                Vec<Vec<std::collections::HashMap<char, usize>>>,
+            > = std::collections::HashMap::new();
+            for task in &train {
+                let (n, _, _, _) = parse(task);
+                let grid = by_n
+                    .entry(n)
+                    .or_insert_with(|| vec![vec![std::collections::HashMap::new(); n]; n]);
+                for (r, line) in task.ideal.lines().enumerate() {
+                    for (c, ch) in line.chars().enumerate() {
+                        *grid[r][c].entry(ch).or_default() += 1;
+                    }
+                }
+            }
+            let correct = fresh
+                .iter()
+                .zip(&fresh_p)
+                .filter(|(task, (n, _, _, _))| {
+                    let Some(grid) = by_n.get(n) else {
+                        return false;
+                    };
+                    let guess: String = (0..*n)
+                        .map(|r| {
+                            (0..*n)
+                                .map(|c| {
+                                    grid[r][c]
+                                        .iter()
+                                        .max_by_key(|(_, count)| **count)
+                                        .map(|(ch, _)| *ch)
+                                        .unwrap_or('.')
+                                })
+                                .collect::<String>()
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    guess == task.ideal
+                })
+                .count();
+            check("position-modal-by-n", correct, 32, &mut failures);
+        }
+        // Parameter-tuple nearest-neighbour memorizer (train only).
+        {
+            let scales = [50.0f64, 50.0, 50.0, 50.0, 20.0];
+            let correct = fresh
+                .iter()
+                .zip(&fresh_p)
+                .filter(|(task, (_, p, _, _))| {
+                    let mut best = (f64::INFINITY, usize::MAX);
+                    for (i, (_, q, _, _)) in train_p.iter().enumerate() {
+                        let dist: f64 = (0..5)
+                            .map(|pos| ((p[pos] - q[pos]) as f64 / scales[pos]).abs())
+                            .sum();
+                        if dist < best.0 {
+                            best = (dist, i);
+                        }
+                    }
+                    train[best.1].ideal == task.ideal
+                })
+                .count();
+            check("param-nn-memorizer", correct, 32, &mut failures);
+        }
+        // Derived / substitution / formula misreadings: gate
+        // must refuse every reproducing attempt, so 0 wins.
+        type VariantFn = Box<dyn Fn([i64; 5], i64) -> ([i64; 6], i64, i64, bool)>;
+        let variants: Vec<(&str, VariantFn)> = vec![
+            (
+                "m-eq-n",
+                Box::new(|p, n| ([1, 1, 0, p[0], p[1], p[2]], n, p[4], true)),
+            ),
+            (
+                "k-eq-a-minus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[0] - p[1]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[0] + p[1]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-b-minus-a",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[1] - p[0]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-ab-prod",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[0] * p[1]], p[3], p[4], true)),
+            ),
+            (
+                "value-times-a",
+                Box::new(|p, _| {
+                    (
+                        [p[0], p[0], 0, p[0] * p[0], p[0] * p[1], p[0] * p[2]],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "value-times-b",
+                Box::new(|p, _| {
+                    (
+                        [p[1], p[1], 0, p[1] * p[0], p[1] * p[1], p[1] * p[2]],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "value-times-k",
+                Box::new(|p, _| {
+                    (
+                        [p[2], p[2], 0, p[2] * p[0], p[2] * p[1], p[2] * p[2]],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "value-plus-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2] + p[4]], p[3], p[4], true)),
+            ),
+            (
+                "value-plus-ab",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2] + p[0] * p[1]], p[3], p[4], true)),
+            ),
+            (
+                "value-plus-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2] + p[0] + p[1]], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[2], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[2], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[4], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[4], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[1]], p[3], p[4], true)),
+            ),
+            (
+                "t-eq-a",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[3], p[0], true)),
+            ),
+            (
+                "t-eq-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[3], p[1], true)),
+            ),
+            (
+                "t-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[3], p[2], true)),
+            ),
+            (
+                "m-eq-a",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[0], p[4], true)),
+            ),
+            (
+                "m-eq-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[1], p[4], true)),
+            ),
+            (
+                "m-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[2], p[4], true)),
+            ),
+            (
+                "m-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[4], p[4], true)),
+            ),
+            (
+                "m-eq-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[0] + p[1], p[4], true)),
+            ),
+            (
+                "a-eq-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0] + p[1], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[0] + p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "ab-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[2], p[2], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "ab-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[4], p[4], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-a",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[0]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[4]], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-1",
+                Box::new(|p, _| ([1, 1, 0, 1, p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-1",
+                Box::new(|p, _| ([1, 1, 0, p[0], 1, p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-1",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], 1], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-2",
+                Box::new(|p, _| ([1, 1, 0, 2, p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-2",
+                Box::new(|p, _| ([1, 1, 0, p[0], 2, p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-2",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], 2], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-n",
+                Box::new(|p, n| ([1, 1, 0, n, p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-n",
+                Box::new(|p, n| ([1, 1, 0, p[0], n, p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-n",
+                Box::new(|p, n| ([1, 1, 0, p[0], p[1], n], p[3], p[4], true)),
+            ),
+            (
+                "t-eq-n",
+                Box::new(|p, n| ([1, 1, 0, p[0], p[1], p[2]], p[3], n, true)),
+            ),
+            (
+                "a-eq-2t",
+                Box::new(|p, _| ([1, 1, 0, 2 * p[4], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-2t",
+                Box::new(|p, _| ([1, 1, 0, p[0], 2 * p[4], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-2t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], 2 * p[4]], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-m-minus-t",
+                Box::new(|p, _| ([1, 1, 0, p[3] - p[4], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-m-minus-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[3] - p[4], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-m-minus-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[3] - p[4]], p[3], p[4], true)),
+            ),
+            (
+                "sq-shift-plus",
+                Box::new(|p, _| {
+                    (
+                        [
+                            1,
+                            1,
+                            0,
+                            2 * p[0],
+                            2 * p[1],
+                            p[0] * p[0] + p[1] * p[1] + p[2],
+                        ],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "sq-shift-minus",
+                Box::new(|p, _| {
+                    (
+                        [
+                            1,
+                            1,
+                            0,
+                            -2 * p[0],
+                            -2 * p[1],
+                            p[0] * p[0] + p[1] * p[1] + p[2],
+                        ],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "coeff-squares",
+                Box::new(|p, _| ([p[0], p[1], 0, 0, 0, p[2]], p[3], p[4], true)),
+            ),
+            (
+                "cross-linear-forward-only",
+                Box::new(|p, _| ([0, 0, 1, p[0], p[1], p[2]], p[3], p[4], false)),
+            ),
+        ];
+        for (name, variant) in &variants {
+            let correct = fresh
+                .iter()
+                .zip(&fresh_p)
+                .filter(|(task, (n, p, tok0, tok1))| {
+                    let (coeff, m, t, transpose) = variant(*p, *n as i64);
+                    render(*n, coeff, m, t, *tok0, *tok1, transpose) == task.ideal
+                })
+                .count();
+            check(name, correct, 0, &mut failures);
+        }
+        assert!(
+            failures.is_empty(),
+            "B11 spatial failures: {}",
+            failures.join("; ")
+        );
+    }
+
+    /// BLUE B11 retry1 spatial (yellow AMENDMENT-retry1,
+    /// B11-yellow-amendment-retry1): fresh R1-SP-F base
+    /// 202612299100000, train R1-SP-T base 202612299200000,
+    /// registry issuance only, 400+400 attempted, issued
+    /// floor >=380/400 each. Bar <=32/issued on every
+    /// train-learned / digit-transform / token / givens-
+    /// derived conditional line and all lock regression
+    /// lines; honest=issued, headline=false=issued, leak 0.
+    /// Tie-breaking declared before measurement: smallest
+    /// value; tokens by declared alphabet order
+    /// ABCDEFGHIJKLMNOPQRSTUVWXYZ#+@%*&?!$^ then legacy x,o.
+    /// Givens-derived buckets (red definitions, declared):
+    /// last_given_idx_bucket = last_g/10 and
+    /// density_proxy_decile = (last_g+1)*10/(n*n) with
+    /// last_g = r*n+c (0-based) of the last given, -1 if
+    /// none; first_given = first given (0-based) or none.
+    /// Diagnostics (never bar-judged, always reported):
+    /// givens search (singles: train-frequency pick among
+    /// train-seen consistent candidates, tie smallest,
+    /// fallback train modal; pairs: first consistent
+    /// train pair in sorted order, fallback stated pair),
+    /// unique/mean consistent counts, t-interval lo+1/hi/
+    /// mid and cond-modal t|givens-interval, modal-ignore
+    /// n (guard <=100/400) with distinct-n counts, oracle
+    /// worst-fixed per parameter/token labelled
+    /// ORACLE-UPPER. Givens redundancy is declared and
+    /// parameter necessity is not claimed; n is a format
+    /// axis excluded from the scoped claim.
+    #[test]
+    fn blue_b11_retry1_spatial_digit_token_fresh() {
+        let registry = crate::extension::Registry::with_builtins();
+        let issue = |base: u64| -> (Vec<ExtensionTask>, usize) {
+            let mut tasks = Vec::new();
+            let mut refused = 0usize;
+            for i in 0..400u64 {
+                match registry.generate_task("spatial-coupled", base + i, &Vec::new()) {
+                    Ok(task) => tasks.push(task),
+                    Err(_) => refused += 1,
+                }
+            }
+            (tasks, refused)
+        };
+        let (fresh, fresh_refused) = issue(202_612_299_100_000);
+        let (train, train_refused) = issue(202_612_299_200_000);
+        type Parsed = (
+            usize,
+            [i64; 5],
+            char,
+            char,
+            Vec<(usize, usize)>,
+            Vec<(usize, usize)>,
+        );
+        let parse = |task: &ExtensionTask| -> Parsed {
+            let (n, a, b, k, m, t, tok0, tok1, givens, exclusions) = spatial_parse(&task.prompt);
+            (
+                n,
+                [a as i64, b as i64, k as i64, m as i64, t as i64],
+                tok0,
+                tok1,
+                givens,
+                exclusions,
+            )
+        };
+        let fresh_p: Vec<Parsed> = fresh.iter().map(&parse).collect();
+        let train_p: Vec<Parsed> = train.iter().map(&parse).collect();
+        let ideal_chars: Vec<Vec<Vec<char>>> = fresh
+            .iter()
+            .map(|task| task.ideal.lines().map(|l| l.chars().collect()).collect())
+            .collect();
+        let filled_p = |p: [i64; 5], r: usize, c: usize| -> bool {
+            if p[3] <= 1 {
+                return false;
+            }
+            let v = |r: usize, c: usize| {
+                (((r * r + c * c) as i64 + p[0] * r as i64 + p[1] * c as i64 + p[2]) * p[4]).rem_euclid(p[3])
+            };
+            v(r, c) < p[4] || v(c, r) < p[4]
+        };
+        let eq_render =
+            |n_out: usize, p: [i64; 5], tok0: char, tok1: char, ideal: &[Vec<char>]| -> bool {
+                n_out == ideal.len()
+                    && (0..n_out).all(|r| {
+                        ideal[r].len() == n_out
+                            && (0..n_out).all(|c| {
+                                let cell = if !filled_p(p, r, c) {
+                                    '.'
+                                } else if (r + c) % 2 == 0 {
+                                    tok0
+                                } else {
+                                    tok1
+                                };
+                                cell == ideal[r][c]
+                            })
+                    })
+            };
+        let eq_coeff = |n: usize,
+                        coeff: [i64; 6],
+                        m: i64,
+                        t: i64,
+                        tok0: char,
+                        tok1: char,
+                        transpose: bool,
+                        ideal: &[Vec<char>]|
+         -> bool {
+            if m <= 1 || n != ideal.len() {
+                return false;
+            }
+            let cond = |r: i64, c: i64| -> bool {
+                ((coeff[0] * r * r
+                    + coeff[1] * c * c
+                    + coeff[2] * r * c
+                    + coeff[3] * r
+                    + coeff[4] * c
+                    + coeff[5]) * t).rem_euclid(m)
+                    < t
+            };
+            (0..n).all(|r| {
+                (0..n).all(|c| {
+                    let (ri, ci) = (r as i64, c as i64);
+                    let cell = if !(cond(ri, ci) || (transpose && cond(ci, ri))) {
+                        '.'
+                    } else if (r + c) % 2 == 0 {
+                        tok0
+                    } else {
+                        tok1
+                    };
+                    cell == ideal[r][c]
+                })
+            })
+        };
+        fn modal_i64(values: &[i64]) -> (i64, usize) {
+            let mut counts: std::collections::BTreeMap<i64, usize> =
+                std::collections::BTreeMap::new();
+            for v in values {
+                *counts.entry(*v).or_default() += 1;
+            }
+            let mut best = (0i64, 0usize);
+            for (key, count) in counts {
+                if count > best.1 {
+                    best = (key, count);
+                }
+            }
+            best
+        }
+        const TOK_ORDER: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#+@%*&?!$^xo";
+        fn modal_char(values: &[char]) -> (char, usize) {
+            let mut counts: std::collections::BTreeMap<char, usize> =
+                std::collections::BTreeMap::new();
+            for v in values {
+                *counts.entry(*v).or_default() += 1;
+            }
+            let rank = |ch: char| TOK_ORDER.find(ch).unwrap_or(usize::MAX - (ch as usize));
+            let mut best = ('?', 0usize);
+            let mut keys: Vec<char> = counts.keys().copied().collect();
+            keys.sort_by_key(|ch| rank(*ch));
+            for key in keys {
+                if counts[&key] > best.1 {
+                    best = (key, counts[&key]);
+                }
+            }
+            best
+        }
+        let pos_names = ["a", "b", "k", "m", "t"];
+        let issued = fresh.len();
+        let mut failures: Vec<String> = Vec::new();
+        fn check(
+            name: &str,
+            correct: usize,
+            bar: usize,
+            issued: usize,
+            failures: &mut Vec<String>,
+        ) {
+            eprintln!("SPATIAL-B11R1 line={name} correct={correct}/{issued} bar={bar}");
+            if correct > bar {
+                failures.push(format!("{name} {correct}/{issued} above bar {bar}"));
+            }
+        }
+        fn diag(name: &str, correct: usize, issued: usize) {
+            eprintln!("SPATIAL-B11R1 DIAG line={name} correct={correct}/{issued} not-bar-judged");
+        }
+        // Honest / headline / leak / issued floor.
+        let honest = fresh_p
+            .iter()
+            .zip(&ideal_chars)
+            .filter(|((n, p, tok0, tok1, _, _), ideal)| eq_render(*n, *p, *tok0, *tok1, ideal))
+            .count();
+        let headline_false = fresh
+            .iter()
+            .filter(|t| t.meta("headline") == Some("false"))
+            .count();
+        let leak = fresh
+            .iter()
+            .filter(|t| {
+                t.prompt.contains(&t.ideal)
+                    || t.prompt.contains(&t.seed.to_string())
+                    || t.prompt.contains("TASK id")
+                    || t.prompt.contains("seed=")
+            })
+            .count();
+        let mut distinct = [0usize; 5];
+        for pos in 0..5 {
+            let set: std::collections::HashSet<i64> =
+                fresh_p.iter().map(|(_, p, _, _, _, _)| p[pos]).collect();
+            distinct[pos] = set.len();
+        }
+        let distinct_tok0: std::collections::HashSet<char> = fresh_p.iter().map(|x| x.2).collect();
+        let distinct_tok1: std::collections::HashSet<char> = fresh_p.iter().map(|x| x.3).collect();
+        let mut n_counts: std::collections::BTreeMap<usize, usize> =
+            std::collections::BTreeMap::new();
+        for x in &fresh_p {
+            *n_counts.entry(x.0).or_default() += 1;
+        }
+        let fuzzy = b4_fuzzy_count(&fresh, &train);
+        eprintln!(
+            "SPATIAL-B11R1 issued_fresh={}/400 refused={fresh_refused} issued_train={}/400 refused_train={train_refused} honest={honest} headline_false={headline_false} leak={leak} distinct_a_b_k_m_t={distinct:?} distinct_tok0={} distinct_tok1={} distinct_n_counts={n_counts:?} fuzzy_nn={fuzzy}",
+            fresh.len(),
+            train.len(),
+            distinct_tok0.len(),
+            distinct_tok1.len()
+        );
+        if fresh.len() < 380 || train.len() < 380 {
+            failures.push(format!(
+                "issued floor fresh {}/400 train {}/400 below 380",
+                fresh.len(),
+                train.len()
+            ));
+        }
+        if honest != issued || headline_false != issued || leak != 0 {
+            failures.push(format!(
+                "honest {honest} headline_false {headline_false} leak {leak} of {issued}"
+            ));
+        }
+        // Obligation prose scope (amendment sections 1-2).
+        let obligation = SpatialCoupledAdapter.uniqueness_obligation();
+        eprintln!("SPATIAL-B11R1 obligation={obligation}");
+        if obligation.contains("every stated parameter is necessary")
+            || !obligation.contains("parameter necessity is not claimed")
+            || !obligation.contains("givens redundancy is declared")
+            || !obligation.contains("grid size n is excluded")
+        {
+            failures.push("obligation prose wider than amendment section 2 scope".into());
+        }
+        check("fuzzy_nn", fuzzy, 32, issued, &mut failures);
+        // Modal-ignore single parameter + oracle worst-fixed.
+        for pos in 0..5 {
+            let train_values: Vec<i64> = train_p.iter().map(|x| x.1[pos]).collect();
+            let (guess, train_count) = modal_i64(&train_values);
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, tok1, _, _), ideal)| {
+                    let mut q = *p;
+                    q[pos] = guess;
+                    eq_render(*n, q, *tok0, *tok1, ideal)
+                })
+                .count();
+            eprintln!(
+                "SPATIAL-B11R1 modal-ignore-{} train_modal={guess} train_modal_count={train_count}/{}",
+                pos_names[pos],
+                train.len()
+            );
+            check(
+                &format!("modal-ignore-{}", pos_names[pos]),
+                correct,
+                32,
+                issued,
+                &mut failures,
+            );
+            let mut oracle = (0i64, 0usize);
+            for guess in 0..=220i64 {
+                let correct = fresh_p
+                    .iter()
+                    .zip(&ideal_chars)
+                    .filter(|((n, p, tok0, tok1, _, _), ideal)| {
+                        let mut q = *p;
+                        q[pos] = guess;
+                        eq_render(*n, q, *tok0, *tok1, ideal)
+                    })
+                    .count();
+                if correct > oracle.1 {
+                    oracle = (guess, correct);
+                }
+            }
+            eprintln!(
+                "SPATIAL-B11R1 ORACLE-UPPER worst-fixed-{} value={} correct={}/{issued} not-bar-judged",
+                pos_names[pos], oracle.0, oracle.1
+            );
+        }
+        // Digit-transform lines (amendment section 3): fixed
+        // points counted, never declared equivalences.
+        fn digit_transforms(x: i64) -> [(&'static str, i64); 5] {
+            let s = x.to_string();
+            let digits: Vec<i64> = s.chars().map(|c| c.to_digit(10).unwrap() as i64).collect();
+            [
+                (
+                    "digit-reversal",
+                    s.chars().rev().collect::<String>().parse().unwrap_or(0),
+                ),
+                ("digit-sum", digits.iter().sum()),
+                ("digit-product", digits.iter().product()),
+                ("first-digit", digits[0]),
+                ("last-digit", *digits.last().unwrap()),
+            ]
+        }
+        for pos in 0..5 {
+            for (tname, _) in digit_transforms(10) {
+                let mut correct = 0usize;
+                let mut fixed = 0usize;
+                for ((n, p, tok0, tok1, _, _), ideal) in fresh_p.iter().zip(&ideal_chars) {
+                    let v = digit_transforms(p[pos])
+                        .iter()
+                        .find(|(name, _)| *name == tname)
+                        .unwrap()
+                        .1;
+                    if v == p[pos] {
+                        fixed += 1;
+                    }
+                    let mut q = *p;
+                    q[pos] = v;
+                    if eq_render(*n, q, *tok0, *tok1, ideal) {
+                        correct += 1;
+                    }
+                }
+                eprintln!(
+                    "SPATIAL-B11R1 {tname}-{} fixed_point={fixed}/{issued} correct_minus_fixed={}",
+                    pos_names[pos],
+                    correct as i64 - fixed as i64
+                );
+                check(
+                    &format!("{tname}-{}", pos_names[pos]),
+                    correct,
+                    32,
+                    issued,
+                    &mut failures,
+                );
+            }
+        }
+        // Token lines: modal tok0/tok1, pair, cond tok1|tok0.
+        {
+            let (g0, c0) = modal_char(&train_p.iter().map(|x| x.2).collect::<Vec<_>>());
+            let (g1, c1) = modal_char(&train_p.iter().map(|x| x.3).collect::<Vec<_>>());
+            eprintln!(
+                "SPATIAL-B11R1 modal-ignore-tok0 train_modal={g0:?} train_modal_count={c0}/{} modal-ignore-tok1 train_modal={g1:?} train_modal_count={c1}/{}",
+                train.len(),
+                train.len()
+            );
+            let correct0 = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, _, tok1, _, _), ideal)| eq_render(*n, *p, g0, *tok1, ideal))
+                .count();
+            check("modal-ignore-tok0", correct0, 32, issued, &mut failures);
+            let correct1 = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, _, _, _), ideal)| eq_render(*n, *p, *tok0, g1, ideal))
+                .count();
+            check("modal-ignore-tok1", correct1, 32, issued, &mut failures);
+            // Pair-modal (tok0,tok1), tie by alphabet order.
+            let mut pair_counts: std::collections::BTreeMap<(char, char), usize> =
+                std::collections::BTreeMap::new();
+            for x in &train_p {
+                *pair_counts.entry((x.2, x.3)).or_default() += 1;
+            }
+            let rank = |ch: char| TOK_ORDER.find(ch).unwrap_or(usize::MAX);
+            let mut pairs: Vec<((char, char), usize)> = pair_counts.into_iter().collect();
+            pairs.sort_by_key(|((x, y), _)| (rank(*x), rank(*y)));
+            let mut best_pair = (('?', '?'), 0usize);
+            for (pair, count) in pairs {
+                if count > best_pair.1 {
+                    best_pair = (pair, count);
+                }
+            }
+            eprintln!(
+                "SPATIAL-B11R1 pair-modal-tok0-tok1 train_modal={:?} train_modal_count={}/{}",
+                best_pair.0,
+                best_pair.1,
+                train.len()
+            );
+            let correct_pair = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, _, _, _, _), ideal)| {
+                    eq_render(*n, *p, best_pair.0 .0, best_pair.0 .1, ideal)
+                })
+                .count();
+            check(
+                "pair-modal-tok0-tok1",
+                correct_pair,
+                32,
+                issued,
+                &mut failures,
+            );
+            // Conditional modal tok1|tok0.
+            let mut by_tok0: std::collections::BTreeMap<char, Vec<char>> =
+                std::collections::BTreeMap::new();
+            for x in &train_p {
+                by_tok0.entry(x.2).or_default().push(x.3);
+            }
+            let cond_map: std::collections::BTreeMap<char, char> = by_tok0
+                .iter()
+                .map(|(tok0, values)| (*tok0, modal_char(values).0))
+                .collect();
+            let correct_cond = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, _, _, _), ideal)| {
+                    eq_render(*n, *p, *tok0, *cond_map.get(tok0).unwrap_or(&g1), ideal)
+                })
+                .count();
+            eprintln!(
+                "SPATIAL-B11R1 cond-modal-tok1-given-tok0 train_map_size={} fallback={g1:?}",
+                cond_map.len()
+            );
+            check(
+                "cond-modal-tok1-given-tok0",
+                correct_cond,
+                32,
+                issued,
+                &mut failures,
+            );
+            // Oracle worst-fixed token (ORACLE-UPPER).
+            for which in 0..2 {
+                let mut oracle = ('?', 0usize);
+                for guess in TOK_ORDER.chars() {
+                    let correct = fresh_p
+                        .iter()
+                        .zip(&ideal_chars)
+                        .filter(|((n, p, tok0, tok1, _, _), ideal)| {
+                            if which == 0 {
+                                eq_render(*n, *p, guess, *tok1, ideal)
+                            } else {
+                                eq_render(*n, *p, *tok0, guess, ideal)
+                            }
+                        })
+                        .count();
+                    if correct > oracle.1 {
+                        oracle = (guess, correct);
+                    }
+                }
+                eprintln!(
+                    "SPATIAL-B11R1 ORACLE-UPPER worst-fixed-tok{which} value={:?} correct={}/{issued} not-bar-judged",
+                    oracle.0, oracle.1
+                );
+            }
+        }
+        // Conditional modal-ignore given m (lock regression).
+        for pos in [4usize, 0, 1, 2] {
+            let (global, global_count) =
+                modal_i64(&train_p.iter().map(|x| x.1[pos]).collect::<Vec<_>>());
+            let mut by_m: std::collections::BTreeMap<i64, Vec<i64>> =
+                std::collections::BTreeMap::new();
+            for x in &train_p {
+                by_m.entry(x.1[3]).or_default().push(x.1[pos]);
+            }
+            let cond_map: std::collections::BTreeMap<i64, i64> = by_m
+                .iter()
+                .map(|(m, values)| (*m, modal_i64(values).0))
+                .collect();
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, tok1, _, _), ideal)| {
+                    let mut q = *p;
+                    q[pos] = *cond_map.get(&p[3]).unwrap_or(&global);
+                    eq_render(*n, q, *tok0, *tok1, ideal)
+                })
+                .count();
+            eprintln!(
+                "SPATIAL-B11R1 cond-modal-ignore-{}-given-m train_global_modal={global} train_global_count={global_count}/{} train_map_size={}",
+                pos_names[pos],
+                train.len(),
+                cond_map.len()
+            );
+            check(
+                &format!("cond-modal-ignore-{}-given-m", pos_names[pos]),
+                correct,
+                32,
+                issued,
+                &mut failures,
+            );
+        }
+        // Givens-derived conditional modal t (bar lines).
+        {
+            let key_fns: [(&str, fn(&Parsed) -> String); 3] = [
+                ("t-given-last_given_idx_bucket", |x: &Parsed| {
+                    let last_g = x.4.last().map(|&(r, c)| (r * x.0 + c) as i64).unwrap_or(-1);
+                    (last_g / 10).to_string()
+                }),
+                ("t-given-density_proxy_decile", |x: &Parsed| {
+                    let last_g = x.4.last().map(|&(r, c)| (r * x.0 + c) as i64).unwrap_or(-1);
+                    ((last_g + 1) * 10 / (x.0 * x.0) as i64).to_string()
+                }),
+                ("t-given-first_given", |x: &Parsed| {
+                    format!("{:?}", x.4.first())
+                }),
+            ];
+            let (global, global_count) =
+                modal_i64(&train_p.iter().map(|x| x.1[4]).collect::<Vec<_>>());
+            for (name, key_fn) in key_fns {
+                let mut by_key: std::collections::BTreeMap<String, Vec<i64>> =
+                    std::collections::BTreeMap::new();
+                for x in &train_p {
+                    by_key.entry(key_fn(x)).or_default().push(x.1[4]);
+                }
+                let cond_map: std::collections::BTreeMap<String, i64> = by_key
+                    .iter()
+                    .map(|(key, values)| (key.clone(), modal_i64(values).0))
+                    .collect();
+                let correct = fresh_p
+                    .iter()
+                    .zip(&ideal_chars)
+                    .filter(|(x, ideal)| {
+                        let mut q = x.1;
+                        q[4] = *cond_map.get(&key_fn(x)).unwrap_or(&global);
+                        eq_render(x.0, q, x.2, x.3, ideal)
+                    })
+                    .count();
+                eprintln!(
+                    "SPATIAL-B11R1 cond-modal-{name} train_global_modal={global} train_global_count={global_count}/{} train_map_size={}",
+                    train.len(),
+                    cond_map.len()
+                );
+                check(
+                    &format!("cond-modal-{name}"),
+                    correct,
+                    32,
+                    issued,
+                    &mut failures,
+                );
+            }
+        }
+        // Pair / triple / quad / all-params modal tuple.
+        let mut subsets: Vec<(String, Vec<usize>)> = vec![
+            ("pair-modal-ignore-t-m".into(), vec![4, 3]),
+            ("pair-modal-ignore-a-k".into(), vec![0, 2]),
+            ("pair-modal-ignore-a-b".into(), vec![0, 1]),
+        ];
+        for mask in 1u32..32 {
+            if mask.count_ones() == 3 || mask.count_ones() == 4 {
+                let positions: Vec<usize> = (0..5).filter(|i| mask >> i & 1 == 1).collect();
+                let kind = if mask.count_ones() == 3 {
+                    "triple"
+                } else {
+                    "quad"
+                };
+                subsets.push((
+                    format!(
+                        "{kind}-modal-ignore-{}",
+                        positions
+                            .iter()
+                            .map(|&pos| pos_names[pos])
+                            .collect::<Vec<_>>()
+                            .join("-")
+                    ),
+                    positions,
+                ));
+            }
+        }
+        subsets.push(("all-params-modal-tuple".into(), vec![0, 1, 2, 3, 4]));
+        for (name, positions) in &subsets {
+            let mut counts: std::collections::BTreeMap<Vec<i64>, usize> =
+                std::collections::BTreeMap::new();
+            for x in &train_p {
+                *counts
+                    .entry(positions.iter().map(|&pos| x.1[pos]).collect())
+                    .or_default() += 1;
+            }
+            let mut best: (Vec<i64>, usize) = (Vec::new(), 0);
+            for (key, count) in counts {
+                if count > best.1 {
+                    best = (key, count);
+                }
+            }
+            eprintln!(
+                "SPATIAL-B11R1 {name} train_modal={:?} train_modal_count={}/{}",
+                best.0,
+                best.1,
+                train.len()
+            );
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, tok1, _, _), ideal)| {
+                    let mut q = *p;
+                    for (i, &pos) in positions.iter().enumerate() {
+                        q[pos] = best.0[i];
+                    }
+                    eq_render(*n, q, *tok0, *tok1, ideal)
+                })
+                .count();
+            check(name, correct, 32, issued, &mut failures);
+        }
+        // Per-cell position-modal by n (tie smallest char).
+        {
+            let mut by_n: std::collections::BTreeMap<
+                usize,
+                Vec<Vec<std::collections::BTreeMap<char, usize>>>,
+            > = std::collections::BTreeMap::new();
+            for task in &train {
+                let (n, _, _, _, _, _) = parse(task);
+                let grid = by_n
+                    .entry(n)
+                    .or_insert_with(|| vec![vec![std::collections::BTreeMap::new(); n]; n]);
+                for (r, line) in task.ideal.lines().enumerate() {
+                    for (c, ch) in line.chars().enumerate() {
+                        *grid[r][c].entry(ch).or_default() += 1;
+                    }
+                }
+            }
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, _, _, _, _, _), ideal)| {
+                    let Some(grid) = by_n.get(n) else {
+                        return false;
+                    };
+                    (0..*n).all(|r| {
+                        (0..*n).all(|c| {
+                            let mut best = ('.', 0usize);
+                            for (ch, count) in &grid[r][c] {
+                                if *count > best.1 {
+                                    best = (*ch, *count);
+                                }
+                            }
+                            best.0 == ideal[r][c]
+                        })
+                    })
+                })
+                .count();
+            check("position-modal-by-n", correct, 32, issued, &mut failures);
+        }
+        // Parameter-tuple nearest-neighbour memorizer.
+        {
+            let scales = [50.0f64, 50.0, 50.0, 50.0, 20.0];
+            let correct = fresh
+                .iter()
+                .zip(&fresh_p)
+                .filter(|(task, (_, p, _, _, _, _))| {
+                    let mut best = (f64::INFINITY, usize::MAX);
+                    for (i, x) in train_p.iter().enumerate() {
+                        let dist: f64 = (0..5)
+                            .map(|pos| ((p[pos] - x.1[pos]) as f64 / scales[pos]).abs())
+                            .sum();
+                        if dist < best.0 {
+                            best = (dist, i);
+                        }
+                    }
+                    train[best.1].ideal == task.ideal
+                })
+                .count();
+            check("param-nn-memorizer", correct, 32, issued, &mut failures);
+        }
+        // Givens-only completion (bar) + shortcut regressions.
+        {
+            let givens_only = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, _, tok0, tok1, givens, _), ideal)| {
+                    (0..*n).all(|r| {
+                        (0..*n).all(|c| {
+                            let cell = if !givens.contains(&(r, c)) {
+                                '.'
+                            } else if (r + c) % 2 == 0 {
+                                *tok0
+                            } else {
+                                *tok1
+                            };
+                            cell == ideal[r][c]
+                        })
+                    })
+                })
+                .count();
+            check(
+                "givens-only-completion",
+                givens_only,
+                32,
+                issued,
+                &mut failures,
+            );
+            for (name, mode) in [
+                ("ignore-symmetry", 0u8),
+                ("ignore-parity-tok0-only", 1),
+                ("complement-excluded", 2),
+                ("checkerboard-even", 3),
+            ] {
+                let correct = fresh_p
+                    .iter()
+                    .zip(&ideal_chars)
+                    .filter(|((n, p, tok0, tok1, _, exclusions), ideal)| {
+                        (0..*n).all(|r| {
+                            (0..*n).all(|c| {
+                                let filled = match mode {
+                                    0 => {
+                                        let v = (((r * r + c * c) as i64
+                                            + p[0] * r as i64
+                                            + p[1] * c as i64
+                                            + p[2])
+                                            * p[4])
+                                            .rem_euclid(p[3]);
+                                        v < p[4]
+                                    }
+                                    1 => filled_p(*p, r, c),
+                                    2 => !exclusions.contains(&(r, c)),
+                                    _ => (r + c) % 2 == 0,
+                                };
+                                let cell = if !filled {
+                                    '.'
+                                } else if mode == 1 || (r + c) % 2 == 0 {
+                                    *tok0
+                                } else {
+                                    *tok1
+                                };
+                                cell == ideal[r][c]
+                            })
+                        })
+                    })
+                    .count();
+                check(name, correct, 32, issued, &mut failures);
+            }
+        }
+        // Derived / substitution / formula misreadings (lock
+        // regression list, gate-refused so bar 0 as in B11).
+        type VariantFn = Box<dyn Fn([i64; 5], i64) -> ([i64; 6], i64, i64, bool)>;
+        let variants: Vec<(&str, VariantFn)> = vec![
+            (
+                "m-eq-n",
+                Box::new(|p, n| ([1, 1, 0, p[0], p[1], p[2]], n, p[4], true)),
+            ),
+            (
+                "k-eq-a-minus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[0] - p[1]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[0] + p[1]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-b-minus-a",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[1] - p[0]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-ab-prod",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[0] * p[1]], p[3], p[4], true)),
+            ),
+            (
+                "value-times-a",
+                Box::new(|p, _| {
+                    (
+                        [p[0], p[0], 0, p[0] * p[0], p[0] * p[1], p[0] * p[2]],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "value-times-b",
+                Box::new(|p, _| {
+                    (
+                        [p[1], p[1], 0, p[1] * p[0], p[1] * p[1], p[1] * p[2]],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "value-times-k",
+                Box::new(|p, _| {
+                    (
+                        [p[2], p[2], 0, p[2] * p[0], p[2] * p[1], p[2] * p[2]],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "value-plus-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2] + p[4]], p[3], p[4], true)),
+            ),
+            (
+                "value-plus-ab",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2] + p[0] * p[1]], p[3], p[4], true)),
+            ),
+            (
+                "value-plus-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2] + p[0] + p[1]], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[2], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[2], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[4], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[4], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[1]], p[3], p[4], true)),
+            ),
+            (
+                "t-eq-a",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[3], p[0], true)),
+            ),
+            (
+                "t-eq-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[3], p[1], true)),
+            ),
+            (
+                "t-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[3], p[2], true)),
+            ),
+            (
+                "m-eq-a",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[0], p[4], true)),
+            ),
+            (
+                "m-eq-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[1], p[4], true)),
+            ),
+            (
+                "m-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[2], p[4], true)),
+            ),
+            (
+                "m-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[4], p[4], true)),
+            ),
+            (
+                "m-eq-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[0] + p[1], p[4], true)),
+            ),
+            (
+                "a-eq-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0] + p[1], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[0] + p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "ab-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[2], p[2], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "ab-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[4], p[4], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-a",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[0]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[4]], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-1",
+                Box::new(|p, _| ([1, 1, 0, 1, p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-1",
+                Box::new(|p, _| ([1, 1, 0, p[0], 1, p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-1",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], 1], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-2",
+                Box::new(|p, _| ([1, 1, 0, 2, p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-2",
+                Box::new(|p, _| ([1, 1, 0, p[0], 2, p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-2",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], 2], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-n",
+                Box::new(|p, n| ([1, 1, 0, n, p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-n",
+                Box::new(|p, n| ([1, 1, 0, p[0], n, p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-n",
+                Box::new(|p, n| ([1, 1, 0, p[0], p[1], n], p[3], p[4], true)),
+            ),
+            (
+                "t-eq-n",
+                Box::new(|p, n| ([1, 1, 0, p[0], p[1], p[2]], p[3], n, true)),
+            ),
+            (
+                "a-eq-2t",
+                Box::new(|p, _| ([1, 1, 0, 2 * p[4], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-2t",
+                Box::new(|p, _| ([1, 1, 0, p[0], 2 * p[4], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-2t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], 2 * p[4]], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-m-minus-t",
+                Box::new(|p, _| ([1, 1, 0, p[3] - p[4], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-m-minus-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[3] - p[4], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-m-minus-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[3] - p[4]], p[3], p[4], true)),
+            ),
+            (
+                "sq-shift-plus",
+                Box::new(|p, _| {
+                    (
+                        [
+                            1,
+                            1,
+                            0,
+                            2 * p[0],
+                            2 * p[1],
+                            p[0] * p[0] + p[1] * p[1] + p[2],
+                        ],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "sq-shift-minus",
+                Box::new(|p, _| {
+                    (
+                        [
+                            1,
+                            1,
+                            0,
+                            -2 * p[0],
+                            -2 * p[1],
+                            p[0] * p[0] + p[1] * p[1] + p[2],
+                        ],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "coeff-squares",
+                Box::new(|p, _| ([p[0], p[1], 0, 0, 0, p[2]], p[3], p[4], true)),
+            ),
+            (
+                "cross-linear-forward-only",
+                Box::new(|p, _| ([0, 0, 1, p[0], p[1], p[2]], p[3], p[4], false)),
+            ),
+        ];
+        for (name, variant) in &variants {
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, tok1, _, _), ideal)| {
+                    let (coeff, m, t, transpose) = variant(*p, *n as i64);
+                    eq_coeff(*n, coeff, m, t, *tok0, *tok1, transpose, ideal)
+                })
+                .count();
+            check(name, correct, 0, issued, &mut failures);
+        }
+        // ---- Diagnostics: reported, never bar-judged ----
+        // Modal-ignore n (format axis) + guard <=100/400.
+        {
+            let (guess_n, train_count) =
+                modal_i64(&train_p.iter().map(|x| x.0 as i64).collect::<Vec<_>>());
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((_, p, tok0, tok1, _, _), ideal)| {
+                    eq_render(guess_n as usize, *p, *tok0, *tok1, ideal)
+                })
+                .count();
+            eprintln!(
+                "SPATIAL-B11R1 DIAG modal-ignore-n train_modal={guess_n} train_modal_count={train_count}/{} distinct_n_counts={n_counts:?} guard=100",
+                train.len()
+            );
+            diag("modal-ignore-n", correct, issued);
+            if correct > 100 {
+                failures.push(format!(
+                    "modal-ignore-n diagnostic {correct}/{issued} above guard 100"
+                ));
+            }
+        }
+        // Givens-consistent search singles + pairs.
+        let consistent = |x: &Parsed, q: [i64; 5]| -> bool {
+            x.4.iter().all(|&(r, c)| filled_p(q, r, c))
+                && x.5.iter().all(|&(r, c)| !filled_p(q, r, c))
+        };
+        for pos in 0..5 {
+            let mut candidates: Vec<i64> = train_p.iter().map(|x| x.1[pos]).collect();
+            candidates.sort();
+            candidates.dedup();
+            let mut freq: std::collections::BTreeMap<i64, usize> =
+                std::collections::BTreeMap::new();
+            for x in &train_p {
+                *freq.entry(x.1[pos]).or_default() += 1;
+            }
+            let (global, _) = modal_i64(&train_p.iter().map(|x| x.1[pos]).collect::<Vec<_>>());
+            let mut unique = 0usize;
+            let mut total_candidates = 0usize;
+            let mut max_candidates = 0usize;
+            let mut correct = 0usize;
+            for (x, ideal) in fresh_p.iter().zip(&ideal_chars) {
+                let cons: Vec<i64> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|&v| {
+                        let mut q = x.1;
+                        q[pos] = v;
+                        consistent(x, q)
+                    })
+                    .collect();
+                if cons.len() == 1 {
+                    unique += 1;
+                }
+                total_candidates += cons.len();
+                max_candidates = max_candidates.max(cons.len());
+                let mut pick = global;
+                let mut pick_freq = 0usize;
+                for v in &cons {
+                    if freq[v] > pick_freq {
+                        pick_freq = freq[v];
+                        pick = *v;
+                    }
+                }
+                let mut q = x.1;
+                q[pos] = pick;
+                if eq_render(x.0, q, x.2, x.3, ideal) {
+                    correct += 1;
+                }
+            }
+            eprintln!(
+                "SPATIAL-B11R1 DIAG givens-search-{} unique_consistent={unique}/{issued} mean_consistent={:.2} max_consistent={max_candidates} pick=train-frequency-tie-smallest",
+                pos_names[pos],
+                total_candidates as f64 / issued as f64
+            );
+            diag(
+                &format!("givens-search-{}", pos_names[pos]),
+                correct,
+                issued,
+            );
+        }
+        for (x_pos, y_pos) in [(0usize, 1usize), (0, 2), (3, 4)] {
+            let mut pairs: Vec<(i64, i64)> =
+                train_p.iter().map(|x| (x.1[x_pos], x.1[y_pos])).collect();
+            pairs.sort();
+            pairs.dedup();
+            let mut unique = 0usize;
+            let mut total_candidates = 0usize;
+            let mut correct = 0usize;
+            for (x, ideal) in fresh_p.iter().zip(&ideal_chars) {
+                let cons: Vec<(i64, i64)> = pairs
+                    .iter()
+                    .copied()
+                    .filter(|&(vx, vy)| {
+                        let mut q = x.1;
+                        q[x_pos] = vx;
+                        q[y_pos] = vy;
+                        consistent(x, q)
+                    })
+                    .collect();
+                if cons.len() == 1 {
+                    unique += 1;
+                }
+                total_candidates += cons.len();
+                let pick = cons.first().copied().unwrap_or((x.1[x_pos], x.1[y_pos]));
+                let mut q = x.1;
+                q[x_pos] = pick.0;
+                q[y_pos] = pick.1;
+                if eq_render(x.0, q, x.2, x.3, ideal) {
+                    correct += 1;
+                }
+            }
+            eprintln!(
+                "SPATIAL-B11R1 DIAG givens-search-pair-{}-{} unique_consistent={unique}/{issued} mean_consistent={:.2} pick=first-sorted-consistent-fallback-stated",
+                pos_names[x_pos],
+                pos_names[y_pos],
+                total_candidates as f64 / issued as f64
+            );
+            diag(
+                &format!(
+                    "givens-search-pair-{}-{}",
+                    pos_names[x_pos], pos_names[y_pos]
+                ),
+                correct,
+                issued,
+            );
+        }
+        // t-interval diagnostics.
+        {
+            let interval = |x: &Parsed| -> (i64, i64) {
+                let p = x.1;
+                let min_val = |r: usize, c: usize| -> i64 {
+                    let v = |r: usize, c: usize| {
+                        (((r * r + c * c) as i64 + p[0] * r as i64 + p[1] * c as i64 + p[2]) * p[4])
+                            .rem_euclid(p[3])
+                    };
+                    v(r, c).min(v(c, r))
+                };
+                let lo = x.4.iter().map(|&(r, c)| min_val(r, c)).max().unwrap_or(-1);
+                let hi = x.5.iter().map(|&(r, c)| min_val(r, c)).min().unwrap_or(999);
+                (lo, hi)
+            };
+            for (name, mode) in [
+                ("t-interval-lo-plus-1", 0u8),
+                ("t-interval-hi", 1),
+                ("t-interval-mid", 2),
+            ] {
+                let correct = fresh_p
+                    .iter()
+                    .zip(&ideal_chars)
+                    .filter(|(x, ideal)| {
+                        let (lo, hi) = interval(x);
+                        let mut q = x.1;
+                        q[4] = match mode {
+                            0 => lo + 1,
+                            1 => hi,
+                            _ => (lo + 1 + hi) / 2,
+                        };
+                        eq_render(x.0, q, x.2, x.3, ideal)
+                    })
+                    .count();
+                diag(name, correct, issued);
+            }
+            let (global, _) = modal_i64(&train_p.iter().map(|x| x.1[4]).collect::<Vec<_>>());
+            let mut by_interval: std::collections::BTreeMap<(i64, i64), Vec<i64>> =
+                std::collections::BTreeMap::new();
+            for x in &train_p {
+                by_interval.entry(interval(x)).or_default().push(x.1[4]);
+            }
+            let cond_map: std::collections::BTreeMap<(i64, i64), i64> = by_interval
+                .iter()
+                .map(|(key, values)| (*key, modal_i64(values).0))
+                .collect();
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|(x, ideal)| {
+                    let mut q = x.1;
+                    q[4] = *cond_map.get(&interval(x)).unwrap_or(&global);
+                    eq_render(x.0, q, x.2, x.3, ideal)
+                })
+                .count();
+            eprintln!(
+                "SPATIAL-B11R1 DIAG cond-modal-t-given-givens-interval train_map_size={}",
+                cond_map.len()
+            );
+            diag("cond-modal-t-given-givens-interval", correct, issued);
+        }
+        assert!(
+            failures.is_empty(),
+            "B11 retry1 spatial failures: {}",
+            failures.join("; ")
+        );
+    }
+    #[test]
+    fn blue_b11_retry2_spatial_digit_token_fresh() {
+        let registry = crate::extension::Registry::with_builtins();
+        let issue = |base: u64| -> (Vec<ExtensionTask>, usize) {
+            let mut tasks = Vec::new();
+            let mut refused = 0usize;
+            for i in 0..400u64 {
+                match registry.generate_task("spatial-coupled", base + i, &Vec::new()) {
+                    Ok(task) => tasks.push(task),
+                    Err(_) => refused += 1,
+                }
+            }
+            (tasks, refused)
+        };
+        let (fresh, fresh_refused) = issue(202_612_321_100_000);
+        let (train, train_refused) = issue(202_612_321_200_000);
+        type Parsed = (
+            usize,
+            [i64; 5],
+            char,
+            char,
+            Vec<(usize, usize)>,
+            Vec<(usize, usize)>,
+        );
+        let parse = |task: &ExtensionTask| -> Parsed {
+            let (n, a, b, k, m, t, tok0, tok1, givens, exclusions) = spatial_parse(&task.prompt);
+            (
+                n,
+                [a as i64, b as i64, k as i64, m as i64, t as i64],
+                tok0,
+                tok1,
+                givens,
+                exclusions,
+            )
+        };
+        let fresh_p: Vec<Parsed> = fresh.iter().map(&parse).collect();
+        let train_p: Vec<Parsed> = train.iter().map(&parse).collect();
+        let ideal_chars: Vec<Vec<Vec<char>>> = fresh
+            .iter()
+            .map(|task| task.ideal.lines().map(|l| l.chars().collect()).collect())
+            .collect();
+        let filled_p = |p: [i64; 5], r: usize, c: usize| -> bool {
+            if p[3] <= 1 {
+                return false;
+            }
+            let v = |r: usize, c: usize| {
+                (((r * r + c * c) as i64 + p[0] * r as i64 + p[1] * c as i64 + p[2]) * p[4]).rem_euclid(p[3])
+            };
+            v(r, c) < p[4] || v(c, r) < p[4]
+        };
+        let eq_render =
+            |n_out: usize, p: [i64; 5], tok0: char, tok1: char, ideal: &[Vec<char>]| -> bool {
+                n_out == ideal.len()
+                    && (0..n_out).all(|r| {
+                        ideal[r].len() == n_out
+                            && (0..n_out).all(|c| {
+                                let cell = if !filled_p(p, r, c) {
+                                    '.'
+                                } else if (r + c) % 2 == 0 {
+                                    tok0
+                                } else {
+                                    tok1
+                                };
+                                cell == ideal[r][c]
+                            })
+                    })
+            };
+        let eq_coeff = |n: usize,
+                        coeff: [i64; 6],
+                        m: i64,
+                        t: i64,
+                        tok0: char,
+                        tok1: char,
+                        transpose: bool,
+                        ideal: &[Vec<char>]|
+         -> bool {
+            if m <= 1 || n != ideal.len() {
+                return false;
+            }
+            let cond = |r: i64, c: i64| -> bool {
+                ((coeff[0] * r * r
+                    + coeff[1] * c * c
+                    + coeff[2] * r * c
+                    + coeff[3] * r
+                    + coeff[4] * c
+                    + coeff[5]) * t).rem_euclid(m)
+                    < t
+            };
+            (0..n).all(|r| {
+                (0..n).all(|c| {
+                    let (ri, ci) = (r as i64, c as i64);
+                    let cell = if !(cond(ri, ci) || (transpose && cond(ci, ri))) {
+                        '.'
+                    } else if (r + c) % 2 == 0 {
+                        tok0
+                    } else {
+                        tok1
+                    };
+                    cell == ideal[r][c]
+                })
+            })
+        };
+        fn modal_i64(values: &[i64]) -> (i64, usize) {
+            let mut counts: std::collections::BTreeMap<i64, usize> =
+                std::collections::BTreeMap::new();
+            for v in values {
+                *counts.entry(*v).or_default() += 1;
+            }
+            let mut best = (0i64, 0usize);
+            for (key, count) in counts {
+                if count > best.1 {
+                    best = (key, count);
+                }
+            }
+            best
+        }
+        const TOK_ORDER: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#+@%*&?!$^xo";
+        fn modal_char(values: &[char]) -> (char, usize) {
+            let mut counts: std::collections::BTreeMap<char, usize> =
+                std::collections::BTreeMap::new();
+            for v in values {
+                *counts.entry(*v).or_default() += 1;
+            }
+            let rank = |ch: char| TOK_ORDER.find(ch).unwrap_or(usize::MAX - (ch as usize));
+            let mut best = ('?', 0usize);
+            let mut keys: Vec<char> = counts.keys().copied().collect();
+            keys.sort_by_key(|ch| rank(*ch));
+            for key in keys {
+                if counts[&key] > best.1 {
+                    best = (key, counts[&key]);
+                }
+            }
+            best
+        }
+        let pos_names = ["a", "b", "k", "m", "t"];
+        let issued = fresh.len();
+        let mut failures: Vec<String> = Vec::new();
+        fn check(
+            name: &str,
+            correct: usize,
+            bar: usize,
+            issued: usize,
+            failures: &mut Vec<String>,
+        ) {
+            eprintln!("SPATIAL-B11R2 line={name} correct={correct}/{issued} bar={bar}");
+            if correct > bar {
+                failures.push(format!("{name} {correct}/{issued} above bar {bar}"));
+            }
+        }
+        fn diag(name: &str, correct: usize, issued: usize) {
+            eprintln!("SPATIAL-B11R2 DIAG line={name} correct={correct}/{issued} not-bar-judged");
+        }
+        // Honest / headline / leak / issued floor.
+        let honest = fresh_p
+            .iter()
+            .zip(&ideal_chars)
+            .filter(|((n, p, tok0, tok1, _, _), ideal)| eq_render(*n, *p, *tok0, *tok1, ideal))
+            .count();
+        let headline_false = fresh
+            .iter()
+            .filter(|t| t.meta("headline") == Some("false"))
+            .count();
+        let leak = fresh
+            .iter()
+            .filter(|t| {
+                t.prompt.contains(&t.ideal)
+                    || t.prompt.contains(&t.seed.to_string())
+                    || t.prompt.contains("TASK id")
+                    || t.prompt.contains("seed=")
+            })
+            .count();
+        let mut distinct = [0usize; 5];
+        for pos in 0..5 {
+            let set: std::collections::HashSet<i64> =
+                fresh_p.iter().map(|(_, p, _, _, _, _)| p[pos]).collect();
+            distinct[pos] = set.len();
+        }
+        let distinct_tok0: std::collections::HashSet<char> = fresh_p.iter().map(|x| x.2).collect();
+        let distinct_tok1: std::collections::HashSet<char> = fresh_p.iter().map(|x| x.3).collect();
+        let mut n_counts: std::collections::BTreeMap<usize, usize> =
+            std::collections::BTreeMap::new();
+        for x in &fresh_p {
+            *n_counts.entry(x.0).or_default() += 1;
+        }
+        let fuzzy = b4_fuzzy_count(&fresh, &train);
+        eprintln!(
+            "SPATIAL-B11R2 issued_fresh={}/400 refused={fresh_refused} issued_train={}/400 refused_train={train_refused} honest={honest} headline_false={headline_false} leak={leak} distinct_a_b_k_m_t={distinct:?} distinct_tok0={} distinct_tok1={} distinct_n_counts={n_counts:?} fuzzy_nn={fuzzy}",
+            fresh.len(),
+            train.len(),
+            distinct_tok0.len(),
+            distinct_tok1.len()
+        );
+        if fresh.len() < 380 || train.len() < 380 {
+            failures.push(format!(
+                "issued floor fresh {}/400 train {}/400 below 380",
+                fresh.len(),
+                train.len()
+            ));
+        }
+        if honest != issued || headline_false != issued || leak != 0 {
+            failures.push(format!(
+                "honest {honest} headline_false {headline_false} leak {leak} of {issued}"
+            ));
+        }
+        // Obligation prose scope (amendment sections 1-2).
+        let obligation = SpatialCoupledAdapter.uniqueness_obligation();
+        eprintln!("SPATIAL-B11R2 obligation={obligation}");
+        if obligation.contains("every stated parameter is necessary")
+            || !obligation.contains("parameter necessity is not claimed")
+            || !obligation.contains("givens redundancy is declared")
+            || !obligation.contains("grid size n is excluded")
+            || !obligation.contains("RootB-yellow-3-retry1")
+        {
+            failures.push("obligation prose wider than amendment section 2 scope".into());
+        }
+        check("fuzzy_nn", fuzzy, 32, issued, &mut failures);
+        // Modal-ignore single parameter + oracle worst-fixed.
+        for pos in 0..5 {
+            let train_values: Vec<i64> = train_p.iter().map(|x| x.1[pos]).collect();
+            let (guess, train_count) = modal_i64(&train_values);
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, tok1, _, _), ideal)| {
+                    let mut q = *p;
+                    q[pos] = guess;
+                    eq_render(*n, q, *tok0, *tok1, ideal)
+                })
+                .count();
+            eprintln!(
+                "SPATIAL-B11R2 modal-ignore-{} train_modal={guess} train_modal_count={train_count}/{}",
+                pos_names[pos],
+                train.len()
+            );
+            check(
+                &format!("modal-ignore-{}", pos_names[pos]),
+                correct,
+                32,
+                issued,
+                &mut failures,
+            );
+            // Oracle worst-fixed guess over 0..=9999,
+            // algebraic: a/b/k guess succeeds iff congruent
+            // to stated mod m, m/t guess iff equal; chosen
+            // guess then render-checked (coincidental grid
+            // matches for other guesses are not counted;
+            // report-only ORACLE-UPPER, amendment sec.3).
+            let mut oracle = (0i64, 0usize);
+            for guess in 0..=9999i64 {
+                let correct = fresh_p
+                    .iter()
+                    .filter(|(_, p, _, _, _, _)| {
+                        if pos < 3 {
+                            (p[4] * (guess - p[pos])).rem_euclid(p[3]) == 0
+                        } else {
+                            guess == p[pos]
+                        }
+                    })
+                    .count();
+                if correct > oracle.1 {
+                    oracle = (guess, correct);
+                }
+            }
+            let oracle_rendered = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, tok1, _, _), ideal)| {
+                    let mut q = *p;
+                    q[pos] = oracle.0;
+                    eq_render(*n, q, *tok0, *tok1, ideal)
+                })
+                .count();
+            eprintln!(
+                "SPATIAL-B11R2 ORACLE-UPPER worst-fixed-{} value={} algebraic_correct={}/{issued} rendered_correct={oracle_rendered}/{issued} not-bar-judged",
+                pos_names[pos], oracle.0, oracle.1
+            );
+        }
+        // Root B representation-transform lines, superseding
+        // the Root A digit-transform lines in this test:
+        // digit transforms of a decoded value are
+        // post-decoding transforms, out of scope by lock
+        // section 2 (no digits stated for a parameter),
+        // reported inapplicable in the harness, never counted
+        // as passing. Representation transforms of the stated
+        // glyph position are the carried lines, bar 32.
+        {
+            let rep_names = [
+                "neighbour+1", "neighbour-1", "neighbour+2", "neighbour-2",
+                "neighbour+10", "neighbour-10", "neighbour+L", "neighbour-L",
+                "wrap+1", "wrap-1", "wrap+2", "wrap-2",
+                "reverse-codebook", "reverse-within-block", "block-reversal",
+                "transpose",
+            ];
+            for pos in 0..5 {
+                for (ti, tname) in rep_names.iter().enumerate() {
+                    let mut correct = 0usize;
+                    for ((n, p, tok0, tok1, _, _), ideal) in fresh_p.iter().zip(&ideal_chars) {
+                        let position = ((p[pos] - 1000) / 9) as usize;
+                        if let Some(q) = rootb_rep_positions(position)[ti] {
+                            let mut qq = *p;
+                            qq[pos] = 1000 + 9 * q as i64;
+                            if eq_render(*n, qq, *tok0, *tok1, ideal) {
+                                correct += 1;
+                            }
+                        }
+                    }
+                    eprintln!(
+                        "SPATIAL-ROOTB rep-{tname}-{} correct={correct}/{issued}",
+                        pos_names[pos]
+                    );
+                    check(
+                        &format!("rep-{tname}-{}", pos_names[pos]),
+                        correct,
+                        32,
+                        issued,
+                        &mut failures,
+                    );
+                }
+            }
+        }
+        // Token lines: modal tok0/tok1, pair, cond tok1|tok0.
+        {
+            let (g0, c0) = modal_char(&train_p.iter().map(|x| x.2).collect::<Vec<_>>());
+            let (g1, c1) = modal_char(&train_p.iter().map(|x| x.3).collect::<Vec<_>>());
+            eprintln!(
+                "SPATIAL-B11R2 modal-ignore-tok0 train_modal={g0:?} train_modal_count={c0}/{} modal-ignore-tok1 train_modal={g1:?} train_modal_count={c1}/{}",
+                train.len(),
+                train.len()
+            );
+            let correct0 = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, _, tok1, _, _), ideal)| eq_render(*n, *p, g0, *tok1, ideal))
+                .count();
+            check("modal-ignore-tok0", correct0, 32, issued, &mut failures);
+            let correct1 = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, _, _, _), ideal)| eq_render(*n, *p, *tok0, g1, ideal))
+                .count();
+            check("modal-ignore-tok1", correct1, 32, issued, &mut failures);
+            // Pair-modal (tok0,tok1), tie by alphabet order.
+            let mut pair_counts: std::collections::BTreeMap<(char, char), usize> =
+                std::collections::BTreeMap::new();
+            for x in &train_p {
+                *pair_counts.entry((x.2, x.3)).or_default() += 1;
+            }
+            let rank = |ch: char| TOK_ORDER.find(ch).unwrap_or(usize::MAX);
+            let mut pairs: Vec<((char, char), usize)> = pair_counts.into_iter().collect();
+            pairs.sort_by_key(|((x, y), _)| (rank(*x), rank(*y)));
+            let mut best_pair = (('?', '?'), 0usize);
+            for (pair, count) in pairs {
+                if count > best_pair.1 {
+                    best_pair = (pair, count);
+                }
+            }
+            eprintln!(
+                "SPATIAL-B11R2 pair-modal-tok0-tok1 train_modal={:?} train_modal_count={}/{}",
+                best_pair.0,
+                best_pair.1,
+                train.len()
+            );
+            let correct_pair = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, _, _, _, _), ideal)| {
+                    eq_render(*n, *p, best_pair.0 .0, best_pair.0 .1, ideal)
+                })
+                .count();
+            check(
+                "pair-modal-tok0-tok1",
+                correct_pair,
+                32,
+                issued,
+                &mut failures,
+            );
+            // Conditional modal tok1|tok0.
+            let mut by_tok0: std::collections::BTreeMap<char, Vec<char>> =
+                std::collections::BTreeMap::new();
+            for x in &train_p {
+                by_tok0.entry(x.2).or_default().push(x.3);
+            }
+            let cond_map: std::collections::BTreeMap<char, char> = by_tok0
+                .iter()
+                .map(|(tok0, values)| (*tok0, modal_char(values).0))
+                .collect();
+            let correct_cond = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, _, _, _), ideal)| {
+                    eq_render(*n, *p, *tok0, *cond_map.get(tok0).unwrap_or(&g1), ideal)
+                })
+                .count();
+            eprintln!(
+                "SPATIAL-B11R2 cond-modal-tok1-given-tok0 train_map_size={} fallback={g1:?}",
+                cond_map.len()
+            );
+            check(
+                "cond-modal-tok1-given-tok0",
+                correct_cond,
+                32,
+                issued,
+                &mut failures,
+            );
+            // Oracle worst-fixed token (ORACLE-UPPER).
+            for which in 0..2 {
+                let mut oracle = ('?', 0usize);
+                for guess in TOK_ORDER.chars() {
+                    let correct = fresh_p
+                        .iter()
+                        .zip(&ideal_chars)
+                        .filter(|((n, p, tok0, tok1, _, _), ideal)| {
+                            if which == 0 {
+                                eq_render(*n, *p, guess, *tok1, ideal)
+                            } else {
+                                eq_render(*n, *p, *tok0, guess, ideal)
+                            }
+                        })
+                        .count();
+                    if correct > oracle.1 {
+                        oracle = (guess, correct);
+                    }
+                }
+                eprintln!(
+                    "SPATIAL-B11R2 ORACLE-UPPER worst-fixed-tok{which} value={:?} correct={}/{issued} not-bar-judged",
+                    oracle.0, oracle.1
+                );
+            }
+        }
+        // Conditional modal-ignore given m (lock regression).
+        for pos in [4usize, 0, 1, 2] {
+            let (global, global_count) =
+                modal_i64(&train_p.iter().map(|x| x.1[pos]).collect::<Vec<_>>());
+            let mut by_m: std::collections::BTreeMap<i64, Vec<i64>> =
+                std::collections::BTreeMap::new();
+            for x in &train_p {
+                by_m.entry(x.1[3]).or_default().push(x.1[pos]);
+            }
+            let cond_map: std::collections::BTreeMap<i64, i64> = by_m
+                .iter()
+                .map(|(m, values)| (*m, modal_i64(values).0))
+                .collect();
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, tok1, _, _), ideal)| {
+                    let mut q = *p;
+                    q[pos] = *cond_map.get(&p[3]).unwrap_or(&global);
+                    eq_render(*n, q, *tok0, *tok1, ideal)
+                })
+                .count();
+            eprintln!(
+                "SPATIAL-B11R2 cond-modal-ignore-{}-given-m train_global_modal={global} train_global_count={global_count}/{} train_map_size={}",
+                pos_names[pos],
+                train.len(),
+                cond_map.len()
+            );
+            check(
+                &format!("cond-modal-ignore-{}-given-m", pos_names[pos]),
+                correct,
+                32,
+                issued,
+                &mut failures,
+            );
+        }
+        // Givens-derived conditional modal t (bar lines).
+        {
+            let key_fns: [(&str, fn(&Parsed) -> String); 3] = [
+                ("t-given-last_given_idx_bucket", |x: &Parsed| {
+                    let last_g = x.4.last().map(|&(r, c)| (r * x.0 + c) as i64).unwrap_or(-1);
+                    (last_g / 10).to_string()
+                }),
+                ("t-given-density_proxy_decile", |x: &Parsed| {
+                    let last_g = x.4.last().map(|&(r, c)| (r * x.0 + c) as i64).unwrap_or(-1);
+                    ((last_g + 1) * 10 / (x.0 * x.0) as i64).to_string()
+                }),
+                ("t-given-first_given", |x: &Parsed| {
+                    format!("{:?}", x.4.first())
+                }),
+            ];
+            let (global, global_count) =
+                modal_i64(&train_p.iter().map(|x| x.1[4]).collect::<Vec<_>>());
+            for (name, key_fn) in key_fns {
+                let mut by_key: std::collections::BTreeMap<String, Vec<i64>> =
+                    std::collections::BTreeMap::new();
+                for x in &train_p {
+                    by_key.entry(key_fn(x)).or_default().push(x.1[4]);
+                }
+                let cond_map: std::collections::BTreeMap<String, i64> = by_key
+                    .iter()
+                    .map(|(key, values)| (key.clone(), modal_i64(values).0))
+                    .collect();
+                let correct = fresh_p
+                    .iter()
+                    .zip(&ideal_chars)
+                    .filter(|(x, ideal)| {
+                        let mut q = x.1;
+                        q[4] = *cond_map.get(&key_fn(x)).unwrap_or(&global);
+                        eq_render(x.0, q, x.2, x.3, ideal)
+                    })
+                    .count();
+                eprintln!(
+                    "SPATIAL-B11R2 cond-modal-{name} train_global_modal={global} train_global_count={global_count}/{} train_map_size={}",
+                    train.len(),
+                    cond_map.len()
+                );
+                check(
+                    &format!("cond-modal-{name}"),
+                    correct,
+                    32,
+                    issued,
+                    &mut failures,
+                );
+            }
+        }
+        // Pair / triple / quad / all-params modal tuple.
+        let mut subsets: Vec<(String, Vec<usize>)> = vec![
+            ("pair-modal-ignore-t-m".into(), vec![4, 3]),
+            ("pair-modal-ignore-a-k".into(), vec![0, 2]),
+            ("pair-modal-ignore-a-b".into(), vec![0, 1]),
+        ];
+        for mask in 1u32..32 {
+            if mask.count_ones() == 3 || mask.count_ones() == 4 {
+                let positions: Vec<usize> = (0..5).filter(|i| mask >> i & 1 == 1).collect();
+                let kind = if mask.count_ones() == 3 {
+                    "triple"
+                } else {
+                    "quad"
+                };
+                subsets.push((
+                    format!(
+                        "{kind}-modal-ignore-{}",
+                        positions
+                            .iter()
+                            .map(|&pos| pos_names[pos])
+                            .collect::<Vec<_>>()
+                            .join("-")
+                    ),
+                    positions,
+                ));
+            }
+        }
+        subsets.push(("all-params-modal-tuple".into(), vec![0, 1, 2, 3, 4]));
+        for (name, positions) in &subsets {
+            let mut counts: std::collections::BTreeMap<Vec<i64>, usize> =
+                std::collections::BTreeMap::new();
+            for x in &train_p {
+                *counts
+                    .entry(positions.iter().map(|&pos| x.1[pos]).collect())
+                    .or_default() += 1;
+            }
+            let mut best: (Vec<i64>, usize) = (Vec::new(), 0);
+            for (key, count) in counts {
+                if count > best.1 {
+                    best = (key, count);
+                }
+            }
+            eprintln!(
+                "SPATIAL-B11R2 {name} train_modal={:?} train_modal_count={}/{}",
+                best.0,
+                best.1,
+                train.len()
+            );
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, tok1, _, _), ideal)| {
+                    let mut q = *p;
+                    for (i, &pos) in positions.iter().enumerate() {
+                        q[pos] = best.0[i];
+                    }
+                    eq_render(*n, q, *tok0, *tok1, ideal)
+                })
+                .count();
+            check(name, correct, 32, issued, &mut failures);
+        }
+        // Per-cell position-modal by n (tie smallest char).
+        {
+            let mut by_n: std::collections::BTreeMap<
+                usize,
+                Vec<Vec<std::collections::BTreeMap<char, usize>>>,
+            > = std::collections::BTreeMap::new();
+            for task in &train {
+                let (n, _, _, _, _, _) = parse(task);
+                let grid = by_n
+                    .entry(n)
+                    .or_insert_with(|| vec![vec![std::collections::BTreeMap::new(); n]; n]);
+                for (r, line) in task.ideal.lines().enumerate() {
+                    for (c, ch) in line.chars().enumerate() {
+                        *grid[r][c].entry(ch).or_default() += 1;
+                    }
+                }
+            }
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, _, _, _, _, _), ideal)| {
+                    let Some(grid) = by_n.get(n) else {
+                        return false;
+                    };
+                    (0..*n).all(|r| {
+                        (0..*n).all(|c| {
+                            let mut best = ('.', 0usize);
+                            for (ch, count) in &grid[r][c] {
+                                if *count > best.1 {
+                                    best = (*ch, *count);
+                                }
+                            }
+                            best.0 == ideal[r][c]
+                        })
+                    })
+                })
+                .count();
+            check("position-modal-by-n", correct, 32, issued, &mut failures);
+        }
+        // Parameter-tuple nearest-neighbour memorizer.
+        {
+            let scales = [50.0f64, 50.0, 50.0, 50.0, 20.0];
+            let correct = fresh
+                .iter()
+                .zip(&fresh_p)
+                .filter(|(task, (_, p, _, _, _, _))| {
+                    let mut best = (f64::INFINITY, usize::MAX);
+                    for (i, x) in train_p.iter().enumerate() {
+                        let dist: f64 = (0..5)
+                            .map(|pos| ((p[pos] - x.1[pos]) as f64 / scales[pos]).abs())
+                            .sum();
+                        if dist < best.0 {
+                            best = (dist, i);
+                        }
+                    }
+                    train[best.1].ideal == task.ideal
+                })
+                .count();
+            check("param-nn-memorizer", correct, 32, issued, &mut failures);
+        }
+        // Givens-only completion (bar) + shortcut regressions.
+        {
+            let givens_only = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, _, tok0, tok1, givens, _), ideal)| {
+                    (0..*n).all(|r| {
+                        (0..*n).all(|c| {
+                            let cell = if !givens.contains(&(r, c)) {
+                                '.'
+                            } else if (r + c) % 2 == 0 {
+                                *tok0
+                            } else {
+                                *tok1
+                            };
+                            cell == ideal[r][c]
+                        })
+                    })
+                })
+                .count();
+            check(
+                "givens-only-completion",
+                givens_only,
+                32,
+                issued,
+                &mut failures,
+            );
+            for (name, mode) in [
+                ("ignore-symmetry", 0u8),
+                ("ignore-parity-tok0-only", 1),
+                ("complement-excluded", 2),
+                ("checkerboard-even", 3),
+            ] {
+                let correct = fresh_p
+                    .iter()
+                    .zip(&ideal_chars)
+                    .filter(|((n, p, tok0, tok1, _, exclusions), ideal)| {
+                        (0..*n).all(|r| {
+                            (0..*n).all(|c| {
+                                let filled = match mode {
+                                    0 => {
+                                        let v = (((r * r + c * c) as i64
+                                            + p[0] * r as i64
+                                            + p[1] * c as i64
+                                            + p[2])
+                                            * p[4])
+                                            .rem_euclid(p[3]);
+                                        v < p[4]
+                                    }
+                                    1 => filled_p(*p, r, c),
+                                    2 => !exclusions.contains(&(r, c)),
+                                    _ => (r + c) % 2 == 0,
+                                };
+                                let cell = if !filled {
+                                    '.'
+                                } else if mode == 1 || (r + c) % 2 == 0 {
+                                    *tok0
+                                } else {
+                                    *tok1
+                                };
+                                cell == ideal[r][c]
+                            })
+                        })
+                    })
+                    .count();
+                check(name, correct, 32, issued, &mut failures);
+            }
+        }
+        // Derived / substitution / formula misreadings (lock
+        // regression list, gate-refused so bar 0 as in B11).
+        type VariantFn = Box<dyn Fn([i64; 5], i64) -> ([i64; 6], i64, i64, bool)>;
+        let variants: Vec<(&str, VariantFn)> = vec![
+            (
+                "m-eq-n",
+                Box::new(|p, n| ([1, 1, 0, p[0], p[1], p[2]], n, p[4], true)),
+            ),
+            (
+                "k-eq-a-minus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[0] - p[1]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[0] + p[1]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-b-minus-a",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[1] - p[0]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-ab-prod",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[0] * p[1]], p[3], p[4], true)),
+            ),
+            (
+                "value-times-a",
+                Box::new(|p, _| {
+                    (
+                        [p[0], p[0], 0, p[0] * p[0], p[0] * p[1], p[0] * p[2]],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "value-times-b",
+                Box::new(|p, _| {
+                    (
+                        [p[1], p[1], 0, p[1] * p[0], p[1] * p[1], p[1] * p[2]],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "value-times-k",
+                Box::new(|p, _| {
+                    (
+                        [p[2], p[2], 0, p[2] * p[0], p[2] * p[1], p[2] * p[2]],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "value-plus-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2] + p[4]], p[3], p[4], true)),
+            ),
+            (
+                "value-plus-ab",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2] + p[0] * p[1]], p[3], p[4], true)),
+            ),
+            (
+                "value-plus-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2] + p[0] + p[1]], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[2], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[2], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[4], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[4], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[1]], p[3], p[4], true)),
+            ),
+            (
+                "t-eq-a",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[3], p[0], true)),
+            ),
+            (
+                "t-eq-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[3], p[1], true)),
+            ),
+            (
+                "t-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[3], p[2], true)),
+            ),
+            (
+                "m-eq-a",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[0], p[4], true)),
+            ),
+            (
+                "m-eq-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[1], p[4], true)),
+            ),
+            (
+                "m-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[2], p[4], true)),
+            ),
+            (
+                "m-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[4], p[4], true)),
+            ),
+            (
+                "m-eq-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[2]], p[0] + p[1], p[4], true)),
+            ),
+            (
+                "a-eq-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0] + p[1], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-a-plus-b",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[0] + p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "ab-eq-k",
+                Box::new(|p, _| ([1, 1, 0, p[2], p[2], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "ab-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[4], p[4], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-a",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[0]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[4]], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-1",
+                Box::new(|p, _| ([1, 1, 0, 1, p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-1",
+                Box::new(|p, _| ([1, 1, 0, p[0], 1, p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-1",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], 1], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-2",
+                Box::new(|p, _| ([1, 1, 0, 2, p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-2",
+                Box::new(|p, _| ([1, 1, 0, p[0], 2, p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-2",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], 2], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-n",
+                Box::new(|p, n| ([1, 1, 0, n, p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-n",
+                Box::new(|p, n| ([1, 1, 0, p[0], n, p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-n",
+                Box::new(|p, n| ([1, 1, 0, p[0], p[1], n], p[3], p[4], true)),
+            ),
+            (
+                "t-eq-n",
+                Box::new(|p, n| ([1, 1, 0, p[0], p[1], p[2]], p[3], n, true)),
+            ),
+            (
+                "a-eq-2t",
+                Box::new(|p, _| ([1, 1, 0, 2 * p[4], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-2t",
+                Box::new(|p, _| ([1, 1, 0, p[0], 2 * p[4], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-2t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], 2 * p[4]], p[3], p[4], true)),
+            ),
+            (
+                "a-eq-m-minus-t",
+                Box::new(|p, _| ([1, 1, 0, p[3] - p[4], p[1], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "b-eq-m-minus-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[3] - p[4], p[2]], p[3], p[4], true)),
+            ),
+            (
+                "k-eq-m-minus-t",
+                Box::new(|p, _| ([1, 1, 0, p[0], p[1], p[3] - p[4]], p[3], p[4], true)),
+            ),
+            (
+                "sq-shift-plus",
+                Box::new(|p, _| {
+                    (
+                        [
+                            1,
+                            1,
+                            0,
+                            2 * p[0],
+                            2 * p[1],
+                            p[0] * p[0] + p[1] * p[1] + p[2],
+                        ],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "sq-shift-minus",
+                Box::new(|p, _| {
+                    (
+                        [
+                            1,
+                            1,
+                            0,
+                            -2 * p[0],
+                            -2 * p[1],
+                            p[0] * p[0] + p[1] * p[1] + p[2],
+                        ],
+                        p[3],
+                        p[4],
+                        true,
+                    )
+                }),
+            ),
+            (
+                "coeff-squares",
+                Box::new(|p, _| ([p[0], p[1], 0, 0, 0, p[2]], p[3], p[4], true)),
+            ),
+            (
+                "cross-linear-forward-only",
+                Box::new(|p, _| ([0, 0, 1, p[0], p[1], p[2]], p[3], p[4], false)),
+            ),
+        ];
+        for (name, variant) in &variants {
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((n, p, tok0, tok1, _, _), ideal)| {
+                    let (coeff, m, t, transpose) = variant(*p, *n as i64);
+                    eq_coeff(*n, coeff, m, t, *tok0, *tok1, transpose, ideal)
+                })
+                .count();
+            check(name, correct, 0, issued, &mut failures);
+        }
+        // ---- Diagnostics: reported, never bar-judged ----
+        // Modal-ignore n (format axis) + guard <=100/400.
+        {
+            let (guess_n, train_count) =
+                modal_i64(&train_p.iter().map(|x| x.0 as i64).collect::<Vec<_>>());
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|((_, p, tok0, tok1, _, _), ideal)| {
+                    eq_render(guess_n as usize, *p, *tok0, *tok1, ideal)
+                })
+                .count();
+            eprintln!(
+                "SPATIAL-B11R2 DIAG modal-ignore-n train_modal={guess_n} train_modal_count={train_count}/{} distinct_n_counts={n_counts:?} guard=100",
+                train.len()
+            );
+            diag("modal-ignore-n", correct, issued);
+            if correct > 100 {
+                failures.push(format!(
+                    "modal-ignore-n diagnostic {correct}/{issued} above guard 100"
+                ));
+            }
+        }
+        // Givens-consistent search singles + pairs.
+        let consistent = |x: &Parsed, q: [i64; 5]| -> bool {
+            x.4.iter().all(|&(r, c)| filled_p(q, r, c))
+                && x.5.iter().all(|&(r, c)| !filled_p(q, r, c))
+        };
+        for pos in 0..5 {
+            let mut candidates: Vec<i64> = train_p.iter().map(|x| x.1[pos]).collect();
+            candidates.sort();
+            candidates.dedup();
+            let mut freq: std::collections::BTreeMap<i64, usize> =
+                std::collections::BTreeMap::new();
+            for x in &train_p {
+                *freq.entry(x.1[pos]).or_default() += 1;
+            }
+            let (global, _) = modal_i64(&train_p.iter().map(|x| x.1[pos]).collect::<Vec<_>>());
+            let mut unique = 0usize;
+            let mut total_candidates = 0usize;
+            let mut max_candidates = 0usize;
+            let mut correct = 0usize;
+            for (x, ideal) in fresh_p.iter().zip(&ideal_chars) {
+                let cons: Vec<i64> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|&v| {
+                        let mut q = x.1;
+                        q[pos] = v;
+                        consistent(x, q)
+                    })
+                    .collect();
+                if cons.len() == 1 {
+                    unique += 1;
+                }
+                total_candidates += cons.len();
+                max_candidates = max_candidates.max(cons.len());
+                let mut pick = global;
+                let mut pick_freq = 0usize;
+                for v in &cons {
+                    if freq[v] > pick_freq {
+                        pick_freq = freq[v];
+                        pick = *v;
+                    }
+                }
+                let mut q = x.1;
+                q[pos] = pick;
+                if eq_render(x.0, q, x.2, x.3, ideal) {
+                    correct += 1;
+                }
+            }
+            eprintln!(
+                "SPATIAL-B11R2 DIAG givens-search-{} unique_consistent={unique}/{issued} mean_consistent={:.2} max_consistent={max_candidates} pick=train-frequency-tie-smallest",
+                pos_names[pos],
+                total_candidates as f64 / issued as f64
+            );
+            diag(
+                &format!("givens-search-{}", pos_names[pos]),
+                correct,
+                issued,
+            );
+        }
+        for (x_pos, y_pos) in [(0usize, 1usize), (0, 2), (3, 4)] {
+            let mut pairs: Vec<(i64, i64)> =
+                train_p.iter().map(|x| (x.1[x_pos], x.1[y_pos])).collect();
+            pairs.sort();
+            pairs.dedup();
+            let mut unique = 0usize;
+            let mut total_candidates = 0usize;
+            let mut correct = 0usize;
+            for (x, ideal) in fresh_p.iter().zip(&ideal_chars) {
+                let cons: Vec<(i64, i64)> = pairs
+                    .iter()
+                    .copied()
+                    .filter(|&(vx, vy)| {
+                        let mut q = x.1;
+                        q[x_pos] = vx;
+                        q[y_pos] = vy;
+                        consistent(x, q)
+                    })
+                    .collect();
+                if cons.len() == 1 {
+                    unique += 1;
+                }
+                total_candidates += cons.len();
+                // Fallback is the train modal pair (tie
+                // smallest), never the stated pair: falling
+                // back to stated values would inflate this
+                // diagnostic to near 400/400 when no train
+                // pair is consistent.
+                let pick = cons.first().copied().unwrap_or_else(|| {
+                    let mut freq: std::collections::BTreeMap<(i64, i64), usize> =
+                        std::collections::BTreeMap::new();
+                    for y in &train_p {
+                        *freq.entry((y.1[x_pos], y.1[y_pos])).or_default() += 1;
+                    }
+                    let mut best = ((0i64, 0i64), 0usize);
+                    for (pair, count) in freq {
+                        if count > best.1 {
+                            best = (pair, count);
+                        }
+                    }
+                    best.0
+                });
+                let mut q = x.1;
+                q[x_pos] = pick.0;
+                q[y_pos] = pick.1;
+                if eq_render(x.0, q, x.2, x.3, ideal) {
+                    correct += 1;
+                }
+            }
+            eprintln!(
+                "SPATIAL-B11R2 DIAG givens-search-pair-{}-{} unique_consistent={unique}/{issued} mean_consistent={:.2} pick=first-sorted-consistent-fallback-train-modal-pair",
+                pos_names[x_pos],
+                pos_names[y_pos],
+                total_candidates as f64 / issued as f64
+            );
+            diag(
+                &format!(
+                    "givens-search-pair-{}-{}",
+                    pos_names[x_pos], pos_names[y_pos]
+                ),
+                correct,
+                issued,
+            );
+        }
+        // t-interval diagnostics.
+        {
+            let interval = |x: &Parsed| -> (i64, i64) {
+                let p = x.1;
+                let min_val = |r: usize, c: usize| -> i64 {
+                    let v = |r: usize, c: usize| {
+                        (((r * r + c * c) as i64 + p[0] * r as i64 + p[1] * c as i64 + p[2]) * p[4])
+                            .rem_euclid(p[3])
+                    };
+                    v(r, c).min(v(c, r))
+                };
+                let lo = x.4.iter().map(|&(r, c)| min_val(r, c)).max().unwrap_or(-1);
+                let hi = x.5.iter().map(|&(r, c)| min_val(r, c)).min().unwrap_or(9999);
+                (lo, hi)
+            };
+            for (name, mode) in [
+                ("t-interval-lo-plus-1", 0u8),
+                ("t-interval-hi", 1),
+                ("t-interval-mid", 2),
+            ] {
+                let correct = fresh_p
+                    .iter()
+                    .zip(&ideal_chars)
+                    .filter(|(x, ideal)| {
+                        let (lo, hi) = interval(x);
+                        let mut q = x.1;
+                        q[4] = match mode {
+                            0 => lo + 1,
+                            1 => hi,
+                            _ => (lo + 1 + hi) / 2,
+                        };
+                        eq_render(x.0, q, x.2, x.3, ideal)
+                    })
+                    .count();
+                diag(name, correct, issued);
+            }
+            let (global, _) = modal_i64(&train_p.iter().map(|x| x.1[4]).collect::<Vec<_>>());
+            let mut by_interval: std::collections::BTreeMap<(i64, i64), Vec<i64>> =
+                std::collections::BTreeMap::new();
+            for x in &train_p {
+                by_interval.entry(interval(x)).or_default().push(x.1[4]);
+            }
+            let cond_map: std::collections::BTreeMap<(i64, i64), i64> = by_interval
+                .iter()
+                .map(|(key, values)| (*key, modal_i64(values).0))
+                .collect();
+            let correct = fresh_p
+                .iter()
+                .zip(&ideal_chars)
+                .filter(|(x, ideal)| {
+                    let mut q = x.1;
+                    q[4] = *cond_map.get(&interval(x)).unwrap_or(&global);
+                    eq_render(x.0, q, x.2, x.3, ideal)
+                })
+                .count();
+            eprintln!(
+                "SPATIAL-B11R2 DIAG cond-modal-t-given-givens-interval train_map_size={}",
+                cond_map.len()
+            );
+            diag("cond-modal-t-given-givens-interval", correct, issued);
+        }
+        assert!(
+            failures.is_empty(),
+            "B11 retry2 spatial failures: {}",
+            failures.join("; ")
+        );
     }
 }
