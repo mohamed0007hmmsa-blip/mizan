@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-audit/src/dif_twin.rs` (390 lines, 13 functions, 7 inline tests at snapshot)
+- **Segment:** `crates/engine-audit/src/dif_twin.rs` (390 lines, 13 functions, 7 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-audit`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `148cb9b26d873f1c7f7bcd2c5b9bf1d12315b31e237bfc1e2fdb9f061ca790d9`
@@ -21,8 +21,9 @@ Direct Lean mirror of every public item (DifTwinDirect.lean, 26 theorems, 8 refu
 
 Model != executed Rust: correspondence differential-tested, not extracted; exact Rat vs f64 (non-finite is one none class, sd/flag scale carried squared, logit ln itself differential-checked via odds, not modelled); fresh-task DIF is a false-flag baseline, never contamination evidence, calibration bounds false flags without proving invariance; no sculpting leaf discharged.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-audit/src/tost.rs` (670 lines, 23 functions, 11 inline tests at snapshot)
+- **Segment:** `crates/engine-audit/src/tost.rs` (670 lines, 23 functions, 11 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-audit`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `508f39290127a65f81c051a41ee8dc2768050bb7fcf2e82de2d5c1a919f01413`
@@ -20,8 +20,9 @@ TOST equivalence diagnostic: three-way verdict, t quantiles alpha in {0.10,0.05,
 
 Model != executed Rust: differential-tested not extracted; sampling bound rests on t pivot + sealed sim; delta judgement no default; no call sites wired.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

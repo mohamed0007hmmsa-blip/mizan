@@ -21,8 +21,11 @@ use super::{
 
 /// The 11 branches with their 2026-12-25 evidence. Evaluates to
 /// 0/11 PASS, 10/11 FAIL, 1/11 UNKNOWN (mosaic): headline refused
-/// for every branch.
-pub const CURRENT_REGISTRY: &[BranchEntry] = &[
+/// for every branch. `static`, not `const` (yellow C-repair2
+/// decision 3): pointer identity for source binding must hold
+/// across crate boundaries, not depend on how the compiler
+/// materializes a `const`. Entries/evidence/verdicts unchanged.
+pub static CURRENT_REGISTRY: &[BranchEntry] = &[
     BranchEntry {
         branch: "noise",
         claim: "noise/interleaved-symbol decoding + composed operators",

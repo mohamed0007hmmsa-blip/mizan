@@ -25,7 +25,7 @@ dependency graph: ten engine crates plus eight tool/gate crates
 holding the Rust conversions of the former Python tools in
 `tools/` (differential-tested against those originals; CI and
 docs now run the Rust binaries). They are not all small: the current tree has
-193 Rust files in `crates/` and 205,532 lines, and several modules are large split
+238 Rust files in `crates/` and 402,112 lines (2026-12-29, `docs/FACTS.json`), and several modules are large split
 candidates tracked by the organization gate.
 Dependencies point one way only: vocabulary at the bottom,
 measurement design at the top, CLI as the composition root. The

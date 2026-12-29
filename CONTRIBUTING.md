@@ -12,7 +12,7 @@ welcome.
 
 - Read `README.md` and `ARCHITECTURE.md` to understand the crate layout
   and the measurement rules. The repository root is the Cargo workspace
-  root (seventeen crates under `crates/`); the Python reference
+  root (eighteen crates under `crates/`); the Python reference
   (`./engine/`) was deleted, and Lean proofs (`./lean/`), research
   notes (`./research/`) and runs (`./runs/`) sit at the same root. All commands below run from there.
 - For anything larger than a small fix, open an issue first so the design

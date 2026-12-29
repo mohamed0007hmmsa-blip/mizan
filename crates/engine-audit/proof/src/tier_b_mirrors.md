@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-audit/src/tier_b_mirrors.rs` (571 lines, 34 functions, 4 inline tests at snapshot)
+- **Segment:** `crates/engine-audit/src/tier_b_mirrors.rs` (571 lines, 34 functions, 4 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-audit`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `5610f974eee04227e752f4872055a6d0541c0abe61b6853c312c099dbb21dafb`
@@ -24,8 +24,9 @@ Direct step-for-step Lean mirror (TierBMirrorsDirect, 71 theorems, 11 refutation
 
 Model-class arithmetic only: measures no real model/bridge/ladder/solver, real-parameter sibling leaves stay unlinked, no sculpting leaf moves; Int/Rat vs i128 absent overflow; den=0 and division-by-zero panic paths are total in the model; correspondence tested, not extraction.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-audit/src/degeneracy.rs` (745 lines, 30 functions, 9 inline tests at snapshot)
+- **Segment:** `crates/engine-audit/src/degeneracy.rs` (745 lines, 30 functions, 9 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-audit`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
 - **Source SHA-256 at classification:** `8f6fbff31f30534ef709ba1a690afd3ed5a0d21972aab2782e243bb5dae21a5b`
@@ -20,8 +20,9 @@ Degeneracy gate v2: task/branch answer-concentration checks; missing canonical/s
 
 No Lean mirror yet; planted-attack unit tests only. False canonical/surface declarations and low C2 coverage remain open (red re-attack); headline refused 0/11 so no headline exposure.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

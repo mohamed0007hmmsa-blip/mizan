@@ -661,7 +661,13 @@ pub fn validate_branch(entry: &BranchEntry) -> Vec<String> {
 
 /// Anti-cheat gate layer: refusal reasons for headline issuance.
 /// Empty = this layer passes (the memorization bar must also pass).
-pub fn anticheat_reasons(entry: &BranchEntry) -> Vec<String> {
+/// `pub(crate)` and named `*_anticheat_only` (repair3, red
+/// C3-21): together with the memorization pillars this was a
+/// public raw composite door -- empty reasons plus Pass pillars
+/// assembled a raw PASS outside the crate with no validity leg.
+/// Zero external callers existed, so the surface is closed, not
+/// wrapped; the only public evaluation door is [`crate::headline`].
+pub(crate) fn anticheat_reasons_anticheat_only(entry: &BranchEntry) -> Vec<String> {
     let schema_errors = validate_branch(entry);
     if !schema_errors.is_empty() {
         return schema_errors
@@ -1045,7 +1051,10 @@ fn judge_collapse(entry: &BranchEntry) -> PillarVerdict {
 }
 
 /// The three memorization pillar verdicts for one branch.
-pub fn memorization_pillars(entry: &BranchEntry) -> Vec<PillarVerdict> {
+/// `pub(crate)` and named `*_anticheat_only` (repair3, red
+/// C3-21): see `anticheat_reasons_anticheat_only` -- the raw
+/// composite (reasons + pillars) is not a public door.
+pub(crate) fn memorization_pillars_anticheat_only(entry: &BranchEntry) -> Vec<PillarVerdict> {
     vec![
         judge_ceiling(entry),
         judge_cost(entry),
@@ -1053,20 +1062,25 @@ pub fn memorization_pillars(entry: &BranchEntry) -> Vec<PillarVerdict> {
     ]
 }
 
-/// Combined verdict for one branch. Diagnostic evaluation of a
-/// caller-supplied record: `headline_allowed` here is arithmetic
-/// on that record, NOT an attestation and NOT a permit (a
-/// fabricated passing record evaluates PASS; see
-/// [`crate::headline`] source binding, red re-attack C1/C2).
+/// Combined anti-cheat verdict for one branch, anti-cheat leg
+/// only. `pub(crate)` and named `*_anticheat_only` (yellow
+/// C-repair2 decision 4): this raw evaluation has no
+/// branch-validity leg, so it is not a public headline door at
+/// all -- the only public evaluation entry points are in
+/// [`crate::headline`], which include the validity leg.
+/// `headline_allowed` here is arithmetic on a caller-supplied
+/// record, NOT an attestation and NOT a permit (a fabricated
+/// passing record evaluates PASS; see [`crate::headline`]
+/// source binding, red re-attack C1/C2).
 /// PASS only
 /// if the anti-cheat gate has no refusal reasons and all three
 /// memorization pillars pass. FAIL on positive evidence (forged
 /// entry, blocking residual, pillar FAIL, product-scope cheat
 /// ceiling above the bar, product honest below 100%); otherwise
 /// UNKNOWN. Both FAIL and UNKNOWN refuse headline.
-pub fn evaluate_branch(entry: &BranchEntry) -> BranchVerdict {
-    let reasons = anticheat_reasons(entry);
-    let pillars = memorization_pillars(entry);
+pub(crate) fn evaluate_branch_anticheat_only(entry: &BranchEntry) -> BranchVerdict {
+    let reasons = anticheat_reasons_anticheat_only(entry);
+    let pillars = memorization_pillars_anticheat_only(entry);
     let forged = reasons.iter().any(|r| r.starts_with("SCHEMA/FORGED:"));
     let blocking = entry.residuals.iter().any(|r| r.blocks_headline);
     let product_leak = entry.cheat_classes.iter().any(|cheat| {
@@ -1096,11 +1110,13 @@ pub fn evaluate_branch(entry: &BranchEntry) -> BranchVerdict {
     }
 }
 
-/// Evaluate a registry against the required branches (diagnostic
-/// arithmetic on caller-supplied records, not an attestation;
-/// permits are source-bound in [`crate::headline`]). Duplicate
-/// entries and missing required branches refuse headline.
-pub fn evaluate_registry(entries: &[BranchEntry]) -> RegistryVerdict {
+/// Evaluate a registry against the required branches,
+/// anti-cheat leg only (`pub(crate)`, see
+/// `evaluate_branch_anticheat_only`; diagnostic arithmetic on
+/// caller-supplied records, not an attestation; permits are
+/// source-bound in [`crate::headline`]). Duplicate entries and
+/// missing required branches refuse headline.
+pub(crate) fn evaluate_registry_anticheat_only(entries: &[BranchEntry]) -> RegistryVerdict {
     let mut branches = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
     for entry in entries {
@@ -1115,7 +1131,7 @@ pub fn evaluate_registry(entries: &[BranchEntry]) -> RegistryVerdict {
             continue;
         }
         seen.push(entry.branch);
-        branches.push(evaluate_branch(entry));
+        branches.push(evaluate_branch_anticheat_only(entry));
     }
     for required in REQUIRED_BRANCHES {
         if !seen.contains(&required) {
@@ -1135,18 +1151,25 @@ pub fn evaluate_registry(entries: &[BranchEntry]) -> RegistryVerdict {
     }
 }
 
-/// Evaluate the shipped [`CURRENT_REGISTRY`].
-pub fn evaluate_current_registry() -> RegistryVerdict {
-    evaluate_registry(CURRENT_REGISTRY)
+/// Evaluate the shipped [`CURRENT_REGISTRY`], anti-cheat leg
+/// only (`pub(crate)`; the public door including the validity
+/// leg is [`crate::headline::evaluate_current_registry`]).
+#[allow(dead_code)] // crate-internal raw door, tests only by design
+pub(crate) fn evaluate_current_registry_anticheat_only() -> RegistryVerdict {
+    evaluate_registry_anticheat_only(CURRENT_REGISTRY)
 }
 
-/// Whether one named branch of the current registry may issue
-/// headline results. Unknown branch names refuse.
-pub fn current_headline_allowed(branch: &str) -> bool {
+/// Whether one named branch passes the anti-cheat leg only
+/// (`pub(crate)`; not a headline decision -- the public door
+/// including the validity leg and source binding is
+/// [`crate::headline::current_headline_allowed`]). Unknown
+/// branch names refuse.
+#[allow(dead_code)] // crate-internal raw door, tests only by design
+pub(crate) fn current_headline_allowed_anticheat_only(branch: &str) -> bool {
     CURRENT_REGISTRY
         .iter()
         .find(|e| e.branch == branch)
-        .map(|e| evaluate_branch(e).headline_allowed)
+        .map(|e| evaluate_branch_anticheat_only(e).headline_allowed)
         .unwrap_or(false)
 }
 
@@ -1277,7 +1300,7 @@ mod tests {
 
     #[test]
     fn synthetic_passing_branch_allows_headline() {
-        let v = evaluate_branch(&passing());
+        let v = evaluate_branch_anticheat_only(&passing());
         assert_eq!(v.verdict, Verdict::Pass, "{v:?}");
         assert!(v.headline_allowed);
         assert!(v.anticheat_reasons.is_empty());
@@ -1286,7 +1309,7 @@ mod tests {
 
     #[test]
     fn current_registry_refuses_headline_0_of_11() {
-        let r = evaluate_current_registry();
+        let r = evaluate_current_registry_anticheat_only();
         assert!(!r.headline_allowed);
         assert_eq!(r.branches.len(), 11);
         assert_eq!(r.count(Verdict::Pass), 0);
@@ -1296,17 +1319,17 @@ mod tests {
         assert_eq!(mosaic.verdict, Verdict::Unknown);
         for b in &r.branches {
             assert!(!b.headline_allowed, "{}", b.branch);
-            assert!(!current_headline_allowed(&b.branch));
+            assert!(!current_headline_allowed_anticheat_only(&b.branch));
             // Cost ratio unmeasured in 11/11: never invented.
             let cost = b.pillars.iter().find(|p| p.pillar == "cost_ratio").unwrap();
             assert_eq!(cost.verdict, Verdict::Unknown, "{}", b.branch);
         }
-        assert!(!current_headline_allowed("no-such-branch"));
+        assert!(!current_headline_allowed_anticheat_only("no-such-branch"));
     }
 
     #[test]
     fn current_registry_exact_branch_verdicts() {
-        let r = evaluate_current_registry();
+        let r = evaluate_current_registry_anticheat_only();
         let got: Vec<(&str, Verdict)> = r
             .branches
             .iter()
@@ -1355,7 +1378,7 @@ mod tests {
             .collect();
         // Leak the fixture so the &'static slices typecheck.
         e.cheat_classes = Box::leak(cheats.into_boxed_slice());
-        let v = evaluate_branch(&e);
+        let v = evaluate_branch_anticheat_only(&e);
         assert_eq!(v.verdict, Verdict::Fail);
         assert!(!v.headline_allowed);
         assert!(v
@@ -1368,7 +1391,7 @@ mod tests {
     fn forged_successes_over_n_refused() {
         let mut e = passing();
         e.honest.successes = 401;
-        let v = evaluate_branch(&e);
+        let v = evaluate_branch_anticheat_only(&e);
         assert_eq!(v.verdict, Verdict::Fail);
         assert!(v
             .anticheat_reasons
@@ -1397,7 +1420,7 @@ mod tests {
                 })
                 .collect();
             e.cheat_classes = Box::leak(cheats.into_boxed_slice());
-            let v = evaluate_branch(&e);
+            let v = evaluate_branch_anticheat_only(&e);
             assert_eq!(v.verdict, Verdict::Fail, "{theorem_ref:?} {sorry_free:?}");
             assert!(!v.headline_allowed);
         }
@@ -1414,7 +1437,7 @@ mod tests {
             blocks_headline: false,
             source: "synthetic test fixture",
         }];
-        let v = evaluate_branch(&e);
+        let v = evaluate_branch_anticheat_only(&e);
         assert_eq!(v.verdict, Verdict::Fail);
         assert!(v
             .anticheat_reasons
@@ -1426,12 +1449,12 @@ mod tests {
     fn forged_empty_source_and_duplicate_ids_refused() {
         let mut e = passing();
         e.honest.source = "  ";
-        assert_eq!(evaluate_branch(&e).verdict, Verdict::Fail);
+        assert_eq!(evaluate_branch_anticheat_only(&e).verdict, Verdict::Fail);
 
         let mut e = passing();
         let dup = [e.cheat_classes[0], e.cheat_classes[0]];
         e.cheat_classes = Box::leak(Box::new(dup));
-        let v = evaluate_branch(&e);
+        let v = evaluate_branch_anticheat_only(&e);
         assert_eq!(v.verdict, Verdict::Fail);
         assert!(v
             .anticheat_reasons
@@ -1454,7 +1477,7 @@ mod tests {
             })
             .collect();
         e.cheat_classes = Box::leak(cheats.into_boxed_slice());
-        let v = evaluate_branch(&e);
+        let v = evaluate_branch_anticheat_only(&e);
         assert!(!v.headline_allowed);
         assert!(v
             .anticheat_reasons
@@ -1466,7 +1489,7 @@ mod tests {
     fn empty_cheat_list_and_prototype_scope_refuse() {
         let mut e = passing();
         e.cheat_classes = &[];
-        let v = evaluate_branch(&e);
+        let v = evaluate_branch_anticheat_only(&e);
         assert!(!v.headline_allowed);
         assert!(v
             .anticheat_reasons
@@ -1475,7 +1498,7 @@ mod tests {
 
         let mut e = passing();
         e.product_status = ProductStatus::PrototypeFixOnly;
-        let v = evaluate_branch(&e);
+        let v = evaluate_branch_anticheat_only(&e);
         assert!(!v.headline_allowed);
         // Clean prototype evidence is UNKNOWN, not FAIL and not PASS.
         assert_eq!(v.verdict, Verdict::Unknown);
@@ -1485,7 +1508,7 @@ mod tests {
     fn unmeasured_memorization_bar_refuses_as_unknown() {
         let mut e = passing();
         e.memorization.cost_ratio = None;
-        let v = evaluate_branch(&e);
+        let v = evaluate_branch_anticheat_only(&e);
         assert_eq!(v.verdict, Verdict::Unknown);
         assert!(!v.headline_allowed);
         assert!(v.anticheat_reasons.is_empty(), "gate layer alone passes");
@@ -1502,11 +1525,11 @@ mod tests {
             blocks_headline: true,
             source: "synthetic test fixture",
         }];
-        assert_eq!(evaluate_branch(&e).verdict, Verdict::Fail);
+        assert_eq!(evaluate_branch_anticheat_only(&e).verdict, Verdict::Fail);
 
         let mut e = passing();
         e.uniqueness_certificate.present = false;
-        let v = evaluate_branch(&e);
+        let v = evaluate_branch_anticheat_only(&e);
         assert!(!v.headline_allowed);
         assert!(v
             .anticheat_reasons
@@ -1517,7 +1540,7 @@ mod tests {
     #[test]
     fn duplicate_and_missing_registry_branches_refuse() {
         let e = passing();
-        let r = evaluate_registry(&[e, e]);
+        let r = evaluate_registry_anticheat_only(&[e, e]);
         assert!(!r.headline_allowed);
         assert!(r
             .branches
@@ -1527,7 +1550,7 @@ mod tests {
             .branches
             .iter()
             .any(|b| b.anticheat_reasons.iter().any(|x| x.contains("missing"))));
-        assert!(!evaluate_registry(&[]).headline_allowed);
+        assert!(!evaluate_registry_anticheat_only(&[]).headline_allowed);
     }
 
     #[test]
@@ -1548,7 +1571,7 @@ mod tests {
         let mut ceiling = e.memorization.ceiling.unwrap();
         ceiling.successes = 32;
         e.memorization.ceiling = Some(ceiling);
-        let v = evaluate_branch(&e);
+        let v = evaluate_branch_anticheat_only(&e);
         let p = v.pillars.iter().find(|p| p.pillar == "ceiling").unwrap();
         assert_eq!(p.verdict, Verdict::Unknown, "{}", p.evidence);
         assert!(!v.headline_allowed);

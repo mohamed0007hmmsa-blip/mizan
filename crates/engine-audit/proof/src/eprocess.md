@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-audit/src/eprocess.rs` (695 lines, 32 functions, 9 inline tests at snapshot)
+- **Segment:** `crates/engine-audit/src/eprocess.rs` (695 lines, 32 functions, 9 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-audit`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `9d2f8ba40ed35815085ead3647628dd90615e07c349be00900cf88265f5ff864`
@@ -21,8 +21,9 @@ Direct Lean mirror of every public item (EProcessDirect.lean, 23 theorems, 4 ref
 
 Model != executed Rust: correspondence differential-tested, not extracted; f64 modelled as exact Rat (rounding + non-finite guards differential-checked), log/exp boundary (exact E/maxE modelled, log fields checked as ln of exact values), validity conditional on per-stream factor premise E[factor|past]<=1 declared not discharged in replay, diagnostic-only, headline gate closed; e-BH FDR expectation combination not in core Lean (exact-checked sealed Python); max E is not an e-value; no sculpting leaf discharged (binding stays 28/73).
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

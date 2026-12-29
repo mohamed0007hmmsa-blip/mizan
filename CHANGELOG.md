@@ -6,7 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once a release is tagged (the crate is not published to crates.io).
 
-## [Unreleased] - current main after v0.1.2
+## [Unreleased] - prepared v0.1.3, not yet published
+
+Prepared 2026-12-29 (workspace version bumped to 0.1.3): this
+section is **not** a published release. `v0.1.2` remains the
+latest published release until the upload, readback, CI, and
+release gates complete. Prepared changes include the exact
+`native_decide` allowlist gate (47 tactics / 4 files), Lean
+INDEX recount (163 files, 6,041 theorems, 116,407 lines, 5,216
+`#print axioms` lines), headline banner correction (pass 0/11,
+fail 11/11, unknown 0/11, headline refused), pinned Rust
+1.88.0 CI/release toolchains with `--locked` release builds and
+a tag-equals-version check, and macOS release rows removed
+(macOS deferred).
 
 `v0.1.0` was published on 2026-12-18 from an older commit and has
 no downloadable program archive or checksum attached. The entries
@@ -23,7 +35,7 @@ Homepage: <https://github.com/mohamed0007hmmsa-blip/mizan>.
 
 ### Releases since v0.1.0
 
-- **`v0.1.2` (2026-12-26):** current release named in the
+- **`v0.1.2` (2026-12-26):** latest published release named in the
   README; tagged after the Atlas triple-binding document
   (`docs/atlas-triple-binding.md`: code, Lean proof, and
   deterministic explanation bound together) and a clippy fix.

@@ -48,9 +48,10 @@ dependencies = [
 
 [[package]]
 name = "engine-audit"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "engine-core",
+ "engine-extensions",
  "engine-generation",
  "engine-rules",
  "engine-text",
@@ -59,7 +60,7 @@ dependencies = [
 
 [[package]]
 name = "engine-cli"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "engine-audit",
  "engine-complexity",
@@ -74,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "engine-complexity"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "engine-audit",
  "engine-core",
@@ -87,11 +88,11 @@ dependencies = [
 
 [[package]]
 name = "engine-core"
-version = "0.1.0"
+version = "0.1.3"
 
 [[package]]
 name = "engine-extensions"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "engine-core",
  "engine-text",
@@ -99,7 +100,7 @@ dependencies = [
 
 [[package]]
 name = "engine-generation"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "engine-core",
  "engine-rules",
@@ -110,14 +111,14 @@ dependencies = [
 
 [[package]]
 name = "engine-rules"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "engine-core",
 ]
 
 [[package]]
 name = "engine-text"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "engine-core",
  "engine-uniqueness",
@@ -126,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "engine-uniqueness"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "engine-core",
  "engine-rules",
@@ -135,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "engine-verify"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "engine-core",
  "engine-rules",
@@ -144,7 +145,7 @@ dependencies = [
 
 [[package]]
 name = "gates-b"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "mizan-tools-shared",
 ]
@@ -169,36 +170,36 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "mizan-atlas-tools"
-version = "0.1.0"
+version = "0.1.3"
 
 [[package]]
 name = "mizan-gates-a"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "mizan-tools-shared",
 ]
 
 [[package]]
 name = "mizan-publish-tools"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "mizan-tools-shared",
 ]
 
 [[package]]
 name = "mizan-runner-core"
-version = "0.1.0"
+version = "0.1.3"
 
 [[package]]
 name = "mizan-seal-incident"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "mizan-tools-shared",
 ]
 
 [[package]]
 name = "mizan-small-tools"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "engine-generation",
  "engine-text",
@@ -207,7 +208,7 @@ dependencies = [
 
 [[package]]
 name = "mizan-tools-shared"
-version = "0.1.0"
+version = "0.1.3"
 
 [[package]]
 name = "num-traits"

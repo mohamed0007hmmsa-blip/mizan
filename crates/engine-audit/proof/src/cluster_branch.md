@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-audit/src/cluster_branch.rs` (596 lines, 12 functions, 8 inline tests at snapshot)
+- **Segment:** `crates/engine-audit/src/cluster_branch.rs` (596 lines, 12 functions, 8 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-audit`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `8052961e5fd667fa8138db7ad5d0ee43b9be8add65bea0c1689fd01368ab5f1b`
@@ -22,8 +22,9 @@ Per-branch rho/DEFF/n_eff/SE beside uniform pooled correction; combined task-wei
 
 Model != executed Rust: correspondence differential-tested not extracted; f64 modelled exact Rat, df-floor boundary 5/3034 exact-integer df_sat where Rust f64 floors one lower (named, checked); sqrt/t-quantile boundary; branch independence declared not discharged, diagnostic-only headline closed; no sculpting leaf discharged (binding 28/73).
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

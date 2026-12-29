@@ -1,7 +1,7 @@
 # Mizan (ميزان) — two engines in one project
 
 > **Diagnostic today — headline refused.** Anti-cheat gate pass
-> **0/11** branches (fail 10/11, unknown 1/11 in the product
+> **0/11** branches (fail 11/11, unknown 0/11 in the product
 > registry), so no headline score is issued; every number is
 > diagnostic. Sculpting 28/73, conditions 0/12 fully guaranteed.
 
@@ -75,7 +75,7 @@ and impact of a change):
 **No headline score is issued today.** The anti-cheat /
 memorization gate (`docs/ANTICHEAT_GATE.md`,
 `crates/engine-audit/src/anticheat_gate.rs`) currently records
-**pass 0/11 branches, fail 10/11, unknown 1/11** — so headline
+**pass 0/11 branches, fail 11/11, unknown 0/11** — so headline
 issuance is **refused for 11/11 branches**. The CLI leaderboard
 report calls `engine_audit::headline::require_current_headline`
 for every branch before printing and, on refusal, prints the
@@ -146,7 +146,7 @@ The image is a rendering of that ideal grid, generated from the same
 engine output; it is not a UI screenshot. Scoring is deterministic:
 verdict 1 only for a complete correct reply, otherwise 0, with content
 error and form defects reported separately. No language model judges
-another model. While the anti-cheat gate passes 0 of 11 branches (fail 10/11, unknown 1/11),
+another model. While the anti-cheat gate passes 0 of 11 branches (fail 11/11, unknown 0/11),
 every number Mizan prints today is diagnostic, not a headline score.
 
 ## Try Mizan
@@ -154,7 +154,10 @@ every number Mizan prints today is diagnostic, not a headline score.
 **Prebuilt builds exist:** the GitHub Releases page carries
 `v0.1.2` with Linux and Windows builds and checksums attached
 (macOS is deferred to a later release). Do not trust a build
-from another source.
+from another source. This tree is prepared as `v0.1.3`
+(workspace version 0.1.3) but `v0.1.3` is **not yet published**
+as of 2026-12-29; `v0.1.2` remains the latest published release
+until the upload/release gate completes.
 
 Mizan also runs from a clone, which needs Git and Rust
 1.88 or newer. Python is not needed to run the engine or its
@@ -389,7 +392,12 @@ fails to compile or any `#print axioms` output mentions
 `sorryAx`. Lean toolchain pin: `leanprover/lean4:v4.36.0`, carried by the
 `lean-toolchain` files at the repository root and in `lean/`;
 `lean/build.sh` fails loudly if your `lean --version` differs.
-The proofs use no Mathlib and no `native_decide`.
+The proofs use no Mathlib. `native_decide` is used in exactly
+4 files, 47 tactics total (`MixedDirect` 14, `DatasetDirect` 12,
+`CrosslingualDirect` 12, `LeaderboardDirect` 9), ratcheted exact
+by `lean/check_no_native_decide.sh` against
+`lean/native_decide_allowlist.txt`; each use carries a disclosed
+per-theorem `native_decide` axiom.
 
 Minimum Rust version to build and run the engine: 1.88
 (edition 2021), as declared in the workspace `Cargo.toml`.
@@ -408,7 +416,7 @@ claims) are Rust and have no Python runtime dependency.
 | Rust engine: eighteen crates (ten engine crates plus the Rust tool/gate crates), CLI (`gen`, `semantic`, `custom`, `compositional`, `battery`, `extension`, `score`, `leaderboard`, `analyze`, `adaptive`, `diagnose`, `escalate`, `attack`, `compare`, `manual`, `trace`, `space`, `attack-rounds`, `ui`) | Implemented | Quickstart above runs verbatim from the repository root; gates are `cargo build/test/fmt/clippy/doc`. |
 | Per-task uniqueness for headline tasks | Implemented | Each headline family presents its declared certificate (forced propagation, exhaustive counting, injective encoding, relational skeleton, semantic construction, mosaic reconstruction, READ semantic acceptance, or a declared equivalence class); unproven tasks stay out of headline measurement. |
 | Rust direct tests | Implemented | Workspace unit/property/fuzz/adversarial tests run by CI directly on Rust; Python reference removed 2026-12-22, historical equivalence in research certificate. |
-| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` importing 63 modules (Foundation plus 62 others; the remaining 70 of the 134 Lean files are standalone fortification/empirical/direct-model files compiled by `lean/build.sh`) and composing them into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
+| Lean theory proofs | Evidence present in repo | `./lean/` as one linked structure (`Foundation.lean` shared helpers, `Master.lean` importing 63 modules (Foundation plus 62 others; the remaining 100 of the 163 Lean files are not imported by Master and are compiled by `lean/build.sh` in topological order; corpus totals 163 files, 6,041 theorems, 116,407 lines, 5,216 `#print axioms` lines, recountable with `lean/count.sh`) and composing them into `MizanMaster.mizan_master`; one-command check from the root: `sh lean/build.sh`; toolchain pin `leanprover/lean4:v4.36.0` in `lean-toolchain`), claim-by-claim matrix in `./research/verification-matrix.md`. They prove the abstract model under named premises, not the Rust binary; premise hH remains explicitly unproven. CI includes a Lean job. |
 | CI + release downloads | CI live; v0.1.2 Linux+Windows builds attached | GitHub Actions runs Rust, Rust-direct, Lean, and traceability-gate jobs; no dependency-audit job is in CI. Release `v0.1.2` carries Linux and Windows builds with checksums; macOS is deferred to a later release. |
 | Model results | One full 30-task comparison round (2026-12-18, corrected 2026-12-19) plus later diagnostic/partial rounds | Table below, with relay-identity and partial-coverage caveats; absolute scores fluctuate between rounds, so this is not a final ranking. |
 | External replication / adoption | None claimed yet | No external users or independent replication are reported; `ROADMAP.md` milestones are goals, not results. |
@@ -867,9 +875,9 @@ sh lean/build.sh
   symbols + one fresh representative symbol, which decides the
   whole infinite symbol domain — never over the finite palette
   alone (`uniqueness::enforce_uniqueness_expanded`).
-- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 134 files,
-  5,150 theorems, 101,489 lines, one linked structure composed by
-  `lean/Master.lean`, which imports 63 modules in total (Foundation plus 62 others; the remaining 70 of the 134 files are standalone fortification/empirical/direct-model files compiled by `lean/build.sh`),
+- **The stated theory is proven, refuted, or left conditional in Lean** (`./lean/`: 163 files,
+  6,041 theorems, 116,407 lines, 5,216 `#print axioms` lines, one linked structure composed by
+  `lean/Master.lean`, which imports 63 modules in total (Foundation plus 62 others; the remaining 100 of the 163 files are not imported by Master and are compiled by `lean/build.sh`),
   index in `lean/INDEX.md`, recountable with `lean/count.sh`), including
   mandatory refutations: e.g. success without general capability
   gets provably harder/costlier as engine complexity and coverage
