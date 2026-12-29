@@ -1,0 +1,4649 @@
+{
+  "schema": "atlas-obligations/1",
+  "note": "Behavioral obligations for the 36 named Atlas self-binding segments (denominator lock v2 rung10 expansion, obligations lock v3, 2026-12-28; supersedes the 26-segment denominator lock v1 / obligations lock v2 with 178 obligations; redo2 history: red re-attack behavioral kill 15/52 below the 85% bar, 37 named survivors): 266 obligations, at least 4 per segment, at least 8 in each segment with at least 50 extracted fn, each an executable test against real product code with concrete expected values, registered target fn name(s) (at most 4 outside src_lib, no duplicates) and one named planted fault (exact find/replace) in the code under test. For test segments, target_fns name the production fn(s) whose behavior the segment pins (the existing test-segment convention), except lib-surface cases which name module::fn. Distinct target fn counts (segment, target_fn) pairs whose target is an extracted fn of that segment AND whose leaf name appears as a word inside the named test function body with comments and strings stripped, excluding src_lib, the reproduce_atlas bin and the eleven test segments, which pin surface/behavior and contribute 0; gate floors are 260 total obligations and 130 distinct target fn (rung11 raised floors; exact current totals are printed by the gate and bound in the registry). Naming an extracted fn in the registry, a comment, a string or the planted-fault file earns no distinct credit. Flip evidence: apply the planted fault, run the named test (it must fail at runtime while the package compiles), revert byte-for-byte. Sampled checks only: not completeness over the extracted-fn denominator, not Rust=Lean, not correctness.",
+  "obligations": [
+    {
+      "id": "obl-01a",
+      "segment": "src_argparse",
+      "behavior": "parse_py_int accepts Python underscores/sign/space and rejects double or leading underscore",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_argparse_py_int_underscores_and_sign",
+      "planted_fault": {
+        "description": "decimal accumulation multiplies by 9 instead of 10",
+        "file": "crates/mizan-atlas-tools/src/argparse.rs",
+        "find": "val.checked_mul(10)",
+        "replace": "val.checked_mul(9)"
+      },
+      "target_fns": [
+        "parse_py_int"
+      ]
+    },
+    {
+      "id": "obl-01b",
+      "segment": "src_argparse",
+      "behavior": "argparse unique-prefix abbreviation reaches flag, int (negative) and string options",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_argparse_abbrev_flag_int_str",
+      "planted_fault": {
+        "description": "flag option records false instead of true",
+        "file": "crates/mizan-atlas-tools/src/argparse.rs",
+        "find": "out.flags.insert(opt_name.to_string(), true);",
+        "replace": "out.flags.insert(opt_name.to_string(), false);"
+      },
+      "target_fns": [
+        "parse"
+      ]
+    },
+    {
+      "id": "obl-01c",
+      "segment": "src_argparse",
+      "behavior": "exact option name wins over unique-prefix abbreviation",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_argparse_exact_match_wins_over_prefix",
+      "target_fns": [
+        "parse"
+      ],
+      "planted_fault": {
+        "description": "exact match becomes prefix match, --ver resolves to verbose",
+        "file": "crates/mizan-atlas-tools/src/argparse.rs",
+        "find": "let exact = spec.opts.iter().find(|(n, _)| *n == name);",
+        "replace": "let exact = spec.opts.iter().find(|(n, _)| n.starts_with(&name));"
+      }
+    },
+    {
+      "id": "obl-01d",
+      "segment": "src_argparse",
+      "behavior": "missing flag/str/int options return declared defaults",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_argparse_missing_option_defaults",
+      "target_fns": [
+        "flag",
+        "get",
+        "get_int"
+      ],
+      "planted_fault": {
+        "description": "missing flag defaults to true",
+        "file": "crates/mizan-atlas-tools/src/argparse.rs",
+        "find": "self.flags.get(name).copied().unwrap_or(false)",
+        "replace": "self.flags.get(name).copied().unwrap_or(true)"
+      }
+    },
+    {
+      "id": "obl-02a",
+      "segment": "src_atlas_contract",
+      "behavior": "clamp5 contract verifies with exact domain/checked counts 17/17",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_contract_clamp_verify_exact_counts",
+      "planted_fault": {
+        "description": "domain size off by one per dimension",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "*hi as i128 - *lo as i128 + 1",
+        "replace": "*hi as i128 - *lo as i128 + 2"
+      },
+      "target_fns": [
+        "verify"
+      ]
+    },
+    {
+      "id": "obl-02b",
+      "segment": "src_atlas_contract",
+      "behavior": "false ensures (result<=4, IR clamps to 5) rejected after rebind",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_contract_tampered_ensures_rejected_after_rebind",
+      "planted_fault": {
+        "description": "ensures semantic check dropped",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "if clause.holds(&inputs, Some(ir_result)) != Some(true)",
+        "replace": "if false && clause.holds(&inputs, Some(ir_result)) != Some(true)"
+      },
+      "target_fns": [
+        "verify"
+      ]
+    },
+    {
+      "id": "obl-02c",
+      "segment": "src_atlas_contract",
+      "behavior": "binding digest stable for same record and changes with code",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_contract_binding_changes_with_code",
+      "target_fns": [
+        "compute_binding"
+      ],
+      "planted_fault": {
+        "description": "binding hashes proof bytes in place of code bytes",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "push_field(&mut buf, \"code\", record.code.as_bytes());",
+        "replace": "push_field(&mut buf, \"code\", record.proof.as_bytes());"
+      }
+    },
+    {
+      "id": "obl-02d",
+      "segment": "src_atlas_contract",
+      "behavior": "required explanation facts exact entries and count 17",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_contract_required_facts_exact_entries",
+      "target_fns": [
+        "required_facts"
+      ],
+      "planted_fault": {
+        "description": "effects fact records panics text instead",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "format!(\"effects={}\", record.contract.effects.text())",
+        "replace": "format!(\"effects={}\", record.contract.panics.text())"
+      }
+    },
+    {
+      "id": "obl-02e",
+      "segment": "src_atlas_contract",
+      "behavior": "encode_bytes ATB v1 header, equals record bytes, refuses above MAX_INSTRS",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_contract_encode_header_and_instr_cap",
+      "target_fns": [
+        "encode_bytes"
+      ],
+      "planted_fault": {
+        "description": "bytecode version byte becomes 2",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "buf.push(1); // bytecode version",
+        "replace": "buf.push(2); // bytecode version"
+      }
+    },
+    {
+      "id": "obl-02f",
+      "segment": "src_atlas_contract",
+      "behavior": "obligations_on_change empty for identical, directional for code/proof change",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_contract_obligations_on_change_directional",
+      "target_fns": [
+        "obligations_on_change"
+      ],
+      "planted_fault": {
+        "description": "code change no longer demands re-proof of ensures",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "    if code_changed || ir_changed {\n        push(Obligation::ReproveEnsures);",
+        "replace": "    if code_changed || ir_changed {\n        push(Obligation::Rebind);"
+      }
+    },
+    {
+      "id": "obl-02g",
+      "segment": "src_atlas_contract",
+      "behavior": "contract canonical text exact string",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_contract_canonical_text_exact",
+      "target_fns": [
+        "canonical_text",
+        "text"
+      ],
+      "planted_fault": {
+        "description": "canonical text swaps requires/ensures labels",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "\"requires({});ensures({});effects={};panics={};overflow={};domain({})\"",
+        "replace": "\"ensures({});requires({});effects={};panics={};overflow={};domain({})\""
+      }
+    },
+    {
+      "id": "obl-02h",
+      "segment": "src_atlas_contract",
+      "behavior": "tampered binding digest rejected by verify",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_contract_tampered_binding_rejected",
+      "target_fns": [
+        "verify"
+      ],
+      "planted_fault": {
+        "description": "binding mismatch check inverted",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "if record.binding != compute_binding(record)",
+        "replace": "if record.binding == compute_binding(record)"
+      }
+    },
+    {
+      "id": "obl-02i",
+      "segment": "src_atlas_contract",
+      "behavior": "unknown record version refused even after rebind",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_contract_version_refused",
+      "target_fns": [
+        "verify"
+      ],
+      "planted_fault": {
+        "description": "version check inverted",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "if record.version != RECORD_VERSION",
+        "replace": "if record.version == RECORD_VERSION"
+      }
+    },
+    {
+      "id": "obl-02j",
+      "segment": "src_atlas_contract",
+      "behavior": "rebind restores verification after explanation-fact tamper",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_contract_rebind_restores_after_fact_tamper",
+      "target_fns": [
+        "rebind"
+      ],
+      "planted_fault": {
+        "description": "rebind clears binding instead of recomputing it",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "pub fn rebind(record: &mut SegmentRecord) {\n    record.explanation_facts = required_facts(record);\n    record.binding = compute_binding(record);",
+        "replace": "pub fn rebind(record: &mut SegmentRecord) {\n    record.explanation_facts = required_facts(record);\n    record.binding = String::new();"
+      }
+    },
+    {
+      "id": "obl-03a",
+      "segment": "src_atlas_gate",
+      "behavior": "sorry_atoms finds admit/sorry outside comments and strings only",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_gate_sorry_atoms_ignores_comments_and_strings",
+      "planted_fault": {
+        "description": "admit atom no longer detected",
+        "file": "crates/mizan-atlas-tools/src/atlas_gate.rs",
+        "find": "\"sorryAx\" | \"sorry\" | \"admit\"",
+        "replace": "\"sorryAx\" | \"sorry\""
+      },
+      "target_fns": [
+        "sorry_atoms"
+      ]
+    },
+    {
+      "id": "obl-03b",
+      "segment": "src_atlas_gate",
+      "behavior": "textual_defaults returns namespaced structure/class field defaults",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_gate_textual_defaults_namespaced",
+      "planted_fault": {
+        "description": "projection name separator changed",
+        "file": "crates/mizan-atlas-tools/src/atlas_gate.rs",
+        "find": "out.push(format!(\"{full}.{field}\"));",
+        "replace": "out.push(format!(\"{full}:{field}\"));"
+      },
+      "target_fns": [
+        "textual_defaults"
+      ]
+    },
+    {
+      "id": "obl-03c",
+      "segment": "src_atlas_gate",
+      "behavior": "evaluate_gate accepts honest evidence, refuses sorry atom and total mismatch",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_atlas_gate_evaluate_accepts_honest_refuses_sorry",
+      "target_fns": [
+        "evaluate_gate"
+      ],
+      "planted_fault": {
+        "description": "sorry atoms no longer produce a refusal reason",
+        "file": "crates/mizan-atlas-tools/src/atlas_gate.rs",
+        "find": "reasons.push(format!(\"sorry_atom:{atom}\"));",
+        "replace": "reasons.push(format!(\"seen_atom:{atom}\"));"
+      }
+    },
+    {
+      "id": "obl-03d",
+      "segment": "src_atlas_gate",
+      "behavior": "binding record + registry root verify clean anchored; tampered code detected",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_atlas_gate_registry_verify_and_root",
+      "target_fns": [
+        "make_binding_record",
+        "registry_root_hash",
+        "verify_registry"
+      ],
+      "planted_fault": {
+        "description": "binding record hashes lean bytes as code hash",
+        "file": "crates/mizan-atlas-tools/src/atlas_gate.rs",
+        "find": "code_sha256: sha256_hex(&content.code),",
+        "replace": "code_sha256: sha256_hex(&content.lean),"
+      }
+    },
+    {
+      "id": "obl-04a",
+      "segment": "src_atlas_graph",
+      "behavior": "nid is kind plus 16-hex sha256 prefix (NIST abc vector) and refuses bad kind",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_graph_nid_known_vector_and_refusal",
+      "planted_fault": {
+        "description": "truncated id shortened to 15 hex chars",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "&digest[..16]",
+        "replace": "&digest[..15]"
+      },
+      "target_fns": [
+        "nid"
+      ]
+    },
+    {
+      "id": "obl-04b",
+      "segment": "src_atlas_graph",
+      "behavior": "validate_graph refuses dangling edge and unknown dimension, accepts clean graph",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_graph_validate_rejects_dangling_and_unknown_dimension",
+      "planted_fault": {
+        "description": "dangling-edge check dropped",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "if !v.is_some_and(|id| node_ids.contains(id))",
+        "replace": "if false && !v.is_some_and(|id| node_ids.contains(id))"
+      },
+      "target_fns": [
+        "validate_graph"
+      ]
+    },
+    {
+      "id": "obl-04c",
+      "segment": "src_atlas_graph",
+      "behavior": "load_config dict values name/rust/suggestions/source",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_graph_load_config_dict_values",
+      "target_fns": [
+        "load_config"
+      ],
+      "planted_fault": {
+        "description": "config name is dropped",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "cfg.name = s.clone()",
+        "replace": "cfg.name = String::new()"
+      }
+    },
+    {
+      "id": "obl-04d",
+      "segment": "src_atlas_graph",
+      "behavior": "load_config unknown key refused by name",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_graph_load_config_unknown_key_refused",
+      "target_fns": [
+        "load_config"
+      ],
+      "planted_fault": {
+        "description": "unknown-key refusal disabled",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "if !unknown.is_empty() {",
+        "replace": "if unknown.is_empty() && !unknown.is_empty() {"
+      }
+    },
+    {
+      "id": "obl-04e",
+      "segment": "src_atlas_graph",
+      "behavior": "load_config wrong-typed value refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_graph_load_config_wrong_type_refused",
+      "target_fns": [
+        "load_config"
+      ],
+      "planted_fault": {
+        "description": "config type check disabled",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "if !config_type_ok(key, value) {",
+        "replace": "if config_type_ok(key, value) && !config_type_ok(key, value) {"
+      }
+    },
+    {
+      "id": "obl-04f",
+      "segment": "src_atlas_graph",
+      "behavior": "audit_baseline_document keeps only file nodes with sha",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_graph_audit_baseline_document_exact",
+      "target_fns": [
+        "audit_baseline_document"
+      ],
+      "planted_fault": {
+        "description": "baseline document schema becomes 2",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "(\"schema\".into(), Value::Int(1)),\n        (\"files\".into(), Value::Obj(files)),",
+        "replace": "(\"schema\".into(), Value::Int(2)),\n        (\"files\".into(), Value::Obj(files)),"
+      }
+    },
+    {
+      "id": "obl-04g",
+      "segment": "src_atlas_graph",
+      "behavior": "load_audit_baseline roundtrip and malformed JSON refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_graph_load_audit_baseline_roundtrip_and_bad",
+      "target_fns": [
+        "load_audit_baseline"
+      ],
+      "planted_fault": {
+        "description": "baseline loader keys entries by empty path",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "out.insert(k.clone(), py::lower(v.as_str().unwrap()));",
+        "replace": "out.insert(String::new(), py::lower(v.as_str().unwrap()));"
+      }
+    },
+    {
+      "id": "obl-04h",
+      "segment": "src_atlas_graph",
+      "behavior": "validate_graph duplicate node id and stats mismatch refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_graph_validate_duplicate_node_and_stats",
+      "target_fns": [
+        "validate_graph"
+      ],
+      "planted_fault": {
+        "description": "duplicate node id violation renamed away",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "violations.push(format!(\"duplicate node id: {node_id}\"));",
+        "replace": "violations.push(format!(\"seen node id: {node_id}\"));"
+      }
+    },
+    {
+      "id": "obl-04i",
+      "segment": "src_atlas_graph",
+      "behavior": "build missing root refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_graph_build_missing_root_refused",
+      "target_fns": [
+        "build"
+      ],
+      "planted_fault": {
+        "description": "build root check inverted",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "    let root_str = root.to_string_lossy().into_owned();\n    if !root.is_dir() {",
+        "replace": "    let root_str = root.to_string_lossy().into_owned();\n    if root.is_dir() {"
+      }
+    },
+    {
+      "id": "obl-04j",
+      "segment": "src_atlas_graph",
+      "behavior": "nid kind separates identity, schema version 9",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_graph_nid_kind_separates_identity",
+      "target_fns": [
+        "nid"
+      ],
+      "planted_fault": {
+        "description": "nid drops kind prefix",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "let node_id = format!(\"{kind}:{}\", &digest[..16]);",
+        "replace": "let node_id = format!(\"{}\", &digest[..16]);"
+      }
+    },
+    {
+      "id": "obl-05a",
+      "segment": "src_atlas_impact",
+      "behavior": "impact reverse reachability gives exact depths c0 b1 a2 and depth-0 singleton",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_impact_reverse_reachability_depths",
+      "planted_fault": {
+        "description": "reverse adjacency keyed by source instead of destination",
+        "file": "crates/mizan-atlas-tools/src/atlas_impact.rs",
+        "find": "        reverse\n            .entry(dst.to_string())",
+        "replace": "        reverse\n            .entry(src.to_string())"
+      },
+      "target_fns": [
+        "impact"
+      ]
+    },
+    {
+      "id": "obl-05b",
+      "segment": "src_atlas_impact",
+      "behavior": "impact refuses unknown dimension and unknown query (never empty)",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_impact_unknown_dimension_and_query_refused",
+      "planted_fault": {
+        "description": "unknown-dimension refusal dropped",
+        "file": "crates/mizan-atlas-tools/src/atlas_impact.rs",
+        "find": "if !unknown.is_empty() || dims.is_empty()",
+        "replace": "if false && (!unknown.is_empty() || dims.is_empty())"
+      },
+      "target_fns": [
+        "impact"
+      ]
+    },
+    {
+      "id": "obl-05c",
+      "segment": "src_atlas_impact",
+      "behavior": "impact_index + prefix query reaches gamma then beta",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_impact_index_prefix_query",
+      "target_fns": [
+        "impact_index",
+        "impact_with_index"
+      ],
+      "planted_fault": {
+        "description": "substring query matching disabled",
+        "file": "crates/mizan-atlas-tools/src/atlas_impact.rs",
+        "find": ".filter(|(_, _, name, path)| format!(\"{name} {path}\").contains(&q))",
+        "replace": ".filter(|(_, _, name, path)| format!(\"{name} {path}\").contains(\"\\u{1}never\"))"
+      }
+    },
+    {
+      "id": "obl-05d",
+      "segment": "src_atlas_impact",
+      "behavior": "negative depth and empty query refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_impact_negative_depth_and_empty_query_refused",
+      "target_fns": [
+        "impact",
+        "check_query_depth"
+      ],
+      "planted_fault": {
+        "description": "depth validation inverted",
+        "file": "crates/mizan-atlas-tools/src/atlas_impact.rs",
+        "find": "if depth < 0",
+        "replace": "if depth < -100"
+      }
+    },
+    {
+      "id": "obl-06a",
+      "segment": "src_atlas_items",
+      "behavior": "strip_rust blanks string/comment contents preserving lines and real items",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_items_strip_rust_blanks_strings_and_comments",
+      "planted_fault": {
+        "description": "line comments no longer stripped",
+        "file": "crates/mizan-atlas-tools/src/atlas_items.rs",
+        "find": "if starts(i, \"//\") {",
+        "replace": "if starts(i, \"///\") {"
+      },
+      "target_fns": [
+        "strip_rust"
+      ]
+    },
+    {
+      "id": "obl-06b",
+      "segment": "src_atlas_items",
+      "behavior": "items_match extracts anchored fn/struct and rejects non-declaration",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_items_match_anchored_and_rejects_non_decl",
+      "planted_fault": {
+        "description": "every extracted item rejected as keyword",
+        "file": "crates/mizan-atlas-tools/src/atlas_items.rs",
+        "find": "if kws.contains(&item.1.as_str())",
+        "replace": "if true || kws.contains(&item.1.as_str())"
+      },
+      "target_fns": [
+        "items_match"
+      ]
+    },
+    {
+      "id": "obl-06c",
+      "segment": "src_atlas_items",
+      "behavior": "strip_lean blanks comments/strings, keeps real theorems",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_items_strip_lean_blanks_comments_and_strings",
+      "target_fns": [
+        "strip_lean"
+      ],
+      "planted_fault": {
+        "description": "lean line comments no longer blanked",
+        "file": "crates/mizan-atlas-tools/src/atlas_items.rs",
+        "find": "if starts(i, \"--\") {",
+        "replace": "if starts(i, \"--never\") {"
+      }
+    },
+    {
+      "id": "obl-06d",
+      "segment": "src_atlas_items",
+      "behavior": "items_match lean theorem and rust macro_rules, rejects let",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_items_match_lean_and_macro",
+      "target_fns": [
+        "items_match"
+      ],
+      "planted_fault": {
+        "description": "macro_rules kind renamed in anchored matcher",
+        "file": "crates/mizan-atlas-tools/src/atlas_items.rs",
+        "find": "return Some((\"macro_rules\".into(), chars[p..j].iter().collect()));",
+        "replace": "return Some((\"macro\".into(), chars[p..j].iter().collect()));"
+      }
+    },
+    {
+      "id": "obl-07a",
+      "segment": "src_atlas_modes",
+      "behavior": "bray_curtis_similarity exact values 0.75/1/0 and length refusal",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_modes_bray_curtis_exact_values",
+      "planted_fault": {
+        "description": "similarity inverted to dissimilarity",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "1.0 - num / denom",
+        "replace": "num / denom"
+      },
+      "target_fns": [
+        "bray_curtis_similarity"
+      ]
+    },
+    {
+      "id": "obl-07b",
+      "segment": "src_atlas_modes",
+      "behavior": "sccs returns 2-cycle and self-loop only",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_modes_sccs_cycles_and_self_loop",
+      "planted_fault": {
+        "description": "non-trivial SCC condition tightened to AND",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "if comp.len() > 1 || self_loop",
+        "replace": "if comp.len() > 1 && self_loop"
+      },
+      "target_fns": [
+        "sccs"
+      ]
+    },
+    {
+      "id": "obl-07c",
+      "segment": "src_atlas_modes",
+      "behavior": "py_round bankers rounding exact values",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_modes_py_round_bankers",
+      "target_fns": [
+        "py_round"
+      ],
+      "planted_fault": {
+        "description": "py_round adds 0.5 before formatting",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "format!(\"{x:.ndigits$}\").parse::<f64>().unwrap_or(x)",
+        "replace": "format!(\"{:.ndigits$}\", x + 0.5).parse::<f64>().unwrap_or(x)"
+      }
+    },
+    {
+      "id": "obl-07d",
+      "segment": "src_atlas_modes",
+      "behavior": "pattern_vector dimension order exact",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_modes_pattern_vector_dimension_order",
+      "target_fns": [
+        "pattern_vector"
+      ],
+      "planted_fault": {
+        "description": "pattern vector reads out-degree map",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "Ok(vector_from_map(degree_map(node, \"degree_by_dimension\")?))",
+        "replace": "Ok(vector_from_map(degree_map(node, \"degree_out_by_dimension\")?))"
+      }
+    },
+    {
+      "id": "obl-07e",
+      "segment": "src_atlas_modes",
+      "behavior": "directed_pattern_vector in/out halves exact",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_modes_directed_pattern_vector_in_out",
+      "target_fns": [
+        "directed_pattern_vector"
+      ],
+      "planted_fault": {
+        "description": "directed vector swaps in/out maps",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "let degree_in = degree_map(node, \"degree_in_by_dimension\")?;",
+        "replace": "let degree_in = degree_map(node, \"degree_out_by_dimension\")?;"
+      }
+    },
+    {
+      "id": "obl-07f",
+      "segment": "src_atlas_modes",
+      "behavior": "relative_score exact values and bool/zero/string refusals",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_modes_relative_score_exact_and_refusals",
+      "target_fns": [
+        "relative_score"
+      ],
+      "planted_fault": {
+        "description": "relative_score numerator becomes deviation",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "Ok(sc / (sc + d))",
+        "replace": "Ok(d / (sc + d))"
+      }
+    },
+    {
+      "id": "obl-07g",
+      "segment": "src_atlas_modes",
+      "behavior": "strip rust/lean comments and strings in modes",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_modes_strip_rust_and_lean",
+      "target_fns": [
+        "strip_rust_comments_and_strings",
+        "strip_lean_comments_and_strings"
+      ],
+      "planted_fault": {
+        "description": "lean strip keeps line comments",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "if starts_with_at(&chars, i, \"--\") {",
+        "replace": "if starts_with_at(&chars, i, \"--never\") {"
+      }
+    },
+    {
+      "id": "obl-07h",
+      "segment": "src_atlas_modes",
+      "behavior": "gap_signals counts lean sorry and rust unsafe",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_modes_gap_signals_counts",
+      "target_fns": [
+        "gap_signals"
+      ],
+      "planted_fault": {
+        "description": "gap signal count off by one",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "(\"count\", Value::Int(total as i64)),",
+        "replace": "(\"count\", Value::Int(total as i64 + 1)),"
+      }
+    },
+    {
+      "id": "obl-07i",
+      "segment": "src_atlas_modes",
+      "behavior": "similar top 0 and bool top refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_modes_similar_top_refused",
+      "target_fns": [
+        "similar"
+      ],
+      "planted_fault": {
+        "description": "similar top validation disabled",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "if !is_int_not_bool(top) || matches!(top, Value::Int(i) if *i < 1) {",
+        "replace": "if !is_int_not_bool(top) && matches!(top, Value::Int(i) if *i < 1) {"
+      }
+    },
+    {
+      "id": "obl-07j",
+      "segment": "src_atlas_modes",
+      "behavior": "impact_subset empty query and negative depth refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_modes_impact_subset_refusals",
+      "target_fns": [
+        "impact_subset"
+      ],
+      "planted_fault": {
+        "description": "impact_subset depth validation disabled",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "if !is_int_not_bool(depth) || matches!(depth, Value::Int(i) if *i < 0) {",
+        "replace": "if !is_int_not_bool(depth) && matches!(depth, Value::Int(i) if *i < 0) {"
+      }
+    },
+    {
+      "id": "obl-08a",
+      "segment": "src_atlas_premise",
+      "behavior": "premise registry unknown key is exactly one error; clean registry ok",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_premise_unknown_registry_key_is_error",
+      "planted_fault": {
+        "description": "unknown-key check whitelists the bogus key",
+        "file": "crates/mizan-atlas-tools/src/atlas_premise.rs",
+        "find": "!matches!(k.as_str(), \"schema_version\" | \"source\" | \"leaves\")",
+        "replace": "!matches!(k.as_str(), \"schema_version\" | \"source\" | \"leaves\" | \"bogus\")"
+      },
+      "target_fns": [
+        "check_registry_summary"
+      ]
+    },
+    {
+      "id": "obl-08b",
+      "segment": "src_atlas_premise",
+      "behavior": "duplicate premise leaf id is an error with leaf count 2",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_premise_duplicate_leaf_id_is_error",
+      "planted_fault": {
+        "description": "duplicate leaf-id check dropped",
+        "file": "crates/mizan-atlas-tools/src/atlas_premise.rs",
+        "find": "if seen.contains(&leaf_id)",
+        "replace": "if false && seen.contains(&leaf_id)"
+      },
+      "target_fns": [
+        "check_registry_summary"
+      ]
+    },
+    {
+      "id": "obl-08c",
+      "segment": "src_atlas_premise",
+      "behavior": "wrong schema_version returns empty summary, leaves dropped",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_premise_wrong_schema_is_error",
+      "target_fns": [
+        "check_registry_summary"
+      ],
+      "planted_fault": {
+        "description": "schema check inverted",
+        "file": "crates/mizan-atlas-tools/src/atlas_premise.rs",
+        "find": "    if !schema_ok {",
+        "replace": "    if schema_ok {"
+      }
+    },
+    {
+      "id": "obl-08d",
+      "segment": "src_atlas_premise",
+      "behavior": "proven leaf without theorem link is an error",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_premise_proven_without_theorem_link_is_error",
+      "target_fns": [
+        "check_registry_summary",
+        "status_rules"
+      ],
+      "planted_fault": {
+        "description": "proven status no longer requires theorem link",
+        "file": "crates/mizan-atlas-tools/src/atlas_premise.rs",
+        "find": "\"proven\" => (&[\"theorem\"], &[], false),",
+        "replace": "\"proven\" => (&[], &[], false),"
+      }
+    },
+    {
+      "id": "obl-09a",
+      "segment": "src_atlas_repair",
+      "behavior": "derive gives exact tier2/kill0.95/trust97.15 for honest evidence",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_repair_derive_exact_calibration",
+      "planted_fault": {
+        "description": "kill count inflated by one in calibration",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "(ev.mutation_killed.min(denominator) as f64)",
+        "replace": "((ev.mutation_killed.min(denominator) + 1) as f64)"
+      },
+      "target_fns": [
+        "derive"
+      ]
+    },
+    {
+      "id": "obl-09b",
+      "segment": "src_atlas_repair",
+      "behavior": "gate intersect is fail-closed AND; duplicate JSON key detected nested",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_repair_intersect_fail_closed_and_dup_key",
+      "planted_fault": {
+        "description": "intersect returns passing gates instead of failing",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": ".filter(|(_, o)| *o != GateOutcome::Pass)",
+        "replace": ".filter(|(_, o)| *o == GateOutcome::Pass)"
+      },
+      "target_fns": [
+        "intersect",
+        "duplicate_json_key"
+      ]
+    },
+    {
+      "id": "obl-09c",
+      "segment": "src_atlas_repair",
+      "behavior": "segment id, label and theorem binding validators",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_repair_validators",
+      "target_fns": [
+        "valid_segment_id",
+        "valid_label",
+        "valid_theorem_binding"
+      ],
+      "planted_fault": {
+        "description": "label validator accepts everything",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "ALLOWED_LABELS.contains(&label) && !BANNED_LABELS.contains(&label)",
+        "replace": "true"
+      }
+    },
+    {
+      "id": "obl-09d",
+      "segment": "src_atlas_repair",
+      "behavior": "semantic_id changes with points; render shows tier/kill",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_repair_semantic_id_and_render",
+      "target_fns": [
+        "semantic_id",
+        "render"
+      ],
+      "planted_fault": {
+        "description": "render tier label prefixed with 9",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "tier=L{}",
+        "replace": "tier=L9{}"
+      }
+    },
+    {
+      "id": "obl-10a",
+      "segment": "src_atlas_toml",
+      "behavior": "atlas_toml dotted table header nests dependencies under workspace",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_toml_dotted_table_nests",
+      "planted_fault": {
+        "description": "navigate creates a string instead of a nested table",
+        "file": "crates/mizan-atlas-tools/src/atlas_toml.rs",
+        "find": "table.push((key.clone(), TomlValue::Table(Vec::new())));",
+        "replace": "table.push((key.clone(), TomlValue::Str(String::new())));"
+      },
+      "target_fns": [
+        "parse"
+      ]
+    },
+    {
+      "id": "obl-10b",
+      "segment": "src_atlas_toml",
+      "behavior": "atlas_toml array tables keep two entries; duplicate key refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_toml_array_tables_and_duplicate_key_refused",
+      "planted_fault": {
+        "description": "duplicate-key refusal dropped",
+        "file": "crates/mizan-atlas-tools/src/atlas_toml.rs",
+        "find": "if target.iter().any(|(k, _)| k == last)",
+        "replace": "if false && target.iter().any(|(k, _)| k == last)"
+      },
+      "target_fns": [
+        "parse"
+      ]
+    },
+    {
+      "id": "obl-10c",
+      "segment": "src_atlas_toml",
+      "behavior": "atlas_toml inline table and array values",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_atlas_toml_inline_table_and_array",
+      "target_fns": [
+        "parse",
+        "inline_table",
+        "array"
+      ],
+      "planted_fault": {
+        "description": "inline table returns empty table",
+        "file": "crates/mizan-atlas-tools/src/atlas_toml.rs",
+        "find": "                Some('}') => {\n                    self.pos += 1;\n                    return Ok(TomlValue::Table(table));\n                }\n                _ => return Err(self.err(\"expected ',' or '}' in inline table\")),",
+        "replace": "                Some('}') => {\n                    self.pos += 1;\n                    return Ok(TomlValue::Table(Vec::new()));\n                }\n                _ => return Err(self.err(\"expected ',' or '}' in inline table\")),"
+      }
+    },
+    {
+      "id": "obl-10d",
+      "segment": "src_atlas_toml",
+      "behavior": "atlas_toml string escapes vs literal string",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_atlas_toml_string_escapes_and_literal",
+      "target_fns": [
+        "parse",
+        "basic_string",
+        "literal_string"
+      ],
+      "planted_fault": {
+        "description": "basic string escape n becomes t",
+        "file": "crates/mizan-atlas-tools/src/atlas_toml.rs",
+        "find": "'n' => Ok('\\n'),",
+        "replace": "'n' => Ok('\\t'),"
+      }
+    },
+    {
+      "id": "obl-11a",
+      "segment": "src_atlas_write",
+      "behavior": "dumps_compact and py_repr exact strings",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_write_compact_dumps_and_py_repr",
+      "planted_fault": {
+        "description": "compact boolean literals swapped",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "Value::Bool(b) => out.push_str(if *b { \"true\" } else { \"false\" }),",
+        "replace": "Value::Bool(b) => out.push_str(if *b { \"false\" } else { \"true\" }),"
+      },
+      "target_fns": [
+        "dumps_compact",
+        "py_repr"
+      ]
+    },
+    {
+      "id": "obl-11b",
+      "segment": "src_atlas_write",
+      "behavior": "svg escapes angle brackets in paths and refuses unknown mode",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_atlas_write_svg_escapes_and_unknown_mode_refused",
+      "planted_fault": {
+        "description": "html escape for < emits &gt;",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "'<' => out.push_str(\"&lt;\"),",
+        "replace": "'<' => out.push_str(\"&gt;\"),"
+      },
+      "target_fns": [
+        "svg"
+      ]
+    },
+    {
+      "id": "obl-11c",
+      "segment": "src_atlas_write",
+      "behavior": "py_str vs py_repr exact forms",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_write_py_str_vs_py_repr",
+      "target_fns": [
+        "py_str",
+        "py_repr"
+      ],
+      "planted_fault": {
+        "description": "py_str reprs strings too",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "Value::Str(text) => text.clone(),",
+        "replace": "Value::Str(text) => py::repr_str(text),"
+      }
+    },
+    {
+      "id": "obl-11d",
+      "segment": "src_atlas_write",
+      "behavior": "summary strips config path, saved-lines total and caps",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_write_summary_strips_config_path_and_caps",
+      "target_fns": [
+        "summary"
+      ],
+      "planted_fault": {
+        "description": "summary keeps full config path",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "Value::Str(text) => *source = s(&path_name(text)),",
+        "replace": "Value::Str(text) => *source = s(text),"
+      }
+    },
+    {
+      "id": "obl-11e",
+      "segment": "src_atlas_write",
+      "behavior": "bare_report deviation counts, candidates and search line",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_write_bare_report_counts_and_search",
+      "target_fns": [
+        "bare_report"
+      ],
+      "planted_fault": {
+        "description": "bare report keeps declared_crate_order",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "if k == \"declared_crate_order\" {",
+        "replace": "if k == \"never_declared\" {"
+      }
+    },
+    {
+      "id": "obl-11f",
+      "segment": "src_atlas_write",
+      "behavior": "write_outputs atlas.json excludes lines, line-index keeps them",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_write_outputs_writes_atlas_json_without_lines",
+      "target_fns": [
+        "write_outputs"
+      ],
+      "planted_fault": {
+        "description": "write_outputs keeps lines in atlas.json",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": ".filter(|(k, _)| k != \"lines\")",
+        "replace": ".filter(|(k, _)| k != \"never_lines\")"
+      }
+    },
+    {
+      "id": "obl-11g",
+      "segment": "src_atlas_write",
+      "behavior": "compact dumps escapes quote/backslash/newline",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_write_compact_escapes",
+      "target_fns": [
+        "dumps_compact",
+        "escape_compact"
+      ],
+      "planted_fault": {
+        "description": "compact escape writes raw newline",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "'\\n' => out.push_str(\"\\\\n\"),",
+        "replace": "'\\n' => out.push('\\n'),"
+      }
+    },
+    {
+      "id": "obl-11h",
+      "segment": "src_atlas_write",
+      "behavior": "svg 3d mode accepted with node label",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_write_svg_3d_mode_accepted",
+      "target_fns": [
+        "svg"
+      ],
+      "planted_fault": {
+        "description": "svg 3d mode removed from accepted list",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "if !matches!(mode, \"2d\" | \"3d\" | \"impact-risk\") {",
+        "replace": "if !matches!(mode, \"2d\" | \"impact-risk\") {"
+      }
+    },
+    {
+      "id": "obl-11i",
+      "segment": "src_atlas_write",
+      "behavior": "run_fuzz_plan limit 0 refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_write_fuzz_plan_limit_refused",
+      "target_fns": [
+        "run_fuzz_plan",
+        "run_fuzz_plan_with_runner"
+      ],
+      "planted_fault": {
+        "description": "fuzz limit validation message changed",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "fuzz limit >= 1 and 1 <= timeout <= 3600",
+        "replace": "fuzz cap >= 1 and 1 <= timeout <= 3600"
+      }
+    },
+    {
+      "id": "obl-11j",
+      "segment": "src_atlas_write",
+      "behavior": "write_outputs non-object data refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_write_outputs_non_object_refused",
+      "target_fns": [
+        "write_outputs"
+      ],
+      "planted_fault": {
+        "description": "write_outputs non-object error message changed",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "        other => {\n            return Err(err_type(format!(\n                \"'{}' object is not iterable\",",
+        "replace": "        other => {\n            return Err(err_type(format!(\n                \"'{}' object is iterable\","
+      }
+    },
+    {
+      "id": "obl-12a",
+      "segment": "src_bin_atlas_remote_diff",
+      "behavior": "verified remote match exits 0 with matches_remote true",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_remote_diff_verified_match_exit_zero",
+      "planted_fault": {
+        "description": "match verdict requires exactly one difference",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs",
+        "find": "} else if n_diff == 0 {",
+        "replace": "} else if n_diff == 1 {"
+      },
+      "target_fns": [
+        "run"
+      ]
+    },
+    {
+      "id": "obl-12b",
+      "segment": "src_bin_atlas_remote_diff",
+      "behavior": "differing remote exits 3 with identical/differing counts 1/1",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_remote_diff_differing_exit_three_counts",
+      "planted_fault": {
+        "description": "differing verdict exits 0 instead of 3",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs",
+        "find": "            } else if report.get(\"matches_remote\") == Some(&Value::Bool(false)) {\n                3",
+        "replace": "            } else if report.get(\"matches_remote\") == Some(&Value::Bool(false)) {\n                0"
+      },
+      "target_fns": [
+        "run"
+      ]
+    },
+    {
+      "id": "obl-12c",
+      "segment": "src_bin_atlas_remote_diff",
+      "behavior": "remote diff --help exits 0 with usage",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_remote_diff_help_exit_zero",
+      "target_fns": [
+        "main"
+      ],
+      "planted_fault": {
+        "description": "help usage text changed",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs",
+        "find": "const HELP: &str = \"usage: atlas_remote_diff.py",
+        "replace": "const HELP: &str = \"usage: remote_diff.py"
+      }
+    },
+    {
+      "id": "obl-12d",
+      "segment": "src_bin_atlas_remote_diff",
+      "behavior": "remote diff unknown argument exits 2",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_remote_diff_unknown_arg_exit_two",
+      "target_fns": [
+        "main",
+        "run"
+      ],
+      "planted_fault": {
+        "description": "main exits 0 regardless of run result",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs",
+        "find": "std::process::exit(run());",
+        "replace": "std::process::exit(0);"
+      }
+    },
+    {
+      "id": "obl-13a",
+      "segment": "src_bin_code_atlas",
+      "behavior": "definitions search finds exact fn item at exact path:line, one row",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_code_atlas_definitions_finds_exact_item",
+      "planted_fault": {
+        "description": "definition name equality inverted",
+        "file": "crates/mizan-atlas-tools/src/bin/code_atlas.rs",
+        "find": "if name == query {",
+        "replace": "if name != query {"
+      },
+      "target_fns": [
+        "definition_search"
+      ]
+    },
+    {
+      "id": "obl-13b",
+      "segment": "src_bin_code_atlas",
+      "behavior": "search is case-insensitive and reports matching line",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_code_atlas_search_case_insensitive_lines",
+      "planted_fault": {
+        "description": "search needle no longer lowercased",
+        "file": "crates/mizan-atlas-tools/src/bin/code_atlas.rs",
+        "find": "let needle = py::lower(query);",
+        "replace": "let needle = query.to_string();"
+      },
+      "target_fns": [
+        "fast_search"
+      ]
+    },
+    {
+      "id": "obl-13c",
+      "segment": "src_bin_code_atlas",
+      "behavior": "definitions search missing item empty success",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_code_atlas_definitions_missing_is_empty_success",
+      "target_fns": [
+        "definition_search",
+        "main"
+      ],
+      "planted_fault": {
+        "description": "definition search matches every name",
+        "file": "crates/mizan-atlas-tools/src/bin/code_atlas.rs",
+        "find": "if name == query {",
+        "replace": "if name != query {"
+      }
+    },
+    {
+      "id": "obl-13d",
+      "segment": "src_bin_code_atlas",
+      "behavior": "code_atlas --help exit 0, unknown argument exit 2",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_code_atlas_help_and_unknown_arg",
+      "target_fns": [
+        "main"
+      ],
+      "planted_fault": {
+        "description": "help usage text changed",
+        "file": "crates/mizan-atlas-tools/src/bin/code_atlas.rs",
+        "find": "const HELP: &str = \"usage: code_atlas.py",
+        "replace": "const HELP: &str = \"usage: atlas.py"
+      }
+    },
+    {
+      "id": "obl-14a",
+      "segment": "src_bin_gen_code_map",
+      "behavior": "gen_code_map writes docs and depgraph with demo crate 3 lines",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_gen_code_map_writes_module_tree_for_fixture",
+      "planted_fault": {
+        "description": "line count off by one for newline-terminated files",
+        "file": "crates/mizan-atlas-tools/src/bin/gen_code_map.rs",
+        "find": "norm.matches('\\n').count() + if norm.ends_with('\\n') { 0 } else { 1 }",
+        "replace": "norm.matches('\\n').count() + if norm.ends_with('\\n') { 1 } else { 1 }"
+      },
+      "target_fns": [
+        "count_lines",
+        "main"
+      ]
+    },
+    {
+      "id": "obl-14b",
+      "segment": "src_bin_gen_code_map",
+      "behavior": "missing Cargo manifest fails closed exit1, no module tree",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_gen_code_map_missing_manifest_fails_closed",
+      "planted_fault": {
+        "description": "cargo metadata failure exits 0",
+        "file": "crates/mizan-atlas-tools/src/bin/gen_code_map.rs",
+        "find": "        eprintln!(\"cargo metadata failed:\\n{}\", stderr(&p));\n        std::process::exit(1);",
+        "replace": "        eprintln!(\"cargo metadata failed:\\n{}\", stderr(&p));\n        std::process::exit(0);"
+      },
+      "target_fns": [
+        "main"
+      ]
+    },
+    {
+      "id": "obl-14c",
+      "segment": "src_bin_gen_code_map",
+      "behavior": "module tree lists both workspace crates",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_gen_code_map_module_tree_lists_both_crates",
+      "target_fns": [
+        "main",
+        "write_file"
+      ],
+      "planted_fault": {
+        "description": "module tree file renamed",
+        "file": "crates/mizan-atlas-tools/src/bin/gen_code_map.rs",
+        "find": "write_file(&docs.join(\"module-tree.txt\"), &chunks.join(\"\\n\"));",
+        "replace": "write_file(&docs.join(\"module_tree.txt\"), &chunks.join(\"\\n\"));"
+      }
+    },
+    {
+      "id": "obl-14d",
+      "segment": "src_bin_gen_code_map",
+      "behavior": "depgraph contains demo -> util dependency edge",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_gen_code_map_depgraph_has_dependency_edge",
+      "target_fns": [
+        "main"
+      ],
+      "planted_fault": {
+        "description": "depgraph edge arrow reversed",
+        "file": "crates/mizan-atlas-tools/src/bin/gen_code_map.rs",
+        "find": "dot.push(format!(\"  \\\"{}\\\" -> \\\"{dep}\\\"{style};\", crate_.name));",
+        "replace": "dot.push(format!(\"  \\\"{}\\\" <- \\\"{dep}\\\"{style};\", crate_.name));"
+      }
+    },
+    {
+      "id": "obl-15a",
+      "segment": "src_globmatch",
+      "behavior": "fnmatch star/question/character-class/negation semantics",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_globmatch_fnmatch_classes_and_negation",
+      "planted_fault": {
+        "description": "character-class negation inverted",
+        "file": "crates/mizan-atlas-tools/src/globmatch.rs",
+        "find": "if matched != neg {",
+        "replace": "if matched == neg {"
+      },
+      "target_fns": [
+        "fnmatch"
+      ]
+    },
+    {
+      "id": "obl-15b",
+      "segment": "src_globmatch",
+      "behavior": "glob_files recursive ** pattern returns exact sorted keys",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_globmatch_glob_files_recursive_exact_keys",
+      "planted_fault": {
+        "description": "recursive glob component no longer recognized",
+        "file": "crates/mizan-atlas-tools/src/globmatch.rs",
+        "find": "if comp == \"**\" {",
+        "replace": "if comp == \"***\" {"
+      },
+      "target_fns": [
+        "glob_files"
+      ]
+    },
+    {
+      "id": "obl-15c",
+      "segment": "src_globmatch",
+      "behavior": "fnmatch unterminated class literal, ** and empty semantics",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_globmatch_unterminated_class_is_literal",
+      "target_fns": [
+        "fnmatch",
+        "fnmatch_inner"
+      ],
+      "planted_fault": {
+        "description": "unterminated class matches any char",
+        "file": "crates/mizan-atlas-tools/src/globmatch.rs",
+        "find": "return n[0] == '[' && fnmatch_inner(&n[1..], &p[1..]);",
+        "replace": "return fnmatch_inner(&n[1..], &p[1..]);"
+      }
+    },
+    {
+      "id": "obl-15d",
+      "segment": "src_globmatch",
+      "behavior": "glob_files non-recursive star and question magic exact keys",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_globmatch_glob_files_nonrecursive_and_magic",
+      "target_fns": [
+        "glob_files",
+        "has_magic",
+        "walk_pattern"
+      ],
+      "planted_fault": {
+        "description": "has_magic ignores question mark",
+        "file": "crates/mizan-atlas-tools/src/globmatch.rs",
+        "find": "comp.contains(['*', '?', '['])",
+        "replace": "comp.contains(['*', '['])"
+      }
+    },
+    {
+      "id": "obl-16a",
+      "segment": "src_hash",
+      "behavior": "sha256 known vectors for abc and empty",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_hash_sha256_known_vectors",
+      "planted_fault": {
+        "description": "first SHA-256 round constant altered",
+        "file": "crates/mizan-atlas-tools/src/hash.rs",
+        "find": "0x428a2f98",
+        "replace": "0x428a2f99"
+      },
+      "target_fns": [
+        "sha256_hex"
+      ]
+    },
+    {
+      "id": "obl-16b",
+      "segment": "src_hash",
+      "behavior": "sha1 abc vector and git blob sha of hello",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_hash_sha1_and_git_blob_known_vectors",
+      "planted_fault": {
+        "description": "git blob header length off by one",
+        "file": "crates/mizan-atlas-tools/src/hash.rs",
+        "find": "format!(\"blob {}\\0\", data.len())",
+        "replace": "format!(\"blob {}\\0\", data.len() + 1)"
+      },
+      "target_fns": [
+        "sha1_hex",
+        "git_blob_sha"
+      ]
+    },
+    {
+      "id": "obl-16c",
+      "segment": "src_hash",
+      "behavior": "sha256 NIST multiblock vector",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_hash_sha256_multiblock_vector",
+      "target_fns": [
+        "sha256_hex",
+        "hex"
+      ],
+      "planted_fault": {
+        "description": "hex digits uppercase",
+        "file": "crates/mizan-atlas-tools/src/hash.rs",
+        "find": "format!(\"{b:02x}\")",
+        "replace": "format!(\"{b:02X}\")"
+      }
+    },
+    {
+      "id": "obl-16d",
+      "segment": "src_hash",
+      "behavior": "sha1 empty and git blob empty known vectors",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_hash_sha1_empty_and_git_blob_empty",
+      "target_fns": [
+        "sha1_hex",
+        "git_blob_sha"
+      ],
+      "planted_fault": {
+        "description": "sha1 initial state word changed",
+        "file": "crates/mizan-atlas-tools/src/hash.rs",
+        "find": "0x67452301",
+        "replace": "0x67452302"
+      }
+    },
+    {
+      "id": "obl-17a",
+      "segment": "src_json",
+      "behavior": "json parse plus sorted-keys dumps exact string",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_json_parse_and_sorted_dumps_exact",
+      "planted_fault": {
+        "description": "sort_keys sorts descending",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "pairs.sort_by(|a, b| a.0.cmp(&b.0));",
+        "replace": "pairs.sort_by(|a, b| b.0.cmp(&a.0));"
+      },
+      "target_fns": [
+        "parse",
+        "dumps"
+      ]
+    },
+    {
+      "id": "obl-17b",
+      "segment": "src_json",
+      "behavior": "json extra data refused; py_float exponent/zero forms exact",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_json_extra_data_refused_and_py_float_exponent",
+      "planted_fault": {
+        "description": "py_float exponent threshold raised",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "if a >= 1e16 || a < 1e-4 {",
+        "replace": "if a >= 1e18 || a < 1e-4 {"
+      },
+      "target_fns": [
+        "parse",
+        "py_float"
+      ]
+    },
+    {
+      "id": "obl-17c",
+      "segment": "src_json",
+      "behavior": "json depth cap typed error, shallow nesting ok",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_json_depth_cap_is_typed_error",
+      "target_fns": [
+        "parse"
+      ],
+      "planted_fault": {
+        "description": "depth cap raised beyond test depth",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "pub const MAX_DEPTH: usize = 128;",
+        "replace": "pub const MAX_DEPTH: usize = 512;"
+      }
+    },
+    {
+      "id": "obl-17d",
+      "segment": "src_json",
+      "behavior": "json last-key-wins, truthy, type names, ascii dumps",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_json_value_semantics_and_ascii_dumps",
+      "target_fns": [
+        "get",
+        "truthy",
+        "type_name",
+        "dumps"
+      ],
+      "planted_fault": {
+        "description": "object get returns first key instead of last",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "pairs.iter().rev().find(|(k, _)| k == key)",
+        "replace": "pairs.iter().find(|(k, _)| k == key)"
+      }
+    },
+    {
+      "id": "obl-18a",
+      "segment": "src_lib",
+      "behavior": "lib surface atlas_toml is the nested dotted-table parser",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_lib_surface_atlas_toml_is_nested_parser",
+      "planted_fault": {
+        "description": "lib surface swaps atlas_toml for the flat toml parser",
+        "file": "crates/mizan-atlas-tools/src/lib.rs",
+        "find": "pub mod atlas_toml;",
+        "replace": "pub use crate::toml as atlas_toml;"
+      },
+      "target_fns": [
+        "atlas_toml::parse"
+      ]
+    },
+    {
+      "id": "obl-18b",
+      "segment": "src_lib",
+      "behavior": "lib public surface: one concrete callable per public module",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_lib_surface_every_module_callable",
+      "planted_fault": {
+        "description": "lib surface replaces globmatch module with a false/empty stub",
+        "file": "crates/mizan-atlas-tools/src/lib.rs",
+        "find": "pub mod globmatch;",
+        "replace": "pub mod globmatch { pub fn fnmatch(_name: &str, _pat: &str) -> bool { false } pub fn glob_files(_root: &std::path::Path, _patterns: &[String]) -> std::collections::BTreeMap<String, std::path::PathBuf> { std::collections::BTreeMap::new() } }"
+      },
+      "target_fns": [
+        "argparse::parse_py_int",
+        "atlas_gate::sorry_atoms",
+        "atlas_graph::nid",
+        "atlas_modes::py_round",
+        "atlas_repair::valid_segment_id",
+        "globmatch::fnmatch",
+        "hash::sha256_hex",
+        "json::parse",
+        "py::lower",
+        "toml::parse",
+        "atlas_write::dumps_compact"
+      ]
+    },
+    {
+      "id": "obl-18c",
+      "segment": "src_lib",
+      "behavior": "lib surface graph/modes/write/gate constants and callables",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_lib.rs",
+      "test": "obl2_lib_surface_graph_modes_write_callable",
+      "target_fns": [
+        "atlas_graph::ATLAS_SCHEMA_VERSION",
+        "atlas_modes::DIMENSION_KEYS",
+        "atlas_write::py_str"
+      ],
+      "planted_fault": {
+        "description": "atlas_modes lib surface swapped for a stub module with wrong DIMENSION_KEYS (package still compiles; runtime flip, replaces pub(crate) fault that broke code_atlas bin compilation)",
+        "file": "crates/mizan-atlas-tools/src/lib.rs",
+        "find": "pub mod atlas_modes;",
+        "replace": "pub mod atlas_modes { pub const DIMENSION_KEYS: [&str; 6] = [\"x\"; 6]; pub use crate::atlas_modes_impl::*; } #[path = \"atlas_modes.rs\"] mod atlas_modes_impl;"
+      }
+    },
+    {
+      "id": "obl-18d",
+      "segment": "src_lib",
+      "behavior": "lib surface premise and impact callable",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_lib.rs",
+      "test": "obl2_lib_surface_premise_impact_items_callable",
+      "target_fns": [
+        "atlas_premise::check_registry_summary",
+        "atlas_impact::impact_index"
+      ],
+      "planted_fault": {
+        "description": "atlas_premise module dropped from lib surface",
+        "file": "crates/mizan-atlas-tools/src/lib.rs",
+        "find": "pub mod atlas_premise;",
+        "replace": "pub(crate) mod atlas_premise;"
+      }
+    },
+    {
+      "id": "obl-19a",
+      "segment": "src_py",
+      "behavior": "py repr quote choice and splitlines Python semantics",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_py_repr_and_splitlines_python_semantics",
+      "planted_fault": {
+        "description": "repr quote choice inverted",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "let quote = if has_single && !has_double { '\"' } else { '\\'' };",
+        "replace": "let quote = if has_single && !has_double { '\\'' } else { '\"' };"
+      },
+      "target_fns": [
+        "repr_str",
+        "splitlines"
+      ]
+    },
+    {
+      "id": "obl-19b",
+      "segment": "src_py",
+      "behavior": "civil_from_unix exact dates; isoformat_valid accepts/rejects",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_py_civil_from_unix_and_isoformat_validation",
+      "planted_fault": {
+        "description": "civil date epoch offset off by one day",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "let z = days + 719468;",
+        "replace": "let z = days + 719469;"
+      },
+      "target_fns": [
+        "civil_from_unix",
+        "isoformat_valid"
+      ]
+    },
+    {
+      "id": "obl-19c",
+      "segment": "src_py",
+      "behavior": "char_len/char_prefix unicode and repr_str_list exact",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_py_char_prefix_len_unicode",
+      "target_fns": [
+        "char_len",
+        "char_prefix",
+        "repr_str_list"
+      ],
+      "planted_fault": {
+        "description": "char_len counts bytes",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "pub fn char_len(s: &str) -> usize {\n    s.chars().count()",
+        "replace": "pub fn char_len(s: &str) -> usize {\n    s.len()"
+      }
+    },
+    {
+      "id": "obl-19d",
+      "segment": "src_py",
+      "behavior": "normalize, relpath and expanduser exact paths",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_py_normalize_relpath_expanduser",
+      "target_fns": [
+        "normalize",
+        "relpath",
+        "expanduser"
+      ],
+      "planted_fault": {
+        "description": "normalize keeps parent components",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "            Component::ParentDir => {\n                out.pop();\n            }",
+        "replace": "            Component::ParentDir => {\n                out.push(\"..\");\n            }"
+      }
+    },
+    {
+      "id": "obl-20a",
+      "segment": "src_toml",
+      "behavior": "toml parse values/table exact types",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_toml_parse_values_and_table",
+      "planted_fault": {
+        "description": "toml true literal parses as false",
+        "file": "crates/mizan-atlas-tools/src/toml.rs",
+        "find": "\"true\" => return Some(TomlValue::Bool(true)),",
+        "replace": "\"true\" => return Some(TomlValue::Bool(false)),"
+      },
+      "target_fns": [
+        "parse"
+      ]
+    },
+    {
+      "id": "obl-20b",
+      "segment": "src_toml",
+      "behavior": "toml dotted keys nest; duplicate dotted key and missing value refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_toml_dotted_keys_nest_and_duplicate_refused",
+      "planted_fault": {
+        "description": "duplicate-key refusal dropped",
+        "file": "crates/mizan-atlas-tools/src/toml.rs",
+        "find": "if target.iter().any(|(k, _)| *k == key[0])",
+        "replace": "if false && target.iter().any(|(k, _)| *k == key[0])"
+      },
+      "target_fns": [
+        "parse"
+      ]
+    },
+    {
+      "id": "obl-20c",
+      "segment": "src_toml",
+      "behavior": "toml inline table and array values",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_toml_inline_table_and_array",
+      "target_fns": [
+        "parse",
+        "inline_table",
+        "array"
+      ],
+      "planted_fault": {
+        "description": "inline table returns empty table",
+        "file": "crates/mizan-atlas-tools/src/toml.rs",
+        "find": "return Ok(TomlValue::Table(pairs));",
+        "replace": "return Ok(TomlValue::Table(Vec::new()));"
+      }
+    },
+    {
+      "id": "obl-20d",
+      "segment": "src_toml",
+      "behavior": "toml escapes vs literal, unterminated refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_toml_string_escapes_and_literal",
+      "target_fns": [
+        "parse",
+        "basic_string",
+        "literal_string"
+      ],
+      "planted_fault": {
+        "description": "basic string escape n becomes t",
+        "file": "crates/mizan-atlas-tools/src/toml.rs",
+        "find": "'n' => '\\n',",
+        "replace": "'n' => '\\t',"
+      }
+    },
+    {
+      "id": "obl-21a",
+      "segment": "tests_atlas_cli",
+      "behavior": "code_atlas --impact --depth option reaches mode (0 and 2)",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_cli_impact_depth_option_reaches_mode",
+      "planted_fault": {
+        "description": "impact depth incremented before use",
+        "file": "crates/mizan-atlas-tools/src/bin/code_atlas.rs",
+        "find": "    if let Some(q) = args.get(\"impact\") {\n        let depth: i64 = args.get_int(\"depth\", 3);",
+        "replace": "    if let Some(q) = args.get(\"impact\") {\n        let depth: i64 = args.get_int(\"depth\", 3) + 1;"
+      },
+      "target_fns": [
+        "impact"
+      ]
+    },
+    {
+      "id": "obl-21b",
+      "segment": "tests_atlas_cli",
+      "behavior": "code_atlas --similar --top 1 limits rows to one",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_cli_similar_top_option_limits_rows",
+      "planted_fault": {
+        "description": "similar top incremented before use",
+        "file": "crates/mizan-atlas-tools/src/bin/code_atlas.rs",
+        "find": "let top: i64 = args.get_int(\"top\", 10);",
+        "replace": "let top: i64 = args.get_int(\"top\", 10) + 1;"
+      },
+      "target_fns": [
+        "similar"
+      ]
+    },
+    {
+      "id": "obl-21c",
+      "segment": "tests_atlas_cli",
+      "behavior": "code_atlas bare --no-write prints report without writing",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_cli_bare_no_write_prints_without_writing",
+      "target_fns": [
+        "bare_report",
+        "main"
+      ],
+      "planted_fault": {
+        "description": "bare report deviation label changed",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "\"deviation: {}\"",
+        "replace": "\"deviations: {}\""
+      }
+    },
+    {
+      "id": "obl-21d",
+      "segment": "tests_atlas_cli",
+      "behavior": "code_atlas --run-fuzz --fuzz-limit 0 rejected",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_cli_fuzz_limit_zero_rejected",
+      "target_fns": [
+        "run_fuzz_plan",
+        "main"
+      ],
+      "planted_fault": {
+        "description": "fuzz limit validation message changed",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "fuzz limit >= 1 and 1 <= timeout <= 3600",
+        "replace": "fuzz cap >= 1 and 1 <= timeout <= 3600"
+      }
+    },
+    {
+      "id": "obl-22a",
+      "segment": "tests_atlas_repair",
+      "behavior": "honest repair record passes verify_segment",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_repair_test_honest_record_passes",
+      "planted_fault": {
+        "description": "auto-tier gate inverted",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "claimed_tier == cal.tier,",
+        "replace": "claimed_tier != cal.tier,"
+      },
+      "target_fns": [
+        "verify_segment"
+      ]
+    },
+    {
+      "id": "obl-22b",
+      "segment": "tests_atlas_repair",
+      "behavior": "fabricated trust 100 rejected by rederivation",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_repair_test_fabricated_trust_rejected",
+      "planted_fault": {
+        "description": "rederived-trust tolerance widened to accept fabrication",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "(claimed_trust - cal.trust).abs() <= 0.01,",
+        "replace": "(claimed_trust - cal.trust).abs() <= 100.0,"
+      },
+      "target_fns": [
+        "verify_segment"
+      ]
+    },
+    {
+      "id": "obl-22c",
+      "segment": "tests_atlas_repair",
+      "behavior": "repair registry duplicate record rejected",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_repair_test_registry_duplicate_rejected",
+      "target_fns": [
+        "verify_registry"
+      ],
+      "planted_fault": {
+        "description": "registry duplicate check disabled",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "if !seen_semantic.insert",
+        "replace": "if seen_semantic.insert"
+      }
+    },
+    {
+      "id": "obl-22d",
+      "segment": "tests_atlas_repair",
+      "behavior": "freshness recorded only after full verify",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_repair_test_freshness_only_after_verify",
+      "target_fns": [
+        "verify_and_record",
+        "is_fresh"
+      ],
+      "planted_fault": {
+        "description": "freshness records even on failed verify",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "        if !pass {\n            return false;\n        }",
+        "replace": "        if !pass {\n            self.entries.push((\"failed\".into(), \"failed\".into()));\n            return false;\n        }"
+      }
+    },
+    {
+      "id": "obl-23a",
+      "segment": "tests_ported_atlas_remote_diff",
+      "behavior": "remote diff classifies local-only/remote-only/identical counts",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_remote_test_local_only_and_remote_only_classified",
+      "planted_fault": {
+        "description": "blob identity comparison inverted",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs",
+        "find": "let same_blob = local.get(\"git_blob_sha\") == remote.get(\"git_blob_sha\");",
+        "replace": "let same_blob = local.get(\"git_blob_sha\") != remote.get(\"git_blob_sha\");"
+      },
+      "target_fns": [
+        "compare_manifests"
+      ]
+    },
+    {
+      "id": "obl-23b",
+      "segment": "tests_ported_atlas_remote_diff",
+      "behavior": "unverified remote manifest never claims match",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_remote_test_unverified_manifest_never_matches",
+      "planted_fault": {
+        "description": "readback verification inverted",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs",
+        "find": "let verified = remote.claim_level == \"remote-readback\";",
+        "replace": "let verified = remote.claim_level != \"remote-readback\";"
+      },
+      "target_fns": [
+        "compare_manifests"
+      ]
+    },
+    {
+      "id": "obl-23c",
+      "segment": "tests_ported_atlas_remote_diff",
+      "behavior": "structural defect manifest never matches, nonzero exit",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_remote_test_structural_defect_manifest_refused",
+      "target_fns": [
+        "validate_remote_manifest",
+        "run"
+      ],
+      "planted_fault": {
+        "description": "git_blob_sha validation message changed",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs",
+        "find": "git_blob_sha must be 40 lowercase hex",
+        "replace": "git_blob_sha must be hex"
+      }
+    },
+    {
+      "id": "obl-23d",
+      "segment": "tests_ported_atlas_remote_diff",
+      "behavior": "missing remote manifest file refused nonzero",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_remote_test_missing_manifest_file_refused",
+      "target_fns": [
+        "run",
+        "main"
+      ],
+      "planted_fault": {
+        "description": "main exits 0 regardless of run result",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs",
+        "find": "std::process::exit(run());",
+        "replace": "std::process::exit(0);"
+      }
+    },
+    {
+      "id": "obl-34a",
+      "segment": "mizan_small_tools_src_reproduce_atlas",
+      "behavior": "write_manifest then verify_manifest roundtrip ok verified=8",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations.rs",
+      "test": "obl_reproduce_write_then_verify_manifest_roundtrip",
+      "planted_fault": {
+        "description": "manifest records empty-content hash for every bundle file",
+        "file": "crates/mizan-small-tools/src/reproduce_atlas.rs",
+        "find": "manifest.set(rel, Value::Str(sha256_file(&root.join(rel))?));",
+        "replace": "manifest.set(rel, Value::Str(sha256_hex(b\"\")));"
+      },
+      "target_fns": [
+        "write_manifest",
+        "verify_manifest"
+      ]
+    },
+    {
+      "id": "obl-34b",
+      "segment": "mizan_small_tools_src_reproduce_atlas",
+      "behavior": "verify_manifest detects tampered bundle file and malformed manifest",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations.rs",
+      "test": "obl_reproduce_verify_detects_tampered_bundle_file",
+      "planted_fault": {
+        "description": "mismatch verdict reported as ok",
+        "file": "crates/mizan-small-tools/src/reproduce_atlas.rs",
+        "find": "\"mismatch\"",
+        "replace": "\"ok\""
+      },
+      "target_fns": [
+        "verify_manifest"
+      ]
+    },
+    {
+      "id": "obl-34c",
+      "segment": "mizan_small_tools_src_reproduce_atlas",
+      "behavior": "missing bundle file classified missing, verified 7 of 8",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_reproduce_missing_bundle_file_classified",
+      "target_fns": [
+        "verify_manifest"
+      ],
+      "planted_fault": {
+        "description": "missing file verdict renamed",
+        "file": "crates/mizan-small-tools/src/reproduce_atlas.rs",
+        "find": "\"missing\"",
+        "replace": "\"absent\""
+      }
+    },
+    {
+      "id": "obl-34d",
+      "segment": "mizan_small_tools_src_reproduce_atlas",
+      "behavior": "sha256_file known vector, missing err, incomplete bundle write refused",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_reproduce_sha256_file_known_vector_and_missing",
+      "target_fns": [
+        "sha256_file",
+        "write_manifest"
+      ],
+      "planted_fault": {
+        "description": "sha256_file hashes path text instead of contents",
+        "file": "crates/mizan-small-tools/src/reproduce_atlas.rs",
+        "find": ".map(|b| sha256_hex(&b))",
+        "replace": ".map(|b| sha256_hex(path.to_string_lossy().as_bytes()))"
+      }
+    },
+    {
+      "id": "obl-35a",
+      "segment": "mizan_small_tools_src_bin_reproduce_atlas",
+      "behavior": "reproduce bin --write-manifest reports files=8",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations.rs",
+      "test": "obl_reproduce_bin_write_manifest_reports_eight_files",
+      "planted_fault": {
+        "description": "written-manifest file count inflated by one",
+        "file": "crates/mizan-small-tools/src/bin/reproduce_atlas.rs",
+        "find": "Value::int(n as i64)",
+        "replace": "Value::int(n as i64 + 1)"
+      },
+      "target_fns": [
+        "main"
+      ]
+    },
+    {
+      "id": "obl-35b",
+      "segment": "mizan_small_tools_src_bin_reproduce_atlas",
+      "behavior": "reproduce bin --verify-only exit 0 honest, 1 tampered, 2 usage",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations.rs",
+      "test": "obl_reproduce_bin_verify_only_exit_codes",
+      "planted_fault": {
+        "description": "verify-only exit codes swapped",
+        "file": "crates/mizan-small-tools/src/bin/reproduce_atlas.rs",
+        "find": "        std::process::exit(if result.get(\"ok\").map(|v| v.truthy()).unwrap_or(false) {\n            0\n        } else {\n            1\n        });\n    }\n    let result = run(",
+        "replace": "        std::process::exit(if result.get(\"ok\").map(|v| v.truthy()).unwrap_or(false) {\n            1\n        } else {\n            0\n        });\n    }\n    let result = run("
+      },
+      "target_fns": [
+        "main"
+      ]
+    },
+    {
+      "id": "obl-35c",
+      "segment": "mizan_small_tools_src_bin_reproduce_atlas",
+      "behavior": "reproduce bin --verify-only without manifest exit 2",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_reproduce_bin_verify_only_needs_manifest",
+      "target_fns": [
+        "main"
+      ],
+      "planted_fault": {
+        "description": "verify-only without manifest exits 0",
+        "file": "crates/mizan-small-tools/src/bin/reproduce_atlas.rs",
+        "find": "eprintln!(\"--verify-only needs --manifest\");\n            std::process::exit(2);",
+        "replace": "eprintln!(\"--verify-only needs --manifest\");\n            std::process::exit(0);"
+      }
+    },
+    {
+      "id": "obl-35d",
+      "segment": "mizan_small_tools_src_bin_reproduce_atlas",
+      "behavior": "reproduce bin write-manifest missing bundle exit 1",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_reproduce_bin_write_missing_bundle_exit_one",
+      "target_fns": [
+        "main"
+      ],
+      "planted_fault": {
+        "description": "write-manifest error exits 0",
+        "file": "crates/mizan-small-tools/src/bin/reproduce_atlas.rs",
+        "find": "eprintln!(\"error: {}\", e);\n                std::process::exit(1);",
+        "replace": "eprintln!(\"error: {}\", e);\n                std::process::exit(0);"
+      }
+    },
+    {
+      "id": "obl-36a",
+      "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
+      "behavior": "gate honest copy verifies 36/36 obligations=230 anchored; coordinated rewrite detected",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations.rs",
+      "test": "obl_gate_honest_copy_verifies_36_of_36_with_anchor",
+      "planted_fault": {
+        "description": "anchor latest-field comparison inverted",
+        "file": "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
+        "find": "if get_str(&latest, field) != Some(value.as_str())",
+        "replace": "if get_str(&latest, field) == Some(value.as_str())"
+      },
+      "target_fns": [
+        "anchor_verify",
+        "run"
+      ]
+    },
+    {
+      "id": "obl-36b",
+      "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
+      "behavior": "missing or tampered anchor fails closed with named error",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations.rs",
+      "test": "obl_gate_missing_or_tampered_anchor_fails_closed",
+      "planted_fault": {
+        "description": "anchor verification errors swallowed in gate run",
+        "file": "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
+        "find": "        match anchor_verify(root, &built) {\n            Ok(info) => anchor_info = Some(info),\n            Err(errs) => errors.extend(errs),\n        }",
+        "replace": "        match anchor_verify(root, &built) {\n            Ok(info) => anchor_info = Some(info),\n            Err(_errs) => {}\n        }"
+      },
+      "target_fns": [
+        "anchor_verify",
+        "run"
+      ]
+    },
+    {
+      "id": "obl-36c",
+      "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
+      "behavior": "gate --help exit 0 usage, unknown argument exit 2",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_gate_help_and_unknown_arg",
+      "target_fns": [
+        "main"
+      ],
+      "planted_fault": {
+        "description": "unknown argument exits 0",
+        "file": "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
+        "find": "eprintln!(\"unknown argument: {other}\");\n                return ExitCode::from(2);",
+        "replace": "eprintln!(\"unknown argument: {other}\");\n                return ExitCode::from(0);"
+      }
+    },
+    {
+      "id": "obl-36d",
+      "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
+      "behavior": "gate enforces obligation floors below 260/4/8/130",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_gate_obligation_floor_enforced",
+      "target_fns": [
+        "load_obligations",
+        "build"
+      ],
+      "planted_fault": {
+        "description": "total obligation floor lowered to 52",
+        "file": "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
+        "find": "if items.len() < 260 {",
+        "replace": "if items.len() < 52 {"
+      }
+    },
+    {
+      "id": "obl-03e",
+      "segment": "src_atlas_gate",
+      "behavior": "evaluate_gate accepts honest evidence citing each allowed axiom (propext, Classical.choice, Quot.sound) by exact name; non-allowed axiom refused",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_atlas_gate_each_allowed_axiom_accepted",
+      "target_fns": [
+        "evaluate_gate"
+      ],
+      "planted_fault": {
+        "description": "Quot.sound typo in ALLOWED_AXIOMS rejects that axiom",
+        "file": "crates/mizan-atlas-tools/src/atlas_gate.rs",
+        "find": "\"Quot.sound\"",
+        "replace": "\"Quot.soun\""
+      }
+    },
+    {
+      "id": "obl-04k",
+      "segment": "src_atlas_graph",
+      "behavior": "stem_str keeps the full file stem so alpha.rs resolves its declared module to src/alpha/beta.rs (one contains_module edge)",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_graph_stem_str_module_resolution",
+      "target_fns": [
+        "stem_str",
+        "build"
+      ],
+      "planted_fault": {
+        "description": "stem_str drops the last stem character",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "Some(i) if i > 0 => name[..i].to_string(),",
+        "replace": "Some(i) if i > 0 => name[..i - 1].to_string(),"
+      }
+    },
+    {
+      "id": "obl-06e",
+      "segment": "src_atlas_items",
+      "behavior": "items_match multi-decl line returns anchored decl once plus each new inline decl in order",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_items_match_inline_and_anchored_multi_decl",
+      "target_fns": [
+        "items_match"
+      ],
+      "planted_fault": {
+        "description": "items_match dedup inverted: duplicates anchored, drops new inline",
+        "file": "crates/mizan-atlas-tools/src/atlas_items.rs",
+        "find": "if !found.contains(&groups) {",
+        "replace": "if found.contains(&groups) {"
+      }
+    },
+    {
+      "id": "obl-07k",
+      "segment": "src_atlas_modes",
+      "behavior": "gap_signals negative cap drops exactly that many examples from the end (slice_cap_len)",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_modes_gap_signals_negative_cap_slice",
+      "target_fns": [
+        "gap_signals",
+        "slice_cap_len"
+      ],
+      "planted_fault": {
+        "description": "slice_cap_len negative cap drops one extra element",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "len.saturating_sub((-cap) as usize)",
+        "replace": "len.saturating_sub((-cap + 1) as usize)"
+      }
+    },
+    {
+      "id": "obl-10e",
+      "segment": "src_atlas_toml",
+      "behavior": "bare_value parses 0x/0o/0b integer literals in their radix (255/15/5)",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_atlas_toml_radix_integer_literals",
+      "target_fns": [
+        "parse",
+        "bare_value"
+      ],
+      "planted_fault": {
+        "description": "bare_value hex radix 16 becomes 10",
+        "file": "crates/mizan-atlas-tools/src/atlas_toml.rs",
+        "find": "i64::from_str_radix(hex, 16).ok()",
+        "replace": "i64::from_str_radix(hex, 10).ok()"
+      }
+    },
+    {
+      "id": "obl-11k",
+      "segment": "src_atlas_write",
+      "behavior": "svg html_escape emits &quot; with semicolon for quote and &amp; for ampersand",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_write_svg_quote_and_ampersand_escaped",
+      "target_fns": [
+        "svg",
+        "html_escape"
+      ],
+      "planted_fault": {
+        "description": "html_escape quote emits &quot without semicolon",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "'\"' => out.push_str(\"&quot;\"),",
+        "replace": "'\"' => out.push_str(\"&quot\"),"
+      }
+    },
+    {
+      "id": "obl-14e",
+      "segment": "src_bin_gen_code_map",
+      "behavior": "code-map JSON module nodes carry exact module line counts (demo 1, util 2, beside crate totals)",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_gen_code_map_module_lines_in_json",
+      "target_fns": [
+        "main"
+      ],
+      "planted_fault": {
+        "description": "module lines in code-map JSON off by one",
+        "file": "crates/mizan-atlas-tools/src/bin/gen_code_map.rs",
+        "find": "(\"lines\", Value::Int(module.lines as i64)),",
+        "replace": "(\"lines\", Value::Int(module.lines as i64 + 1)),"
+      }
+    },
+    {
+      "id": "obl-18e",
+      "segment": "src_lib",
+      "behavior": "lib public surface keeps pub mod atlas_items declaration",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_lib.rs",
+      "test": "obl2_lib_surface_atlas_items_public",
+      "target_fns": [
+        "atlas_items"
+      ],
+      "planted_fault": {
+        "description": "atlas_items module dropped from public lib surface to pub(crate)",
+        "file": "crates/mizan-atlas-tools/src/lib.rs",
+        "find": "pub mod atlas_items;",
+        "replace": "pub(crate) mod atlas_items;"
+      }
+    },
+    {
+      "id": "obl-22e",
+      "segment": "tests_atlas_repair",
+      "behavior": "verify_segment refuses unchecked grade carrying a decisive theorem (grade_legality alone)",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_repair_test_unchecked_decisive_grade_refused",
+      "target_fns": [
+        "verify_segment"
+      ],
+      "planted_fault": {
+        "description": "grade legality accepts unchecked grade with decisive theorem",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "_ => !ev.decisive_theorem,",
+        "replace": "_ => true,"
+      }
+    },
+    {
+      "id": "obl-23e",
+      "segment": "tests_ported_atlas_remote_diff",
+      "behavior": "consistent git_blob_sha + sha256 remote evidence is accepted as identical (compare_manifests)",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_remote_test_consistent_blob_and_sha_accepted",
+      "target_fns": [
+        "compare_manifests"
+      ],
+      "planted_fault": {
+        "description": "consistent blob+sha evidence refused as inconsistent",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs",
+        "find": "if same_blob != same_sha {",
+        "replace": "if same_blob == same_sha {"
+      }
+    },
+    {
+      "id": "obl-36e",
+      "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
+      "behavior": "per-segment obligation floor of 4 refuses a redistributed registry (src_hash 4 to 2, total unchanged) even after --write + --anchor-append",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations_rung2.rs",
+      "test": "obl2_gate_per_segment_floor_redistribution_refused",
+      "target_fns": [
+        "load_obligations"
+      ],
+      "planted_fault": {
+        "description": "per-segment obligation floor lowered from 4 to 2",
+        "file": "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
+        "find": "if *n < 4 {",
+        "replace": "if *n < 2 {"
+      }
+    },
+    {
+      "id": "obl-01e",
+      "segment": "src_argparse",
+      "behavior": "redo2 red re-attack S01b: ambiguous prefix matching exactly 2 options is reported as unrecognized arguments, not ambiguous option -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_argparse_ambiguous_exactly_two_options",
+      "target_fns": [
+        "parse"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S01b: ambiguous prefix matching exactly 2 options is reported as unrecognized arguments, not ambiguous option",
+        "file": "crates/mizan-atlas-tools/src/argparse.rs",
+        "find": "cands.len() + help_cand as usize > 1",
+        "replace": "cands.len() + help_cand as usize > 2"
+      }
+    },
+    {
+      "id": "obl-03f",
+      "segment": "src_atlas_gate",
+      "behavior": "redo2 red re-attack S03b: duplicate CONST lines in checker output no longer produce duplicate_const refusal -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_atlas_gate_duplicate_const_refused",
+      "target_fns": [
+        "evaluate_gate"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S03b: duplicate CONST lines in checker output no longer produce duplicate_const refusal",
+        "file": "crates/mizan-atlas-tools/src/atlas_gate.rs",
+        "find": "if !consts.insert(name.clone()) {",
+        "replace": "if !consts.insert(name.clone()) && false {"
+      }
+    },
+    {
+      "id": "obl-04l",
+      "segment": "src_atlas_graph",
+      "behavior": "redo2 red re-attack S04a: unobligated graph py_round: half-even ties with even floor round up (2.5 -> 3 instead of 2) in built feature values -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_graph_py_round_half_even_tie_in_signal",
+      "target_fns": [
+        "py_round",
+        "build"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S04a: unobligated graph py_round: half-even ties with even floor round up (2.5 -> 3 instead of 2) in built feature values",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "    let rounded = if frac > 0.5 {",
+        "replace": "    let rounded = if frac >= 0.5 {"
+      }
+    },
+    {
+      "id": "obl-05e",
+      "segment": "src_atlas_impact",
+      "behavior": "redo2 red re-attack S05a: impact_index accepts duplicate node ids instead of refusing -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_impact_index_duplicate_node_id_refused",
+      "target_fns": [
+        "impact_index"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S05a: impact_index accepts duplicate node ids instead of refusing",
+        "file": "crates/mizan-atlas-tools/src/atlas_impact.rs",
+        "find": "        if nodes.contains_key(&id) {",
+        "replace": "        if false && nodes.contains_key(&id) {"
+      }
+    },
+    {
+      "id": "obl-05f",
+      "segment": "src_atlas_impact",
+      "behavior": "redo2 red re-attack S05b: exact impact query by first path suffix (dir/file) no longer exact-matches -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_impact_exact_first_suffix_match",
+      "target_fns": [
+        "impact_with_index"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S05b: exact impact query by first path suffix (dir/file) no longer exact-matches",
+        "file": "crates/mizan-atlas-tools/src/atlas_impact.rs",
+        "find": "            for i in 1..parts.len() {",
+        "replace": "            for i in 2..parts.len() {"
+      }
+    },
+    {
+      "id": "obl-06f",
+      "segment": "src_atlas_items",
+      "behavior": "redo2 red re-attack S06a: Lean abbrev declarations are no longer extracted as items -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_items_lean_abbrev_extracted",
+      "target_fns": [
+        "items_match"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S06a: Lean abbrev declarations are no longer extracted as items",
+        "file": "crates/mizan-atlas-tools/src/atlas_items.rs",
+        "find": "    \"abbrev\",\n    \"class\",\n    \"instance\",\n];\npub(crate) const LEAN_MODIFIERS",
+        "replace": "    \"class\",\n    \"instance\",\n];\npub(crate) const LEAN_MODIFIERS"
+      }
+    },
+    {
+      "id": "obl-06g",
+      "segment": "src_atlas_items",
+      "behavior": "redo2 red re-attack S06b: Rust union declarations are no longer extracted as anchored items -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_items_rust_union_extracted",
+      "target_fns": [
+        "items_match"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S06b: Rust union declarations are no longer extracted as anchored items",
+        "file": "crates/mizan-atlas-tools/src/atlas_items.rs",
+        "find": "    \"fn\", \"struct\", \"enum\", \"trait\", \"impl\", \"mod\", \"const\", \"static\", \"type\", \"union\",",
+        "replace": "    \"fn\", \"struct\", \"enum\", \"trait\", \"impl\", \"mod\", \"const\", \"static\", \"type\","
+      }
+    },
+    {
+      "id": "obl-07l",
+      "segment": "src_atlas_modes",
+      "behavior": "redo2 red re-attack S07a: unobligated systematic_patterns: pattern exactly at min_share boundary is dropped -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_modes_systematic_patterns_share_boundary",
+      "target_fns": [
+        "systematic_patterns"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S07a: unobligated systematic_patterns: pattern exactly at min_share boundary is dropped",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "            if count >= min_count_n && share >= min_share_f {",
+        "replace": "            if count >= min_count_n && share > min_share_f {"
+      }
+    },
+    {
+      "id": "obl-07m",
+      "segment": "src_atlas_modes",
+      "behavior": "redo2 red re-attack S07b: bray_curtis similarity of two zero vectors returns 0.0 instead of 1.0 -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_modes_bray_curtis_zero_vectors",
+      "target_fns": [
+        "bray_curtis_similarity"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S07b: bray_curtis similarity of two zero vectors returns 0.0 instead of 1.0",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "    if denom == 0.0 {\n        return 1.0;\n    }",
+        "replace": "    if denom == 0.0 {\n        return 0.0;\n    }"
+      }
+    },
+    {
+      "id": "obl-08e",
+      "segment": "src_atlas_premise",
+      "behavior": "redo2 red re-attack S08a: tested premise leaf without a test link is no longer an error -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_premise_tested_without_test_link_is_error",
+      "target_fns": [
+        "check_registry_summary",
+        "status_rules"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S08a: tested premise leaf without a test link is no longer an error",
+        "file": "crates/mizan-atlas-tools/src/atlas_premise.rs",
+        "find": "        \"tested\" => (&[\"code\", \"test\"], &[\"theorem\"], false),",
+        "replace": "        \"tested\" => (&[\"code\"], &[\"theorem\"], false),"
+      }
+    },
+    {
+      "id": "obl-08f",
+      "segment": "src_atlas_premise",
+      "behavior": "redo2 red re-attack S08b: empirical premise leaf carrying a theorem link is no longer an error -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_premise_empirical_with_theorem_link_is_error",
+      "target_fns": [
+        "check_registry_summary",
+        "status_rules"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S08b: empirical premise leaf carrying a theorem link is no longer an error",
+        "file": "crates/mizan-atlas-tools/src/atlas_premise.rs",
+        "find": "        \"empirical\" => (&[], &[\"theorem\"], true),",
+        "replace": "        \"empirical\" => (&[], &[], true),"
+      }
+    },
+    {
+      "id": "obl-09e",
+      "segment": "src_atlas_repair",
+      "behavior": "redo2 red re-attack S09a: derive: saturated-domain trust penalty removed, trust rises for full-coverage points -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_repair_derive_saturation_penalty",
+      "target_fns": [
+        "derive",
+        "parse_evidence"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S09a: derive: saturated-domain trust penalty removed, trust rises for full-coverage points",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "let saturation_penalty = if saturation >= 1.0 { 0.25 } else { 0.0 };",
+        "replace": "let saturation_penalty = if saturation >= 1.0 { 0.0 } else { 0.0 };"
+      }
+    },
+    {
+      "id": "obl-09f",
+      "segment": "src_atlas_repair",
+      "behavior": "redo2 red re-attack S09b: valid_segment_id(\"PASS\") / \"Trust\" accepted; reserved-id check becomes case-sensitive -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_repair_reserved_id_case_insensitive",
+      "target_fns": [
+        "valid_segment_id"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S09b: valid_segment_id(\"PASS\") / \"Trust\" accepted; reserved-id check becomes case-sensitive",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "if RESERVED_IDS.contains(&id.to_lowercase().as_str()) {",
+        "replace": "if RESERVED_IDS.contains(&id) {"
+      }
+    },
+    {
+      "id": "obl-10f",
+      "segment": "src_atlas_toml",
+      "behavior": "redo2 red re-attack S10b: atlas_toml -inf parses as +inf -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_atlas_toml_negative_infinity",
+      "target_fns": [
+        "parse"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S10b: atlas_toml -inf parses as +inf",
+        "file": "crates/mizan-atlas-tools/src/atlas_toml.rs",
+        "find": "            \"-inf\" => Some(f64::NEG_INFINITY),",
+        "replace": "            \"-inf\" => Some(f64::INFINITY),"
+      }
+    },
+    {
+      "id": "obl-11l",
+      "segment": "src_atlas_write",
+      "behavior": "redo2 red re-attack S11a: unobligated dedup_obj: duplicate object keys keep first value instead of last in py_repr/py_len -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_write_py_repr_duplicate_key_last_wins",
+      "target_fns": [
+        "py_repr",
+        "dedup_obj"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S11a: unobligated dedup_obj: duplicate object keys keep first value instead of last in py_repr/py_len",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "            Some(&i) => out[i].1 = v.clone(),",
+        "replace": "            Some(&i) => { let _ = i; }"
+      }
+    },
+    {
+      "id": "obl-11m",
+      "segment": "src_atlas_write",
+      "behavior": "redo2 red re-attack S11b: html_escape emits &#x27 without semicolon for single quote in svg titles -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_write_svg_single_quote_escaped",
+      "target_fns": [
+        "svg"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S11b: html_escape emits &#x27 without semicolon for single quote in svg titles",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "            '\\'' => out.push_str(\"&#x27;\"),",
+        "replace": "            '\\'' => out.push_str(\"&#x27\"),"
+      }
+    },
+    {
+      "id": "obl-12e",
+      "segment": "src_bin_atlas_remote_diff",
+      "behavior": "redo2 red re-attack S12a: remote manifest entry with bytes=0 (empty file) is refused as invalid -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_remote_diff_empty_file_bytes_zero_accepted",
+      "target_fns": [
+        "validate_remote_manifest"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S12a: remote manifest entry with bytes=0 (empty file) is refused as invalid",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs",
+        "find": "                    Value::Int(n) if *n >= 0 => {",
+        "replace": "                    Value::Int(n) if *n > 0 => {"
+      }
+    },
+    {
+      "id": "obl-12f",
+      "segment": "src_bin_atlas_remote_diff",
+      "behavior": "redo2 red re-attack S12b: readback evidence without head re-check no longer downgrades claim level -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_remote_diff_head_not_rechecked_downgrades",
+      "target_fns": [
+        "validate_remote_manifest"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S12b: readback evidence without head re-check no longer downgrades claim level",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs",
+        "find": "            if rb.get(\"head_rechecked\") != Some(&Value::Bool(true)) {",
+        "replace": "            if false && rb.get(\"head_rechecked\") != Some(&Value::Bool(true)) {"
+      }
+    },
+    {
+      "id": "obl-13e",
+      "segment": "src_bin_code_atlas",
+      "behavior": "redo2 red re-attack S13a: fast_search no longer searches Lean files -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_code_atlas_search_covers_lean_files",
+      "target_fns": [
+        "fast_search"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S13a: fast_search no longer searches Lean files",
+        "file": "crates/mizan-atlas-tools/src/bin/code_atlas.rs",
+        "find": "    files.extend(glob_files_checked(root, &cfg.lean, &cfg)?);",
+        "replace": "    let _ = &cfg.lean;"
+      }
+    },
+    {
+      "id": "obl-13f",
+      "segment": "src_bin_code_atlas",
+      "behavior": "redo2 red re-attack S13b: impact JSON rows truncated to 1 instead of 100 -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_code_atlas_impact_rows_not_truncated_to_one",
+      "target_fns": [
+        "main"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S13b: impact JSON rows truncated to 1 instead of 100",
+        "file": "crates/mizan-atlas-tools/src/bin/code_atlas.rs",
+        "find": "list.into_iter().take(100).collect()",
+        "replace": "list.into_iter().take(1).collect()"
+      }
+    },
+    {
+      "id": "obl-14f",
+      "segment": "src_bin_gen_code_map",
+      "behavior": "redo2 red re-attack S14a: stdout module_lines sums crate totals instead of module lines -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_gen_code_map_module_lines_stdout",
+      "target_fns": [
+        "main"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S14a: stdout module_lines sums crate totals instead of module lines",
+        "file": "crates/mizan-atlas-tools/src/bin/gen_code_map.rs",
+        "find": "        .filter(|n| n.get(\"kind\").and_then(|v| v.as_str()) != Some(\"crate\"))",
+        "replace": "        .filter(|n| n.get(\"kind\").and_then(|v| v.as_str()) == Some(\"crate\"))"
+      }
+    },
+    {
+      "id": "obl-14g",
+      "segment": "src_bin_gen_code_map",
+      "behavior": "redo2 red re-attack S14b: depgraph.dot rank direction changes BT to LR -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_gen_code_map_depgraph_rankdir_bt",
+      "target_fns": [
+        "main"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S14b: depgraph.dot rank direction changes BT to LR",
+        "file": "crates/mizan-atlas-tools/src/bin/gen_code_map.rs",
+        "find": "  rankdir=BT;",
+        "replace": "  rankdir=LR;"
+      }
+    },
+    {
+      "id": "obl-15e",
+      "segment": "src_globmatch",
+      "behavior": "redo2 red re-attack S15a: fnmatch class [a-c] no longer matches c (range upper bound exclusive) -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_globmatch_class_range_upper_inclusive",
+      "target_fns": [
+        "fnmatch"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S15a: fnmatch class [a-c] no longer matches c (range upper bound exclusive)",
+        "file": "crates/mizan-atlas-tools/src/globmatch.rs",
+        "find": "                    if p[i] <= n[0] && n[0] <= p[i + 2] {",
+        "replace": "                    if p[i] <= n[0] && n[0] < p[i + 2] {"
+      }
+    },
+    {
+      "id": "obl-15f",
+      "segment": "src_globmatch",
+      "behavior": "redo2 red re-attack S15b: glob ** descends into symlinked directories (symlink escape) -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_globmatch_glob_does_not_descend_symlink",
+      "target_fns": [
+        "glob_files"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S15b: glob ** descends into symlinked directories (symlink escape)",
+        "file": "crates/mizan-atlas-tools/src/globmatch.rs",
+        "find": "            if is_dir && !is_symlink {",
+        "replace": "            if is_dir {"
+      }
+    },
+    {
+      "id": "obl-17e",
+      "segment": "src_json",
+      "behavior": "redo2 red re-attack S17a: JSON surrogate-pair escape decodes to wrong code point -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_json_surrogate_pair_decodes",
+      "target_fns": [
+        "parse"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S17a: JSON surrogate-pair escape decodes to wrong code point",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "let cp = 0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00);",
+        "replace": "let cp = 0x10000 + ((hi - 0xD800) << 9) + (lo - 0xDC00);"
+      }
+    },
+    {
+      "id": "obl-17f",
+      "segment": "src_json",
+      "behavior": "redo2 red re-attack S17b: truthy(-1.5) returns false instead of true -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_json_truthy_negative_float",
+      "target_fns": [
+        "truthy",
+        "as_str",
+        "as_list",
+        "as_obj"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S17b: truthy(-1.5) returns false instead of true",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "            Value::Float(f) => *f != 0.0,",
+        "replace": "            Value::Float(f) => *f > 0.0,"
+      }
+    },
+    {
+      "id": "obl-19e",
+      "segment": "src_py",
+      "behavior": "redo2 red re-attack S19a: isoformat_valid rejects 2000-02-29 (400-year leap day) -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_py_isoformat_leap_century",
+      "target_fns": [
+        "isoformat_valid"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S19a: isoformat_valid rejects 2000-02-29 (400-year leap day)",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "            if (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400) {",
+        "replace": "            if year.is_multiple_of(4) && !year.is_multiple_of(100) {"
+      }
+    },
+    {
+      "id": "obl-19f",
+      "segment": "src_py",
+      "behavior": "redo2 red re-attack S19b: splitlines no longer splits on U+0085 NEL -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_py_splitlines_nel",
+      "target_fns": [
+        "splitlines",
+        "lower",
+        "abspath"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S19b: splitlines no longer splits on U+0085 NEL",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "            '\\n' | '\\u{b}' | '\\u{c}' | '\\u{1c}' | '\\u{1d}' | '\\u{1e}' | '\\u{85}' | '\\u{2028}'",
+        "replace": "            '\\n' | '\\u{b}' | '\\u{c}' | '\\u{1c}' | '\\u{1d}' | '\\u{1e}' | '\\u{2028}'"
+      }
+    },
+    {
+      "id": "obl-20e",
+      "segment": "src_toml",
+      "behavior": "redo2 red re-attack S20a: toml 0xff misparsed/rejected (hex radix 10) -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_toml_hex_integer_literal",
+      "target_fns": [
+        "parse"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S20a: toml 0xff misparsed/rejected (hex radix 10)",
+        "file": "crates/mizan-atlas-tools/src/toml.rs",
+        "find": "        return i64::from_str_radix(hex, 16).ok().map(TomlValue::Int);",
+        "replace": "        return i64::from_str_radix(hex, 10).ok().map(TomlValue::Int);"
+      }
+    },
+    {
+      "id": "obl-20f",
+      "segment": "src_toml",
+      "behavior": "redo2 red re-attack S20b: toml basic-string escape \\t becomes a space -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_toml_basic_string_tab_escape",
+      "target_fns": [
+        "parse"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S20b: toml basic-string escape \\t becomes a space",
+        "file": "crates/mizan-atlas-tools/src/toml.rs",
+        "find": "            't' => '\\t',",
+        "replace": "            't' => ' ',"
+      }
+    },
+    {
+      "id": "obl-21e",
+      "segment": "tests_atlas_cli",
+      "behavior": "redo2 red re-attack S21a: code_atlas --patterns no longer prints systematic patterns -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_cli_patterns_prints_systematic_patterns",
+      "target_fns": [
+        "main"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S21a: code_atlas --patterns no longer prints systematic patterns",
+        "file": "crates/mizan-atlas-tools/src/bin/code_atlas.rs",
+        "find": "    if args.flag(\"patterns\") {",
+        "replace": "    if args.flag(\"pattern\") {"
+      }
+    },
+    {
+      "id": "obl-21f",
+      "segment": "tests_atlas_cli",
+      "behavior": "redo2 red re-attack S21b: code_atlas --suggestions no longer prints suggestions -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_cli_suggestions_prints_suggestions",
+      "target_fns": [
+        "main"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S21b: code_atlas --suggestions no longer prints suggestions",
+        "file": "crates/mizan-atlas-tools/src/bin/code_atlas.rs",
+        "find": "    if args.flag(\"suggestions\") {",
+        "replace": "    if args.flag(\"suggestion\") {"
+      }
+    },
+    {
+      "id": "obl-22f",
+      "segment": "tests_atlas_repair",
+      "behavior": "redo2 red re-attack S22a: verify_segment accepts mutation_killed > mutation_total evidence -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_repair_test_killed_exceeds_total_refused",
+      "target_fns": [
+        "verify_segment"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S22a: verify_segment accepts mutation_killed > mutation_total evidence",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "    if ev.mutation_killed > ev.mutation_total {",
+        "replace": "    if false && ev.mutation_killed > ev.mutation_total {"
+      }
+    },
+    {
+      "id": "obl-22g",
+      "segment": "tests_atlas_repair",
+      "behavior": "redo2 red re-attack S22b: verify_registry accepts same code fingerprint claimed by two segments -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_repair_test_same_fingerprint_two_segments_refused",
+      "target_fns": [
+        "verify_registry"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S22b: verify_registry accepts same code fingerprint claimed by two segments",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "            if !seen_fingerprint.insert(ev.code_fingerprint.clone()) {",
+        "replace": "            if !seen_fingerprint.insert(ev.code_fingerprint.clone()) && false {"
+      }
+    },
+    {
+      "id": "obl-23f",
+      "segment": "tests_ported_atlas_remote_diff",
+      "behavior": "redo2 red re-attack S23b: manifest with exactly one evidence defect still claims remote-readback -- pinned behavior is the honest opposite",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_remote_test_one_defect_never_claims_readback",
+      "target_fns": [
+        "compare_manifests"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S23b: manifest with exactly one evidence defect still claims remote-readback",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_remote_diff.rs",
+        "find": "    let claim = if reasons.is_empty() {",
+        "replace": "    let claim = if reasons.len() <= 1 {"
+      }
+    },
+    {
+      "id": "obl-36f",
+      "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
+      "behavior": "redo2 red re-attack S26a: gate distinct-target-fn floor lowered 130 -> 10; registry below 130 distinct fn passes floor -- pinned behavior is the honest opposite",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_gate_distinct_floor_redistribution_refused",
+      "target_fns": [
+        "load_obligations"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S26a: gate distinct-target-fn floor lowered 130 -> 10",
+        "file": "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
+        "find": "    if distinct.len() < 130 {",
+        "replace": "    if distinct.len() < 10 {"
+      }
+    },
+    {
+      "id": "obl-36g",
+      "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
+      "behavior": "redo2 red re-attack S26b: gate big-segment obligation floor lowered 8 -> 4; big segment with 4..7 obligations passes floor -- pinned behavior is the honest opposite",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_gate_big_segment_floor_redistribution_refused",
+      "target_fns": [
+        "build"
+      ],
+      "planted_fault": {
+        "description": "red re-attack mutant S26b: gate big-segment obligation floor lowered 8 -> 4; big segment with 4..7 obligations passes floor",
+        "file": "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
+        "find": "        if seg.fn_count >= 50 && seg.obligation_count < 8 {",
+        "replace": "        if seg.fn_count >= 50 && seg.obligation_count < 4 {"
+      }
+    },
+    {
+      "id": "obl-36h",
+      "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
+      "behavior": "redo2 anchor strict schema: unknown field at anchor top level or in an entry, and empty external_anchor object, refuse; honest anchor verifies after restore",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_gate_anchor_unknown_field_refused",
+      "target_fns": [
+        "anchor_verify_chain",
+        "anchor_load"
+      ],
+      "planted_fault": {
+        "description": "strict schema stops refusing unknown fields",
+        "file": "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
+        "find": "        if !allowed.contains(&k.as_str()) {",
+        "replace": "        if false && !allowed.contains(&k.as_str()) {"
+      }
+    },
+    {
+      "id": "obl-36i",
+      "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
+      "behavior": "redo2 naming-inflation guard: naming extracted fns outside the test body earns no distinct credit; a fifth target_fn breaches the cap of 4",
+      "package": "mizan-gates-a",
+      "test_file": "crates/mizan-gates-a/tests/atlas_obligations_rung2.rs",
+      "test": "obl2r_gate_naming_inflation_earns_no_distinct",
+      "target_fns": [
+        "load_obligations"
+      ],
+      "planted_fault": {
+        "description": "distinct counts targets not named in the test body (naming inflation returns)",
+        "file": "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
+        "find": "                        if *body_named",
+        "replace": "                        if true || *body_named"
+      }
+    },
+    {
+      "id": "obl-24a",
+      "segment": "src_atlas_general_gate",
+      "behavior": "scan_source empty rust test is empty-test, print-only is print-only-test, honest is clean",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_general_scan_empty_and_print_kinds",
+      "target_fns": [
+        "scan_source",
+        "as_str"
+      ],
+      "planted_fault": {
+        "description": "empty-test kind label renamed",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "\"empty-test\"",
+        "replace": "\"empty_tests\""
+      }
+    },
+    {
+      "id": "obl-24b",
+      "segment": "src_atlas_general_gate",
+      "behavior": "scan_source ignore without/trivial reason flagged ignore-without-reason, reasoned ignore clean",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_general_scan_ignore_reason_gate",
+      "target_fns": [
+        "scan_source"
+      ],
+      "planted_fault": {
+        "description": "ignore kind label renamed",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "\"ignore-without-reason\"",
+        "replace": "\"ignore_without_reason\""
+      }
+    },
+    {
+      "id": "obl-24c",
+      "segment": "src_atlas_general_gate",
+      "behavior": "count_tests_in_source rust/python/js/go counts, TestMain and Testx excluded",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_general_count_tests_languages",
+      "target_fns": [
+        "count_tests_in_source"
+      ],
+      "planted_fault": {
+        "description": "js test runner base name broken",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "let mut bases: Vec<String> = [\"it\", \"test\", \"fit\", \"xit\", \"xtest\"]",
+        "replace": "let mut bases: Vec<String> = [\"it\", \"tset\", \"fit\", \"xit\", \"xtest\"]"
+      }
+    },
+    {
+      "id": "obl-24d",
+      "segment": "src_atlas_general_gate",
+      "behavior": "GateConfig validate/normalized_extensions/fingerprint deterministic and field-sensitive",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_general_config_validate_and_fingerprint",
+      "target_fns": [
+        "validate",
+        "normalized_extensions",
+        "fingerprint"
+      ],
+      "planted_fault": {
+        "description": "empty-extensions validation message changed",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "extensions is empty: nothing would be scanned",
+        "replace": "extensions empty"
+      }
+    },
+    {
+      "id": "obl-24e",
+      "segment": "src_atlas_general_gate",
+      "behavior": "Manifest try_new collapses exact duplicates, refuses conflicting, verify_internal and canonical escaping",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_general_manifest_anchor_and_canonical",
+      "target_fns": [
+        "try_new",
+        "verify_internal",
+        "to_canonical_string",
+        "compute_anchor"
+      ],
+      "planted_fault": {
+        "description": "conflicting-duplicate refusal message changed",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "conflicting manifest entries for id",
+        "replace": "duplicate manifest entries for id"
+      }
+    },
+    {
+      "id": "obl-24f",
+      "segment": "src_atlas_general_gate",
+      "behavior": "scan_tree honest tree passes with counts, silent tree fails with empty-test finding",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_general_scan_tree_honest_and_silent",
+      "target_fns": [
+        "scan_tree",
+        "passed",
+        "count_kind"
+      ],
+      "planted_fault": {
+        "description": "passed() requires more than one test",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "&& self.tests_seen > 0",
+        "replace": "&& self.tests_seen > 1"
+      }
+    },
+    {
+      "id": "obl-24g",
+      "segment": "src_atlas_general_gate",
+      "behavior": "verify_tree unchanged passes, modified file named, external anchor mismatch reported",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_general_verify_tree_drift",
+      "target_fns": [
+        "verify_tree",
+        "scan_tree"
+      ],
+      "planted_fault": {
+        "description": "external anchor comparison inverted",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": ".map(|a| a.trim().eq_ignore_ascii_case(&fresh.manifest.anchor))",
+        "replace": ".map(|a| a.trim() != fresh.manifest.anchor.as_str())"
+      }
+    },
+    {
+      "id": "obl-24h",
+      "segment": "src_atlas_general_gate",
+      "behavior": "scan_rust_source tests_seen excludes reasoned ignore, ignored_with_reason and test names recorded",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_general_scan_rust_source_counts",
+      "target_fns": [
+        "scan_rust_source"
+      ],
+      "planted_fault": {
+        "description": "test fn names recorded with suffix so honest/skipped names missing",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "scan.test_fn_names.push(name.clone());",
+        "replace": "scan.test_fn_names.push(format!(\"{name}x\"));"
+      }
+    },
+    {
+      "id": "obl-25a",
+      "segment": "src_bin_atlas_general_gate",
+      "behavior": "general gate bin --help exit 0 with usage and --macro-pin, bad arg exit 2",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_general_bin_help_and_bad_arg",
+      "target_fns": [
+        "main",
+        "parse_args"
+      ],
+      "planted_fault": {
+        "description": "usage program name changed",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_general_gate.rs",
+        "find": "usage: atlas_general_gate",
+        "replace": "usage: atlas-general-gate"
+      }
+    },
+    {
+      "id": "obl-25b",
+      "segment": "src_bin_atlas_general_gate",
+      "behavior": "general gate bin honest tree exit 0 pattern_version/tests_seen/findings/passed counts",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_general_bin_honest_tree_counts",
+      "target_fns": [
+        "run",
+        "main"
+      ],
+      "planted_fault": {
+        "description": "pattern_version count label renamed",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_general_gate.rs",
+        "find": "println!(\"pattern_version={PATTERN_VERSION}\");",
+        "replace": "println!(\"pattern-version={PATTERN_VERSION}\");"
+      }
+    },
+    {
+      "id": "obl-25c",
+      "segment": "src_bin_atlas_general_gate",
+      "behavior": "general gate bin silent tree exit 1 passed=false findings.empty-test=1 named finding",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_general_bin_silent_tree_fails_named",
+      "target_fns": [
+        "run",
+        "main"
+      ],
+      "planted_fault": {
+        "description": "passed count label renamed",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_general_gate.rs",
+        "find": "println!(\"passed={}\", report.passed());",
+        "replace": "println!(\"passed: {}\", report.passed());"
+      }
+    },
+    {
+      "id": "obl-25d",
+      "segment": "src_bin_atlas_general_gate",
+      "behavior": "general gate bin missing root exit 2 with does-not-exist error and usage",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_general_bin_missing_root_usage",
+      "target_fns": [
+        "run",
+        "one_line"
+      ],
+      "planted_fault": {
+        "description": "missing-root error message changed",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_general_gate.rs",
+        "find": "does not exist or is not a directory",
+        "replace": "is missing"
+      }
+    },
+    {
+      "id": "obl-26a",
+      "segment": "tests_atlas_behavioral_binding",
+      "behavior": "ABB hash known answers sha256/sha1/git_blob for atlas",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_behavioral_hash_known_answers",
+      "target_fns": [
+        "sha256_hex",
+        "sha1_hex",
+        "git_blob_sha"
+      ],
+      "planted_fault": {
+        "description": "sha256 initial state word altered",
+        "file": "crates/mizan-atlas-tools/src/hash.rs",
+        "find": "0x6a09e667",
+        "replace": "0x6a09e668"
+      }
+    },
+    {
+      "id": "obl-26b",
+      "segment": "tests_atlas_behavioral_binding",
+      "behavior": "ABB globmatch star/question/class/negation differential cases",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_behavioral_globmatch_classes",
+      "target_fns": [
+        "fnmatch"
+      ],
+      "planted_fault": {
+        "description": "question-mark matcher inverted",
+        "file": "crates/mizan-atlas-tools/src/globmatch.rs",
+        "find": "'?' => !n.is_empty()",
+        "replace": "'?' => n.is_empty()"
+      }
+    },
+    {
+      "id": "obl-26c",
+      "segment": "tests_atlas_behavioral_binding",
+      "behavior": "ABB json canonical dumps sort_keys/ensure_ascii and parse values",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_behavioral_json_canonical",
+      "target_fns": [
+        "parse",
+        "dumps"
+      ],
+      "planted_fault": {
+        "description": "ensure_ascii escape format changed to uppercase U",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "out.push_str(&format!(\"\\\\u{cp:04x}\"));",
+        "replace": "out.push_str(&format!(\"\\\\U{cp:04x}\"));"
+      }
+    },
+    {
+      "id": "obl-26d",
+      "segment": "tests_atlas_behavioral_binding",
+      "behavior": "ABB py lower/splitlines/repr_str known cases",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_behavioral_py_helpers",
+      "target_fns": [
+        "lower",
+        "splitlines",
+        "repr_str"
+      ],
+      "planted_fault": {
+        "description": "lower ignores the pinned lower map",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "out.push_str(LOWER_MAP[idx].1);",
+        "replace": "out.push(ch);"
+      }
+    },
+    {
+      "id": "obl-27a",
+      "segment": "tests_atlas_general_gate_cli",
+      "behavior": "CLI zero-test tree exits 1 tests_seen=0 passed=false",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_cli_zero_test_tree_fails",
+      "target_fns": [
+        "run",
+        "main"
+      ],
+      "planted_fault": {
+        "description": "scan_tree tests_seen aggregation off by one per scanned file",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "            tests_seen += scan.tests_seen;",
+        "replace": "            tests_seen += scan.tests_seen + 1;"
+      }
+    },
+    {
+      "id": "obl-27b",
+      "segment": "tests_atlas_general_gate_cli",
+      "behavior": "CLI anchor match case-insensitive passes, wrong anchor fails anchor_match=false",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_cli_anchor_case_insensitive",
+      "target_fns": [
+        "run",
+        "parse_args"
+      ],
+      "planted_fault": {
+        "description": "anchor_match label renamed",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_general_gate.rs",
+        "find": "println!(\"anchor_match={matches}\");",
+        "replace": "println!(\"anchor_matches={matches}\");"
+      }
+    },
+    {
+      "id": "obl-27c",
+      "segment": "tests_atlas_general_gate_cli",
+      "behavior": "CLI fingerprint padded correct passes, wrong fails fingerprint_match=false",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_cli_fingerprint_mismatch_fails",
+      "target_fns": [
+        "run",
+        "parse_args"
+      ],
+      "planted_fault": {
+        "description": "fingerprint_match label renamed",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_general_gate.rs",
+        "find": "println!(\"fingerprint_match={matches}\");",
+        "replace": "println!(\"fingerprint_matches={matches}\");"
+      }
+    },
+    {
+      "id": "obl-27d",
+      "segment": "tests_atlas_general_gate_cli",
+      "behavior": "CLI macro-pin exact: no pin passes honest tree, bogus pin fails naming extra",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_cli_macro_pin_exact_required",
+      "target_fns": [
+        "run",
+        "parse_args"
+      ],
+      "planted_fault": {
+        "description": "macro_pin_match label renamed",
+        "file": "crates/mizan-atlas-tools/src/bin/atlas_general_gate.rs",
+        "find": "println!(\"macro_pin_match={macro_pin_match}\");",
+        "replace": "println!(\"macro_pin_matches={macro_pin_match}\");"
+      }
+    },
+    {
+      "id": "obl-28a",
+      "segment": "tests_atlas_general_gate_oracle",
+      "behavior": "oracle_compare_snapshot multiset missing/extra with duplicates",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_oracle_compare_snapshot_multiset",
+      "target_fns": [
+        "oracle_compare_snapshot"
+      ],
+      "planted_fault": {
+        "description": "snapshot compare missing count off by one",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "for _ in have.get(id).copied().unwrap_or(0)..*count {",
+        "replace": "for _ in have.get(id).copied().unwrap_or(1)..*count {"
+      }
+    },
+    {
+      "id": "obl-28b",
+      "segment": "tests_atlas_general_gate_oracle",
+      "behavior": "oracle_snapshot_read trims lines, drops blanks, hashes exact bytes, missing refuses",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_oracle_snapshot_read_trims_and_hashes",
+      "target_fns": [
+        "oracle_snapshot_read"
+      ],
+      "planted_fault": {
+        "description": "snapshot reader keeps only blank lines",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": ".filter(|line| !line.is_empty())",
+        "replace": ".filter(|line| line.is_empty())"
+      }
+    },
+    {
+      "id": "obl-28c",
+      "segment": "tests_atlas_general_gate_oracle",
+      "behavior": "scan_source python/js/go silent kinds and honest go clean",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_oracle_scan_source_python_js_go_kinds",
+      "target_fns": [
+        "scan_source"
+      ],
+      "planted_fault": {
+        "description": "skip kind label renamed",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "\"skip-without-reason\"",
+        "replace": "\"skip_without_reason\""
+      }
+    },
+    {
+      "id": "obl-28d",
+      "segment": "tests_atlas_general_gate_oracle",
+      "behavior": "count_tests_in_source BOM rust counted, other language zero, reasoned ignore excluded",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_oracle_count_tests_bom_and_other",
+      "target_fns": [
+        "count_tests_in_source"
+      ],
+      "planted_fault": {
+        "description": "count_tests_in_source returns zero for rust source",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "return scan_rust_source(id, source, &GateConfig::default()).tests_seen;",
+        "replace": "return 0;"
+      }
+    },
+    {
+      "id": "obl-29a",
+      "segment": "tests_atlas_obligations",
+      "behavior": "rung-1 argparse parse_py_int underscores/sign/trim/invalid",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_obligations_argparse_int",
+      "target_fns": [
+        "parse_py_int"
+      ],
+      "planted_fault": {
+        "description": "parse_py_int drops the sign",
+        "file": "crates/mizan-atlas-tools/src/argparse.rs",
+        "find": "Some(sign * val)",
+        "replace": "Some(val)"
+      }
+    },
+    {
+      "id": "obl-29b",
+      "segment": "tests_atlas_obligations",
+      "behavior": "rung-1 atlas_gate sorry_atoms outside comments sorted, honest clean",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_obligations_gate_sorry_atoms",
+      "target_fns": [
+        "sorry_atoms"
+      ],
+      "planted_fault": {
+        "description": "sorry atoms prefixed",
+        "file": "crates/mizan-atlas-tools/src/atlas_gate.rs",
+        "find": "found.insert(word.to_string());",
+        "replace": "found.insert(format!(\"atom:{word}\"));"
+      }
+    },
+    {
+      "id": "obl-29c",
+      "segment": "tests_atlas_obligations",
+      "behavior": "rung-1 atlas_graph nid stable kind:16hex, distinct keys, bad kind refuses",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_obligations_graph_nid",
+      "target_fns": [
+        "nid"
+      ],
+      "planted_fault": {
+        "description": "nid kind validation weakened",
+        "file": "crates/mizan-atlas-tools/src/atlas_graph.rs",
+        "find": "if kind.is_empty() || kind.contains(':')",
+        "replace": "if kind.is_empty() && kind.contains(':')"
+      }
+    },
+    {
+      "id": "obl-29d",
+      "segment": "tests_atlas_obligations",
+      "behavior": "rung-1 atlas_modes py_round half-even and infinity passthrough",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_obligations_modes_py_round",
+      "target_fns": [
+        "py_round"
+      ],
+      "planted_fault": {
+        "description": "py_round finite check inverted",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "if !x.is_finite() {",
+        "replace": "if x.is_finite() {"
+      }
+    },
+    {
+      "id": "obl-29e",
+      "segment": "tests_atlas_obligations",
+      "behavior": "rung-1 atlas_repair valid_segment_id accepts id, rejects empty/space/slash",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_obligations_repair_valid_segment_id",
+      "target_fns": [
+        "valid_segment_id"
+      ],
+      "planted_fault": {
+        "description": "segment id length cap lowered to 2",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "id.chars().count() > 128",
+        "replace": "id.chars().count() > 2"
+      }
+    },
+    {
+      "id": "obl-29f",
+      "segment": "tests_atlas_obligations",
+      "behavior": "rung-1 atlas_toml parse nested package/dependencies tables, malformed refuses",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_obligations_toml_parse",
+      "target_fns": [
+        "parse"
+      ],
+      "planted_fault": {
+        "description": "atlas_toml integer values incremented",
+        "file": "crates/mizan-atlas-tools/src/atlas_toml.rs",
+        "find": "return Ok(TomlValue::Int(sign * v));",
+        "replace": "return Ok(TomlValue::Int(sign * v + 1));"
+      }
+    },
+    {
+      "id": "obl-29g",
+      "segment": "tests_atlas_obligations",
+      "behavior": "rung-1 json numbers/bool/null/float parse and list dumps, malformed refuses",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_obligations_json_numbers",
+      "target_fns": [
+        "parse",
+        "dumps"
+      ],
+      "planted_fault": {
+        "description": "json float parse incremented",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "Ok(Value::Float(text.parse().unwrap_or(f64::NAN)))",
+        "replace": "Ok(Value::Float(text.parse().unwrap_or(f64::NAN) + 1.0))"
+      }
+    },
+    {
+      "id": "obl-29h",
+      "segment": "tests_atlas_obligations",
+      "behavior": "rung-1 hash sha256 empty/mizan known answers and glob surface",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_obligations_hash_glob_surface",
+      "target_fns": [
+        "sha256_hex",
+        "fnmatch"
+      ],
+      "planted_fault": {
+        "description": "sha256 round constant altered",
+        "file": "crates/mizan-atlas-tools/src/hash.rs",
+        "find": "0x71374491",
+        "replace": "0x71374492"
+      }
+    },
+    {
+      "id": "obl-30a",
+      "segment": "tests_atlas_obligations_lib",
+      "behavior": "lib surface atlas_general_gate public and count_tests_in_source counts one test",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_lib.rs",
+      "test": "obl10_lib_surface_general_gate_public",
+      "target_fns": [
+        "atlas_general_gate::count_tests_in_source"
+      ],
+      "planted_fault": {
+        "description": "count_tests_in_source returns zero for rust source",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "return scan_rust_source(id, source, &GateConfig::default()).tests_seen;",
+        "replace": "return 0;"
+      }
+    },
+    {
+      "id": "obl-30b",
+      "segment": "tests_atlas_obligations_lib",
+      "behavior": "lib surface atlas_contract/atlas_gate public, sorry_atoms finds sorry atom",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_lib.rs",
+      "test": "obl10_lib_surface_contract_gate_public",
+      "target_fns": [
+        "atlas_gate::sorry_atoms"
+      ],
+      "planted_fault": {
+        "description": "sorry_atoms returns no atoms",
+        "file": "crates/mizan-atlas-tools/src/atlas_gate.rs",
+        "find": "pub fn sorry_atoms(text: &str) -> Vec<String> {",
+        "replace": "pub fn sorry_atoms(text: &str) -> Vec<String> {\n    if !text.is_empty() { return Vec::new(); }"
+      }
+    },
+    {
+      "id": "obl-30c",
+      "segment": "tests_atlas_obligations_lib",
+      "behavior": "lib surface atlas_toml/toml public and both parse a = 1",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_lib.rs",
+      "test": "obl10_lib_surface_toml_parsers_public",
+      "target_fns": [
+        "atlas_toml::parse",
+        "toml::parse"
+      ],
+      "planted_fault": {
+        "description": "toml parse rejects every document",
+        "file": "crates/mizan-atlas-tools/src/toml.rs",
+        "find": "pub fn parse(src: &str) -> Result<Vec<(String, TomlValue)>, String> {",
+        "replace": "pub fn parse(src: &str) -> Result<Vec<(String, TomlValue)>, String> {\n    if !src.is_empty() { return Err(\"planted\".to_string()); }"
+      }
+    },
+    {
+      "id": "obl-30d",
+      "segment": "tests_atlas_obligations_lib",
+      "behavior": "lib surface hash/globmatch/json/py/argparse public and callable",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_lib.rs",
+      "test": "obl10_lib_surface_foundation_public",
+      "target_fns": [
+        "py::lower",
+        "globmatch::fnmatch",
+        "argparse::parse_py_int"
+      ],
+      "planted_fault": {
+        "description": "hash dropped from public lib surface",
+        "file": "crates/mizan-atlas-tools/src/lib.rs",
+        "find": "pub mod hash;",
+        "replace": "pub(crate) mod hash;"
+      }
+    },
+    {
+      "id": "obl-31a",
+      "segment": "tests_atlas_obligations_rung2",
+      "behavior": "rung-2 argparse parse_py_int multi-underscore and invalid forms",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl10_rung2_argparse_prefix_and_int",
+      "target_fns": [
+        "parse_py_int"
+      ],
+      "planted_fault": {
+        "description": "underscore adjacency check inverted",
+        "file": "crates/mizan-atlas-tools/src/argparse.rs",
+        "find": "if prev_underscore {",
+        "replace": "if !prev_underscore {"
+      }
+    },
+    {
+      "id": "obl-31b",
+      "segment": "tests_atlas_obligations_rung2",
+      "behavior": "rung-2 hash sha1 empty and sha256 abc known answers",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl10_rung2_hash_sha1_vectors",
+      "target_fns": [
+        "sha1_hex",
+        "sha256_hex"
+      ],
+      "planted_fault": {
+        "description": "sha1 initial state word altered",
+        "file": "crates/mizan-atlas-tools/src/hash.rs",
+        "find": "0xefcdab89",
+        "replace": "0xefcdab88"
+      }
+    },
+    {
+      "id": "obl-31c",
+      "segment": "tests_atlas_obligations_rung2",
+      "behavior": "rung-2 globmatch star/question path cases",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl10_rung2_glob_star_question",
+      "target_fns": [
+        "fnmatch"
+      ],
+      "planted_fault": {
+        "description": "globmatch literal comparison inverted",
+        "file": "crates/mizan-atlas-tools/src/globmatch.rs",
+        "find": "c => !n.is_empty() && n[0] == c",
+        "replace": "c => !n.is_empty() && n[0] != c"
+      }
+    },
+    {
+      "id": "obl-31d",
+      "segment": "tests_atlas_obligations_rung2",
+      "behavior": "rung-2 json escape roundtrip and malformed refusal",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl10_rung2_json_escape_roundtrip",
+      "target_fns": [
+        "parse",
+        "dumps"
+      ],
+      "planted_fault": {
+        "description": "json dumps backslash escape broken",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "'\\\\' => out.push_str(\"\\\\\\\\\"),",
+        "replace": "'\\\\' => out.push_str(\"\\\\\"),"
+      }
+    },
+    {
+      "id": "obl-31e",
+      "segment": "tests_atlas_obligations_rung2",
+      "behavior": "rung-2 py lower/repr_str/repr_str_list cases",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl10_rung2_py_repr_lower",
+      "target_fns": [
+        "lower",
+        "repr_str",
+        "repr_str_list"
+      ],
+      "planted_fault": {
+        "description": "repr_str_list separator changed",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "inner.join(\", \")",
+        "replace": "inner.join(\"; \")"
+      }
+    },
+    {
+      "id": "obl-31f",
+      "segment": "tests_atlas_obligations_rung2",
+      "behavior": "rung-2 atlas_modes py_round half-even negative and ndigits",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl10_rung2_modes_round_half_even",
+      "target_fns": [
+        "py_round"
+      ],
+      "planted_fault": {
+        "description": "py_round input incremented",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "pub fn py_round(x: f64, ndigits: usize) -> f64 {",
+        "replace": "pub fn py_round(x: f64, ndigits: usize) -> f64 {\n    let x = x + 1.0;"
+      }
+    },
+    {
+      "id": "obl-31g",
+      "segment": "tests_atlas_obligations_rung2",
+      "behavior": "rung-2 atlas_repair valid_segment_id length bounds and dot rejection",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl10_rung2_repair_segment_id_bounds",
+      "target_fns": [
+        "valid_segment_id"
+      ],
+      "planted_fault": {
+        "description": "segment id charset swaps dash for dot",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "(c.is_alphanumeric() || c == '-' || c == '_')",
+        "replace": "(c.is_alphanumeric() || c == '.' || c == '_')"
+      }
+    },
+    {
+      "id": "obl-31h",
+      "segment": "tests_atlas_obligations_rung2",
+      "behavior": "rung-2 general gate PATTERN_VERSION and count_tests surface",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl10_rung2_general_gate_count_surface",
+      "target_fns": [
+        "count_tests_in_source"
+      ],
+      "planted_fault": {
+        "description": "pattern version bumped without lock",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "pub const PATTERN_VERSION: u32 = 11",
+        "replace": "pub const PATTERN_VERSION: u32 = 12"
+      }
+    },
+    {
+      "id": "obl-32a",
+      "segment": "tests_atlas_partition_binding",
+      "behavior": "partition sha256 length residues 55/56/64/65 known answers",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_partition_hash_length_residues",
+      "target_fns": [
+        "sha256_hex"
+      ],
+      "planted_fault": {
+        "description": "sha256 round constant altered",
+        "file": "crates/mizan-atlas-tools/src/hash.rs",
+        "find": "0xe9b5dba5",
+        "replace": "0xe9b5dba6"
+      }
+    },
+    {
+      "id": "obl-32b",
+      "segment": "tests_atlas_partition_binding",
+      "behavior": "partition globmatch exhaustive small alphabet counts",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_partition_glob_exhaustive_small",
+      "target_fns": [
+        "fnmatch"
+      ],
+      "planted_fault": {
+        "description": "globmatch star arm renamed so star is literal",
+        "file": "crates/mizan-atlas-tools/src/globmatch.rs",
+        "find": "        '*' => {",
+        "replace": "        '#' => {"
+      }
+    },
+    {
+      "id": "obl-32c",
+      "segment": "tests_atlas_partition_binding",
+      "behavior": "partition json i64 extremes and depth-50 nesting structure",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_partition_json_depth_and_i64",
+      "target_fns": [
+        "parse"
+      ],
+      "planted_fault": {
+        "description": "json integer parse incremented",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "match text.parse::<i64>() {",
+        "replace": "match text.parse::<i64>().map(|i| i + 1) {"
+      }
+    },
+    {
+      "id": "obl-32d",
+      "segment": "tests_atlas_partition_binding",
+      "behavior": "partition json float dumps and py splitlines boundaries",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_partition_py_float_splitlines",
+      "target_fns": [
+        "dumps",
+        "splitlines"
+      ],
+      "planted_fault": {
+        "description": "json float dumps incremented",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "Value::Float(f) => out.push_str(&py_float(*f)),",
+        "replace": "Value::Float(f) => out.push_str(&py_float(*f + 1.0)),"
+      }
+    },
+    {
+      "id": "obl-33a",
+      "segment": "tests_atlas_scoped_binding",
+      "behavior": "scoped json i64 boundary accepted, outside i64 typed refusal",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_scoped_json_i64_boundary_refusal",
+      "target_fns": [
+        "parse"
+      ],
+      "planted_fault": {
+        "description": "out-of-i64 integers saturate instead of typed refusal",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "Err(_) => Err(self.err(\n                    \"Integer outside i64 range (scoped out, LOCK4 D')\",\n                    start,\n                )),",
+        "replace": "Err(_) => Ok(Value::Int(i64::MAX)),"
+      }
+    },
+    {
+      "id": "obl-33b",
+      "segment": "tests_atlas_scoped_binding",
+      "behavior": "scoped json depth 100 accepted, depth 200 refused by cap",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_scoped_json_depth_cap",
+      "target_fns": [
+        "parse"
+      ],
+      "planted_fault": {
+        "description": "json depth cap raised by 200",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "if self.depth >= MAX_DEPTH {",
+        "replace": "if self.depth >= MAX_DEPTH + 200 {"
+      }
+    },
+    {
+      "id": "obl-33c",
+      "segment": "tests_atlas_scoped_binding",
+      "behavior": "scoped py lower Greek/Cyrillic and repr_str tab/quote subset",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_scoped_py_lower_repr_subset",
+      "target_fns": [
+        "lower",
+        "repr_str"
+      ],
+      "planted_fault": {
+        "description": "repr_str tab escape changed",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "'\\t' => out.push_str(\"\\\\t\"),",
+        "replace": "'\\t' => out.push_str(\"\\\\r\"),"
+      }
+    },
+    {
+      "id": "obl-33d",
+      "segment": "tests_atlas_scoped_binding",
+      "behavior": "scoped globmatch class negation/range/question cases",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_scoped_glob_class_negation",
+      "target_fns": [
+        "fnmatch"
+      ],
+      "planted_fault": {
+        "description": "globmatch class negation marker broken",
+        "file": "crates/mizan-atlas-tools/src/globmatch.rs",
+        "find": "let neg = if i < p.len() && (p[i] == '!' || p[i] == '^')",
+        "replace": "let neg = if i < p.len() && (p[i] == '?' || p[i] == '^')"
+      }
+    },
+    {
+      "id": "obl-r11-01",
+      "segment": "src_json",
+      "behavior": "obj builds object preserving named pairs",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_json_obj_s_float_repr_cmp",
+      "target_fns": [
+        "obj"
+      ],
+      "planted_fault": {
+        "description": "obj drops first pair",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "Value::Obj(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())",
+        "replace": "Value::Obj(pairs.into_iter().skip(1).map(|(k, v)| (k.to_string(), v)).collect())"
+      }
+    },
+    {
+      "id": "obl-r11-02",
+      "segment": "src_json",
+      "behavior": "s builds exact string value",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_json_obj_s_float_repr_cmp",
+      "target_fns": [
+        "s"
+      ],
+      "planted_fault": {
+        "description": "s uppercases value",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "pub fn s(v: &str) -> Value {\n    Value::Str(v.to_string())",
+        "replace": "pub fn s(v: &str) -> Value {\n    Value::Str(v.to_uppercase())"
+      }
+    },
+    {
+      "id": "obl-r11-03",
+      "segment": "src_json",
+      "behavior": "py_float_repr renders inf/nan Python style",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_json_obj_s_float_repr_cmp",
+      "target_fns": [
+        "py_float_repr"
+      ],
+      "planted_fault": {
+        "description": "py_float_repr renders Infinity",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "return if f > 0.0 { \"inf\".into() } else { \"-inf\".into() };",
+        "replace": "return if f > 0.0 { \"Infinity\".into() } else { \"-inf\".into() };"
+      }
+    },
+    {
+      "id": "obl-r11-04",
+      "segment": "src_json",
+      "behavior": "cmp_str is codepoint ordering",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_json_obj_s_float_repr_cmp",
+      "target_fns": [
+        "cmp_str"
+      ],
+      "planted_fault": {
+        "description": "cmp_str reversed",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "pub fn cmp_str(a: &str, b: &str) -> Ordering {\n    a.cmp(b)",
+        "replace": "pub fn cmp_str(a: &str, b: &str) -> Ordering {\n    b.cmp(a)"
+      }
+    },
+    {
+      "id": "obl-r11-05",
+      "segment": "src_py",
+      "behavior": "os_error renders errno/strerror/path Python style",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_py_os_error_and_now_stamps",
+      "target_fns": [
+        "os_error"
+      ],
+      "planted_fault": {
+        "description": "os_error drops errno label",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "Some(p) => format!(\"[Errno {errno}] {msg}: {}\", repr_str(p)),",
+        "replace": "Some(p) => format!(\"[Error {errno}] {msg}: {}\", repr_str(p)),"
+      }
+    },
+    {
+      "id": "obl-r11-06",
+      "segment": "src_py",
+      "behavior": "now_unix returns current epoch seconds and micros",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_py_os_error_and_now_stamps",
+      "target_fns": [
+        "now_unix"
+      ],
+      "planted_fault": {
+        "description": "now_unix zeroes seconds",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "(dur.as_secs() as i64, dur.subsec_micros())",
+        "replace": "(0, dur.subsec_micros())"
+      }
+    },
+    {
+      "id": "obl-r11-07",
+      "segment": "src_py",
+      "behavior": "now_isoformat_utc renders UTC isoformat with +00:00",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_py_os_error_and_now_stamps",
+      "target_fns": [
+        "now_isoformat_utc"
+      ],
+      "planted_fault": {
+        "description": "isoformat offset wrong",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "format!(\"{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}.{micros:06}+00:00\")",
+        "replace": "format!(\"{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}.{micros:06}+01:00\")"
+      }
+    },
+    {
+      "id": "obl-r11-08",
+      "segment": "src_py",
+      "behavior": "now_stamp_utc renders minute stamp with UTC suffix",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_py_os_error_and_now_stamps",
+      "target_fns": [
+        "now_stamp_utc"
+      ],
+      "planted_fault": {
+        "description": "stamp suffix GMT",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "format!(\"{y:04}-{mo:02}-{d:02} {h:02}:{mi:02} UTC\")",
+        "replace": "format!(\"{y:04}-{mo:02}-{d:02} {h:02}:{mi:02} GMT\")"
+      }
+    },
+    {
+      "id": "obl-r11-09",
+      "segment": "src_atlas_modes",
+      "behavior": "load_audit_baseline rejects schema other than 1 and roundtrips hashes",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_modes_audit_baseline_roundtrip",
+      "target_fns": [
+        "load_audit_baseline"
+      ],
+      "planted_fault": {
+        "description": "baseline schema check inverted",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "if !schema_is_one {",
+        "replace": "if schema_is_one {"
+      }
+    },
+    {
+      "id": "obl-r11-10",
+      "segment": "src_atlas_modes",
+      "behavior": "audit_baseline_document collects file nodes only with schema 1",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_modes_audit_baseline_roundtrip",
+      "target_fns": [
+        "audit_baseline_document"
+      ],
+      "planted_fault": {
+        "description": "baseline document schema 2",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "    Ok(obj(vec![\n        (\"schema\", Value::Int(1)),\n        (\"files\", Value::Obj(files)),\n    ]))",
+        "replace": "    Ok(obj(vec![\n        (\"schema\", Value::Int(2)),\n        (\"files\", Value::Obj(files)),\n    ]))"
+      }
+    },
+    {
+      "id": "obl-r11-11",
+      "segment": "src_atlas_modes",
+      "behavior": "baseline_write_payload prints exact file count",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_modes_audit_baseline_roundtrip",
+      "target_fns": [
+        "baseline_write_payload"
+      ],
+      "planted_fault": {
+        "description": "baseline payload count off by one",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "(\"files\", Value::Int(files_len as i64)),",
+        "replace": "(\"files\", Value::Int(files_len as i64 + 1)),"
+      }
+    },
+    {
+      "id": "obl-r11-12",
+      "segment": "src_atlas_modes",
+      "behavior": "audit_mode returns built security audit",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_modes_audit_baseline_roundtrip",
+      "target_fns": [
+        "audit_mode"
+      ],
+      "planted_fault": {
+        "description": "audit_mode drops built audit",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "        get_or(data, \"security_audit\", &empty)?.clone(),\n    )]))\n}\n\n/// `--baseline PATH`",
+        "replace": "        empty.clone(),\n    )]))\n}\n\n/// `--baseline PATH`"
+      }
+    },
+    {
+      "id": "obl-r11-13",
+      "segment": "src_atlas_modes",
+      "behavior": "fuzz_harnesses discovers only rust test fuzz harnesses with crate",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_modes_fuzz_harness_discovery_and_wrappers",
+      "target_fns": [
+        "fuzz_harnesses"
+      ],
+      "planted_fault": {
+        "description": "harness test_target wrong",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "(\"test_target\", s(&stem)),",
+        "replace": "(\"test_target\", s(\"wrong_target\")),"
+      }
+    },
+    {
+      "id": "obl-r11-14",
+      "segment": "src_atlas_modes",
+      "behavior": "harness_for requires stem-token overlap and picks matching harness",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_modes_fuzz_harness_discovery_and_wrappers",
+      "target_fns": [
+        "harness_for"
+      ],
+      "planted_fault": {
+        "description": "harness_for rejects overlapping harness",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "        if overlap == 0 {\n            continue;\n        }",
+        "replace": "        if overlap > 0 {\n            continue;\n        }"
+      }
+    },
+    {
+      "id": "obl-r11-15",
+      "segment": "src_atlas_modes",
+      "behavior": "validate_fuzz_command allowlists exact cargo test --locked shape",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_modes_fuzz_harness_discovery_and_wrappers",
+      "target_fns": [
+        "validate_fuzz_command"
+      ],
+      "planted_fault": {
+        "description": "fuzz command accepts --release instead of --locked",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "&& items[6].as_str() == Some(\"--locked\")",
+        "replace": "&& items[6].as_str() == Some(\"--release\")"
+      }
+    },
+    {
+      "id": "obl-r11-16",
+      "segment": "src_atlas_modes",
+      "behavior": "suggestions_mode and fuzz_plan_mode keep unproven warning and plan",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_modes_fuzz_harness_discovery_and_wrappers",
+      "target_fns": [
+        "suggestions_mode",
+        "fuzz_plan_mode"
+      ],
+      "planted_fault": {
+        "description": "suggestions warning claims proven",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "\"unproven suggestions only; not edges, deviation, \\",
+        "replace": "\"proven suggestions; edges, deviation, \\"
+      }
+    },
+    {
+      "id": "obl-r11-17",
+      "segment": "src_atlas_repair",
+      "behavior": "verify_segment passes honest record with calibration",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_repair_ledger_and_registry_segment_credit",
+      "target_fns": [
+        "verify_segment"
+      ],
+      "planted_fault": {
+        "description": "verify_segment inverts pass",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "    let failing = intersect(&gates);\n    (failing.is_empty(), reasons, Some(cal))",
+        "replace": "    let failing = intersect(&gates);\n    (!failing.is_empty(), reasons, Some(cal))"
+      }
+    },
+    {
+      "id": "obl-r11-18",
+      "segment": "src_atlas_repair",
+      "behavior": "verify_registry rejects duplicate semantic identity",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_repair_ledger_and_registry_segment_credit",
+      "target_fns": [
+        "verify_registry"
+      ],
+      "planted_fault": {
+        "description": "registry duplicate check disabled",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "if !seen_semantic.insert(sid) {",
+        "replace": "if seen_semantic.insert(sid) {"
+      }
+    },
+    {
+      "id": "obl-r11-19",
+      "segment": "src_atlas_repair",
+      "behavior": "freshness ledger records only verified segment and is_fresh matches identity",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_repair_ledger_and_registry_segment_credit",
+      "target_fns": [
+        "verify_and_record",
+        "is_fresh"
+      ],
+      "planted_fault": {
+        "description": "is_fresh matches wrong identity",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": ".any(|(id, sid)| id == segment_id && sid == semantic)",
+        "replace": ".any(|(id, sid)| id == segment_id && sid != semantic)"
+      }
+    },
+    {
+      "id": "obl-r11-20",
+      "segment": "src_atlas_repair",
+      "behavior": "freshness ledger new/len/is_empty track recorded entries",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_repair_ledger_and_registry_segment_credit",
+      "target_fns": [
+        "new",
+        "len",
+        "is_empty"
+      ],
+      "planted_fault": {
+        "description": "ledger len off by one",
+        "file": "crates/mizan-atlas-tools/src/atlas_repair.rs",
+        "find": "    pub fn len(&self) -> usize {\n        self.entries.len()",
+        "replace": "    pub fn len(&self) -> usize {\n        self.entries.len() + 1"
+      }
+    },
+    {
+      "id": "obl-r11-21",
+      "segment": "src_atlas_gate",
+      "behavior": "RegistryReport is_clean iff no bad entries",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_gate_registry_report_clean_anchored",
+      "target_fns": [
+        "is_clean"
+      ],
+      "planted_fault": {
+        "description": "is_clean inverted",
+        "file": "crates/mizan-atlas-tools/src/atlas_gate.rs",
+        "find": "    pub fn is_clean(&self) -> bool {\n        self.bad.is_empty()",
+        "replace": "    pub fn is_clean(&self) -> bool {\n        !self.bad.is_empty()"
+      }
+    },
+    {
+      "id": "obl-r11-22",
+      "segment": "src_atlas_gate",
+      "behavior": "RegistryReport is_anchored_clean requires anchor and clean",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_gate_registry_report_clean_anchored",
+      "target_fns": [
+        "is_anchored_clean"
+      ],
+      "planted_fault": {
+        "description": "anchored clean ignores anchor",
+        "file": "crates/mizan-atlas-tools/src/atlas_gate.rs",
+        "find": "self.anchor_present && self.bad.is_empty()",
+        "replace": "self.anchor_present || self.bad.is_empty()"
+      }
+    },
+    {
+      "id": "obl-r11-23",
+      "segment": "src_atlas_gate",
+      "behavior": "make_binding_record binds segment contents for registry verification",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_gate_registry_report_clean_anchored",
+      "target_fns": [
+        "make_binding_record"
+      ],
+      "planted_fault": {
+        "description": "binding record verdict forced reject",
+        "file": "crates/mizan-atlas-tools/src/atlas_gate.rs",
+        "find": "gate_verdict: content.gate_verdict.clone(),",
+        "replace": "gate_verdict: \"reject\".to_string(),"
+      }
+    },
+    {
+      "id": "obl-r11-24",
+      "segment": "src_atlas_gate",
+      "behavior": "registry_root_hash anchors exact binding set",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_gate_registry_report_clean_anchored",
+      "target_fns": [
+        "registry_root_hash"
+      ],
+      "planted_fault": {
+        "description": "root hash over empty buffer",
+        "file": "crates/mizan-atlas-tools/src/atlas_gate.rs",
+        "find": "    sha256_hex(&buf)\n}\n\n/// Registry verification report.",
+        "replace": "    sha256_hex(&[])\n}\n\n/// Registry verification report."
+      }
+    },
+    {
+      "id": "obl-r11-25",
+      "segment": "src_atlas_write",
+      "behavior": "fingerprint is sha256 hex and changes with source",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_write_fingerprint_cache_scip_cargo",
+      "target_fns": [
+        "fingerprint"
+      ],
+      "planted_fault": {
+        "description": "fingerprint constant over empty stream",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "Ok(sha256_hex(&stream))",
+        "replace": "Ok(sha256_hex(&stream[..0]))"
+      }
+    },
+    {
+      "id": "obl-r11-26",
+      "segment": "src_atlas_write",
+      "behavior": "build_cached writes atlas-graph-cache.json and serves cached graph",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_write_fingerprint_cache_scip_cargo",
+      "target_fns": [
+        "build_cached"
+      ],
+      "planted_fault": {
+        "description": "cache file renamed",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "let cache = out.join(\"atlas-graph-cache.json\");",
+        "replace": "let cache = out.join(\"atlas-graph-cache-renamed.json\");"
+      }
+    },
+    {
+      "id": "obl-r11-27",
+      "segment": "src_atlas_write",
+      "behavior": "cargo_binary finds cargo on PATH",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_write_fingerprint_cache_scip_cargo",
+      "target_fns": [
+        "cargo_binary"
+      ],
+      "planted_fault": {
+        "description": "cargo_binary looks for wrong name",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "let candidate = dir.join(\"cargo\");",
+        "replace": "let candidate = dir.join(\"cargo-xyz-absent\");"
+      }
+    },
+    {
+      "id": "obl-r11-28",
+      "segment": "src_atlas_write",
+      "behavior": "run_scip creates output parent and names rust-analyzer on failure",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_write_fingerprint_cache_scip_cargo",
+      "target_fns": [
+        "run_scip"
+      ],
+      "planted_fault": {
+        "description": "run_scip does not create parent",
+        "file": "crates/mizan-atlas-tools/src/atlas_write.rs",
+        "find": "std::fs::create_dir_all(parent)\n                .map_err(|e| os_err(&e, Some(&parent.to_string_lossy())))?;",
+        "replace": "std::fs::remove_dir_all(parent)\n                .map_err(|e| os_err(&e, Some(&parent.to_string_lossy())))?;"
+      }
+    },
+    {
+      "id": "obl-r11-29",
+      "segment": "src_atlas_contract",
+      "behavior": "build_record sets all three links Unbound",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_contract_build_record_unbound_links",
+      "target_fns": [
+        "build_record"
+      ],
+      "planted_fault": {
+        "description": "build_record claims code-ir link verified",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "code_ir_link: LinkStatus::Unbound,",
+        "replace": "code_ir_link: LinkStatus::Verified,"
+      }
+    },
+    {
+      "id": "obl-r11-30",
+      "segment": "src_atlas_contract",
+      "behavior": "build_record derives binding hash",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_contract_build_record_unbound_links",
+      "target_fns": [
+        "build_record"
+      ],
+      "planted_fault": {
+        "description": "build_record leaves binding empty",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "record.binding = compute_binding(&record);",
+        "replace": "record.binding = String::new();"
+      }
+    },
+    {
+      "id": "obl-r11-31",
+      "segment": "src_atlas_contract",
+      "behavior": "build_record derives complete explanation facts",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_contract_build_record_unbound_links",
+      "target_fns": [
+        "build_record"
+      ],
+      "planted_fault": {
+        "description": "build_record leaves explanation empty",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "record.explanation_facts = required_facts(&record);",
+        "replace": "record.explanation_facts = Vec::new();"
+      }
+    },
+    {
+      "id": "obl-r11-32",
+      "segment": "src_atlas_contract",
+      "behavior": "build_record encodes non-empty canonical bytes",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_contract_build_record_unbound_links",
+      "target_fns": [
+        "build_record"
+      ],
+      "planted_fault": {
+        "description": "build_record drops encoded bytes",
+        "file": "crates/mizan-atlas-tools/src/atlas_contract.rs",
+        "find": "        bytes,\n        proof: proof.to_string(),",
+        "replace": "        bytes: Vec::new(),\n        proof: proof.to_string(),"
+      }
+    },
+    {
+      "id": "obl-r11-33",
+      "segment": "tests_atlas_scoped_binding",
+      "behavior": "scoped py_float_repr nan rendering",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_json_obj_s_float_repr_cmp",
+      "target_fns": [
+        "py_float_repr"
+      ],
+      "planted_fault": {
+        "description": "py_float_repr renders NaN",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "return \"nan\".into();",
+        "replace": "return \"NaN\".into();"
+      }
+    },
+    {
+      "id": "obl-r11-34",
+      "segment": "tests_atlas_scoped_binding",
+      "behavior": "scoped os_error without path rendering",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl11_py_os_error_and_now_stamps",
+      "target_fns": [
+        "os_error"
+      ],
+      "planted_fault": {
+        "description": "os_error no-path drops errno",
+        "file": "crates/mizan-atlas-tools/src/py.rs",
+        "find": "None => format!(\"[Errno {errno}] {msg}\"),",
+        "replace": "None => format!(\"{msg}\"),"
+      }
+    },
+    {
+      "id": "obl-r11-35",
+      "segment": "tests_atlas_scoped_binding",
+      "behavior": "scoped globmatch question mark matches exactly one char",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_scoped_glob_class_negation",
+      "target_fns": [
+        "fnmatch"
+      ],
+      "planted_fault": {
+        "description": "globmatch ? matches any number of chars",
+        "file": "crates/mizan-atlas-tools/src/globmatch.rs",
+        "find": "'?' => !n.is_empty() && fnmatch_inner(&n[1..], &p[1..]),",
+        "replace": "'?' => (0..=n.len()).any(|k| fnmatch_inner(&n[k..], &p[1..])),"
+      }
+    },
+    {
+      "id": "obl-r11-36",
+      "segment": "tests_atlas_scoped_binding",
+      "behavior": "scoped json depth cap boundary",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
+      "test": "obl10_scoped_json_depth_cap",
+      "target_fns": [
+        "parse"
+      ],
+      "planted_fault": {
+        "description": "json depth cap lowered by 100",
+        "file": "crates/mizan-atlas-tools/src/json.rs",
+        "find": "if self.depth >= MAX_DEPTH {",
+        "replace": "if self.depth >= MAX_DEPTH - 100 {"
+      }
+    }
+  ]
+}

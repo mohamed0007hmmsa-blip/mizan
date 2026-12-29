@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/mizan-gates-a/src/axiom_gate.rs` (1293 lines, 27 functions, 0 inline tests at snapshot)
+- **Segment:** `crates/mizan-gates-a/src/axiom_gate.rs` (1293 lines, 27 functions, 0 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-gates-a`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
 - **Source SHA-256 at classification:** `eb2ff056e917eb00b4b485ccb71918cab2ada4869b813161b867c722b8e30860`
@@ -20,8 +20,9 @@ Checker-hole axiom gate: generated #print axioms for every extracted declaration
 
 Syntactic extraction, not elaborator-based; anonymous instance/example and macro-generated declarations have warning backstop only; 47 allowlist entries need human review.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify
