@@ -12,3 +12,6 @@
 #![warn(missing_docs)]
 
 pub mod drawing;
+
+/// Re-exported saturation observability (per-call exhaustion count).
+pub use drawing::propagation_saturation_count;

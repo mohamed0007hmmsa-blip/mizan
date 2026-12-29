@@ -7,7 +7,9 @@
 //! (2026-12-25): the scorer accepts exactly the taught DSL
 //! grammar (`dsl::gate_read_description`), economy2 =
 //! min(1.25, search_reference / model) if correct else 0,
-//! gated count on the discriminating denominator, diagnostic
+//! gated count (economy >= tau AND length beats the declared
+//! dumb-transcription length by >1%) on the discriminating
+//! denominator (reference beats that dumb length by >1%), diagnostic
 //! (headline=false) until the anti-cheat gate passes; old
 //! economy scores are history. The reference text is the
 //! shortest the engine's declared search constructs, NOT
@@ -994,6 +996,10 @@ pub struct ReadRulerV2Score {
     /// Normalised model length; every submitted line counts
     /// (no TASK/SEED stripping).
     pub model_length: usize,
+    /// Shortest declared dumb-transcription length; gated
+    /// requires beating it by >1% (semantic anti-transcription
+    /// margin, BLUE D 2026-12-28).
+    pub dumb_length: usize,
     /// Gated compression-evidence verdict (diagnostic).
     pub gated: bool,
     /// Whether this task is in the discriminating denominator.
@@ -1014,8 +1020,14 @@ pub fn score_read_ruler_v2(
     let reference_length = crate::dsl::encode_optimal(&task.ideal)
         .map(|e| e.length)
         .unwrap_or(0);
-    let discriminating =
-        reference_length > 0 && crate::dsl::read_discriminating(&task.ideal, reference_length);
+    let dumb_length = if task.ideal.n_filled() == 0 {
+        0
+    } else {
+        crate::dsl::read_dumb_transcription_len(&task.ideal)
+    };
+    let discriminating = reference_length > 0
+        && dumb_length > 0
+        && reference_length.saturating_mul(100) < dumb_length.saturating_mul(99);
     let fail = |issues: Vec<String>| ReadRulerV2Score {
         correct: false,
         content_error: 1.0,
@@ -1023,6 +1035,7 @@ pub fn score_read_ruler_v2(
         economy: 0.0,
         reference_length,
         model_length,
+        dumb_length,
         gated: false,
         discriminating,
         issues,
@@ -1058,12 +1071,15 @@ pub fn score_read_ruler_v2(
         economy,
         reference_length,
         model_length,
+        dumb_length,
         gated: crate::dsl::read_gated(
             correct,
             economy,
             task.ideal.width,
             task.ideal.height,
             model_text,
+            model_length,
+            dumb_length,
         ),
         discriminating,
         issues: if correct {
@@ -1099,6 +1115,167 @@ pub fn verify_read_semantic(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_transcription_evasion_not_gated() {
+        // BLUE D 2026-12-28 flip test: fill+deviation
+        // transcription whose first rect is respelled line(...)
+        // (same cells, same length) evaded the syntactic
+        // transcription-shape detector and passed the gated
+        // economy count on a discriminating task (economy
+        // 0.890 >= tau 0.85). Gated must be semantic: a
+        // transcription-length answer is not compression
+        // evidence whatever primitives spell it.
+        use engine_core::program::{Rule, Task};
+        let filled = [
+            (0, 0),
+            (1, 0),
+            (2, 0),
+            (3, 0),
+            (4, 0),
+            (0, 1),
+            (2, 1),
+            (4, 1),
+            (1, 2),
+            (2, 2),
+            (3, 2),
+            (1, 3),
+            (2, 3),
+            (3, 3),
+            (0, 4),
+            (1, 4),
+            (2, 4),
+            (3, 4),
+            (4, 4),
+        ];
+        let ideal = Drawing::from_cells(
+            5,
+            5,
+            filled.iter().map(|&(x, y)| Block::new(x, y, "blue", "-")),
+        );
+        let task = Task::new(
+            "read-evasion",
+            1,
+            5,
+            5,
+            // Hand-built symmetric drawing; "symmetry" is not a
+            // SHAPE_KINDS entry (Task::new panics on it), and the
+            // READ scorer does not read shape_kind.
+            "irregular",
+            "constrained",
+            vec!["-".into()],
+            vec!["blue".into()],
+            vec![Rule::from_pairs(
+                "count",
+                &[
+                    ("target", "color"),
+                    ("value", "blue"),
+                    ("n", "19"),
+                    ("op", "=="),
+                ],
+            )],
+            ideal,
+        );
+        let fd = "SIZE 5 5\nFILL blue -\nPAINT union(union(union(rect(1,1,1,1),rect(3,1,3,1)),rect(0,2,0,3)),rect(4,2,4,3)) .\nEND";
+        let swapped = fd.replacen("rect(1,1,1,1)", "line(1,1,1,1)", 1);
+        let ident = fd.replace("\nEND", "\nTILE 5 5\nEND");
+        for ans in [fd, &swapped, &ident] {
+            let s = score_read_ruler_v2(&task, ans);
+            assert!(s.correct, "{ans}");
+            assert!(!s.gated, "transcription gated: {ans} economy {}", s.economy);
+        }
+        // BLUE D2: with the widened mechanical class this 5x5
+        // task is no longer discriminating (the reference no
+        // longer beats declared mechanical search by >1%), so
+        // even the honest reference does not gate here; the
+        // honest-gates control is the bands task in
+        // read_mechanical_search_spellings_not_gated.
+        let honest = crate::dsl::encode_optimal(&task.ideal).unwrap().text;
+        let s = score_read_ruler_v2(&task, &honest);
+        assert!(s.correct && !s.gated, "{s:?}");
+    }
+
+    #[test]
+    fn read_mechanical_search_spellings_not_gated() {
+        // BLUE D2 2026-12-28 flip test: a TILE + deviation
+        // spelling is mechanical search, not compression
+        // insight. Before the dumb class covered near-fold /
+        // region-algebra / greedy-dictionary spellings it gated
+        // (red: TILE/MIRROR+deviation 60/166, dictionary
+        // 26/166, best-of-all 84/166); now the dumb length is
+        // the semantic minimum over that class, so it cannot
+        // beat the dumb length and must not gate. An honest
+        // exact-rule description still gates.
+        use engine_core::program::{Rule, Task};
+        let mk_task = |id: &str, w: usize, h: usize, ideal: Drawing| {
+            Task::new(
+                id,
+                1,
+                w,
+                h,
+                "irregular",
+                "constrained",
+                vec!["*".into(), "#".into()],
+                vec!["red".into(), "blue".into()],
+                vec![Rule::from_pairs(
+                    "count",
+                    &[
+                        ("target", "color"),
+                        ("value", "red"),
+                        ("n", "1"),
+                        ("op", ">="),
+                    ],
+                )],
+                ideal,
+            )
+        };
+        // 3x3 X tile repeated over 9x9, one blue deviation.
+        let mut blocks = Vec::new();
+        for y in 0..9 {
+            for x in 0..9 {
+                if (x % 3, y % 3) == (2, 2) && (x, y) == (8, 8) {
+                    blocks.push(Block::new(x, y, "blue", "#"));
+                } else if (x % 3 == y % 3) || (x % 3 + y % 3 == 2) {
+                    blocks.push(Block::new(x, y, "red", "*"));
+                }
+            }
+        }
+        let ideal = Drawing::from_cells(9, 9, blocks);
+        let task = mk_task("read-tile-deviation", 9, 9, ideal);
+        let tile_spelling = "SIZE 9 9\nPAINT union(union(union(union(rect(0,0,0,0),rect(2,0,2,0)),rect(1,1,1,1)),rect(0,2,0,2)),rect(2,2,2,2)) red *\nTILE 3 3\nPAINT rect(8,8,8,8) blue #\nEND";
+        let s = score_read_ruler_v2(&task, tile_spelling);
+        assert!(s.correct, "{s:?}");
+        assert!(
+            s.model_length >= s.dumb_length,
+            "dumb {} above TILE spelling {}",
+            s.dumb_length,
+            s.model_length
+        );
+        assert!(!s.gated, "TILE+deviation gated: {s:?}");
+        // Subset region-dictionary spelling (circle + steps
+        // union, red's dictionary class) must not gate either:
+        // the dumb length covers that search.
+        let dict_spelling =
+            "SIZE 13 13\nPAINT union(circle(4,4,3),steps(8,8,1,1,4)) red *\nEND";
+        let ideal = crate::dsl::regenerate_read(dict_spelling).unwrap();
+        let task = mk_task("read-dict-spelling", 13, 13, ideal);
+        let s = score_read_ruler_v2(&task, dict_spelling);
+        assert!(s.correct, "{s:?}");
+        assert!(
+            s.model_length >= s.dumb_length,
+            "dumb {} above dictionary spelling {}",
+            s.dumb_length,
+            s.model_length
+        );
+        assert!(!s.gated, "dictionary spelling gated: {s:?}");
+        // Honest exact rule (bands period 7, outside the
+        // mechanical dictionary's period range) still gates.
+        let ideal = crate::dsl::regenerate_read("SIZE 21 13\nPAINT bands(x,7,0) red *\nEND")
+            .unwrap();
+        let task = mk_task("read-honest-bands", 21, 13, ideal);
+        let s = score_read_ruler_v2(&task, "SIZE 21 13\nPAINT bands(x,7,0) red *\nEND");
+        assert!(s.correct && s.discriminating && s.gated, "{s:?}");
+    }
 
     #[test]
     fn regenerate_and_canonical() {

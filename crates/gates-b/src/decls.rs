@@ -172,16 +172,28 @@ pub fn strip_lean(text: &str) -> String {
     blank(text, &spans)
 }
 
-/// audit_claims.py's strip_lean_comments: comments only, strings
-/// are NOT stripped there (a `--` inside a string starts a comment
-/// for that tool; reproduced faithfully).
+/// Strip Lean comments AND string literals (2026-12-29 red H1:
+/// a `/-` inside a string must not open a fake comment hiding
+/// native_decide, and theorem-shaped text inside strings must
+/// not inflate counts).
 pub fn strip_lean_comments_audit(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let n = chars.len();
     let mut out: Vec<char> = Vec::with_capacity(n);
-    let (mut i, mut depth) = (0usize, 0usize);
+    let (mut i, mut depth, mut in_str) = (0usize, 0usize, false);
     while i < n {
-        if depth > 0 {
+        if in_str {
+            out.push(if chars[i] == '\n' { '\n' } else { ' ' });
+            if chars[i] == '\\' && i + 1 < n {
+                out.push(' ');
+                i += 2;
+                continue;
+            }
+            if chars[i] == '"' {
+                in_str = false;
+            }
+            i += 1;
+        } else if depth > 0 {
             if starts_with(&chars, i, "/-") {
                 depth += 1;
                 i += 2;
@@ -197,6 +209,10 @@ pub fn strip_lean_comments_audit(text: &str) -> String {
             i += 2;
         } else if starts_with(&chars, i, "--") {
             i = find_from(&chars, i, "\n").unwrap_or(n);
+        } else if chars[i] == '"' {
+            in_str = true;
+            out.push(' ');
+            i += 1;
         } else {
             out.push(chars[i]);
             i += 1;

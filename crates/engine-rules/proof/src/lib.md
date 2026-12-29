@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-rules/src/lib.rs` (21 lines, 0 functions, 0 inline tests at snapshot)
+- **Segment:** `crates/engine-rules/src/lib.rs` (21 lines, 0 functions, 0 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-rules`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
 - **Source SHA-256 at classification:** `0f2d52ad7cde79af99296d764e0e9544bf04aab1cf1811b536d23adfe803f9ca`
@@ -20,8 +20,9 @@ Crate boundary/responsibility documentation; no independent theorem.
 
 Modules below carry their own cards; facade types remain forgeable plain data.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

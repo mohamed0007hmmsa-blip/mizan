@@ -53,10 +53,14 @@
 //! ratio will show it instead of capping it away at 1.0.
 //! Gated READ count (diagnostic, headline=false until the
 //! anti-cheat gate passes): correct AND economy2 >= tau(size)
-//! AND (not pure rect-transcription shape OR economy2 >=
-//! 0.99), on the discriminating-task denominator (tasks where
-//! fill+deviation transcription is not already
-//! reference-optimal); raw counts printed beside it. Old READ
+//! AND length beats the declared dumb-transcription length
+//! ([`read_dumb_transcription_len`]) by >1% AND (not pure
+//! rect-transcription shape OR economy2 >= 0.99), on the
+//! discriminating-task denominator (tasks where the
+//! reference beats that dumb length by >1%); raw counts
+//! printed beside it. The length margin is semantic: the
+//! shape check alone was evaded at zero cost by respelling
+//! rect(...) as line(...) (BLUE D 2026-12-28). Old READ
 //! economy scores are history, not comparable to ruler v2.
 
 use engine_core::blocks::{Block, Drawing};
@@ -67,7 +71,7 @@ type Grid = Vec<Vec<Cell>>;
 type Mask = Vec<Vec<bool>>;
 
 /// Rules taught to the model before a READ task (DSL v2).
-pub const DSL_V2_RULES: &str = "Description language (the engine understands exactly this and nothing else; learn it, then give the SHORTEST description in this language that regenerates exactly this drawing):\nSIZE w h\nPAINT region color symbol   -- paint a region; PAINT region . erases\nFILL color symbol | FILL .  -- whole grid\nregion: all, rect(x0,y0,x1,y1), frame(x0,y0,x1,y1,t) border,\n circle(cx,cy,r), ring(cx,cy,r), ellipse(cx,cy,rx,ry),\n line(x0,y0,x1,y1), steps(x0,y0,dx,dy,n) staircase,\n poly(x,y;x,y;...) filled polygon, parity(0|1) checkerboard,\n bands(x,k,phase) or bands(y,k,phase) stripes,\n union(a,b) inter(a,b) sub(a,b) xor(a,b) not(a),\n shift(a,dx,dy) mx(a) my(a) rot(a) scale(a,k) transforms\nMIRRORX | MIRRORY | MIRRORBOTH -- copy filled cells onto their reflections (empty cells never overwrite; mirroring after a FILL copies the fill too)\nTILE px py -- repeat top-left tile; SHIFT dx dy; FLIPX FLIPY ROT90\nEND\nCoordinates are 0-based, x right, y down. Lines apply in order.\nExact form (the scorer rejects anything else): SIZE first exactly once, END last exactly once; exactly single spaces inside a line, no tabs or other whitespace, no spaces inside a region; canonical decimal integers only (no +, no leading zeros, no -0); coordinates inside the grid and rect/frame corners in order; frame thickness t, circle/ring radius, ellipse radii, scale factor and bands k between 1 and max(w,h) (circle radius may be 0); bands phase in [0, 2k); shift and SHIFT offsets with |dx| < w and |dy| < h; steps count n in [1, 2*max(w,h)] and |dx| <= w, |dy| <= h; poly at least 3 points inside the grid; TILE px in [1,w], py in [1,h]; ROT90 only on a square grid; colour is lowercase letters, symbol is exactly one character other than '.'; region nesting at most 64 deep. Declared equivalences only: blank lines are ignored, CRLF line endings, and leading/trailing spaces on a line never change correctness (form defect only).\nExamples: a red frame: SIZE 5 5 / PAINT frame(0,0,4,4,1) red * / END.\nA checkerboard: SIZE 4 4 / FILL blue o / PAINT parity(0) red * / END.\nA disc with a hole: PAINT sub(circle(4,4,4),circle(4,4,2)) green #.\nAny correct description in this language is accepted; correctness is exact regeneration. Economy (reported separately, ruler v2): economy = min(1.25, reference_length / your_length) if correct, else 0, where the reference is the shortest description the engine's declared search finds in this language (not a proven absolute minimum). The gated READ count additionally requires economy >= tau(size) with tau = 0.85 if max(w,h) <= 5, 0.80 if max(w,h) <= 8, else 0.75, and a pure rect-transcription description (only FILL and PAINT of rect/union-of-rects) counts only at economy >= 0.99; gated counts use the discriminating-task denominator (tasks where fill+deviation transcription is not already reference-optimal), raw counts beside them. READ is diagnostic (headline=false) until the anti-cheat gate passes.";
+pub const DSL_V2_RULES: &str = "Description language (the engine understands exactly this and nothing else; learn it, then give the SHORTEST description in this language that regenerates exactly this drawing):\nSIZE w h\nPAINT region color symbol   -- paint a region; PAINT region . erases\nFILL color symbol | FILL .  -- whole grid\nregion: all, rect(x0,y0,x1,y1), frame(x0,y0,x1,y1,t) border,\n circle(cx,cy,r), ring(cx,cy,r), ellipse(cx,cy,rx,ry),\n line(x0,y0,x1,y1), steps(x0,y0,dx,dy,n) staircase,\n poly(x,y;x,y;...) filled polygon, parity(0|1) checkerboard,\n bands(x,k,phase) or bands(y,k,phase) stripes,\n union(a,b) inter(a,b) sub(a,b) xor(a,b) not(a),\n shift(a,dx,dy) mx(a) my(a) rot(a) scale(a,k) transforms\nMIRRORX | MIRRORY | MIRRORBOTH -- copy filled cells onto their reflections (empty cells never overwrite; mirroring after a FILL copies the fill too)\nTILE px py -- repeat top-left tile; SHIFT dx dy; FLIPX FLIPY ROT90\nEND\nCoordinates are 0-based, x right, y down. Lines apply in order.\nExact form (the scorer rejects anything else): SIZE first exactly once, END last exactly once; exactly single spaces inside a line, no tabs or other whitespace, no spaces inside a region; canonical decimal integers only (no +, no leading zeros, no -0); coordinates inside the grid and rect/frame corners in order; frame thickness t, circle/ring radius, ellipse radii, scale factor and bands k between 1 and max(w,h) (circle radius may be 0); bands phase in [0, 2k); shift and SHIFT offsets with |dx| < w and |dy| < h; steps count n in [1, 2*max(w,h)] and |dx| <= w, |dy| <= h; poly at least 3 points inside the grid; TILE px in [1,w], py in [1,h]; ROT90 only on a square grid; colour is lowercase letters, symbol is exactly one character other than '.'; region nesting at most 64 deep. Declared equivalences only: blank lines are ignored, CRLF line endings, and leading/trailing spaces on a line never change correctness (form defect only).\nExamples: a red frame: SIZE 5 5 / PAINT frame(0,0,4,4,1) red * / END.\nA checkerboard: SIZE 4 4 / FILL blue o / PAINT parity(0) red * / END.\nA disc with a hole: PAINT sub(circle(4,4,4),circle(4,4,2)) green #.\nAny correct description in this language is accepted; correctness is exact regeneration. Economy (reported separately, ruler v2): economy = min(1.25, reference_length / your_length) if correct, else 0, where the reference is the shortest description the engine's declared search finds in this language (not a proven absolute minimum). The gated READ count additionally requires economy >= tau(size) with tau = 0.85 if max(w,h) <= 5, 0.80 if max(w,h) <= 8, else 0.75, your length more than 1% shorter than the shortest declared dumb-transcription length (fill+deviation, merged runs, scanline and largest-area rect cover, complement spelling, single-union and per-run line and per-cell circle transcriptions over every base choice, TILE/MIRROR near-fold and all-period TILE/MIRROR plus deviation patch, subset region-dictionary set cover, region-algebra approximation plus patch, and greedy region-dictionary search with 32 restarts, all but near-fold within the declared w*h <= 900 compute budget; only spellings that regenerate exactly count), and a pure rect-transcription description (only FILL and PAINT of rect/union-of-rects) counts only at economy >= 0.99; gated counts use the discriminating-task denominator (tasks where the reference itself beats that dumb-transcription length by more than 1%), raw counts beside them. READ is diagnostic (headline=false) until the anti-cheat gate passes.";
 
 // ---------- region evaluation ----------
 
@@ -1193,12 +1197,43 @@ pub fn read_transcription_shape(text: &str) -> bool {
 }
 
 /// Gated READ verdict (diagnostic): correct AND economy2 >=
-/// tau(size) AND (not transcription shape OR economy2 >= 0.99).
-/// Correctness itself is never gated; this is the compression-
-/// evidence count, reported on the discriminating denominator
-/// with raw counts beside it.
-pub fn read_gated(correct: bool, economy: f64, w: usize, h: usize, text: &str) -> bool {
-    correct && economy >= read_tau(w, h) && (!read_transcription_shape(text) || economy >= 0.99)
+/// tau(size) AND model length beats the declared dumb-
+/// transcription length ([`read_dumb_transcription_len`]) by
+/// more than 1% AND (not transcription shape OR economy2 >=
+/// 0.99). The length margin is the semantic gate: the
+/// syntactic shape check alone was evaded at zero cost by
+/// respelling one rect(...) as line(...) (same cells, same
+/// length) or padding an identity TILE/SHIFT, turning a
+/// fill+deviation transcription into gated "compression"
+/// (BLUE D 2026-12-28: 4/49 discriminating tasks). BLUE D2
+/// 2026-12-28 widened the dumb class itself: TILE/MIRROR +
+/// deviation, region-algebra and greedy region-dictionary
+/// spellings are mechanical search, not insight, and gated
+/// 60/166, and 26/166 (best-of-all 84/166) before they were
+/// counted in the dumb minimum; red's independent encoders
+/// still gated 11/18 of the shrunken discriminating set
+/// against that expansion, so the class also covers
+/// largest-area rect cover, complement and single-union
+/// spellings, all-period TILE/MIRROR with full-grid fill,
+/// and subset region-dictionary set cover. A mechanical-length answer
+/// is not compression evidence whatever primitives or search
+/// spell it. Correctness itself is never
+/// gated; this is the compression-evidence count, reported
+/// on the discriminating denominator with raw counts beside it.
+pub fn read_gated(
+    correct: bool,
+    economy: f64,
+    w: usize,
+    h: usize,
+    text: &str,
+    model_len: usize,
+    dumb_len: usize,
+) -> bool {
+    correct
+        && economy >= read_tau(w, h)
+        && dumb_len > 0
+        && model_len.saturating_mul(100) < dumb_len.saturating_mul(99)
+        && (!read_transcription_shape(text) || economy >= 0.99)
 }
 
 // ---------- search-reference candidates (ruler v2) ----------
@@ -1245,7 +1280,96 @@ fn cover_mask(m: &Mask) -> Vec<String> {
     rects
 }
 
+/// Balanced union tree: nesting depth log2(n), so a single
+/// PAINT line can carry any cover within the depth-64 cap
+/// (left-nested union_text must chunk at 64 and repeats the
+/// PAINT/value suffix per chunk — a longer spelling of the
+/// same cover that red's single-union encoders exploited).
+fn union_balanced(regs: &[String]) -> String {
+    if regs.is_empty() {
+        return "sub(all,all)".into();
+    }
+    let mut level: Vec<String> = regs.to_vec();
+    while level.len() > 1 {
+        let mut next = Vec::new();
+        let mut it = level.into_iter();
+        loop {
+            match (it.next(), it.next()) {
+                (Some(a), Some(b)) => next.push(format!("union({a},{b})")),
+                (Some(a), None) => next.push(a),
+                _ => break,
+            }
+        }
+        level = next;
+    }
+    level.pop().unwrap()
+}
+
+/// Greedy largest-area maximal-rectangle cover of a mask
+/// (prefix-sum all-set check; tie-break scan order y0,x0,y1,x1
+/// with strictly-greater area replacing, as in red's encoder).
+/// Fewer rects than the scanline cover_mask on most masks.
+/// Declared budget: callers use it only when w*h <= 900.
+fn max_rect_cover_mask(m: &Mask) -> Vec<String> {
+    let (h, w) = (m.len(), m[0].len());
+    let mut covered = vec![vec![false; w]; h];
+    let mut rects = Vec::new();
+    loop {
+        // Prefix sums of uncovered set cells.
+        let mut ps = vec![vec![0usize; w + 1]; h + 1];
+        for y in 0..h {
+            for x in 0..w {
+                ps[y + 1][x + 1] = ps[y][x + 1] + ps[y + 1][x] - ps[y][x]
+                    + usize::from(m[y][x] && !covered[y][x]);
+            }
+        }
+        let rect_sum = |x0: usize, y0: usize, x1: usize, y1: usize| {
+            ps[y1 + 1][x1 + 1] + ps[y0][x0] - ps[y0][x1 + 1] - ps[y1 + 1][x0]
+        };
+        let mut best: Option<(usize, usize, usize, usize, usize)> = None;
+        for y0 in 0..h {
+            for x0 in 0..w {
+                if covered[y0][x0] || !m[y0][x0] {
+                    continue;
+                }
+                for y1 in y0..h {
+                    for x1 in x0..w {
+                        let area = (x1 - x0 + 1) * (y1 - y0 + 1);
+                        if best.map(|b| area > b.0).unwrap_or(true)
+                            && rect_sum(x0, y0, x1, y1) == area
+                        {
+                            best = Some((area, x0, y0, x1, y1));
+                        }
+                    }
+                }
+            }
+        }
+        match best {
+            None => break,
+            Some((_, x0, y0, x1, y1)) => {
+                for row in covered.iter_mut().take(y1 + 1).skip(y0) {
+                    for cell in row.iter_mut().take(x1 + 1).skip(x0) {
+                        *cell = true;
+                    }
+                }
+                rects.push(format!("rect({x0},{y0},{x1},{y1})"));
+            }
+        }
+    }
+    rects
+}
+
 fn deviation_lines(cur: &Grid, target: &Grid) -> Vec<String> {
+    deviation_lines_cover(cur, target, true)
+}
+
+/// Deviation patch lines: one PAINT per value, balanced
+/// single union. `max_rect` selects the largest-area cover
+/// (within the w*h <= 900 budget) over the scanline cover;
+/// both spellings are mechanical, so the dumb class takes
+/// the shorter of the two wherever both are generated.
+fn deviation_lines_cover(cur: &Grid, target: &Grid, max_rect: bool) -> Vec<String> {
+    let (h, w) = (target.len(), target[0].len());
     let mut values: Vec<Cell> = Vec::new();
     for c in target.iter().flatten() {
         if !values.contains(c) {
@@ -1254,15 +1378,20 @@ fn deviation_lines(cur: &Grid, target: &Grid) -> Vec<String> {
     }
     let mut lines = Vec::new();
     for v in &values {
-        let m: Mask = (0..target.len())
+        let m: Mask = (0..h)
             .map(|y| {
-                (0..target[0].len())
+                (0..w)
                     .map(|x| &target[y][x] == v && &cur[y][x] != v)
                     .collect()
             })
             .collect();
-        for chunk in cover_mask(&m).chunks(64) {
-            lines.push(format!("PAINT {} {}", union_text(chunk), val_text(v)));
+        let regs = if max_rect && w * h <= 900 {
+            max_rect_cover_mask(&m)
+        } else {
+            cover_mask(&m)
+        };
+        if !regs.is_empty() {
+            lines.push(format!("PAINT {} {}", union_balanced(&regs), val_text(v)));
         }
     }
     lines
@@ -1295,15 +1424,159 @@ pub fn fill_deviation_text(d: &Drawing) -> String {
     wrap_text(d.width, d.height, &lines)
 }
 
-/// Discriminating task: fill+deviation transcription is not
-/// already reference-optimal (its economy2 < 0.99). Counting
-/// non-discriminating tasks as compression evidence was the
-/// red leak; excluding them from the gated denominator is
-/// the declared fix.
+/// Shortest declared dumb-transcription length: the semantic
+/// minimum normalised length over mechanical encoders that
+/// need no pattern insight — fill+deviation (rect unions),
+/// merged runs (both orientations), rect cover per value over
+/// every base choice, per-run line(...) transcription
+/// (horizontal and vertical, every base), per-cell
+/// circle(x,y,0) transcription (every base), TILE/MIRROR
+/// near-fold + deviation patch (every fold/tile the reference
+/// search tries), region-algebra approximation + patch, and
+/// the greedy region-dictionary search (32 restarts; algebra
+/// and dictionary within the same declared w*h <= 900 compute
+/// budget as the reference search). BLUE D2 2026-12-28: the
+/// last three classes were outside the dumb class, so purely
+/// mechanical spellings gated as compression evidence (red:
+/// best-of-all dumb 84/166, TILE/MIRROR+deviation 60/166,
+/// region-dictionary 26/166 discriminating tasks). A spelling
+/// counts only if it passes the taught-grammar gate and
+/// regenerates the drawing exactly, so the minimum is over
+/// valid spellings, never over invalid shorter text. Declared
+/// class, not a proven bound over all mechanical spellings: a
+/// smarter mechanical spelling outside the class (or beyond
+/// the w*h <= 900 budget) could be shorter, which is why the
+/// gated margin and the discriminating denominator both use
+/// the same 1% gap against this length.
+pub fn read_dumb_transcription_len(d: &Drawing) -> usize {
+    let grid = grid_of(d);
+    let (w, h) = (d.width, d.height);
+    let mut best = read_norm_len(&fill_deviation_text(d));
+    let mut consider = |lines: Vec<String>| {
+        let len = read_norm_len(&wrap_text(w, h, &lines));
+        if len < best {
+            best = len;
+        }
+    };
+    consider(
+        merged_runs_text(&grid, false)
+            .lines()
+            .skip(1)
+            .filter(|l| *l != "END")
+            .map(str::to_string)
+            .collect(),
+    );
+    consider(
+        merged_runs_text(&grid, true)
+            .lines()
+            .skip(1)
+            .filter(|l| *l != "END")
+            .map(str::to_string)
+            .collect(),
+    );
+    let mut values: Vec<Cell> = Vec::new();
+    for c in grid.iter().flatten() {
+        if !values.contains(c) {
+            values.push(c.clone());
+        }
+    }
+    // No-fill rect cover, then every base choice.
+    consider(paint_lines(&grid, &None));
+    for base in &values {
+        let head = vec![format!("FILL {}", val_text(base))];
+        let mut lines = head.clone();
+        lines.extend(paint_lines(&grid, base));
+        consider(lines);
+        // Per-run line transcription, horizontal and vertical.
+        for vertical in [false, true] {
+            let mut lines = head.clone();
+            for v in &values {
+                if v == base {
+                    continue;
+                }
+                let mut regs: Vec<String> = Vec::new();
+                if vertical {
+                    for x in 0..w {
+                        let mut y = 0;
+                        while y < h {
+                            if &grid[y][x] == v {
+                                let y0 = y;
+                                while y + 1 < h && &grid[y + 1][x] == v {
+                                    y += 1;
+                                }
+                                regs.push(format!("line({x},{y0},{x},{y})"));
+                            }
+                            y += 1;
+                        }
+                    }
+                } else {
+                    for (y, row) in grid.iter().enumerate() {
+                        let mut x = 0;
+                        while x < w {
+                            if &row[x] == v {
+                                let x0 = x;
+                                while x + 1 < w && &row[x + 1] == v {
+                                    x += 1;
+                                }
+                                regs.push(format!("line({x0},{y},{x},{y})"));
+                            }
+                            x += 1;
+                        }
+                    }
+                }
+                for chunk in regs.chunks(32) {
+                    lines.push(format!("PAINT {} {}", union_text(chunk), val_text(v)));
+                }
+            }
+            consider(lines);
+        }
+        // Per-cell circle(x,y,0) transcription.
+        let mut lines = head;
+        for v in &values {
+            if v == base {
+                continue;
+            }
+            let regs: Vec<String> = (0..h)
+                .flat_map(|y| (0..w).map(move |x| (x, y)))
+                .filter(|&(x, y)| &grid[y][x] == v)
+                .map(|(x, y)| format!("circle({x},{y},0)"))
+                .collect();
+            for chunk in regs.chunks(32) {
+                lines.push(format!("PAINT {} {}", union_text(chunk), val_text(v)));
+            }
+        }
+        consider(lines);
+    }
+    // Mechanical search spellings (BLUE D2): near-fold
+    // TILE/MIRROR + deviation at any size (as in the reference
+    // search), region algebra + greedy region dictionary
+    // within the declared w*h <= 900 budget. Only spellings
+    // that pass the taught gate and regenerate exactly count.
+    let mut mechanical = near_fold_candidates(&grid);
+    if w * h <= 900 {
+        mechanical.extend(mechanical_candidates(&grid));
+        mechanical.extend(region_algebra_candidates(&grid));
+        mechanical.extend(greedy_search(&grid, 32));
+    }
+    for text in &mechanical {
+        let len = read_norm_len(text);
+        if len < best && regenerate_read(text).map(|r| &r == d).unwrap_or(false) {
+            best = len;
+        }
+    }
+    best
+}
+
+/// Discriminating task: the reference beats the declared
+/// dumb-transcription length by more than 1% (previously:
+/// fill+deviation economy2 < 0.99 only, which counted tasks
+/// where a line-run transcription was already near-optimal
+/// as compression evidence). Counting non-discriminating
+/// tasks as compression evidence was the red leak; excluding
+/// them from the gated denominator is the declared fix.
 pub fn read_discriminating(d: &Drawing, reference_len: usize) -> bool {
-    let fd = fill_deviation_text(d);
-    let correct = regenerate_read(&fd).map(|r| &r == d).unwrap_or(false);
-    read_economy(correct, reference_len, read_norm_len(&fd)) < 0.99
+    reference_len > 0
+        && reference_len.saturating_mul(100) < read_dumb_transcription_len(d).saturating_mul(99)
 }
 
 fn merged_runs_text(grid: &Grid, transpose: bool) -> String {
@@ -1413,6 +1686,446 @@ fn near_fold_candidates(grid: &Grid) -> Vec<String> {
         let mut l = body;
         l.extend(deviation_lines(&cur, grid));
         out.push(wrap_text(w, h, &l));
+    }
+    out
+}
+
+/// Dominant cell with scan-order first-max tie-break (red's
+/// encoder tie-break; dominant_cell's BTreeMap order differs
+/// on ties, and the base choice changes spelling length).
+fn dominant_scan(grid: &Grid) -> Cell {
+    let mut values: Vec<Cell> = Vec::new();
+    for c in grid.iter().flatten() {
+        if !values.contains(c) {
+            values.push(c.clone());
+        }
+    }
+    let mut best: (usize, Cell) = (0, None);
+    for v in values {
+        let n = grid.iter().flatten().filter(|c| **c == v).count();
+        if n > best.0 {
+            best = (n, v);
+        }
+    }
+    best.1
+}
+
+fn grid_values(grid: &Grid) -> Vec<Cell> {
+    let mut values: Vec<Cell> = Vec::new();
+    for c in grid.iter().flatten() {
+        if !values.contains(c) {
+            values.push(c.clone());
+        }
+    }
+    values
+}
+
+fn mask_of_value(grid: &Grid, v: &Cell) -> Mask {
+    grid.iter()
+        .map(|row| row.iter().map(|c| c == v).collect())
+        .collect()
+}
+
+/// Subset region dictionary for one grid size: frame/parity/
+/// bands/circle/ring/steps spellings with exact masks from
+/// the taught-grammar evaluator, deduplicated by mask keeping
+/// the shortest spelling. Cached per size per thread (the
+/// dictionary depends only on w,h). BLUE D2: red's subset
+/// set-cover over this dictionary gated 6/18 discriminating
+/// tasks against the previous dumb class, whose greedy
+/// dictionary had no circle/ring/steps entries at all.
+fn subset_dictionary(w: usize, h: usize) -> std::rc::Rc<Vec<(String, Vec<u64>)>> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<
+            std::collections::HashMap<(usize, usize), std::rc::Rc<Vec<(String, Vec<u64>)>>>,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    if let Some(v) = CACHE.with(|c| c.borrow().get(&(w, h)).cloned()) {
+        return v;
+    }
+    let words = (w * h).div_ceil(64);
+    let mut by_mask: std::collections::HashMap<Vec<u64>, String> =
+        std::collections::HashMap::new();
+    // Masks computed directly with the evaluator's exact
+    // semantics (frame/parity/bands/circle/ring formulas and
+    // steps L-segments via line_cells); every candidate text
+    // is still verified by regenerate_read before it can
+    // count toward the dumb length or the reference, so a
+    // mask/spelling mismatch can only lose a candidate.
+    let mut push_mask = |expr: String, bits: Vec<u64>| {
+        if bits.iter().any(|&b| b != 0) {
+            let e = by_mask.entry(bits).or_insert_with(|| expr.clone());
+            if expr.len() < e.len() {
+                *e = expr;
+            }
+        }
+    };
+    let bits_of = |pred: &dyn Fn(usize, usize) -> bool| {
+        let mut bits = vec![0u64; words];
+        for y in 0..h {
+            for x in 0..w {
+                if pred(x, y) {
+                    bits[(y * w + x) / 64] |= 1u64 << ((y * w + x) % 64);
+                }
+            }
+        }
+        bits
+    };
+    for t in 1..=3usize {
+        let bits = bits_of(&|x, y| x < t || w - 1 - x < t || y < t || h - 1 - y < t);
+        push_mask(format!("frame(0,0,{},{},{t})", w - 1, h - 1), bits);
+    }
+    for p in 0..2usize {
+        let bits = bits_of(&|x, y| (x + y) % 2 == p);
+        push_mask(format!("parity({p})"), bits);
+    }
+    for axis in ['x', 'y'] {
+        for k in 1..=4usize {
+            for phase in 0..2 * k {
+                let bits = bits_of(&|x, y| {
+                    let c = if axis == 'x' { x } else { y };
+                    ((c + phase) / k) % 2 == 0
+                });
+                push_mask(format!("bands({axis},{k},{phase})"), bits);
+            }
+        }
+    }
+    for cy in 0..h as i64 {
+        for cx in 0..w as i64 {
+            for r in 1..=w.max(h) as i64 {
+                let circle = bits_of(&|x, y| {
+                    (x as i64 - cx).pow(2) + (y as i64 - cy).pow(2) <= r * r
+                });
+                push_mask(format!("circle({cx},{cy},{r})"), circle);
+                let inner = (r - 1).max(0);
+                let ring = bits_of(&|x, y| {
+                    let d2 = (x as i64 - cx).pow(2) + (y as i64 - cy).pow(2);
+                    d2 <= r * r && d2 > inner * inner
+                });
+                push_mask(format!("ring({cx},{cy},{r})"), ring);
+            }
+        }
+    }
+    for y0 in 0..h as i64 {
+        for x0 in 0..w as i64 {
+            for (dx, dy) in [(1i64, 1i64), (1, -1), (-1, 1), (-1, -1), (2, 1), (1, 2), (2, -1), (1, -2)] {
+                for n in 2..=w.max(h) as i64 {
+                    let mut bits = vec![0u64; words];
+                    for k in 0..n {
+                        let (x, y) = (x0 + k * dx, y0 + k * dy);
+                        for (lx, ly) in line_cells(x, y, x + dx, y)
+                            .into_iter()
+                            .chain(line_cells(x + dx, y, x + dx, y + dy))
+                        {
+                            if lx >= 0 && ly >= 0 && (lx as usize) < w && (ly as usize) < h {
+                                let i = ly as usize * w + lx as usize;
+                                bits[i / 64] |= 1u64 << (i % 64);
+                            }
+                        }
+                    }
+                    push_mask(format!("steps({x0},{y0},{dx},{dy},{n})"), bits);
+                }
+            }
+        }
+    }
+    let dict: Vec<(String, Vec<u64>)> =
+        by_mask.into_iter().map(|(bits, expr)| (expr, bits)).collect();
+    let rc = std::rc::Rc::new(dict);
+    CACHE.with(|c| c.borrow_mut().insert((w, h), rc.clone()));
+    rc
+}
+
+/// Mechanical-search candidates added by BLUE D2 after red's
+/// independent encoders still gated 11/18 discriminating
+/// tasks (best-of-all) against the first expansion: largest-
+/// area rect cover per value (every base + no-fill),
+/// complement sub(all,...) spelling, single-union run
+/// transcription, all-period TILE and MIRROR with full-grid
+/// dominant FILL + deviation patch (both cover variants),
+/// and subset region-dictionary set cover (every base, both
+/// remainder covers). Same candidates feed the reference
+/// search, so discriminating = exact-rule strategies beat
+/// all declared mechanical search by >1%. Declared budget
+/// w*h <= 900, as for algebra/greedy.
+fn mechanical_candidates(grid: &Grid) -> Vec<String> {
+    let (h, w) = (grid.len(), grid[0].len());
+    let values = grid_values(grid);
+    let mut out: Vec<String> = Vec::new();
+    // Largest-area rect cover, every base + no-fill, and
+    // scanline fill+deviation (the max-rect deviation is
+    // already fill_deviation_text / near-fold patch).
+    for base in values.iter().map(Some).chain([None]) {
+        let mut lines: Vec<String> = Vec::new();
+        if let Some(b) = base {
+            lines.push(format!("FILL {}", val_text(b)));
+            let cur = vec![vec![b.clone(); w]; h];
+            let mut scan = lines.clone();
+            scan.extend(deviation_lines_cover(&cur, grid, false));
+            out.push(wrap_text(w, h, &scan));
+        }
+        for v in &values {
+            if Some(v) == base {
+                continue;
+            }
+            let regs = max_rect_cover_mask(&mask_of_value(grid, v));
+            if !regs.is_empty() {
+                lines.push(format!("PAINT {} {}", union_balanced(&regs), val_text(v)));
+            }
+        }
+        out.push(wrap_text(w, h, &lines));
+    }
+    // Complement spelling for two values, both ways.
+    if values.len() == 2 {
+        for (a, b) in [(&values[0], &values[1]), (&values[1], &values[0])] {
+            let regs = max_rect_cover_mask(&mask_of_value(grid, a));
+            let lines = vec![
+                format!("FILL {}", val_text(a)),
+                format!("PAINT sub(all,{}) {}", union_balanced(&regs), val_text(b)),
+            ];
+            out.push(wrap_text(w, h, &lines));
+        }
+    }
+    // Single-union run transcription, every base, both axes.
+    for base in &values {
+        for vertical in [false, true] {
+            let mut lines = vec![format!("FILL {}", val_text(base))];
+            for v in &values {
+                if v == base {
+                    continue;
+                }
+                let mut regs: Vec<String> = Vec::new();
+                if vertical {
+                    for x in 0..w {
+                        let mut y = 0;
+                        while y < h {
+                            if &grid[y][x] == v {
+                                let y0 = y;
+                                while y + 1 < h && &grid[y + 1][x] == v {
+                                    y += 1;
+                                }
+                                regs.push(format!("line({x},{y0},{x},{y})"));
+                            }
+                            y += 1;
+                        }
+                    }
+                } else {
+                    for (y, row) in grid.iter().enumerate() {
+                        let mut x = 0;
+                        while x < w {
+                            if &row[x] == v {
+                                let x0 = x;
+                                while x + 1 < w && &row[x + 1] == v {
+                                    x += 1;
+                                }
+                                regs.push(format!("line({x0},{y},{x},{y})"));
+                            }
+                            x += 1;
+                        }
+                    }
+                }
+                if !regs.is_empty() {
+                    lines.push(format!("PAINT {} {}", union_balanced(&regs), val_text(v)));
+                }
+            }
+            out.push(wrap_text(w, h, &lines));
+        }
+    }
+    // All-period TILE + deviation, full-grid dominant FILL
+    // (both dominant tie-breaks), tile painted by largest-
+    // area cover; deviation patch in both cover variants.
+    let mut tile_bases = vec![dominant_cell(grid), dominant_scan(grid)];
+    tile_bases.dedup();
+    for base in &tile_bases {
+        for px in 1..w {
+            for py in 1..h {
+                let mut lines = vec![format!("FILL {}", val_text(base))];
+                for v in &values {
+                    if v == base {
+                        continue;
+                    }
+                    let m: Mask = (0..h)
+                        .map(|y| {
+                            (0..w)
+                                .map(|x| x < px && y < py && &grid[y][x] == v)
+                                .collect()
+                        })
+                        .collect();
+                    let regs = max_rect_cover_mask(&m);
+                    if !regs.is_empty() {
+                        lines.push(format!(
+                            "PAINT {} {}",
+                            union_balanced(&regs),
+                            val_text(v)
+                        ));
+                    }
+                }
+                lines.push(format!("TILE {px} {py}"));
+                let sim: Grid = (0..h)
+                    .map(|y| (0..w).map(|x| grid[y % py][x % px].clone()).collect())
+                    .collect();
+                for max_rect in [true, false] {
+                    let mut l = lines.clone();
+                    l.extend(deviation_lines_cover(&sim, grid, max_rect));
+                    out.push(wrap_text(w, h, &l));
+                }
+            }
+        }
+    }
+    // MIRROR + deviation, every base, both half conventions
+    // (ceil half as in near-fold; strict half x*2<w as in
+    // red's encoder), both deviation cover variants. The
+    // simulated grid is the exact mirror-copy result:
+    // filled source cells copy onto reflections, empty
+    // never overwrites, FILL base is filled everywhere.
+    for base in &values {
+        for cmd in ["MIRRORX", "MIRRORY", "MIRRORBOTH"] {
+            for strict in [false, true] {
+                let in_half = |x: usize, y: usize| match (cmd, strict) {
+                    ("MIRRORX", false) => x < w.div_ceil(2),
+                    ("MIRRORX", true) => x * 2 < w,
+                    ("MIRRORY", false) => y < h.div_ceil(2),
+                    ("MIRRORY", true) => y * 2 < h,
+                    (_, false) => x < w.div_ceil(2) && y < h.div_ceil(2),
+                    _ => x * 2 < w && y * 2 < h,
+                };
+                let mut lines = vec![format!("FILL {}", val_text(base))];
+                for v in &values {
+                    if v == base {
+                        continue;
+                    }
+                    let m: Mask = (0..h)
+                        .map(|y| {
+                            (0..w)
+                                .map(|x| in_half(x, y) && &grid[y][x] == v)
+                                .collect()
+                        })
+                        .collect();
+                    let regs = max_rect_cover_mask(&m);
+                    if !regs.is_empty() {
+                        lines.push(format!(
+                            "PAINT {} {}",
+                            union_balanced(&regs),
+                            val_text(v)
+                        ));
+                    }
+                }
+                lines.push(cmd.into());
+                // Simulate: start from FILL+half paint, then
+                // copy filled cells onto reflections.
+                let mut sim: Grid = (0..h)
+                    .map(|y| {
+                        (0..w)
+                            .map(|x| {
+                                if in_half(x, y) {
+                                    grid[y][x].clone()
+                                } else {
+                                    base.clone()
+                                }
+                            })
+                            .collect()
+                    })
+                    .collect();
+                let src = sim.clone();
+                for y in 0..h {
+                    for x in 0..w {
+                        if src[y][x].is_some() {
+                            let mx = if cmd != "MIRRORY" { w - 1 - x } else { x };
+                            let my = if cmd != "MIRRORX" { h - 1 - y } else { y };
+                            sim[my][mx] = src[y][x].clone();
+                        }
+                    }
+                }
+                for max_rect in [true, false] {
+                    let mut l = lines.clone();
+                    l.extend(deviation_lines_cover(&sim, grid, max_rect));
+                    out.push(wrap_text(w, h, &l));
+                }
+            }
+        }
+    }
+    // Subset region-dictionary set cover, every base: greedy
+    // cells-per-char dictionary region contained in the
+    // remaining target (red's rule, threshold 0.12), remainder
+    // by largest-area or scanline rect cover, one PAINT per
+    // value with balanced union.
+    let dict = subset_dictionary(w, h);
+    let words = (w * h).div_ceil(64);
+    // Every base with FILL, plus a no-fill pass painting the
+    // non-empty values (a bare PAINT union spelling is 7
+    // chars shorter than FILL . + the same PAINT).
+    let subset_bases: Vec<Option<&Cell>> =
+        values.iter().map(Some).chain([None]).collect();
+    for base in subset_bases {
+        for max_rect in [true, false] {
+            let mut lines: Vec<String> = match base {
+                Some(b) => vec![format!("FILL {}", val_text(b))],
+                None => Vec::new(),
+            };
+            for v in &values {
+                if Some(v) == base || (base.is_none() && v.is_none()) {
+                    continue;
+                }
+                let mut remaining = vec![0u64; words];
+                for y in 0..h {
+                    for x in 0..w {
+                        if &grid[y][x] == v {
+                            remaining[(y * w + x) / 64] |= 1u64 << ((y * w + x) % 64);
+                        }
+                    }
+                }
+                let mut regs: Vec<String> = Vec::new();
+                loop {
+                    let mut best: Option<(f64, &String, &Vec<u64>)> = None;
+                    for (name, bits) in dict.iter() {
+                        let cells: u32 = bits.iter().map(|b| b.count_ones()).sum();
+                        if cells < 3 {
+                            continue;
+                        }
+                        if bits
+                            .iter()
+                            .zip(remaining.iter())
+                            .any(|(b, r)| b & !r != 0)
+                        {
+                            continue;
+                        }
+                        let score = cells as f64 / name.len() as f64;
+                        if best.map(|(s, _, _)| score > s).unwrap_or(true) {
+                            best = Some((score, name, bits));
+                        }
+                    }
+                    match best {
+                        Some((score, name, bits)) if score > 0.12 => {
+                            for (r, b) in remaining.iter_mut().zip(bits.iter()) {
+                                *r &= !b;
+                            }
+                            regs.push(name.clone());
+                            if remaining.iter().all(|&r| r == 0) {
+                                break;
+                            }
+                        }
+                        _ => break,
+                    }
+                }
+                if remaining.iter().any(|&r| r != 0) {
+                    let m: Mask = (0..h)
+                        .map(|y| {
+                            (0..w)
+                                .map(|x| remaining[(y * w + x) / 64] >> ((y * w + x) % 64) & 1 == 1)
+                                .collect()
+                        })
+                        .collect();
+                    if max_rect {
+                        regs.extend(max_rect_cover_mask(&m));
+                    } else {
+                        regs.extend(cover_mask(&m));
+                    }
+                }
+                if !regs.is_empty() {
+                    lines.push(format!("PAINT {} {}", union_balanced(&regs), val_text(v)));
+                }
+            }
+            out.push(wrap_text(w, h, &lines));
+        }
     }
     out
 }
@@ -2318,6 +3031,7 @@ fn candidates(d: &Drawing, depth: usize) -> Vec<String> {
         out.push(merged_runs_text(&grid, true));
         out.extend(near_fold_candidates(&grid));
         if w * h <= 900 {
+            out.extend(mechanical_candidates(&grid));
             out.extend(region_algebra_candidates(&grid));
             out.extend(greedy_search(&grid, 32));
         }
@@ -2637,14 +3351,207 @@ mod tests {
         assert_eq!(read_tau(13, 13), 0.75);
         let transcription = "SIZE 3 3\nFILL blue o\nPAINT rect(0,0,1,0) red *\nEND";
         assert!(read_transcription_shape(transcription));
-        assert!(!read_gated(true, 0.90, 13, 13, transcription));
-        assert!(read_gated(true, 0.99, 13, 13, transcription));
+        // Transcription-length answers never gate, whatever
+        // primitive spells them (rect->line swap, identity pad).
+        assert!(!read_gated(true, 0.90, 13, 13, transcription, 100, 100));
+        assert!(!read_gated(true, 0.99, 13, 13, transcription, 100, 100));
+        assert!(!read_gated(
+            true,
+            0.90,
+            13,
+            13,
+            "SIZE 3 3\nFILL blue o\nPAINT line(0,0,1,0) red *\nEND",
+            100,
+            100
+        ));
+        // Beating dumb transcription by >1% at economy >= tau gates.
         assert!(read_gated(
             true,
             0.80,
             13,
             13,
-            "SIZE 3 3\nPAINT parity(0) red *\nEND"
+            "SIZE 3 3\nPAINT parity(0) red *\nEND",
+            98,
+            100
         ));
+        assert!(!read_gated(
+            true,
+            0.80,
+            13,
+            13,
+            "SIZE 3 3\nPAINT parity(0) red *\nEND",
+            99,
+            100
+        ));
+    }
+
+    /// BLUE D2 (2026-12-28) locked red measurement: mechanical
+    /// spellings (TILE/MIRROR+deviation, region-dictionary
+    /// greedy, region algebra, fill+deviation, merged runs,
+    /// and the best of all of them) must never gate, because
+    /// the dumb length is the semantic minimum over that whole
+    /// class; the honest search reference must still gate on
+    /// every discriminating task. Locked measurement set
+    /// (declared before the repair, blue/D2.md): 44 drawings
+    /// of these families; the permanent regression below is
+    /// an 11-drawing subset of it (the full set takes minutes
+    /// in debug because each drawing runs the mechanical
+    /// search three times: reference, dumb, red spellings).
+    #[test]
+    fn read_dumb_class_covers_mechanical_spellings_locked() {
+        let mut drawings: Vec<Drawing> = Vec::new();
+        // Near-tile with deviations.
+        for (px, py, w, h, dev) in [
+            (3usize, 3usize, 9usize, 9usize, 1usize),
+            (2, 3, 10, 9, 2),
+        ] {
+            let mut next = rng(0x71e5 ^ (px * 131 + py * 17 + w) as u64);
+            let tile: Vec<Vec<bool>> = (0..py)
+                .map(|_| (0..px).map(|_| next() % 2 == 0).collect())
+                .collect();
+            let mut blocks = Vec::new();
+            for y in 0..h {
+                for x in 0..w {
+                    let mut on = tile[y % py][x % px];
+                    if (x * 7 + y * 13) % 29 < dev && x >= px && y >= py {
+                        on = !on;
+                    }
+                    if on {
+                        blocks.push(Block::new(x, y, "red", "*"));
+                    }
+                }
+            }
+            drawings.push(Drawing::try_from_cells(w, h, blocks).unwrap());
+        }
+        // Near-mirror with deviations.
+        for (w, h, dev) in [(9usize, 9usize, 1usize)] {
+            let mut next = rng(0x9a11 ^ (w * 31 + h) as u64);
+            let half: Vec<Vec<bool>> = (0..h)
+                .map(|_| (0..w.div_ceil(2)).map(|_| next() % 2 == 0).collect())
+                .collect();
+            let mut blocks = Vec::new();
+            for y in 0..h {
+                for x in 0..w {
+                    let sx = if x < w.div_ceil(2) { x } else { w - 1 - x };
+                    let mut on = half[y][sx];
+                    if (x * 5 + y * 11) % 31 < dev && x >= w.div_ceil(2) {
+                        on = !on;
+                    }
+                    if on {
+                        blocks.push(Block::new(x, y, "blue", "o"));
+                    }
+                }
+            }
+            drawings.push(Drawing::try_from_cells(w, h, blocks).unwrap());
+        }
+        // Exact-rule drawings (honest compression exists).
+        for text in [
+            "SIZE 12 12\nFILL blue o\nPAINT parity(0) red *\nEND",
+            "SIZE 21 13\nPAINT bands(x,7,0) red *\nEND",
+            "SIZE 13 13\nPAINT frame(0,0,12,12,2) red *\nEND",
+            "SIZE 13 13\nPAINT circle(6,6,6) green #\nEND",
+        ] {
+            drawings.push(regenerate_read(text).unwrap());
+        }
+        // Random two-value drawings.
+        for trial in 0..4u64 {
+            let mut next = rng(0xd2d2_0000 ^ trial.wrapping_mul(0x9e37));
+            let (w, h) = (6 + (next() % 7) as usize, 6 + (next() % 7) as usize);
+            let mut blocks = Vec::new();
+            for y in 0..h {
+                for x in 0..w {
+                    match next() % 4 {
+                        0 => blocks.push(Block::new(x, y, "red", "*")),
+                        1 => blocks.push(Block::new(x, y, "blue", "o")),
+                        _ => {}
+                    }
+                }
+            }
+            if blocks.is_empty() {
+                blocks.push(Block::new(0, 0, "red", "*"));
+            }
+            drawings.push(Drawing::try_from_cells(w, h, blocks).unwrap());
+        }
+        let (mut disc, mut honest_gated) = (0usize, 0usize);
+        let (mut tile_mirror_gated, mut dict_gated, mut algebra_gated, mut mech_gated, mut best_gated) =
+            (0usize, 0usize, 0usize, 0usize, 0usize);
+        let mut dumb_above_mechanical = 0usize;
+        for d in &drawings {
+            let grid = grid_of(d);
+            let reference = encode_optimal(d).unwrap();
+            let dumb = read_dumb_transcription_len(d);
+            let discriminating =
+                reference.length.saturating_mul(100) < dumb.saturating_mul(99);
+            if discriminating {
+                disc += 1;
+                let econ = read_economy(true, reference.length, reference.length);
+                if read_gated(
+                    true,
+                    econ,
+                    d.width,
+                    d.height,
+                    &reference.text,
+                    reference.length,
+                    dumb,
+                ) {
+                    honest_gated += 1;
+                }
+            }
+            let classes: [Vec<String>; 4] = [
+                near_fold_candidates(&grid),
+                greedy_search(&grid, 32),
+                region_algebra_candidates(&grid),
+                mechanical_candidates(&grid),
+            ];
+            let mut any_gated = false;
+            for (ci, texts) in classes.iter().enumerate() {
+                for text in texts {
+                    let len = read_norm_len(text);
+                    // len >= dumb can neither violate the
+                    // semantic minimum nor gate; only shorter
+                    // spellings need exact verification.
+                    if len >= dumb {
+                        continue;
+                    }
+                    if regenerate_read(text).map(|r| &r != d).unwrap_or(true) {
+                        continue;
+                    }
+                    // Semantic minimum: dumb never exceeds a
+                    // valid mechanical spelling in the class.
+                    if dumb > len {
+                        dumb_above_mechanical += 1;
+                    }
+                    let econ = read_economy(true, reference.length, len);
+                    if read_gated(true, econ, d.width, d.height, text, len, dumb) {
+                        any_gated = true;
+                        match ci {
+                            0 => tile_mirror_gated += 1,
+                            1 => dict_gated += 1,
+                            2 => algebra_gated += 1,
+                            _ => mech_gated += 1,
+                        }
+                        break;
+                    }
+                }
+            }
+            if any_gated {
+                best_gated += 1;
+            }
+        }
+        eprintln!(
+            "BLUE D2 locked: tasks={} discriminating={disc} honest_gated={honest_gated} \
+             tile_mirror_gated={tile_mirror_gated} dict_gated={dict_gated} \
+             algebra_gated={algebra_gated} mechanical_gated={mech_gated} best_of_all_gated={best_gated} \
+             dumb_above_mechanical={dumb_above_mechanical}",
+            drawings.len()
+        );
+        assert_eq!(dumb_above_mechanical, 0, "dumb above a mechanical spelling");
+        assert_eq!(tile_mirror_gated, 0, "TILE/MIRROR+deviation gated");
+        assert_eq!(dict_gated, 0, "region-dictionary gated");
+        assert_eq!(algebra_gated, 0, "region-algebra gated");
+        assert_eq!(mech_gated, 0, "mechanical candidates gated");
+        assert_eq!(best_gated, 0, "best-of-all dumb gated");
+        assert!(disc > 0, "no discriminating tasks left");
+        assert_eq!(honest_gated, disc, "honest reference must gate on discriminating tasks");
     }
 }

@@ -143,11 +143,34 @@ pub fn try_parse_answer_lines(
             ));
         }
         for (x, cell) in row.iter_mut().enumerate() {
-            let token = cells.get(x).map(|c| c.trim()).unwrap_or("");
+            // Declared leniency (D3, 2026-12-29): spaces around a
+            // token or around '=', and an empty token where the
+            // canonical empty cell '.' belongs, are read as the
+            // obvious cell but recorded as a FORM-ONLY defect
+            // (prefix "form-only:") -- never silently accepted,
+            // and never a verdict zero by themselves (see
+            // try_verify_answer_lines). Undeclared leniency was
+            // the defect: trimming used to hide the spaces and
+            // the empty token entirely, while spaces around '='
+            // used to zero the verdict as an unknown colour.
+            let raw = cells.get(x).copied();
+            let token = raw.map(|c| c.trim()).unwrap_or("");
+            if let Some(raw) = raw {
+                if raw != token {
+                    issues.push(format!(
+                        "form-only: line {y} cell {x}: spaces around token {}",
+                        py_repr_str(raw)
+                    ));
+                } else if token.is_empty() {
+                    issues.push(format!(
+                        "form-only: line {y} cell {x}: empty token (canonical empty cell is '.')"
+                    ));
+                }
+            }
             if token.is_empty() || token == EMPTY_CELL {
                 continue;
             }
-            let (color, symbol) = match token.split_once('=') {
+            let (color_raw, symbol_raw) = match token.split_once('=') {
                 Some(pair) => pair,
                 None => {
                     issues.push(format!(
@@ -158,6 +181,13 @@ pub fn try_parse_answer_lines(
                     continue;
                 }
             };
+            let (color, symbol) = (color_raw.trim(), symbol_raw.trim());
+            if color != color_raw || symbol != symbol_raw {
+                issues.push(format!(
+                    "form-only: line {y} cell {x}: spaces around '=' in {}",
+                    py_repr_str(token)
+                ));
+            }
             if !colors_set.contains(color) {
                 issues.push(format!(
                     "line {y} cell {x}: colour {} is not in the task colours",
@@ -352,8 +382,14 @@ fn normalise_word_token(token: &str) -> String {
     if token.is_empty() {
         return EMPTY_CELL.to_string();
     }
-    if token != EMPTY_CELL && token.contains('=') && token.ends_with('.') {
-        return token[..token.len() - 1].to_string();
+    // D3 declared leniency, content side: spaces around '='
+    // canonicalise to the same token the parser read, so
+    // content diagnostics agree with the preserved verdict
+    // (the form defect is recorded separately).
+    if let Some((color, symbol)) = token.split_once('=') {
+        let (color, symbol) = (color.trim(), symbol.trim());
+        let symbol = symbol.strip_suffix('.').unwrap_or(symbol);
+        return format!("{color}={symbol}");
     }
     token.to_string()
 }
@@ -485,13 +521,24 @@ fn word_row_clean(
     }
     for raw in cells {
         let token = raw.trim();
-        if token.is_empty() || token == EMPTY_CELL {
+        // D3 form-only leniency is still a form defect: spaces
+        // around a token/'=' or an empty token make the row
+        // not clean (form_score < 1), even though the verdict
+        // is preserved.
+        if raw != token || token.is_empty() {
+            return false;
+        }
+        if token == EMPTY_CELL {
             continue;
         }
-        let (color, symbol) = match token.split_once('=') {
+        let (color_raw, symbol_raw) = match token.split_once('=') {
             Some(pair) => pair,
             None => return false,
         };
+        let (color, symbol) = (color_raw.trim(), symbol_raw.trim());
+        if color != color_raw || symbol != symbol_raw {
+            return false;
+        }
         if !colors_set.contains(color) {
             return false;
         }
@@ -667,7 +714,7 @@ pub struct WriteResult {
 impl WriteResult {
     /// Whether the result is perfect.
     pub fn perfect(&self) -> bool {
-        self.result == 1.0
+        self.result == 1.0 && self.form_score >= 1.0 && self.form_issue_count == 0
     }
 
     /// True iff the binary verdict is 1.0.
@@ -1257,16 +1304,27 @@ pub fn try_verify_answer_lines(
     result.content_cells_total = content_total;
     result.form_score = form_score(height, n_answer_lines, &row_clean, &issues);
     if !issues.is_empty() {
+        // D3: form-only defects (spaces around a token/'=', an
+        // empty token read as the canonical empty cell) are
+        // recorded and lower the form score, but do not by
+        // themselves zero the verdict/result/tests -- the
+        // content verdict is preserved. Any hard issue in the
+        // same answer still zeroes everything, as before.
+        let hard = issues.iter().any(|i| !i.starts_with("form-only:"));
         let mut all_issues = issues;
         all_issues.extend(result.form_issues.iter().cloned());
         result.form_issues = all_issues;
-        result.result = 0.0;
-        result.verdict = 0.0;
-        if result.test_a.is_some() {
-            result.test_a = Some(0.0);
-        }
-        if result.test_b.is_some() {
-            result.test_b = Some(0.0);
+        if hard {
+            result.result = 0.0;
+            result.verdict = 0.0;
+            if result.test_a.is_some() {
+                result.test_a = Some(0.0);
+            }
+            if result.test_b.is_some() {
+                result.test_b = Some(0.0);
+            }
+        } else if result.verdict == 1.0 {
+            result.form_score = result.form_score.min(0.99);
         }
     }
     if whitespace_defect && result.verdict == 1.0 {
@@ -1536,6 +1594,54 @@ mod tests {
         let sym = verify_answer(&t, "R*..R*\n..B#..", "symbol");
         assert_eq!(sym.verdict, 1.0, "{:?}", sym.form_issues);
         assert_eq!(sym.content_score, 1.0);
+    }
+
+    #[test]
+    fn spaces_and_empty_token_are_form_defect_only() {
+        // D3 (2026-12-29): declared leniency. Spaces around a
+        // token, spaces around '=', and an empty token for the
+        // canonical empty cell preserve the content verdict,
+        // are recorded as form issues, and lower form_score.
+        let t = task(false);
+        for answer in [
+            "red=* , ., red=*\n.,blue=#,.",
+            "red = *,.,red = *\n.,blue = #,.",
+            "red=*,,red=*\n.,blue=#,.",
+            "red=*, ,red=*\n.,blue=#,.",
+        ] {
+            let r = verify_answer(&t, answer, "word");
+            assert_eq!(r.verdict, 1.0, "{answer:?} {:?}", r.form_issues);
+            assert_eq!(
+                r.result,
+                1.0,
+                "{answer:?} verdict={} content={} form={} issues={:?} filled={} ref={}",
+                r.verdict,
+                r.content_score,
+                r.form_score,
+                r.form_issues,
+                r.n_filled,
+                r.reference_size
+            );
+            assert_eq!(r.content_score, 1.0, "{answer:?}");
+            assert!(r.form_score < 1.0, "{answer:?}");
+            assert!(
+                r.form_issues.iter().any(|i| i.starts_with("form-only:")),
+                "{answer:?} {:?}",
+                r.form_issues
+            );
+            assert_eq!(r.form_issue_count, r.form_issues.len());
+        }
+        // Leniency does not launder wrong content: a hard issue
+        // or wrong cell in the same answer still zeroes verdict.
+        let wrong = verify_answer(&t, "red = *,,.\n.,blue=#,.", "word");
+        assert_eq!(wrong.verdict, 0.0);
+        let hard = verify_answer(&t, "red = *,bogus,red=*\n.,blue=#,.", "word");
+        assert_eq!(hard.verdict, 0.0);
+        // Canonical answer stays perfectly clean.
+        let clean = verify_answer(&t, "red=*,.,red=*\n.,blue=#,.", "word");
+        assert_eq!(clean.verdict, 1.0);
+        assert!(clean.form_issues.is_empty(), "{:?}", clean.form_issues);
+        assert_eq!(clean.form_score, 1.0);
     }
 
     #[test]

@@ -27,4 +27,8 @@ path = "src/bin/code_atlas.rs"
 name = "gen_code_map"
 path = "src/bin/gen_code_map.rs"
 
+[[bin]]
+name = "atlas_general_gate"
+path = "src/bin/atlas_general_gate.rs"
+
 [dependencies]

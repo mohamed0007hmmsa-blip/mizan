@@ -14,6 +14,44 @@ use gates_b::regex::{Flags, Regex};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
+/// Declared `#[test]` marker lines (silent-green rung3,
+/// 2026-12-28, yellow LOCK.md section 3): exactly the number
+/// of lines where trim(line) == "#[test]". This is explicitly
+/// NOT a test count and not an upper or lower bound on one in
+/// either direction; phantom-error-versus-real-tests is
+/// withdrawn as a claim, not asserted as 0. The attribute/
+/// cfg/string-strip parsing of rung2 was the killed textual
+/// root and is removed from the counting path.
+///
+/// Named residuals, not claimed exhaustive. Counted marker
+/// lines that may not be real tests: same-line attributes
+/// (a cfg(any()) attribute sharing a line with another
+/// attribute or with the fn, above or below the marker,
+/// C1-C4); marker nested in a fn body (C5); inner
+/// #![cfg(any())] crate (C6); cfg(any()) on an enclosing
+/// fn/module/impl (C7 and module form); exact marker line
+/// inside a block comment or raw string; marker inside a
+/// macro_rules! definition body. Real tests this count may
+/// miss: marker and fn on one line; same-line attribute
+/// forms where the marker itself shares the line;
+/// cfg_attr-generated tests; macro-generated tests (e.g.
+/// proptest!); path/argument attributes (e.g. tokio::test);
+/// a marker split across lines. Unicode/line-ending
+/// residuals (repair 2026-12-28, red): trim is Rust Unicode
+/// whitespace, so a marker line wrapped in NBSP (U+00A0),
+/// ideographic space (U+3000), ogham space mark (U+1680),
+/// or narrow NBSP (U+202F) is counted although rustc does
+/// not accept those characters as whitespace around an
+/// attribute (counted, not a real test). Conversely a real
+/// marker prefixed with BOM (U+FEFF), LRM (U+200E), or RLM
+/// (U+200F), all rustc-valid before an attribute, is missed
+/// because trim does not strip them, and a marker separated
+/// by CR-only line endings is missed because lines() splits
+/// on LF/CRLF only.
+fn count_declared_test_marker_lines(text: &str) -> usize {
+    text.lines().filter(|line| line.trim() == "#[test]").count()
+}
+
 // ------------------------------------------------------------- patterns
 fn current_facing() -> Vec<Regex> {
     [
@@ -155,7 +193,7 @@ struct Facts {
     rust_files: usize,
     rust_lines: usize,
     rust_functions: usize,
-    rust_inline_tests: usize,
+    rust_declared_test_marker_lines: usize,
     lean_files: usize,
     lean_lines: usize,
     lean_theorems: usize,
@@ -212,9 +250,9 @@ fn compute_facts(contents: &[(String, String)]) -> Facts {
         Flags::M,
     );
     let functions: usize = rust.iter().map(|r| fn_re.find_count(texts[r])).sum();
-    let inline_tests: usize = rust
+    let declared_test_marker_lines: usize = rust
         .iter()
-        .map(|r| texts[r].matches("#[test]").count())
+        .map(|r| count_declared_test_marker_lines(texts[r]))
         .sum();
     // Direct external dependencies from crate manifests.
     let cargo_re = Regex::new(r"crates/[^/]+/Cargo\.toml");
@@ -280,8 +318,8 @@ fn compute_facts(contents: &[(String, String)]) -> Facts {
                     Value::str("fn declarations in crates/**/*.rs"),
                 ),
                 (
-                    "inline_tests".into(),
-                    Value::str("#[test] markers in crates/**/*.rs"),
+                    "declared_test_marker_lines".into(),
+                    Value::str("declared #[test] marker lines (trim(line) == #[test]) in crates/**/*.rs; not a test count, not a bound; residuals named at the counter claim site"),
                 ),
             ]),
         ),
@@ -298,7 +336,7 @@ fn compute_facts(contents: &[(String, String)]) -> Facts {
         ("rust_files".into(), Value::usize(rust.len())),
         ("rust_lines".into(), Value::usize(rust_lines)),
         ("rust_functions".into(), Value::usize(functions)),
-        ("rust_inline_tests".into(), Value::usize(inline_tests)),
+        ("rust_declared_test_marker_lines".into(), Value::usize(declared_test_marker_lines)),
         ("lean_files".into(), Value::usize(lean.len())),
         ("lean_lines".into(), Value::usize(lean_lines)),
         ("lean_theorems".into(), Value::usize(theorems)),
@@ -326,7 +364,7 @@ fn compute_facts(contents: &[(String, String)]) -> Facts {
         rust_files: rust.len(),
         rust_lines,
         rust_functions: functions,
-        rust_inline_tests: inline_tests,
+        rust_declared_test_marker_lines: declared_test_marker_lines,
         lean_files: lean.len(),
         lean_lines,
         lean_theorems: theorems,
@@ -731,7 +769,7 @@ fn read_manifest(source: &str, paths: &[String]) -> Result<Vec<(String, String)>
 }
 
 // ------------------------------------------------------------------ CLI
-const DESCRIPTION: &str = "Comprehensive claim audit: single source of truth + blocking scan.\n\nIncident 2026-12-20 (Mohamed's protocol): local/remote file match proved\nonly that the copy was transferred, not that the correction was complete\n-- the refuted \"sole external crate\" wording survived in files the docs\naudit never opened.  This tool is the permanent answer:\n\n1. It inventories EVERY publishable file (the publish manifest) line by\n   line and classifies it (directory, extension).\n2. It computes ground-truth facts FROM THE CODE (Rust/Lean file, line,\n   theorem, function and inline-test counts; crate count; direct\n   external dependencies from Cargo manifests; lockfile package count;\n   licence) and emits them as the single source of truth\n   (``--write-facts`` -> ``docs/FACTS.json``).  Documentation numbers are\n   checked against these computed facts, never trusted as written.\n3. It scans every line of every manifest file for:\n   * refuted/stale wordings (dependency, licence, version claims);\n   * numeric statistic claims that contradict the computed facts\n     (current-facing files block; dated/historical records are reported\n     separately, never silently passed and never rewritten);\n   * unqualified absolute claims in current-facing files (proven\n     general intelligence, ready downloads, implemented 3D/Blender,\n     validated thinking similarity, ...).\n4. Exit 0 only when there are zero blocking contradictions.  A publish\n   may not be declared complete on a local/remote diff alone: the\n   publish gate runs this audit on the frozen manifest before any\n   write, and success additionally requires exact readback and CI.\n\nHonest limit: this is a programmatic line-by-line scan of every file,\nnot a human semantic reading of every line.  It proves the checked\nclaim classes match the code; it does not prove every sentence in\n211 Markdown files is true.  Coverage denominator is always printed.";
+const DESCRIPTION: &str = "Comprehensive claim audit: single source of truth + blocking scan.\n\nIncident 2026-12-20 (Mohamed's protocol): local/remote file match proved\nonly that the copy was transferred, not that the correction was complete\n-- the refuted \"sole external crate\" wording survived in files the docs\naudit never opened.  This tool is the permanent answer:\n\n1. It inventories EVERY publishable file (the publish manifest) line by\n   line and classifies it (directory, extension).\n2. It computes ground-truth facts FROM THE CODE (Rust/Lean file, line,\n   theorem and function counts and declared #[test] marker-line counts (not a test count, not a bound; residuals named at the counter claim site); crate count; direct\n   external dependencies from Cargo manifests; lockfile package count;\n   licence) and emits them as the single source of truth\n   (``--write-facts`` -> ``docs/FACTS.json``).  Documentation numbers are\n   checked against these computed facts, never trusted as written.\n3. It scans every line of every manifest file for:\n   * refuted/stale wordings (dependency, licence, version claims);\n   * numeric statistic claims that contradict the computed facts\n     (current-facing files block; dated/historical records are reported\n     separately, never silently passed and never rewritten);\n   * unqualified absolute claims in current-facing files (proven\n     general intelligence, ready downloads, implemented 3D/Blender,\n     validated thinking similarity, ...).\n4. Exit 0 only when there are zero blocking contradictions.  A publish\n   may not be declared complete on a local/remote diff alone: the\n   publish gate runs this audit on the frozen manifest before any\n   write, and success additionally requires exact readback and CI.\n\nHonest limit: this is a programmatic line-by-line scan of every file,\nnot a human semantic reading of every line.  It proves the checked\nclaim classes match the code; it does not prove every sentence in\n211 Markdown files is true.  Coverage denominator is always printed.";
 
 const OPTIONS: &[OptSpec] = &[
     OptSpec {
@@ -825,12 +863,12 @@ fn run() -> i32 {
             report.files_scanned, report.lines_scanned
         );
         println!(
-            "facts: {} crates, {} Rust files/{} lines/{} functions/{} inline tests; {} Lean files/{} lines/{} theorems/{} print-axioms; {} proof cards; direct external {}; lockfile {} packages ({} external)",
+            "facts: {} crates, {} Rust files/{} lines/{} functions/{} declared #[test] marker lines (not a test count); {} Lean files/{} lines/{} theorems/{} print-axioms; {} proof cards; direct external {}; lockfile {} packages ({} external)",
             facts.crates,
             facts.rust_files,
             facts.rust_lines,
             facts.rust_functions,
-            facts.rust_inline_tests,
+            facts.rust_declared_test_marker_lines,
             facts.lean_files,
             facts.lean_lines,
             facts.lean_theorems,
@@ -860,5 +898,69 @@ fn run() -> i32 {
         0
     } else {
         2
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::count_declared_test_marker_lines;
+
+    /// Lock section-5 fixture table: expected declared-marker
+    /// count fixed before the run. Counted lines are marked in
+    /// the comment; total 9.
+    #[test]
+    fn declared_marker_fixture_table_matches_lock_section5() {
+        let fixture = [
+            "#[test]",                // counted: honest own line
+            "    #[test]",            // counted: indented own line
+            "// #[test]",             // not counted
+            "let s = \"#[test]\";",   // not counted
+            "#[test] // trailing",    // not counted
+            "x.matches(\"#[test]\")", // not counted
+            "#[test] fn x() {}",      // not counted
+            "/*",
+            "#[test]", // counted: block-comment residual
+            "*/",
+            "#[cfg(any())] #[allow(dead_code)]", // same-line pair above (C1-C4)
+            "#[test]",                           // counted: C1-C4 residual
+            "fn a() {}",
+            "#[test]", // counted: pair below (C1-C4)
+            "#[cfg(any())] fn b() {}",
+            "fn outer() {",
+            "#[test]", // counted: nested fn (C5)
+            "fn inner() {}",
+            "}",
+            "#![cfg(any())]",
+            "#[test]", // counted: inner-cfg crate (C6)
+            "fn c() {}",
+            "#[cfg(any())]",
+            "fn enclosing() {",
+            "#[test]", // counted: enclosing cfg fn (C7)
+            "fn d() {}",
+            "}",
+            "let s = r#\"",
+            "#[test]", // counted: raw-string residual
+            "\"#;",
+        ]
+        .join("\n");
+        assert_eq!(count_declared_test_marker_lines(&fixture), 9);
+        assert_eq!(count_declared_test_marker_lines(""), 0);
+        // Own-line cfg above or below no longer excludes: the
+        // marker line is counted, per the narrowed claim.
+        assert_eq!(
+            count_declared_test_marker_lines("#[cfg(any())]\n#[test]\nfn a() {}\n"),
+            1
+        );
+        assert_eq!(
+            count_declared_test_marker_lines("#[test]\n#[cfg(any())]\nfn a() {}\n"),
+            1
+        );
+        // Macro-definition body marker line is counted too.
+        assert_eq!(
+            count_declared_test_marker_lines(
+                "macro_rules! gen {\n    () => {\n        #[test]\n        fn a() {}\n    }\n}\n"
+            ),
+            1
+        );
     }
 }

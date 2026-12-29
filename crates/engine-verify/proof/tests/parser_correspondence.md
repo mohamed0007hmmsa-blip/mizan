@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-verify/tests/parser_correspondence.rs` (686 lines, 21 functions, 11 inline tests at snapshot)
+- **Segment:** `crates/engine-verify/tests/parser_correspondence.rs` (686 lines, 21 functions, 11 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-verify`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `67c4c150cebc8acbaf5a71a19de240508fe4527a2ce6bb35fb9f331f36ece9b9`
@@ -20,8 +20,9 @@ Governing parser laws model-proven in Lean (token/cell parser shape exactness un
 
 Executed Rust not proven equal to the Lean model; string mechanics are the stated boundary; tests sample behavior, they do not prove the whole program.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

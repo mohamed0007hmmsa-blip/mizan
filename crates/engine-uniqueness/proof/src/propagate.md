@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-uniqueness/src/propagate.rs` (2657 lines, 55 functions, 12 inline tests at snapshot)
+- **Segment:** `crates/engine-uniqueness/src/propagate.rs` (2657 lines, 55 functions, 12 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-uniqueness`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `7229204cb899d9c25e715aad673e80bc3fba6d605a19a66f29332bc4c58b71ed`
@@ -22,8 +22,9 @@ Sound contracting propagation forcing uniqueness; declared completeness scope (2
 
 DEMOTED direct->partial next33: segment changed in integration (safety/anticheat/language), Lean mirror no longer exact for new code. Every Rust propagator branch not extracted; Horn completeness is about the abstract clause model, not a claim that drawing rule kinds encode as Horn clauses Grids >1,048,576 cells now stalled+refusal (safe direction)..
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/gates-b/src/bin/check_never_again.rs` (134 lines, 1 functions, 0 inline tests at snapshot)
+- **Segment:** `crates/gates-b/src/bin/check_never_again.rs` (134 lines, 1 functions, 0 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `gates-b`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
 - **Source SHA-256 at classification:** `0de0db813f7afebe94233ea46e9f1ea69ac0c583c4b63fae992585ba41dd5ca5`
@@ -20,8 +20,9 @@ CLI for never-again registry validation, claim-line form, and headline fail-clos
 
 Validates registry structure/claim form, not that each registered gate catches its class in product.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

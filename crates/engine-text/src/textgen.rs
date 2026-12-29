@@ -526,7 +526,9 @@ pub fn answer_format_sentence(width: usize, height: usize) -> String {
          Requested exact form: no blank lines, no leading or trailing \
          spaces, no trailing newline. (Declared scoring equivalence: \
          blank lines or leading/trailing whitespace alone never change \
-         correctness — form defect only.) Skeleton: one line of {width} comma-separated cells, repeated {height} times."
+         correctness — form defect only; spaces around a cell or its = \
+         sign, or an empty token instead of . for an empty cell, are \
+         likewise form defects only and never change the verdict.) Skeleton: one line of {width} comma-separated cells, repeated {height} times."
     )
 }
 
@@ -701,7 +703,9 @@ pub fn prompt_symbol(task: &Task) -> String {
          Requested exact form: no blank lines, no leading or trailing \
          spaces, no trailing newline. (Declared scoring equivalence: \
          blank lines or leading/trailing whitespace alone never change \
-         correctness — form defect only.)",
+         correctness — form defect only; spaces around a cell or its = \
+         sign, or an empty token instead of . for an empty cell, are \
+         likewise form defects only and never change the verdict.)",
         task.height,
         task.width.saturating_mul(2),
         legend.join(", ")

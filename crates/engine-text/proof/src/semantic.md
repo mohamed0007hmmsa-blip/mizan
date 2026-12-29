@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-text/src/semantic.rs` (3146 lines, 53 functions, 22 inline tests at snapshot)
+- **Segment:** `crates/engine-text/src/semantic.rs` (3146 lines, 53 functions, 22 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-text`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `fee7ed82781f89f065050b695ad978d8e7ce1e740c0bf34b2ea3eb9955200034`
@@ -21,8 +21,9 @@ Glyph composition injectivity under premises.
 
 Font/glyph tables and rendering tested.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

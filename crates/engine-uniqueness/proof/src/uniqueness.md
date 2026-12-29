@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-uniqueness/src/uniqueness.rs` (3911 lines, 58 functions, 11 inline tests at snapshot)
+- **Segment:** `crates/engine-uniqueness/src/uniqueness.rs` (3911 lines, 58 functions, 11 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-uniqueness`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `2f4861928f893ee1c5732e4a76743fb6b1ad0bb7d3a827cec2c90582a04d529b`
@@ -23,8 +23,9 @@ Exactly-one checker and admission gate models. Direct-decision note (2026-12-23)
 
 Certificate/Rust data forgery requires re-verification.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

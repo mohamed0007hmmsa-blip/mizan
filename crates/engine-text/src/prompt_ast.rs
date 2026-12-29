@@ -761,8 +761,10 @@ pub struct CorrespondenceReport {
     pub ast_equal: bool,
     /// `render_ast(parse(prompt(task))) == prompt(task)`.
     pub render_equal: bool,
-    /// Stored `task.prompt` equals a fresh `prompt(task)`
-    /// (vacuously true when the stored prompt is empty).
+    /// Stored `task.prompt` equals a fresh `prompt(task)`.
+    /// An empty stored prompt is NOT vacuously equal (D2,
+    /// 2026-12-29): a task with no stored prompt has not stated
+    /// anything to a model, so correspondence fails closed.
     pub stored_prompt_equal: bool,
     /// Prompt contains a TASK/SEED bookkeeping leak.
     pub leaks_task_seed: bool,
@@ -788,8 +790,12 @@ pub fn check_correspondence(task: &Task) -> CorrespondenceReport {
     if leaks {
         mismatches.push("prompt leaks TASK/SEED bookkeeping".to_string());
     }
-    let stored_prompt_equal = task.prompt.is_empty() || task.prompt == text;
-    if !stored_prompt_equal {
+    let stored_prompt_equal = !task.prompt.is_empty() && task.prompt == text;
+    if task.prompt.is_empty() {
+        mismatches.push(
+            "stored task.prompt is empty: no prompt was stored/issued for this task".to_string(),
+        );
+    } else if !stored_prompt_equal {
         mismatches.push("stored task.prompt differs from prompt(task)".to_string());
     }
     // The prompt states the task's grid and alphabets; a
@@ -1185,6 +1191,18 @@ mod tests {
         undeclared.allowed_colors = vec!["blue".into()];
         undeclared.prompt = String::new();
         assert!(!check_correspondence(&undeclared).passed());
+        // D2 planted: empty stored prompt fails correspondence
+        // (previously vacuously equal).
+        let mut no_prompt = task.clone();
+        no_prompt.prompt = String::new();
+        let report = check_correspondence(&no_prompt);
+        assert!(!report.passed());
+        assert!(!report.stored_prompt_equal);
+        assert!(
+            report.mismatches.iter().any(|m| m.contains("empty")),
+            "{:?}",
+            report.mismatches
+        );
         // The unmutated task still passes exactly.
         assert!(check_correspondence(&task).passed());
     }

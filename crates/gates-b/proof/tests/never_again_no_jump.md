@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/gates-b/tests/never_again_no_jump.rs` (318 lines, 14 functions, 8 inline tests at snapshot)
+- **Segment:** `crates/gates-b/tests/never_again_no_jump.rs` (318 lines, 14 functions, 8 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `gates-b`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
 - **Source SHA-256 at classification:** `9bd1eab5c13f5abb25f5e1380e301e62d1c5ea584a16a2204095acf3da62e0c0`
@@ -20,8 +20,9 @@ Planted-fault tests for never-again registry and no-jump checker (mutation class
 
 Tests only; no theorem claim.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

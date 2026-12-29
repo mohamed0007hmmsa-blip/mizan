@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-text/src/description.rs` (1260 lines, 18 functions, 4 inline tests at snapshot)
+- **Segment:** `crates/engine-text/src/description.rs` (1437 lines, 20 functions, 6 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-text`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `034a2915f122e33e6dfc3c51f67e358cc9b5aab0aa7f4aac86f24accdb6ea7c8`
+- **Source SHA-256 at classification:** `a666ed08e27e5338de8a2f2c14c1989864627fb83af645b7ff12c1ab1c859086`
 
 ## Canonical Lean file(s)
 
@@ -15,14 +15,15 @@
 
 ## Capability covered
 
-Economy bounds within declared description space.
+Taught relative READ description format with READ ruler v2 scorer: accepts exactly the taught DSL grammar (dsl::gate_read_description), economy2 = min(1.25, search_reference/model) if correct else 0, gated count (economy>=tau and length beats dumb-transcription by >1%) on the discriminating denominator, diagnostic headline=false until anti-cheat gate passes; canonical description/length and semantic verification. File grew 1260->1437 lines.
 
 ## Explicit gap / refutation boundary
 
-No absolute shortest-description proof.
+Reference is the shortest the declared search constructs, NOT a proven absolute minimum (uncomputable in general; restricted-family counting bounds in DescriptionEconomy.lean only). Old economy scores are history. Headline 0/11 refused.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

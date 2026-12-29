@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-verify/src/scoring.rs` (2103 lines, 57 functions, 20 inline tests at snapshot)
+- **Segment:** `crates/engine-verify/src/scoring.rs` (2103 lines, 57 functions, 20 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-verify`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
 - **Source SHA-256 at classification:** `622a459d157793152b0348c80deeff883797b38051358ccd55f23d7f70d0cbd2`
@@ -22,8 +22,9 @@ Fixed verdict and configurable relative scoring; try_rule/form_violation_count c
 
 DEMOTED direct->partial next33: segment changed in integration (safety/anticheat/language), Lean mirror no longer exact for new code. f64 arithmetic and profile parsing tested.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify
