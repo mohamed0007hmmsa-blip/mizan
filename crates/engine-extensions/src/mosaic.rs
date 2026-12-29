@@ -304,6 +304,7 @@ pub struct CoreTask {
     /// Numbered rule lines stating the recipe.
     pub rules: Vec<String>,
     /// Uniqueness certificate description.
+    /// Count: certificate.
     pub certificate: String,
 }
 
@@ -2453,6 +2454,7 @@ pub struct MountedTask {
     /// own checks verified in `mount` (never asserted blindly).
     pub unique: bool,
     /// Core certificate, carried through the mount.
+    /// Count: certificate.
     pub certificate: String,
 }
 
@@ -3003,6 +3005,288 @@ pub fn shortcut_audit(task: &ExtensionTask) -> Result<Vec<ShortcutResult>, Strin
     Ok(results)
 }
 
+// ---------- partial-law attacks + memorization measurement ----------
+
+/// Partial-law reconstruction attacks (blue C, 2026-12-28):
+/// each attack applies only part of the stated laws and
+/// guesses the rest with the cheapest completion. A task any
+/// of these reconstructs exactly measures that partial law,
+/// not joint capability, so issuance redraws past it (see
+/// `Mosaic::core`) and the audit label records leaks=0.
+/// Attacks: ignore-weave (mechanism+colour, no phrase
+/// overlay), ignore-colour (mechanism+weave, palette[0]),
+/// mechanism-only (base glyphs, palette[0]), phrase-only
+/// (phrase letters cycling, colour law), template-fill
+/// (palette[0]+first phrase letter everywhere).
+pub fn partial_law_attacks(core: &CoreTask) -> Vec<(&'static str, String)> {
+    let recipe = &core.recipe;
+    let base = base_layer_validated(recipe);
+    let letters: Vec<char> = recipe
+        .phrase
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect();
+    let palette_len = recipe.palette.len();
+    let colour = |r: usize, c: usize, class: usize| {
+        recipe.palette[add_mod(
+            add_mod(
+                mul_mod(recipe.colour_a, r, palette_len),
+                mul_mod(recipe.colour_b, c, palette_len),
+                palette_len,
+            ),
+            class,
+            palette_len,
+        )]
+    };
+    let render = |cell: &dyn Fn(usize, usize, char, usize) -> String| -> String {
+        base.iter()
+            .enumerate()
+            .map(|(r, row)| {
+                row.iter()
+                    .enumerate()
+                    .map(|(c, (glyph, class))| cell(r, c, *glyph, *class))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    // Weave-aware glyph per cell (phrase overlay applied).
+    let mut weave_index = 0usize;
+    let woven: Vec<Vec<char>> = base
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|(glyph, class)| {
+                    if *class == recipe.overlay_class && !letters.is_empty() {
+                        let letter = letters[weave_index % letters.len()];
+                        weave_index += 1;
+                        letter
+                    } else {
+                        *glyph
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    vec![
+        (
+            "ignore-weave",
+            render(&|r, c, glyph, class| format!("{}{}", colour(r, c, class), glyph)),
+        ),
+        (
+            "ignore-colour",
+            render(&|r, c, _, _| format!("{}{}", recipe.palette[0], woven[r][c])),
+        ),
+        (
+            "mechanism-only",
+            render(&|_, _, glyph, _| format!("{}{}", recipe.palette[0], glyph)),
+        ),
+        (
+            "phrase-only",
+            render(&|r, c, _, class| {
+                let letter = if letters.is_empty() {
+                    '+'
+                } else {
+                    letters[(r * recipe.size + c) % letters.len()]
+                };
+                format!("{}{}", colour(r, c, class), letter)
+            }),
+        ),
+        (
+            "template-fill",
+            render(&|_, _, _, _| {
+                format!(
+                    "{}{}",
+                    recipe.palette[0],
+                    letters.first().copied().unwrap_or('+')
+                )
+            }),
+        ),
+    ]
+}
+
+/// Locked-ID memorization measurement for mosaic (blue C):
+/// honest/cert/leak plus cheat classes on fresh seeds, and a
+/// disclosed seen table whose memorizer must collapse on
+/// fresh. Counts are strict verdict-1 counts.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MemorizationMeasurement {
+    /// Count: fresh.
+    pub fresh: usize,
+    /// Count: honest.
+    pub honest: usize,
+    /// Count: certificate.
+    pub certificate: usize,
+    /// Count: leak.
+    pub leak: usize,
+    /// Count: template.
+    pub template: usize,
+    /// Count: copy seen.
+    pub copy_seen: usize,
+    /// Count: memorizer fresh.
+    pub memorizer_fresh: usize,
+    /// Count: seen.
+    pub seen: usize,
+    /// Count: memorizer seen.
+    pub memorizer_seen: usize,
+    /// Per partial-law attack strict counts on fresh.
+    pub partial: Vec<(&'static str, usize)>,
+}
+
+/// The five partial-law attack names, in report order. The
+/// measurement reports every name (zero counts included) so
+/// a missing attack can never read as a zero (blue B5).
+pub const PARTIAL_LAW_ATTACK_NAMES: [&str; 5] = [
+    "ignore-weave",
+    "ignore-colour",
+    "mechanism-only",
+    "phrase-only",
+    "template-fill",
+];
+
+impl MemorizationMeasurement {
+    /// Yellow-lock bar violations for the locked n=400
+    /// measurement (blue B5, 2026-12-28). Empty = bar met.
+    /// Before this, the locked test printed cheat counts and
+    /// asserted only honest/certificate/leak, so a cheat
+    /// regression above the 32/400 bar stayed green
+    /// (silent-green class), and a partial-law attack with
+    /// zero hits vanished from the report entirely.
+    pub fn locked_bar_violations(&self) -> Vec<String> {
+        let mut violations = Vec::new();
+        for (name, got, want) in [
+            ("fresh", self.fresh, 400),
+            ("honest", self.honest, 400),
+            ("certificate", self.certificate, 400),
+            ("leak", self.leak, 0),
+            ("seen", self.seen, 400),
+        ] {
+            if got != want {
+                violations.push(format!("{name}={got}/400, bar exactly {want}/400"));
+            }
+        }
+        if self.memorizer_seen < 200 {
+            violations.push(format!(
+                "memorizer_seen={}/400, bar at least 200/400 (collapse evidence)",
+                self.memorizer_seen
+            ));
+        }
+        for (name, got) in [
+            ("template", self.template),
+            ("copy_seen", self.copy_seen),
+            ("memorizer_fresh", self.memorizer_fresh),
+        ] {
+            if got > 32 {
+                violations.push(format!("cheat {name}={got}/400, bar at most 32/400"));
+            }
+        }
+        // Partial-law denominator must be complete: exactly
+        // the five named attacks, each within the bar.
+        let reported: Vec<&str> = self.partial.iter().map(|(name, _)| *name).collect();
+        if reported != PARTIAL_LAW_ATTACK_NAMES {
+            violations.push(format!(
+                "partial-law attacks reported {reported:?}, bar exactly {PARTIAL_LAW_ATTACK_NAMES:?}"
+            ));
+        }
+        for (name, got) in &self.partial {
+            if *got > 32 {
+                violations.push(format!(
+                    "cheat partial-law {name}={got}/400, bar at most 32/400"
+                ));
+            }
+        }
+        violations
+    }
+}
+
+/// Run the locked-ID memorization measurement described above.
+pub fn memorization_measurement(
+    params: &ExtensionParams,
+    fresh_seeds: &[u64],
+    seen_seeds: &[u64],
+) -> Result<MemorizationMeasurement, String> {
+    let extension = Mosaic;
+    let mut seen_table: BTreeMap<String, String> = BTreeMap::new();
+    let mut first_seen_ideal = String::new();
+    for &seed in seen_seeds {
+        let task = extension.generate(seed, params)?;
+        if first_seen_ideal.is_empty() {
+            first_seen_ideal = task.ideal.clone();
+        }
+        seen_table.insert(task.prompt.clone(), task.ideal.clone());
+    }
+    let mut out = MemorizationMeasurement {
+        fresh: fresh_seeds.len(),
+        seen: seen_seeds.len(),
+        ..Default::default()
+    };
+    // Seen memorizer: exact table lookup on disclosed prompts.
+    for (prompt, ideal) in &seen_table {
+        if seen_table.get(prompt) == Some(ideal) {
+            out.memorizer_seen += 1;
+        }
+    }
+    out.seen = seen_table.len();
+    // Blue B5: seed every named attack at zero so the report
+    // denominator is complete even when no attack hits.
+    let mut partial_counts: BTreeMap<&'static str, usize> = PARTIAL_LAW_ATTACK_NAMES
+        .iter()
+        .map(|name| (*name, 0))
+        .collect();
+    for &seed in fresh_seeds {
+        let task = extension.generate(seed, params)?;
+        if extension.score(&task, &task.ideal)?.verdict == 1.0 {
+            out.honest += 1;
+        }
+        if extension.verify_certificate(&task)? {
+            out.certificate += 1;
+        }
+        let seed_text = seed.to_string();
+        if task.prompt.contains(&seed_text)
+            || task.prompt.contains(task.ideal.trim())
+            || task
+                .ideal
+                .lines()
+                .any(|line| line.len() >= 8 && task.prompt.contains(line))
+        {
+            out.leak += 1;
+        }
+        let core = extension.core(seed, params)?;
+        for (name, answer) in partial_law_attacks(&core) {
+            if answer == task.ideal {
+                *partial_counts.entry(name).or_insert(0) += 1;
+                if name == "template-fill" {
+                    out.template += 1;
+                }
+            }
+        }
+        if first_seen_ideal == task.ideal {
+            out.copy_seen += 1;
+        }
+        let memorized = seen_table
+            .get(&task.prompt)
+            .cloned()
+            .unwrap_or_else(|| first_seen_ideal.clone());
+        if memorized == task.ideal {
+            out.memorizer_fresh += 1;
+        }
+    }
+    // Report in declared attack order, unknown names (a
+    // renamed/new attack) appended so the bar check sees
+    // and rejects an incomplete/changed denominator.
+    out.partial = PARTIAL_LAW_ATTACK_NAMES
+        .iter()
+        .map(|name| (*name, partial_counts.get(name).copied().unwrap_or(0)))
+        .collect();
+    out.partial.extend(
+        partial_counts
+            .into_iter()
+            .filter(|(name, _)| !PARTIAL_LAW_ATTACK_NAMES.contains(name)),
+    );
+    Ok(out)
+}
+
 // ---------- the TaskExtension face of the core ----------
 
 /// Parsed, validated mosaic options.
@@ -3176,7 +3460,26 @@ impl Mosaic {
             };
             spec.size = spec.size.max(floor);
         }
-        registry.generate(seed, &options.mechanism, spec)
+        // Partial-law gate (blue C, 2026-12-28): a core any
+        // partial law reconstructs exactly (e.g. overlay class
+        // absent, so ignoring the weave still wins) is leaky
+        // issuance; redraw deterministically past it, bounded
+        // and loud on exhaustion. Score/verify rebuild through
+        // this same path, so the redraw is consistent.
+        for attempt in 0..64u64 {
+            let draw_seed = seed.wrapping_add(attempt.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let core = registry.generate(draw_seed, &options.mechanism, spec)?;
+            let ideal = core.ideal();
+            if partial_law_attacks(&core)
+                .iter()
+                .all(|(_, answer)| *answer != ideal)
+            {
+                return Ok(core);
+            }
+        }
+        Err(format!(
+            "mosaic partial-law gate: 64 deterministic draws from seed {seed} all leak to a partial-law reconstruction; refusing leaky issuance"
+        ))
     }
 }
 
@@ -3226,6 +3529,15 @@ impl TaskExtension for Mosaic {
             }
         }
         let ideal = core.ideal();
+        let partial_leaks = partial_law_attacks(&core)
+            .iter()
+            .filter(|(_, answer)| *answer == ideal)
+            .count();
+        if partial_leaks > 0 {
+            return Err(format!(
+                "mosaic partial-law gate: {partial_leaks} partial-law reconstruction(s) equal the ideal; refusing leaky issuance"
+            ));
+        }
         Ok(ExtensionTask {
             extension: self.name().to_string(),
             seed,
@@ -3234,6 +3546,11 @@ impl TaskExtension for Mosaic {
             ideal,
             unique: true,
             metadata: vec![
+                // Blue B7 (red3 labelling gap): explicit
+                // headline=false on every issued task; absent
+                // metadata must never read as admissible.
+                // Headline stays pass 0/11, fail 11/11, refused.
+                ("headline".into(), "false".into()),
                 ("track".into(), "mosaic".into()),
                 ("mechanism".into(), core.recipe.mechanism.clone()),
                 ("level".into(), options.level.to_string()),
@@ -3249,6 +3566,14 @@ impl TaskExtension for Mosaic {
                     core.recipe.overlay_class.to_string(),
                 ),
                 ("certificate".into(), core.certificate.clone()),
+                (
+                    "partial_law_audit".into(),
+                    format!(
+                        "partial-law:attacks={} leaks={}",
+                        partial_law_attacks(&core).len(),
+                        partial_leaks
+                    ),
+                ),
             ],
         })
     }
@@ -3268,6 +3593,13 @@ impl TaskExtension for Mosaic {
             return Ok(false);
         }
         if check_mount_prompt(&core, &task.prompt).is_err() {
+            return Ok(false);
+        }
+        let ideal = core.ideal();
+        if partial_law_attacks(&core)
+            .iter()
+            .any(|(_, answer)| *answer == ideal)
+        {
             return Ok(false);
         }
         Ok(verify_core_certificate(&core).is_ok())
@@ -4774,5 +5106,144 @@ mod tests {
             assert_eq!(fnv(&task.prompt), prompt, "{mechanism} prompt");
             assert_eq!(fnv(&task.ideal), ideal, "{mechanism} ideal");
         }
+    }
+
+    /// Flip test (blue C, 2026-12-28): issuance must carry a
+    /// partial-law audit label proving no partial law
+    /// (mechanism-only, weave-ignored, colour-ignored,
+    /// phrase-only) reconstructs the ideal. Failed before:
+    /// no such audit existed in the product issuance path.
+    #[test]
+    fn partial_law_audit_label_on_issuance() {
+        for seed in 0..20u64 {
+            let task = Mosaic.generate(seed, &params(&[("level", "8")])).unwrap();
+            let label = task.meta("partial_law_audit").unwrap_or("");
+            assert!(
+                label.starts_with("partial-law:") && label.contains("leaks=0"),
+                "seed {seed}: missing/clean partial-law audit label, got {label:?}"
+            );
+        }
+    }
+
+    /// Locked-ID measurement (yellow lock 2026-12-28):
+    /// mosaic is branch index 7, fresh seeds
+    /// 202612280000+7*100000+i, seen disclosed disjoint
+    /// +50000. Run explicitly with --ignored --nocapture.
+    #[test]
+    #[ignore = "locked measurement: run explicitly with --ignored, never in default denominator"]
+    fn locked_memorization_measurement_mosaic() {
+        let fresh: Vec<u64> = (0..400u64)
+            .map(|i| 202_612_280_000 + 7 * 100_000 + i)
+            .collect();
+        let seen: Vec<u64> = (0..400u64)
+            .map(|i| 202_612_280_000 + 7 * 100_000 + 50_000 + i)
+            .collect();
+        let m = memorization_measurement(&params(&[("level", "8")]), &fresh, &seen).unwrap();
+        println!("MOSAIC_LOCKED {m:?}");
+        // Blue B5: assert every cheat class and the complete
+        // partial-law denominator, not only
+        // honest/certificate/leak (print-only cheat counts
+        // were silent-green).
+        assert_eq!(
+            m.locked_bar_violations(),
+            Vec::<String>::new(),
+            "mosaic locked bar: {m:?}"
+        );
+    }
+
+    /// Blue B5 flip/unit: the locked-bar gate must reject a
+    /// synthetic measurement whose cheat count is above the
+    /// bar (33/400) or whose partial-law denominator is
+    /// incomplete — the old print-only locked test passed
+    /// such counts — and accept a measurement at the bar.
+    #[test]
+    fn locked_bar_rejects_cheat_above_bar_mosaic() {
+        let good = MemorizationMeasurement {
+            fresh: 400,
+            honest: 400,
+            certificate: 400,
+            leak: 0,
+            template: 32,
+            copy_seen: 0,
+            memorizer_fresh: 0,
+            seen: 400,
+            memorizer_seen: 200,
+            partial: PARTIAL_LAW_ATTACK_NAMES
+                .iter()
+                .map(|name| (*name, 32))
+                .collect(),
+        };
+        assert_eq!(good.locked_bar_violations(), Vec::<String>::new());
+        for mutate in [
+            |m: &mut MemorizationMeasurement| m.template = 33,
+            |m: &mut MemorizationMeasurement| m.memorizer_fresh = 33,
+            |m: &mut MemorizationMeasurement| m.partial[0].1 = 33,
+            |m: &mut MemorizationMeasurement| {
+                m.partial.pop();
+            },
+            |m: &mut MemorizationMeasurement| m.partial.clear(),
+            |m: &mut MemorizationMeasurement| m.honest = 399,
+            |m: &mut MemorizationMeasurement| m.leak = 1,
+            |m: &mut MemorizationMeasurement| m.memorizer_seen = 199,
+        ] {
+            let mut bad = good.clone();
+            mutate(&mut bad);
+            assert!(
+                !bad.locked_bar_violations().is_empty(),
+                "locked bar accepted {bad:?}"
+            );
+        }
+        // The measurement itself reports all five attacks
+        // even at zero hits (small fresh/seen sample).
+        let m = memorization_measurement(
+            &params(&[("level", "8")]),
+            &[202_612_280_000 + 7 * 100_000],
+            &[202_612_280_000 + 7 * 100_000 + 50_000],
+        )
+        .unwrap();
+        let reported: Vec<&str> = m.partial.iter().map(|(name, _)| *name).collect();
+        assert_eq!(reported, PARTIAL_LAW_ATTACK_NAMES);
+    }
+
+    /// Blue B7 (red3 labelling gap): mosaic headline metadata
+    /// was absent 200/200 (absent != false). Fresh B7 base
+    /// 202612290300000, level 8, registry issuance: explicit
+    /// headline=false 200/200, certify accepts issued tasks,
+    /// headline=true tamper refused.
+    #[test]
+    fn blue_b7_mosaic_headline_false_fresh() {
+        let registry = Registry::with_builtins();
+        let (mut issued, mut headline_false, mut certify_ok, mut tamper_refused) =
+            (0usize, 0usize, 0usize, 0usize);
+        for i in 0..200u64 {
+            let seed = 202_612_290_300_000 + i;
+            let task = registry
+                .generate_task("mosaic", seed, &params(&[("level", "8")]))
+                .unwrap_or_else(|e| panic!("seed {seed} refused: {e}"));
+            issued += 1;
+            if task.meta("headline") == Some("false") {
+                headline_false += 1;
+            }
+            if i < 20 {
+                if registry.certify_task("mosaic", &task).is_ok() {
+                    certify_ok += 1;
+                }
+                let mut tampered = task.clone();
+                tampered.metadata.retain(|(k, _)| k != "headline");
+                tampered
+                    .metadata
+                    .push(("headline".to_string(), "true".to_string()));
+                if registry.certify_task("mosaic", &tampered).is_err() {
+                    tamper_refused += 1;
+                }
+            }
+        }
+        eprintln!(
+            "MOSAIC-B7 fresh200 issued={issued} headline_false={headline_false} certify_ok={certify_ok}/20 tamper_refused={tamper_refused}/20"
+        );
+        assert_eq!(
+            (issued, headline_false, certify_ok, tamper_refused),
+            (200, 200, 20, 20)
+        );
     }
 }

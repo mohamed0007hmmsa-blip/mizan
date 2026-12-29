@@ -781,8 +781,24 @@ mod tests {
         let registry = Registry::with_builtins();
         let report = registry.validate("mixed-language", 1000, 8).unwrap();
         assert!(report.valid, "{:?}", report.violations);
-        let battery = registry
+        // BLUE A (2026-12-28): default built-in issuance is
+        // refused by the memorized-template gate; the
+        // distinct-battery contract is exercised on a custom
+        // question outside the memorized dataset.
+        assert!(registry
             .generate_battery("mixed-language", 5000, 16, &Vec::new(), 64)
+            .is_err());
+        let battery = registry
+            .generate_battery(
+                "mixed-language",
+                5000,
+                16,
+                &params(&[
+                    ("question", "Which planet is known as the red planet today"),
+                    ("answer", "Mars"),
+                ]),
+                64,
+            )
             .unwrap();
         assert_eq!(battery.tasks.len(), 16);
         let mut seen = std::collections::HashSet::new();
