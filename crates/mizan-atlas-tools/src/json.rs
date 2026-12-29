@@ -9,6 +9,17 @@
 //! programmatically deeper than the cap are the builder's
 //! responsibility; `dumps`/drop recursion on such a value is a
 //! declared residual, unreachable from parsed input.
+//!
+//! Declared scoped-out dimensions (LOCK4 D′, 2026-12-28; behavior
+//! there is declared below, not Python semantics): integer-syntax
+//! inputs whose value is outside i64 are refused with a typed
+//! [`ParseError`] (never degraded to float, saturated, or wrapped;
+//! float-syntax inputs are unaffected); nesting depth > 128 is
+//! refused typed as above; unpaired `\uD800`–`\uDFFF` escapes
+//! substitute U+FFFD (Rust `String` cannot hold a lone surrogate).
+//! Duplicate object keys follow Python dict semantics: the later
+//! value replaces, at the first insertion position; pair-list
+//! preservation is not claimed.
 
 use std::cmp::Ordering;
 
@@ -212,9 +223,15 @@ impl<'a> Parser<'a> {
         } else {
             match text.parse::<i64>() {
                 Ok(i) => Ok(Value::Int(i)),
-                // Python ints are unbounded; degrade huge ints to float
-                // (declared limit; manifest bytes never legitimately do this).
-                Err(_) => Ok(Value::Float(text.parse().unwrap_or(f64::NAN))),
+                // Python ints are unbounded; Value::Int is i64.
+                // Out-of-i64 integer syntax refuses loudly with a
+                // typed error (LOCK4 Decision 3) — never silent
+                // float degradation, saturation, or wrapping.
+                // Manifest bytes never legitimately contain these.
+                Err(_) => Err(self.err(
+                    "Integer outside i64 range (scoped out, LOCK4 D')",
+                    start,
+                )),
             }
         }
     }
@@ -422,7 +439,12 @@ fn escape_str(s: &str, ensure_ascii: bool, out: &mut String) {
     out.push('"');
 }
 
-/// Python float repr as used by json (shortest round-trip, `.0` kept).
+/// Python `json.dumps` float rendering (shortest round-trip, `.0`
+/// kept; specials `Infinity` / `-Infinity` / `NaN`, exactly as
+/// Python's JSON encoder). Finite values render identically to
+/// Python float `repr`; the specials differ — see [`py_float_repr`]
+/// for the `repr`/`str` rendering. This is the rendering `dumps`
+/// uses, so JSON round-trip through [`parse`] holds for specials.
 pub fn py_float(f: f64) -> String {
     if f.is_nan() {
         return "NaN".into();
@@ -467,6 +489,26 @@ pub fn py_float(f: f64) -> String {
     } else {
         format!("{s}.0")
     }
+}
+
+/// Python float `repr` rendering (also `str(float)`): specials
+/// `inf` / `-inf` / `nan`; finite values identical to [`py_float`]
+/// (Python's JSON encoder uses float `repr` for finite values and
+/// substitutes `Infinity`/`NaN` only for the specials). LOCK4
+/// Decision 2: the two renderings are bound separately (ABB-08);
+/// `dumps` must keep using [`py_float`], never this, or JSON
+/// round-trip of specials breaks. Declared partial wiring: wired
+/// repr/str-context callers outside json.rs still call `py_float`
+/// and render specials as `Infinity`/`NaN` — a named unbound
+/// caller divergence until a future lock migrates them.
+pub fn py_float_repr(f: f64) -> String {
+    if f.is_nan() {
+        return "nan".into();
+    }
+    if f.is_infinite() {
+        return if f > 0.0 { "inf".into() } else { "-inf".into() };
+    }
+    py_float(f)
 }
 
 pub struct DumpsOpts {

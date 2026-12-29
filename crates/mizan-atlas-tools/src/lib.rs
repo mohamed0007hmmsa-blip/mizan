@@ -5,7 +5,9 @@
 
 pub mod argparse;
 pub mod atlas_contract;
+pub mod atlas_fragment12;
 pub mod atlas_gate;
+pub mod atlas_general_gate;
 #[allow(
     clippy::needless_range_loop,
     clippy::explicit_counter_loop,

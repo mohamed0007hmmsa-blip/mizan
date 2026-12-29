@@ -38,8 +38,7 @@ fn fixture(name: &str) -> PathBuf {
     write("crates/engine-verify/src/lib.rs", "pub mod scoring;\n");
     write(
         "crates/engine-verify/src/scoring.rs",
-        "use engine_core::score_answer;\n\
-         pub fn verdict(x: i64) -> i64 { score_answer(x) }\n",
+        "use engine_core::score_answer;\npub fn verdict(x: i64) -> i64 { score_answer(x) }\n",
     );
     write(
         "crates/engine-verify/proof/src/scoring.md",
