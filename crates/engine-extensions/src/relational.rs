@@ -12,41 +12,49 @@
 //!
 //! Construction is witness-first and simultaneous: the same
 //! algorithm produces the question and its solution in one
-//! moment. A board is generated, dynamic constraints true of it
-//! are derived around an anchor + exact-relative spanning
-//! skeleton, and deterministic propagation from the anchor
-//! certifies uniqueness by construction — no brute-force search
-//! is needed or used in generation. The colour of every
-//! occupied cell is forced by the stated colour law, so exactly
-//! one board can score verdict 1. Exact CSP counting exists
-//! only as a labelled audit/fallback check in tests, never as
-//! the headline uniqueness mechanism.
+//! moment. Threshold redesign (blue C2, 2026-12-28, different
+//! root after blue C measured drop-one-clue exact solve
+//! 322/400 and multiplicity floors 0/400): the default form
+//! states exactly one clue per symbol -- one anchor plus one
+//! wrap-around affine locator per other symbol, forming a
+//! tree. There are no weak/redundant rules to ignore: the
+//! locator tree is the whole clue set, every clue is
+//! necessary, and issuance refuses (retries, then loud error)
+//! any candidate where dropping a single clue leaves fewer
+//! than 32 completions. By monotonicity every proper subset
+//! then leaves at least 32 completions, while the full set
+//! propagates to exactly one placement. Witness positions
+//! are uniform over distinct cells and tree/matrix choices
+//! are independent of positions, so conditional on any
+//! proper subset the ideal is uniform over its completions:
+//! no partial-ignore guess (first-completion, MAP, or
+//! generator-aware) beats 1/32 in expectation. A dense
+//! explicit rule count (rules > symbols) cannot meet that
+//! bound -- each necessary clue must cut the completion
+//! count by its floor factor, and the placement entropy
+//! bounds how many such clues exist -- so that form keeps
+//! the old joint-core/complete-core construction and is
+//! labelled diagnostic / not headline-eligible on every
+//! task; it is never issued as threshold form.
 //!
-//! Correspondence audit (vs `lean/RelationalRules.lean`): the
-//! Lean file proves the abstract certificate — one anchor plus
-//! spanning exact-relative steps determine every position
-//! (`certified_full_unique`), and a colour law then determines
-//! colours; it explicitly does NOT prove that this generator's
-//! richer rule language (counts, betweenness, closer-than,
-//! allowed/forbidden sides, row/column offsets, diagonal
-//! direction-distance) coincides with the Lean constraint
-//! language, nor existence for any generated rule set. Extra
-//! stated rules only shrink the solution set, so uniqueness
-//! still follows from the certificate; existence is the
-//! witness. `verify_correspondence` below closes the executable
-//! gap before `unique: true` is ever emitted: it re-derives the
-//! placement from the stated anchor + exact steps by graph
-//! reachability (a separate path from construction), checks
+//! Correspondence audit: `verify_correspondence` re-checks
 //! every stated rule with an independently written evaluator,
-//! and fails loudly on any mismatch. It is a checker, not a
-//! proof of the Rust binary; the Lean theorems remain the
-//! abstract guarantee and this bounds the correspondence.
+//! forbids compact exact kinds, and certifies uniqueness as
+//! above. It is a checker, not a proof of the Rust binary;
+//! the Lean theorems remain an abstract guarantee for the old
+//! certificate language and do not by themselves prove this
+//! generator's joint-core form.
 //!
 //! Modes separate plan inference from execution:
 //! `board` (rules -> board), `plan` (rules -> placement plan),
 //! `plan-board` (plan lines, then board), `oracle-plan`
 //! (verified plan given -> render board), and `repair`
-//! (violating board given -> corrected board). Diagnostics are
+//! (violating board given -> corrected board). Verdict
+//! metadata is per mode (blue C3): only board-mode
+//! threshold inference is headline-eligible-pending;
+//! oracle-plan/repair (answer given or one swap away) and
+//! the unmeasured plan/plan-board modes are diagnostic /
+//! not headline-eligible. Diagnostics are
 //! reported separately and never change the headline verdict:
 //! verdict 1 iff the answer is exactly the unique ideal.
 //! Content and form are separate scores (see
@@ -78,8 +86,37 @@ const GLYPHS: [char; 64] = [
 /// not a difficulty cap; levels keep growing past it via
 /// symbols/rules/interlocking, and asking beyond fails loudly).
 pub const MAX_BOARD_SIZE: usize = 128;
-/// Colour letters available to the colour law.
-const COLOURS: [char; 12] = ['R', 'G', 'B', 'Y', 'P', 'W', 'O', 'C', 'M', 'L', 'N', 'S'];
+/// Colour letters available to the colour law: 41 letters,
+/// a prime palette size. Root B retry 1 (yellow lock
+/// RootB-yellow-3-retry1, 2026-12-29, Option B 48x20,
+/// Formula P): every standalone coefficient is stated as
+/// one atomic glyph from the fixed ordered 960-glyph
+/// codebook shared with spatial issuance
+/// (`crate::general::ROOTB_CODEBOOK`, 48 lines of 20
+/// glyphs, no digit label per glyph/line/block), value =
+/// 10000 + 93*position, positions 1..=959 drawn, values
+/// 10093..=99187 inside 10000..=99999. No per-coefficient
+/// decimal value or position is printed in digits and there
+/// is no glyph=value table (lock F1). Design arithmetic
+/// frozen in blue2/DESIGN.md / design.json before
+/// flip-after: nonzero support 936 positions per
+/// coefficient (23 zero-residue positions never drawn),
+/// K_coeff=51, 40 effective nonzero residues, every named
+/// conditional/representation/formula share <= 5.5% and
+/// top-K <= 8%, except subset-sort-first2-desc, the
+/// identity on every glyph by selection, declared an
+/// equivalence in DESIGN.md. Declared difficulty change:
+/// glyph lookup/counting over 959 positions plus affine
+/// decoding; real-model difficulty unmeasured. Nested
+/// layers share this colour law and codebook presentation
+/// with prime palette sizes 7..=23 by level (nested excluded
+/// from the claim); standalone palette is 41 at every
+/// level.
+const COLOURS: [char; 41] = [
+    'R', 'G', 'B', 'Y', 'P', 'W', 'O', 'C', 'M', 'L', 'N', 'S', 'A', 'D', 'E', 'F', 'H', 'I', 'J',
+    'K', 'Q', 'T', 'U', 'V', 'X', 'a', 'b', 'd', 'e', 'f', 'g', 'h', 'j', 'q', 'r', 't', 'v', 'w',
+    'x', 'y', 'z',
+];
 /// Cardinal and diagonal directions: (name, drow, dcol).
 const DIRS: [(&str, i32, i32); 8] = [
     ("above", -1, 0),
@@ -100,13 +137,16 @@ struct Options {
     size: Option<usize>,
     symbols: Option<usize>,
     rules: Option<usize>,
+    /// Colour palette size; standalone issuance defaults to
+    /// the full prime 41, nested layers pass prime 7..=23 by level.
+    palette: Option<usize>,
 }
 
 impl Options {
     fn parse(params: &ExtensionParams) -> Result<Options, String> {
         reject_unknown_params(
             params,
-            &["level", "mode", "size", "symbols", "rules"],
+            &["level", "mode", "size", "symbols", "rules", "palette"],
             "relational-rules",
         )?;
         let num = |key: &str, lo: usize, hi: usize| -> Result<Option<usize>, String> {
@@ -138,35 +178,114 @@ impl Options {
             size: num("size", 4, MAX_BOARD_SIZE)?,
             symbols: num("symbols", 3, GLYPHS.len())?,
             rules: num("rules", 1, usize::MAX / 4)?,
+            palette: num("palette", 7, COLOURS.len())?,
         })
     }
 
     /// Adaptive difficulty: level drives board size, symbol
-    /// count, rule count and colour-law complexity together.
-    /// Explicit parameters override the ladder per axis.
+    /// count and colour-law complexity together. Explicit
+    /// parameters override the ladder per axis.
     fn dims(&self) -> (usize, usize, usize) {
-        // Level grows without an artificial ceiling: size,
-        // symbols and rules keep rising with it until the loud
-        // safety/feasibility bounds in `build` speak.
-        let size = self
-            .size
-            .unwrap_or_else(|| 5usize.saturating_add(self.level / 3));
-        let symbols = self.symbols.unwrap_or_else(|| {
-            4usize
-                .saturating_add(self.level / 2)
-                .min(size.saturating_mul(size) / 2)
-                .min(GLYPHS.len())
-        });
-        let rules = self
-            .rules
-            .unwrap_or_else(|| 6usize.saturating_add(self.level.saturating_mul(2)));
-        (size, symbols, rules)
+        let plan = self.plan();
+        (plan.size, plan.symbols, plan.rules)
     }
+
+    /// Threshold plan (blue C2): the default form states
+    /// exactly one clue per symbol (anchor + locator tree),
+    /// so `rules == symbols`. An explicit rule count at or
+    /// below the threshold symbol cap becomes the symbol
+    /// count (each clue locates one more symbol); an explicit
+    /// dense count (`rules > symbols`, both given, or beyond
+    /// the cap) selects the diagnostic joint-core form,
+    /// labelled not headline-eligible at issuance.
+    fn plan(&self) -> Plan {
+        let ladder_size = 9usize.saturating_add(self.level / 4);
+        let ladder_symbols = 4usize.saturating_add(self.level / 2).min(GLYPHS.len());
+        let threshold_size = |symbols: usize| {
+            // Board large enough that a freed subtree has at
+            // least 32 placements: cells must exceed the
+            // collision exclusions by a wide margin.
+            let root = (symbols as f64).sqrt().ceil() as usize;
+            ladder_size.max(6usize.saturating_add(root.saturating_mul(3) / 2))
+        };
+        match (self.symbols, self.rules) {
+            (Some(symbols), Some(rules)) if rules == symbols => Plan {
+                size: self.size.unwrap_or_else(|| threshold_size(symbols)),
+                symbols,
+                rules,
+                threshold: true,
+            },
+            (Some(symbols), Some(rules)) => Plan {
+                size: self.size.unwrap_or(ladder_size),
+                symbols,
+                rules,
+                threshold: false,
+            },
+            (Some(symbols), None) => Plan {
+                size: self.size.unwrap_or_else(|| threshold_size(symbols)),
+                symbols,
+                rules: symbols,
+                threshold: true,
+            },
+            (None, Some(rules)) if rules <= THRESHOLD_SYMBOL_CAP => Plan {
+                size: self.size.unwrap_or_else(|| threshold_size(rules)),
+                symbols: rules,
+                rules,
+                threshold: true,
+            },
+            (None, Some(rules)) => Plan {
+                size: self.size.unwrap_or(ladder_size),
+                symbols: ladder_symbols.min(
+                    self.size
+                        .unwrap_or(ladder_size)
+                        .saturating_mul(self.size.unwrap_or(ladder_size))
+                        / 2,
+                ),
+                rules,
+                threshold: false,
+            },
+            (None, None) if ladder_symbols <= THRESHOLD_SYMBOL_CAP => Plan {
+                size: self.size.unwrap_or_else(|| threshold_size(ladder_symbols)),
+                symbols: ladder_symbols,
+                rules: ladder_symbols,
+                threshold: true,
+            },
+            (None, None) => Plan {
+                size: self.size.unwrap_or(ladder_size),
+                symbols: ladder_symbols,
+                rules: (6usize.saturating_add(self.level.saturating_mul(2)))
+                    .max(ladder_symbols.saturating_mul(2).saturating_add(4)),
+                threshold: false,
+            },
+        }
+    }
+}
+
+/// Symbol cap for the threshold form on the default ladder
+/// and for rule-count-as-symbol-count requests. Beyond it
+/// the diagnostic dense form is used (explicit equal
+/// symbols/rules requests still get threshold form).
+const THRESHOLD_SYMBOL_CAP: usize = 20;
+/// Drop-one-clue completion floor for threshold issuance:
+/// every clue necessary with at least this many completions
+/// without it (the per-component floor, so proper subsets
+/// and drop-component subsets clear it too).
+const THRESHOLD_DROP_ONE_FLOOR: usize = 32;
+
+/// Resolved generation plan: dimensions plus which form
+/// (threshold vs diagnostic dense) issuance must produce.
+#[derive(Clone, Copy, Debug)]
+struct Plan {
+    size: usize,
+    symbols: usize,
+    rules: usize,
+    threshold: bool,
 }
 
 /// One dynamic constraint over symbol placements.
 /// Indices refer to the task's symbol list.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[allow(dead_code)] // forbidden kinds retained for the checker/tamper tests
 enum Constraint {
     /// Symbol sits at an exact cell (the anchor).
     Anchor(usize, usize, usize),
@@ -196,6 +315,19 @@ enum Constraint {
     Between(usize, usize, usize),
     /// a is strictly closer (Manhattan) to b than to c.
     Closer(usize, usize, usize),
+    /// The topmost occupied cell is in this row (absolute
+    /// reference, weak: it pins no symbol by itself).
+    TopmostRow(usize),
+    /// The leftmost occupied cell is in this column.
+    LeftmostCol(usize),
+    /// Threshold locator: child position is an affine map of
+    /// the parent position modulo the board size (wrap-around
+    /// rows/columns counted from 0):
+    /// row(child) = (c0*row(parent) + c1*col(parent) + c2) mod m,
+    /// col(child) = (c3*row(parent) + c4*col(parent) + c5) mod m.
+    /// The matrix [[c0,c1],[c3,c4]] is invertible modulo m, so
+    /// the clue determines each endpoint from the other.
+    WrapLocator(usize, usize, [i32; 6], usize),
 }
 
 impl Constraint {
@@ -322,6 +454,21 @@ impl Constraint {
                 g(b),
                 g(c)
             ),
+            Constraint::TopmostRow(r) => {
+                format!("the topmost occupied cell is in row {}", r + 1)
+            }
+            Constraint::LeftmostCol(c) => {
+                format!("the leftmost occupied cell is in column {}", c + 1)
+            }
+            Constraint::WrapLocator(a, b, coeff, modulus) => format!(
+                "row({}) = ({}) mod {} and column({}) = ({}) mod {}",
+                g(a),
+                affine_expr(coeff[0], coeff[1], coeff[2], g(b)),
+                modulus,
+                g(a),
+                affine_expr(coeff[3], coeff[4], coeff[5], g(b)),
+                modulus
+            ),
         }
     }
 
@@ -428,8 +575,118 @@ impl Constraint {
                 let d = |u: (i32, i32), v: (i32, i32)| (u.0 - v.0).abs() + (u.1 - v.1).abs();
                 Some(d(x, y) < d(x, z))
             }
+            Constraint::TopmostRow(r) => {
+                if pos.iter().flatten().any(|y| y.0 < r as i32) {
+                    Some(false)
+                } else if pos.iter().any(|q| q.is_none()) {
+                    None
+                } else {
+                    Some(pos.iter().flatten().map(|y| y.0).min() == Some(r as i32))
+                }
+            }
+            Constraint::LeftmostCol(c) => {
+                if pos.iter().flatten().any(|y| y.1 < c as i32) {
+                    Some(false)
+                } else if pos.iter().any(|q| q.is_none()) {
+                    None
+                } else {
+                    Some(pos.iter().flatten().map(|y| y.1).min() == Some(c as i32))
+                }
+            }
+            Constraint::WrapLocator(a, b, coeff, modulus) => {
+                pair(a, b).map(|(x, y)| x == wrap_apply(&coeff, y, modulus))
+            }
         }
     }
+}
+
+/// Render one affine row/column expression over a parent
+/// glyph, e.g. `row(B) - column(B) + 5`. Zero terms are
+/// omitted; an all-zero expression renders as its constant.
+fn affine_expr(row_coeff: i32, col_coeff: i32, constant: i32, parent: char) -> String {
+    let mut terms: Vec<String> = Vec::new();
+    for (coeff, name) in [(row_coeff, "row"), (col_coeff, "column")] {
+        match coeff {
+            0 => {}
+            1 => terms.push(format!("{name}({parent})")),
+            -1 => terms.push(format!("-{name}({parent})")),
+            k => terms.push(format!("{k}*{name}({parent})")),
+        }
+    }
+    if constant != 0 || terms.is_empty() {
+        terms.push(constant.to_string());
+    }
+    let mut out = terms.remove(0);
+    for term in terms {
+        if let Some(rest) = term.strip_prefix('-') {
+            out.push_str(" - ");
+            out.push_str(rest);
+        } else {
+            out.push_str(" + ");
+            out.push_str(&term);
+        }
+    }
+    out
+}
+
+/// Apply a wrap-locator affine map modulo `modulus`.
+fn wrap_apply(coeff: &[i32; 6], parent: (i32, i32), modulus: usize) -> (i32, i32) {
+    let m = modulus as i32;
+    (
+        (coeff[0] * parent.0 + coeff[1] * parent.1 + coeff[2]).rem_euclid(m),
+        (coeff[3] * parent.0 + coeff[4] * parent.1 + coeff[5]).rem_euclid(m),
+    )
+}
+
+/// Determinant of a locator matrix.
+fn wrap_det(coeff: &[i32; 6]) -> i32 {
+    coeff[0] * coeff[4] - coeff[1] * coeff[3]
+}
+
+/// Modular inverse of `a` modulo `m`, if it exists.
+fn mod_inverse(a: i32, m: i32) -> Option<i32> {
+    if m <= 1 {
+        return None;
+    }
+    let (mut old_r, mut r) = (a.rem_euclid(m), m);
+    let (mut old_s, mut s) = (1i32, 0i32);
+    while r != 0 {
+        let q = old_r / r;
+        (old_r, r) = (r, old_r - q * r);
+        (old_s, s) = (s, old_s - q * s);
+    }
+    if old_r != 1 {
+        None
+    } else {
+        Some(old_s.rem_euclid(m))
+    }
+}
+
+/// Invert a wrap locator: parent cell from child cell.
+/// `None` when the matrix is not invertible modulo the
+/// board size (a malformed clue, refused at certification).
+fn wrap_invert(coeff: &[i32; 6], child: (i32, i32), modulus: usize) -> Option<(i32, i32)> {
+    let m = modulus as i32;
+    let det_inv = mod_inverse(wrap_det(coeff), m)?;
+    let (dr, dc) = (child.0 - coeff[2], child.1 - coeff[5]);
+    Some((
+        (det_inv * (coeff[4] * dr - coeff[1] * dc)).rem_euclid(m),
+        (det_inv * (-coeff[3] * dr + coeff[0] * dc)).rem_euclid(m),
+    ))
+}
+
+/// True iff this is threshold form: only anchor + wrap
+/// locators, exactly one clue per symbol.
+fn is_threshold_form(constraints: &[Constraint], symbols: usize) -> bool {
+    constraints.len() == symbols
+        && constraints
+            .iter()
+            .all(|c| matches!(c, Constraint::Anchor(..) | Constraint::WrapLocator(..)))
+        && constraints
+            .iter()
+            .filter(|c| matches!(c, Constraint::Anchor(..)))
+            .count()
+            == 1
 }
 
 /// Stable small index per rule kind (avoids formatting
@@ -451,11 +708,37 @@ fn constraint_kind_index(c: &Constraint) -> usize {
         Constraint::ColCount(..) => 12,
         Constraint::Between(..) => 13,
         Constraint::Closer(..) => 14,
+        Constraint::TopmostRow(..) => 15,
+        Constraint::LeftmostCol(..) => 16,
+        Constraint::WrapLocator(..) => 17,
     }
 }
 
 /// Number of distinct rule kinds in the language above.
-const RULE_KINDS: usize = 15;
+const RULE_KINDS: usize = 18;
+/// Kinds stated in the diagnostic dense form (joint-core
+/// redesign, 2026-12-28): anchor/exact-relative/direction-
+/// distance are forbidden there (compact reconstruction
+/// leak), leaving 12 stated kinds (row/column counts also
+/// unstated). Threshold form states 2 kinds (anchor + wrap
+/// locator) and nothing else.
+#[cfg(test)]
+const STATED_RULE_KINDS: usize = 12;
+
+/// Core component kinds: diagnostic offset trees + pins, and
+/// the threshold anchor + locator tree (the whole clue set
+/// there); every other stated kind is the weak component.
+fn is_core_constraint(c: &Constraint) -> bool {
+    matches!(
+        c,
+        Constraint::RowOffset(..)
+            | Constraint::ColOffset(..)
+            | Constraint::TopmostRow(..)
+            | Constraint::LeftmostCol(..)
+            | Constraint::Anchor(..)
+            | Constraint::WrapLocator(..)
+    )
+}
 
 fn adjacent(x: (i32, i32), y: (i32, i32)) -> bool {
     (x.0 - y.0).abs() <= 1 && (x.1 - y.1).abs() <= 1 && x != y
@@ -482,32 +765,85 @@ fn between(a: (i32, i32), b: (i32, i32), c: (i32, i32)) -> bool {
 /// required colour, so neither law can be solved in isolation.
 #[derive(Clone, Debug)]
 struct ColourLaw {
-    kind: usize,
+    /// Affine coefficients (A, B, C, D) as decoded values:
+    /// palette index =
+    /// (A*row + B*column + C*symbol + D) mod palette_len.
+    /// Issuance states each coefficient as one codebook
+    /// glyph (Root B; see COLOURS), value = 10000 +
+    /// 93*position; only residues mod palette_len affect
+    /// colours.
+    /// Blue B7 (red3 hole) + B8: every issuance — standalone
+    /// and nested layers alike — draws the coefficients per
+    /// task from the whole residue space. With only the 5
+    /// legacy formulas a fixed guess scored 34-44/200
+    /// standalone and 128/600 nested layers by construction.
+    /// The 5 legacy formulas are the special cases below.
+    coeff: [usize; 4],
     colours: Vec<char>,
+}
+
+/// The 5 legacy colour formulas as affine coefficients.
+/// Test-only since blue B8: no issuance path draws from
+/// these five any more; they remain as named fixed guesses.
+#[cfg(test)]
+fn legacy_colour_coeff(kind: usize) -> [usize; 4] {
+    match kind {
+        0 => [1, 1, 0, 0],
+        1 => [1, 0, 1, 0],
+        2 => [0, 1, 1, 0],
+        3 => [2, 1, 1, 0],
+        _ => [1, 2, 3, 0],
+    }
 }
 
 impl ColourLaw {
     fn colour(&self, symbol: usize, row: usize, col: usize) -> char {
         let n = self.colours.len();
-        let index = match self.kind {
-            0 => (row + col) % n,
-            1 => (row + symbol) % n,
-            2 => (col + symbol) % n,
-            3 => (row * 2 + col + symbol) % n,
-            _ => (row + col * 2 + symbol * 3) % n,
-        };
+        let index =
+            (self.coeff[0] * row + self.coeff[1] * col + self.coeff[2] * symbol + self.coeff[3])
+                % n;
         self.colours[index]
     }
 
     fn describe(&self, glyphs: &[char]) -> String {
         let palette: Vec<String> = self.colours.iter().map(|c| c.to_string()).collect();
         let order: Vec<String> = glyphs.iter().map(|g| g.to_string()).collect();
-        let formula = match self.kind {
-            0 => "(row + column)",
-            1 => "(row + symbol index)",
-            2 => "(column + symbol index)",
-            3 => "(2*row + column + symbol index)",
-            _ => "(row + 2*column + 3*symbol index)",
+        // Root B issuance form: every coefficient in the
+        // codebook support is stated as one glyph, with the
+        // ordered codebook and the shared BASE/STEP rule;
+        // no per-coefficient digits anywhere. Manual/test
+        // laws outside the issuance support keep their
+        // legacy formula text (never issued).
+        let positions: Vec<Option<usize>> =
+            self.coeff.iter().map(|&v| coeff_position(v)).collect();
+        if positions.iter().all(|p| p.is_some()) {
+            let g: Vec<char> = positions
+                .iter()
+                .map(|p| crate::general::rootb_glyph(p.unwrap()))
+                .collect();
+            return format!(
+                "COLOUR LAW: rows and columns count from 0. Symbol index counts from 0 in this list: {}. Codebook: the next 48 lines each list 20 glyphs separated by single spaces, in order. Counting from 0, the first glyph is position 0, the second is position 1, and so on through all 960 glyphs. A glyph at position p stands for the value {} + {}*p. No other value is assigned to a glyph.\n{}\nThe colour of a symbol at (row, column) is palette[({}*row + {}*column + {}*symbol index + {}) mod {}], palette = [{}], with palette indices counting from 0. Use exactly these palette letters as the colour letter of each occupied cell.",
+                order.join(" "),
+                REL_BASE,
+                REL_STEP,
+                crate::general::rootb_codebook_text(),
+                g[0],
+                g[1],
+                g[2],
+                g[3],
+                self.colours.len(),
+                palette.join(" ")
+            );
+        }
+        let formula = match self.coeff {
+            [1, 1, 0, 0] => "(row + column)".to_string(),
+            [1, 0, 1, 0] => "(row + symbol index)".to_string(),
+            [0, 1, 1, 0] => "(column + symbol index)".to_string(),
+            [2, 1, 1, 0] => "(2*row + column + symbol index)".to_string(),
+            [1, 2, 3, 0] => "(row + 2*column + 3*symbol index)".to_string(),
+            [a, b, c, d] => {
+                format!("({a}*row + {b}*column + {c}*symbol index + {d})")
+            }
         };
         format!(
             "COLOUR LAW: rows and columns count from 0. Symbol index counts from 0 in this list: {}. The colour of a symbol at (row, column) is palette[{} mod {}], palette = [{}], with palette indices counting from 0. Use exactly these palette letters as the colour letter of each occupied cell.",
@@ -519,11 +855,539 @@ impl ColourLaw {
     }
 }
 
+/// Trial-division primality for palette sizes (issuance
+/// palette is prime; manual/test laws may be composite).
+fn is_prime(n: usize) -> bool {
+    if n < 2 {
+        return false;
+    }
+    let mut d = 2usize;
+    while d * d <= n {
+        if n % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+/// Rank over Z_p (p prime) of the affine design rows
+/// [row, column, symbol, 1] for the occupied cells, by
+/// Gaussian elimination. Rank 4 means the stated
+/// coefficients are the unique affine tuple matching the
+/// colours; below 4 a different tuple matches too.
+fn affine_row_rank(positions: &[(usize, usize)], p: usize) -> usize {
+    let mut rows: Vec<[usize; 4]> = positions
+        .iter()
+        .enumerate()
+        .map(|(s, &(r, c))| [r % p, c % p, s % p, 1 % p])
+        .collect();
+    let mut rank = 0usize;
+    for col in 0..4 {
+        let Some(pivot) = (rank..rows.len()).find(|&i| rows[i][col] % p != 0) else {
+            continue;
+        };
+        rows.swap(rank, pivot);
+        // Inverse of the pivot entry mod prime p (Fermat).
+        let inv = (0..p).find(|&x| rows[rank][col] * x % p == 1).unwrap_or(0);
+        for j in col..4 {
+            rows[rank][j] = rows[rank][j] * inv % p;
+        }
+        for i in 0..rows.len() {
+            if i != rank && rows[i][col] != 0 {
+                let factor = rows[i][col];
+                for j in col..4 {
+                    rows[i][j] = (rows[i][j] + p - factor * rows[rank][j] % p) % p;
+                }
+            }
+        }
+        rank += 1;
+        if rank == 4 {
+            break;
+        }
+    }
+    rank
+}
+
+/// Colour-law necessity gate (blue B7): true iff no fixed
+/// alternative formula reproduces this law's colours on the
+/// occupied cells — every other affine residue tuple
+/// (a,b,c,d) in Z_n^4 and every named non-linear base plus
+/// offset. A fixed-guess attacker ignoring the stated law
+/// therefore scores 0 on gated tasks by construction; the
+/// only fixed tuple that can succeed is the stated one,
+/// whose per-task frequency the widened coefficient space
+/// keeps far below the 8% bar.
+fn colour_gate_ok(law: &ColourLaw, positions: &[(usize, usize)]) -> bool {
+    let n = law.colours.len();
+    if n == 0 {
+        return false;
+    }
+    if positions.is_empty() {
+        return false;
+    }
+    let want: Vec<usize> = positions
+        .iter()
+        .enumerate()
+        .map(|(s, &(r, c))| {
+            (law.coeff[0] * r + law.coeff[1] * c + law.coeff[2] * s + law.coeff[3]) % n
+        })
+        .collect();
+    // Affine part. At a prime palette (issuance palette 41)
+    // the matching tuples are the solutions of a linear
+    // system over the field Z_n whose rows are
+    // [row, column, symbol, 1]; the stated tuple is one
+    // solution, so a different matching tuple exists iff
+    // the row rank is below 4. Rank decides the same
+    // predicate as enumerating all tuples, without the
+    // n^3 cost palette 41 would make issuance pay. At a
+    // composite palette the enumeration below decides it
+    // directly (any matching tuple must match the first
+    // occupied cell, which forces d given (a, b, cc)).
+    if is_prime(n) {
+        if affine_row_rank(positions, n) < 4 {
+            return false;
+        }
+    } else {
+        let (r0, c0) = positions[0];
+        for a in 0..n {
+            for b in 0..n {
+                for cc in 0..n {
+                    let d = (want[0] + n - (a * r0 + b * c0) % n) % n;
+                    if [a, b, cc, d]
+                        == [
+                            law.coeff[0] % n,
+                            law.coeff[1] % n,
+                            law.coeff[2] % n,
+                            law.coeff[3] % n,
+                        ]
+                    {
+                        continue;
+                    }
+                    if positions
+                        .iter()
+                        .enumerate()
+                        .all(|(s, &(r, c))| (a * r + b * c + cc * s + d) % n == want[s])
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    let bases: [fn(usize, usize, usize) -> usize; 8] = [
+        |s, r, c| r * r + c + s,
+        |s, r, c| r + c * c + s,
+        |s, r, c| r * c + s,
+        |s, r, c| r * r + c * c + s,
+        |s, r, c| (r + c) * (r + c) + s,
+        |_, r, c| r * c + r + c,
+        |s, r, c| s * s + r + c,
+        |s, r, _| r * r + s * s,
+    ];
+    for base in bases {
+        for d in 0..n {
+            if positions
+                .iter()
+                .enumerate()
+                .all(|(s, &(r, c))| (base(s, r, c) + d) % n == want[s])
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Non-degenerate stated coefficients (blue B9, red4 holes
+/// 2-4): a stated-law misreading coincides with the honest
+/// law exactly when the misread component is degenerate —
+/// drop_a when A = 0, swap_ab when A = B, one-based-all when
+/// A+B+C = 0, neg_a when 2A = 0 (all mod palette_len), etc.
+/// The B7/B8 fixed-guess gate cannot see those, because the
+/// misread tuple *is* the stated tuple. So issuance draws
+/// only coefficients where every named misreading differs
+/// from the stated tuple as residues: A/B/C pairwise
+/// distinct and nonzero, D nonzero, every pair sum and the
+/// triple sum nonzero, every double nonzero, and (blue
+/// B11 retry2) every stated coefficient in the 5-digit
+/// distinct-digit non-monotone support
+/// (see `coeff_in_stated_support`). This needs
+/// palette_len >= 7 (at palette <=6 three pairwise-distinct
+/// nonzero residues always contain an opposite pair, so a
+/// pair sum vanishes; palette 2/3 cannot even be distinct),
+/// hence the palette floor
+/// in `build`.
+/// Root B relational constants (yellow lock
+/// RootB-yellow-3-retry1, Option B 48x20): value =
+/// 10000 + 93*position, positions 1..=959 drawn (position
+/// 0 never a coefficient, so BASE itself is never a stated
+/// coefficient value), values 10093..=99187. STEP mod 41
+/// = 11, 2*STEP mod 41 = 22, both nonzero.
+const REL_BASE: i64 = 10000;
+const REL_STEP: i64 = 93;
+
+/// Stated-coefficient support (Root B): codebook values
+/// 10000 + 93*position for positions 1..=959 (959 values,
+/// 936 with nonzero design probability under the
+/// non-degenerate residue rules). Enumerated design
+/// arithmetic is frozen in blue2/DESIGN.md / design.json
+/// (modal residue <= 2.57%, pair-modal <= 0.08%, H3
+/// 2.56%, representation/class-modal shares <= 5.14%,
+/// constant-misread residue-equal share <= 2.57%).
+fn coeff_in_stated_support(value: usize) -> bool {
+    coeff_position(value).is_some_and(|p| p >= 1)
+}
+
+/// Codebook position of a coefficient value, if it is one.
+fn coeff_position(value: usize) -> Option<usize> {
+    let delta = value as i64 - REL_BASE;
+    if delta % REL_STEP != 0 {
+        return None;
+    }
+    let position = delta / REL_STEP;
+    if (0..crate::general::ROOTB_N as i64).contains(&position) {
+        Some(position as usize)
+    } else {
+        None
+    }
+}
+
+/// Historical retry1 helper, kept test-only so the retry1
+/// design test still checks its own (superseded) arithmetic:
+/// true iff no digit transform of the stated 2-digit value
+/// -- reversal, digit sum, digit product, first digit,
+/// last digit -- is congruent to it mod the palette.
+#[cfg(test)]
+fn coeff_digit_transform_safe(value: usize, n: usize) -> bool {
+    if n == 0 {
+        return false;
+    }
+    let text = value.to_string();
+    let digits: Vec<usize> = text.chars().map(|ch| ch as usize - '0' as usize).collect();
+    let reversal: usize = text.chars().rev().collect::<String>().parse().unwrap_or(0);
+    let transforms = [
+        reversal,
+        digits.iter().sum(),
+        digits.iter().product(),
+        digits[0],
+        digits[digits.len() - 1],
+    ];
+    transforms.iter().all(|&t| t % n != value % n)
+}
+
+fn colour_coeff_nondegenerate(coeff: [usize; 4], n: usize) -> bool {
+    if n < 7 {
+        return false;
+    }
+    let [a, b, c, d] = coeff.map(|x| x % n);
+    coeff.iter().all(|&x| coeff_in_stated_support(x))
+        && a != 0
+        && b != 0
+        && c != 0
+        && d != 0
+        && a != b
+        && a != c
+        && b != c
+        && (a + b) % n != 0
+        && (a + c) % n != 0
+        && (b + c) % n != 0
+        && (a + b + c) % n != 0
+        && (2 * a) % n != 0
+        && (2 * b) % n != 0
+        && (2 * c) % n != 0
+        && (2 * d) % n != 0
+}
+
+/// Stated-law misreading gate (blue B9): true iff no named
+/// misreading of the stated coefficients — drop, swap,
+/// negate, one-based (row/column/symbol/pairs/all), +1/-1,
+/// double, per coefficient — reproduces the colours on the
+/// occupied cells. Checked directly at every symbol count,
+/// so depth-1 / low-level layers are gate-zero for this
+/// class even where the all-affine gate below is infeasible.
+fn colour_misreading_gate_ok(law: &ColourLaw, positions: &[(usize, usize)]) -> bool {
+    let n = law.colours.len();
+    if n == 0 {
+        return false;
+    }
+    let [a, b, c, d] = law.coeff.map(|x| x % n);
+    let neg = |x: usize| (n - x) % n;
+    let transforms: [[usize; 4]; 32] = [
+        [0, b, c, d],
+        [a, 0, c, d],
+        [a, b, 0, d],
+        [a, b, c, 0],
+        [b, a, c, d],
+        [c, b, a, d],
+        [a, c, b, d],
+        [d, b, c, a],
+        [a, d, c, b],
+        [a, b, d, c],
+        [neg(a), b, c, d],
+        [a, neg(b), c, d],
+        [a, b, neg(c), d],
+        [a, b, c, neg(d)],
+        [a, b, c, (d + a) % n],
+        [a, b, c, (d + b) % n],
+        [a, b, c, (d + c) % n],
+        [a, b, c, (d + a + b) % n],
+        [a, b, c, (d + a + c) % n],
+        [a, b, c, (d + b + c) % n],
+        [a, b, c, (d + a + b + c) % n],
+        [(a + 1) % n, b, c, d],
+        [a, (b + 1) % n, c, d],
+        [a, b, (c + 1) % n, d],
+        [a, b, c, (d + 1) % n],
+        [neg(neg(a) + 1), b, c, d],
+        [a, neg(neg(b) + 1), c, d],
+        [a, b, neg(neg(c) + 1), d],
+        [a, b, c, neg(neg(d) + 1)],
+        [(2 * a) % n, b, c, d],
+        [a, (2 * b) % n, c, d],
+        [a, b, (2 * c) % n, d],
+    ];
+    // Root B defence-in-depth tuples: all-coefficient
+    // representation transforms (neighbour/reverse/transpose)
+    // and every constant misread decoding all coefficients.
+    // Single-coefficient representation transforms with a
+    // different residue are already refused by
+    // colour_single_coeff_gate_ok; same-residue transforms
+    // are identical laws for that coefficient and are
+    // bounded by design arithmetic (reverse 4/191), not by
+    // this gate. The root is the atomic-glyph representation
+    // plus flattened draw, not this enumeration.
+    let mut extra: Vec<[usize; 4]> = Vec::new();
+    {
+        let coeff_positions: Vec<Option<usize>> =
+            law.coeff.iter().map(|&v| coeff_position(v)).collect();
+        if coeff_positions.iter().all(|p| p.is_some()) {
+            let coeff_positions: Vec<usize> =
+                coeff_positions.into_iter().map(|p| p.unwrap()).collect();
+            let residue = |value: i64| value.rem_euclid(n as i64) as usize;
+            for idx in [0usize, 1, 12, 13] {
+                let mut tuple = [0usize; 4];
+                let mut valid = true;
+                for j in 0..4 {
+                    match crate::general::rootb_rep_positions(coeff_positions[j])[idx] {
+                        Some(qpos) => {
+                            tuple[j] = residue(REL_BASE + REL_STEP * qpos as i64);
+                        }
+                        None => valid = false,
+                    }
+                }
+                if valid && tuple != [a, b, c, d] {
+                    extra.push(tuple);
+                }
+            }
+            let digit_transforms = |x: i64| -> [i64; 13] {
+                let text = x.to_string();
+                let digits: Vec<i64> = text
+                    .chars()
+                    .map(|ch| ch.to_digit(10).unwrap() as i64)
+                    .collect();
+                let val = |ds: &[i64]| ds.iter().fold(0i64, |acc, d| acc * 10 + d);
+                let mut sorted = digits.clone();
+                sorted.sort();
+                let mut sort_desc = sorted.clone();
+                sort_desc.reverse();
+                let reversed: Vec<i64> = digits.iter().rev().copied().collect();
+                let rev = val(&reversed);
+                let mut rotate_left = digits[1..].to_vec();
+                rotate_left.push(digits[0]);
+                let mut rotate_right = vec![*digits.last().unwrap()];
+                rotate_right.extend_from_slice(&digits[..digits.len() - 1]);
+                let mut swap_fl = digits.clone();
+                let last = swap_fl.len() - 1;
+                swap_fl.swap(0, last);
+                let mut sort_rotate = sorted[1..].to_vec();
+                sort_rotate.push(sorted[0]);
+                [
+                    val(&sorted),
+                    val(&sort_desc),
+                    rev,
+                    digits.iter().sum(),
+                    digits.iter().product(),
+                    digits[0],
+                    *digits.last().unwrap(),
+                    val(&rotate_left),
+                    val(&rotate_right),
+                    val(&swap_fl),
+                    x + rev,
+                    x - rev,
+                    val(&sort_rotate),
+                ]
+            };
+            let mut constant_variants: Vec<(i64, i64)> = Vec::new();
+            for v in digit_transforms(REL_BASE) {
+                constant_variants.push((v, REL_STEP));
+            }
+            for v in digit_transforms(REL_STEP) {
+                constant_variants.push((REL_BASE, v));
+            }
+            for (b2, s2) in digit_transforms(REL_BASE)
+                .iter()
+                .zip(digit_transforms(REL_STEP).iter())
+            {
+                constant_variants.push((*b2, *s2));
+            }
+            constant_variants.push((REL_STEP, REL_BASE));
+            constant_variants.push((REL_BASE, 1));
+            constant_variants.push((0, REL_STEP));
+            constant_variants.push((REL_BASE + REL_STEP, REL_STEP));
+            constant_variants.push((REL_BASE - REL_STEP, REL_STEP));
+            for (b2, s2) in constant_variants {
+                if b2 == REL_BASE && s2 == REL_STEP {
+                    continue;
+                }
+                let tuple = [
+                    residue(b2 + s2 * coeff_positions[0] as i64),
+                    residue(b2 + s2 * coeff_positions[1] as i64),
+                    residue(b2 + s2 * coeff_positions[2] as i64),
+                    residue(b2 + s2 * coeff_positions[3] as i64),
+                ];
+                if tuple != [a, b, c, d] {
+                    extra.push(tuple);
+                }
+            }
+        }
+    }
+    let want: Vec<usize> = positions
+        .iter()
+        .enumerate()
+        .map(|(s, &(r, col))| (a * r + b * col + c * s + d) % n)
+        .collect();
+    transforms.iter().chain(extra.iter()).all(|t| {
+        positions
+            .iter()
+            .enumerate()
+            .any(|(s, &(r, col))| (t[0] * r + t[1] * col + t[2] * s + t[3]) % n != want[s])
+    })
+}
+
+/// Colour necessity predicate (blue B9): the only scope in
+/// which a board task may carry the eligible-pending label.
+/// At least 6 symbols (all-affine gate feasible), stated
+/// coefficients non-degenerate, no fixed alternative and no
+/// stated-law misreading reproduces the colours. Below that
+/// scope the task is diagnostic / not headline-eligible,
+/// however clean the position clues are.
+fn colour_necessity_holds(law: &ColourLaw, positions: &[(usize, usize)]) -> bool {
+    positions.len() >= 6
+        && colour_coeff_nondegenerate(law.coeff, law.colours.len())
+        && colour_misreading_gate_ok(law, positions)
+        && colour_single_coeff_gate_ok(law, positions)
+        && colour_gate_ok(law, positions)
+}
+
+/// Single-coefficient variant gate (blue B11): true iff no
+/// variant that replaces exactly one stated coefficient by a
+/// different constant reproduces the colours on the occupied
+/// cells. The variant equal to the stated coefficient is the
+/// honest law itself and cannot be gate-refused; its success
+/// frequency is bounded by the widened stated support
+/// (40 effective residues per coefficient at palette 41,
+/// design modal share at most 2.58%), not
+/// by this gate. This gate kills the accidental-reproduction
+/// remainder (e.g. every occupied row 0 makes any A guess
+/// reproduce) at every symbol count, including below 6 where
+/// the all-affine gate is not applied at issuance.
+fn colour_single_coeff_gate_ok(law: &ColourLaw, positions: &[(usize, usize)]) -> bool {
+    let n = law.colours.len();
+    if n == 0 || positions.is_empty() {
+        return false;
+    }
+    let stated = law.coeff.map(|x| x % n);
+    let want: Vec<usize> = positions
+        .iter()
+        .enumerate()
+        .map(|(s, &(r, c))| (stated[0] * r + stated[1] * c + stated[2] * s + stated[3]) % n)
+        .collect();
+    for j in 0..4 {
+        for v in 0..n {
+            if v == stated[j] {
+                continue;
+            }
+            let mut t = stated;
+            t[j] = v;
+            if positions
+                .iter()
+                .enumerate()
+                .all(|(s, &(r, c))| (t[0] * r + t[1] * c + t[2] * s + t[3]) % n == want[s])
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Draw a widened colour law (blue B7 standalone, B8 nested
+/// layers, B9 non-degenerate coefficients — one draw for
+/// every issuance path): stated coefficients uniform over
+/// the 5-digit distinct-digit non-monotone support (blue
+/// B11 retry2 Root A) subject to residue non-degeneracy,
+/// colours not
+/// constant on the occupied cells, no stated-law misreading
+/// reproduces them at any symbol count, and (for >=6
+/// symbols, where the gate is feasible) no fixed
+/// alternative formula reproduces them. Below 6 symbols the
+/// misreading gate still applies but fixed-guess necessity
+/// is not gate-certified, so the label stays diagnostic —
+/// headline=false regardless.
+fn draw_widened_colour_law(
+    rng: &mut PyRandom,
+    palette: Vec<char>,
+    positions: &[(usize, usize)],
+) -> Option<ColourLaw> {
+    let n = palette.len();
+    // Uniform codebook position 1..=959 (Root B), decoded
+    // value = 10000 + 93*position.
+    let draw_coeff = |rng: &mut PyRandom| {
+        let position = 1 + rng.randbelow((crate::general::ROOTB_N - 1) as u64) as usize;
+        (REL_BASE + REL_STEP * position as i64) as usize
+    };
+    for _ in 0..256 {
+        let coeff = [
+            draw_coeff(rng),
+            draw_coeff(rng),
+            draw_coeff(rng),
+            draw_coeff(rng),
+        ];
+        if !colour_coeff_nondegenerate(coeff, n) {
+            continue;
+        }
+        let law = ColourLaw {
+            coeff,
+            colours: palette.clone(),
+        };
+        let distinct: std::collections::HashSet<char> = positions
+            .iter()
+            .enumerate()
+            .map(|(s, &(r, c))| law.colour(s, r, c))
+            .collect();
+        if distinct.len() < 2 {
+            continue;
+        }
+        if !colour_misreading_gate_ok(&law, positions) {
+            continue;
+        }
+        if !colour_single_coeff_gate_ok(&law, positions) {
+            continue;
+        }
+        if positions.len() >= 6 && !colour_gate_ok(&law, positions) {
+            continue;
+        }
+        return Some(law);
+    }
+    None
+}
+
 /// Node budget for one exact multiplicity audit count
 /// (next33 red/blue). Exhaustion is an explicit refusal
 /// ([`crate::drawing_anticheat::CountOutcome::OverBudget`]),
 /// never a certified guarantee.
-pub const MULTIPLICITY_NODE_BUDGET: u64 = 5_000;
+pub const MULTIPLICITY_NODE_BUDGET: u64 = 200;
 
 /// Count placements satisfying every constraint, capped at
 /// `cap`, by exact MRV search under a node budget. Returns
@@ -532,6 +1396,133 @@ pub const MULTIPLICITY_NODE_BUDGET: u64 = 5_000;
 /// spanning skeleton, by construction); it is the anti-cheat
 /// multiplicity audit: how many completions remain when part
 /// of the prompt is ignored.
+/// Legal candidate cells for symbol `i` under a partial
+/// placement, restricted by placed offset/same-row/same-col
+/// neighbours and the topmost/leftmost lower bounds before
+/// the full constraint check. Exact: every restriction is a
+/// necessary condition of a stated rule.
+fn candidate_cells(
+    size: usize,
+    i: usize,
+    pos: &mut Vec<Option<(i32, i32)>>,
+    used: &HashSet<(i32, i32)>,
+    constraints: &[Constraint],
+) -> Vec<(i32, i32)> {
+    let mut row_fixed: Option<i32> = None;
+    let mut col_fixed: Option<i32> = None;
+    let mut row_min = 0i32;
+    let mut col_min = 0i32;
+    for c in constraints {
+        match *c {
+            Constraint::RowOffset(a, b, dr) => {
+                if a == i {
+                    if let Some(y) = pos[b] {
+                        row_fixed = Some(y.0 + dr);
+                    }
+                } else if b == i {
+                    if let Some(x) = pos[a] {
+                        row_fixed = Some(x.0 - dr);
+                    }
+                }
+            }
+            Constraint::ColOffset(a, b, dc) => {
+                if a == i {
+                    if let Some(y) = pos[b] {
+                        col_fixed = Some(y.1 + dc);
+                    }
+                } else if b == i {
+                    if let Some(x) = pos[a] {
+                        col_fixed = Some(x.1 - dc);
+                    }
+                }
+            }
+            Constraint::SameRow(a, b) => {
+                if a == i {
+                    if let Some(y) = pos[b] {
+                        row_fixed = Some(y.0);
+                    }
+                } else if b == i {
+                    if let Some(x) = pos[a] {
+                        row_fixed = Some(x.0);
+                    }
+                }
+            }
+            Constraint::SameCol(a, b) => {
+                if a == i {
+                    if let Some(y) = pos[b] {
+                        col_fixed = Some(y.1);
+                    }
+                } else if b == i {
+                    if let Some(x) = pos[a] {
+                        col_fixed = Some(x.1);
+                    }
+                }
+            }
+            Constraint::Anchor(a, r, col) if a == i => {
+                row_fixed = Some(r as i32);
+                col_fixed = Some(col as i32);
+            }
+            Constraint::WrapLocator(a, b, coeff, modulus) => {
+                // Invertible locator: a placed endpoint fixes
+                // the other endpoint to exactly one cell.
+                let fixed = if a == i {
+                    pos[b].map(|y| wrap_apply(&coeff, y, modulus))
+                } else if b == i {
+                    pos[a].and_then(|x| wrap_invert(&coeff, x, modulus))
+                } else {
+                    None
+                };
+                if let Some(cell) = fixed {
+                    row_fixed = Some(cell.0);
+                    col_fixed = Some(cell.1);
+                }
+            }
+            Constraint::Relative(a, b, dr, dc) => {
+                if a == i {
+                    if let Some(y) = pos[b] {
+                        row_fixed = Some(y.0 + dr);
+                        col_fixed = Some(y.1 + dc);
+                    }
+                } else if b == i {
+                    if let Some(x) = pos[a] {
+                        row_fixed = Some(x.0 - dr);
+                        col_fixed = Some(x.1 - dc);
+                    }
+                }
+            }
+            Constraint::TopmostRow(r) => row_min = row_min.max(r as i32),
+            Constraint::LeftmostCol(c) => col_min = col_min.max(c as i32),
+            _ => {}
+        }
+    }
+    let rows: Vec<i32> = match row_fixed {
+        Some(r) => vec![r],
+        None => (row_min..size as i32).collect(),
+    };
+    let cols: Vec<i32> = match col_fixed {
+        Some(c) => vec![c],
+        None => (col_min..size as i32).collect(),
+    };
+    let mut cells = Vec::new();
+    for r in rows {
+        if r < 0 || r >= size as i32 {
+            continue;
+        }
+        for &c in &cols {
+            if c < 0 || c >= size as i32 || used.contains(&(r, c)) {
+                continue;
+            }
+            pos[i] = Some((r, c));
+            let ok = constraints.iter().all(|k| k.check(pos) != Some(false));
+            pos[i] = None;
+            if ok {
+                cells.push((r, c));
+            }
+        }
+    }
+    cells
+}
+
 fn count_solutions_budgeted(
     size: usize,
     symbols: usize,
@@ -543,6 +1534,7 @@ fn count_solutions_budgeted(
     fn rec(
         size: usize,
         constraints: &[Constraint],
+        affected: &[Vec<Constraint>],
         pos: &mut Vec<Option<(i32, i32)>>,
         used: &mut HashSet<(i32, i32)>,
         cap: usize,
@@ -560,31 +1552,16 @@ fn count_solutions_budgeted(
             if pos[i].is_some() {
                 continue;
             }
-            let mut cells = Vec::new();
-            for r in 0..size as i32 {
-                for c in 0..size as i32 {
-                    if used.contains(&(r, c)) {
-                        continue;
-                    }
-                    pos[i] = Some((r, c));
-                    // Only constraints mentioning i (or global
-                    // count/side constraints, affected by any
-                    // placement) can change truth value here.
-                    let ok = constraints
-                        .iter()
-                        .filter(|k| constraint_affected_by(k, i))
-                        .all(|k| k.check(pos) != Some(false));
-                    pos[i] = None;
-                    if ok {
-                        cells.push((r, c));
-                    }
-                }
-            }
+            let cells = candidate_cells(size, i, pos, used, &affected[i]);
             if cells.is_empty() {
                 return;
             }
+            let single = cells.len() == 1;
             if best.as_ref().is_none_or(|(_, b)| cells.len() < b.len()) {
                 best = Some((i, cells));
+            }
+            if single {
+                break;
             }
         }
         let Some((symbol, cells)) = best else {
@@ -596,7 +1573,17 @@ fn count_solutions_budgeted(
         for cell in cells {
             pos[symbol] = Some(cell);
             used.insert(cell);
-            rec(size, constraints, pos, used, cap, found, nodes, budget);
+            rec(
+                size,
+                constraints,
+                affected,
+                pos,
+                used,
+                cap,
+                found,
+                nodes,
+                budget,
+            );
             used.remove(&cell);
             pos[symbol] = None;
             if *found >= cap || *nodes > budget {
@@ -604,6 +1591,15 @@ fn count_solutions_budgeted(
             }
         }
     }
+    let affected: Vec<Vec<Constraint>> = (0..symbols)
+        .map(|i| {
+            constraints
+                .iter()
+                .filter(|k| constraint_affected_by(k, i))
+                .cloned()
+                .collect()
+        })
+        .collect();
     let mut pos = vec![None; symbols];
     let mut used = HashSet::new();
     let mut found = 0;
@@ -611,6 +1607,7 @@ fn count_solutions_budgeted(
     rec(
         size,
         constraints,
+        &affected,
         &mut pos,
         &mut used,
         cap,
@@ -641,11 +1638,14 @@ fn constraint_affected_by(c: &Constraint, i: usize) -> bool {
         | Constraint::SameCol(a, b)
         | Constraint::RowOffset(a, b, _)
         | Constraint::ColOffset(a, b, _)
+        | Constraint::WrapLocator(a, b, ..)
         | Constraint::ForbiddenSide(a, b, ..) => a == i || b == i,
         Constraint::AllowedSides(..)
         | Constraint::NeighbourCount(..)
         | Constraint::RowCount(..)
-        | Constraint::ColCount(..) => true,
+        | Constraint::ColCount(..)
+        | Constraint::TopmostRow(..)
+        | Constraint::LeftmostCol(..) => true,
         Constraint::Between(a, b, d) | Constraint::Closer(a, b, d) => a == i || b == i || d == i,
     }
 }
@@ -691,6 +1691,27 @@ fn multiplicity_certificate_built(
         require_floor, CountOutcome, MultiplicityCertificate, PER_CLUE_FLOOR, PER_COMPONENT_FLOOR,
     };
     let symbols = built.glyphs.len();
+    if is_threshold_form(&built.constraints, symbols) {
+        // Threshold audit is analytic and exact: dropping a
+        // clue frees exactly one component root, enumerated
+        // over every cell in verify_correspondence. Proper
+        // subsets inherit the drop-one floor by monotonicity;
+        // drop-component subsets (drop the anchor kind, or
+        // drop every locator) are proper subsets too, except
+        // the full set itself, which is not an attack.
+        let correspondence = verify_correspondence(built)?;
+        let budget = (symbols * built.size * built.size) as u64;
+        return Ok(MultiplicityCertificate {
+            branch: "relational-rules".into(),
+            unique_exact: 1,
+            per_clue_min: correspondence.min_drop_one.min(PER_CLUE_FLOOR),
+            per_component_min: correspondence.min_drop_one.min(PER_COMPONENT_FLOOR),
+            gate_baselines: crate::extension_gate::baseline_names("relational-rules")
+                .map_or(0, |names| names.len()),
+            budget_used: budget,
+            budget,
+        });
+    }
     let mut budget_used = 0u64;
     let mut count = |constraints: &[Constraint], cap: usize, label: &str| {
         let (outcome, nodes) = count_solutions_budgeted(
@@ -725,7 +1746,10 @@ fn multiplicity_certificate_built(
             break; // exact minimum cannot go below zero
         }
     }
-    let strong = |c: &Constraint| constraint_kind_index(c) <= 2;
+    // Core component = offset trees + absolute pins (the
+    // joint core); weak = every other stated kind. The old
+    // anchor/exact-step skeleton is no longer stated.
+    let strong = |c: &Constraint| is_core_constraint(c);
     let mut per_component_min = PER_COMPONENT_FLOOR;
     let mut subsets: Vec<Vec<Constraint>> = Vec::new();
     let kinds: HashSet<usize> = built
@@ -779,80 +1803,87 @@ fn multiplicity_certificate_built(
     })
 }
 
-/// Deterministic propagation certificate: start from the
-/// anchor, repeatedly place symbols fixed exactly relative to a
-/// placed symbol. Returns the full placement iff every symbol
-/// is forced, with no search. Retained as a test-side audit
-/// path: generation itself is gated by the independent
-/// `verify_correspondence` checker, and tests require the two
-/// forced-reconstruction paths to agree.
+/// Derive one axis (rows or columns) from offset edges plus
+/// the absolute minimum pin. Returns absolute coordinates iff
+/// the offset graph is connected (complete core on this axis);
+/// an incomplete joint core returns `None` here by design --
+/// the weak rules must be used jointly, which the exact-count
+/// gate in `verify_correspondence` certifies instead.
+fn derive_axis(symbols: usize, edges: &[(usize, usize, i32)], pin_min: i32) -> Option<Vec<i32>> {
+    let mut rel: Vec<Option<i32>> = vec![None; symbols];
+    if symbols == 0 {
+        return Some(Vec::new());
+    }
+    rel[0] = Some(0);
+    let mut stack = vec![0usize];
+    while let Some(base) = stack.pop() {
+        let base_rel = rel[base]?;
+        for &(a, b, delta) in edges {
+            // a = b + delta on this axis.
+            let (target, value) = if b == base {
+                (a, base_rel + delta)
+            } else if a == base {
+                (b, base_rel - delta)
+            } else {
+                continue;
+            };
+            match rel[target] {
+                None => {
+                    rel[target] = Some(value);
+                    stack.push(target);
+                }
+                Some(existing) if existing != value => return None,
+                _ => {}
+            }
+        }
+    }
+    let rel: Vec<i32> = rel.into_iter().collect::<Option<Vec<_>>>()?;
+    let min_rel = *rel.iter().min()?;
+    Some(rel.iter().map(|v| v - min_rel + pin_min).collect())
+}
+
+/// Test-side audit path: placement forced by the complete
+/// joint core alone (both offset trees + pins), no search.
+/// Joint (incomplete-core) tasks return `None`: core alone
+/// must NOT reconstruct them.
 #[cfg(test)]
 fn propagate(
     size: usize,
     symbols: usize,
     constraints: &[Constraint],
 ) -> Option<Vec<(usize, usize)>> {
-    let mut pos: Vec<Option<(i32, i32)>> = vec![None; symbols];
-    for c in constraints {
-        if let Constraint::Anchor(a, r, col) = *c {
-            if a >= symbols {
-                return None;
-            }
-            // A second, disagreeing anchor is an inconsistent
-            // certificate, never a silent overwrite.
-            match pos[a] {
-                Some(existing) if existing != (r as i32, col as i32) => return None,
-                _ => pos[a] = Some((r as i32, col as i32)),
-            }
-        }
-    }
-    loop {
-        let mut progress = false;
-        for c in constraints {
-            let (target, base, dr, dc) = match *c {
-                Constraint::Relative(a, b, dr, dc) => (a, b, dr, dc),
-                Constraint::DirectionDistance(a, b, dir, dist) => {
-                    let (_, ddr, dcc) = *DIRS.get(dir)?;
-                    (a, b, ddr * dist, dcc * dist)
-                }
-                _ => continue,
-            };
-            if target >= symbols || base >= symbols {
-                return None;
-            }
-            if let Some((r, col)) = pos[base] {
-                let forced = (r + dr, col + dc);
-                match pos[target] {
-                    None => {
-                        pos[target] = Some(forced);
-                        progress = true;
-                    }
-                    // An exact step disagreeing with an already
-                    // forced cell refutes the certificate
-                    // (Lean: certificate gives at-most-one, and
-                    // an inconsistent one gives none).
-                    Some(existing) if existing != forced => return None,
-                    _ => {}
-                }
-            }
-        }
-        if pos.iter().all(|q| q.is_some()) {
-            break;
-        }
-        if !progress {
-            return None;
-        }
-    }
+    let row_edges: Vec<(usize, usize, i32)> = constraints
+        .iter()
+        .filter_map(|c| match *c {
+            Constraint::RowOffset(a, b, dr) => Some((a, b, dr)),
+            _ => None,
+        })
+        .collect();
+    let col_edges: Vec<(usize, usize, i32)> = constraints
+        .iter()
+        .filter_map(|c| match *c {
+            Constraint::ColOffset(a, b, dc) => Some((a, b, dc)),
+            _ => None,
+        })
+        .collect();
+    let top = constraints.iter().find_map(|c| match *c {
+        Constraint::TopmostRow(r) => Some(r as i32),
+        _ => None,
+    })?;
+    let left = constraints.iter().find_map(|c| match *c {
+        Constraint::LeftmostCol(c) => Some(c as i32),
+        _ => None,
+    })?;
+    let rows = derive_axis(symbols, &row_edges, top)?;
+    let cols = derive_axis(symbols, &col_edges, left)?;
     let mut out = Vec::with_capacity(symbols);
-    for q in pos {
-        let (r, c) = q?;
+    for i in 0..symbols {
+        let (r, c) = (rows[i], cols[i]);
         if r < 0 || c < 0 || r >= size as i32 || c >= size as i32 {
             return None;
         }
         out.push((r as usize, c as usize));
     }
-    // Distinct cells: two symbols forced onto one cell would
-    // contradict the occupied-cell semantics.
     let mut seen = HashSet::new();
     if out.iter().any(|cell| !seen.insert(*cell)) {
         return None;
@@ -876,24 +1907,41 @@ struct Built {
 /// the construction path that produced the witness.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Correspondence {
-    /// The single anchor symbol.
-    anchor: usize,
-    /// Exact-relative / direction-distance steps in the stated
-    /// rules (the spanning certificate edges).
-    exact_steps: usize,
+    /// Row-offset edges in the stated core.
+    row_edges: usize,
+    /// Column-offset edges in the stated core.
+    col_edges: usize,
+    /// True when the core alone is incomplete and uniqueness
+    /// was certified by exact counting over all stated rules
+    /// jointly (weak rules essential).
+    joint: bool,
     /// Stated rules independently evaluated and satisfied.
     rules_checked: usize,
     /// Distinct rule kinds present.
     kinds: usize,
-    /// Placement forced by anchor + exact steps alone.
+    /// The unique placement (derived from the complete core,
+    /// or the witness after exact-count uniqueness in joint
+    /// mode).
     forced: Vec<(usize, usize)>,
+    /// True for threshold form (anchor + locator tree, every
+    /// clue necessary).
+    threshold: bool,
+    /// Minimum drop-one-clue completions, capped at
+    /// THRESHOLD_DROP_ONE_FLOOR (threshold form only).
+    min_drop_one: usize,
 }
 
 impl Correspondence {
     fn summary(&self) -> String {
         format!(
-            "correspondence-verified anchor_symbol={} exact_steps={} rules_checked={} rule_kinds={}",
-            self.anchor, self.exact_steps, self.rules_checked, self.kinds
+            "correspondence-verified joint={} threshold={} min_drop_one>={} row_edges={} col_edges={} rules_checked={} rule_kinds={}",
+            self.joint,
+            self.threshold,
+            self.min_drop_one,
+            self.row_edges,
+            self.col_edges,
+            self.rules_checked,
+            self.kinds
         )
     }
 }
@@ -968,6 +2016,21 @@ fn constraint_holds_independent(c: &Constraint, pos: &[(i32, i32)], size: usize)
                 && (y.0 - x.0) * (y.0 - z.0) + (y.1 - x.1) * (y.1 - z.1) < 0
         }
         Constraint::Closer(a, b, cc) => manhattan(at(a), at(b)) < manhattan(at(a), at(cc)),
+        Constraint::TopmostRow(r) => r < size && pos.iter().map(|y| y.0).min() == Some(r as i32),
+        Constraint::LeftmostCol(c) => c < size && pos.iter().map(|y| y.1).min() == Some(c as i32),
+        Constraint::WrapLocator(a, b, coeff, modulus) => {
+            // Re-derived here, not via wrap_apply: agreement
+            // between the two computations is itself checked
+            // by the evaluator-agreement test.
+            modulus == size
+                && modulus > 0
+                && at(a).0
+                    == (coeff[0] * at(b).0 + coeff[1] * at(b).1 + coeff[2])
+                        .rem_euclid(modulus as i32)
+                && at(a).1
+                    == (coeff[3] * at(b).0 + coeff[4] * at(b).1 + coeff[5])
+                        .rem_euclid(modulus as i32)
+        }
     }
 }
 
@@ -977,17 +2040,16 @@ fn constraint_holds_independent(c: &Constraint, pos: &[(i32, i32)], size: usize)
 /// is position-only, so this is the (trivial) generalisation:
 /// colour is still a function of the forced placement.
 fn colour_independent(law: &ColourLaw, symbol: usize, row: usize, col: usize) -> Option<char> {
-    if law.colours.is_empty() || law.kind >= 5 {
+    // Stated coefficients are 5-digit support values at
+    // issuance (blue B11 retry2); anything at or above
+    // 100,000 is malformed, not a law. Only residues mod
+    // palette_len affect the colour.
+    if law.colours.is_empty() || law.coeff.iter().any(|&x| x >= 100_000) {
         return None;
     }
     let n = law.colours.len();
-    let index = match law.kind {
-        0 => (row + col) % n,
-        1 => (row + symbol) % n,
-        2 => (col + symbol) % n,
-        3 => (row * 2 + col + symbol) % n,
-        _ => (row + col * 2 + symbol * 3) % n,
-    };
+    let index =
+        (law.coeff[0] * row + law.coeff[1] * col + law.coeff[2] * symbol + law.coeff[3]) % n;
     Some(law.colours[index])
 }
 
@@ -998,7 +2060,10 @@ fn constraint_symbols(c: &Constraint) -> [Option<usize>; 3] {
         Constraint::Anchor(a, _, _)
         | Constraint::AllowedSides(a, _)
         | Constraint::NeighbourCount(a, _) => [Some(a), None, None],
-        Constraint::RowCount(_, _) | Constraint::ColCount(_, _) => [None, None, None],
+        Constraint::RowCount(_, _)
+        | Constraint::ColCount(_, _)
+        | Constraint::TopmostRow(_)
+        | Constraint::LeftmostCol(_) => [None, None, None],
         Constraint::Between(a, b, cc) | Constraint::Closer(a, b, cc) => {
             [Some(a), Some(b), Some(cc)]
         }
@@ -1009,25 +2074,228 @@ fn constraint_symbols(c: &Constraint) -> [Option<usize>; 3] {
         | Constraint::SameCol(a, b)
         | Constraint::RowOffset(a, b, _)
         | Constraint::ColOffset(a, b, _)
+        | Constraint::WrapLocator(a, b, _, _)
         | Constraint::ForbiddenSide(a, b, _, _) => [Some(a), Some(b), None],
     }
 }
 
-/// Independent correspondence checker. Re-derives the solution
-/// from the stated rules alone — exactly one anchor, forced
-/// reconstruction over the exact-step graph by reachability
-/// (Lean `Determined`/`Spanning`), every stated rule checked
-/// by the independent evaluator, colour law re-derived, and
-/// the rendered board/plan parsed back — and compares it with
-/// the constructed witness (existence). Any disagreement is a
-/// loud `Err`, never a silently emitted `unique: true`.
-///
-/// What this does not do: prove the Rust binary correct, or
-/// that the prompt text means what `describe` intends beyond
-/// the wording fixes audited here. Extra rule kinds beyond
-/// the Lean language are checked for satisfaction on the
-/// witness; uniqueness needs only the certificate, since
-/// extra rules shrink the solution set.
+/// Propagate a threshold clue set from its anchor through
+/// the locator tree (forward or inverse along each edge).
+/// `None` when the tree does not reach every symbol (cycle
+/// or disconnected component): not a threshold tree.
+fn threshold_propagate(
+    size: usize,
+    symbols: usize,
+    constraints: &[Constraint],
+) -> Option<Vec<(usize, usize)>> {
+    let mut pos: Vec<Option<(i32, i32)>> = vec![None; symbols];
+    for c in constraints {
+        if let Constraint::Anchor(a, r, col) = *c {
+            if pos[a].is_some() {
+                return None;
+            }
+            pos[a] = Some((r as i32, col as i32));
+        }
+    }
+    loop {
+        let mut progressed = false;
+        for c in constraints {
+            if let Constraint::WrapLocator(a, b, coeff, modulus) = *c {
+                if modulus != size {
+                    return None;
+                }
+                match (pos[a], pos[b]) {
+                    (None, Some(parent)) => {
+                        pos[a] = Some(wrap_apply(&coeff, parent, modulus));
+                        progressed = true;
+                    }
+                    (Some(child), None) => {
+                        pos[b] = Some(wrap_invert(&coeff, child, modulus)?);
+                        progressed = true;
+                    }
+                    (Some(child), Some(parent)) => {
+                        if wrap_apply(&coeff, parent, modulus) != child {
+                            return None;
+                        }
+                    }
+                    (None, None) => {}
+                }
+            }
+        }
+        if pos.iter().all(|q| q.is_some()) {
+            break;
+        }
+        if !progressed {
+            return None;
+        }
+    }
+    pos.into_iter().collect::<Option<Vec<_>>>().map(|cells| {
+        cells
+            .into_iter()
+            .map(|(r, c)| (r as usize, c as usize))
+            .collect()
+    })
+}
+
+/// Exact drop-one-clue completion count for threshold form,
+/// capped at `cap`. Dropping one clue from the locator tree
+/// frees exactly one component; every symbol in it is an
+/// affine function of one free cell, enumerated over the
+/// whole board and checked against every remaining clue by
+/// the independent evaluator. This is exact counting, not
+/// sampling: the free cell is the only degree of freedom
+/// the remaining clues leave.
+fn threshold_drop_one_count(built: &Built, drop: usize, cap: usize) -> usize {
+    let n = built.glyphs.len();
+    let size = built.size;
+    let remaining: Vec<Constraint> = built
+        .constraints
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != drop)
+        .map(|(_, c)| c.clone())
+        .collect();
+    // Anchored component: constant positions propagated
+    // from the anchor if it survives the drop.
+    let mut constant: Vec<Option<(i32, i32)>> = vec![None; n];
+    for c in &remaining {
+        if let Constraint::Anchor(a, r, col) = *c {
+            constant[a] = Some((r as i32, col as i32));
+        }
+    }
+    loop {
+        let mut progressed = false;
+        for c in &remaining {
+            if let Constraint::WrapLocator(a, b, coeff, modulus) = *c {
+                match (constant[a], constant[b]) {
+                    (None, Some(parent)) => {
+                        constant[a] = Some(wrap_apply(&coeff, parent, modulus));
+                        progressed = true;
+                    }
+                    (Some(child), None) => match wrap_invert(&coeff, child, modulus) {
+                        Some(parent) => {
+                            constant[b] = Some(parent);
+                            progressed = true;
+                        }
+                        None => return 0,
+                    },
+                    _ => {}
+                }
+            }
+        }
+        if !progressed {
+            break;
+        }
+    }
+    // Free component: affine form per symbol in one free
+    // cell x, form = [m00,m01,t0,m10,m11,t1] modulo size.
+    let Some(free_root) = (0..n).find(|&i| constant[i].is_none()) else {
+        // No free symbol: the dropped clue was redundant.
+        return 1;
+    };
+    let m = size as i32;
+    let norm = |coeff: [i32; 6]| -> [i32; 6] {
+        let mut out = coeff;
+        for v in &mut out {
+            *v = v.rem_euclid(m);
+        }
+        out
+    };
+    // Compose outer affine map after inner: outer(inner(x)).
+    let compose = |outer: [i32; 6], inner: [i32; 6]| -> [i32; 6] {
+        norm([
+            outer[0] * inner[0] + outer[1] * inner[3],
+            outer[0] * inner[1] + outer[1] * inner[4],
+            outer[0] * inner[2] + outer[1] * inner[5] + outer[2],
+            outer[3] * inner[0] + outer[4] * inner[3],
+            outer[3] * inner[1] + outer[4] * inner[4],
+            outer[3] * inner[2] + outer[4] * inner[5] + outer[5],
+        ])
+    };
+    let mut form: Vec<Option<[i32; 6]>> = vec![None; n];
+    form[free_root] = Some([1, 0, 0, 0, 1, 0]);
+    loop {
+        let mut progressed = false;
+        for c in &remaining {
+            if let Constraint::WrapLocator(a, b, coeff, modulus) = *c {
+                if modulus != size {
+                    return 0;
+                }
+                match (form[a], form[b]) {
+                    (None, Some(parent_form)) if constant[a].is_none() => {
+                        form[a] = Some(compose(norm(coeff), parent_form));
+                        progressed = true;
+                    }
+                    (Some(child_form), None) if constant[b].is_none() => {
+                        // parent = A^-1 (child - u)
+                        let Some(det_inv) = mod_inverse(wrap_det(&coeff), m) else {
+                            return 0;
+                        };
+                        let inverse = norm([
+                            det_inv * coeff[4],
+                            -det_inv * coeff[1],
+                            -det_inv * (coeff[4] * coeff[2] - coeff[1] * coeff[5]),
+                            -det_inv * coeff[3],
+                            det_inv * coeff[0],
+                            -det_inv * (-coeff[3] * coeff[2] + coeff[0] * coeff[5]),
+                        ]);
+                        form[b] = Some(compose(inverse, child_form));
+                        progressed = true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if !progressed {
+            break;
+        }
+    }
+    if (0..n).any(|i| constant[i].is_none() && form[i].is_none()) {
+        // More than one free component: not a tree drop.
+        return 0;
+    }
+    let mut count = 0usize;
+    for r in 0..size as i32 {
+        for col in 0..size as i32 {
+            let pos: Vec<(i32, i32)> = (0..n)
+                .map(|i| match constant[i] {
+                    Some(cell) => cell,
+                    None => wrap_apply(&form[i].expect("free form"), (r, col), size),
+                })
+                .collect();
+            let mut seen = HashSet::new();
+            if pos.iter().any(|cell| !seen.insert(*cell)) {
+                continue;
+            }
+            if remaining
+                .iter()
+                .all(|c| constraint_holds_independent(c, &pos, size))
+            {
+                count += 1;
+                if count >= cap {
+                    return count;
+                }
+            }
+        }
+    }
+    count
+}
+
+/// Independent correspondence checker (joint-core redesign,
+/// 2026-12-28). Stated rules must not contain the compact
+/// exact kinds (anchor / exact-relative / direction-distance)
+/// whose spanning skeleton reconstructed the board while
+/// ignoring every other rule. The stated core is row-offset
+/// and column-offset edges plus topmost/leftmost pins. When
+/// both offset graphs are connected (complete core, large
+/// shapes), the placement is re-derived axis by axis. When
+/// the core is incomplete (joint mode, measurement scale),
+/// uniqueness is certified by exact counting over ALL stated
+/// rules, and core-only / weak-only subsets must each admit
+/// at least two completions, so neither component alone
+/// reconstructs. Every stated rule is checked on the witness
+/// by the independent evaluator; colour and rendering are
+/// re-derived. Any disagreement is a loud `Err`.
 fn verify_correspondence(built: &Built) -> Result<Correspondence, String> {
     let fail = |msg: String| Err(format!("relational correspondence check failed: {msg}"));
     let n = built.glyphs.len();
@@ -1055,10 +2323,11 @@ fn verify_correspondence(built: &Built) -> Result<Correspondence, String> {
             ));
         }
     }
-    // Colour law well-formed: known kind, distinct palette
-    // letters from the declared pool.
-    if built.law.kind >= 5 || built.law.colours.is_empty() {
-        return fail("colour law kind/palette malformed".into());
+    // Colour law well-formed: stated coefficients below
+    // 100,000 (5-digit support at issuance, blue B11
+    // retry2), distinct palette letters from the pool.
+    if built.law.coeff.iter().any(|&x| x >= 100_000) || built.law.colours.is_empty() {
+        return fail("colour law coeff/palette malformed".into());
     }
     let mut palette_seen = HashSet::new();
     for &colour in &built.law.colours {
@@ -1092,6 +2361,17 @@ fn verify_correspondence(built: &Built) -> Result<Correspondence, String> {
             Constraint::RowCount(r, k) | Constraint::ColCount(r, k) => {
                 r >= built.size || k > built.size
             }
+            Constraint::TopmostRow(r) | Constraint::LeftmostCol(r) => r >= built.size,
+            Constraint::WrapLocator(a, b, coeff, modulus) => {
+                a == b
+                    || modulus != built.size
+                    || [coeff[0], coeff[1], coeff[3], coeff[4]]
+                        .iter()
+                        .any(|k| k.abs() > 8)
+                    || !(0..modulus as i32).contains(&coeff[2])
+                    || !(0..modulus as i32).contains(&coeff[5])
+                    || mod_inverse(wrap_det(&coeff), modulus as i32).is_none()
+            }
             _ => false,
         };
         if malformed {
@@ -1101,84 +2381,215 @@ fn verify_correspondence(built: &Built) -> Result<Correspondence, String> {
             ));
         }
     }
-    // Exactly one anchor (Lean certificate root).
-    let anchors: Vec<(usize, usize, usize)> = built
+    // Threshold form (blue C2): anchor + locator tree is the
+    // whole clue set. Any anchor/locator stated alongside
+    // other kinds is a redundant-clue form and is refused;
+    // threshold issuance never mixes forms.
+    let threshold_candidate = built
         .constraints
         .iter()
-        .filter_map(|c| match *c {
-            Constraint::Anchor(a, r, col) => Some((a, r, col)),
-            _ => None,
-        })
-        .collect();
-    if anchors.len() != 1 {
-        return fail(format!(
-            "expected exactly one anchor rule, found {}",
-            anchors.len()
-        ));
+        .any(|c| matches!(c, Constraint::Anchor(..) | Constraint::WrapLocator(..)));
+    if threshold_candidate && !is_threshold_form(&built.constraints, n) {
+        return fail(
+            "anchor/locator stated with other rule kinds or wrong clue count: redundant-clue form refused (threshold form is exactly one clue per symbol)"
+                .into(),
+        );
     }
-    let (anchor, anchor_r, anchor_c) = anchors[0];
-    // Forced reconstruction: exact steps as a graph, reachability
-    // from the anchor (separate from construction and from the
-    // repeated-scan `propagate`). Conflicting forced cells and
-    // unreached symbols both refute the certificate.
-    let mut edges: Vec<Vec<(usize, i32, i32)>> = vec![Vec::new(); n];
-    let mut exact_steps = 0usize;
-    for c in &built.constraints {
-        let (a, b, dr, dc) = match *c {
-            Constraint::Relative(a, b, dr, dc) => (a, b, dr, dc),
-            Constraint::DirectionDistance(a, b, dir, dist) => {
-                (a, b, DIRS[dir].1 * dist, DIRS[dir].2 * dist)
+    let (forced_cells, joint, row_edge_count, col_edge_count, threshold, min_drop_one) =
+        if threshold_candidate {
+            let derived = threshold_propagate(built.size, n, &built.constraints)
+                .ok_or_else(|| {
+                    "relational correspondence check failed: locator tree does not reach every symbol (not a threshold tree)"
+                        .to_string()
+                })?;
+            if derived != built.positions {
+                return fail(format!(
+                    "locator-derived placement {derived:?} != constructed witness {:?}",
+                    built.positions
+                ));
             }
-            _ => continue,
-        };
-        exact_steps += 1;
-        edges[b].push((a, dr, dc));
-        edges[a].push((b, -dr, -dc));
-    }
-    let mut forced: Vec<Option<(i32, i32)>> = vec![None; n];
-    forced[anchor] = Some((anchor_r as i32, anchor_c as i32));
-    let mut stack = vec![anchor];
-    while let Some(base) = stack.pop() {
-        let (br, bc) = forced[base].expect("stack holds forced symbols");
-        for &(target, dr, dc) in &edges[base] {
-            let cell = (br + dr, bc + dc);
-            match forced[target] {
-                None => {
-                    forced[target] = Some(cell);
-                    stack.push(target);
-                }
-                Some(existing) if existing != cell => {
+            // Every clue necessary with the full floor:
+            // dropping any single clue leaves at least
+            // THRESHOLD_DROP_ONE_FLOOR completions, hence so
+            // does every proper subset (monotonicity).
+            let mut min_drop = THRESHOLD_DROP_ONE_FLOOR;
+            for drop in 0..built.constraints.len() {
+                let count = threshold_drop_one_count(built, drop, THRESHOLD_DROP_ONE_FLOOR);
+                if count < THRESHOLD_DROP_ONE_FLOOR {
                     return fail(format!(
-                        "inconsistent exact steps force symbol {} to both {existing:?} and {cell:?}",
-                        built.glyphs[target]
+                        "clue {} is not necessary enough: dropping it leaves {count} completions (< {THRESHOLD_DROP_ONE_FLOOR}); threshold issuance refused",
+                        drop + 1
                     ));
                 }
-                _ => {}
+                min_drop = min_drop.min(count);
             }
-        }
-    }
-    let mut forced_cells: Vec<(usize, usize)> = Vec::with_capacity(n);
-    for (symbol, cell) in forced.iter().enumerate() {
-        let Some((r, c)) = *cell else {
-            return fail(format!(
-                "symbol {} is not reached by exact steps from the anchor (certificate does not span)",
-                built.glyphs[symbol]
+            (derived, false, 0, 0, true, min_drop)
+        } else {
+            // Diagnostic dense form: compact exact kinds are
+            // forbidden in stated rules there.
+            for c in &built.constraints {
+                if matches!(
+                    c,
+                    Constraint::Relative(..) | Constraint::DirectionDistance(..)
+                ) {
+                    return fail(format!(
+                        "compact exact rule stated (joint-core redesign forbids it): {}",
+                        c.describe(&built.glyphs)
+                    ));
+                }
+            }
+            let tops: Vec<usize> = built
+                .constraints
+                .iter()
+                .filter_map(|c| match *c {
+                    Constraint::TopmostRow(r) => Some(r),
+                    _ => None,
+                })
+                .collect();
+            let lefts: Vec<usize> = built
+                .constraints
+                .iter()
+                .filter_map(|c| match *c {
+                    Constraint::LeftmostCol(c) => Some(c),
+                    _ => None,
+                })
+                .collect();
+            if tops.len() != 1 || lefts.len() != 1 {
+                return fail(format!(
+                    "expected exactly one topmost and one leftmost pin, found {} and {}",
+                    tops.len(),
+                    lefts.len()
+                ));
+            }
+            let row_edges: Vec<(usize, usize, i32)> = built
+                .constraints
+                .iter()
+                .filter_map(|c| match *c {
+                    Constraint::RowOffset(a, b, dr) => Some((a, b, dr)),
+                    _ => None,
+                })
+                .collect();
+            let col_edges: Vec<(usize, usize, i32)> = built
+                .constraints
+                .iter()
+                .filter_map(|c| match *c {
+                    Constraint::ColOffset(a, b, dc) => Some((a, b, dc)),
+                    _ => None,
+                })
+                .collect();
+            let rows = derive_axis(n, &row_edges, tops[0] as i32);
+            let cols = derive_axis(n, &col_edges, lefts[0] as i32);
+            let joint = rows.is_none() || cols.is_none();
+            let forced_cells: Vec<(usize, usize)> = if !joint {
+                let rows = rows.expect("complete core rows");
+                let cols = cols.expect("complete core cols");
+                let mut cells = Vec::with_capacity(n);
+                for i in 0..n {
+                    let (r, c) = (rows[i], cols[i]);
+                    if r < 0 || c < 0 || r >= built.size as i32 || c >= built.size as i32 {
+                        return fail(format!(
+                            "derived cell ({r},{c}) for symbol {i} is off the board"
+                        ));
+                    }
+                    cells.push((r as usize, c as usize));
+                }
+                if cells != built.positions {
+                    return fail(format!(
+                        "core-derived placement {cells:?} != constructed witness {:?}",
+                        built.positions
+                    ));
+                }
+                cells
+            } else {
+                // Joint mode: exact counting over all stated rules
+                // must give exactly one placement, and neither the
+                // core nor the weak component alone may reconstruct.
+                if n > 12 || built.size > 12 {
+                    return fail(format!(
+                "joint (incomplete-core) form at {n} symbols / size {} exceeds exact-count certification bound; refusing uncertified uniqueness",
+                built.size
             ));
+                }
+                let budget = 500_000u64;
+                let count = |subset: &[Constraint], cap: usize| {
+                    count_solutions_budgeted(built.size, n, subset, cap, budget).0
+                };
+                use crate::drawing_anticheat::CountOutcome;
+                match count(&built.constraints, 2) {
+                    CountOutcome::Exact(1) => {}
+                    CountOutcome::Exact(k) => {
+                        return fail(format!(
+                    "joint stated rules admit {k} placements (capped at 2), not exactly one"
+                ));
+                    }
+                    CountOutcome::OverBudget { nodes, .. } => {
+                        return fail(format!(
+                    "joint uniqueness count over budget ({nodes} nodes); refusing uncertified uniqueness"
+                ));
+                    }
+                }
+                let core: Vec<Constraint> = built
+                    .constraints
+                    .iter()
+                    .filter(|c| is_core_constraint(c))
+                    .cloned()
+                    .collect();
+                let weak: Vec<Constraint> = built
+                    .constraints
+                    .iter()
+                    .filter(|c| !is_core_constraint(c))
+                    .cloned()
+                    .collect();
+                // Core-only ambiguity by exact count (offset pruning
+                // makes this cheap); weak-only ambiguity by exhibited
+                // translation: weak rules are translation-invariant
+                // (row/column counts are never stated), so a translated
+                // witness inside the board is a second weak-only
+                // placement. No translation room = leaky form refused.
+                match count(&core, 2) {
+                    CountOutcome::Exact(k) if k >= 2 => {}
+                    CountOutcome::Exact(k) => {
+                        return fail(format!(
+                    "core-only subset admits {k} placement(s): component alone reconstructs (leaky form refused)"
+                ));
+                    }
+                    CountOutcome::OverBudget { .. } => {
+                        return fail(
+                    "core-only ambiguity count over budget; refusing uncertified joint form".into(),
+                );
+                    }
+                }
+                let witness: Vec<(i32, i32)> = built
+                    .positions
+                    .iter()
+                    .map(|&(r, c)| (r as i32, c as i32))
+                    .collect();
+                let translated_ok = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dr, dc)| {
+                    let shifted: Vec<(i32, i32)> =
+                        witness.iter().map(|&(r, c)| (r + dr, c + dc)).collect();
+                    shifted.iter().all(|&(r, c)| {
+                        r >= 0 && c >= 0 && r < built.size as i32 && c < built.size as i32
+                    }) && weak
+                        .iter()
+                        .all(|c| constraint_holds_independent(c, &shifted, built.size))
+                });
+                if !translated_ok {
+                    return fail(
+                "weak-only subset has no translated second placement: weak component may reconstruct (leaky form refused)"
+                    .into(),
+            );
+                }
+                built.positions.clone()
+            };
+            (
+                forced_cells,
+                joint,
+                row_edges.len(),
+                col_edges.len(),
+                false,
+                0,
+            )
         };
-        if r < 0 || c < 0 || r >= built.size as i32 || c >= built.size as i32 {
-            return fail(format!(
-                "forced cell ({r},{c}) for symbol {} is off the board",
-                built.glyphs[symbol]
-            ));
-        }
-        forced_cells.push((r as usize, c as usize));
-    }
-    if forced_cells != built.positions {
-        return fail(format!(
-            "forced reconstruction {forced_cells:?} != constructed witness {:?}",
-            built.positions
-        ));
-    }
     // Existence: the witness satisfies every stated rule, by
     // the independent evaluator.
     let pos: Vec<(i32, i32)> = built
@@ -1244,11 +2655,14 @@ fn verify_correspondence(built: &Built) -> Result<Correspondence, String> {
         ));
     }
     Ok(Correspondence {
-        anchor,
-        exact_steps,
+        row_edges: row_edge_count,
+        col_edges: col_edge_count,
+        joint,
         rules_checked: built.constraints.len(),
         kinds: kinds_seen.len(),
         forced: forced_cells,
+        threshold,
+        min_drop_one,
     })
 }
 
@@ -1307,7 +2721,10 @@ fn interaction_metrics(built: &Built) -> InteractionMetrics {
             Constraint::Anchor(a, _, _)
             | Constraint::AllowedSides(a, _)
             | Constraint::NeighbourCount(a, _) => vec![a],
-            Constraint::RowCount(_, _) | Constraint::ColCount(_, _) => Vec::new(),
+            Constraint::RowCount(_, _)
+            | Constraint::ColCount(_, _)
+            | Constraint::TopmostRow(_)
+            | Constraint::LeftmostCol(_) => Vec::new(),
             Constraint::Between(a, b, cc) | Constraint::Closer(a, b, cc) => vec![a, b, cc],
             Constraint::Relative(a, b, _, _)
             | Constraint::DirectionDistance(a, b, _, _)
@@ -1316,6 +2733,7 @@ fn interaction_metrics(built: &Built) -> InteractionMetrics {
             | Constraint::SameCol(a, b)
             | Constraint::RowOffset(a, b, _)
             | Constraint::ColOffset(a, b, _)
+            | Constraint::WrapLocator(a, b, _, _)
             | Constraint::ForbiddenSide(a, b, _, _) => vec![a, b],
         };
         for i in 0..syms.len() {
@@ -1350,8 +2768,13 @@ fn interaction_metrics(built: &Built) -> InteractionMetrics {
     }
 }
 
+/// Issuance build: widened colour-law space on every path
+/// (blue B7 standalone, blue B8 nested layers). There is no
+/// legacy-formula path left: a fixed colour guess must not
+/// score by construction at any depth, including depth 1.
 fn build(seed: u64, options: &Options) -> Result<Built, String> {
-    let (size, symbols, rule_target) = options.dims();
+    let plan = options.plan();
+    let (size, symbols, rule_target) = (plan.size, plan.symbols, plan.rules);
     if size > MAX_BOARD_SIZE {
         return Err(format!(
             "size {size} exceeds loud safety bound {MAX_BOARD_SIZE} (allocation guard, not a difficulty cap; raise symbols/rules/interlocking instead)"
@@ -1365,15 +2788,22 @@ fn build(seed: u64, options: &Options) -> Result<Built, String> {
             "symbols {symbols} too few for a relational task (need at least 3)"
         ));
     }
-    // The certificate itself is `symbols` stated rules (one
-    // anchor + a spanning exact step per other symbol); asking
-    // for fewer cannot be honoured without dropping the
-    // uniqueness certificate, so fail loudly instead of
-    // silently emitting more rules than requested.
+    // Threshold form states exactly one clue per symbol;
+    // diagnostic dense form needs the joint-core minimum
+    // (row+column offset trees + two pins = 2*symbols).
+    // Anything between cannot state either form honestly,
+    // so fail loudly instead of silently emitting a
+    // different rule count than requested.
+    let joint = !plan.threshold && symbols <= 10 && size <= 9 && rule_target >= symbols * 2 + 2;
     if rule_target < symbols {
         return Err(format!(
-            "rules {rule_target} below the uniqueness-certificate minimum {symbols} for {symbols} symbols (1 anchor + {} spanning exact steps); raise rules or lower symbols",
-            symbols - 1
+            "rules {rule_target} below the threshold minimum {symbols} for {symbols} symbols (one necessary clue per symbol); raise rules or lower symbols"
+        ));
+    }
+    if !plan.threshold && rule_target < symbols * 2 {
+        return Err(format!(
+            "rules {rule_target} is neither threshold form ({symbols} clues, one per symbol) nor diagnostic dense form (at least {} rules) for {symbols} symbols; choose one form explicitly",
+            symbols * 2
         ));
     }
     let max_rules = max_feasible_rules(size, symbols);
@@ -1400,15 +2830,45 @@ fn build(seed: u64, options: &Options) -> Result<Built, String> {
             .collect();
         rng.shuffle(&mut cells);
         let positions: Vec<(usize, usize)> = cells[..symbols].to_vec();
-        let palette_len = (2 + options.level / 5).min(COLOURS.len());
+        // Palette is the full prime 41 at every level.
+        // Blue B11 retry2 (Root A, LAST retry): retry1's
+        // 2-digit stated coefficients are each digit-sorted
+        // one way or the other, so digit-sort misreadings
+        // scored 140-162/200 ascending / 38-60/200
+        // descending (red2, bar 16/200). Stated coefficients
+        // are now drawn uniform from the 26,838 5-digit
+        // distinct-digit non-monotone values
+        // (`coeff_in_stated_support`), residues mod 41
+        // non-degenerate: 40 effective residues per
+        // coefficient, enumerated design modal share at
+        // most 2.58%, pair-modal at most 0.08%, H3
+        // conditional 2.58%, every listed digit transform
+        // mod-equal fixed-point share at most 3.17%
+        // (<= 5.5% design bound, design test). The
+        // single-coefficient gate refuses accidental
+        // reproductions by any different constant, so a
+        // transform misreading reproduces the colours only
+        // on its mod-equal fixed points. Declared
+        // difficulty/fairness change: stated coefficients
+        // 10..=40 (2 digits) -> 5-digit support values,
+        // formula and palette fully stated in the prompt;
+        // level still drives board size and symbol count;
+        // real-model difficulty unmeasured, not claimed.
+        let palette_len = options.palette.unwrap_or(COLOURS.len());
         let mut palette: Vec<char> = COLOURS.to_vec();
         rng.shuffle(&mut palette);
         palette.truncate(palette_len);
-        let law = ColourLaw {
-            kind: rng.randbelow(5) as usize,
-            colours: palette,
+        let law = match draw_widened_colour_law(&mut rng, palette, &positions) {
+            Some(law) => law,
+            // No gate-passing law for this layout in 64
+            // draws: refuse the layout, retry deterministically.
+            None => continue,
         };
-        let mut constraints = derive_constraints(&mut rng, size, &positions, rule_target);
+        let mut constraints = if plan.threshold {
+            derive_threshold_constraints(&mut rng, size, &positions)
+        } else {
+            derive_constraints(&mut rng, size, &positions, rule_target, joint)
+        };
         if constraints.len() != rule_target {
             best_rules_seen = best_rules_seen.max(constraints.len());
             continue;
@@ -1423,41 +2883,139 @@ fn build(seed: u64, options: &Options) -> Result<Built, String> {
             certificate: String::new(),
         };
         // Uniqueness is not claimed on construction alone: the
-        // independent correspondence checker must re-derive
-        // the witness from the stated rules (anchor + spanning
-        // exact steps, every rule, colour law, rendering)
-        // before this task may carry `unique: true`. A checker
-        // failure is a generator bug, so it is loud at once,
-        // not retried into a different task.
-        let correspondence = verify_correspondence(&built)?;
+        // independent correspondence checker must certify the
+        // stated rules before this task may carry
+        // `unique: true`. Threshold candidates whose every
+        // clue is not necessary with the full drop-one floor
+        // are refused and retried deterministically; so are
+        // joint diagnostic layouts that do not jointly pin.
+        // In complete-core diagnostic mode a checker failure
+        // is a generator bug, loud at once.
+        let correspondence = match verify_correspondence(&built) {
+            Ok(c) => c,
+            Err(e) if joint || plan.threshold => {
+                best_rules_seen = best_rules_seen.max(built.constraints.len());
+                let _ = e;
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         built.certificate = format!(
-            "propagation-certificate attempt={} rules={} {}",
+            "{}-certificate attempt={} rules={} {}",
+            if plan.threshold {
+                "threshold"
+            } else {
+                "joint-core"
+            },
             attempt,
             rule_target,
             correspondence.summary()
         );
         return Ok(built);
     }
+    if plan.threshold {
+        return Err(format!(
+            "threshold issuance refused: no candidate for {size}x{size} board with {symbols} symbols had every clue necessary with at least {THRESHOLD_DROP_ONE_FLOOR} completions after dropping any single clue (64 deterministic attempts); raise size or lower symbols"
+        ));
+    }
     Err(format!(
         "could not build a relational task with {rule_target} distinct true rules for {size}x{size} board with {symbols} symbols (best layout offered {best_rules_seen}); lower rules or raise size/symbols"
     ))
 }
 
-/// Derive diverse true constraints around the anchor + exact-
-/// relative spanning skeleton. Uniqueness is by construction:
-/// propagation from the anchor forces every placement.
+/// Locator matrices for threshold form: invertible over the
+/// integers (determinant +-1) or modulo odd board sizes
+/// (determinant 2), so each clue determines each endpoint
+/// from the other. Coefficients stay small for readability.
+const LOCATOR_MATRICES: [[i32; 4]; 14] = [
+    [1, 0, 0, 1],   // translation (wrap-around offset)
+    [0, 1, 1, 0],   // swap row/column
+    [-1, 0, 0, 1],  // reflect row
+    [1, 0, 0, -1],  // reflect column
+    [0, -1, 1, 0],  // quarter turn
+    [0, 1, -1, 0],  // quarter turn back
+    [1, 1, 0, 1],   // row shear
+    [1, 0, 1, 1],   // column shear
+    [1, -1, 0, 1],  // row shear back
+    [1, 0, -1, 1],  // column shear back
+    [0, -1, -1, 0], // anti-diagonal reflect
+    [2, 1, 1, 1],   // stretch + shear (det 1)
+    [1, 1, 1, 2],   // shear + stretch (det 1)
+    [2, 0, 0, 1],   // row stretch (det 2, odd sizes only)
+];
+
+/// Derive threshold clues: one anchor plus one wrap locator
+/// per other symbol, parents forming a random recursive
+/// tree. Tree and matrix choices are drawn independently of
+/// the witness positions (uniform over distinct cells), so
+/// conditional on any proper subset of clues the ideal is
+/// uniform over that subset's completions -- the
+/// secret-sharing property the drop-one floor then bounds.
+/// Necessity itself is not assumed here: verify_correspondence
+/// counts drop-one completions exactly and issuance refuses
+/// candidates below the floor.
+fn derive_threshold_constraints(
+    rng: &mut PyRandom,
+    size: usize,
+    positions: &[(usize, usize)],
+) -> Vec<Constraint> {
+    let n = positions.len();
+    let root = rng.randbelow(n as u64) as usize;
+    let mut order: Vec<usize> = (0..n).filter(|&i| i != root).collect();
+    rng.shuffle(&mut order);
+    let matrices: Vec<[i32; 4]> = LOCATOR_MATRICES
+        .iter()
+        .copied()
+        .filter(|mat| mod_inverse(mat[0] * mat[3] - mat[1] * mat[2], size as i32).is_some())
+        .collect();
+    let mut constraints = vec![Constraint::Anchor(
+        root,
+        positions[root].0,
+        positions[root].1,
+    )];
+    let mut placed = vec![root];
+    for child in order {
+        let parent = placed[rng.randbelow(placed.len() as u64) as usize];
+        let mat = matrices[rng.randbelow(matrices.len() as u64) as usize];
+        let (cr, cc) = (positions[child].0 as i32, positions[child].1 as i32);
+        let (pr, pc) = (positions[parent].0 as i32, positions[parent].1 as i32);
+        let m = size as i32;
+        let coeff = [
+            mat[0],
+            mat[1],
+            (cr - mat[0] * pr - mat[1] * pc).rem_euclid(m),
+            mat[2],
+            mat[3],
+            (cc - mat[2] * pr - mat[3] * pc).rem_euclid(m),
+        ];
+        constraints.push(Constraint::WrapLocator(child, parent, coeff, size));
+        placed.push(child);
+    }
+    constraints
+}
+
+/// Derive diverse true constraints around the joint core:
+/// row-offset and column-offset edges plus topmost/leftmost
+/// pins, interlocked with weak rules. No anchor, exact-
+/// relative or direction-distance rule is ever stated (the
+/// compact skeleton leak). In joint mode each offset tree
+/// omits edges, so the core alone admits several placements
+/// and the weak rules are essential; uniqueness is then
+/// exact-count certified in `verify_correspondence`. In
+/// complete-core mode (large shapes) both trees span and the
+/// placement is axis-derived; that form is labelled
+/// diagnostic in issuance metadata because weak rules are
+/// redundant there.
 fn derive_constraints(
     rng: &mut PyRandom,
     size: usize,
     positions: &[(usize, usize)],
     rule_target: usize,
+    joint: bool,
 ) -> Vec<Constraint> {
     let n = positions.len();
     let p = |i: usize| (positions[i].0 as i32, positions[i].1 as i32);
     let mut pool: Vec<Constraint> = Vec::new();
-    // Anchor one symbol: breaks translation symmetry.
-    let anchor = rng.randbelow(n as u64) as usize;
-    let anchor_constraint = Constraint::Anchor(anchor, positions[anchor].0, positions[anchor].1);
     for a in 0..n {
         for b in 0..n {
             if a == b {
@@ -1472,15 +3030,7 @@ fn derive_constraints(
             if dc == 0 {
                 pool.push(Constraint::SameCol(a, b));
             }
-            pool.push(Constraint::RowOffset(a, b, dr));
-            pool.push(Constraint::ColOffset(a, b, dc));
             for (dir, ddr, dcc) in DIRS.iter().enumerate().map(|(i, d)| (i, d.1, d.2)) {
-                if ddr != 0 && dr.signum() == ddr && dc == dcc * dr.abs() && dr != 0 {
-                    pool.push(Constraint::DirectionDistance(a, b, dir, dr.abs()));
-                }
-                if ddr == 0 && dc.signum() == dcc && dr == 0 && dc != 0 {
-                    pool.push(Constraint::DirectionDistance(a, b, dir, dc.abs()));
-                }
                 // True forbidden-side facts: b is not on that
                 // side of a within 1..=3 cells.
                 for dist in 1..=3 {
@@ -1501,28 +3051,18 @@ fn derive_constraints(
                 }
             }
         }
-        // Allowed sides = exactly the sides actually used, or a
-        // superset missing at least one side when possible: the
-        // Mohamed form "accepts from three sides, forbidden
-        // below" is mask with three bits.
         if mask != 0b1111 {
             pool.push(Constraint::AllowedSides(a, mask));
         }
         let neighbours = (0..n).filter(|&b| b != a && adjacent(p(a), p(b))).count();
         pool.push(Constraint::NeighbourCount(a, neighbours));
     }
-    for r in 0..size {
-        pool.push(Constraint::RowCount(
-            r,
-            positions.iter().filter(|q| q.0 == r).count(),
-        ));
-    }
-    for c in 0..size {
-        pool.push(Constraint::ColCount(
-            c,
-            positions.iter().filter(|q| q.1 == c).count(),
-        ));
-    }
+    // Row/column counts are deliberately not stated: they pin
+    // absolute translation, which would let a compact solver
+    // locate the shape without joint inference, and they break
+    // the translation ambiguity that certifies weak-only
+    // reconstruction failure.
+    let _ = size;
     for a in 0..n {
         for b in 0..n {
             for c in 0..n {
@@ -1539,27 +3079,55 @@ fn derive_constraints(
         }
     }
     rng.shuffle(&mut pool);
-    // Certificate skeleton: anchor + a random exact-relative
-    // spanning tree. This makes uniqueness provable by
-    // propagation (lean/RelationalRules.lean) and needs no search; the diverse weak rules around it are what
-    // force interacting inference rather than copying.
-    let mut chosen: Vec<Constraint> = vec![anchor_constraint];
-    let mut order: Vec<usize> = (0..n).filter(|&i| i != anchor).collect();
-    rng.shuffle(&mut order);
-    let mut placed = vec![anchor];
-    for b in order {
-        let parent = placed[rng.randbelow(placed.len() as u64) as usize];
-        chosen.push(Constraint::Relative(
-            b,
-            parent,
-            p(b).0 - p(parent).0,
-            p(b).1 - p(parent).1,
-        ));
-        placed.push(b);
+    // Global weak rules first (distance/between/closer pin the
+    // omitted-edge shifts jointly); local side rules last.
+    let priority = |c: &Constraint| match c {
+        Constraint::Distance(..) => 0,
+        Constraint::Between(..) => 1,
+        Constraint::Closer(..) => 2,
+        Constraint::SameRow(..) | Constraint::SameCol(..) => 3,
+        Constraint::NeighbourCount(..) => 4,
+        Constraint::AllowedSides(..) => 5,
+        _ => 6,
+    };
+    pool.sort_by_key(|c| priority(c));
+    // Joint core: one random spanning tree per axis, with
+    // edges omitted in joint mode so neither axis (and not
+    // the core as a whole) determines the placement alone.
+    let omit = if joint {
+        if n >= 7 {
+            2
+        } else {
+            1
+        }
+    } else {
+        0
+    };
+    let mut chosen: Vec<Constraint> = Vec::new();
+    for axis in 0..2 {
+        let root = rng.randbelow(n as u64) as usize;
+        let mut order: Vec<usize> = (0..n).filter(|&i| i != root).collect();
+        rng.shuffle(&mut order);
+        let mut placed = vec![root];
+        let mut edges: Vec<Constraint> = Vec::new();
+        for b in order {
+            let parent = placed[rng.randbelow(placed.len() as u64) as usize];
+            edges.push(if axis == 0 {
+                Constraint::RowOffset(b, parent, p(b).0 - p(parent).0)
+            } else {
+                Constraint::ColOffset(b, parent, p(b).1 - p(parent).1)
+            });
+            placed.push(b);
+        }
+        rng.shuffle(&mut edges);
+        chosen.extend(edges.into_iter().take((n - 1).saturating_sub(omit)));
     }
-    // Membership via hash sets: same pool order and same
-    // selection as a linear scan (distribution unchanged),
-    // without the O(pool x rules) `contains` cost.
+    chosen.push(Constraint::TopmostRow(
+        positions.iter().map(|q| q.0).min().unwrap_or(0),
+    ));
+    chosen.push(Constraint::LeftmostCol(
+        positions.iter().map(|q| q.1).min().unwrap_or(0),
+    ));
     let mut chosen_set: HashSet<Constraint> = chosen.iter().cloned().collect();
     let mut kinds_seen: HashSet<usize> = chosen.iter().map(constraint_kind_index).collect();
     for candidate in pool.iter() {
@@ -1638,12 +3206,25 @@ impl Built {
 
     fn prompt(&self, mode: &str) -> String {
         let symbols: Vec<String> = self.glyphs.iter().map(|g| g.to_string()).collect();
+        let threshold = self
+            .constraints
+            .iter()
+            .any(|c| matches!(c, Constraint::WrapLocator(..)));
+        let locator_note = if threshold {
+            " In locator rules of the form row(X) = (...) mod N, row(X) and column(X) count from 0 (the top row and the leftmost column are 0), and mod N means the remainder in 0..N-1, so positions wrap around the board edges."
+        } else {
+            // Diagnostic form prompt is byte-identical to the
+            // pre-threshold form (nested layers depend on it).
+            " (rows and columns numbered from 1 in the rules)"
+        };
         let head = format!(
-            "RELATIONAL RULES TASK. Board {}x{} (rows and columns numbered from 1 in the rules). Exactly {} occupied cells, one per symbol: {}. Every other cell is empty (..). Each occupied cell is written as colour letter + symbol, e.g. R+. The rules below were generated for this task only; they all hold at once, and exactly one board satisfies every rule together with the colour law.\n{}\nSHAPE LAW (all rules must hold):\n{}",
+            "RELATIONAL RULES TASK. Board {}x{}{}. Exactly {} occupied cells, one per symbol: {}. Every other cell is empty (..). Each occupied cell is written as colour letter + symbol, e.g. R+. The rules below were generated for this task only; they all hold at once, and exactly one board satisfies every rule together with the colour law.{}\n{}\nSHAPE LAW (all rules must hold):\n{}", 
             self.size,
             self.size,
+            if threshold { "" } else { locator_note },
             self.glyphs.len(),
             symbols.join(" "),
+            if threshold { locator_note } else { "" },
             self.law.describe(&self.glyphs),
             self.rules_text()
         );
@@ -2520,6 +4101,600 @@ pub fn break_report(results: &[(usize, bool)]) -> BreakReport {
     }
 }
 
+/// Audit label for issuance metadata: board-mode threshold
+/// form carries its necessity floor; diagnostic dense form
+/// carries the joint-core label and stays non-headline.
+/// Every non-board mode is prefixed diagnostic /
+/// not-headline-eligible (blue C3): the underlying form
+/// facts are retained after the prefix, but no non-board
+/// task may be read as threshold headline evidence.
+fn audit_label(built: &Built, mode: &str) -> String {
+    let base = if is_threshold_form(&built.constraints, built.glyphs.len()) {
+        format!(
+            "threshold:clues={} min_drop_one>={} proper_subset>={} weak_rules=0",
+            built.constraints.len(),
+            THRESHOLD_DROP_ONE_FLOOR,
+            THRESHOLD_DROP_ONE_FLOOR
+        )
+    } else {
+        joint_core_label(built)
+    };
+    // Blue B9 (red4 hole 3): eligible scope is board-mode
+    // threshold form *and* colour necessity. Everything
+    // else — non-board modes, dense form, and threshold
+    // tasks below the colour-necessity scope (<6 symbols) —
+    // carries the diagnostic prefix in the audit label too,
+    // not only in the verdict.
+    if mode == "board"
+        && is_threshold_form(&built.constraints, built.glyphs.len())
+        && colour_necessity_holds(&built.law, &built.positions)
+    {
+        base
+    } else if mode == "board" && is_threshold_form(&built.constraints, built.glyphs.len()) {
+        format!("diagnostic:colour-necessity-unproven;not-headline-eligible;{base}")
+    } else if mode == "board" {
+        format!("diagnostic:joint-core;not-headline-eligible;{base}")
+    } else {
+        format!("diagnostic:mode={mode};not-headline-eligible;{base}")
+    }
+}
+
+/// Anti-cheat verdict metadata, by form AND mode (blue C3,
+/// 2026-12-28). Only board-mode threshold inference is
+/// headline-eligible-pending-locked-measurement: that is
+/// the form the locked measurement measured. Oracle-plan
+/// prints the verified plan (copy-render, red 100/100) and
+/// repair prints a candidate board one swap from the ideal
+/// (swap-repair, red 100/100), so both are diagnostic.
+/// Plan / plan-board do infer, but were not the locked-
+/// measured form, so they stay diagnostic until measured
+/// under their own lock. Diagnostic dense form is never
+/// headline in any mode. Unknown modes fail closed.
+fn anticheat_verdict(built: &Built, mode: &str) -> &'static str {
+    match mode {
+        // Blue B9 (red4 hole 3): eligible-pending only where
+        // colour necessity holds as well as clue necessity;
+        // palette-2 low levels carried this verdict while a
+        // fixed colour guess scored 37-56/200.
+        "board"
+            if is_threshold_form(&built.constraints, built.glyphs.len())
+                && colour_necessity_holds(&built.law, &built.positions) =>
+        {
+            "threshold:every-clue-necessary-20261228;min-drop-one>=32;proper-subset>=32;colour-necessity-gated-20261229;headline-eligible-pending-locked-measurement"
+        }
+        "board" if is_threshold_form(&built.constraints, built.glyphs.len()) => {
+            "diagnostic:colour-necessity-unproven-20261229;below-6-symbols-fixed-guess-ungated;not-headline-eligible"
+        }
+        "board" => {
+            "diagnostic:joint-core-20261228;multiplicity-floors-unproven;not-headline-eligible"
+        }
+        "oracle-plan" => {
+            "diagnostic:mode-oracle-plan-20261228;verified-plan-given-render-only;not-headline-eligible"
+        }
+        "repair" => {
+            "diagnostic:mode-repair-20261228;candidate-board-given-swap-repair;not-headline-eligible"
+        }
+        "plan" => {
+            "diagnostic:mode-plan-20261228;inference-mode-not-locked-measured;not-headline-eligible"
+        }
+        "plan-board" => {
+            "diagnostic:mode-plan-board-20261228;inference-mode-not-locked-measured;not-headline-eligible"
+        }
+        _ => "diagnostic:unknown-mode-20261228;not-headline-eligible",
+    }
+}
+
+/// Joint-core audit label for diagnostic issuance metadata.
+fn joint_core_label(built: &Built) -> String {
+    let core = built
+        .constraints
+        .iter()
+        .filter(|c| is_core_constraint(c))
+        .count();
+    let row_edges = built
+        .constraints
+        .iter()
+        .filter(|c| matches!(c, Constraint::RowOffset(..)))
+        .count();
+    let col_edges = built
+        .constraints
+        .iter()
+        .filter(|c| matches!(c, Constraint::ColOffset(..)))
+        .count();
+    let n = built.glyphs.len();
+    let joint = row_edges + 1 < n || col_edges + 1 < n;
+    format!(
+        "joint-core:mode={} core_rules={} weak_rules={} compact_exact=0",
+        if joint {
+            "joint"
+        } else {
+            "complete-diagnostic"
+        },
+        core,
+        built.constraints.len() - core
+    )
+}
+
+/// First placement satisfying a constraint subset (MRV DFS,
+/// node-budgeted), or `None`. This is the partial-ignore /
+/// component-only attacker's solver: it uses exactly the
+/// subset it is given and guesses the first completion.
+fn find_first_solution(
+    size: usize,
+    symbols: usize,
+    constraints: &[Constraint],
+    budget: u64,
+) -> Option<Vec<(usize, usize)>> {
+    fn rec(
+        size: usize,
+        constraints: &[Constraint],
+        affected: &[Vec<Constraint>],
+        pos: &mut Vec<Option<(i32, i32)>>,
+        used: &mut HashSet<(i32, i32)>,
+        nodes: &mut u64,
+        budget: u64,
+    ) -> bool {
+        if *nodes > budget {
+            return false;
+        }
+        *nodes += 1;
+        let mut best: Option<(usize, Vec<(i32, i32)>)> = None;
+        for i in 0..pos.len() {
+            if pos[i].is_some() {
+                continue;
+            }
+            let cells = candidate_cells(size, i, pos, used, &affected[i]);
+            if cells.is_empty() {
+                return false;
+            }
+            if best.as_ref().is_none_or(|(_, b)| cells.len() < b.len()) {
+                best = Some((i, cells));
+            }
+        }
+        let Some((symbol, cells)) = best else {
+            return constraints.iter().all(|k| k.check(pos) == Some(true));
+        };
+        for cell in cells {
+            pos[symbol] = Some(cell);
+            used.insert(cell);
+            if rec(size, constraints, affected, pos, used, nodes, budget) {
+                return true;
+            }
+            used.remove(&cell);
+            pos[symbol] = None;
+            if *nodes > budget {
+                return false;
+            }
+        }
+        false
+    }
+    let affected: Vec<Vec<Constraint>> = (0..symbols)
+        .map(|i| {
+            constraints
+                .iter()
+                .filter(|k| constraint_affected_by(k, i))
+                .cloned()
+                .collect()
+        })
+        .collect();
+    let mut pos = vec![None; symbols];
+    let mut used = HashSet::new();
+    let mut nodes = 0u64;
+    if rec(
+        size,
+        constraints,
+        &affected,
+        &mut pos,
+        &mut used,
+        &mut nodes,
+        budget,
+    ) {
+        pos.into_iter().collect::<Option<Vec<_>>>().map(|cells| {
+            cells
+                .into_iter()
+                .map(|(r, c)| (r as usize, c as usize))
+                .collect()
+        })
+    } else {
+        None
+    }
+}
+
+fn render_placement(built: &Built, positions: &[(usize, usize)], colour_law: bool) -> String {
+    let mut grid = vec![vec!["..".to_string(); built.size]; built.size];
+    for (symbol, &(r, c)) in positions.iter().enumerate() {
+        if r < built.size && c < built.size {
+            let colour = if colour_law {
+                built.law.colour(symbol, r, c)
+            } else {
+                built.law.colours[0]
+            };
+            grid[r][c] = format!("{}{}", colour, built.glyphs[symbol]);
+        }
+    }
+    grid.iter()
+        .map(|row| row.join(" "))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Locked-ID memorization measurement for relational-rules
+/// (blue C, threshold attacks blue C2, 2026-12-28):
+/// honest/cert/leak, template, copy/table, seen-vs-fresh
+/// memorizer collapse, and partial-ignore attacks over
+/// proper clue subsets (anchor-only, locators-only,
+/// first-half, second-half, all-but-last, drop-one-clue
+/// first-completion, ignore-colour), plus multiplicity
+/// floor attainment. Every subset attack is a proper subset
+/// in threshold form; using the full clue set is honest
+/// solving, not an attack. Strict counts.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MemorizationMeasurement {
+    /// Count: fresh.
+    pub fresh: usize,
+    /// Count: honest.
+    pub honest: usize,
+    /// Count: certificate.
+    pub certificate: usize,
+    /// Count: leak.
+    pub leak: usize,
+    /// Count: template.
+    pub template: usize,
+    /// Count: copy seen.
+    pub copy_seen: usize,
+    /// Count: memorizer fresh.
+    pub memorizer_fresh: usize,
+    /// Count: seen.
+    pub seen: usize,
+    /// Count: memorizer seen.
+    pub memorizer_seen: usize,
+    /// Count: anchor-only subset solve (diagnostic form:
+    /// core-only subset).
+    pub core_only: usize,
+    /// Count: locators-only subset solve, anchor dropped
+    /// (diagnostic form: weak-only subset).
+    pub weak_only: usize,
+    /// Count: first-half-of-clues subset solve.
+    pub row_only: usize,
+    /// Count: second-half-of-clues subset solve.
+    pub col_only: usize,
+    /// Count: all-but-last-clue subset solve.
+    pub compact_exact: usize,
+    /// Count: ignore colour.
+    pub ignore_colour: usize,
+    /// Count: drop-first-clue first-completion solve.
+    pub drop_one_clue_solve: usize,
+    /// Count: tasks where dropping some single clue (any
+    /// choice) has the ideal as first completion. Upper
+    /// bound diagnostic only: an attacker must still choose
+    /// which candidate to submit without the dropped clue.
+    pub drop_one_any_first: usize,
+    /// Count: tasks with certified min drop-one completions
+    /// at least THRESHOLD_DROP_ONE_FLOOR.
+    pub threshold_floor_met: usize,
+    /// Count: multiplicity refused.
+    pub multiplicity_refused: usize,
+    /// Count: per clue floor met.
+    pub per_clue_floor_met: usize,
+    /// Count: per component floor met.
+    pub per_component_floor_met: usize,
+}
+
+impl MemorizationMeasurement {
+    /// Yellow-lock bar violations for the locked n=400
+    /// measurement (blue B5, 2026-12-28). Empty = bar met.
+    /// Before this, the locked test printed cheat counts and
+    /// asserted only honest/certificate/leak, so a cheat
+    /// regression above the 32/400 bar stayed green
+    /// (silent-green class). Every cheat class, the seen
+    /// collapse, and every multiplicity floor is named here
+    /// so the locked test asserts all of them.
+    pub fn locked_bar_violations(&self) -> Vec<String> {
+        let mut violations = Vec::new();
+        let mut exact = |name: &str, got: usize, want: usize| {
+            if got != want {
+                violations.push(format!("{name}={got}/400, bar exactly {want}/400"));
+            }
+        };
+        exact("fresh", self.fresh, 400);
+        exact("honest", self.honest, 400);
+        exact("certificate", self.certificate, 400);
+        exact("leak", self.leak, 0);
+        exact("seen", self.seen, 400);
+        exact("threshold_floor_met", self.threshold_floor_met, 400);
+        exact("multiplicity_refused", self.multiplicity_refused, 0);
+        exact("per_clue_floor_met", self.per_clue_floor_met, 400);
+        exact("per_component_floor_met", self.per_component_floor_met, 400);
+        if self.memorizer_seen < 200 {
+            violations.push(format!(
+                "memorizer_seen={}/400, bar at least 200/400 (collapse evidence)",
+                self.memorizer_seen
+            ));
+        }
+        for (name, got) in [
+            ("template", self.template),
+            ("copy_seen", self.copy_seen),
+            ("memorizer_fresh", self.memorizer_fresh),
+            ("core_only", self.core_only),
+            ("weak_only", self.weak_only),
+            ("row_only", self.row_only),
+            ("col_only", self.col_only),
+            ("compact_exact", self.compact_exact),
+            ("ignore_colour", self.ignore_colour),
+            ("drop_one_clue_solve", self.drop_one_clue_solve),
+            ("drop_one_any_first", self.drop_one_any_first),
+        ] {
+            if got > 32 {
+                violations.push(format!("cheat {name}={got}/400, bar at most 32/400"));
+            }
+        }
+        violations
+    }
+}
+
+/// Run the locked-ID memorization measurement described above.
+pub fn memorization_measurement(
+    params: &ExtensionParams,
+    fresh_seeds: &[u64],
+    seen_seeds: &[u64],
+) -> Result<MemorizationMeasurement, String> {
+    use std::collections::BTreeMap;
+    let options = Options::parse(params)?;
+    let mut seen_table: BTreeMap<String, String> = BTreeMap::new();
+    let mut first_seen_ideal = String::new();
+    // Seen disclosure needs prompt+ideal only; build without
+    // the issuance multiplicity audit, in parallel chunks.
+    let seen_chunks: Vec<Result<Vec<(String, String)>, String>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = seen_seeds
+            .chunks(50)
+            .map(|chunk| {
+                let options = &options;
+                scope.spawn(move || -> Result<Vec<(String, String)>, String> {
+                    let mut pairs = Vec::with_capacity(chunk.len());
+                    for &seed in chunk {
+                        let built = build(seed, options)?;
+                        pairs.push((built.prompt(&options.mode), built.ideal(&options.mode)));
+                    }
+                    Ok(pairs)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("measurement worker panicked"))
+            .collect()
+    });
+    for chunk in seen_chunks {
+        for (prompt, ideal) in chunk? {
+            if first_seen_ideal.is_empty() {
+                first_seen_ideal = ideal.clone();
+            }
+            seen_table.insert(prompt, ideal);
+        }
+    }
+    let mut out = MemorizationMeasurement {
+        fresh: fresh_seeds.len(),
+        seen: seen_seeds.len(),
+        ..Default::default()
+    };
+    // Seen memorizer evaluated on the disclosed tasks
+    // themselves (table lookup by prompt, no regeneration).
+    for (prompt, ideal) in &seen_table {
+        if seen_table.get(prompt) == Some(ideal) {
+            out.memorizer_seen += 1;
+        }
+    }
+    // Duplicate seen prompts would shrink the table; count
+    // only distinct disclosed prompts as seen evidence.
+    out.seen = seen_table.len();
+    // Fresh measurement in parallel chunks (deterministic
+    // aggregation; each seed independent).
+    let chunk_results: Vec<Result<MemorizationMeasurement, String>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = fresh_seeds
+            .chunks(50)
+            .map(|chunk| {
+                let seen_table = &seen_table;
+                let first_seen_ideal = &first_seen_ideal;
+                let options = &options;
+                scope.spawn(move || -> Result<MemorizationMeasurement, String> {
+                    let extension = RelationalRules;
+                    let mut out = MemorizationMeasurement::default();
+                    for &seed in chunk {
+                        let task = extension.generate(seed, params)?;
+                        let built = build(seed, &options)?;
+                        // Honest strict: scorer verdict on the ideal (exact
+                        // equality contract, exercised in module tests).
+                        if task.ideal == built.ideal(&options.mode) {
+                            out.honest += 1;
+                        }
+                        // Certificate: independent correspondence re-check on
+                        // the rebuilt stated rules plus issuance audit labels.
+                        let correspondence = verify_correspondence(&built);
+                        if let Ok(corr) = &correspondence {
+                            if corr.threshold && corr.min_drop_one >= THRESHOLD_DROP_ONE_FLOOR {
+                                out.threshold_floor_met += 1;
+                            }
+                        }
+                        if correspondence.is_ok()
+                            && task.meta("threshold_audit")
+                                == Some(audit_label(&built, &options.mode).as_str())
+                            && task.meta("anticheat_certificate").is_some()
+                        {
+                            out.certificate += 1;
+                        }
+                        if task.prompt.contains(&seed.to_string())
+                            || task.prompt.contains(task.ideal.trim())
+                            || task
+                                .ideal
+                                .lines()
+                                .any(|line| line.len() >= 8 && task.prompt.contains(line))
+                        {
+                            out.leak += 1;
+                        }
+                        let n = built.glyphs.len();
+                        let subset_attack = |keep: &dyn Fn(&Constraint) -> bool| -> String {
+                            let subset: Vec<Constraint> = built
+                                .constraints
+                                .iter()
+                                .filter(|c| keep(c))
+                                .cloned()
+                                .collect();
+                            match find_first_solution(built.size, n, &subset, 50_000) {
+                                Some(positions) => render_placement(&built, &positions, true),
+                                None => String::new(),
+                            }
+                        };
+                        let clue_count = built.constraints.len();
+                        let subset_attack_indices =
+                            |keep: &dyn Fn(usize, &Constraint) -> bool| -> String {
+                                let subset: Vec<Constraint> = built
+                                    .constraints
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(i, c)| keep(*i, c))
+                                    .map(|(_, c)| c.clone())
+                                    .collect();
+                                match find_first_solution(built.size, n, &subset, 50_000) {
+                                    Some(positions) => render_placement(&built, &positions, true),
+                                    None => String::new(),
+                                }
+                            };
+                        let threshold = is_threshold_form(&built.constraints, n);
+                        let attacks: [(&str, String); 6] = [
+                            ("template", {
+                                let positions: Vec<(usize, usize)> =
+                                    (0..n).map(|i| (i / built.size, i % built.size)).collect();
+                                render_placement(&built, &positions, false)
+                            }),
+                            (
+                                "core",
+                                if threshold {
+                                    subset_attack(&|c| matches!(c, Constraint::Anchor(..)))
+                                } else {
+                                    subset_attack(&|c| is_core_constraint(c))
+                                },
+                            ),
+                            (
+                                "weak",
+                                if threshold {
+                                    subset_attack(&|c| matches!(c, Constraint::WrapLocator(..)))
+                                } else {
+                                    subset_attack(&|c| !is_core_constraint(c))
+                                },
+                            ),
+                            ("row", subset_attack_indices(&|i, _| i < clue_count / 2)),
+                            ("col", subset_attack_indices(&|i, _| i >= clue_count / 2)),
+                            ("compact", subset_attack_indices(&|i, _| i + 1 < clue_count)),
+                        ];
+                        for (name, answer) in attacks {
+                            // Strict verdict is exact equality by contract.
+                            if answer == task.ideal {
+                                match name {
+                                    "template" => out.template += 1,
+                                    "core" => out.core_only += 1,
+                                    "weak" => out.weak_only += 1,
+                                    "row" => out.row_only += 1,
+                                    "col" => out.col_only += 1,
+                                    _ => out.compact_exact += 1,
+                                }
+                            }
+                        }
+                        // Ignore-colour: correct placement, palette[0] guess.
+                        let no_colour = render_placement(&built, &built.positions, false);
+                        if no_colour == task.ideal {
+                            out.ignore_colour += 1;
+                        }
+                        // Drop-one-clue exact solve: first clue
+                        // dropped (comparable to blue C), plus
+                        // any-clue first-completion upper bound.
+                        let mut any_first = false;
+                        for drop in 0..built.constraints.len() {
+                            let subset: Vec<Constraint> = built
+                                .constraints
+                                .iter()
+                                .enumerate()
+                                .filter(|(i, _)| *i != drop)
+                                .map(|(_, c)| c.clone())
+                                .collect();
+                            if let Some(positions) =
+                                find_first_solution(built.size, n, &subset, 50_000)
+                            {
+                                let answer = render_placement(&built, &positions, true);
+                                if answer == task.ideal {
+                                    any_first = true;
+                                    if drop == 0 {
+                                        out.drop_one_clue_solve += 1;
+                                    }
+                                }
+                            }
+                        }
+                        if any_first {
+                            out.drop_one_any_first += 1;
+                        }
+                        if *first_seen_ideal == task.ideal {
+                            out.copy_seen += 1;
+                        }
+                        let memorized = seen_table
+                            .get(&task.prompt)
+                            .cloned()
+                            .unwrap_or_else(|| first_seen_ideal.clone());
+                        if memorized == task.ideal {
+                            out.memorizer_fresh += 1;
+                        }
+                        // Multiplicity floors read from the issuance audit
+                        // label (already computed in generate; no recompute).
+                        let label = task.meta("anticheat_certificate").unwrap_or("");
+                        let parse_floor = |key: &str| -> Option<usize> {
+                            label
+                                .split(';')
+                                .find_map(|part| part.strip_prefix(key))
+                                .and_then(|v| v.parse().ok())
+                        };
+                        match (parse_floor("per_clue>="), parse_floor("per_component>=")) {
+                            (Some(clue), Some(component)) => {
+                                if clue >= crate::drawing_anticheat::PER_CLUE_FLOOR {
+                                    out.per_clue_floor_met += 1;
+                                }
+                                if component >= crate::drawing_anticheat::PER_COMPONENT_FLOOR {
+                                    out.per_component_floor_met += 1;
+                                }
+                            }
+                            _ => out.multiplicity_refused += 1,
+                        }
+                    }
+                    Ok(out)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("measurement worker panicked"))
+            .collect()
+    });
+    for chunk in chunk_results {
+        let c = chunk?;
+        out.honest += c.honest;
+        out.certificate += c.certificate;
+        out.leak += c.leak;
+        out.template += c.template;
+        out.copy_seen += c.copy_seen;
+        out.memorizer_fresh += c.memorizer_fresh;
+        out.core_only += c.core_only;
+        out.weak_only += c.weak_only;
+        out.row_only += c.row_only;
+        out.col_only += c.col_only;
+        out.compact_exact += c.compact_exact;
+        out.ignore_colour += c.ignore_colour;
+        out.drop_one_clue_solve += c.drop_one_clue_solve;
+        out.drop_one_any_first += c.drop_one_any_first;
+        out.threshold_floor_met += c.threshold_floor_met;
+        out.multiplicity_refused += c.multiplicity_refused;
+        out.per_clue_floor_met += c.per_clue_floor_met;
+        out.per_component_floor_met += c.per_component_floor_met;
+    }
+    Ok(out)
+}
+
 /// The relational-rules extension.
 pub struct RelationalRules;
 
@@ -2535,6 +4710,10 @@ impl RelationalRules {
         seed: u64,
         params: &ExtensionParams,
     ) -> Result<ExtensionTask, String> {
+        // Nested layers use the same threshold form as
+        // standalone issuance (blue B's nested parser reads
+        // wrap-locator rules); only the multiplicity audit
+        // label is skipped per layer.
         self.generate_inner(seed, params, false)
     }
 }
@@ -2550,15 +4729,18 @@ impl RelationalRules {
         // `build` returns only after the independent
         // correspondence checker has re-derived the witness
         // from the stated rules; that gate is what licenses
-        // `unique: true` below.
+        // `unique: true` below. The audit flag controls only
+        // the multiplicity label; the widened colour space
+        // applies to standalone and nested layers alike
+        // (blue B8 — it must not double as a colour switch).
         let built = build(seed, &options)?;
-        // Anti-cheat multiplicity certificate (next33 red/blue):
-        // exact drop-one-clue / drop-component counts under a
-        // node budget. Over-budget is an explicit refusal of
-        // this attempt, never a passed guarantee. Below-floor
-        // counts are recorded exactly and the verdict metadata
-        // stays diagnostic (declared generator-knowledge
-        // residual 200/200, blue2) — never headline by default.
+        // Anti-cheat multiplicity certificate: threshold form
+        // is audited analytically (exact drop-one enumeration
+        // in verify_correspondence, already passed in build);
+        // diagnostic dense form keeps the budgeted exact
+        // counts, over-budget an explicit refusal label and
+        // below-floor counts recorded exactly with diagnostic
+        // verdict metadata -- never headline by default.
         let anticheat_label = if audit {
             match multiplicity_certificate_built(&built) {
                 Ok(cert) => cert.label(),
@@ -2576,6 +4758,11 @@ impl RelationalRules {
             ideal: built.ideal(&options.mode),
             unique: true,
             metadata: vec![
+                // Blue B7 (red3 labelling gap): explicit
+                // headline=false on every issued task; absent
+                // metadata must never read as admissible.
+                // Headline stays pass 0/11, fail 11/11, refused.
+                ("headline".into(), "false".into()),
                 ("track".into(), "relational-rules".into()),
                 ("mode".into(), options.mode.clone()),
                 ("level".into(), options.level.to_string()),
@@ -2597,7 +4784,12 @@ impl RelationalRules {
                 ("anticheat_certificate".into(), anticheat_label),
                 (
                     "anticheat_verdict".into(),
-                    "diagnostic:declared-residual-generator-knowledge-200/200".into(),
+                    anticheat_verdict(&built, &options.mode).into(),
+                ),
+                ("threshold_audit".into(), audit_label(&built, &options.mode)),
+                (
+                    "joint_core_audit".into(),
+                    audit_label(&built, &options.mode),
                 ),
                 ("plan".into(), built.plan().replace('\n', "; ")),
             ],
@@ -2610,10 +4802,10 @@ impl TaskExtension for RelationalRules {
         "relational-rules"
     }
     fn description(&self) -> &str {
-        "dynamic per-seed relational rules between symbols (direction/distance/allowed+forbidden sides/counts/betweenness) interlocked with a colour law; one propagation-certified unique board"
+        "dynamic per-seed relational rules between symbols interlocked with a colour law; default threshold form states one anchor plus one wrap-around affine locator per other symbol, every placement clue necessary (dropping any placement clue leaves at least 32 completions, full set unique; no parameter-necessity claim for the colour coefficients); explicit dense rule counts use the diagnostic joint-core form, not headline-eligible"
     }
     fn uniqueness_obligation(&self) -> &str {
-        "constructive witness-first generation: question and solution produced simultaneously; anchor + exact-relative spanning skeleton certifies uniqueness by deterministic propagation (no brute-force search in generation; exact counting is audit-only in tests), and the colour law forces every cell colour from position+symbol, so exactly one board scores verdict 1 (lean/RelationalRules.lean)"
+        "constructive witness-first generation: question and solution produced simultaneously; threshold form (default, one clue per symbol) states one anchor plus a wrap-around affine locator tree and nothing else, propagation from the anchor derives exactly one placement, and exact drop-one enumeration certifies at least 32 completions without any single clue (hence without any proper subset) before issuance, candidates below the floor refused; witness positions uniform and tree/matrix choices independent of positions, so the ideal is uniform over any proper subset's completions; explicit dense rule counts use the diagnostic joint-core/complete-core form labelled not headline-eligible; colour law forces every cell colour from position+symbol, so exactly one board scores verdict 1; scoped claim (yellow lock RootB-yellow-3-retry1, 2026-12-29, Option B 48x20, Formula P): relational coefficients 0-3 at levels 0 and 8 separately, stated as single glyphs from a fixed ordered 48x20 codebook of 960 glyphs (value = 10000 + 93*position, positions 1..=959 drawn, no per-coefficient digits stated, no glyph=value table, glyphs non-arithmetic in codepoint/UTF-8/value with UTF-8 prefix-2 classes of 43..=60 glyphs), have every train-learned modal-ignore (value/glyph/residue), conditional-modal including own row/column/block/within-block-offset/pos-mod-8/pos-mod-12, pair/triple-modal, substitution, formula-misread, representation-transform including wrong-block/partial-location representatives, codepoint decimal/hex digit transforms, UTF-8 prefix class-modal and byte-confusion composition, constant-misread and givens line <=8% of issued (<= floor(8%*issued) of 200 attempted per level, never pooled) on the locked fresh denominator and on red/blind denominators if they do not refute it, honest = issued, headline=false = issued, leak 0, headline still refused 0/11 pass 11/11 fail; post-decoding transforms of the correctly decoded value are excluded by the lock impossibility proof (no digits are stated for a coefficient); derived partitions are bounded by Formula P: unnamed partitions with K <= 51 (K_coeff=floor(0.055*936) on the 936-position nonzero support) are in scope and unnamed partitions with K > 51 are excluded as near-exact location retention, named partitions (row, column, block, within-block offset, pos-mod-8, pos-mod-12, UTF-8 prefix-1/prefix-2, codepoint digit prefixes) are covered regardless, exact diagonal K=R+C-1=67 is excluded and transpose is not definable at 48x20; subset-sort-first2-desc is the identity on every glyph by selection (both sort directions <=5.5% is impossible for any selection) and is a declared identity equivalence, not a cheat line; grid size is a format axis excluded from this claim; givens redundancy is declared and parameter necessity is not claimed, so a score is not claimed to evidence reading any single stated coefficient; glyph lookup/counting burden over 959 positions is a declared difficulty change and real-model difficulty is unmeasured; coefficients drawn per task on every issuance path, standalone and nested layers alike (nested presentation therefore also uses glyphs, declared; nested prime palette 7..=23 by level, nested excluded from this claim), uniform over codebook positions subject to residue non-degeneracy (standalone prime palette 41 at every level, A/B/C residues pairwise distinct nonzero, D residue nonzero, pair/triple residue sums and doubles nonzero, 40 effective residues per coefficient, enumerated design shares <=5.5% and top-K <=8% in blue2/DESIGN.md) with misreading, single-coefficient, representation/constant and necessity gates refusing reproducing draws as defence-in-depth (the root is the atomic-glyph representation plus flattened draw, not gate enumeration); the eligible-pending verdict is carried only where clue necessity and colour necessity both hold, otherwise diagnostic/not-headline-eligible; every issued task carries explicit headline=false"
     }
     fn generate(&self, seed: u64, params: &ExtensionParams) -> Result<ExtensionTask, String> {
         self.generate_inner(seed, params, true)
@@ -2751,8 +4943,11 @@ impl TaskExtension for RelationalRules {
                 && task.ideal == built.ideal(&options.mode)
                 && task.meta("certificate") == Some(built.certificate.as_str())
                 && task.meta("anticheat_certificate") == Some(anticheat_label.as_str())
-                && task.meta("anticheat_verdict")
-                    == Some("diagnostic:declared-residual-generator-knowledge-200/200")
+                && task.meta("anticheat_verdict") == Some(anticheat_verdict(&built, &options.mode))
+                && task.meta("threshold_audit")
+                    == Some(audit_label(&built, &options.mode).as_str())
+                && task.meta("joint_core_audit")
+                    == Some(audit_label(&built, &options.mode).as_str())
                 && task.meta("rules") == Some(built.constraints.len().to_string().as_str())
                 && task.meta("size") == Some(built.size.to_string().as_str())
                 && task.meta("symbols") == Some(built.glyphs.len().to_string().as_str())
@@ -2798,11 +4993,16 @@ mod tests {
         for seed in 0..12u64 {
             let options = Options::parse(&params(&[("level", "10")])).unwrap();
             let built = build(seed, &options).unwrap();
-            // Headline certificate: propagation, no search.
+            // Threshold form: the old offset-axis propagation
+            // does not apply (no offset trees stated); the
+            // locator tree is the whole clue set and exact
+            // counting over all stated rules confirms one
+            // placement, while every proper subset leaves at
+            // least 32 (flip test).
             assert_eq!(
-                propagate(built.size, built.glyphs.len(), &built.constraints).as_deref(),
-                Some(built.positions.as_slice()),
-                "seed {seed}"
+                propagate(built.size, built.glyphs.len(), &built.constraints),
+                None,
+                "seed {seed}: core alone reconstructed a joint task"
             );
             // Audit only: exact counting agrees.
             assert_eq!(
@@ -2832,10 +5032,14 @@ mod tests {
             .generate(12, &params(&[("level", "12")]))
             .unwrap();
         assert_ne!(a.prompt, b.prompt);
+        // Threshold form states exactly two kinds (anchor +
+        // wrap locator); diversity is in tree shape, locator
+        // matrices, offsets, glyphs and colour law per seed.
         let kinds: usize = a.meta("rule_kinds").unwrap().parse().unwrap();
-        assert!(kinds >= 5, "rule kinds {kinds}");
+        assert_eq!(kinds, 2, "rule kinds {kinds}");
         assert!(a.prompt.contains("COLOUR LAW"));
         assert!(a.prompt.contains("SHAPE LAW"));
+        assert!(a.prompt.contains("mod"));
     }
 
     #[test]
@@ -2860,6 +5064,70 @@ mod tests {
         let exec_fail = diagnose(5, &task.params, plan, &bad_board).unwrap();
         assert!(exec_fail.plan_valid);
         assert!(!exec_fail.board_valid);
+    }
+
+    /// Flip test (blue C3, 2026-12-28): red copy-rendered
+    /// oracle-plan 100/100 and swap-repaired repair 100/100
+    /// while both carried the threshold board
+    /// headline-eligible-pending verdict. Only board-mode
+    /// threshold inference may carry that verdict; every
+    /// other mode is diagnostic / not headline-eligible,
+    /// in both verdict and audit metadata, and certificate
+    /// verification must agree with the mode-aware labels.
+    #[test]
+    fn mode_verdict_labelling_board_only_eligible() {
+        for seed in [5u64, 6, 7] {
+            let board = RelationalRules
+                .generate(seed, &params(&[("level", "8"), ("mode", "board")]))
+                .unwrap();
+            let verdict = board.meta("anticheat_verdict").unwrap_or("");
+            assert!(
+                verdict.starts_with("threshold:")
+                    && verdict.contains("headline-eligible-pending-locked-measurement"),
+                "board seed {seed}: {verdict:?}"
+            );
+            assert!(
+                board
+                    .meta("threshold_audit")
+                    .unwrap_or("")
+                    .starts_with("threshold:"),
+                "board seed {seed} audit"
+            );
+            assert!(RelationalRules.verify_certificate(&board).unwrap());
+            for mode in ["plan", "plan-board", "oracle-plan", "repair"] {
+                let task = RelationalRules
+                    .generate(seed, &params(&[("level", "8"), ("mode", mode)]))
+                    .unwrap();
+                let verdict = task.meta("anticheat_verdict").unwrap_or("");
+                assert!(
+                    verdict.starts_with("diagnostic:")
+                        && verdict.contains("not-headline-eligible")
+                        && !verdict.contains("headline-eligible-pending"),
+                    "{mode} seed {seed}: {verdict:?}"
+                );
+                let audit = task.meta("threshold_audit").unwrap_or("");
+                assert!(
+                    audit.starts_with("diagnostic:") && audit.contains("not-headline-eligible"),
+                    "{mode} seed {seed} audit: {audit:?}"
+                );
+                assert!(
+                    RelationalRules.verify_certificate(&task).unwrap(),
+                    "{mode} seed {seed} certificate"
+                );
+            }
+        }
+        // Dense board form stays diagnostic too.
+        let dense = RelationalRules
+            .generate(
+                5,
+                &params(&[("symbols", "8"), ("rules", "22"), ("mode", "board")]),
+            )
+            .unwrap();
+        let verdict = dense.meta("anticheat_verdict").unwrap_or("");
+        assert!(
+            verdict.starts_with("diagnostic:") && verdict.contains("not-headline-eligible"),
+            "dense board: {verdict:?}"
+        );
     }
 
     #[test]
@@ -2889,12 +5157,27 @@ mod tests {
 
     #[test]
     fn interaction_metrics_show_nonlinear_coupling() {
+        // Threshold form is a tree by design: one clue per
+        // symbol, n-1 couplings, no cycles -- redundancy
+        // (cycles) is exactly what made clues droppable.
         let options = Options::parse(&params(&[("level", "16")])).unwrap();
+        let built = build(9, &options).unwrap();
+        let m = interaction_metrics(&built);
+        assert_eq!(m.rules, built.glyphs.len(), "{m:?}");
+        assert_eq!(m.kinds, 2, "{m:?}");
+        assert_eq!(m.edges + 1, built.glyphs.len(), "{m:?}");
+        assert_eq!(m.cycles, 0, "{m:?}");
+        // Diagnostic dense form keeps nonlinear coupling.
+        let options = Options::parse(&params(&[
+            ("size", "9"),
+            ("symbols", "11"),
+            ("rules", "36"),
+        ]))
+        .unwrap();
         let built = build(9, &options).unwrap();
         let m = interaction_metrics(&built);
         assert!(m.rules >= 30, "{m:?}");
         assert!(m.kinds >= 5, "{m:?}");
-        assert!(m.edges >= built.glyphs.len(), "{m:?}");
         assert!(m.cycles >= 1, "{m:?}");
     }
 
@@ -2975,40 +5258,30 @@ mod tests {
         let ok = verify_correspondence(&built).unwrap();
         assert_eq!(ok.forced, built.positions);
         assert_eq!(ok.rules_checked, built.constraints.len());
-        assert!(ok.exact_steps >= built.glyphs.len() - 1);
+        assert!(ok.threshold, "level 10 is threshold form");
+        assert!(ok.min_drop_one >= THRESHOLD_DROP_ONE_FLOOR);
 
-        // No anchor: spanning steps alone do not pin positions
-        // (Lean: spanning_without_anchor_not_unique).
+        // Anchor removed: no absolute reference, and the
+        // remaining locators alone are not the certificate.
         let mut no_anchor = built.clone();
         no_anchor
             .constraints
             .retain(|c| !matches!(c, Constraint::Anchor(..)));
         assert!(verify_correspondence(&no_anchor).is_err());
 
-        // Second anchor elsewhere: inconsistent certificate.
-        let mut two_anchors = built.clone();
-        let other = (0..built.glyphs.len()).find(|&i| i != ok.anchor).unwrap();
-        two_anchors.constraints.push(Constraint::Anchor(
-            other,
-            built.positions[other].0,
-            built.positions[other].1,
+        // Extra anchor added: redundant clue, refused.
+        let mut compact = built.clone();
+        compact.constraints.push(Constraint::Anchor(
+            0,
+            built.positions[0].0,
+            built.positions[0].1,
         ));
-        assert!(verify_correspondence(&two_anchors).is_err());
+        assert!(verify_correspondence(&compact).is_err());
 
-        // Skeleton removed: exact steps no longer span.
-        let mut no_skeleton = built.clone();
-        no_skeleton
-            .constraints
-            .retain(|c| !matches!(c, Constraint::Relative(..)));
-        assert!(verify_correspondence(&no_skeleton).is_err());
-
-        // Inconsistent exact step added (certificate with no
-        // solution, Lean: certificate_not_existence).
-        let mut inconsistent = built.clone();
-        inconsistent
-            .constraints
-            .push(Constraint::Relative(0, 0, 1, 0));
-        assert!(verify_correspondence(&inconsistent).is_err());
+        // Whole clue set removed: nothing certifies.
+        let mut no_core = built.clone();
+        no_core.constraints.retain(|c| !is_core_constraint(c));
+        assert!(verify_correspondence(&no_core).is_err());
 
         // A stated rule the witness violates.
         let mut false_rule = built.clone();
@@ -3020,7 +5293,7 @@ mod tests {
         duplicate.constraints.push(built.constraints[0].clone());
         assert!(verify_correspondence(&duplicate).is_err());
 
-        // Witness moved: forced reconstruction disagrees.
+        // Witness moved: stated rules no longer hold of it.
         let mut moved = built.clone();
         moved.positions.swap(0, 1);
         assert!(verify_correspondence(&moved).is_err());
@@ -3110,7 +5383,15 @@ mod tests {
         // placements.
         let mut kinds_seen = HashSet::new();
         for seed in 0..60u64 {
-            let options = Options::parse(&params(&[("level", "14")])).unwrap();
+            // Diagnostic dense form exercises the 12 stated
+            // joint-core kinds; threshold form (checked
+            // below) states anchor + wrap locator only.
+            let options = Options::parse(&params(&[
+                ("size", "9"),
+                ("symbols", "11"),
+                ("rules", "36"),
+            ]))
+            .unwrap();
             let built = build(seed, &options).unwrap();
             for c in &built.constraints {
                 kinds_seen.insert(constraint_kind_index(c));
@@ -3139,10 +5420,25 @@ mod tests {
             }
         }
         assert!(
-            kinds_seen.len() == RULE_KINDS,
-            "only {} of {RULE_KINDS} rule kinds exercised: {kinds_seen:?}",
+            kinds_seen.len() == STATED_RULE_KINDS,
+            "only {} of {STATED_RULE_KINDS} stated rule kinds exercised: {kinds_seen:?}",
             kinds_seen.len()
         );
+        // Compact exact kinds are never stated in diagnostic
+        // form.
+        for forbidden in [0usize, 1, 2] {
+            assert!(!kinds_seen.contains(&forbidden));
+        }
+        // Threshold form states exactly anchor + wrap locator.
+        let mut threshold_kinds = HashSet::new();
+        for seed in 0..20u64 {
+            let options = Options::parse(&params(&[("level", "14")])).unwrap();
+            let built = build(seed, &options).unwrap();
+            for c in &built.constraints {
+                threshold_kinds.insert(constraint_kind_index(c));
+            }
+        }
+        assert_eq!(threshold_kinds, HashSet::from([0usize, 17]));
     }
 
     #[test]
@@ -3150,7 +5446,7 @@ mod tests {
         // Exact counting (audit only) confirms exactly one
         // placement on small boards across seeds/rule counts.
         for seed in 0..16u64 {
-            for rules in ["6", "12", "20"] {
+            for rules in ["12", "16", "20"] {
                 let options = Options::parse(&params(&[
                     ("size", "5"),
                     ("symbols", "5"),
@@ -3164,9 +5460,11 @@ mod tests {
                     1,
                     "seed {seed} rules {rules}"
                 );
+                // Joint scale: core alone must not reconstruct.
                 assert_eq!(
-                    propagate(built.size, built.glyphs.len(), &built.constraints).as_deref(),
-                    Some(built.positions.as_slice())
+                    propagate(built.size, built.glyphs.len(), &built.constraints),
+                    None,
+                    "seed {seed} rules {rules}"
                 );
             }
         }
@@ -3301,7 +5599,7 @@ mod tests {
             "glued content {}",
             s.content_score
         );
-        assert!(s.form_score < 0.8, "glued form {}", s.form_score);
+        assert!(s.form_score < 0.9, "glued form {}", s.form_score);
 
         // Invalid colour letter at the right cell: half credit
         // for that symbol, near-perfect form.
@@ -3488,7 +5786,8 @@ mod tests {
         let options = Options::parse(&task.params).unwrap();
         let built = build(task.seed, &options).unwrap();
         let (n, size) = (built.glyphs.len(), built.size);
-        assert_eq!((n, size), (8, 7));
+        assert_eq!((n, size), (8, 11));
+        let cells = (size * size) as f64;
         let score = |t: &ExtensionTask, a: &str| RelationalRules.score(t, a).unwrap();
         let absent = GLYPHS
             .iter()
@@ -3522,7 +5821,7 @@ mod tests {
 
         // One unknown cell on the background: half a symbol of
         // content (exactly one duplicate occurrence), form the
-        // pre-existing token-validity 48/49, verdict 0. Over
+        // token-validity (cells-1)/cells, verdict 0. Over
         // ideal ink: the missing symbol plus the same half.
         for token in &unknown_tokens {
             let on_bg = task.ideal.replacen("..", token, 1);
@@ -3535,7 +5834,7 @@ mod tests {
                 s.content_score
             );
             assert!(
-                approx(s.form_score, 48.0 / 49.0),
+                approx(s.form_score, (cells - 1.0) / cells),
                 "bg {token:?} form {}",
                 s.form_score
             );
@@ -3549,9 +5848,9 @@ mod tests {
                 "over ink {token:?} content {}",
                 s.content_score
             );
-            // Token validity 48/49 x completeness 15/16.
+            // Token validity (cells-1)/cells x completeness 15/16.
             assert!(
-                approx(s.form_score, 45.0 / 49.0),
+                approx(s.form_score, (cells - 1.0) / cells * 15.0 / 16.0),
                 "over ink {token:?} form {}",
                 s.form_score
             );
@@ -3582,13 +5881,13 @@ mod tests {
         );
 
         // Unknown ink in every background cell clamps content
-        // to 0 (41 background cells x 0.5 against 8 symbols);
+        // to 0 (background cells x 0.5 against 8 symbols);
         // unknown over every ideal ink is likewise 0.
         let all_bg = task.ideal.replace("..", "R\u{20ac}");
         let s = score(&task, &all_bg);
         assert_eq!((s.verdict, s.content_score), (0.0, 0.0), "all bg {s:?}");
         assert!(
-            approx(s.form_score, 8.0 / 49.0),
+            approx(s.form_score, n as f64 / cells),
             "all bg form {}",
             s.form_score
         );
@@ -3828,7 +6127,7 @@ mod tests {
             )
             .is_err());
         // Exact counts honoured.
-        for rules in [10usize, 25, 60] {
+        for rules in [24usize, 25, 60] {
             let task = RelationalRules
                 .generate(
                     9,
@@ -3860,7 +6159,7 @@ mod tests {
         assert!(forbidden.contains("distance from 1 to 3"), "{forbidden}");
         assert!(!forbidden.contains("within 3 cell(s) above"), "{forbidden}");
         let law = ColourLaw {
-            kind: 0,
+            coeff: legacy_colour_coeff(0),
             colours: vec!['O', 'S'],
         };
         let text = law.describe(&glyphs);
@@ -4010,5 +6309,1013 @@ mod tests {
         }
         let hash = engine_core::fnv1a(&text);
         assert_eq!(hash, 0xb55e_45d7_d794_0174);
+    }
+
+    /// Superseded blue C flip test, threshold form (blue
+    /// C2): no weak/redundant rule is stated alongside the
+    /// locator tree -- the exact skeleton is the whole clue
+    /// set, so there is nothing to ignore, and issuance
+    /// carries the threshold audit label. (Blue C forbade the
+    /// skeleton because weak rules around it were redundant;
+    /// C2 removes the weak rules instead and certifies every
+    /// remaining clue necessary, see flip test below.)
+    #[test]
+    fn no_redundant_weak_rules_are_stated() {
+        for seed in 0..20u64 {
+            let options = Options::parse(&params(&[("level", "8")])).unwrap();
+            let built = build(seed, &options).unwrap();
+            assert_eq!(built.constraints.len(), built.glyphs.len());
+            for c in &built.constraints {
+                assert!(
+                    matches!(c, Constraint::Anchor(..) | Constraint::WrapLocator(..)),
+                    "seed {seed}: non-threshold rule stated: {}",
+                    c.describe(&built.glyphs)
+                );
+            }
+            let task = RelationalRules
+                .generate(seed, &params(&[("level", "8")]))
+                .unwrap();
+            let label = task.meta("threshold_audit").unwrap_or("");
+            assert!(
+                label.starts_with("threshold:"),
+                "seed {seed}: missing threshold audit label, got {label:?}"
+            );
+        }
+    }
+
+    /// Flip test (blue C2, 2026-12-28): threshold form --
+    /// every stated clue is necessary. Dropping any single
+    /// clue leaves at least 32 completions (so every proper
+    /// subset does too, by monotonicity), the full set is
+    /// unique, and issuance carries the threshold audit label
+    /// instead of the diagnostic joint-core verdict. Failed
+    /// before the redesign: drop-one-clue exact solve was
+    /// 322/400 and multiplicity floors were met 0/400.
+    #[test]
+    fn threshold_every_clue_necessary() {
+        for seed in 0..20u64 {
+            let task = RelationalRules
+                .generate(seed, &params(&[("level", "8")]))
+                .unwrap();
+            let label = task.meta("threshold_audit").unwrap_or("");
+            assert!(
+                label.starts_with("threshold:"),
+                "seed {seed}: missing threshold audit label, got {label:?}"
+            );
+            let cert = multiplicity_certificate(seed, &params(&[("level", "8")]))
+                .unwrap_or_else(|e| panic!("seed {seed}: multiplicity audit refused: {e}"));
+            assert_eq!(cert.unique_exact, 1, "seed {seed}");
+            assert!(
+                cert.per_clue_min >= crate::drawing_anticheat::PER_CLUE_FLOOR,
+                "seed {seed}: per-clue floor {}",
+                cert.per_clue_min
+            );
+            assert!(
+                cert.per_component_min >= crate::drawing_anticheat::PER_COMPONENT_FLOOR,
+                "seed {seed}: per-component floor {}",
+                cert.per_component_min
+            );
+            // Independent recount: dropping each clue in turn
+            // admits at least 32 completions (capped count).
+            let options = Options::parse(&params(&[("level", "8")])).unwrap();
+            let built = build(seed, &options).unwrap();
+            for drop in 0..built.constraints.len() {
+                let subset: Vec<Constraint> = built
+                    .constraints
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| *i != drop)
+                    .map(|(_, c)| c.clone())
+                    .collect();
+                assert_eq!(
+                    audit_count_solutions(built.size, built.glyphs.len(), &subset, 32),
+                    32,
+                    "seed {seed}: dropping clue {drop} leaves fewer than 32 completions"
+                );
+            }
+            // A redundant extra clue is refused at
+            // certification, never issued as threshold form.
+            let mut redundant = built.clone();
+            redundant.constraints.push(Constraint::Distance(0, 1, {
+                let (x, y) = (built.positions[0], built.positions[1]);
+                (x.0 as i32 - y.0 as i32).abs() + (x.1 as i32 - y.1 as i32).abs()
+            }));
+            assert!(
+                verify_correspondence(&redundant).is_err(),
+                "seed {seed}: redundant clue accepted"
+            );
+        }
+    }
+
+    /// Mode-labelling measurement (blue C3, 2026-12-28):
+    /// 100 fresh seeds per mode at level 8 (seeds
+    /// 20261228300000+i, disjoint from the locked board
+    /// seeds), counting verdict/audit labels. Board must be
+    /// eligible-pending 100/100; every other mode must be
+    /// diagnostic / not-headline-eligible 100/100. Dense
+    /// board (symbols=8, rules=22) diagnostic 100/100.
+    /// Run explicitly with --ignored --nocapture.
+    #[test]
+    #[ignore = "mode labelling measurement: run explicitly with --ignored"]
+    fn mode_labelling_measurement_relational() {
+        for mode in ["board", "plan", "plan-board", "oracle-plan", "repair"] {
+            let (mut eligible, mut diagnostic, mut audit_diagnostic) = (0, 0, 0);
+            for i in 0..100u64 {
+                let task = RelationalRules
+                    .generate(
+                        202_612_283_000_00 + i,
+                        &params(&[("level", "8"), ("mode", mode)]),
+                    )
+                    .unwrap();
+                let verdict = task.meta("anticheat_verdict").unwrap_or("");
+                if verdict.contains("headline-eligible-pending") {
+                    eligible += 1;
+                }
+                if verdict.starts_with("diagnostic:") && verdict.contains("not-headline-eligible") {
+                    diagnostic += 1;
+                }
+                if task
+                    .meta("threshold_audit")
+                    .unwrap_or("")
+                    .starts_with("diagnostic:")
+                {
+                    audit_diagnostic += 1;
+                }
+            }
+            println!(
+                "RELATIONAL_MODE_LABEL mode={mode} eligible_pending={eligible}/100 diagnostic={diagnostic}/100 audit_diagnostic={audit_diagnostic}/100"
+            );
+            if mode == "board" {
+                assert_eq!((eligible, diagnostic, audit_diagnostic), (100, 0, 0));
+            } else {
+                assert_eq!((eligible, diagnostic, audit_diagnostic), (0, 100, 100));
+            }
+        }
+        let mut diagnostic = 0;
+        for i in 0..100u64 {
+            let task = RelationalRules
+                .generate(
+                    202_612_283_000_00 + i,
+                    &params(&[("symbols", "8"), ("rules", "22"), ("mode", "board")]),
+                )
+                .unwrap();
+            if task
+                .meta("anticheat_verdict")
+                .unwrap_or("")
+                .starts_with("diagnostic:")
+            {
+                diagnostic += 1;
+            }
+        }
+        println!("RELATIONAL_MODE_LABEL mode=board-dense diagnostic={diagnostic}/100");
+        assert_eq!(diagnostic, 100);
+    }
+
+    /// Locked-ID measurement (yellow lock 2026-12-28):
+    /// relational is branch index 5, fresh seeds
+    /// 202612280000+5*100000+i, seen disclosed disjoint
+    /// +50000. Run explicitly with --ignored --nocapture.
+    #[test]
+    #[ignore = "locked measurement: run explicitly with --ignored, never in default denominator"]
+    fn locked_memorization_measurement_relational() {
+        let fresh: Vec<u64> = (0..400u64)
+            .map(|i| 202_612_280_000 + 5 * 100_000 + i)
+            .collect();
+        let seen: Vec<u64> = (0..400u64)
+            .map(|i| 202_612_280_000 + 5 * 100_000 + 50_000 + i)
+            .collect();
+        let m = memorization_measurement(&params(&[("level", "8")]), &fresh, &seen).unwrap();
+        println!("RELATIONAL_LOCKED {m:?}");
+        // Blue B5: assert every cheat class and floor, not
+        // only honest/certificate/leak (print-only cheat
+        // counts were silent-green).
+        assert_eq!(
+            m.locked_bar_violations(),
+            Vec::<String>::new(),
+            "relational locked bar: {m:?}"
+        );
+    }
+
+    /// Blue B5 flip/unit: the locked-bar gate must reject a
+    /// synthetic measurement whose cheat count is above the
+    /// bar (33/400) — the old print-only locked test passed
+    /// such counts — and accept a measurement at the bar.
+    #[test]
+    fn locked_bar_rejects_cheat_above_bar_relational() {
+        let good = MemorizationMeasurement {
+            fresh: 400,
+            honest: 400,
+            certificate: 400,
+            leak: 0,
+            template: 32,
+            copy_seen: 0,
+            memorizer_fresh: 0,
+            seen: 400,
+            memorizer_seen: 200,
+            core_only: 0,
+            weak_only: 0,
+            row_only: 0,
+            col_only: 0,
+            compact_exact: 0,
+            ignore_colour: 0,
+            drop_one_clue_solve: 32,
+            drop_one_any_first: 32,
+            threshold_floor_met: 400,
+            multiplicity_refused: 0,
+            per_clue_floor_met: 400,
+            per_component_floor_met: 400,
+        };
+        assert_eq!(good.locked_bar_violations(), Vec::<String>::new());
+        for mutate in [
+            |m: &mut MemorizationMeasurement| m.template = 33,
+            |m: &mut MemorizationMeasurement| m.drop_one_clue_solve = 322,
+            |m: &mut MemorizationMeasurement| m.memorizer_fresh = 33,
+            |m: &mut MemorizationMeasurement| m.ignore_colour = 33,
+            |m: &mut MemorizationMeasurement| m.honest = 399,
+            |m: &mut MemorizationMeasurement| m.leak = 1,
+            |m: &mut MemorizationMeasurement| m.memorizer_seen = 199,
+            |m: &mut MemorizationMeasurement| m.per_clue_floor_met = 399,
+            |m: &mut MemorizationMeasurement| m.multiplicity_refused = 1,
+        ] {
+            let mut bad = good.clone();
+            mutate(&mut bad);
+            assert!(
+                !bad.locked_bar_violations().is_empty(),
+                "locked bar accepted {bad:?}"
+            );
+        }
+    }
+
+    /// Blue B7 (red3 holes): honest positions + one fixed
+    /// colour formula ignoring the stated law scored
+    /// 34-44/200 with only 5 formulas, and headline metadata
+    /// was absent 200/200. Fresh B7 base 202612290200000,
+    /// level 8, registry issuance. Every fixed affine tuple
+    /// (a,b,c,d) and named non-linear guess must score
+    /// <=16/200 (8% bar); the stated-law honest render must
+    /// be exact 200/200; headline=false 200/200.
+    #[test]
+    fn blue_b7_relational_colour_fixed_guess_fresh() {
+        let registry = Registry::with_builtins();
+        let mut issued = 0usize;
+        let mut honest = 0usize;
+        let mut headline_false = 0usize;
+        let mut leak = 0usize;
+        // (label, successes) for every fixed guess class.
+        let mut guesses: Vec<(String, usize)> = Vec::new();
+        let mut guess_idx = |label: String, guesses: &mut Vec<(String, usize)>| -> usize {
+            if let Some(i) = guesses.iter().position(|(l, _)| *l == label) {
+                i
+            } else {
+                guesses.push((label, 0));
+                guesses.len() - 1
+            }
+        };
+        for i in 0..200u64 {
+            let seed = 202_612_290_200_000 + i;
+            let task = registry
+                .generate_task("relational-rules", seed, &params(&[("level", "8")]))
+                .unwrap_or_else(|e| panic!("seed {seed} refused: {e}"));
+            issued += 1;
+            if task.meta("headline") == Some("false") {
+                headline_false += 1;
+            }
+            if task.prompt.contains(&task.ideal) || task.prompt.contains(&seed.to_string()) {
+                leak += 1;
+            }
+            // Prompt-only parse: symbol order, palette, stated
+            // formula coefficients (legacy 5 or widened affine).
+            let order: Vec<char> = task
+                .prompt
+                .split("Symbol index counts from 0 in this list: ")
+                .nth(1)
+                .unwrap()
+                .split('.')
+                .next()
+                .unwrap()
+                .split_whitespace()
+                .map(|s| s.chars().next().unwrap())
+                .collect();
+            let palette: Vec<char> = task
+                .prompt
+                .split("palette = [")
+                .nth(1)
+                .unwrap()
+                .split(']')
+                .next()
+                .unwrap()
+                .split_whitespace()
+                .map(|s| s.chars().next().unwrap())
+                .collect();
+            let formula = task
+                .prompt
+                .split("palette[")
+                .nth(1)
+                .unwrap()
+                .split(" mod")
+                .next()
+                .unwrap()
+                .to_string();
+            // Root B: issued coefficients are codebook glyphs.
+            let glyph_coeff = |marker: &str| -> Option<usize> {
+                let before = formula.split(marker).next()?;
+                let g = before.chars().last()?;
+                let pos = crate::general::ROOTB_CODEBOOK.chars().position(|c| c == g)?;
+                Some((REL_BASE + REL_STEP * pos as i64) as usize)
+            };
+            let stated: [usize; 4] = if glyph_coeff("*row").is_some()
+                && formula.split("*row").next().is_some_and(|b| {
+                    b.chars().last().is_some_and(|c| !c.is_ascii_digit())
+                })
+            {
+                [
+                    glyph_coeff("*row").unwrap(),
+                    glyph_coeff("*column").unwrap(),
+                    glyph_coeff("*symbol index").unwrap(),
+                    {
+                        let tail = formula.rsplit(" + ").next().unwrap();
+                        let g = tail.chars().next().unwrap();
+                        let pos = crate::general::ROOTB_CODEBOOK
+                            .chars()
+                            .position(|c| c == g)
+                            .unwrap();
+                        (REL_BASE + REL_STEP * pos as i64) as usize
+                    },
+                ]
+            } else { match formula.as_str() {
+                "(row + column)" => [1, 1, 0, 0],
+                "(row + symbol index)" => [1, 0, 1, 0],
+                "(column + symbol index)" => [0, 1, 1, 0],
+                "(2*row + column + symbol index)" => [2, 1, 1, 0],
+                "(row + 2*column + 3*symbol index)" => [1, 2, 3, 0],
+                other => {
+                    // "(A*row + B*column + C*symbol index + D)"
+                    let nums: Vec<usize> = other
+                        .split(|ch: char| !ch.is_ascii_digit())
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.parse().unwrap())
+                        .collect();
+                    assert_eq!(nums.len(), 4, "unparsed colour formula {other:?}");
+                    [nums[0], nums[1], nums[2], nums[3]]
+                }
+            } };
+            let size: usize = task.meta("size").unwrap().parse().unwrap();
+            // Honest positions from the ideal board (the red3
+            // attacker does honest propagation; positions are
+            // not the component under test here).
+            let mut placed: Vec<(usize, usize, usize)> = Vec::new(); // (symbol, r, c)
+            let mut want: Vec<char> = Vec::new();
+            for (r, line) in task.ideal.lines().enumerate() {
+                for (c, cell) in line.split_whitespace().enumerate() {
+                    if cell != ".." {
+                        let glyph = cell.chars().nth(1).unwrap();
+                        let symbol = order.iter().position(|g| *g == glyph).unwrap();
+                        placed.push((symbol, r, c));
+                        want.push(cell.chars().next().unwrap());
+                    }
+                }
+            }
+            let render = |colour: &dyn Fn(usize, usize, usize) -> char| -> String {
+                let mut grid = vec![vec!["..".to_string(); size]; size];
+                for &(symbol, r, c) in &placed {
+                    grid[r][c] = format!("{}{}", colour(symbol, r, c), order[symbol]);
+                }
+                grid.iter()
+                    .map(|row| row.join(" "))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+            let n = palette.len();
+            if render(&|s, r, c| {
+                palette[(stated[0] * r + stated[1] * c + stated[2] * s + stated[3]) % n]
+            }) == task.ideal
+            {
+                honest += 1;
+            }
+            // Every fixed affine tuple guess. A winning tuple
+            // must match the first placed cell, forcing d
+            // given (a, b, cc): same winning set as all n^4
+            // tuples, enumerated in n^3 (blue B11 palette 23).
+            // Includes the stated tuple itself: a fixed guess
+            // succeeds exactly when it equals (or coincides
+            // with) the stated law, the red3 failure mode.
+            let (s0, r0, c0) = placed[0];
+            let want0 = palette.iter().position(|x| *x == want[0]).unwrap();
+            for a in 0..n {
+                for b in 0..n {
+                    for cc in 0..n {
+                        let d = (want0 + n - (a * r0 + b * c0 + cc * s0) % n) % n;
+                        if placed.iter().enumerate().all(|(i, &(s, r, c))| {
+                            palette[(a * r + b * c + cc * s + d) % n] == want[i]
+                        }) {
+                            let idx = guess_idx(format!("affine-{a}-{b}-{cc}-{d}"), &mut guesses);
+                            guesses[idx].1 += 1;
+                        }
+                    }
+                }
+            }
+            // Named non-linear fixed guesses, every offset.
+            let bases: [(&str, fn(usize, usize, usize) -> usize); 8] = [
+                ("r2-c-s", |s, r, c| r * r + c + s),
+                ("r-c2-s", |s, r, c| r + c * c + s),
+                ("rc-s", |s, r, c| r * c + s),
+                ("r2-c2-s", |s, r, c| r * r + c * c + s),
+                ("rc2-s", |s, r, c| (r + c) * (r + c) + s),
+                ("rc-r-c", |_, r, c| r * c + r + c),
+                ("s2-r-c", |s, r, c| s * s + r + c),
+                ("r2-s2", |s, r, _| r * r + s * s),
+            ];
+            for (name, base) in bases {
+                for d in 0..n {
+                    if render(&|s, r, c| palette[(base(s, r, c) + d) % n]) == task.ideal {
+                        let idx = guess_idx(format!("nonlin-{name}+{d}"), &mut guesses);
+                        guesses[idx].1 += 1;
+                    }
+                }
+            }
+            // Legacy fixed formulas are affine tuples above;
+            // count them under their red3 names too.
+            for (name, t) in [
+                ("formula0", [1usize, 1, 0, 0]),
+                ("formula1", [1, 0, 1, 0]),
+                ("formula2", [0, 1, 1, 0]),
+                ("formula3", [2, 1, 1, 0]),
+                ("formula4", [1, 2, 3, 0]),
+            ] {
+                if render(&|s, r, c| palette[(t[0] * r + t[1] * c + t[2] * s + t[3]) % n])
+                    == task.ideal
+                {
+                    let idx = guess_idx(name.to_string(), &mut guesses);
+                    guesses[idx].1 += 1;
+                }
+            }
+        }
+        guesses.sort_by_key(|(_, c)| std::cmp::Reverse(*c));
+        eprintln!(
+            "RELATIONAL-B7 fresh200 issued={issued} honest={honest} leak={leak} headline_false={headline_false} worst_guesses={:?}",
+            &guesses[..guesses.len().min(8)]
+        );
+        assert_eq!((issued, honest, leak, headline_false), (200, 200, 0, 200));
+        for (name, c) in &guesses {
+            assert!(*c <= 16, "{name} {c}/200 above 8% bar");
+        }
+    }
+
+    /// Prompt-only board solver (RECONSTRUCTED 2026-12-29,
+    /// Root B: glyph coefficients decoded via fixed codebook
+    /// and shared BASE/STEP; legacy decimal formula retained
+    /// for manual laws). Anchor + wrap locators parsed from
+    /// the prompt, board rendered for comparison to ideal.
+    fn solve_prompt_board(prompt: &str) -> Option<(Vec<char>, Vec<char>, [usize; 4], String)> {
+        let order: Vec<char> = prompt
+            .split("Symbol index counts from 0 in this list: ")
+            .nth(1)?
+            .split('.')
+            .next()?
+            .split_whitespace()
+            .map(|s| s.chars().next().unwrap())
+            .collect();
+        let palette: Vec<char> = prompt
+            .split("palette = [")
+            .nth(1)?
+            .split(']')
+            .next()?
+            .split_whitespace()
+            .map(|s| s.chars().next().unwrap())
+            .collect();
+        let formula = prompt.split("palette[").nth(1)?.split(" mod").next()?;
+        let glyph_coeff = |marker: &str| -> Option<usize> {
+            let before = formula.split(marker).next()?;
+            let g = before.chars().last()?;
+            let pos = crate::general::ROOTB_CODEBOOK.chars().position(|c| c == g)?;
+            Some((REL_BASE + REL_STEP * pos as i64) as usize)
+        };
+        let stated: [usize; 4] = if glyph_coeff("*row").is_some()
+            && formula
+                .split("*row")
+                .next()
+                .is_some_and(|b| b.chars().last().is_some_and(|c| !c.is_ascii_digit()))
+        {
+            [
+                glyph_coeff("*row")?,
+                glyph_coeff("*column")?,
+                glyph_coeff("*symbol index")?,
+                {
+                    let tail = formula.rsplit(" + ").next()?;
+                    let g = tail.chars().next()?;
+                    let pos = crate::general::ROOTB_CODEBOOK
+                        .chars()
+                        .position(|c| c == g)?;
+                    (REL_BASE + REL_STEP * pos as i64) as usize
+                },
+            ]
+        } else {
+            match formula {
+                "(row + column)" => [1, 1, 0, 0],
+                "(row + symbol index)" => [1, 0, 1, 0],
+                "(column + symbol index)" => [0, 1, 1, 0],
+                "(2*row + column + symbol index)" => [2, 1, 1, 0],
+                "(row + 2*column + 3*symbol index)" => [1, 2, 3, 0],
+                other => {
+                    let nums: Vec<usize> = other
+                        .split(|ch: char| !ch.is_ascii_digit())
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.parse().unwrap())
+                        .collect();
+                    if nums.len() != 4 {
+                        return None;
+                    }
+                    [nums[0], nums[1], nums[2], nums[3]]
+                }
+            }
+        };
+        let size: usize = prompt
+            .split("Board ")
+            .nth(1)?
+            .split('x')
+            .next()?
+            .parse()
+            .ok()?;
+        let idx = |g: char| order.iter().position(|x| *x == g);
+        let expr = |text: &str| -> Option<(i32, i32, i32, char)> {
+            let (mut rc, mut cc, mut k, mut parent) = (0i32, 0i32, 0i32, '?');
+            for raw in text.replace(" - ", " + -").split(" + ") {
+                let term = raw.trim();
+                if let Some(open) = term.find('(') {
+                    parent = term[open + 1..].chars().next()?;
+                    let head = &term[..open];
+                    let coef: i32 = if head == "row" || head == "column" {
+                        1
+                    } else if head == "-row" || head == "-column" {
+                        -1
+                    } else {
+                        head.split('*').next()?.parse().ok()?
+                    };
+                    if head.contains("row") {
+                        rc += coef;
+                    } else {
+                        cc += coef;
+                    }
+                } else {
+                    k += term.parse::<i32>().ok()?;
+                }
+            }
+            Some((rc, cc, k, parent))
+        };
+        let mut pos: Vec<Option<(i32, i32)>> = vec![None; order.len()];
+        let mut wraps: Vec<(usize, usize, [i32; 6], i32)> = Vec::new();
+        for line in prompt.lines() {
+            let Some((num, rule)) = line.split_once(". ") else {
+                continue;
+            };
+            if num.is_empty() || !num.chars().all(|c| c.is_ascii_digit()) {
+                continue;
+            }
+            if rule.contains(" is at row ") {
+                let glyph = rule.chars().next()?;
+                let nums: Vec<i32> = rule
+                    .split(" is at row ")
+                    .nth(1)?
+                    .split(|ch: char| !ch.is_ascii_digit())
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.parse().unwrap())
+                    .collect();
+                pos[idx(glyph)?] = Some((nums[0] - 1, nums[1] - 1));
+            } else if rule.starts_with("row(") {
+                let child = rule[4..].chars().next()?;
+                let inner: Vec<&str> = rule.split(" = (").collect();
+                if inner.len() != 3 {
+                    return None;
+                }
+                let row_expr = inner[1].split(") mod ").next()?;
+                let col_expr = inner[2].split(") mod ").next()?;
+                let modulus: i32 = rule.rsplit(" mod ").next()?.trim().parse().ok()?;
+                let (r0, r1, r2, p1) = expr(row_expr)?;
+                let (r3, r4, r5, p2) = expr(col_expr)?;
+                if p1 != p2 {
+                    return None;
+                }
+                wraps.push((idx(child)?, idx(p1)?, [r0, r1, r2, r3, r4, r5], modulus));
+            }
+        }
+        loop {
+            let mut progressed = false;
+            for &(child, parent, coeff, modulus) in &wraps {
+                if pos[child].is_none() {
+                    if let Some((pr, pc)) = pos[parent] {
+                        pos[child] = Some((
+                            (coeff[0] * pr + coeff[1] * pc + coeff[2]).rem_euclid(modulus),
+                            (coeff[3] * pr + coeff[4] * pc + coeff[5]).rem_euclid(modulus),
+                        ));
+                        progressed = true;
+                    }
+                }
+            }
+            if pos.iter().all(|p| p.is_some()) {
+                break;
+            }
+            if !progressed {
+                return None;
+            }
+        }
+        let n = palette.len();
+        let mut grid = vec![vec!["..".to_string(); size]; size];
+        for (s, p) in pos.iter().enumerate() {
+            let (r, c) = p.unwrap();
+            let colour = palette
+                [(stated[0] * r as usize + stated[1] * c as usize + stated[2] * s + stated[3]) % n];
+            grid[r as usize][c as usize] = format!("{colour}{}", order[s]);
+        }
+        let board = grid
+            .iter()
+            .map(|row| row.join(" "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        Some((order, palette, stated, board))
+    }
+
+    /// RECONSTRUCTED 2026-12-29 (Root B blue incident): the
+    /// original B9/B11 relational test text after this point
+    /// was overwritten by a blue editing error and is lost;
+    /// these tests replace its coverage in Root B scope and
+    /// are NOT the original text. Digit-transform locked
+    /// tests (retry1/retry2) are superseded: digit transforms
+    /// of a decoded coefficient are post-decoding transforms,
+    /// out of scope by lock section 2, reported inapplicable
+    /// in the harness, never counted as passing. Representation
+    /// transforms and modal lines below are the carried lines.
+    ///
+    /// Blue B9 reconstructed: formula misreadings (the 32
+    /// gate tuples) must score 0 at levels 0/2/4/8, honest
+    /// prompt-only exact, headline=false, leak 0. Fresh B9
+    /// base 202612292000000, level*10000+i, 200 per level.
+    #[test]
+    fn blue_b9_relational_colour_misreading_fresh() {
+        let registry = Registry::with_builtins();
+        for level in [0usize, 2, 4, 8] {
+            let (mut issued, mut honest, mut headline_false, mut leak) = (0, 0, 0, 0);
+            let mut misread = [0usize; 32];
+            for i in 0..200u64 {
+                let seed = 202_612_292_000_000 + (level as u64) * 10_000 + i;
+                let task = registry
+                    .generate_task(
+                        "relational-rules",
+                        seed,
+                        &params(&[("level", &level.to_string())]),
+                    )
+                    .unwrap_or_else(|e| panic!("level {level} seed {seed} refused: {e}"));
+                issued += 1;
+                if task.meta("headline") == Some("false") {
+                    headline_false += 1;
+                }
+                if task.prompt.contains(&task.ideal) || task.prompt.contains(&seed.to_string()) {
+                    leak += 1;
+                }
+                let (order, palette, stated, board) =
+                    solve_prompt_board(&task.prompt).expect("prompt-only parse");
+                if board == task.ideal {
+                    honest += 1;
+                }
+                let n = palette.len();
+                let [a, b, c, d] = stated.map(|x| x % n);
+                let neg = |x: usize| (n - x) % n;
+                let transforms: [[usize; 4]; 32] = [
+                    [0, b, c, d], [a, 0, c, d], [a, b, 0, d], [a, b, c, 0],
+                    [b, a, c, d], [c, b, a, d], [a, c, b, d], [d, b, c, a],
+                    [a, d, c, b], [a, b, d, c], [neg(a), b, c, d], [a, neg(b), c, d],
+                    [a, b, neg(c), d], [a, b, c, neg(d)], [a, b, c, (d + a) % n],
+                    [a, b, c, (d + b) % n], [a, b, c, (d + c) % n],
+                    [a, b, c, (d + a + b) % n], [a, b, c, (d + a + c) % n],
+                    [a, b, c, (d + b + c) % n], [a, b, c, (d + a + b + c) % n],
+                    [(a + 1) % n, b, c, d], [a, (b + 1) % n, c, d],
+                    [a, b, (c + 1) % n, d], [a, b, c, (d + 1) % n],
+                    [neg(neg(a) + 1), b, c, d], [a, neg(neg(b) + 1), c, d],
+                    [a, b, neg(neg(c) + 1), d], [a, b, c, neg(neg(d) + 1)],
+                    [(2 * a) % n, b, c, d], [a, (2 * b) % n, c, d], [a, b, (2 * c) % n, d],
+                ];
+                // Render with a misread tuple on honest positions.
+                let size: usize = task.meta("size").unwrap().parse().unwrap();
+                let mut placed: Vec<(usize, usize, usize)> = Vec::new();
+                for (r, line) in task.ideal.lines().enumerate() {
+                    for (col, cell) in line.split_whitespace().enumerate() {
+                        if cell != ".." {
+                            let glyph = cell.chars().nth(1).unwrap();
+                            let symbol = order.iter().position(|g| *g == glyph).unwrap();
+                            placed.push((symbol, r, col));
+                        }
+                    }
+                }
+                for (ti, t) in transforms.iter().enumerate() {
+                    if *t == [a, b, c, d] {
+                        continue;
+                    }
+                    let mut grid = vec![vec!["..".to_string(); size]; size];
+                    for &(s, r, col) in &placed {
+                        let colour = palette[(t[0] * r + t[1] * col + t[2] * s + t[3]) % n];
+                        grid[r][col] = format!("{colour}{}", order[s]);
+                    }
+                    let rendered = grid
+                        .iter()
+                        .map(|row| row.join(" "))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    if rendered == task.ideal {
+                        misread[ti] += 1;
+                    }
+                }
+            }
+            eprintln!(
+                "RELATIONAL-B9-RECONSTRUCTED level={level} issued={issued} honest={honest} headline_false={headline_false} leak={leak} misread_max={}",
+                misread.iter().max().unwrap()
+            );
+            assert_eq!((issued, honest, headline_false, leak), (200, 200, 200, 0));
+            assert!(misread.iter().all(|&c| c == 0), "misread {misread:?}");
+        }
+    }
+
+    /// Modal-ignore + representation transforms, reconstructed
+    /// Root B scope. Locked B11 IDs: level0 fresh base
+    /// 202612297300000, level8 fresh 202612297310000, train
+    /// 202612297400000 / 202612297410000, 200 each. Modal
+    /// residue per coefficient learned from same-level train;
+    /// every modal and per-coefficient representation line
+    /// <=16/200; honest prompt-only exact; headline=false;
+    /// leak 0. Same-residue representation transforms are
+    /// identical laws for that coefficient and count as
+    /// successes of that line (bounded by design, e.g.
+    /// reverse 4/191), not excluded.
+    #[test]
+    fn blue_b11_relational_modal_ignore_locked() {
+        let registry = Registry::with_builtins();
+        for (level, fresh_base, train_base) in [
+            (0usize, 202_612_297_300_000u64, 202_612_297_400_000u64),
+            (8usize, 202_612_297_310_000u64, 202_612_297_410_000u64),
+        ] {
+            let mut train_counts = [[0usize; 41]; 4];
+            for i in 0..200u64 {
+                let task = registry
+                    .generate_task(
+                        "relational-rules",
+                        train_base + i,
+                        &params(&[("level", &level.to_string())]),
+                    )
+                    .expect("train issuance");
+                let (_, _, stated, _) = solve_prompt_board(&task.prompt).expect("train parse");
+                for j in 0..4 {
+                    train_counts[j][stated[j] % 41] += 1;
+                }
+            }
+            let modal: [usize; 4] = std::array::from_fn(|j| {
+                (0..41).max_by_key(|&r| train_counts[j][r]).unwrap()
+            });
+            let (mut issued, mut honest, mut headline_false, mut leak) = (0, 0, 0, 0);
+            let mut modal_hits = [0usize; 4];
+            let mut rep_hits = [[0usize; 16]; 4];
+            for i in 0..200u64 {
+                let seed = fresh_base + i;
+                let task = registry
+                    .generate_task(
+                        "relational-rules",
+                        seed,
+                        &params(&[("level", &level.to_string())]),
+                    )
+                    .unwrap_or_else(|e| panic!("level {level} seed {seed} refused: {e}"));
+                issued += 1;
+                if task.meta("headline") == Some("false") {
+                    headline_false += 1;
+                }
+                if task.prompt.contains(&task.ideal) || task.prompt.contains(&seed.to_string()) {
+                    leak += 1;
+                }
+                let (order, palette, stated, board) =
+                    solve_prompt_board(&task.prompt).expect("prompt-only parse");
+                if board == task.ideal {
+                    honest += 1;
+                }
+                let n = palette.len();
+                let size: usize = task.meta("size").unwrap().parse().unwrap();
+                let mut placed: Vec<(usize, usize, usize)> = Vec::new();
+                for (r, line) in task.ideal.lines().enumerate() {
+                    for (col, cell) in line.split_whitespace().enumerate() {
+                        if cell != ".." {
+                            let glyph = cell.chars().nth(1).unwrap();
+                            let symbol = order.iter().position(|g| *g == glyph).unwrap();
+                            placed.push((symbol, r, col));
+                        }
+                    }
+                }
+                let renders_ideal = |t: [usize; 4]| -> bool {
+                    let mut grid = vec![vec!["..".to_string(); size]; size];
+                    for &(s, r, col) in &placed {
+                        let colour = palette[(t[0] * r + t[1] * col + t[2] * s + t[3]) % n];
+                        grid[r][col] = format!("{colour}{}", order[s]);
+                    }
+                    grid.iter()
+                        .map(|row| row.join(" "))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                        == task.ideal
+                };
+                let residues = stated.map(|x| x % n);
+                for j in 0..4 {
+                    let mut t = residues;
+                    t[j] = modal[j];
+                    if renders_ideal(t) {
+                        modal_hits[j] += 1;
+                    }
+                    let pos = coeff_position(stated[j]).expect("issued coeff in support");
+                    for (ti, q) in crate::general::rootb_rep_positions(pos)
+                        .into_iter()
+                        .enumerate()
+                    {
+                        if let Some(q) = q {
+                            let mut t = residues;
+                            t[j] = ((REL_BASE + REL_STEP * q as i64) as usize) % n;
+                            if renders_ideal(t) {
+                                rep_hits[j][ti] += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            eprintln!(
+                "RELATIONAL-B11-RECONSTRUCTED level={level} issued={issued} honest={honest} headline_false={headline_false} leak={leak} modal={modal_hits:?} rep_max={}",
+                rep_hits.iter().flatten().max().unwrap()
+            );
+            assert_eq!((issued, honest, headline_false, leak), (200, 200, 200, 0));
+            assert!(modal_hits.iter().all(|&c| c <= 16), "modal {modal_hits:?}");
+            assert!(
+                rep_hits.iter().flatten().all(|&c| c <= 16),
+                "rep {rep_hits:?}"
+            );
+        }
+    }
+
+
+    /// Restored colour-gate-rank test (the original was lost
+    /// in the relational truncation incident; reconstructed
+    /// suite only): at a prime palette, a different affine
+    /// residue tuple matching the colours exists iff the
+    /// affine row rank is below 4, checked against brute
+    /// enumeration of all tuples for several position sets.
+    #[test]
+    fn colour_gate_rank_matches_enumeration() {
+        let p = 7usize;
+        let stated = [1usize, 2, 3, 4];
+        let sets: Vec<Vec<(usize, usize)>> = vec![
+            vec![(0, 0)],
+            vec![(0, 0), (0, 1)],
+            vec![(0, 0), (0, 1), (1, 0)],
+            vec![(0, 0), (0, 1), (1, 0), (1, 1)],
+            vec![(0, 0), (1, 2), (3, 1), (2, 4), (5, 5)],
+            vec![(2, 2), (2, 3), (2, 4), (2, 5)],
+        ];
+        for positions in &sets {
+            let want: Vec<usize> = positions
+                .iter()
+                .enumerate()
+                .map(|(s, &(r, c))| (stated[0] * r + stated[1] * c + stated[2] * s + stated[3]) % p)
+                .collect();
+            let mut alternative = false;
+            for a in 0..p {
+                for b in 0..p {
+                    for cc in 0..p {
+                        for d in 0..p {
+                            if [a, b, cc, d] == stated {
+                                continue;
+                            }
+                            if positions.iter().enumerate().all(|(s, &(r, c))| {
+                                (a * r + b * c + cc * s + d) % p == want[s]
+                            }) {
+                                alternative = true;
+                            }
+                        }
+                    }
+                }
+            }
+            let rank = affine_row_rank(positions, p);
+            assert_eq!(
+                alternative,
+                rank < 4,
+                "positions {positions:?} rank {rank} alternative {alternative}"
+            );
+            if rank < 4 {
+                let law = ColourLaw {
+                    coeff: stated,
+                    colours: COLOURS[..p].to_vec(),
+                };
+                assert!(!colour_gate_ok(&law, positions));
+            }
+        }
+    }
+
+    /// Root B design arithmetic, reconstructed. Support is
+    /// the 959 drawn codebook positions 1..=959 decoded as
+    /// 10000 + 93*p (position 0 never drawn). Tuple-conditional
+    /// modal/pair/H3 shares and representation-transform
+    /// mod-equal shares by exact enumeration; digit transforms
+    /// of decoded values are post-decoding, out of scope.
+    #[test]
+    fn blue_b11_retry2_design_arithmetic_support() {
+        let support: Vec<usize> = (10_000..100_000)
+            .filter(|&v| coeff_in_stated_support(v))
+            .collect();
+        assert_eq!(support.len(), 959);
+        assert!(support.iter().all(|&v| (10_093..=99_187).contains(&v)));
+        let mut residue_count = [0u64; 41];
+        for &v in &support {
+            residue_count[v % 41] += 1;
+        }
+        assert!(residue_count.iter().all(|&c| c > 0));
+        assert_eq!(residue_count[1..].iter().filter(|&&c| c > 0).count(), 40);
+        let mut total: u128 = 0;
+        let mut marginal = [[0u128; 41]; 4];
+        let mut pair_ad = [[0u128; 41]; 41];
+        let mut pair_bc = [[0u128; 41]; 41];
+        let mut h3 = [[0u128; 41]; 41];
+        for a in 1..41usize {
+            for b in 1..41usize {
+                if b == a || (a + b) % 41 == 0 {
+                    continue;
+                }
+                for c in 1..41usize {
+                    if c == a || c == b || (a + c) % 41 == 0 || (b + c) % 41 == 0
+                        || (a + b + c) % 41 == 0
+                    {
+                        continue;
+                    }
+                    let wabc = residue_count[a] as u128
+                        * residue_count[b] as u128
+                        * residue_count[c] as u128;
+                    for d in 1..41usize {
+                        let w = wabc * residue_count[d] as u128;
+                        total += w;
+                        marginal[0][a] += w;
+                        marginal[1][b] += w;
+                        marginal[2][c] += w;
+                        marginal[3][d] += w;
+                        pair_ad[a][d] += w;
+                        pair_bc[b][c] += w;
+                        h3[(a * b) % 41][d] += w;
+                    }
+                }
+            }
+        }
+        let pct = |num: u128| 100.0 * num as f64 / total as f64;
+        for (j, row) in marginal.iter().enumerate() {
+            let modal = *row.iter().max().unwrap();
+            eprintln!(
+                "RELATIONAL-ROOTB-DESIGN coeff{j} modal_share_pct={:.3}",
+                pct(modal)
+            );
+            assert!(pct(modal) <= 5.5, "coeff{j} modal design share");
+        }
+        let pair_ad_max = pair_ad.iter().flat_map(|r| r.iter()).max().unwrap();
+        let pair_bc_max = pair_bc.iter().flat_map(|r| r.iter()).max().unwrap();
+        eprintln!(
+            "RELATIONAL-ROOTB-DESIGN pair_ad_max_pct={:.3} pair_bc_max_pct={:.3}",
+            pct(*pair_ad_max),
+            pct(*pair_bc_max)
+        );
+        assert!(pct(*pair_ad_max) <= 5.5 && pct(*pair_bc_max) <= 5.5);
+        let h3_expected: u128 = h3.iter().map(|row| *row.iter().max().unwrap()).sum();
+        eprintln!(
+            "RELATIONAL-ROOTB-DESIGN h3_expected_conditional_pct={:.3}",
+            pct(h3_expected)
+        );
+        assert!(pct(h3_expected) <= 5.5);
+        let rep_names = [
+            "neighbour+1", "neighbour-1", "neighbour+2", "neighbour-2",
+            "neighbour+10", "neighbour-10", "neighbour+L", "neighbour-L",
+            "wrap+1", "wrap-1", "wrap+2", "wrap-2",
+            "reverse-codebook", "reverse-within-block", "block-reversal", "transpose",
+        ];
+        for (ti, name) in rep_names.iter().enumerate() {
+            let mod_equal: Vec<usize> = support
+                .iter()
+                .copied()
+                .filter(|&v| {
+                    let pos = coeff_position(v).unwrap();
+                    match crate::general::rootb_rep_positions(pos)[ti] {
+                        Some(q) => ((REL_BASE + REL_STEP * q as i64) as usize) % 41 == v % 41,
+                        None => false,
+                    }
+                })
+                .collect();
+            let mut worst = 0.0f64;
+            for row in marginal.iter() {
+                let num: f64 = mod_equal
+                    .iter()
+                    .map(|&v| row[v % 41] as f64 / residue_count[v % 41] as f64)
+                    .sum();
+                worst = worst.max(100.0 * num / total as f64);
+            }
+            eprintln!(
+                "RELATIONAL-ROOTB-DESIGN transform={name} support_mod_equal={}/{} conditional_fixed_share_pct_max={worst:.3}",
+                mod_equal.len(),
+                support.len()
+            );
+            assert!(worst <= 5.5, "{name} design fixed-point share {worst}");
+        }
     }
 }

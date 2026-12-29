@@ -39,6 +39,7 @@ use engine_uniqueness::uniqueness::{
 };
 use engine_verify::verify::validate_task_complete;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 /// CPython set-table emulation, moved to `engine-core` so that
@@ -537,6 +538,35 @@ fn prop_irregular_candidate(
     symbols: &[String],
     deviations: i64,
 ) -> Candidate {
+    // Small heights (4-5) at width >= 5 generated nothing
+    // before the distinct-heights fix below; retrying inside
+    // the candidate only in that previously-empty regime
+    // keeps every previously issued task byte-identical while
+    // making the small regime reliably issuable within the
+    // caller's attempt budget.
+    let tries = if width >= 5 && (4..=5).contains(&height) {
+        16
+    } else {
+        1
+    };
+    for _ in 0..tries {
+        if let Some(candidate) =
+            prop_irregular_candidate_once(rng, width, height, colors, symbols, deviations)
+        {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn prop_irregular_candidate_once(
+    rng: &mut PyRandom,
+    width: i64,
+    height: i64,
+    colors: &[String],
+    symbols: &[String],
+    deviations: i64,
+) -> Candidate {
     if colors.len() < 2 || symbols.is_empty() || width < 3 || height < 4 {
         return None;
     }
@@ -544,7 +574,16 @@ fn prop_irregular_candidate(
     let (color_a, color_b) = (sampled[0].clone(), sampled[1].clone());
     let symbol = rng.choice(symbols).clone();
     let lo = 2.max(height / 4);
-    let hi = (lo + 1).max((3 * height) / 4);
+    let mut hi = (lo + 1).max((3 * height) / 4);
+    if width >= 5 && hi - lo < 2 {
+        // Heights are drawn from [lo, hi] and width >= 5
+        // requires 3 distinct heights; at height 4-5 the
+        // range held only 2 values, so every candidate was
+        // rejected (irregular@5 generated 0). Widening only
+        // where 3 distinct values were impossible leaves all
+        // previously issuable sizes unchanged.
+        hi = lo + 2;
+    }
     let step = 2.max(height / 5);
     let mut heights: Vec<i64> = Vec::new();
     let mut cur = rng.randint(lo, hi);
@@ -886,6 +925,96 @@ fn prop_checkerboard_ideal(width: i64, height: i64, filled: &CellSet, tokens: &T
     Drawing::from_cells(width as usize, height as usize, blocks)
 }
 
+/// Folded-checkerboard parity for a symmetry axis: the
+/// checkerboard parity of the cell's distance from the nearer
+/// edge along the axis, plus the other coordinate. When the
+/// axis dimension is odd this is exactly `(x + y) % 2` for
+/// every cell (mirror preserves checkerboard parity), so
+/// existing odd-axis tasks are unchanged. When it is even,
+/// plain checkerboard parity flips across the mirror, so a
+/// checkerboard ideal can never satisfy the symmetry rule
+/// (which requires mirrored cells to carry the same colour
+/// and symbol) -- that is why both-even symmetry_tiling and
+/// even-width symmetry_irregular generated nothing. Folded
+/// parity is mirror-invariant, flips between orthogonal
+/// neighbours everywhere except across the centre seam
+/// (the two centre lines, which even-axis candidates leave
+/// empty and exclude by rule), and is invariant under a
+/// period-2 tiling shift on the filled cells.
+fn prop_folded_parity(cell: Cell, width: i64, height: i64, axis: &str) -> i64 {
+    if axis == "vertical" {
+        (cell.0.min(width - 1 - cell.0) + cell.1) % 2
+    } else {
+        (cell.0 + cell.1.min(height - 1 - cell.1)) % 2
+    }
+}
+
+fn prop_folded_diff(filled: &CellSet, width: i64, height: i64, axis: &str) -> i64 {
+    filled
+        .iter()
+        .map(|&c| {
+            if prop_folded_parity(c, width, height, axis) == 0 {
+                1
+            } else {
+                -1
+            }
+        })
+        .sum()
+}
+
+fn prop_folded_ideal(
+    width: i64,
+    height: i64,
+    filled: &CellSet,
+    tokens: &Tokens,
+    axis: &str,
+) -> Drawing {
+    let (color_a, color_b, symbol_a, symbol_b) = tokens;
+    let blocks: Vec<Block> = sorted_cells(filled)
+        .into_iter()
+        .map(|(x, y)| {
+            let even = prop_folded_parity((x, y), width, height, axis) == 0;
+            Block::new(
+                x as usize,
+                y as usize,
+                if even {
+                    color_a.clone()
+                } else {
+                    color_b.clone()
+                },
+                if even {
+                    symbol_a.clone()
+                } else {
+                    symbol_b.clone()
+                },
+            )
+        })
+        .collect();
+    Drawing::from_cells(width as usize, height as usize, blocks)
+}
+
+/// Connectivity for an even-axis candidate: the centre seam
+/// is empty, so the filled cells form two mirrored sides;
+/// each side must be non-empty and connected on its own.
+fn prop_connected_sides(filled: &CellSet, width: i64, height: i64, axis: &str) -> bool {
+    let (mut first, mut second): (CellSet, CellSet) = (CellSet::new(), CellSet::new());
+    for &c in filled.iter() {
+        let (coord, dim) = if axis == "vertical" {
+            (c.0, width)
+        } else {
+            (c.1, height)
+        };
+        if coord < dim / 2 - 1 {
+            first.add(c);
+        } else if coord > dim / 2 {
+            second.add(c);
+        } else {
+            return false;
+        }
+    }
+    prop_connected(&first) && prop_connected(&second)
+}
+
 fn prop_multi_content_rules(tokens: &Tokens, total: usize) -> Vec<Rule> {
     let (color_a, color_b, symbol_a, symbol_b) = tokens;
     let each = (total / 2).to_string();
@@ -1008,6 +1137,32 @@ fn prop_symmetry_multi_candidate(
     symbols: &[String],
     tiling_period: Option<i64>,
 ) -> Candidate {
+    // Both-even grids generated nothing before the folded-
+    // parity fix below; internal retries only there keep
+    // every previously issued task byte-identical.
+    let tries = if width % 2 == 0 && height % 2 == 0 {
+        16
+    } else {
+        1
+    };
+    for _ in 0..tries {
+        if let Some(candidate) =
+            prop_symmetry_multi_candidate_once(rng, width, height, colors, symbols, tiling_period)
+        {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn prop_symmetry_multi_candidate_once(
+    rng: &mut PyRandom,
+    width: i64,
+    height: i64,
+    colors: &[String],
+    symbols: &[String],
+    tiling_period: Option<i64>,
+) -> Candidate {
     let tokens = prop_multi_tokens(rng, colors, symbols)?;
     let mut axes: Vec<&str> = Vec::new();
     if width % 2 == 1 {
@@ -1017,9 +1172,25 @@ fn prop_symmetry_multi_candidate(
         axes.push("horizontal");
     }
     if axes.is_empty() {
-        return None;
+        // Both dimensions even: the axis falls between the
+        // two centre lines. Plain checkerboard content flips
+        // across such a mirror and can never satisfy the
+        // symmetry rule; folded parity (see
+        // prop_folded_parity) with the centre seam left empty
+        // can. Mixed-parity grids keep choosing only the odd
+        // axis, exactly as before.
+        axes = vec!["vertical", "horizontal"];
     }
     let axis = rng.choice(&axes).to_string();
+    let even_axis =
+        (axis == "vertical" && width % 2 == 0) || (axis == "horizontal" && height % 2 == 0);
+    let connected_ok = |filled: &CellSet| -> bool {
+        if even_axis {
+            prop_connected_sides(filled, width, height, &axis)
+        } else {
+            prop_connected(filled)
+        }
+    };
     let mirror = |cell: Cell| -> Cell {
         if axis == "vertical" {
             (width - 1 - cell.0, cell.1)
@@ -1074,9 +1245,23 @@ fn prop_symmetry_multi_candidate(
             .flat_map(|y| (0..width).map(move |x| (x, y)))
             .filter(|c| !excluded.contains(c)),
     );
+    if even_axis {
+        // Leave the two centre lines empty: folded parity
+        // does not flip across the seam, so filled seam
+        // neighbours would break the adjacency bans. The
+        // seam is excluded by an explicit rule below.
+        filled = cell_set(filled.iter().cloned().filter(|c| {
+            if axis == "vertical" {
+                c.0 != width / 2 - 1 && c.0 != width / 2
+            } else {
+                c.1 != height / 2 - 1 && c.1 != height / 2
+            }
+        }));
+    }
     let mut balance_rects: Vec<(i64, i64, i64, i64)> = Vec::new();
     for _guard in 0..(width * height) {
-        let diff = parity_diff(&filled);
+        // Folded diff equals parity_diff on odd axes.
+        let diff = prop_folded_diff(&filled, width, height, &axis);
         if diff == 0 {
             break;
         }
@@ -1086,7 +1271,7 @@ fn prop_symmetry_multi_candidate(
             let mut cands: Vec<Cell> = filled
                 .iter()
                 .filter(|&&c| {
-                    (c.0 + c.1) % 2 == parity
+                    prop_folded_parity(c, width, height, &axis) == parity
                         && mirror(c) != c
                         && filled.contains(&mirror(c))
                         && c < mirror(c)
@@ -1097,7 +1282,7 @@ fn prop_symmetry_multi_candidate(
             for &c in cands.iter().take(40) {
                 let excl: CellSet = cell_set([c, mirror(c)]);
                 let new_filled = filled.difference(&excl);
-                if prop_connected(&new_filled) {
+                if connected_ok(&new_filled) {
                     filled = new_filled;
                     balance_rects.push((c.0, c.1, c.0, c.1));
                     removed = true;
@@ -1107,14 +1292,16 @@ fn prop_symmetry_multi_candidate(
         } else {
             let mut cands: Vec<Cell> = filled
                 .iter()
-                .filter(|&&c| (c.0 + c.1) % 2 == parity && mirror(c) == c)
+                .filter(|&&c| {
+                    prop_folded_parity(c, width, height, &axis) == parity && mirror(c) == c
+                })
                 .cloned()
                 .collect();
             rng.shuffle(&mut cands);
             for &c in cands.iter().take(40) {
                 let excl: CellSet = cell_set([c]);
                 let new_filled = filled.difference(&excl);
-                if prop_connected(&new_filled) {
+                if connected_ok(&new_filled) {
                     filled = new_filled;
                     balance_rects.push((c.0, c.1, c.0, c.1));
                     removed = true;
@@ -1127,10 +1314,13 @@ fn prop_symmetry_multi_candidate(
         }
     }
     let total = filled.len();
-    if parity_diff(&filled) != 0 || total < MIN_FILLED_CELLS || !prop_connected(&filled) {
+    if prop_folded_diff(&filled, width, height, &axis) != 0
+        || total < MIN_FILLED_CELLS
+        || !connected_ok(&filled)
+    {
         return None;
     }
-    let ideal = prop_checkerboard_ideal(width, height, &filled, &tokens);
+    let ideal = prop_folded_ideal(width, height, &filled, &tokens, &axis);
     let mut side: Vec<Cell> = if axis == "vertical" {
         filled
             .iter()
@@ -1151,6 +1341,11 @@ fn prop_symmetry_multi_candidate(
     let seed_cells = rng.sample(&side, 3.min(side.len()));
     let mut rules = vec![rule("symmetry", &[("axis", &axis)])];
     if let Some(period) = tiling_period {
+        // Folded parity is invariant under a period-2 shift
+        // on filled cells, but not under the odd-axis period
+        // 4 across an even seam; the printed tiling rule
+        // states the period the ideal actually satisfies.
+        let period = if even_axis { 2 } else { period };
         rules.push(rule(
             "tiling",
             &[
@@ -1164,12 +1359,22 @@ fn prop_symmetry_multi_candidate(
     for &(x0, y0, x1, y1) in rects.iter().chain(balance_rects.iter()) {
         rules.push(exclusion_rule(x0, y0, x1, y1));
     }
+    if even_axis {
+        if axis == "vertical" {
+            rules.push(exclusion_rule(width / 2 - 1, 0, width / 2, height - 1));
+        } else {
+            rules.push(exclusion_rule(0, height / 2 - 1, width - 1, height / 2));
+        }
+    }
     let mut meta = Meta::new();
     meta.insert("balance_exclusions".into(), balance_rects.len() as i64);
     meta.insert(
         "exclusion_rects".into(),
-        (rects.len() + balance_rects.len()) as i64,
+        (rects.len() + balance_rects.len() + usize::from(even_axis)) as i64,
     );
+    if even_axis {
+        meta.insert("folded_even_axis".into(), 1);
+    }
     Some((ideal, rules, meta))
 }
 
@@ -1395,24 +1600,74 @@ fn prop_symmetry_irregular_candidate(
     symbols: &[String],
     deviations: i64,
 ) -> Candidate {
+    // Even widths and heights 4-5 generated nothing before
+    // the fixes below; internal retries only in those
+    // previously-empty regimes keep every previously issued
+    // task byte-identical.
+    let tries = if width % 2 == 0 || (4..=5).contains(&height) {
+        16
+    } else {
+        1
+    };
+    for _ in 0..tries {
+        if let Some(candidate) =
+            prop_symmetry_irregular_candidate_once(rng, width, height, colors, symbols, deviations)
+        {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn prop_symmetry_irregular_candidate_once(
+    rng: &mut PyRandom,
+    width: i64,
+    height: i64,
+    colors: &[String],
+    symbols: &[String],
+    deviations: i64,
+) -> Candidate {
     let tokens = prop_multi_tokens(rng, colors, symbols)?;
-    if width < 5 || width % 2 == 0 || height < 4 {
+    if width < 5 || height < 4 {
         return None;
     }
     let center = width / 2;
+    // Independent skyline columns: odd width includes the
+    // centre column; even width leaves the two centre
+    // columns empty (folded-parity seam, see
+    // prop_folded_parity), so the left side stops one column
+    // earlier. Odd-width RNG call order is unchanged.
+    let independent = if width % 2 == 1 {
+        center + 1
+    } else {
+        width / 2 - 1
+    };
+    let connected_ok = |filled: &CellSet| -> bool {
+        if width % 2 == 0 {
+            prop_connected_sides(filled, width, height, "vertical")
+        } else {
+            prop_connected(filled)
+        }
+    };
     let lo = 2.max(height / 4);
-    let hi = (lo + 1).max((3 * height) / 4);
+    let mut hi = (lo + 1).max((3 * height) / 4);
+    if hi - lo < 2 {
+        // 3 distinct heights were impossible from a 2-value
+        // range at height 4-5 (symmetry_irregular@5
+        // generated 0); widen only there.
+        hi = lo + 2;
+    }
     let step = 2.max(height / 5);
     let mut heights = vec![0i64; width as usize];
     let mut cur = rng.randint(lo, hi);
-    for x in 0..=center {
+    for x in 0..independent {
         heights[x as usize] = cur;
         heights[(width - 1 - x) as usize] = cur;
         cur = lo.max(hi.min(cur + rng.randint(-step, step)));
     }
     {
-        let distinct: PySet<i64> = heights.iter().cloned().collect();
-        if distinct.len() < 3 {
+        let distinct: PySet<i64> = heights[..independent as usize].iter().cloned().collect();
+        if distinct.len() < 3.min(independent as usize) {
             return None;
         }
     }
@@ -1424,11 +1679,12 @@ fn prop_symmetry_irregular_candidate(
     };
     let mut filled = filled_of(&heights);
     for _guard in 0..(4 * width + 40) {
-        let diff = parity_diff(&filled);
+        // Folded diff equals parity_diff at odd width.
+        let diff = prop_folded_diff(&filled, width, height, "vertical");
         if diff == 0 {
             break;
         }
-        let mut xs: Vec<i64> = (0..=center).collect();
+        let mut xs: Vec<i64> = (0..independent).collect();
         rng.shuffle(&mut xs);
         let mut done = false;
         for &x in &xs {
@@ -1468,7 +1724,8 @@ fn prop_symmetry_irregular_candidate(
         }
         filled = filled_of(&heights);
     }
-    if parity_diff(&filled) != 0 || filled.len() < MIN_FILLED_CELLS {
+    if prop_folded_diff(&filled, width, height, "vertical") != 0 || filled.len() < MIN_FILLED_CELLS
+    {
         return None;
     }
 
@@ -1618,7 +1875,7 @@ fn prop_symmetry_irregular_candidate(
                     }
                 }
             }
-            if new_filled.len() < MIN_FILLED_CELLS || !prop_connected(&new_filled) {
+            if new_filled.len() < MIN_FILLED_CELLS || !connected_ok(&new_filled) {
                 continue;
             }
             for (typ, pair) in &pairs {
@@ -1638,18 +1895,18 @@ fn prop_symmetry_irregular_candidate(
             return None;
         }
     }
-    if parity_diff(&filled) != 0 || !prop_connected(&filled) {
+    if prop_folded_diff(&filled, width, height, "vertical") != 0 || !connected_ok(&filled) {
         return None;
     }
     let total = filled.len();
-    let ideal = prop_checkerboard_ideal(width, height, &filled, &tokens);
+    let ideal = prop_folded_ideal(width, height, &filled, &tokens, "vertical");
     let mut rules = vec![rule("symmetry", &[("axis", "vertical")])];
     rules.extend(prop_multi_content_rules(&tokens, total));
     let (cover, n_rects) = prop_exclusion_cover_rules(&filled, width, height);
     rules.extend(cover);
     let seed_cells = rng.sample(&sorted_cells(&filled), 3);
     rules.extend(prop_position_rules(&ideal, &seed_cells));
-    let distinct_heights: PySet<i64> = heights.iter().cloned().collect();
+    let distinct_heights: PySet<i64> = heights[..independent as usize].iter().cloned().collect();
     let mut meta = Meta::new();
     meta.insert(
         "deviations_applied".into(),
@@ -1659,6 +1916,9 @@ fn prop_symmetry_irregular_candidate(
     meta.insert("protrusions".into(), prots.len() as i64);
     meta.insert("exclusion_rects".into(), n_rects as i64);
     meta.insert("distinct_heights".into(), distinct_heights.len() as i64);
+    if width % 2 == 0 {
+        meta.insert("folded_even_axis".into(), 1);
+    }
     Some((ideal, rules, meta))
 }
 
@@ -1920,9 +2180,30 @@ impl Default for PropagationOptions {
     }
 }
 
+/// Process-wide count of propagation saturation events: calls
+/// to [`generate_propagation_task`] that exhausted `max_attempts`
+/// without a proven candidate and returned `Ok(None)`.
+/// Scope, per call: exactly one increment per saturated call
+/// (including `max_attempts == 0`), never per failed attempt,
+/// never on `Err` (invalid options) and never on success. The
+/// counter is process-global and monotonic (wrapping only at
+/// `u64` overflow); it is a diagnostic saturation signal, not a
+/// per-task or per-family rate -- callers needing a rate must
+/// snapshot it around their own call window and divide by
+/// their own call count.
+static PROPAGATION_SATURATION_COUNT: AtomicU64 = AtomicU64::new(0);
+
+/// Current value of the propagation saturation counter; see
+/// the counter's documentation for the exact per-call scope.
+pub fn propagation_saturation_count() -> u64 {
+    PROPAGATION_SATURATION_COUNT.load(Ordering::Relaxed)
+}
+
 /// Generate one propagation-unique task at ANY size. Returns
 /// `Ok(None)` when no attempt proves within `max_attempts` -- a
-/// non-unique task is never issued from this path. Err mirrors
+/// non-unique task is never issued from this path; that
+/// exhaustion path increments [`propagation_saturation_count`]
+/// by exactly one per call. Err mirrors
 /// Python `ValueError` for invalid family/content/deviations/size.
 pub fn generate_propagation_task(opts: &PropagationOptions) -> Result<Option<Task>, String> {
     let (mut rng, effective_seed) = rng_for(opts.seed);
@@ -2254,6 +2535,7 @@ pub fn generate_propagation_task(opts: &PropagationOptions) -> Result<Option<Tas
         }
         return Ok(Some(task));
     }
+    PROPAGATION_SATURATION_COUNT.fetch_add(1, Ordering::Relaxed);
     Ok(None)
 }
 
@@ -3859,6 +4141,29 @@ mod tests {
     }
 
     #[test]
+    fn propagation_saturation_counter_increments_per_exhausted_call() {
+        // max_attempts=0 is the deterministic exhaustion path.
+        // Other tests run in parallel and may also saturate, so
+        // assert at-least-one increment, never exact equality.
+        let before = propagation_saturation_count();
+        let opts = PropagationOptions {
+            max_attempts: 0,
+            ..Default::default()
+        };
+        assert!(generate_propagation_task(&opts).unwrap().is_none());
+        assert!(propagation_saturation_count() > before);
+        // Invalid options are Err, not saturation: no increment
+        // is attributable to this call (parallel tests may still
+        // move the global counter, so only the Err is asserted).
+        let bad = PropagationOptions {
+            family: Some("no-such-family".to_string()),
+            max_attempts: 0,
+            ..Default::default()
+        };
+        assert!(generate_propagation_task(&bad).is_err());
+    }
+
+    #[test]
     fn multi_content_generates() {
         for family in ["symmetry", "tiling", "pyramid"] {
             let opts = PropagationOptions {
@@ -4340,6 +4645,56 @@ mod tests {
             }
         }
         assert!(issued > 500, "sweep issued only {issued} tasks");
+    }
+
+    #[test]
+    fn read_locked_empty_combos_generate() {
+        // Blue B6 flip test: these four family/size combos
+        // generated 0 tasks on the READ locked-400 IDs
+        // (irregular@5 and symmetry_irregular@5 could never
+        // draw 3 distinct heights from a 2-value range;
+        // symmetry_tiling@8 and symmetry_irregular@8 had no
+        // odd axis for checkerboard content). Every seed here
+        // returned None before the fix.
+        for (family, size) in [
+            ("irregular", 5usize),
+            ("symmetry_tiling", 8),
+            ("symmetry_irregular", 5),
+            ("symmetry_irregular", 8),
+        ] {
+            for seed in 0..8u64 {
+                let opts = PropagationOptions {
+                    seed: Some(seed),
+                    width: Some(size),
+                    height: Some(size),
+                    family: Some(family.to_string()),
+                    ..Default::default()
+                };
+                let task = generate_propagation_task(&opts)
+                    .unwrap()
+                    .unwrap_or_else(|| panic!("no task for {family}@{size} seed={seed}"));
+                assert!(task.unique, "{family}@{size} seed={seed}");
+                assert!(task.ideal.n_filled() > 0);
+                assert_no_duplicate_rules(&task);
+                let proof = prove_unique(
+                    &task.rules,
+                    &task.ideal,
+                    task.width,
+                    task.height,
+                    &default_colors(),
+                    &default_symbols(),
+                    true,
+                );
+                assert_eq!(proof.status, "proven", "{family}@{size} seed={seed}");
+                if family.starts_with("symmetry") {
+                    assert!(
+                        task.ideal.is_symmetric("vertical")
+                            || task.ideal.is_symmetric("horizontal"),
+                        "{family}@{size} seed={seed} ideal not symmetric"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

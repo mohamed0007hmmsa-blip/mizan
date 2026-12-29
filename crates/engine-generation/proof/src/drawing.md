@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-generation/src/drawing.rs` (4387 lines, 77 functions, 14 inline tests at snapshot)
+- **Segment:** `crates/engine-generation/src/drawing.rs` (4742 lines, 87 functions, 16 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-generation`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `79f09c2d4e77fafd84659f70819bf47757f506837d97d65fe228df7d9fc580c9`
+- **Source SHA-256 at classification:** `1b3b1c1046a3a5a0e3466d923948ad9c444594c93165fe87c0c38512f458c6ea`
 
 ## Canonical Lean file(s)
 
@@ -17,14 +17,15 @@
 
 ## Capability covered
 
-Witness/propagation issuance and distinctness models.
+Witness/propagation issuance and distinctness models; 2026-12-29 P3: propagation saturation AtomicU64 counter + getter, one increment per exhausted generate_propagation_task call, per-call scope documented, test observes increment.
 
 ## Explicit gap / refutation boundary
 
-Legacy path, RNG order, distribution and difficulty empirical.
+Legacy path, RNG order, distribution and difficulty empirical; saturation counter is diagnostic only, level unchanged partial-model at 2026-12-29 re-read.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

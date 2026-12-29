@@ -878,8 +878,31 @@ mod tests {
         let registry = Registry::with_builtins();
         let report = registry.validate("noise-channel", 1000, 8).unwrap();
         assert!(report.valid, "{:?}", report.violations);
-        let battery = registry
+        // BLUE A (2026-12-28): default arithmetic issuance is
+        // refused by the template-decode-solve gate; the
+        // distinct-battery contract is exercised on a custom
+        // question outside the template.
+        assert!(registry
             .generate_battery("noise-channel", 2000, 12, &params(&[("style", "runs")]), 64)
+            .is_err());
+        // Alternating, not runs: with a fixed custom question
+        // a runs prompt varies only by its single symbol (12
+        // possibilities), so probe seeds collide on identical
+        // prompt+ideal and battery validation rightly refuses.
+        // The seed-shuffled alternating alphabet makes each
+        // seed's prompt distinct.
+        let battery = registry
+            .generate_battery(
+                "noise-channel",
+                2000,
+                12,
+                &params(&[
+                    ("style", "alternating"),
+                    ("question", "Which planet is known as the red planet today"),
+                    ("answer", "Mars"),
+                ]),
+                64,
+            )
             .unwrap();
         assert_eq!(battery.tasks.len(), 12);
         let mut seen = std::collections::HashSet::new();
