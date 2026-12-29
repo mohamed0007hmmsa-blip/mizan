@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-extensions/src/crosslingual.rs` (839 lines, 27 functions, 9 inline tests at snapshot)
+- **Segment:** `crates/engine-extensions/src/crosslingual.rs` (834 lines, 27 functions, 9 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-extensions`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `3e1614ef6b55ff221caaf821ee67a77714de51692c09a2819c7f65a58c8f074e`
+- **Source SHA-256 at classification:** `0ef0ba9ecf38f98e092c7b28a4d710070d85d235fd8aa4f3d3ae6bdc20a5c2d2`
 
 ## Canonical Lean file(s)
 
@@ -23,8 +23,9 @@ Crosslingual-invariance direct mirror (next13 team3): option parsing/custom-trip
 
 Model != executed Rust (differential-tested, not extracted; executed Rust = Lean 0/101): built-in dataset rendering (dataset.rs; pool 1560 differential-checked), fairness prefix/raw_task/JSON/registry gate and line-whitespace equivalence, Unicode trim/alphanumeric tables are named boundaries; translation equivalence of the three renderings empirical/asserted, not proven; paired-delta language-dependence validity on real models unproven, no GI claim.
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

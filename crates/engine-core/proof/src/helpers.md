@@ -3,7 +3,7 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-core/src/helpers.rs` (800 lines, 39 functions, 8 inline tests at snapshot)
+- **Segment:** `crates/engine-core/src/helpers.rs` (800 lines, 39 functions, 8 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-core`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
 - **Source SHA-256 at classification:** `41783e7af52129d03337588c9aedc91b2845fd7d6fc5aee58f210b74bb3159cd`
@@ -21,8 +21,9 @@ Direct Lean mirror of every public helper (HelpersDirect.lean, 54 theorems): jso
 
 Model != executed Rust: correspondence differential-tested, not extracted; finite f64 Display/{:.prec$} formatting and exp/ln are parameters matched differentially (formatPrecRat exact for rationals equal to the f64), panic message text unmodelled, signed-zero of f64 entropy sum outside term model (differential-found -0.000000), py_repr_str != CPython for non-printable Unicode (declared in source).
 
-This card does **not** prove that the compiled Rust binary equals the Lean
-model. Correspondence evidence is the named model plus executable tests,
+This card does **not** prove that the compiled Rust binary equals any Lean
+model. Correspondence evidence is what the capability/gap above name
+(a Lean model only where named there) plus executable tests,
 equivalence/fuzz checks, and re-verification at admission boundaries.
 
 ## Re-verify

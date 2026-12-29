@@ -2548,6 +2548,8 @@ mod tests {
     }
 
     fn assert_all_corrupt(cases: Vec<(&str, Task)>) {
+        // Silent-green gate: empty case list must fail, not pass vacuously.
+        assert!(!cases.is_empty(), "assert_all_corrupt: empty case list");
         let broken: Vec<String> = cases
             .iter()
             .filter_map(|(label, task)| {
