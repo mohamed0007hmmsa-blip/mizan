@@ -187,6 +187,7 @@
 use crate::hash::sha256_hex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// Bump when pattern semantics change; part of the config fingerprint.
 pub const PATTERN_VERSION: u32 = 21; // Root12 (lock 2026-12-29): decidable fragment F12 + symbolic witness veto + P0 oracle provenance + role-split denominators, credit only via --fragment-credit12; root11 --exec-credit demoted candidate-only/experimental, never a quality pass; CLI pin updated same batch, CI/obligations pins outside blue reservation declared stale until countersign. Beside every claim: Mizan headline pass 0/11, fail 11/11, headline refused.
@@ -194,7 +195,7 @@ pub const PATTERN_VERSION: u32 = 21; // Root12 (lock 2026-12-29): decidable frag
 /// Rule constants, covered by the config fingerprint: weakening
 /// any of these rules in a copy changes the fingerprint (or needs
 /// a pattern-version bump, which also changes it).
-pub const RULE_CONSTANTS: &str = "parser=rust-tokenizer-item-attr-body-v1;attr-path=leading-colon-allowed-exact-names-unqualified-only;macro=structural-name-blind-scan+exact-identifier-pin-no-credit;macro-def=declared-rejection-no-credit-ever(credits_spent=0,print-empty-unparseable-metavariable-fail-loud);artifact=target-except-source-testlike-except-d;proof-card=md-under-proof-test-stem-declared-non-test;manifest=all-regular-except-target-artifact;tests-seen=excl-ignored-deadcfg-bench-doctests-separate-denominator;ignore-reason=attribute-literal-comment-no-substitute-trivial-list-rejected-declared-tightening;print-only=last-segment+scope-aware-renamed-import(deadcfg-no-alias,mod-qualified-only,macro-rules-shadow-after-definition,reexport+qualified-alias+external-mod-super+extern-crate-self+crate-self-module-alias+root-reexport-rename)+writeln-write-to-stdout-stderr-handle(paren,block,deref,cast,by-ref,stdout-fn-alias,bound-let)+stdout-write-all-call;empty=empty-print-macro-rules(selected-arm)+result-ok-unit+literally-dead-branch+after-return+process-exit-abort-flagged+closure-definition-no-credit-let-value-namespace;config=cargo-section-inline-table-aware(bench-example-harness-false-declared,lib-bin-test-harness-test-false-suppressed,autotests-autobins-autobenches-autoexamples-doctest-false-declared-discovery-suppression(oracle-declared-no-listing-printed,bodies-still-parser-scanned,doctests-rustdoc-listed-executed-separate-denominator),metadata-exempt);referenced-body=path-include-non-rs-scanned-or-nonliteral-include-fails;oracle=isolated-rustc-libtest-rustdoc-per-target-listing+doctest-execution(metadata-no-deps-only+any-declared-outside-root-dependency-boundary(sibling-workspace-members-declared-exclusion-printed,any-declared-registry-git-outside-path-optional-cfg-dev-build-target-loud-D3-reachable-or-not)+declared-workspace-manifest-authority(patch-replace-profile-workspace-dependency-inheritance-loud-D3,manifest-lock-hash-before-after-listing,inherited-package-fields-declared)+isolated-cargo-home(empty-or-allowlisted-hash-pinned-registry-index-seed-no-sources-config-credentials,seed-eligibility-no-reachable-registry-git,truthful-scope-string)+cwd-outside-config-ancestry+gate-owned-target+cleared-pinned-env+absolute-toolchain+offline-locked+normalised-metadata-hash)+target-qualified-multiset-ids+example-bench-test-true-listed+harness-test-false-classification+ignored-listed+recursion-guard(env+lock+ancestor)+whole-phase-timeout-process-group-kill+loud-empty-compile-failure,doctests-rustdoc-listed-executed-separate-denominator,cfg-scope-declared+per-id-parser-oracle-set-compare(no-scalar-compensation,oracle-only-never-allowed,declared-no-listing-excluded-by-root,auto-discovery-suppressed-roots-declared,macro-generated-declared-rejection-credits-spent-0)+non-regular-tree-entry-loud-before-any-cargo+isolation-config-guard-before-every-cargo+snapshot-fifo-safe-read-hashed-before-cargo+changed-during-oracle-named+tree-manifest-snapshot-rehash-after-listing(mutation-loud)+target-manifest-containment-loud+seed-workspace-mutation-guard-before-every-cargo+raw-keyword-ident-display+include-literal-concat-resolved+unknown-external-macro-no-assertion-credit;doctest=rustdoc-listing-execution-multiset-join+ast-visible-quality(hidden-only-no-credit,ignore-declared,no_run-ast-only,compile_fail-execution-only,rs-text-not-executed-declared,allow_fail-unlisted-loud);body-quality=ast-scope-shadow-reachability(assert-std-core-only,debug-assert-no-credit,unknown-renamed-macro-undecidable,trivial-constant-loud,dead-uncalled-shadow-loud,unsupported-undecidable,unknown-call-undecidable);macro-credit=rolled-back-never-spent(credits_spent=0,macro-generated-declared-rejection,macro-scanned-parser-only-never-snapshot-explained,multiset-target-qualified);snapshot=multiset(duplicate-extra-missing-loud,ignored-in-denominator);optional-cfg=any-declared-outside-root-dependency-D3-reachable-or-not;in-root-cargo-config=D3-before-any-cargo;hermetic=config-env-target-isolation+mutation-detection-not-os-sandboxing(doctest-code-executes-with-gate-privileges);attempt2=ast-constant-evaluation(branch-guard-loop-let-pattern-reachability,named-const-trivial-assert,computed-assert-honest)+macro-shadow-paths(textual-scope-child-modules,reexport-qualified,local-mod-std-core,macro-export-crate-root)+doctest-fence-exact-case-tags(Rust-declared-not-executed);root8-pillar1=undecidable-loud-inversion(credit-only-positively-decided-identity+liveness+assertiveness+parse-whitelist,identity=bare-unshadowed|std-core-qualified-no-local-mod|absolute-::std-::core|direct-renamed-std-core|explicit-genuine-wins-glob|positively-cleared-glob-same-file-module,liveness=runtime-decided-condition-guard-pattern-iterator-or-evaluator-proven-branch,assertiveness=runtime-or-computed-decided-argument,undecided=LOUD-UNDECIDABLE-named-element-never-credit,unknown-macro-print-beside-decided-assert-does-not-revoke,called-same-file-helper-closure-unique-impl-positively-resolved,external-dyn-generic-escaping-helper-predicate-const-fn-declared-cost-loud);root8-pillar2-mir-veto-oracle-only(flags=--emit=mir-opt2-debug-assertions-off-overflow-checks-off,gate-owned-RUSTFLAGS-override-never-merge,inherited-RUSTFLAGS-CARGO_ENCODED_RUSTFLAGS-wrappers-RUSTC_BOOTSTRAP-cleared-never-honoured,in-root-cargo-config-D3-before-cargo,rustc-allowlist-exact-1.100.1-20ddd0171-2026-11-25-else-mir-toolchain-not-allowlisted,panic-whitelist=core-panicking-panic-or-bare-panic-assertion-message|assert_failed|std-rt-panic_fmt-or-bare-panic_fmt-not-eliminated|begin_panic-should_panic-only-generic-message-or-nongeneric-else-nonassertive-generic-other-unknown-panic-any,never-unwrap-expect-bounds-overflow-alloc,unknown-panic-callee-loud,call-graph-reachability-from-test-root-per-fn-never-per-assert,unknown-construct-size-cap-64MiB-compile-failure-artifact-mapping-profile-mismatch-loud-undecidable,credit=pillar1-AND-reachable-whitelisted-panic,panic-present-never-credits-alone,scan-mode-parser-candidate-unproven-no-mir-claim,doctests-no-mir-claim,credits_spent=0-no-increment-path);root8-dopt8-08=optional-inside-root-no-listing-declared-rejection-never-pass-bodies-parser-scanned;root8-dsnap8-04=duplicate-parser-entry-loud-named(root+module-path+name-multiset,never-set-collapsed,tests_seen-credit-at-most-one-per-duplicated-id,cfg-alternatives-not-proven-disjoint-declared-cost,same-name-different-root-or-module-not-duplicate);root8-repair3-runtime-provenance=scan-candidate-credit(assert-argument-or-enclosing-condition-scrutinee-iterator-contains-runtime-call-method-question-iterator-field-index-on-runtime-or-unknown-state-value,let-assign-pattern-iterator-binding-propagates,guards=const-provable-trivial-dead-evaluator+resolved-helper-closure-impl-const-body+known-const-fn+shadow-fake-callee+glob-unknown-shadow+const-containing-deciding-subexpression-always-pass-assert-always-fail-branch+same-shape-self-comparison+irrefutable-matches+literal-const-field-index-method+associated-constructor-conversion-of-const-args,unknown-method-call-alone-without-assert-undecidable,constant-only-assert-loud-no-shape-credit,mir-veto-oracle-still-applies,scan-parser-candidate-unproven);root8-attempt2=const-arg-pure-std-associated-provenance-refused+reflexive-identity-alias-comparison-loud+arith-pattern-range-unsatisfiable-guard-undecidable-condition(square-mask-mod-or-len-count-abs)+const-derived-iterator-unwrap-fn-pointer-stateful-std-loud(generic-let-angle-eq-parser,mut-const-state-kept,runtime-mutation-upgrades)+forged-assertion-panic-poisons-credit(panic-macro-direct-panic-expect-assertion-message,outside-should-panic)+dyn-generic-indirect-loud(dyn-binding,unresolved-binding-call,closure-const-arg,custom-method-on-runtime-param)+honest-direct-matches-float-abs-black-box-abs-is-ok-pass(runtime-base-known-std-method);root9-exec-credit=(credit-only-executed-counterfactual-evidence,A-region-coverage-span-start-llvm-cov-export-single-test-profraw-gate-owned,B-mutation-kill-upstream-code-under-test-only-locked-operators-v1(literal+1,bool-flip,arith-swap,comparison-boundary,logic-swap,panic-remove),assert-internal-condition-negation-const-static-test-code-mutation-forbidden,original-pass-plus-mutant-fail-through-assert-panic-location-exact,C-bounded-symbolic-veto-libz3-ffi-dlopen-unsat-only-sat-unknown-timeout-absent-no-credit-from-symbolic,no-pattern-list-widening-in-credit-path,scan-candidate-only-no-quality-credit,doctest-no-credit-declared-cost,unknown-undecidable-loud-never-credit,mutant-cap-default-24,symbolic-timeout-ms-500,coverage-flags-instrument-coverage,toolchain-allowlist-rustc-1.100.1-20ddd0171-2026-11-25);root9-attempt2-mechanism=(denominator-completeness-every-assert-like-site-anywhere-in-tree-incl-src-cfg-test-helpers-trait-drop-macro-rules-renamed-unknown-macro-statement-panic-in-test-code-doctest-harness-false-outside-root-dep-path-is-exec-candidate-or-loud-undecidable-blocking-passed,scan-undecidable-supersession-explicit-printed-never-silent,should-panic-kill-only-covered-cut-panic-or-assert-site-removed-mutant-did-not-panic-failure-forged-test-panic-no-credit,exact-file-identity-normalised-absolute-path-no-suffix-tie-coverage-byte-col-panic-char-col,mutant-run-indistinguishable-same-env-exe-path-profile-flags-cwd-home-tmp-wiped-same-paths-sources-readonly-build-unreadable-run-hash-before-after-every-build-and-run-loud-on-change-child-profraw-pid-tied-extra-loud,exit101-plus-exact-panic-location-never-stdout-text-alone,doctest-harness-false-declared-cost-blocks-exec-passed,unicode-char-boundary-scanner,mutant-operators-v2-literal-plus1-minus1-zero-extremes-float-string-char-comparison-negation,mutant-ordering-called-fn-first-operator-round-robin-decoys-last,mutant-cap-default-64-cost-declared,debug-assert-and-renamed-assert-by-execution-not-spelling,mutant-timeout-no-kill-continue-not-poison);root10-compiler-denominator=(mir-emit-via-rustflags-instrument-coverage-debuginfo2-opt0-overflow-checks-on-pinned-per-test-target-beside-executable,parse-mir-fns-coverage-spans-sites-assert_failed-panicking-panic-panic_fmt-begin_panic-unwrap-expect-exit-abort,assert-terminator-incidental-compiler-check-vs-unknown-loud,reconcile-multiplicity-per-fn-category-vs-candidates-plus-cut_sites,excess-compiler-site-unmatched-loud-blocking-pass,unknown-unparseable-mir-loud,dcomp-counts-mir-matched-unmatched-unknown-printed-cli,exit-credit-only-mutant-coverage-region-flip-0-to-positive-at-exact-candidate-segment-plus-exit-outcome-differs,abort-no-credit-abort-unobservable,doctest-doc-attr-include_str-concat-loud-cost-blocking-no-credit,symbolic-veto-only-outcome-recorded-per-verdict,no-pattern-widening-in-credit-compiler-categories-only);root10-attempt2-identity=(cut-assert-panic-counted-once-remove-mutant-tie-separate,reconcile-identity-fn-path-module-prefix-mod-stack-fn-plus-span-start-end-plus-category-1to1,mir-site-span-attribution-coverage-regions-site-block-and-predecessor-blocks,excess-compiler-site-unmatched-loud,deficit-reconciliation-diff-loud-except-preset-loud,cut-process-exit-abort-candidates-evaluated-vs-tests-exit-credit-only-mutant-region-flip-tie-dead-guarded-exit-tie-missing-abort-abort-unobservable,after-return-exit-deficit-loud,fn-pointer-exit-abort-local-assignment-plus-indirect-call-loud,any-indirect-call-in-test-fn-compiler-site-unknown-loud-closure-honest-declared-cost,unwrap-expect-identity-option-result-mir-paths-incl-err-only,exit-abort-identity-std-process-or-bare-only-when-no-user-fn-exit-abort-defined-in-crate,honest-nonstmt-unwrap-inside-assert-reconciled-span-containment,statement-unwrap-panic-location-ident-col-segment-statement-start,doctest-authority-cargo-test-doc-list-hermetic-env-timeout-items-loud-doctest-no-credit-declared-cost-blocking-pass-scan-cross-check-disagreement-loud-doc-list-failure-loud,frozen-reasons-cap-exhausted-symbolic-unsat-veto,cli-rejects-exec-mutant-cap-below-64,cli-prints-exec-scope-compiled-configuration-rustc-flags-host-triple-beside-pass,dcomp-counts-incl-deficit-unknown-incidental);root10-attempt2-completion=(llvm-ir-emit-beside-mir-mangled-callee-identity-exit-abort-unwrap_failed-assert_failed-panic-plus-dilocation-runtime-location-alloc,union-reconciliation-mir-coverage-llvm-counts-intersection-symmetric-diffs-dedup-instantiation-site-id-list-sorted-hashed-printed,unexplained-diff-zero-credit-gate-credited-becomes-reconciliation-diff,unknown-loud-every-unclassifiable-call-every-fn-indirect-dyn-ffi-wrapper,cut-panic-assert-own-verdicts-candidate-evaluated,bare-exit-identity-by-llvm-mangled-symbol-no-crate-wide-suppression,incidental-inside-union-by-assertkind-template-helper-identity-counted-subtotal,identity-exact-fn-path-no-last-segment-fallback-span-exact-containment-representative-only-instantiation-count,artifact-size-caps-mir-llvm-coverage-loud-cap-exhausted,timeout-300-mutant-cap-64-not-cli-variable-for-counting,candidate-cap-loud-cap-exhausted-verdict,symbolic-unknown-needed-where-needed,reason-strings-exact-full-set-fingerprinted,scope-print-features-cfg-panic-strategy-exclusions-cfg-out-doctest-bodies-abort);root10-attempt2-completion2=(inline-asm-mir-terminator+llvm-inlineasm-unknown-loud-every-fn,llvm-intrinsics-exact-allowlist-coverage-lifetime-debug-memcpy-overflow-ctpop-ctlz-cttz-bswap-bitreverse-fshl-fshr-minmax-abs-assume-expect-sideeffect-donothing-prefetch-else-unknown-loud,empty-demangled-path-unknown-loud,local-mod-std-core-defined-fn-identity-not-library-spelling,closure-call-exact-defined-closure-span,drop-glue-exact-core-ptr-drop_glue-point-in-representative-span,true-union-coverage-regions-members-site-region-merged-non-site-explained-unexplained-region-loud-reconciliation-diff-no-double-count,real-instantiations-llvm-define-count-per-deduped-site,site-ids-target-test-category-region-id,kill-exit-tie-detail-names-dcomp-site-id,exact-identity-no-empty-impl-any-match-uniqueness-both-sides-representative-span-only-candidate-contains-site-point-exact-file-identity-impl-method-candidate-S-go-once,no_mangle-user-exit-define-vs-declare-ffi,incidental-assertkind-exact-helper-paths-only,coverage-cap-loud-cap-exhausted,symbolic-unknown-needed-all-kinds,scope-actually-compiled-cargo-metadata-resolve-features-profile-panic-rustc-print-cfg-plus-feature-cfg,candidate-cap-final-verdict-set,exact-instantiated-cost-ids-hashed-ceilings-incl-abort);root10-attempt2-completion3=(representative-span-only-merge-match-no-any-attributed-fragment,incidental-by-assert-terminator-kind-identity-no-message-list,llvm-intrinsic-exact-names-type-suffix-only-prefix-attack-loud,callee-table-fingerprinted-library-trait-helper-intrinsic-shapes-named,ambiguous-local-mod-std-not-library-loud,closure-exact-span-equality,union-accounting-exact-matched-merged-pairs-le-min-artifacts-incidental-merged-once-pairwise-symmetric-diffs-coverage-regions-1to1-members-deduped-cross-target-identity-instantiations-generic-sites-only-test-field-real-id-or-none,candidate-cap-after-all-loud-coverage-scope-doctest-dcomp-boundary-tests,scope-from-cargo-build-verbose-rustc-invocation-features-cfg-panic,instantiated-cost-ids-content-hash-single-reason-dprod10-exact);root11-trace-credit=(source-enumerated-candidates-completeness-not-proven,credit-only-one-instrumented-binary-llvm-cov-export-segments+panic-location-same-run,baseline-segment-positive-and-mutant-segment-positive-and-mutant-panic-at-segment-start,should-panic-inverted-remove-tie,cut-only-mutants-existing-excluded-ranges,exit-abort-never-credited-loud-cost,baseline-zero-loud-uncovered-site,constant-determined-kill-loud-048-dependence-param-in-statement-else-undetermined-loud,no-mir-llvm-union-no-span-join-no-symbolic-veto-in-credit,scan-candidate-only,credits_spent=0,pattern-version-20);root11-attempt2-falsifiability=(credit-requires-input-sensitivity-probe-output-varies-under-perturbed-cut-call-input-and-not-identity-projection-where-arg-comparable,constant-tautology-const-table-match-always-same-output-loud-constant-determined-kill,probe-unavailable-falsification-witness-or-loud-undetermined,alias-resolution-use-as-glob-module-alias-dangerous-terminal-exit-abort-panic_any-begin_panic-enumerated-exit-never-credited,unresolved-bare-or-path-call-loud-unknown-site,mutant-operators-v3-tail-perturb-statement-delete-method-delete-binary-lhs-rhs,dependence-data-and-control-dependence-match-scrutinee-if-condition-let-binding,mutant-sites-fn-body-only);root12-fragment12=(decidable-fragment-F12-int-bool-params-result-straight-line-if-else-bool-int-literal-match-linear-plus-degree<=2-monomials-abs-min-max-clamp-comparisons-bool-combos,credit-only---fragment-credit12,symbolic-falsifiability-verified-witness-evaluated-under-F12-interpreter-no-panic-overflow-predicate-false-recorded-in-export,invariant-or-unknown-no-witness-loud-never-credit,identity-projection-on-taken-path-loud-guarded-identity-clamp-middle-arithmetic-laundering,oracle-provenance-P0-only-forwarded-test-local-callable-cut-derived-unknown-loud,role-split-test-oracle-vs-CUT-hazard-live-CUT-unwrap-expect-behaviour-dead-hazard-loud-exit-abort-panic_any-always-hazard-loud,baseline-test-passes-segment-executed>0,mutant-probe-sampling-diagnostic-only-never-credit,credits_spent=0,path-cap-64-stmt-cap-64-node-cap-256-branch-depth-cap-6-solver-timeout-ms-1000,no-external-SMT-no-new-dependency,root11-exec-credit-demoted-candidate-only-experimental-never-passed,pattern-version-21)";
+pub const RULE_CONSTANTS: &str = "parser=rust-tokenizer-item-attr-body-v1;attr-path=leading-colon-allowed-exact-names-unqualified-only;macro=structural-name-blind-scan+exact-identifier-pin-no-credit;macro-def=declared-rejection-no-credit-ever(credits_spent=0,print-empty-unparseable-metavariable-fail-loud);artifact=target-except-source-testlike-except-d;proof-card=md-under-proof-test-stem-declared-non-test;manifest=all-regular-except-target-artifact;tests-seen=excl-ignored-deadcfg-bench-doctests-separate-denominator;ignore-reason=attribute-literal-comment-no-substitute-trivial-list-rejected-declared-tightening;print-only=last-segment+scope-aware-renamed-import(deadcfg-no-alias,mod-qualified-only,macro-rules-shadow-after-definition,reexport+qualified-alias+external-mod-super+extern-crate-self+crate-self-module-alias+root-reexport-rename)+writeln-write-to-stdout-stderr-handle(paren,block,deref,cast,by-ref,stdout-fn-alias,bound-let)+stdout-write-all-call;empty=empty-print-macro-rules(selected-arm)+result-ok-unit+literally-dead-branch+after-return+process-exit-abort-flagged+closure-definition-no-credit-let-value-namespace;config=cargo-section-inline-table-aware(bench-example-harness-false-declared,lib-bin-test-harness-test-false-suppressed,autotests-autobins-autobenches-autoexamples-doctest-false-declared-discovery-suppression(oracle-declared-no-listing-printed,bodies-still-parser-scanned,doctests-rustdoc-listed-executed-separate-denominator),metadata-exempt);referenced-body=path-include-non-rs-scanned-or-nonliteral-include-fails;oracle=isolated-rustc-libtest-rustdoc-per-target-listing+doctest-execution(metadata-no-deps-only+any-declared-outside-root-dependency-boundary(sibling-workspace-members-declared-exclusion-printed,any-declared-registry-git-outside-path-optional-cfg-dev-build-target-loud-D3-reachable-or-not)+declared-workspace-manifest-authority(patch-replace-profile-workspace-dependency-inheritance-loud-D3,manifest-lock-hash-before-after-listing,inherited-package-fields-declared)+isolated-cargo-home(empty-or-allowlisted-hash-pinned-registry-index-seed-no-sources-config-credentials,seed-eligibility-no-reachable-registry-git,truthful-scope-string)+cwd-outside-config-ancestry+gate-owned-target+cleared-pinned-env+absolute-toolchain+offline-locked+normalised-metadata-hash)+target-qualified-multiset-ids+example-bench-test-true-listed+harness-test-false-classification+ignored-listed+recursion-guard(env+lock+ancestor)+whole-phase-timeout-process-group-kill+loud-empty-compile-failure,doctests-rustdoc-listed-executed-separate-denominator,cfg-scope-declared+per-id-parser-oracle-set-compare(no-scalar-compensation,oracle-only-never-allowed,declared-no-listing-excluded-by-root,auto-discovery-suppressed-roots-declared,macro-generated-declared-rejection-credits-spent-0)+non-regular-tree-entry-loud-before-any-cargo+isolation-config-guard-before-every-cargo+snapshot-fifo-safe-read-hashed-before-cargo+changed-during-oracle-named+tree-manifest-snapshot-rehash-after-listing(mutation-loud)+target-manifest-containment-loud+seed-workspace-mutation-guard-before-every-cargo+raw-keyword-ident-display+include-literal-concat-resolved+unknown-external-macro-no-assertion-credit;doctest=rustdoc-listing-execution-multiset-join+ast-visible-quality(hidden-only-no-credit,ignore-declared,no_run-ast-only,compile_fail-execution-only,rs-text-not-executed-declared,allow_fail-unlisted-loud);body-quality=ast-scope-shadow-reachability(assert-std-core-only,debug-assert-no-credit,unknown-renamed-macro-undecidable,trivial-constant-loud,dead-uncalled-shadow-loud,unsupported-undecidable,unknown-call-undecidable);macro-credit=rolled-back-never-spent(credits_spent=0,macro-generated-declared-rejection,macro-scanned-parser-only-never-snapshot-explained,multiset-target-qualified);snapshot=multiset(duplicate-extra-missing-loud,ignored-in-denominator);optional-cfg=any-declared-outside-root-dependency-D3-reachable-or-not;in-root-cargo-config=D3-before-any-cargo;hermetic=config-env-target-isolation+mutation-detection-not-os-sandboxing(doctest-code-executes-with-gate-privileges);attempt2=ast-constant-evaluation(branch-guard-loop-let-pattern-reachability,named-const-trivial-assert,computed-assert-honest)+macro-shadow-paths(textual-scope-child-modules,reexport-qualified,local-mod-std-core,macro-export-crate-root)+doctest-fence-exact-case-tags(Rust-declared-not-executed);root8-pillar1=undecidable-loud-inversion(credit-only-positively-decided-identity+liveness+assertiveness+parse-whitelist,identity=bare-unshadowed|std-core-qualified-no-local-mod|absolute-::std-::core|direct-renamed-std-core|explicit-genuine-wins-glob|positively-cleared-glob-same-file-module,liveness=runtime-decided-condition-guard-pattern-iterator-or-evaluator-proven-branch,assertiveness=runtime-or-computed-decided-argument,undecided=LOUD-UNDECIDABLE-named-element-never-credit,unknown-macro-print-beside-decided-assert-does-not-revoke,called-same-file-helper-closure-unique-impl-positively-resolved,external-dyn-generic-escaping-helper-predicate-const-fn-declared-cost-loud);root8-pillar2-mir-veto-oracle-only(flags=--emit=mir-opt2-debug-assertions-off-overflow-checks-off,gate-owned-RUSTFLAGS-override-never-merge,inherited-RUSTFLAGS-CARGO_ENCODED_RUSTFLAGS-wrappers-RUSTC_BOOTSTRAP-cleared-never-honoured,in-root-cargo-config-D3-before-cargo,rustc-allowlist-exact-1.88.0-6b00bc388-2025-06-23-or-1.101.0-4fe83d837-2026-12-22-else-mir-toolchain-not-allowlisted,panic-whitelist=core-panicking-panic-or-bare-panic-assertion-message|assert_failed|std-rt-panic_fmt-or-bare-panic_fmt-not-eliminated|begin_panic-should_panic-only-generic-message-or-nongeneric-else-nonassertive-generic-other-unknown-panic-any,never-unwrap-expect-bounds-overflow-alloc,unknown-panic-callee-loud,call-graph-reachability-from-test-root-per-fn-never-per-assert,unknown-construct-size-cap-64MiB-compile-failure-artifact-mapping-profile-mismatch-loud-undecidable,credit=pillar1-AND-reachable-whitelisted-panic,panic-present-never-credits-alone,scan-mode-parser-candidate-unproven-no-mir-claim,doctests-no-mir-claim,credits_spent=0-no-increment-path);root8-dopt8-08=optional-inside-root-no-listing-declared-rejection-never-pass-bodies-parser-scanned;root8-dsnap8-04=duplicate-parser-entry-loud-named(root+module-path+name-multiset,never-set-collapsed,tests_seen-credit-at-most-one-per-duplicated-id,cfg-alternatives-not-proven-disjoint-declared-cost,same-name-different-root-or-module-not-duplicate);root8-repair3-runtime-provenance=scan-candidate-credit(assert-argument-or-enclosing-condition-scrutinee-iterator-contains-runtime-call-method-question-iterator-field-index-on-runtime-or-unknown-state-value,let-assign-pattern-iterator-binding-propagates,guards=const-provable-trivial-dead-evaluator+resolved-helper-closure-impl-const-body+known-const-fn+shadow-fake-callee+glob-unknown-shadow+const-containing-deciding-subexpression-always-pass-assert-always-fail-branch+same-shape-self-comparison+irrefutable-matches+literal-const-field-index-method+associated-constructor-conversion-of-const-args,unknown-method-call-alone-without-assert-undecidable,constant-only-assert-loud-no-shape-credit,mir-veto-oracle-still-applies,scan-parser-candidate-unproven);root8-attempt2=const-arg-pure-std-associated-provenance-refused+reflexive-identity-alias-comparison-loud+arith-pattern-range-unsatisfiable-guard-undecidable-condition(square-mask-mod-or-len-count-abs)+const-derived-iterator-unwrap-fn-pointer-stateful-std-loud(generic-let-angle-eq-parser,mut-const-state-kept,runtime-mutation-upgrades)+forged-assertion-panic-poisons-credit(panic-macro-direct-panic-expect-assertion-message,outside-should-panic)+dyn-generic-indirect-loud(dyn-binding,unresolved-binding-call,closure-const-arg,custom-method-on-runtime-param)+honest-direct-matches-float-abs-black-box-abs-is-ok-pass(runtime-base-known-std-method);root9-exec-credit=(credit-only-executed-counterfactual-evidence,A-region-coverage-span-start-llvm-cov-export-single-test-profraw-gate-owned,B-mutation-kill-upstream-code-under-test-only-locked-operators-v1(literal+1,bool-flip,arith-swap,comparison-boundary,logic-swap,panic-remove),assert-internal-condition-negation-const-static-test-code-mutation-forbidden,original-pass-plus-mutant-fail-through-assert-panic-location-exact,C-bounded-symbolic-veto-libz3-ffi-dlopen-unsat-only-sat-unknown-timeout-absent-no-credit-from-symbolic,no-pattern-list-widening-in-credit-path,scan-candidate-only-no-quality-credit,doctest-no-credit-declared-cost,unknown-undecidable-loud-never-credit,mutant-cap-default-24,symbolic-timeout-ms-500,coverage-flags-instrument-coverage,toolchain-allowlist-rustc-1.88.0-6b00bc388-2025-06-23-or-1.101.0-4fe83d837-2026-12-22);root9-attempt2-mechanism=(denominator-completeness-every-assert-like-site-anywhere-in-tree-incl-src-cfg-test-helpers-trait-drop-macro-rules-renamed-unknown-macro-statement-panic-in-test-code-doctest-harness-false-outside-root-dep-path-is-exec-candidate-or-loud-undecidable-blocking-passed,scan-undecidable-supersession-explicit-printed-never-silent,should-panic-kill-only-covered-cut-panic-or-assert-site-removed-mutant-did-not-panic-failure-forged-test-panic-no-credit,exact-file-identity-normalised-absolute-path-no-suffix-tie-coverage-byte-col-panic-char-col,mutant-run-indistinguishable-same-env-exe-path-profile-flags-cwd-home-tmp-wiped-same-paths-sources-readonly-build-unreadable-run-hash-before-after-every-build-and-run-loud-on-change-child-profraw-pid-tied-extra-loud,exit101-plus-exact-panic-location-never-stdout-text-alone,doctest-harness-false-declared-cost-blocks-exec-passed,unicode-char-boundary-scanner,mutant-operators-v2-literal-plus1-minus1-zero-extremes-float-string-char-comparison-negation,mutant-ordering-called-fn-first-operator-round-robin-decoys-last,mutant-cap-default-64-cost-declared,debug-assert-and-renamed-assert-by-execution-not-spelling,mutant-timeout-no-kill-continue-not-poison);root10-compiler-denominator=(mir-emit-via-rustflags-instrument-coverage-debuginfo2-opt0-overflow-checks-on-pinned-per-test-target-beside-executable,parse-mir-fns-coverage-spans-sites-assert_failed-panicking-panic-panic_fmt-begin_panic-unwrap-expect-exit-abort,assert-terminator-incidental-compiler-check-vs-unknown-loud,reconcile-multiplicity-per-fn-category-vs-candidates-plus-cut_sites,excess-compiler-site-unmatched-loud-blocking-pass,unknown-unparseable-mir-loud,dcomp-counts-mir-matched-unmatched-unknown-printed-cli,exit-credit-only-mutant-coverage-region-flip-0-to-positive-at-exact-candidate-segment-plus-exit-outcome-differs,abort-no-credit-abort-unobservable,doctest-doc-attr-include_str-concat-loud-cost-blocking-no-credit,symbolic-veto-only-outcome-recorded-per-verdict,no-pattern-widening-in-credit-compiler-categories-only);root10-attempt2-identity=(cut-assert-panic-counted-once-remove-mutant-tie-separate,reconcile-identity-fn-path-module-prefix-mod-stack-fn-plus-span-start-end-plus-category-1to1,mir-site-span-attribution-coverage-regions-site-block-and-predecessor-blocks,excess-compiler-site-unmatched-loud,deficit-reconciliation-diff-loud-except-preset-loud,cut-process-exit-abort-candidates-evaluated-vs-tests-exit-credit-only-mutant-region-flip-tie-dead-guarded-exit-tie-missing-abort-abort-unobservable,after-return-exit-deficit-loud,fn-pointer-exit-abort-local-assignment-plus-indirect-call-loud,any-indirect-call-in-test-fn-compiler-site-unknown-loud-closure-honest-declared-cost,unwrap-expect-identity-option-result-mir-paths-incl-err-only,exit-abort-identity-std-process-or-bare-only-when-no-user-fn-exit-abort-defined-in-crate,honest-nonstmt-unwrap-inside-assert-reconciled-span-containment,statement-unwrap-panic-location-ident-col-segment-statement-start,doctest-authority-cargo-test-doc-list-hermetic-env-timeout-items-loud-doctest-no-credit-declared-cost-blocking-pass-scan-cross-check-disagreement-loud-doc-list-failure-loud,frozen-reasons-cap-exhausted-symbolic-unsat-veto,cli-rejects-exec-mutant-cap-below-64,cli-prints-exec-scope-compiled-configuration-rustc-flags-host-triple-beside-pass,dcomp-counts-incl-deficit-unknown-incidental);root10-attempt2-completion=(llvm-ir-emit-beside-mir-mangled-callee-identity-exit-abort-unwrap_failed-assert_failed-panic-plus-dilocation-runtime-location-alloc,union-reconciliation-mir-coverage-llvm-counts-intersection-symmetric-diffs-dedup-instantiation-site-id-list-sorted-hashed-printed,unexplained-diff-zero-credit-gate-credited-becomes-reconciliation-diff,unknown-loud-every-unclassifiable-call-every-fn-indirect-dyn-ffi-wrapper,cut-panic-assert-own-verdicts-candidate-evaluated,bare-exit-identity-by-llvm-mangled-symbol-no-crate-wide-suppression,incidental-inside-union-by-assertkind-template-helper-identity-counted-subtotal,identity-exact-fn-path-no-last-segment-fallback-span-exact-containment-representative-only-instantiation-count,artifact-size-caps-mir-llvm-coverage-loud-cap-exhausted,timeout-300-mutant-cap-64-not-cli-variable-for-counting,candidate-cap-loud-cap-exhausted-verdict,symbolic-unknown-needed-where-needed,reason-strings-exact-full-set-fingerprinted,scope-print-features-cfg-panic-strategy-exclusions-cfg-out-doctest-bodies-abort);root10-attempt2-completion2=(inline-asm-mir-terminator+llvm-inlineasm-unknown-loud-every-fn,llvm-intrinsics-exact-allowlist-coverage-lifetime-debug-memcpy-overflow-ctpop-ctlz-cttz-bswap-bitreverse-fshl-fshr-minmax-abs-assume-expect-sideeffect-donothing-prefetch-else-unknown-loud,empty-demangled-path-unknown-loud,local-mod-std-core-defined-fn-identity-not-library-spelling,closure-call-exact-defined-closure-span,drop-glue-exact-core-ptr-drop_glue-point-in-representative-span,true-union-coverage-regions-members-site-region-merged-non-site-explained-unexplained-region-loud-reconciliation-diff-no-double-count,real-instantiations-llvm-define-count-per-deduped-site,site-ids-target-test-category-region-id,kill-exit-tie-detail-names-dcomp-site-id,exact-identity-no-empty-impl-any-match-uniqueness-both-sides-representative-span-only-candidate-contains-site-point-exact-file-identity-impl-method-candidate-S-go-once,no_mangle-user-exit-define-vs-declare-ffi,incidental-assertkind-exact-helper-paths-only,coverage-cap-loud-cap-exhausted,symbolic-unknown-needed-all-kinds,scope-actually-compiled-cargo-metadata-resolve-features-profile-panic-rustc-print-cfg-plus-feature-cfg,candidate-cap-final-verdict-set,exact-instantiated-cost-ids-hashed-ceilings-incl-abort);root10-attempt2-completion3=(representative-span-only-merge-match-no-any-attributed-fragment,incidental-by-assert-terminator-kind-identity-no-message-list,llvm-intrinsic-exact-names-type-suffix-only-prefix-attack-loud,callee-table-fingerprinted-library-trait-helper-intrinsic-shapes-named,ambiguous-local-mod-std-not-library-loud,closure-exact-span-equality,union-accounting-exact-matched-merged-pairs-le-min-artifacts-incidental-merged-once-pairwise-symmetric-diffs-coverage-regions-1to1-members-deduped-cross-target-identity-instantiations-generic-sites-only-test-field-real-id-or-none,candidate-cap-after-all-loud-coverage-scope-doctest-dcomp-boundary-tests,scope-from-cargo-build-verbose-rustc-invocation-features-cfg-panic,instantiated-cost-ids-content-hash-single-reason-dprod10-exact);root11-trace-credit=(source-enumerated-candidates-completeness-not-proven,credit-only-one-instrumented-binary-llvm-cov-export-segments+panic-location-same-run,baseline-segment-positive-and-mutant-segment-positive-and-mutant-panic-at-segment-start,should-panic-inverted-remove-tie,cut-only-mutants-existing-excluded-ranges,exit-abort-never-credited-loud-cost,baseline-zero-loud-uncovered-site,constant-determined-kill-loud-048-dependence-param-in-statement-else-undetermined-loud,no-mir-llvm-union-no-span-join-no-symbolic-veto-in-credit,scan-candidate-only,credits_spent=0,pattern-version-20);root11-attempt2-falsifiability=(credit-requires-input-sensitivity-probe-output-varies-under-perturbed-cut-call-input-and-not-identity-projection-where-arg-comparable,constant-tautology-const-table-match-always-same-output-loud-constant-determined-kill,probe-unavailable-falsification-witness-or-loud-undetermined,alias-resolution-use-as-glob-module-alias-dangerous-terminal-exit-abort-panic_any-begin_panic-enumerated-exit-never-credited,unresolved-bare-or-path-call-loud-unknown-site,mutant-operators-v3-tail-perturb-statement-delete-method-delete-binary-lhs-rhs,dependence-data-and-control-dependence-match-scrutinee-if-condition-let-binding,mutant-sites-fn-body-only);root12-fragment12=(decidable-fragment-F12-int-bool-params-result-straight-line-if-else-bool-int-literal-match-linear-plus-degree<=2-monomials-abs-min-max-clamp-comparisons-bool-combos,credit-only---fragment-credit12,symbolic-falsifiability-verified-witness-evaluated-under-F12-interpreter-no-panic-overflow-predicate-false-recorded-in-export,invariant-or-unknown-no-witness-loud-never-credit,identity-projection-on-taken-path-loud-guarded-identity-clamp-middle-arithmetic-laundering,oracle-provenance-P0-only-forwarded-test-local-callable-cut-derived-unknown-loud,role-split-test-oracle-vs-CUT-hazard-live-CUT-unwrap-expect-behaviour-dead-hazard-loud-exit-abort-panic_any-always-hazard-loud,baseline-test-passes-segment-executed>0,mutant-probe-sampling-diagnostic-only-never-credit,credits_spent=0,path-cap-64-stmt-cap-64-node-cap-256-branch-depth-cap-6-solver-timeout-ms-1000,no-external-SMT-no-new-dependency,root11-exec-credit-demoted-candidate-only-experimental-never-passed,pattern-version-21)";
 
 /// Extensions whose files can hold tests this gate knows how to scan.
 /// A file with one of these extensions that is not scanned (extension
@@ -770,6 +771,40 @@ impl ScanReport {
             && !self.truncated
     }
 
+    /// `passed()` except findings: used only with an exact
+    /// findings pin (ratchet). Declared-cost undecidable
+    /// findings are named and pinned as a multiset; any new,
+    /// removed, or changed finding breaks the pin. Without
+    /// a pin, findings still fail `passed()`.
+    pub fn passed_except_findings(&self) -> bool {
+        self.files_scanned > 0
+            && self.tests_seen > 0
+            && self.skipped_symlinks == 0
+            && self.unscanned_test_like_files.is_empty()
+            && self.config_suppressed_files.is_empty()
+            && self.non_regular_files.is_empty()
+            && self.config_errors.is_empty()
+            && self.errors.is_empty()
+            && self.oversized_files.is_empty()
+            && self.macro_unexpanded.is_empty()
+            && self.parse_errors.is_empty()
+            && self.resolution_errors.is_empty()
+            && self.in_root_cargo_configs.is_empty()
+            && !self.truncated
+    }
+
+    /// SHA-256 of the sorted findings multiset
+    /// (`file:line:kind:detail` lines).
+    pub fn findings_hash(&self) -> String {
+        let mut lines: Vec<String> = self
+            .findings
+            .iter()
+            .map(|f| format!("{}:{}:{}:{}", f.file, f.line, f.kind.as_str(), f.detail))
+            .collect();
+        lines.sort();
+        sha256_hex(lines.join("\n").as_bytes())
+    }
+
     pub fn count_kind(&self, kind: FindingKind) -> usize {
         self.findings.iter().filter(|f| f.kind == kind).count()
     }
@@ -1309,7 +1344,10 @@ fn config_suppression_reason(id: &str, content: &str) -> Option<(String, Vec<Str
     match name.as_str() {
         "pytest.ini" | "setup.cfg" | "tox.ini" | "pyproject.toml" => {
             if lower.contains("collect_ignore") {
-                Some(("collect_ignore suppresses test collection".to_string(), Vec::new()))
+                Some((
+                    "collect_ignore suppresses test collection".to_string(),
+                    Vec::new(),
+                ))
             } else if compact.contains("--collect-only")
                 || lower
                     .split(|c: char| {
@@ -1324,7 +1362,10 @@ fn config_suppression_reason(id: &str, content: &str) -> Option<(String, Vec<Str
                             && "collect-only".starts_with(&tok[2..])
                     })
             {
-                Some(("--collect-only collects tests without running them".to_string(), Vec::new()))
+                Some((
+                    "--collect-only collects tests without running them".to_string(),
+                    Vec::new(),
+                ))
             } else if (lower.contains("addopts") || name == "pyproject.toml")
                 && (compact.contains("--deselect")
                     || compact.contains("--ignore")
@@ -1333,7 +1374,10 @@ fn config_suppression_reason(id: &str, content: &str) -> Option<(String, Vec<Str
                     || lower.contains("\"not ")
                     || lower.contains("'not "))
             {
-                Some(("addopts deselects/ignores tests (-k not / --ignore / --deselect)".to_string(), Vec::new()))
+                Some((
+                    "addopts deselects/ignores tests (-k not / --ignore / --deselect)".to_string(),
+                    Vec::new(),
+                ))
             } else {
                 None
             }
@@ -1419,7 +1463,10 @@ fn config_suppression_reason(id: &str, content: &str) -> Option<(String, Vec<Str
                         .iter()
                         .any(|e| !e.contains("node_modules") && !e.contains("dist"))
                     {
-                        return Some(("jest/vitest ignore/exclude patterns suppress tests".to_string(), Vec::new()));
+                        return Some((
+                            "jest/vitest ignore/exclude patterns suppress tests".to_string(),
+                            Vec::new(),
+                        ));
                     }
                 }
             }
@@ -1476,8 +1523,7 @@ fn config_suppression_reason(id: &str, content: &str) -> Option<(String, Vec<Str
             declared.dedup();
             if hard {
                 return Some((
-                    "Cargo.toml disables a test harness/target (harness/test = false)"
-                        .to_string(),
+                    "Cargo.toml disables a test harness/target (harness/test = false)".to_string(),
                     declared,
                 ));
             }
@@ -2021,23 +2067,65 @@ pub fn scan_tree(root: &Path, config: &GateConfig) -> ScanReport {
     // decides which files are literally never compiled.
     let manifested_ids: BTreeSet<String> = entries.iter().map(|e| e.id.clone()).collect();
     let mut rust_scans: BTreeMap<String, RustScan> = BTreeMap::new();
-    for (id, bytes) in &source_bytes {
-        if lang_of(id) != Lang::Rust {
-            continue;
+    {
+        // Parallel per-file scan (deterministic merge by id):
+        // the analyzer is CPU-bound on huge files and CI has
+        // multiple cores; sequential scan exceeded 30 min
+        // locally (2026-12-30).
+        let mut jobs: Vec<(String, Vec<u8>)> = source_bytes
+            .iter()
+            .filter(|(id, _)| lang_of(id) == Lang::Rust)
+            .map(|(id, bytes)| (id.clone(), bytes.clone()))
+            .collect();
+        // Largest first, round-robin: contiguous chunks put
+        // every huge file on one thread (2026-12-30).
+        jobs.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(&b.0)));
+        let threads = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+            .min(jobs.len().max(1));
+        let mut buckets: Vec<Vec<(String, Vec<u8>)>> = vec![Vec::new(); threads.max(1)];
+        for (i, job) in jobs.into_iter().enumerate() {
+            buckets[i % threads.max(1)].push(job);
         }
-        match decode_source(bytes) {
-            Ok(source) => {
-                rust_scans.insert(id.clone(), scan_rust_source(id, &source, config));
-            }
-            Err(detail) => {
-                errors.push(format!("decode {id}: {detail}"));
-                rust_scans.insert(
-                    id.clone(),
-                    RustScan {
-                        parse_error: Some(format!("decode: {detail}")),
-                        ..RustScan::default()
-                    },
-                );
+        let results: Vec<Vec<(String, Result<RustScan, String>)>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = buckets
+                .iter()
+                .map(|chunk_jobs| {
+                    scope.spawn(move || {
+                        chunk_jobs
+                            .iter()
+                            .map(|(id, bytes)| {
+                                let result = match decode_source(bytes) {
+                                    Ok(source) => Ok(scan_rust_source(id, &source, config)),
+                                    Err(detail) => Err(detail),
+                                };
+                                (id.clone(), result)
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|handle| handle.join().unwrap_or_default())
+                .collect()
+        });
+        for (id, result) in results.into_iter().flatten() {
+            match result {
+                Ok(scan) => {
+                    rust_scans.insert(id, scan);
+                }
+                Err(detail) => {
+                    errors.push(format!("decode {id}: {detail}"));
+                    rust_scans.insert(
+                        id,
+                        RustScan {
+                            parse_error: Some(format!("decode: {detail}")),
+                            ..RustScan::default()
+                        },
+                    );
+                }
             }
         }
     }
@@ -2178,12 +2266,26 @@ pub fn scan_tree(root: &Path, config: &GateConfig) -> ScanReport {
                 Option<Vec<String>>,
                 Option<Vec<String>>,
             ),
-        > =
-            BTreeMap::new();
+        > = BTreeMap::new();
         for _round in 0..8 {
             let mut changed = false;
             let mut next_scans = rust_scans.clone();
-            for (id, bytes) in &rust_bytes {
+            // Reparse jobs collected first, then scanned in
+            // parallel with deterministic merge by id: the
+            // registry computation is cheap, the per-file
+            // analysis is the CPU cost (2026-12-30).
+            let mut reparse_jobs: Vec<(
+                String,
+                (
+                    PrintAliases,
+                    MacroDefs,
+                    BTreeMap<String, ConstVal>,
+                    BTreeSet<String>,
+                    Option<Vec<String>>,
+                    Option<Vec<String>>,
+                ),
+            )> = Vec::new();
+            for (id, _bytes) in &rust_bytes {
                 let mut aliases = PrintAliases::new();
                 let mut macros = MacroDefs::new();
                 let mut consts: BTreeMap<String, ConstVal> = BTreeMap::new();
@@ -2247,30 +2349,22 @@ pub fn scan_tree(root: &Path, config: &GateConfig) -> ScanReport {
                                     macros.insert(format!("{}::{name}", decl.name), kind);
                                     if ASSERT_FAMILY.contains(&name.as_str()) {
                                         shadow_paths.insert(format!("crate::{name}"));
-                                        shadow_paths
-                                            .insert(format!("{}::{name}", decl.name));
+                                        shadow_paths.insert(format!("{}::{name}", decl.name));
                                     }
                                 }
                             }
                             for (name, kind) in &child.macro_reexports {
                                 if let Some(kind) = macro_def_decode(kind) {
                                     macros.insert(format!("{}::{name}", decl.name), kind.clone());
-                                    macros.insert(
-                                        format!("self::{}::{name}", decl.name),
-                                        kind,
-                                    );
+                                    macros.insert(format!("self::{}::{name}", decl.name), kind);
                                     if ASSERT_FAMILY.contains(&name.as_str()) {
-                                        shadow_paths
-                                            .insert(format!("{}::{name}", decl.name));
+                                        shadow_paths.insert(format!("{}::{name}", decl.name));
                                     }
                                 }
                             }
                             for (name, value) in &child.const_exports {
                                 if let Some(value) = const_val_decode(value) {
-                                    consts.insert(
-                                        format!("{}::{name}", decl.name),
-                                        value.clone(),
-                                    );
+                                    consts.insert(format!("{}::{name}", decl.name), value.clone());
                                     consts.insert(
                                         format!("self::{}::{name}", decl.name),
                                         value.clone(),
@@ -2287,13 +2381,9 @@ pub fn scan_tree(root: &Path, config: &GateConfig) -> ScanReport {
                             }
                             if matches!(decl.name.as_str(), "std" | "core") {
                                 for macro_name in ASSERT_FAMILY {
-                                    if !child
-                                        .genuine_std_reexports
-                                        .iter()
-                                        .any(|n| n == macro_name)
+                                    if !child.genuine_std_reexports.iter().any(|n| n == macro_name)
                                     {
-                                        shadow_paths
-                                            .insert(format!("{}::{macro_name}", decl.name));
+                                        shadow_paths.insert(format!("{}::{macro_name}", decl.name));
                                     }
                                 }
                             }
@@ -2331,32 +2421,63 @@ pub fn scan_tree(root: &Path, config: &GateConfig) -> ScanReport {
                 }
                 previous.insert(id.clone(), registry.clone());
                 changed = true;
-                match decode_source(bytes) {
-                    Ok(source) => {
-                        next_scans.insert(
-                            id.clone(),
-                            scan_rust_source_ctx(
-                                id,
-                                &source,
-                                config,
-                                &registry.0,
-                                &registry.1,
-                                &registry.2,
-                                &registry.3,
-                                registry.4.clone(),
-                                registry.5.clone(),
-                            ),
-                        );
-                    }
-                    Err(detail) => {
-                        next_scans.insert(
-                            id.clone(),
-                            RustScan {
-                                parse_error: Some(format!("decode: {detail}")),
-                                ..RustScan::default()
-                            },
-                        );
-                    }
+                reparse_jobs.push((id.clone(), registry));
+            }
+            if !reparse_jobs.is_empty() {
+                let threads = std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(1)
+                    .min(reparse_jobs.len().max(1));
+                reparse_jobs.sort_by(|a, b| {
+                    rust_bytes[&b.0]
+                        .len()
+                        .cmp(&rust_bytes[&a.0].len())
+                        .then(a.0.cmp(&b.0))
+                });
+                let mut buckets: Vec<Vec<_>> = vec![Vec::new(); threads.max(1)];
+                for (i, job) in reparse_jobs.into_iter().enumerate() {
+                    buckets[i % threads.max(1)].push(job);
+                }
+                let rust_bytes_ref = &rust_bytes;
+                let results: Vec<Vec<(String, RustScan)>> = std::thread::scope(|scope| {
+                    let handles: Vec<_> = buckets
+                        .iter()
+                        .map(|chunk_jobs| {
+                            scope.spawn(move || {
+                                chunk_jobs
+                                    .iter()
+                                    .map(|(id, registry)| {
+                                        let bytes = &rust_bytes_ref[id];
+                                        let scan = match decode_source(bytes) {
+                                            Ok(source) => scan_rust_source_ctx(
+                                                id,
+                                                &source,
+                                                config,
+                                                &registry.0,
+                                                &registry.1,
+                                                &registry.2,
+                                                &registry.3,
+                                                registry.4.clone(),
+                                                registry.5.clone(),
+                                            ),
+                                            Err(detail) => RustScan {
+                                                parse_error: Some(format!("decode: {detail}")),
+                                                ..RustScan::default()
+                                            },
+                                        };
+                                        (id.clone(), scan)
+                                    })
+                                    .collect::<Vec<_>>()
+                            })
+                        })
+                        .collect();
+                    handles
+                        .into_iter()
+                        .map(|handle| handle.join().unwrap_or_default())
+                        .collect()
+                });
+                for (id, scan) in results.into_iter().flatten() {
+                    next_scans.insert(id, scan);
                 }
             }
             rust_scans = next_scans;
@@ -2611,10 +2732,8 @@ pub fn scan_tree(root: &Path, config: &GateConfig) -> ScanReport {
     // (DSNAP8-08 two targets) or different module paths is
     // not a duplicate. Entries stay in the multiset above.
     {
-        let mut groups: BTreeMap<
-            (String, Vec<String>, String),
-            Vec<&ParserTestEntry>,
-        > = BTreeMap::new();
+        let mut groups: BTreeMap<(String, Vec<String>, String), Vec<&ParserTestEntry>> =
+            BTreeMap::new();
         for entry in &parser_test_entries {
             groups
                 .entry((
@@ -2640,8 +2759,7 @@ pub fn scan_tree(root: &Path, config: &GateConfig) -> ScanReport {
             counted_physical.sort();
             counted_physical.dedup();
             if counted_physical.len() > 1 {
-                tests_seen = tests_seen
-                    .saturating_sub(counted_physical.len() - 1);
+                tests_seen = tests_seen.saturating_sub(counted_physical.len() - 1);
             }
             let mut full_path = module_path.clone();
             full_path.push(name.clone());
@@ -2818,8 +2936,13 @@ pub fn scan_tree(root: &Path, config: &GateConfig) -> ScanReport {
         }
         let mut memo: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for candidate in &mut doctest_candidates {
-            candidate.root_files =
-                root_files_for(&candidate.file, &incoming, &include_incoming, &mut memo, &mut Vec::new());
+            candidate.root_files = root_files_for(
+                &candidate.file,
+                &incoming,
+                &include_incoming,
+                &mut memo,
+                &mut Vec::new(),
+            );
         }
     }
     doctest_candidates.sort_by(|a, b| {
@@ -3681,6 +3804,9 @@ fn js_runner_aliases(code: &str) -> Vec<(String, String)> {
 /// (non-lowercase) suffix, the latter three lexical.
 pub fn count_tests_in_source(id: &str, source: &str) -> usize {
     // A UTF-8 BOM must not hide the first test in the file.
+    EVAL_STATE.with(|state| state.set((0, 0)));
+    HELPER_CACHE.with(|cache| cache.borrow_mut().clear());
+    RECURSION_CUTS.with(|c| c.set(0));
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let lang = lang_of(id);
     if lang == Lang::Other {
@@ -5600,12 +5726,12 @@ impl Tok {
     /// (`r#foo` lists as `foo`; verified against rustc).
     fn display_name(&self) -> String {
         const KEYWORDS: &[&str] = &[
-            "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else",
-            "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop",
-            "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static",
-            "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while",
-            "abstract", "become", "box", "do", "final", "macro", "override", "priv", "try",
-            "typeof", "unsized", "virtual", "yield", "gen",
+            "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
+            "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod",
+            "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super",
+            "trait", "true", "type", "unsafe", "use", "where", "while", "abstract", "become",
+            "box", "do", "final", "macro", "override", "priv", "try", "typeof", "unsized",
+            "virtual", "yield", "gen",
         ];
         if self.raw && KEYWORDS.contains(&self.text.as_str()) {
             format!("r#{}", self.text)
@@ -5772,7 +5898,7 @@ fn tokenize_rust(source: &str) -> Result<Vec<Tok>, String> {
                 i = next;
                 continue;
             }
-            if prefix.contains('r') || (prefix.is_empty() && false) {
+            if prefix.contains('r') {
                 // Raw string: r"..." / r#"..."# (any hash count).
                 let mut hashes = 0usize;
                 while peek(&chars, j, 0) == Some('#') {
@@ -6211,7 +6337,10 @@ fn cfg_is_test(toks: &[Tok]) -> bool {
             && toks[1].is_punct("(")
             && toks[toks.len() - 1].is_punct(")")
         {
-            let inner: Vec<Tok> = toks[2..toks.len() - 1].iter().map(|t| (*t).clone()).collect();
+            let inner: Vec<Tok> = toks[2..toks.len() - 1]
+                .iter()
+                .map(|t| (*t).clone())
+                .collect();
             return split_tok_args(&inner).iter().any(|part| {
                 let refs: Vec<&Tok> = part.iter().collect();
                 check(&refs)
@@ -6494,8 +6623,7 @@ fn eval_attrs(attrs: &[Attr], out: &mut ItemAttrs) {
             if let Some(value) = &attr.value {
                 // #[doc = include_str!("...")]: body lives in
                 // the included file (root 7).
-                let toks: Vec<&Tok> =
-                    value.iter().filter(|t| t.kind != TokKind::Doc).collect();
+                let toks: Vec<&Tok> = value.iter().filter(|t| t.kind != TokKind::Doc).collect();
                 if toks.len() == 5
                     && toks[0].is_ident("include_str")
                     && toks[1].is_punct("!")
@@ -7274,8 +7402,8 @@ fn extern_crate_self_name(toks: &[Tok]) -> Option<String> {
 }
 
 struct ItemListInfo {
-    aliases: PrintAliases,
-    macros: MacroDefs,
+    aliases: Rc<PrintAliases>,
+    macros: Rc<MacroDefs>,
     alias_exports: Vec<(String, AliasKind)>,
     /// `#[macro_export]` macros defined in this list.
     macro_exports: Vec<(String, MacroDef)>,
@@ -7300,7 +7428,7 @@ struct ItemListInfo {
 /// a constant environment (no runtime bindings).
 fn eval_const_toks(toks: &[Tok], consts: &BTreeMap<String, ConstVal>) -> Option<ConstVal> {
     let mut scope = AstScope::empty();
-    scope.consts = consts.clone();
+    scope.consts = Rc::new(consts.clone());
     let mut parser = AstParser::new(toks);
     let expr = parser.parse_expr();
     eval_const(&expr, &scope, false)
@@ -7338,11 +7466,7 @@ fn apply_use_const_macro(
                     consts.insert(name.clone(), value.clone());
                     changed = true;
                 }
-                if leaf.is_pub
-                    && !const_exports
-                        .iter()
-                        .any(|(n, v)| n == &name && v == &value)
-                {
+                if leaf.is_pub && !const_exports.iter().any(|(n, v)| n == &name && v == &value) {
                     const_exports.push((name, value));
                     changed = true;
                 }
@@ -7372,11 +7496,7 @@ fn apply_use_const_macro(
             }
             continue;
         }
-        let Some(bound) = leaf
-            .alias
-            .clone()
-            .or_else(|| leaf.path.last().cloned())
-        else {
+        let Some(bound) = leaf.alias.clone().or_else(|| leaf.path.last().cloned()) else {
             continue;
         };
         let joined = leaf.path.join("::");
@@ -7420,12 +7540,12 @@ fn apply_use_const_macro(
             // the bare name for the whole module; an
             // unqualified same-name re-export of a textual
             // definition does not move its textual scope.
-            if leaf.path.len() > 1 || bound != leaf.path.last().cloned().unwrap_or_default() {
-                if macros.get(&bound) != Some(&kind) {
-                    macros.insert(format!("self::{bound}"), kind.clone());
-                    macros.insert(bound.clone(), kind.clone());
-                    changed = true;
-                }
+            if (leaf.path.len() > 1 || bound != leaf.path.last().cloned().unwrap_or_default())
+                && macros.get(&bound) != Some(&kind)
+            {
+                macros.insert(format!("self::{bound}"), kind.clone());
+                macros.insert(bound.clone(), kind.clone());
+                changed = true;
             }
             if leaf.is_pub
                 && !macro_reexports
@@ -7467,7 +7587,7 @@ fn collect_item_list(
     // (name, initializer toks, is_pub, is_static_mut)
     let mut const_items: Vec<(String, Vec<Tok>, bool, bool)> = Vec::new();
     // (name, body toks)
-    let mut child_mods: Vec<(String, Vec<Tok>)> = Vec::new();
+    let mut child_mods: Vec<(String, Vec<Tok>, bool)> = Vec::new();
     let mut depth = 0i32;
     let mut i = 0usize;
     let mut pending_dead = false;
@@ -7478,8 +7598,8 @@ fn collect_item_list(
             if let Some((dead, inner, next)) = attr_dead_at(toks, i) {
                 if inner && dead {
                     return ItemListInfo {
-                        aliases: PrintAliases::new(),
-                        macros: MacroDefs::new(),
+                        aliases: Rc::new(PrintAliases::new()),
+                        macros: Rc::new(MacroDefs::new()),
                         alias_exports: Vec::new(),
                         macro_exports: Vec::new(),
                         all_macro_defs: Vec::new(),
@@ -7586,10 +7706,7 @@ fn collect_item_list(
                     is_static_mut = true;
                     name_idx += 1;
                 }
-                if let Some(name_tok) = toks
-                    .get(name_idx)
-                    .filter(|t| t.kind == TokKind::Ident)
-                {
+                if let Some(name_tok) = toks.get(name_idx).filter(|t| t.kind == TokKind::Ident) {
                     // Capture to the top-level `;`.
                     let mut j = name_idx + 1;
                     let mut inner = 0i32;
@@ -7637,7 +7754,7 @@ fn collect_item_list(
             let name = toks[i + 1].text.clone();
             if let Some(close) = matching_tok(toks, i + 2) {
                 if !pending_dead {
-                    child_mods.push((name, toks[i + 3..close].to_vec()));
+                    child_mods.push((name, toks[i + 3..close].to_vec(), pending_macro_use));
                 }
                 pending_dead = false;
                 pending_macro_export = false;
@@ -7691,11 +7808,7 @@ fn collect_item_list(
             if let Some(value) = eval_const_toks(init, &consts) {
                 consts.insert(format!("self::{name}"), value.clone());
                 consts.insert(name.clone(), value.clone());
-                if *is_pub
-                    && !const_exports
-                        .iter()
-                        .any(|(n, v)| n == name && v == &value)
-                {
+                if *is_pub && !const_exports.iter().any(|(n, v)| n == name && v == &value) {
                     const_exports.push((name.clone(), value));
                 }
                 changed = true;
@@ -7707,7 +7820,7 @@ fn collect_item_list(
     }
     // Inline child modules: qualified exports, constants,
     // fake-macro paths, local std/core shadowing.
-    for (name, body) in &child_mods {
+    for (name, body, macro_use) in &child_mods {
         let child_aliases = transform_registry_super(&aliases);
         let child_macros = transform_registry_super(&macros);
         let mut child_consts = transform_registry_super(&consts);
@@ -7747,10 +7860,7 @@ fn collect_item_list(
             &child_crate_path,
         );
         for (export_name, kind) in &child.alias_exports {
-            aliases.insert(
-                format!("{name}::{export_name}"),
-                PrintAlias { kind: *kind },
-            );
+            aliases.insert(format!("{name}::{export_name}"), PrintAlias { kind: *kind });
             aliases.insert(
                 format!("self::{name}::{export_name}"),
                 PrintAlias { kind: *kind },
@@ -7769,6 +7879,16 @@ fn collect_item_list(
             if ASSERT_FAMILY.contains(&macro_name.as_str()) {
                 shadow_paths.insert(format!("crate::{macro_name}"));
                 shadow_paths.insert(format!("{name}::{macro_name}"));
+            }
+        }
+        if *macro_use {
+            // `#[macro_use] mod child;`: macros defined in the
+            // child are visible by bare name in this module.
+            for (macro_name, kind) in &child.all_macro_defs {
+                macros.insert(macro_name.clone(), kind.clone());
+                if ASSERT_FAMILY.contains(&macro_name.as_str()) {
+                    shadow_paths.insert(macro_name.clone());
+                }
             }
         }
         for (macro_name, kind) in &child.macro_reexports {
@@ -7791,11 +7911,7 @@ fn collect_item_list(
         }
         if matches!(name.as_str(), "std" | "core") {
             for macro_name in ASSERT_FAMILY {
-                if !child
-                    .genuine_std_reexports
-                    .iter()
-                    .any(|n| n == macro_name)
-                {
+                if !child.genuine_std_reexports.iter().any(|n| n == macro_name) {
                     shadow_paths.insert(format!("{name}::{macro_name}"));
                 }
             }
@@ -7840,20 +7956,21 @@ fn collect_item_list(
         }
     }
     loop {
-        let changed = apply_use_leaves(
-            &leaves,
-            &mut aliases,
-            &mut alias_exports,
-            crate_path.as_deref(),
-        ) | apply_module_aliases(&leaves, &extern_self_names, &mut aliases, &mut macros)
-            | apply_use_const_macro(
+        let changed =
+            apply_use_leaves(
                 &leaves,
-                &mut consts,
-                &mut macros,
-                &mut const_exports,
-                &mut macro_reexports,
-                &local_macro_defs,
-            );
+                &mut aliases,
+                &mut alias_exports,
+                crate_path.as_deref(),
+            ) | apply_module_aliases(&leaves, &extern_self_names, &mut aliases, &mut macros)
+                | apply_use_const_macro(
+                    &leaves,
+                    &mut consts,
+                    &mut macros,
+                    &mut const_exports,
+                    &mut macro_reexports,
+                    &local_macro_defs,
+                );
         if !changed {
             break;
         }
@@ -7868,11 +7985,7 @@ fn collect_item_list(
             if let Some(value) = eval_const_toks(init, &consts) {
                 consts.insert(format!("self::{name}"), value.clone());
                 consts.insert(name.clone(), value.clone());
-                if *is_pub
-                    && !const_exports
-                        .iter()
-                        .any(|(n, v)| n == name && v == &value)
-                {
+                if *is_pub && !const_exports.iter().any(|(n, v)| n == name && v == &value) {
                     const_exports.push((name.clone(), value));
                 }
                 changed = true;
@@ -7885,8 +7998,8 @@ fn collect_item_list(
     alias_exports.sort_by(|a, b| a.0.cmp(&b.0));
     alias_exports.dedup();
     ItemListInfo {
-        aliases,
-        macros,
+        aliases: Rc::new(aliases),
+        macros: Rc::new(macros),
         alias_exports,
         macro_exports,
         all_macro_defs,
@@ -8967,7 +9080,10 @@ fn unknown_macro_kind(toks: &[Tok], aliases: &PrintAliases) -> Option<BodyKind> 
         return Some(BodyKind::UnresolvedMacro);
     }
     let std_path = segments.len() == 1
-        || matches!(segments.first().map(|r| r.as_str()), Some("std" | "core" | "alloc"));
+        || matches!(
+            segments.first().map(|r| r.as_str()),
+            Some("std" | "core" | "alloc")
+        );
     if std_path
         && matches!(
             last,
@@ -9740,9 +9856,9 @@ impl AstParser {
                         if attr.is_exact("cfg") {
                             if let Some(args) = &attr.args {
                                 if args.iter().any(|t| t.is_ident("test"))
-                                    && !args.windows(2).any(|w| {
-                                        w[0].is_ident("not") && w[1].is_punct("(")
-                                    })
+                                    && !args
+                                        .windows(2)
+                                        .any(|w| w[0].is_ident("not") && w[1].is_punct("("))
                                 {
                                     cfg_test = true;
                                 }
@@ -9842,9 +9958,19 @@ impl AstParser {
                             n.kind == TokKind::Ident
                                 && matches!(
                                     n.text.as_str(),
-                                    "fn" | "mod" | "impl" | "trait" | "struct" | "enum"
-                                        | "union" | "type" | "static" | "extern" | "use"
-                                        | "async" | "unsafe" | "const"
+                                    "fn" | "mod"
+                                        | "impl"
+                                        | "trait"
+                                        | "struct"
+                                        | "enum"
+                                        | "union"
+                                        | "type"
+                                        | "static"
+                                        | "extern"
+                                        | "use"
+                                        | "async"
+                                        | "unsafe"
+                                        | "const"
                                 )
                         }) =>
                 {
@@ -9873,8 +9999,8 @@ impl AstParser {
         // `const fn` / `const unsafe fn`: a positively
         // const callee never earns runtime-provenance
         // credit (lock section 2.1 const-fn undecidable).
-        let const_fn = (self.pos..look)
-            .any(|i| self.toks.get(i).is_some_and(|t| t.is_ident("const")));
+        let const_fn =
+            (self.pos..look).any(|i| self.toks.get(i).is_some_and(|t| t.is_ident("const")));
         match keyword.as_deref() {
             Some("fn") => {
                 self.pos = look;
@@ -9919,7 +10045,11 @@ impl AstParser {
                         if let Some(close) = matching_tok(&self.toks, self.pos) {
                             self.pos = close + 1;
                             self.eat_punct(";");
-                            return Ast::Item { kind, name: None, init: None };
+                            return Ast::Item {
+                                kind,
+                                name: None,
+                                init: None,
+                            };
                         }
                     }
                     if tok.kind == TokKind::Punct {
@@ -9928,14 +10058,22 @@ impl AstParser {
                             ")" | "]" => depth -= 1,
                             ";" if depth == 0 => {
                                 self.pos += 1;
-                                return Ast::Item { kind, name: None, init: None };
+                                return Ast::Item {
+                                    kind,
+                                    name: None,
+                                    init: None,
+                                };
                             }
                             _ => {}
                         }
                     }
                     self.pos += 1;
                 }
-                return Ast::Item { kind, name: None, init: None };
+                return Ast::Item {
+                    kind,
+                    name: None,
+                    init: None,
+                };
             }
             Some("const") | Some("static") => {
                 // const/static item (not a const block: that is
@@ -9977,7 +10115,11 @@ impl AstParser {
                             }
                         }
                     }
-                    return Ast::Item { kind, name: item_name, init };
+                    return Ast::Item {
+                        kind,
+                        name: item_name,
+                        init,
+                    };
                 }
             }
             _ => {}
@@ -9997,7 +10139,12 @@ impl AstParser {
                 let body = self.toks[open + 1..close].to_vec();
                 self.pos = close + 1;
                 self.eat_punct(";");
-                return Ast::MacroDef { name, body, line, exported: macro_export };
+                return Ast::MacroDef {
+                    name,
+                    body,
+                    line,
+                    exported: macro_export,
+                };
             }
         }
         if self.at_ident("let") {
@@ -10064,8 +10211,7 @@ impl AstParser {
                         if paren == 0 && bracket == 0 && angle <= 0 && !params_seen {
                             params_seen = true;
                             if let Some(close) = matching_tok(&self.toks, self.pos) {
-                                params =
-                                    param_binding_names(&self.toks[self.pos + 1..close]);
+                                params = param_binding_names(&self.toks[self.pos + 1..close]);
                             }
                         }
                         paren += 1;
@@ -10201,14 +10347,18 @@ impl AstParser {
                     }
                     ";" if paren == 0 && bracket == 0 && angle <= 0 => {
                         self.pos += 1;
-                        return Ast::ImplDef { methods: Vec::new() };
+                        return Ast::ImplDef {
+                            methods: Vec::new(),
+                        };
                     }
                     _ => {}
                 }
             }
             self.pos += 1;
         }
-        Ast::ImplDef { methods: Vec::new() }
+        Ast::ImplDef {
+            methods: Vec::new(),
+        }
     }
 
     fn parse_let(&mut self) -> Ast {
@@ -10350,15 +10500,55 @@ fn pattern_binding_names(toks: &[Tok]) -> Vec<String> {
         let name = tok.text.as_str();
         if matches!(
             name,
-            "mut" | "ref" | "true" | "false" | "self" | "Self" | "super" | "crate" | "in"
-                | "if" | "else" | "match" | "let" | "move" | "async" | "unsafe" | "const"
-                | "static" | "fn" | "mod" | "use" | "pub" | "as" | "where" | "dyn" | "impl"
-                | "trait" | "type" | "struct" | "enum" | "union" | "extern" | "return"
-                | "break" | "continue" | "loop" | "while" | "for" | "gen" | "try" | "box"
+            "mut"
+                | "ref"
+                | "true"
+                | "false"
+                | "self"
+                | "Self"
+                | "super"
+                | "crate"
+                | "in"
+                | "if"
+                | "else"
+                | "match"
+                | "let"
+                | "move"
+                | "async"
+                | "unsafe"
+                | "const"
+                | "static"
+                | "fn"
+                | "mod"
+                | "use"
+                | "pub"
+                | "as"
+                | "where"
+                | "dyn"
+                | "impl"
+                | "trait"
+                | "type"
+                | "struct"
+                | "enum"
+                | "union"
+                | "extern"
+                | "return"
+                | "break"
+                | "continue"
+                | "loop"
+                | "while"
+                | "for"
+                | "gen"
+                | "try"
+                | "box"
         ) {
             continue;
         }
-        if !name.chars().next().is_some_and(|c| c == '_' || c.is_lowercase()) {
+        if !name
+            .chars()
+            .next()
+            .is_some_and(|c| c == '_' || c.is_lowercase())
+        {
             continue;
         }
         let prev = if i == 0 { None } else { Some(toks[i - 1]) };
@@ -10878,7 +11068,6 @@ impl AstParser {
                 }
                 "async" => {
                     // async block or async closure.
-                    let line = tok.line;
                     self.pos += 1;
                     self.eat_ident("move");
                     if self.at_punct("{") {
@@ -10899,7 +11088,11 @@ impl AstParser {
                         toks: vec![tok],
                     };
                 }
-                "move" if self.peek_at(1).is_some_and(|t| t.is_punct("|") || t.is_punct("||")) => {
+                "move"
+                    if self
+                        .peek_at(1)
+                        .is_some_and(|t| t.is_punct("|") || t.is_punct("||")) =>
+                {
                     self.pos += 1;
                     return self.parse_closure(false);
                 }
@@ -10939,11 +11132,7 @@ impl AstParser {
             // lifetime arm below.
             return self.parse_path_expr();
         }
-        if tok.is_punct("::")
-            && self
-                .peek_at(1)
-                .is_some_and(|t| t.kind == TokKind::Ident)
-        {
+        if tok.is_punct("::") && self.peek_at(1).is_some_and(|t| t.kind == TokKind::Ident) {
             return self.parse_path_expr();
         }
         if tok.kind == TokKind::Lifetime {
@@ -10978,9 +11167,7 @@ impl AstParser {
                         "(" | "[" | "{" => depth += 1,
                         ")" | "]" | "}" => depth -= 1,
                         "|" if depth == 0 => {
-                            params = param_binding_names(
-                                &self.toks[params_start..self.pos],
-                            );
+                            params = param_binding_names(&self.toks[params_start..self.pos]);
                             self.pos += 1;
                             break;
                         }
@@ -11053,7 +11240,7 @@ impl AstParser {
 
     fn parse_for(&mut self) -> Ast {
         self.pos += 1; // for
-        // Pattern up to `in` at depth 0.
+                       // Pattern up to `in` at depth 0.
         let pat_start = self.pos;
         let mut depth = 0i32;
         while self.pos < self.toks.len() {
@@ -11240,9 +11427,7 @@ impl AstParser {
                     // Path may continue after turbofish:
                     // `Vec::<i32>::new()`.
                     if self.at_punct("::")
-                        && self
-                            .peek_at(1)
-                            .is_some_and(|t| t.kind == TokKind::Ident)
+                        && self.peek_at(1).is_some_and(|t| t.kind == TokKind::Ident)
                     {
                         self.pos += 1;
                         continue;
@@ -11339,7 +11524,10 @@ fn is_empty_iter_toks(toks: &[Tok]) -> bool {
         && toks[toks.len() - 1].is_punct("]")
         && toks[toks.len() - 3].is_punct(";")
         && toks[toks.len() - 2].kind == TokKind::Number
-        && toks[toks.len() - 2].text.trim_end_matches(|c: char| c.is_alphabetic()) == "0"
+        && toks[toks.len() - 2]
+            .text
+            .trim_end_matches(|c: char| c.is_alphabetic())
+            == "0"
     {
         return true;
     }
@@ -11379,9 +11567,7 @@ fn is_empty_iter_toks(toks: &[Tok]) -> bool {
                             None
                         }
                     };
-                    if let (Some(a), Some(b)) =
-                        (parse_num(&toks[..i]), parse_num(&toks[i + 1..]))
-                    {
+                    if let (Some(a), Some(b)) = (parse_num(&toks[..i]), parse_num(&toks[i + 1..])) {
                         return if tok.text == ".." { a >= b } else { a > b };
                     }
                     return false;
@@ -11452,20 +11638,20 @@ impl Quality {
 
 #[derive(Clone)]
 struct AstScope {
-    shadow: BTreeSet<String>,
-    shadow_modules: BTreeSet<String>,
+    shadow: Rc<BTreeSet<String>>,
+    shadow_modules: Rc<BTreeSet<String>>,
     /// Qualified macro paths resolving to a local fake
     /// (`std::assert` under a local `mod std`, re-exported
     /// assert macros): invoking them is shadowed, never
     /// std credit.
-    shadow_paths: BTreeSet<String>,
-    renamed: BTreeSet<String>,
+    shadow_paths: Rc<BTreeSet<String>>,
+    renamed: Rc<BTreeSet<String>>,
     /// Direct renamed std/core assert-family imports:
     /// bound name -> genuine macro name (root 8 whitelist).
-    renamed_std: BTreeMap<String, String>,
+    renamed_std: Rc<BTreeMap<String, String>>,
     /// Explicit genuine std/core assert-family imports by
     /// bound name; an explicit import wins over a glob.
-    explicit_std: BTreeSet<String>,
+    explicit_std: Rc<BTreeSet<String>>,
     glob_unknown: bool,
     /// A glob import whose source module positively defines
     /// or imports an assert-family macro (named shadow).
@@ -11481,10 +11667,10 @@ struct AstScope {
     /// Positively runtime-dependent bindings (parameters,
     /// pattern bindings from runtime scrutinees/iterators,
     /// lets from runtime-decided expressions, black_box).
-    runtime: BTreeSet<String>,
+    runtime: Rc<BTreeSet<String>>,
     /// Lets whose initializer was computed in-body (not a
     /// literal / named const): decided operand boundary.
-    computed_lets: BTreeSet<String>,
+    computed_lets: Rc<BTreeSet<String>>,
     /// Enclosing context positively decided live (root 8
     /// inversion): false under an undecidable condition,
     /// guard, scrutinee, iterator or pattern, where no
@@ -11497,167 +11683,185 @@ struct AstScope {
     undecided_context: Option<String>,
     /// Same-file helper fns by path as written from here
     /// (root 8 helper whitelist), plus `impl::<method>`.
-    helper_fns: BTreeMap<String, (Vec<Ast>, Vec<String>)>,
+    helper_fns: Rc<BTreeMap<String, (Rc<Vec<Ast>>, Vec<String>)>>,
     /// Let-bound unit-struct / struct-literal variables,
     /// for impl-method call resolution.
-    struct_vars: BTreeSet<String>,
-    aliases: PrintAliases,
-    macros: MacroDefs,
-    local_fns: BTreeMap<String, (Vec<Ast>, AstScope, Vec<String>)>,
-    mod_fns: BTreeMap<String, (Vec<Ast>, AstScope, Vec<String>)>,
-    impl_methods: BTreeMap<String, (Vec<Ast>, Vec<String>)>,
-    closures: BTreeMap<String, (Ast, AstScope)>,
-    called: BTreeSet<String>,
+    struct_vars: Rc<BTreeSet<String>>,
+    aliases: Rc<PrintAliases>,
+    macros: Rc<MacroDefs>,
+    local_fns: Rc<BTreeMap<String, (Rc<Vec<Ast>>, Rc<AstScope>, Vec<String>)>>,
+    mod_fns: Rc<BTreeMap<String, (Rc<Vec<Ast>>, Rc<AstScope>, Vec<String>)>>,
+    impl_methods: Rc<BTreeMap<String, (Rc<Vec<Ast>>, Vec<String>)>>,
+    closures: Rc<BTreeMap<String, (Rc<Ast>, Rc<AstScope>)>>,
+    called: Rc<BTreeSet<String>>,
     should_panic: bool,
     is_doctest: bool,
-    hidden_lines: BTreeSet<usize>,
-    visiting: BTreeSet<String>,
+    hidden_lines: Rc<BTreeSet<usize>>,
+    visiting: Rc<BTreeSet<String>>,
     /// Named constant items in scope, keyed by path as
-    /// written from the current module.
-    consts: BTreeMap<String, ConstVal>,
+    /// written from the current module. Rc-shared: cloning a
+    /// scope must not clone every const value (huge const
+    /// arrays made analysis quadratic, 2026-12-30).
+    consts: Rc<BTreeMap<String, ConstVal>>,
     /// `let` bindings with a constant-known value.
-    lets: BTreeMap<String, ConstVal>,
+    lets: Rc<BTreeMap<String, ConstVal>>,
     /// Mutable `let` names among `lets` (invalidated by
     /// unknown calls / closure capture).
-    mut_lets: BTreeSet<String>,
+    mut_lets: Rc<BTreeSet<String>>,
     /// Runtime bindings shadowing outer constants.
-    unknown: BTreeSet<String>,
+    unknown: Rc<BTreeSet<String>>,
     /// Positively known `const fn` names (repair3): a call
     /// to one never earns runtime-provenance credit.
-    const_fns: BTreeSet<String>,
+    const_fns: Rc<BTreeSet<String>>,
     /// Positively known `const`/`static` item names, even
     /// when the value is unevaluable: field/index/method
     /// on one is const-derived, never provenance.
-    const_names: BTreeSet<String>,
+    const_names: Rc<BTreeSet<String>>,
     /// Lets/pattern bindings derived only from a
     /// const-containing expression (literal, named const,
     /// constructor of consts): an operation on one does
     /// not earn provenance credit.
-    const_derived: BTreeSet<String>,
+    const_derived: Rc<BTreeSet<String>>,
     /// Mutable let bindings: a method/field/index on one
     /// is a runtime operation on stateful value, even
     /// when constructed from literal arguments.
-    mut_bindings: BTreeSet<String>,
+    mut_bindings: Rc<BTreeSet<String>>,
     /// Bindings whose value came from a runtime-provenance
     /// operation (call/method/`?`/field/index/iterator),
     /// as opposed to a parameter/black_box runtime value:
     /// arithmetic/comparison provenance propagates only
     /// from these (nonlinear runtime arithmetic alone is
     /// the DMIR8 residue, still undecidable).
-    provenance: BTreeSet<String>,
+    provenance: Rc<BTreeSet<String>>,
     /// Bindings positively typed `dyn Trait` (let type
     /// ascription or cast): method dispatch on one is
     /// indirect, loud undecidable, never provenance.
-    dyn_bindings: BTreeSet<String>,
+    dyn_bindings: Rc<BTreeSet<String>>,
     /// Known std container/iterator/option/result/string
     /// state built and mutated only from const-derived
     /// inputs: operations on it earn no provenance even
     /// when mutable (attempt2 stateful class).
-    std_state: BTreeSet<String>,
+    std_state: Rc<BTreeSet<String>>,
     /// Identity aliases: `let u = v;` / `let u = v + 0;`
     /// maps u -> v for reflexive comparison refusal.
-    identity_alias: BTreeMap<String, String>,
+    identity_alias: Rc<BTreeMap<String, String>>,
     /// Import aliases bound name -> original joined path
     /// (`use crate::one as uno`), for resolved-body and
     /// pure-std provenance decisions.
-    helper_aliases: BTreeMap<String, String>,
+    helper_aliases: Rc<BTreeMap<String, String>>,
 }
 
 impl AstScope {
     fn empty() -> AstScope {
         AstScope {
-            shadow: BTreeSet::new(),
-            shadow_modules: BTreeSet::new(),
-            shadow_paths: BTreeSet::new(),
-            renamed: BTreeSet::new(),
-            renamed_std: BTreeMap::new(),
-            explicit_std: BTreeSet::new(),
+            shadow: Rc::new(BTreeSet::new()),
+            shadow_modules: Rc::new(BTreeSet::new()),
+            shadow_paths: Rc::new(BTreeSet::new()),
+            renamed: Rc::new(BTreeSet::new()),
+            renamed_std: Rc::new(BTreeMap::new()),
+            explicit_std: Rc::new(BTreeSet::new()),
             glob_unknown: false,
             glob_shadow: false,
             glob_super: false,
             parent_glob: GlobClearance::unknown(),
             root_glob: GlobClearance::unknown(),
             own_glob: GlobClearance::unknown(),
-            runtime: BTreeSet::new(),
-            computed_lets: BTreeSet::new(),
+            runtime: Rc::new(BTreeSet::new()),
+            computed_lets: Rc::new(BTreeSet::new()),
             live_decided: true,
             conditional: false,
             undecided_context: None,
-            helper_fns: BTreeMap::new(),
-            struct_vars: BTreeSet::new(),
-            aliases: PrintAliases::new(),
-            macros: MacroDefs::new(),
-            local_fns: BTreeMap::new(),
-            mod_fns: BTreeMap::new(),
-            impl_methods: BTreeMap::new(),
-            closures: BTreeMap::new(),
-            called: BTreeSet::new(),
+            helper_fns: Rc::new(BTreeMap::new()),
+            struct_vars: Rc::new(BTreeSet::new()),
+            aliases: Rc::new(PrintAliases::new()),
+            macros: Rc::new(MacroDefs::new()),
+            local_fns: Rc::new(BTreeMap::new()),
+            mod_fns: Rc::new(BTreeMap::new()),
+            impl_methods: Rc::new(BTreeMap::new()),
+            closures: Rc::new(BTreeMap::new()),
+            called: Rc::new(BTreeSet::new()),
             should_panic: false,
             is_doctest: false,
-            hidden_lines: BTreeSet::new(),
-            visiting: BTreeSet::new(),
-            consts: BTreeMap::new(),
-            lets: BTreeMap::new(),
-            mut_lets: BTreeSet::new(),
-            unknown: BTreeSet::new(),
-            const_fns: BTreeSet::new(),
-            const_names: BTreeSet::new(),
-            const_derived: BTreeSet::new(),
-            mut_bindings: BTreeSet::new(),
-            provenance: BTreeSet::new(),
-            dyn_bindings: BTreeSet::new(),
-            std_state: BTreeSet::new(),
-            identity_alias: BTreeMap::new(),
-            helper_aliases: BTreeMap::new(),
+            hidden_lines: Rc::new(BTreeSet::new()),
+            visiting: Rc::new(BTreeSet::new()),
+            consts: Rc::new(BTreeMap::new()),
+            lets: Rc::new(BTreeMap::new()),
+            mut_lets: Rc::new(BTreeSet::new()),
+            unknown: Rc::new(BTreeSet::new()),
+            const_fns: Rc::new(BTreeSet::new()),
+            const_names: Rc::new(BTreeSet::new()),
+            const_derived: Rc::new(BTreeSet::new()),
+            mut_bindings: Rc::new(BTreeSet::new()),
+            provenance: Rc::new(BTreeSet::new()),
+            dyn_bindings: Rc::new(BTreeSet::new()),
+            std_state: Rc::new(BTreeSet::new()),
+            identity_alias: Rc::new(BTreeMap::new()),
+            helper_aliases: Rc::new(BTreeMap::new()),
         }
     }
 
-    fn snapshot(&self) -> AstScope {
+    fn snapshot(&mut self) -> AstScope {
+        // Take the body registries out before cloning: they are
+        // cleared in the snapshot, and cloning every registered
+        // fn body per definition made analysis quadratic in
+        // file size (whole-crates gate >20 min, 2026-12-30).
+        let local_fns = std::mem::take(&mut self.local_fns);
+        let mod_fns = std::mem::take(&mut self.mod_fns);
+        let closures = std::mem::take(&mut self.closures);
         let mut scope = self.clone();
+        self.local_fns = local_fns;
+        self.mod_fns = mod_fns;
+        self.closures = closures;
         // Definitions capture the macro/import/constant-item
         // scope at their definition point; nested definition
         // registries are re-collected from the body itself
         // when analysed. Outer `let` bindings are not visible
         // inside a nested fn/mod fn.
-        scope.local_fns.clear();
-        scope.mod_fns.clear();
-        scope.closures.clear();
-        scope.called.clear();
-        scope.lets.clear();
-        scope.mut_lets.clear();
-        scope.unknown.clear();
-        scope.runtime.clear();
-        scope.computed_lets.clear();
-        scope.struct_vars.clear();
-        scope.const_derived.clear();
-        scope.mut_bindings.clear();
-        scope.provenance.clear();
-        scope.dyn_bindings.clear();
-        scope.std_state.clear();
-        scope.identity_alias.clear();
+        Rc::make_mut(&mut scope.local_fns).clear();
+        Rc::make_mut(&mut scope.mod_fns).clear();
+        Rc::make_mut(&mut scope.closures).clear();
+        Rc::make_mut(&mut scope.called).clear();
+        Rc::make_mut(&mut scope.lets).clear();
+        Rc::make_mut(&mut scope.mut_lets).clear();
+        Rc::make_mut(&mut scope.unknown).clear();
+        Rc::make_mut(&mut scope.runtime).clear();
+        Rc::make_mut(&mut scope.computed_lets).clear();
+        Rc::make_mut(&mut scope.struct_vars).clear();
+        Rc::make_mut(&mut scope.const_derived).clear();
+        Rc::make_mut(&mut scope.mut_bindings).clear();
+        Rc::make_mut(&mut scope.provenance).clear();
+        Rc::make_mut(&mut scope.dyn_bindings).clear();
+        Rc::make_mut(&mut scope.std_state).clear();
+        Rc::make_mut(&mut scope.identity_alias).clear();
         scope
     }
-    fn snapshot_closure(&self) -> AstScope {
+    fn snapshot_closure(&mut self) -> AstScope {
+        let local_fns = std::mem::take(&mut self.local_fns);
+        let mod_fns = std::mem::take(&mut self.mod_fns);
+        let closures = std::mem::take(&mut self.closures);
         let mut scope = self.clone();
-        scope.local_fns.clear();
-        scope.mod_fns.clear();
-        scope.closures.clear();
-        scope.called.clear();
+        self.local_fns = local_fns;
+        self.mod_fns = mod_fns;
+        self.closures = closures;
+        Rc::make_mut(&mut scope.local_fns).clear();
+        Rc::make_mut(&mut scope.mod_fns).clear();
+        Rc::make_mut(&mut scope.closures).clear();
+        Rc::make_mut(&mut scope.called).clear();
         // Immutable captured lets keep their known value;
         // mutable captures may change before the call.
         let mut_names: Vec<String> = scope.mut_lets.iter().cloned().collect();
         for name in &mut_names {
-            scope.lets.remove(name);
-            scope.runtime.remove(name);
-            scope.computed_lets.remove(name);
-            scope.const_derived.remove(name);
-            scope.provenance.remove(name);
-            scope.dyn_bindings.remove(name);
-            scope.std_state.remove(name);
-            scope.identity_alias.remove(name);
-            scope.unknown.insert(name.clone());
+            Rc::make_mut(&mut scope.lets).remove(name);
+            Rc::make_mut(&mut scope.runtime).remove(name);
+            Rc::make_mut(&mut scope.computed_lets).remove(name);
+            Rc::make_mut(&mut scope.const_derived).remove(name);
+            Rc::make_mut(&mut scope.provenance).remove(name);
+            Rc::make_mut(&mut scope.dyn_bindings).remove(name);
+            Rc::make_mut(&mut scope.std_state).remove(name);
+            Rc::make_mut(&mut scope.identity_alias).remove(name);
+            Rc::make_mut(&mut scope.unknown).insert(name.clone());
         }
-        scope.mut_lets.clear();
+        Rc::make_mut(&mut scope.mut_lets).clear();
         scope
     }
 }
@@ -11677,7 +11881,11 @@ struct GlobClearance {
 
 impl GlobClearance {
     fn unknown() -> GlobClearance {
-        GlobClearance { known: false, clear: false, has_assert: false }
+        GlobClearance {
+            known: false,
+            clear: false,
+            has_assert: false,
+        }
     }
 }
 
@@ -11716,15 +11924,20 @@ fn import_shadow_sets(
             continue;
         }
         if leaf.glob {
-            let clearance = match leaf.path.iter().map(|s| s.as_str()).collect::<Vec<_>>().as_slice() {
+            let clearance = match leaf
+                .path
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .as_slice()
+            {
                 ["std"] | ["core"] | ["alloc"] => continue,
                 ["super"] => parent,
                 ["crate"] => root,
                 ["self"] => own,
                 _ => GlobClearance::unknown(),
             };
-            if leaf.path.iter().map(|x| x.as_str()).collect::<Vec<_>>() == ["super"]
-                && parent.known
+            if leaf.path.iter().map(|x| x.as_str()).collect::<Vec<_>>() == ["super"] && parent.known
             {
                 out.glob_super = true;
             }
@@ -11737,11 +11950,7 @@ fn import_shadow_sets(
             }
             continue;
         }
-        let Some(bound) = leaf
-            .alias
-            .clone()
-            .or_else(|| leaf.path.last().cloned())
-        else {
+        let Some(bound) = leaf.alias.clone().or_else(|| leaf.path.last().cloned()) else {
             continue;
         };
         let last = leaf.path.last().map(|s| s.as_str()).unwrap_or("");
@@ -11754,13 +11963,27 @@ fn import_shadow_sets(
             && leaf.path.len() == 2
             && matches!(
                 last,
-                "assert" | "assert_eq" | "assert_ne" | "panic" | "debug_assert"
-                    | "debug_assert_eq" | "debug_assert_ne" | "println" | "eprintln" | "print"
-                    | "eprint" | "dbg"
+                "assert"
+                    | "assert_eq"
+                    | "assert_ne"
+                    | "panic"
+                    | "debug_assert"
+                    | "debug_assert_eq"
+                    | "debug_assert_ne"
+                    | "println"
+                    | "eprintln"
+                    | "print"
+                    | "eprint"
+                    | "dbg"
             );
         if matches!(
             bound.as_str(),
-            "assert" | "assert_eq" | "assert_ne" | "panic" | "debug_assert" | "debug_assert_eq"
+            "assert"
+                | "assert_eq"
+                | "assert_ne"
+                | "panic"
+                | "debug_assert"
+                | "debug_assert_eq"
                 | "debug_assert_ne"
         ) {
             if genuine_std && bound == last {
@@ -11773,8 +11996,13 @@ fn import_shadow_sets(
         } else if genuine_std
             && matches!(
                 last,
-                "assert" | "assert_eq" | "assert_ne" | "panic" | "debug_assert"
-                    | "debug_assert_eq" | "debug_assert_ne"
+                "assert"
+                    | "assert_eq"
+                    | "assert_ne"
+                    | "panic"
+                    | "debug_assert"
+                    | "debug_assert_eq"
+                    | "debug_assert_ne"
             )
         {
             out.renamed_std.insert(bound.clone(), last.to_string());
@@ -11796,15 +12024,20 @@ fn import_shadow_sets(
 
 impl AstScope {
     fn apply_import_shadow(&mut self, sets: ImportShadowSets) {
-        self.shadow.extend(sets.shadow);
-        self.shadow_modules.extend(sets.shadow_modules);
-        self.renamed.extend(sets.renamed);
-        self.renamed_std.extend(sets.renamed_std);
-        self.explicit_std.extend(sets.explicit_std);
+        Rc::make_mut(&mut self.shadow).extend(sets.shadow.iter().cloned());
+        Rc::make_mut(&mut self.shadow_modules).extend(sets.shadow_modules.iter().cloned());
+        Rc::make_mut(&mut self.renamed).extend(sets.renamed.iter().cloned());
+        Rc::make_mut(&mut self.renamed_std)
+            .extend(sets.renamed_std.iter().map(|(k, v)| (k.clone(), v.clone())));
+        Rc::make_mut(&mut self.explicit_std).extend(sets.explicit_std.iter().cloned());
         self.glob_unknown |= sets.glob_unknown;
         self.glob_shadow |= sets.glob_shadow;
         self.glob_super |= sets.glob_super;
-        self.helper_aliases.extend(sets.helper_aliases);
+        Rc::make_mut(&mut self.helper_aliases).extend(
+            sets.helper_aliases
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone())),
+        );
     }
 }
 
@@ -11862,7 +12095,9 @@ fn module_glob_clearance_toks(
         }
         if depth == 0
             && tok.is_ident("use")
-            && !toks.get(i.wrapping_sub(1)).is_some_and(|t| t.is_punct("::"))
+            && !toks
+                .get(i.wrapping_sub(1))
+                .is_some_and(|t| t.is_punct("::"))
         {
             let mut j = i + 1;
             let mut inner = 0i32;
@@ -11930,7 +12165,9 @@ fn module_glob_clearance_ast(
                     *has_assert = true;
                 }
                 Ast::ModDef { body, .. } => scan(body, has_assert),
-                Ast::Item { init: Some(inner), .. } => {
+                Ast::Item {
+                    init: Some(inner), ..
+                } => {
                     if let Ast::ModDef { body, .. } = inner.as_ref() {
                         scan(body, has_assert);
                     }
@@ -11987,21 +12224,46 @@ fn ast_has_candidate(ast: &Ast) -> bool {
             let last = path.last().map(|s| s.as_str()).unwrap_or("");
             matches!(
                 last,
-                "assert" | "assert_eq" | "assert_ne" | "panic" | "debug_assert"
-                    | "debug_assert_eq" | "debug_assert_ne" | "unreachable" | "todo"
+                "assert"
+                    | "assert_eq"
+                    | "assert_ne"
+                    | "panic"
+                    | "debug_assert"
+                    | "debug_assert_eq"
+                    | "debug_assert_ne"
+                    | "unreachable"
+                    | "todo"
                     | "unimplemented"
             ) || !matches!(
                 last,
-                "println" | "eprintln" | "print" | "eprint" | "dbg" | "vec" | "format"
-                    | "concat" | "env" | "option_env" | "include_str" | "include_bytes"
-                    | "file" | "line" | "column" | "module_path" | "stringify" | "cfg"
+                "println"
+                    | "eprintln"
+                    | "print"
+                    | "eprint"
+                    | "dbg"
+                    | "vec"
+                    | "format"
+                    | "concat"
+                    | "env"
+                    | "option_env"
+                    | "include_str"
+                    | "include_bytes"
+                    | "file"
+                    | "line"
+                    | "column"
+                    | "module_path"
+                    | "stringify"
+                    | "cfg"
                     | "matches"
             )
         }
-        Ast::Seq(items) | Ast::Block(items) | Ast::UnsafeBlock(items) | Ast::ConstBlock(items)
-        | Ast::AsyncBlock(items) | Ast::Tuple(items) | Ast::Array(items) => {
-            items.iter().any(ast_has_candidate)
-        }
+        Ast::Seq(items)
+        | Ast::Block(items)
+        | Ast::UnsafeBlock(items)
+        | Ast::ConstBlock(items)
+        | Ast::AsyncBlock(items)
+        | Ast::Tuple(items)
+        | Ast::Array(items) => items.iter().any(ast_has_candidate),
         Ast::If { cond, then, els } => {
             ast_has_candidate(cond)
                 || ast_has_candidate(then)
@@ -12036,9 +12298,7 @@ fn ast_has_candidate(ast: &Ast) -> bool {
             rhs.as_deref().is_some_and(ast_has_candidate)
                 || else_block.as_deref().is_some_and(ast_has_candidate)
         }
-        Ast::Assign { lhs, rhs, .. } => {
-            ast_has_candidate(lhs) || ast_has_candidate(rhs)
-        }
+        Ast::Assign { lhs, rhs, .. } => ast_has_candidate(lhs) || ast_has_candidate(rhs),
         Ast::Return(expr) => expr.as_deref().is_some_and(ast_has_candidate),
         Ast::Item { init, .. } => init.as_deref().is_some_and(ast_has_candidate),
         Ast::Unsupported { toks, .. } => toks.windows(2).any(|w| {
@@ -12051,63 +12311,8 @@ fn ast_has_candidate(ast: &Ast) -> bool {
         }),
         Ast::Binary { lhs, rhs, .. } => ast_has_candidate(lhs) || ast_has_candidate(rhs),
         Ast::Unary { expr, .. } => ast_has_candidate(expr),
-        Ast::Question(expr) | Ast::Await(expr) | Ast::AttrDead(expr) => {
-            ast_has_candidate(expr)
-        }
+        Ast::Question(expr) | Ast::Await(expr) | Ast::AttrDead(expr) => ast_has_candidate(expr),
         _ => false,
-    }
-}
-
-/// Literal boolean value of an AST condition, when decidable
-/// from literal tokens alone (`true`, `!false`, `(true)`,
-/// `true && false`, `false || true`).
-fn ast_literal_bool(ast: &Ast) -> Option<bool> {
-    match ast {
-        Ast::Leaf(toks) => literal_bool_toks(toks),
-        Ast::Unary { op, expr } if op == "!" => ast_literal_bool(expr).map(|v| !v),
-        Ast::Binary { op, lhs, rhs } if op == "&&" => {
-            match (ast_literal_bool(lhs), ast_literal_bool(rhs)) {
-                (Some(false), _) | (_, Some(false)) => Some(false),
-                (Some(true), Some(true)) => Some(true),
-                _ => None,
-            }
-        }
-        Ast::Binary { op, lhs, rhs } if op == "||" => {
-            match (ast_literal_bool(lhs), ast_literal_bool(rhs)) {
-                (Some(true), _) | (_, Some(true)) => Some(true),
-                (Some(false), Some(false)) => Some(false),
-                _ => None,
-            }
-        }
-        Ast::MacroCall { path, args, .. }
-            if path.last().is_some_and(|s| s == "cfg") =>
-        {
-            cfg_tok_value(args)
-        }
-        _ => None,
-    }
-}
-
-fn ast_literal_value(ast: &Ast) -> Option<String> {
-    match ast {
-        Ast::Leaf(toks) if is_literal_toks(toks) => Some(
-            toks.iter()
-                .filter(|t| t.kind != TokKind::Doc)
-                .map(|t| format!("{:?}:{}", t.kind, t.text))
-                .collect::<Vec<_>>()
-                .join(" "),
-        ),
-        Ast::Unary { op, expr } if op == "-" => {
-            ast_literal_value(expr).map(|v| format!("-{v}"))
-        }
-        Ast::Tuple(items) | Ast::Array(items) => {
-            let mut parts = Vec::new();
-            for item in items {
-                parts.push(ast_literal_value(item)?);
-            }
-            Some(format!("[{}]", parts.join(",")))
-        }
-        _ => None,
     }
 }
 
@@ -12190,7 +12395,7 @@ fn const_val_encode(value: &ConstVal) -> String {
 }
 
 fn const_val_decode(text: &str) -> Option<ConstVal> {
-    fn take_len<'a>(tail: &mut &'a str) -> Option<usize> {
+    fn take_len(tail: &mut &str) -> Option<usize> {
         let end = tail.find(':')?;
         let len: usize = tail[..end].parse().ok()?;
         *tail = &tail[end + 1..];
@@ -12285,16 +12490,11 @@ fn const_number(text: &str) -> Option<ConstVal> {
     let lower = cleaned.to_lowercase();
     for (prefix, radix) in [("0x", 16), ("0o", 8), ("0b", 2)] {
         if let Some(rest) = lower.strip_prefix(prefix) {
-            let digits: String = rest
-                .chars()
-                .take_while(|c| c.is_digit(radix))
-                .collect();
+            let digits: String = rest.chars().take_while(|c| c.is_digit(radix)).collect();
             if digits.is_empty() {
                 return None;
             }
-            return i128::from_str_radix(&digits, radix)
-                .ok()
-                .map(ConstVal::Int);
+            return i128::from_str_radix(&digits, radix).ok().map(ConstVal::Int);
         }
     }
     // Strip an integer/float type suffix.
@@ -12329,8 +12529,7 @@ fn const_compare(lhs: &ConstVal, rhs: &ConstVal) -> Option<std::cmp::Ordering> {
         (ConstVal::Int(a), ConstVal::Int(b)) => Some(a.cmp(b)),
         (ConstVal::Str(a), ConstVal::Str(b)) => Some(a.cmp(b)),
         (ConstVal::Char(a), ConstVal::Char(b)) => Some(a.cmp(b)),
-        (ConstVal::Tuple(a), ConstVal::Tuple(b))
-        | (ConstVal::Array(a), ConstVal::Array(b)) => {
+        (ConstVal::Tuple(a), ConstVal::Tuple(b)) | (ConstVal::Array(a), ConstVal::Array(b)) => {
             if a.len() != b.len() {
                 return None;
             }
@@ -12411,6 +12610,294 @@ fn const_lookup(path: &[String], scope: &AstScope, direct: bool) -> Option<Const
     None
 }
 
+/// Memoized helper-body analysis (2026-12-30): helper
+/// call DAGs in huge files were re-analyzed exponentially
+/// (depth >70, visiting 12-16, self-scan >300s). Key =
+/// body identity + visiting set + flags + Rc identity of
+/// every registry the inner scope inherits; entries pin
+/// those Rcs so a freed allocation address can never be
+/// reused by a different registry inside one file scan.
+/// Cleared at every `scan_rust_source_ctx` entry.
+type HelperCacheKey = (
+    usize,
+    Vec<String>,
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+    Vec<usize>,
+);
+thread_local! {
+    /// Incremented at every recursion cut; a helper
+    /// analysis that hit no cut is independent of the
+    /// visiting set and may be cached without it.
+    static RECURSION_CUTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static HELPER_CACHE: std::cell::RefCell<
+        std::collections::HashMap<
+            HelperCacheKey,
+            (Quality, Vec<String>, Vec<std::rc::Rc<dyn std::any::Any>>),
+        >,
+    > = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn body_referenced_names(body: &Rc<Vec<Ast>>) -> Rc<BTreeSet<String>> {
+    thread_local! {
+        static MEMO: std::cell::RefCell<
+            std::collections::HashMap<usize, (Rc<BTreeSet<String>>, Rc<Vec<Ast>>)>,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    let ptr = Rc::as_ptr(body) as usize;
+    if let Some((names, _pin)) = MEMO.with(|memo| memo.borrow().get(&ptr).cloned()) {
+        return names;
+    }
+    // Over-approximate referenced identifiers from the
+    // Debug rendering: extra names only widen the
+    // fingerprint, never narrow it.
+    let debug = format!("{body:?}");
+    let mut names = BTreeSet::new();
+    let mut current = String::new();
+    for ch in debug.chars() {
+        if ch.is_alphanumeric() || ch == '_' {
+            current.push(ch);
+        } else if current.len() > 1 {
+            names.insert(std::mem::take(&mut current));
+        } else {
+            current.clear();
+        }
+    }
+    if current.len() > 1 {
+        names.insert(current);
+    }
+    let names = Rc::new(names);
+    MEMO.with(|memo| {
+        memo.borrow_mut().insert(ptr, (names.clone(), body.clone()));
+    });
+    names
+}
+
+fn body_reachable_helper_keys(scope: &AstScope, body: &Rc<Vec<Ast>>) -> Rc<BTreeSet<String>> {
+    thread_local! {
+        static MEMO: std::cell::RefCell<
+            std::collections::HashMap<
+                (usize, usize),
+                (Rc<BTreeSet<String>>, Rc<Vec<Ast>>, Rc<dyn std::any::Any>),
+            >,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    let memo_key = (
+        Rc::as_ptr(body) as usize,
+        Rc::as_ptr(&scope.helper_fns) as usize,
+    );
+    if let Some((keys, _pin, _pin2)) = MEMO.with(|memo| memo.borrow().get(&memo_key).cloned()) {
+        return keys;
+    }
+    // Transitive closure over helper keys referenced (by
+    // last segment, over-approximate) from the body.
+    let mut reachable: BTreeSet<String> = BTreeSet::new();
+    let mut stack: Vec<Rc<Vec<Ast>>> = vec![body.clone()];
+    let mut seen_bodies: BTreeSet<usize> = BTreeSet::new();
+    while let Some(current) = stack.pop() {
+        if !seen_bodies.insert(Rc::as_ptr(&current) as usize) {
+            continue;
+        }
+        let names = body_referenced_names(&current);
+        for (key, (inner_body, _params)) in scope.helper_fns.iter() {
+            let last = key.rsplit("::").next().unwrap_or(key);
+            if names.contains(last) && reachable.insert(key.clone()) {
+                stack.push(inner_body.clone());
+            }
+        }
+    }
+    let reachable = Rc::new(reachable);
+    MEMO.with(|memo| {
+        memo.borrow_mut().insert(
+            memo_key,
+            (
+                reachable.clone(),
+                body.clone(),
+                scope.helper_fns.clone() as Rc<dyn std::any::Any>,
+            ),
+        );
+    });
+    reachable
+}
+
+fn scope_registry_fingerprint(scope: &AstScope, body: &Rc<Vec<Ast>>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    // Fingerprint only registry entries the body can
+    // reference (by full key or last path segment): whole
+    // registries mutate during analysis, so whole-map
+    // fingerprints almost never repeat (2026-12-30).
+    thread_local! {
+        static FP_MEMO: std::cell::RefCell<
+            std::collections::HashMap<Vec<usize>, (u64, Vec<Rc<dyn std::any::Any>>)>,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    let memo_key = vec![
+        Rc::as_ptr(body) as usize,
+        Rc::as_ptr(&scope.helper_fns) as usize,
+        Rc::as_ptr(&scope.macros) as usize,
+        Rc::as_ptr(&scope.aliases) as usize,
+        Rc::as_ptr(&scope.consts) as usize,
+        Rc::as_ptr(&scope.local_fns) as usize,
+        Rc::as_ptr(&scope.mod_fns) as usize,
+        Rc::as_ptr(&scope.impl_methods) as usize,
+        Rc::as_ptr(&scope.shadow) as usize,
+        Rc::as_ptr(&scope.shadow_modules) as usize,
+        Rc::as_ptr(&scope.shadow_paths) as usize,
+        Rc::as_ptr(&scope.renamed) as usize,
+        Rc::as_ptr(&scope.renamed_std) as usize,
+        Rc::as_ptr(&scope.explicit_std) as usize,
+        Rc::as_ptr(&scope.const_fns) as usize,
+        Rc::as_ptr(&scope.const_names) as usize,
+        Rc::as_ptr(&scope.helper_aliases) as usize,
+    ];
+    if let Some((fp, _pins)) = FP_MEMO.with(|memo| memo.borrow().get(&memo_key).cloned()) {
+        return fp;
+    }
+    let names = body_referenced_names(body);
+    let relevant = |key: &str| {
+        names.contains(key)
+            || key
+                .rsplit("::")
+                .next()
+                .is_some_and(|last| names.contains(last))
+    };
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for (name, (inner_body, params)) in scope.helper_fns.iter() {
+        if relevant(name) {
+            name.hash(&mut hasher);
+            (Rc::as_ptr(inner_body) as usize).hash(&mut hasher);
+            params.hash(&mut hasher);
+        }
+    }
+    for (name, def) in scope.macros.iter() {
+        if relevant(name) {
+            name.hash(&mut hasher);
+            macro_def_encode(def).hash(&mut hasher);
+        }
+    }
+    for (name, alias) in scope.aliases.iter() {
+        if relevant(name) {
+            name.hash(&mut hasher);
+            format!("{:?}", alias.kind).hash(&mut hasher);
+        }
+    }
+    for (name, value) in scope.consts.iter() {
+        if relevant(name) {
+            name.hash(&mut hasher);
+            format!("{value:?}").hash(&mut hasher);
+        }
+    }
+    for (name, (inner_body, _snapshot, params)) in scope.local_fns.iter() {
+        if relevant(name) {
+            name.hash(&mut hasher);
+            (Rc::as_ptr(inner_body) as usize).hash(&mut hasher);
+            params.hash(&mut hasher);
+        }
+    }
+    for (name, (inner_body, _snapshot, params)) in scope.mod_fns.iter() {
+        if relevant(name) {
+            name.hash(&mut hasher);
+            (Rc::as_ptr(inner_body) as usize).hash(&mut hasher);
+            params.hash(&mut hasher);
+        }
+    }
+    for (name, (inner_body, params)) in scope.impl_methods.iter() {
+        if relevant(name) {
+            name.hash(&mut hasher);
+            (Rc::as_ptr(inner_body) as usize).hash(&mut hasher);
+            params.hash(&mut hasher);
+        }
+    }
+    for set in [
+        &scope.shadow,
+        &scope.shadow_modules,
+        &scope.shadow_paths,
+        &scope.renamed,
+        &scope.explicit_std,
+        &scope.const_fns,
+        &scope.const_names,
+    ] {
+        for name in set.iter() {
+            if relevant(name) {
+                name.hash(&mut hasher);
+            }
+        }
+        0xffu8.hash(&mut hasher);
+    }
+    for (name, target) in scope.renamed_std.iter() {
+        if relevant(name) {
+            name.hash(&mut hasher);
+            target.hash(&mut hasher);
+        }
+    }
+    for (name, target) in scope.helper_aliases.iter() {
+        if relevant(name) {
+            name.hash(&mut hasher);
+            target.hash(&mut hasher);
+        }
+    }
+    let fp = hasher.finish();
+    FP_MEMO.with(|memo| {
+        memo.borrow_mut()
+            .insert(memo_key, (fp, helper_cache_pins(scope, body)));
+    });
+    fp
+}
+
+fn helper_cache_key(scope: &AstScope, body: &Rc<Vec<Ast>>) -> HelperCacheKey {
+    (
+        Rc::as_ptr(body) as usize,
+        scope
+            .visiting
+            .iter()
+            .filter(|key| body_reachable_helper_keys(scope, body).contains(*key))
+            .cloned()
+            .collect(),
+        scope.should_panic,
+        scope.live_decided,
+        scope.conditional,
+        scope.glob_unknown,
+        scope.glob_shadow,
+        scope.glob_super,
+        vec![scope_registry_fingerprint(scope, body) as usize],
+    )
+}
+
+fn helper_cache_pins(scope: &AstScope, body: &Rc<Vec<Ast>>) -> Vec<Rc<dyn std::any::Any>> {
+    vec![
+        body.clone() as Rc<dyn std::any::Any>,
+        scope.helper_fns.clone() as Rc<dyn std::any::Any>,
+        scope.macros.clone() as Rc<dyn std::any::Any>,
+        scope.aliases.clone() as Rc<dyn std::any::Any>,
+        scope.consts.clone() as Rc<dyn std::any::Any>,
+        scope.local_fns.clone() as Rc<dyn std::any::Any>,
+        scope.mod_fns.clone() as Rc<dyn std::any::Any>,
+        scope.impl_methods.clone() as Rc<dyn std::any::Any>,
+        scope.shadow.clone() as Rc<dyn std::any::Any>,
+        scope.shadow_modules.clone() as Rc<dyn std::any::Any>,
+        scope.shadow_paths.clone() as Rc<dyn std::any::Any>,
+        scope.renamed.clone() as Rc<dyn std::any::Any>,
+        scope.renamed_std.clone() as Rc<dyn std::any::Any>,
+        scope.explicit_std.clone() as Rc<dyn std::any::Any>,
+        scope.const_fns.clone() as Rc<dyn std::any::Any>,
+        scope.const_names.clone() as Rc<dyn std::any::Any>,
+        scope.helper_aliases.clone() as Rc<dyn std::any::Any>,
+    ]
+}
+
+thread_local! {
+    /// (depth, cumulative calls this file scan). Reset at
+    /// every `scan_rust_source_ctx` entry so the budget is
+    /// per-file and findings cannot depend on thread count
+    /// or chunk assignment (2026-12-30).
+    static EVAL_STATE: std::cell::Cell<(usize, usize)> =
+        const { std::cell::Cell::new((0, 0)) };
+}
+
 /// Constant-evaluate an AST expression in scope. With
 /// `direct = true` only a directly-written literal / named
 /// constant (under `!`, boolean ops, tuples, constructors)
@@ -12420,6 +12907,31 @@ fn const_lookup(path: &[String], scope: &AstScope, direct: bool) -> Option<Const
 /// trivial. Branch/guard/loop reachability uses the full
 /// evaluator (`direct = false`), including known `let`s.
 fn eval_const(ast: &Ast, scope: &AstScope, direct: bool) -> Option<ConstVal> {
+    // Work budget per scan process: constant evaluation
+    // is an optimization for decidability, never a requirement.
+    // Exceeding the budget returns None (undecidable, loud),
+    // which is soundness-preserving and prevents quadratic /
+    // exponential blowup on huge const arrays and boolean
+    // chains (whole-crates gate >20 min, 2026-12-30).
+    let over_budget = EVAL_STATE.with(|state| {
+        let (depth, count) = state.get();
+        let count = count + 1;
+        state.set((depth + 1, count));
+        count > 1_000_000
+    });
+    let result = if over_budget {
+        None
+    } else {
+        eval_const_inner(ast, scope, direct)
+    };
+    EVAL_STATE.with(|state| {
+        let (depth, count) = state.get();
+        state.set((depth.saturating_sub(1), count));
+    });
+    result
+}
+
+fn eval_const_inner(ast: &Ast, scope: &AstScope, direct: bool) -> Option<ConstVal> {
     match ast {
         Ast::Leaf(toks) => {
             let toks: Vec<&Tok> = toks.iter().filter(|t| t.kind != TokKind::Doc).collect();
@@ -12484,9 +12996,7 @@ fn eval_const(ast: &Ast, scope: &AstScope, direct: bool) -> Option<ConstVal> {
                     if right == Some(ConstVal::Bool(false)) {
                         return Some(ConstVal::Bool(false));
                     }
-                    if left == Some(ConstVal::Bool(true))
-                        && right == Some(ConstVal::Bool(true))
-                    {
+                    if left == Some(ConstVal::Bool(true)) && right == Some(ConstVal::Bool(true)) {
                         return Some(ConstVal::Bool(true));
                     }
                     return None;
@@ -12500,9 +13010,7 @@ fn eval_const(ast: &Ast, scope: &AstScope, direct: bool) -> Option<ConstVal> {
                     if right == Some(ConstVal::Bool(true)) {
                         return Some(ConstVal::Bool(true));
                     }
-                    if left == Some(ConstVal::Bool(false))
-                        && right == Some(ConstVal::Bool(false))
-                    {
+                    if left == Some(ConstVal::Bool(false)) && right == Some(ConstVal::Bool(false)) {
                         return Some(ConstVal::Bool(false));
                     }
                     return None;
@@ -12513,11 +13021,7 @@ fn eval_const(ast: &Ast, scope: &AstScope, direct: bool) -> Option<ConstVal> {
                     }
                     let lo = eval_const(lhs, scope, direct)?;
                     let hi = eval_const(rhs, scope, direct)?;
-                    return Some(ConstVal::Range(
-                        Box::new(lo),
-                        Box::new(hi),
-                        op == "..=",
-                    ));
+                    return Some(ConstVal::Range(Box::new(lo), Box::new(hi), op == "..="));
                 }
                 _ => {}
             }
@@ -12566,22 +13070,18 @@ fn eval_const(ast: &Ast, scope: &AstScope, direct: bool) -> Option<ConstVal> {
             }
             None
         }
-        Ast::MethodCall { recv, name, args, .. } => {
+        Ast::MethodCall {
+            recv, name, args, ..
+        } => {
             if direct {
                 return None;
             }
             let value = eval_const(recv, scope, direct)?;
             match (name.as_str(), &value) {
-                ("is_some", ConstVal::Ctor(ctor, _)) => {
-                    Some(ConstVal::Bool(ctor == "Some"))
-                }
-                ("is_none", ConstVal::Ctor(ctor, _)) => {
-                    Some(ConstVal::Bool(ctor == "None"))
-                }
+                ("is_some", ConstVal::Ctor(ctor, _)) => Some(ConstVal::Bool(ctor == "Some")),
+                ("is_none", ConstVal::Ctor(ctor, _)) => Some(ConstVal::Bool(ctor == "None")),
                 ("is_ok", ConstVal::Ctor(ctor, _)) => Some(ConstVal::Bool(ctor == "Ok")),
-                ("is_err", ConstVal::Ctor(ctor, _)) => {
-                    Some(ConstVal::Bool(ctor == "Err"))
-                }
+                ("is_err", ConstVal::Ctor(ctor, _)) => Some(ConstVal::Bool(ctor == "Err")),
                 ("len", ConstVal::Array(items) | ConstVal::Tuple(items)) => {
                     Some(ConstVal::Int(items.len() as i128))
                 }
@@ -12589,9 +13089,7 @@ fn eval_const(ast: &Ast, scope: &AstScope, direct: bool) -> Option<ConstVal> {
                 ("is_empty", ConstVal::Array(items) | ConstVal::Tuple(items)) => {
                     Some(ConstVal::Bool(items.is_empty()))
                 }
-                ("is_empty", ConstVal::Str(text)) => {
-                    Some(ConstVal::Bool(text.is_empty()))
-                }
+                ("is_empty", ConstVal::Str(text)) => Some(ConstVal::Bool(text.is_empty())),
                 ("unwrap", ConstVal::Ctor(ctor, items))
                     if matches!(ctor.as_str(), "Some" | "Ok") && items.len() == 1 =>
                 {
@@ -12620,8 +13118,7 @@ fn eval_const(ast: &Ast, scope: &AstScope, direct: bool) -> Option<ConstVal> {
                 }
                 ("contains", ConstVal::Range(lo, hi, inclusive)) if args.len() == 1 => {
                     let needle = eval_const(&args[0], scope, direct)?;
-                    let above = const_compare(&needle, lo)?
-                        != std::cmp::Ordering::Less;
+                    let above = const_compare(&needle, lo)? != std::cmp::Ordering::Less;
                     let below = match const_compare(&needle, hi)? {
                         std::cmp::Ordering::Less => true,
                         std::cmp::Ordering::Equal => *inclusive,
@@ -12669,8 +13166,7 @@ fn eval_const(ast: &Ast, scope: &AstScope, direct: bool) -> Option<ConstVal> {
                         if semi.len() == 2 {
                             let mut sub = AstParser::new(semi[1]);
                             let count = sub.parse_expr();
-                            let Some(ConstVal::Int(count)) =
-                                eval_const(&count, scope, direct)
+                            let Some(ConstVal::Int(count)) = eval_const(&count, scope, direct)
                             else {
                                 return None;
                             };
@@ -12764,10 +13260,10 @@ fn eval_block_const(items: &[Ast], scope: &AstScope, direct: bool) -> Option<Con
                 bind_pattern_value(pattern, &value, &mut inner);
                 if let Some(name) = name {
                     if *mutable {
-                        inner.mut_lets.insert(name.clone());
+                        Rc::make_mut(&mut inner.mut_lets).insert(name.clone());
                     }
-                    inner.unknown.remove(name);
-                    inner.lets.insert(name.clone(), value);
+                    Rc::make_mut(&mut inner.unknown).remove(name);
+                    Rc::make_mut(&mut inner.lets).insert(name.clone(), value);
                 }
             }
             Ast::Item {
@@ -12776,7 +13272,7 @@ fn eval_block_const(items: &[Ast], scope: &AstScope, direct: bool) -> Option<Con
                 init: Some(init),
             } if matches!(kind.as_str(), "const" | "static") => {
                 let value = eval_const(init, &inner, direct)?;
-                inner.consts.insert(name.clone(), value);
+                Rc::make_mut(&mut inner.consts).insert(name.clone(), value);
             }
             _ => return None,
         }
@@ -12916,13 +13412,14 @@ fn is_black_box_call(ast: &Ast, scope: &AstScope) -> bool {
     };
     let path = leaf_path(callee_toks);
     let absolute = toks.first().is_some_and(|t| t.is_punct("::"));
-    match path.iter().map(|x| x.as_str()).collect::<Vec<_>>().as_slice() {
-        ["std", "hint", "black_box"] => {
-            absolute || !scope.shadow_modules.contains("std")
-        }
-        ["core", "hint", "black_box"] => {
-            absolute || !scope.shadow_modules.contains("core")
-        }
+    match path
+        .iter()
+        .map(|x| x.as_str())
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        ["std", "hint", "black_box"] => absolute || !scope.shadow_modules.contains("std"),
+        ["core", "hint", "black_box"] => absolute || !scope.shadow_modules.contains("core"),
         _ => false,
     }
 }
@@ -12949,8 +13446,7 @@ fn leaf_single_ident(ast: &Ast) -> Option<String> {
 /// Value positively runtime-dependent in a decided shape.
 fn expr_runtime_decided(ast: &Ast, scope: &AstScope) -> bool {
     match ast {
-        Ast::Leaf(_) => leaf_single_ident(ast)
-            .is_some_and(|name| scope.runtime.contains(&name)),
+        Ast::Leaf(_) => leaf_single_ident(ast).is_some_and(|name| scope.runtime.contains(&name)),
         Ast::Call { args, .. } => {
             is_black_box_call(ast, scope)
                 || (matches!(
@@ -12962,14 +13458,33 @@ fn expr_runtime_decided(ast: &Ast, scope: &AstScope) -> bool {
                             && leaf_path(toks).len() == 1)
                 ) && args.iter().any(|arg| expr_runtime_decided(arg, scope)))
         }
-        Ast::MethodCall { recv, name, args, .. } => {
+        Ast::MethodCall {
+            recv, name, args, ..
+        } => {
             expr_runtime_decided(recv, scope)
                 && matches!(
                     name.as_str(),
-                    "len" | "is_empty" | "is_some" | "is_none" | "is_ok" | "is_err"
-                        | "clone" | "copy" | "contains" | "iter" | "into_iter"
-                        | "abs" | "sqrt" | "floor" | "ceil" | "round" | "signum"
-                        | "is_nan" | "is_finite" | "starts_with" | "ends_with"
+                    "len"
+                        | "is_empty"
+                        | "is_some"
+                        | "is_none"
+                        | "is_ok"
+                        | "is_err"
+                        | "clone"
+                        | "copy"
+                        | "contains"
+                        | "iter"
+                        | "into_iter"
+                        | "abs"
+                        | "sqrt"
+                        | "floor"
+                        | "ceil"
+                        | "round"
+                        | "signum"
+                        | "is_nan"
+                        | "is_finite"
+                        | "starts_with"
+                        | "ends_with"
                 )
                 && args
                     .iter()
@@ -12996,12 +13511,8 @@ fn expr_runtime_decided(ast: &Ast, scope: &AstScope) -> bool {
                         && (expr_runtime_decided(rhs, scope) || is_literal_ast(rhs)))
                         || (expr_runtime_decided(rhs, scope) && is_literal_ast(lhs)))
             }
-            "&&" | "||" => {
-                cond_runtime_decided(lhs, scope) && cond_runtime_decided(rhs, scope)
-            }
-            ".." | "..=" => {
-                expr_runtime_decided(lhs, scope) || expr_runtime_decided(rhs, scope)
-            }
+            "&&" | "||" => cond_runtime_decided(lhs, scope) && cond_runtime_decided(rhs, scope),
+            ".." | "..=" => expr_runtime_decided(lhs, scope) || expr_runtime_decided(rhs, scope),
             _ => false,
         },
         Ast::MacroCall { path, args, .. } => {
@@ -13064,15 +13575,14 @@ fn cond_runtime_decided(cond: &Ast, scope: &AstScope) -> bool {
 fn cond_literal_true(cond: &Ast, scope: &AstScope) -> bool {
     match cond {
         Ast::Leaf(toks) => {
-            toks.iter().any(|t| t.kind == TokKind::Ident && t.text == "true")
+            toks.iter()
+                .any(|t| t.kind == TokKind::Ident && t.text == "true")
                 && toks.iter().filter(|t| t.kind == TokKind::Ident).count() == 1
         }
         Ast::Binary { op, lhs, rhs }
             if matches!(op.as_str(), "==" | "!=" | "<" | ">" | "<=" | ">=") =>
         {
-            is_literal_ast(lhs)
-                && is_literal_ast(rhs)
-                && cond_decidable(cond, scope) == Some(true)
+            is_literal_ast(lhs) && is_literal_ast(rhs) && cond_decidable(cond, scope) == Some(true)
         }
         Ast::Unary { op, expr } if op == "!" => {
             matches!(expr.as_ref(), Ast::Leaf(toks)
@@ -13101,8 +13611,7 @@ fn operand_decided(ast: &Ast, scope: &AstScope) -> bool {
     expr_runtime_decided(ast, scope)
         || is_literal_ast(ast)
         || expr_computed_literal(ast)
-        || leaf_single_ident(ast)
-            .is_some_and(|name| scope.computed_lets.contains(&name))
+        || leaf_single_ident(ast).is_some_and(|name| scope.computed_lets.contains(&name))
 }
 
 /// Assert argument positively decided non-trivial:
@@ -13116,7 +13625,9 @@ fn assert_arg_decided(kind: &str, parts: &[&[Tok]], scope: &AstScope) -> bool {
         sub.parse_expr()
     };
     if kind == "assert" {
-        let Some(first) = parts.first() else { return false };
+        let Some(first) = parts.first() else {
+            return false;
+        };
         let expr = parse(first);
         if comparison_pattern_decided(&expr, scope).is_some() {
             return false;
@@ -13137,25 +13648,19 @@ fn assert_arg_decided(kind: &str, parts: &[&[Tok]], scope: &AstScope) -> bool {
     // Pure-constant pair (`1 + 1` vs `2`) is the honest
     // placeholder; an annihilator form (`v - v` vs `0`)
     // normalises to a constant but is not pure-constant.
-    let pure_const_pair = const_int(&left, scope).is_some()
-        && const_int(&right, scope).is_some();
-    if ast_same_shape(&left, &right)
-        || (lf == normalized_form(&right, scope) && !pure_const_pair)
-    {
+    let pure_const_pair = const_int(&left, scope).is_some() && const_int(&right, scope).is_some();
+    if ast_same_shape(&left, &right) || (lf == normalized_form(&right, scope) && !pure_const_pair) {
         return false;
     }
     let left_strong = expr_runtime_decided(&left, scope)
         || expr_computed_literal(&left)
-        || leaf_single_ident(&left)
-            .is_some_and(|name| scope.computed_lets.contains(&name));
+        || leaf_single_ident(&left).is_some_and(|name| scope.computed_lets.contains(&name));
     let right_strong = expr_runtime_decided(&right, scope)
         || expr_computed_literal(&right)
-        || leaf_single_ident(&right)
-            .is_some_and(|name| scope.computed_lets.contains(&name));
+        || leaf_single_ident(&right).is_some_and(|name| scope.computed_lets.contains(&name));
     (left_strong && operand_decided(&right, scope))
         || (right_strong && operand_decided(&left, scope))
 }
-
 
 // ---- Repair3: runtime-provenance credit ----
 //
@@ -13209,8 +13714,8 @@ fn resolve_identity_alias(name: &str, scope: &AstScope) -> String {
 }
 
 fn clear_identity_alias(scope: &mut AstScope, name: &str) {
-    scope.identity_alias.remove(name);
-    scope.identity_alias.retain(|_, target| target != name);
+    Rc::make_mut(&mut scope.identity_alias).remove(name);
+    Rc::make_mut(&mut scope.identity_alias).retain(|_, target| target != name);
 }
 
 /// Canonical form for identity/reflexive comparison:
@@ -13246,18 +13751,14 @@ fn normalized_form(ast: &Ast, scope: &AstScope) -> String {
                 "-" if l == r => return "const:0".to_string(),
                 "*" if rc == Some(1) => return l,
                 "*" if lc == Some(1) => return r,
-                "*" if rc == Some(0) || lc == Some(0) => {
-                    return "const:0".to_string()
-                }
+                "*" if rc == Some(0) || lc == Some(0) => return "const:0".to_string(),
                 "/" if rc == Some(1) => return l,
                 "^" if l == r => return "const:0".to_string(),
                 "^" | "|" if rc == Some(0) => return l,
                 "^" | "|" if lc == Some(0) => return r,
                 "|" if l == r => return l,
                 "&" if l == r => return l,
-                "&" if rc == Some(0) || lc == Some(0) => {
-                    return "const:0".to_string()
-                }
+                "&" if rc == Some(0) || lc == Some(0) => return "const:0".to_string(),
                 "&" if rc == Some(-1) => return l,
                 "&" if lc == Some(-1) => return r,
                 _ => {}
@@ -13270,14 +13771,22 @@ fn normalized_form(ast: &Ast, scope: &AstScope) -> String {
         }
         Ast::Unary { op, expr } => {
             if matches!(op.as_str(), "-" | "!") {
-                if let Ast::Unary { op: inner_op, expr: inner } = expr.as_ref() {
+                if let Ast::Unary {
+                    op: inner_op,
+                    expr: inner,
+                } = expr.as_ref()
+                {
                     if inner_op == op {
                         return normalized_form(inner, scope);
                     }
                 }
             }
             if op == "*" {
-                if let Ast::Unary { op: inner_op, expr: inner } = expr.as_ref() {
+                if let Ast::Unary {
+                    op: inner_op,
+                    expr: inner,
+                } = expr.as_ref()
+                {
                     if inner_op == "&" || inner_op == "&mut" {
                         return normalized_form(inner, scope);
                     }
@@ -13285,12 +13794,13 @@ fn normalized_form(ast: &Ast, scope: &AstScope) -> String {
             }
             format!("({op}{})", normalized_form(expr, scope))
         }
-        Ast::MethodCall { recv, name, args, .. } => {
+        Ast::MethodCall {
+            recv, name, args, ..
+        } => {
             if matches!(name.as_str(), "clone" | "copy") && args.is_empty() {
                 return normalized_form(recv, scope);
             }
-            let arg_forms: Vec<String> =
-                args.iter().map(|a| normalized_form(a, scope)).collect();
+            let arg_forms: Vec<String> = args.iter().map(|a| normalized_form(a, scope)).collect();
             format!(
                 "({}).{}({})",
                 normalized_form(recv, scope),
@@ -13327,8 +13837,7 @@ fn normalized_form(ast: &Ast, scope: &AstScope) -> String {
             format!("call:({})", normalized_form(callee, scope))
         }
         Ast::Tuple(items) | Ast::Array(items) => {
-            let forms: Vec<String> =
-                items.iter().map(|i| normalized_form(i, scope)).collect();
+            let forms: Vec<String> = items.iter().map(|i| normalized_form(i, scope)).collect();
             format!("[{}]", forms.join(","))
         }
         Ast::MacroCall { path, args, .. } => {
@@ -13378,8 +13887,7 @@ fn arith_bounds(ast: &Ast, scope: &AstScope) -> (Option<i128>, Option<i128>) {
             return (Some(0), Some(0));
         }
         if matches!(op.as_str(), "*" | "&")
-            && (const_int(lhs, scope) == Some(0)
-                || const_int(rhs, scope) == Some(0))
+            && (const_int(lhs, scope) == Some(0) || const_int(rhs, scope) == Some(0))
         {
             return (Some(0), Some(0));
         }
@@ -13419,11 +13927,12 @@ fn arith_bounds(ast: &Ast, scope: &AstScope) -> (Option<i128>, Option<i128>) {
                     _ => (None, None),
                 },
                 "&" => {
-                    for k in [const_int(lhs, scope), const_int(rhs, scope)] {
-                        if let Some(k) = k {
-                            if k >= 0 {
-                                return (Some(0), Some(k));
-                            }
+                    for k in [const_int(lhs, scope), const_int(rhs, scope)]
+                        .into_iter()
+                        .flatten()
+                    {
+                        if k >= 0 {
+                            return (Some(0), Some(k));
                         }
                     }
                     (None, None)
@@ -13474,9 +13983,7 @@ fn arith_bounds(ast: &Ast, scope: &AstScope) -> (Option<i128>, Option<i128>) {
         }
         Ast::MethodCall { name, args, .. } => match name.as_str() {
             "abs" | "len" | "count" | "capacity" => (Some(0), None),
-            "pow" if args.len() == 1 && const_int(&args[0], scope) == Some(2) => {
-                (Some(0), None)
-            }
+            "pow" if args.len() == 1 && const_int(&args[0], scope) == Some(2) => (Some(0), None),
             _ => (None, None),
         },
         Ast::Call { callee, args, .. } => {
@@ -13526,9 +14033,7 @@ fn arith_bounds(ast: &Ast, scope: &AstScope) -> (Option<i128>, Option<i128>) {
 /// (assert), never as a dead-branch proof.
 fn comparison_pattern_decided(ast: &Ast, scope: &AstScope) -> Option<bool> {
     match ast {
-        Ast::Unary { op, expr } if op == "!" => {
-            comparison_pattern_decided(expr, scope).map(|v| !v)
-        }
+        Ast::Unary { op, expr } if op == "!" => comparison_pattern_decided(expr, scope).map(|v| !v),
         Ast::Binary { op, lhs, rhs } if op == "&&" || op == "||" => {
             let l = comparison_pattern_decided(lhs, scope);
             let r = comparison_pattern_decided(rhs, scope);
@@ -13560,14 +14065,18 @@ fn comparison_pattern_decided(ast: &Ast, scope: &AstScope) -> Option<bool> {
             }
             let lf = normalized_form(lhs, scope);
             if (lf == normalized_form(rhs, scope) && !lf.starts_with("const:"))
-                || (ast_same_tokens(lhs, rhs)
-                    && const_int(lhs, scope).is_none())
+                || (ast_same_tokens(lhs, rhs) && const_int(lhs, scope).is_none())
             {
                 return Some(matches!(op.as_str(), "==" | ">=" | "<="));
             }
             // Or-mask equality: `(x | k) == c` needs c&k==k.
             for (side, other) in [(lhs.as_ref(), rhs.as_ref()), (rhs.as_ref(), lhs.as_ref())] {
-                if let Ast::Binary { op: bop, lhs: bl, rhs: br } = side {
+                if let Ast::Binary {
+                    op: bop,
+                    lhs: bl,
+                    rhs: br,
+                } = side
+                {
                     if bop == "|" {
                         let mask = const_int(bl, scope).or_else(|| const_int(br, scope));
                         if let (Some(k), Some(c)) = (mask, const_int(other, scope)) {
@@ -13657,19 +14166,79 @@ fn comparison_pattern_decided(ast: &Ast, scope: &AstScope) -> Option<bool> {
 fn is_known_std_method(name: &str) -> bool {
     matches!(
         name,
-        "abs" | "len" | "is_empty" | "is_some" | "is_none" | "is_ok" | "is_err"
-            | "contains" | "contains_key" | "contains_value" | "starts_with"
-            | "ends_with" | "clone" | "copy" | "iter" | "into_iter" | "count"
-            | "collect" | "unwrap" | "expect" | "unwrap_or" | "unwrap_or_else"
-            | "parse" | "to_string" | "capacity" | "first" | "last" | "get"
-            | "keys" | "values" | "chars" | "bytes" | "split" | "trim"
-            | "sqrt" | "floor" | "ceil" | "round" | "signum" | "is_nan"
-            | "is_finite" | "is_infinite" | "pow" | "min" | "max" | "clamp"
-            | "any" | "all" | "find" | "position" | "sum" | "product"
-            | "map" | "filter" | "take" | "skip" | "chain" | "zip"
-            | "enumerate" | "rev" | "cloned" | "copied" | "next" | "fold"
-            | "is_ascii" | "is_alphabetic" | "is_numeric" | "to_owned"
-            | "as_str" | "as_slice" | "as_ref" | "as_mut" | "borrow"
+        "abs"
+            | "len"
+            | "is_empty"
+            | "is_some"
+            | "is_none"
+            | "is_ok"
+            | "is_err"
+            | "contains"
+            | "contains_key"
+            | "contains_value"
+            | "starts_with"
+            | "ends_with"
+            | "clone"
+            | "copy"
+            | "iter"
+            | "into_iter"
+            | "count"
+            | "collect"
+            | "unwrap"
+            | "expect"
+            | "unwrap_or"
+            | "unwrap_or_else"
+            | "parse"
+            | "to_string"
+            | "capacity"
+            | "first"
+            | "last"
+            | "get"
+            | "keys"
+            | "values"
+            | "chars"
+            | "bytes"
+            | "split"
+            | "trim"
+            | "sqrt"
+            | "floor"
+            | "ceil"
+            | "round"
+            | "signum"
+            | "is_nan"
+            | "is_finite"
+            | "is_infinite"
+            | "pow"
+            | "min"
+            | "max"
+            | "clamp"
+            | "any"
+            | "all"
+            | "find"
+            | "position"
+            | "sum"
+            | "product"
+            | "map"
+            | "filter"
+            | "take"
+            | "skip"
+            | "chain"
+            | "zip"
+            | "enumerate"
+            | "rev"
+            | "cloned"
+            | "copied"
+            | "next"
+            | "fold"
+            | "is_ascii"
+            | "is_alphabetic"
+            | "is_numeric"
+            | "to_owned"
+            | "as_str"
+            | "as_slice"
+            | "as_ref"
+            | "as_mut"
+            | "borrow"
     )
 }
 
@@ -13677,8 +14246,16 @@ fn is_query_method(name: &str) -> bool {
     is_known_std_method(name)
         || matches!(
             name,
-            "is_valid" | "check" | "validate" | "verify" | "exists" | "is_dir"
-                | "is_file" | "status" | "success" | "code"
+            "is_valid"
+                | "check"
+                | "validate"
+                | "verify"
+                | "exists"
+                | "is_dir"
+                | "is_file"
+                | "status"
+                | "success"
+                | "code"
         )
 }
 
@@ -13696,19 +14273,25 @@ fn effective_call_path(path: &[String], scope: &AstScope) -> Vec<String> {
 /// Some(false) when every argument is const-derived (the
 /// result is const-derived, never runtime provenance),
 /// None when the callee is not a known pure shape.
-fn pure_call_provenance(
-    path: &[String],
-    args: &[Ast],
-    scope: &AstScope,
-) -> Option<bool> {
+fn pure_call_provenance(path: &[String], args: &[Ast], scope: &AstScope) -> Option<bool> {
     let effective = effective_call_path(path, scope);
     let last = effective.last().map(|x| x.as_str()).unwrap_or("");
     let std_pure = effective.len() >= 3
         && matches!(effective[0].as_str(), "std" | "core" | "alloc")
         && matches!(
             effective[1].as_str(),
-            "cmp" | "iter" | "mem" | "convert" | "hint" | "num" | "ops"
-                | "borrow" | "clone" | "cell" | "option" | "result"
+            "cmp"
+                | "iter"
+                | "mem"
+                | "convert"
+                | "hint"
+                | "num"
+                | "ops"
+                | "borrow"
+                | "clone"
+                | "cell"
+                | "option"
+                | "result"
         )
         && last != "black_box";
     let associated_pure = effective.len() >= 2
@@ -13718,15 +14301,41 @@ fn pure_call_provenance(
             .is_some_and(|c| c.is_ascii_uppercase())
             || matches!(
                 effective[effective.len() - 2].as_str(),
-                "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "u8" | "u16"
-                    | "u32" | "u64" | "u128" | "usize" | "f32" | "f64" | "bool"
-                    | "char" | "str"
+                "i8" | "i16"
+                    | "i32"
+                    | "i64"
+                    | "i128"
+                    | "isize"
+                    | "u8"
+                    | "u16"
+                    | "u32"
+                    | "u64"
+                    | "u128"
+                    | "usize"
+                    | "f32"
+                    | "f64"
+                    | "bool"
+                    | "char"
+                    | "str"
             ))
         && (matches!(
             last,
-            "max" | "min" | "clamp" | "abs" | "pow" | "signum" | "sqrt"
-                | "floor" | "ceil" | "round" | "new" | "default"
-                | "with_capacity" | "empty" | "zeroed" | "null"
+            "max"
+                | "min"
+                | "clamp"
+                | "abs"
+                | "pow"
+                | "signum"
+                | "sqrt"
+                | "floor"
+                | "ceil"
+                | "round"
+                | "new"
+                | "default"
+                | "with_capacity"
+                | "empty"
+                | "zeroed"
+                | "null"
         ) || last.starts_with("checked_")
             || last.starts_with("saturating_")
             || last.starts_with("wrapping_")
@@ -13789,7 +14398,9 @@ fn expr_const_derived(ast: &Ast, scope: &AstScope) -> bool {
             pure_call_provenance(&path, args, scope) == Some(false)
                 && args.iter().all(|arg| expr_const_derived(arg, scope))
         }
-        Ast::MethodCall { recv, name, args, .. } => {
+        Ast::MethodCall {
+            recv, name, args, ..
+        } => {
             is_known_std_method(name)
                 && expr_const_derived(recv, scope)
                 && args.iter().all(|arg| {
@@ -13801,21 +14412,21 @@ fn expr_const_derived(ast: &Ast, scope: &AstScope) -> bool {
         Ast::Binary { lhs, rhs, .. } => {
             expr_const_derived(lhs, scope) && expr_const_derived(rhs, scope)
         }
-        Ast::Unary { expr, .. } | Ast::Question(expr) => {
-            expr_const_derived(expr, scope)
-        }
+        Ast::Unary { expr, .. } | Ast::Question(expr) => expr_const_derived(expr, scope),
         Ast::Tuple(items) | Ast::Array(items) => {
             items.iter().all(|item| expr_const_derived(item, scope))
         }
         Ast::MacroCall { path, args, .. } => {
             let last = path.last().map(|x| x.as_str()).unwrap_or("");
-            matches!(last, "vec" | "format" | "concat" | "env" | "option_env" | "cfg")
-                && split_tok_args(args).iter().all(|part| {
-                    part.is_empty() || {
-                        let mut sub = AstParser::new(part);
-                        expr_const_derived(&sub.parse_expr(), scope)
-                    }
-                })
+            matches!(
+                last,
+                "vec" | "format" | "concat" | "env" | "option_env" | "cfg"
+            ) && split_tok_args(args).iter().all(|part| {
+                part.is_empty() || {
+                    let mut sub = AstParser::new(part);
+                    expr_const_derived(&sub.parse_expr(), scope)
+                }
+            })
         }
         Ast::Block(items) | Ast::Seq(items) | Ast::UnsafeBlock(items) => items
             .last()
@@ -13831,8 +14442,7 @@ fn is_std_state_shape(ast: &Ast, scope: &AstScope) -> bool {
         return false;
     }
     match ast {
-        Ast::Leaf(_) => leaf_single_ident(ast)
-            .is_some_and(|name| scope.std_state.contains(&name)),
+        Ast::Leaf(_) => leaf_single_ident(ast).is_some_and(|name| scope.std_state.contains(&name)),
         Ast::Array(_) => true,
         Ast::MacroCall { path, .. } => {
             matches!(path.last().map(|x| x.as_str()), Some("vec" | "format"))
@@ -13847,17 +14457,31 @@ fn is_std_state_shape(ast: &Ast, scope: &AstScope) -> bool {
                 || path.iter().any(|seg| {
                     matches!(
                         seg.as_str(),
-                        "Vec" | "HashMap" | "BTreeMap" | "HashSet" | "BTreeSet"
-                            | "VecDeque" | "LinkedList" | "BinaryHeap" | "String"
-                            | "collections" | "iter"
+                        "Vec"
+                            | "HashMap"
+                            | "BTreeMap"
+                            | "HashSet"
+                            | "BTreeSet"
+                            | "VecDeque"
+                            | "LinkedList"
+                            | "BinaryHeap"
+                            | "String"
+                            | "collections"
+                            | "iter"
                     )
                 })
         }
         Ast::MethodCall { recv, name, .. } => {
             matches!(
                 name.as_str(),
-                "collect" | "into_iter" | "iter" | "clone" | "to_owned"
-                    | "to_string" | "unwrap" | "expect"
+                "collect"
+                    | "into_iter"
+                    | "iter"
+                    | "clone"
+                    | "to_owned"
+                    | "to_string"
+                    | "unwrap"
+                    | "expect"
             ) && (is_std_state_shape(recv, scope) || expr_const_derived(recv, scope))
         }
         Ast::Unary { expr, .. } => is_std_state_shape(expr, scope),
@@ -13868,24 +14492,19 @@ fn is_std_state_shape(ast: &Ast, scope: &AstScope) -> bool {
 fn iter_provably_empty(iter: &Ast, scope: &AstScope) -> bool {
     match iter {
         Ast::Array(items) => items.is_empty(),
-        Ast::Leaf(toks) => leaf_path(toks)
-            .last()
-            .is_some_and(|last| last == "None"),
+        Ast::Leaf(toks) => leaf_path(toks).last().is_some_and(|last| last == "None"),
         Ast::Call { callee, .. } => {
             let Ast::Leaf(toks) = callee.as_ref() else {
                 return false;
             };
             let path = effective_call_path(&leaf_path(toks), scope);
-            path.last().is_some_and(|last| last == "empty")
-                && path.iter().any(|seg| seg == "iter")
+            path.last().is_some_and(|last| last == "empty") && path.iter().any(|seg| seg == "iter")
         }
         Ast::MacroCall { path, args, .. } => {
             path.last().is_some_and(|last| last == "vec") && args.is_empty()
         }
         Ast::MethodCall { name, args, .. } => {
-            name == "take"
-                && args.len() == 1
-                && const_int(&args[0], scope) == Some(0)
+            name == "take" && args.len() == 1 && const_int(&args[0], scope) == Some(0)
         }
         Ast::Binary { op, lhs, rhs } if matches!(op.as_str(), ".." | "..=") => {
             match (const_int(lhs, scope), const_int(rhs, scope)) {
@@ -13901,13 +14520,11 @@ fn iter_provably_empty(iter: &Ast, scope: &AstScope) -> bool {
         }
         _ => match eval_const(iter, scope, false) {
             Some(ConstVal::Array(items)) => items.is_empty(),
-            Some(ConstVal::Range(lo, hi, inclusive)) => {
-                match const_compare(&lo, &hi) {
-                    Some(std::cmp::Ordering::Greater) => true,
-                    Some(std::cmp::Ordering::Equal) => !inclusive,
-                    _ => false,
-                }
-            }
+            Some(ConstVal::Range(lo, hi, inclusive)) => match const_compare(&lo, &hi) {
+                Some(std::cmp::Ordering::Greater) => true,
+                Some(std::cmp::Ordering::Equal) => !inclusive,
+                _ => false,
+            },
             _ => false,
         },
     }
@@ -14011,10 +14628,9 @@ fn ast_same_tokens(a: &Ast, b: &Ast) -> bool {
                 rhs: r2,
             },
         ) => o1 == o2 && ast_same_tokens(l1, l2) && ast_same_tokens(r1, r2),
-        (
-            Ast::Unary { op: o1, expr: e1 },
-            Ast::Unary { op: o2, expr: e2 },
-        ) => o1 == o2 && ast_same_tokens(e1, e2),
+        (Ast::Unary { op: o1, expr: e1 }, Ast::Unary { op: o2, expr: e2 }) => {
+            o1 == o2 && ast_same_tokens(e1, e2)
+        }
         (Ast::Question(x), Ast::Question(y)) => ast_same_tokens(x, y),
         (Ast::Tuple(x), Ast::Tuple(y)) | (Ast::Array(x), Ast::Array(y)) => {
             x.len() == y.len() && x.iter().zip(y.iter()).all(|(u, v)| ast_same_tokens(u, v))
@@ -14059,8 +14675,7 @@ fn expr_const_containing(ast: &Ast, scope: &AstScope) -> bool {
                     || matches!(name.as_str(), "true" | "false" | "None")
             } else {
                 path.last().is_some_and(|last| {
-                    scope.const_names.contains(last)
-                        || scope.consts.contains_key(&path.join("::"))
+                    scope.const_names.contains(last) || scope.consts.contains_key(&path.join("::"))
                 })
             }
         }
@@ -14091,22 +14706,22 @@ fn expr_const_containing(ast: &Ast, scope: &AstScope) -> bool {
         Ast::Binary { lhs, rhs, .. } => {
             expr_const_containing(lhs, scope) && expr_const_containing(rhs, scope)
         }
-        Ast::Unary { expr, .. } | Ast::Question(expr) => {
-            expr_const_containing(expr, scope)
-        }
+        Ast::Unary { expr, .. } | Ast::Question(expr) => expr_const_containing(expr, scope),
         Ast::Tuple(items) | Ast::Array(items) => {
             items.iter().all(|item| expr_const_containing(item, scope))
         }
         Ast::MacroCall { path, args, .. } => {
             let last = path.last().map(|x| x.as_str()).unwrap_or("");
-            matches!(last, "vec" | "format" | "concat" | "env" | "option_env" | "cfg")
-                && split_tok_args(args).iter().all(|part| {
-                    part.is_empty() || {
-                        let mut sub = AstParser::new(part);
-                        let expr = sub.parse_expr();
-                        expr_const_containing(&expr, scope) || is_literal_ast(&expr)
-                    }
-                })
+            matches!(
+                last,
+                "vec" | "format" | "concat" | "env" | "option_env" | "cfg"
+            ) && split_tok_args(args).iter().all(|part| {
+                part.is_empty() || {
+                    let mut sub = AstParser::new(part);
+                    let expr = sub.parse_expr();
+                    expr_const_containing(&expr, scope) || is_literal_ast(&expr)
+                }
+            })
         }
         Ast::Block(items) | Ast::Seq(items) | Ast::UnsafeBlock(items) => items
             .last()
@@ -14120,20 +14735,16 @@ fn expr_const_containing(ast: &Ast, scope: &AstScope) -> bool {
 /// whose value the evaluator decides (`{ true }`,
 /// `{ return 1; }`, `{ let x = 1; x > 0 }`) is trivial
 /// provenance: calling it earns no credit.
-fn body_const_value(
-    body: &[Ast],
-    params: &[String],
-    scope: &AstScope,
-) -> Option<ConstVal> {
+fn body_const_value(body: &[Ast], params: &[String], scope: &AstScope) -> Option<ConstVal> {
     let mut inner = scope.clone();
     for param in params {
-        inner.lets.remove(param);
-        inner.mut_lets.remove(param);
-        inner.runtime.remove(param);
-        inner.computed_lets.remove(param);
-        inner.const_derived.remove(param);
-                                inner.provenance.remove(param);
-        inner.unknown.insert(param.clone());
+        Rc::make_mut(&mut inner.lets).remove(param);
+        Rc::make_mut(&mut inner.mut_lets).remove(param);
+        Rc::make_mut(&mut inner.runtime).remove(param);
+        Rc::make_mut(&mut inner.computed_lets).remove(param);
+        Rc::make_mut(&mut inner.const_derived).remove(param);
+        Rc::make_mut(&mut inner.provenance).remove(param);
+        Rc::make_mut(&mut inner.unknown).insert(param.clone());
     }
     let mut items: Vec<Ast> = body.to_vec();
     if let Some(Ast::Return(Some(expr))) = items.last().cloned() {
@@ -14147,14 +14758,10 @@ fn body_const_value(
 /// mirroring `analyze_call` resolution (local fn,
 /// closure / fn-pointer binding, module fn, same-file
 /// helper, associated impl method).
-fn resolved_call_body(
-    path: &[String],
-    scope: &AstScope,
-) -> Option<(Vec<Ast>, Vec<String>)> {
+fn resolved_call_body(path: &[String], scope: &AstScope) -> Option<(Vec<Ast>, Vec<String>)> {
     if path.len() == 1 {
         if let Some(original) = scope.helper_aliases.get(&path[0]) {
-            let original_path: Vec<String> =
-                original.split("::").map(|s| s.to_string()).collect();
+            let original_path: Vec<String> = original.split("::").map(|s| s.to_string()).collect();
             if original_path.len() >= 2 {
                 if let Some(found) = resolved_call_body(&original_path, scope) {
                     return Some(found);
@@ -14163,12 +14770,12 @@ fn resolved_call_body(
         }
         let name = &path[0];
         if let Some((closure, _)) = scope.closures.get(name) {
-            if let Ast::Closure { body, params, .. } = closure {
+            if let Ast::Closure { body, params, .. } = closure.as_ref() {
                 return Some((vec![(**body).clone()], params.clone()));
             }
         }
         if let Some((body, _, params)) = scope.local_fns.get(name) {
-            return Some((body.clone(), params.clone()));
+            return Some(((**body).clone(), params.clone()));
         }
     }
     if path.len() >= 2 {
@@ -14176,7 +14783,7 @@ fn resolved_call_body(
         let mod_key = path[path.len() - 2..].join("::");
         for key in [&joined, &mod_key] {
             if let Some((body, _, params)) = scope.mod_fns.get(key) {
-                return Some((body.clone(), params.clone()));
+                return Some(((**body).clone(), params.clone()));
             }
         }
     }
@@ -14196,32 +14803,26 @@ fn resolved_call_body(
     let super_key = format!("super::{joined}");
     for key in [&joined, &mod_key] {
         if let Some((body, params)) = scope.helper_fns.get(key) {
-            return Some((body.clone(), params.clone()));
+            return Some(((**body).clone(), params.clone()));
         }
     }
     if scope.glob_super {
         if let Some((body, params)) = scope.helper_fns.get(&super_key) {
-            return Some((body.clone(), params.clone()));
+            return Some(((**body).clone(), params.clone()));
         }
     }
     if associated {
         if let Some((body, params)) = scope.helper_fns.get(&impl_key) {
-            return Some((body.clone(), params.clone()));
+            return Some(((**body).clone(), params.clone()));
         }
         if let Some((body, params)) = scope.impl_methods.get(&last_seg) {
-            return Some((body.clone(), params.clone()));
+            return Some(((**body).clone(), params.clone()));
         }
     }
     None
 }
 
-fn call_provenance(
-    ast: &Ast,
-    callee: &Ast,
-    args: &[Ast],
-    toks: &[Tok],
-    scope: &AstScope,
-) -> bool {
+fn call_provenance(ast: &Ast, callee: &Ast, args: &[Ast], toks: &[Tok], scope: &AstScope) -> bool {
     if provenance_glob_blocked(scope) || eval_const(ast, scope, false).is_some() {
         return false;
     }
@@ -14350,8 +14951,15 @@ fn call_provenance(
     if associated
         && (matches!(
             last,
-            "new" | "default" | "with_capacity" | "empty" | "zeroed" | "null"
-                | "from" | "try_from" | "from_str"
+            "new"
+                | "default"
+                | "with_capacity"
+                | "empty"
+                | "zeroed"
+                | "null"
+                | "from"
+                | "try_from"
+                | "from_str"
         ) || last.starts_with("from_"))
         && !args.iter().any(|arg| expr_provenance(arg, scope))
     {
@@ -14401,13 +15009,7 @@ fn operation_base_provenance(ast: &Ast, scope: &AstScope) -> bool {
     true
 }
 
-fn method_provenance(
-    ast: &Ast,
-    recv: &Ast,
-    name: &str,
-    args: &[Ast],
-    scope: &AstScope,
-) -> bool {
+fn method_provenance(ast: &Ast, recv: &Ast, name: &str, args: &[Ast], scope: &AstScope) -> bool {
     if provenance_glob_blocked(scope) || eval_const(ast, scope, false).is_some() {
         return false;
     }
@@ -14434,9 +15036,7 @@ fn method_provenance(
         }
     }
     // Dyn dispatch: indirect, loud, never provenance.
-    if leaf_single_ident(recv)
-        .is_some_and(|name| scope.dyn_bindings.contains(&name))
-    {
+    if leaf_single_ident(recv).is_some_and(|name| scope.dyn_bindings.contains(&name)) {
         return false;
     }
     // Const-derived / std-state receiver (iterator,
@@ -14460,9 +15060,9 @@ fn method_provenance(
         if is_known_std_method(name) {
             return true;
         }
-        if leaf_single_ident(recv).is_some_and(|name| {
-            scope.runtime.contains(&name) && !scope.provenance.contains(&name)
-        }) {
+        if leaf_single_ident(recv)
+            .is_some_and(|name| scope.runtime.contains(&name) && !scope.provenance.contains(&name))
+        {
             return false;
         }
         return true;
@@ -14485,8 +15085,7 @@ fn expr_provenance(ast: &Ast, scope: &AstScope) -> bool {
         return false;
     }
     match ast {
-        Ast::Leaf(_) => leaf_single_ident(ast)
-            .is_some_and(|name| scope.provenance.contains(&name)),
+        Ast::Leaf(_) => leaf_single_ident(ast).is_some_and(|name| scope.provenance.contains(&name)),
         Ast::Call { callee, args, toks } => call_provenance(ast, callee, args, toks, scope),
         Ast::MethodCall {
             recv, name, args, ..
@@ -14521,14 +15120,8 @@ fn expr_provenance(ast: &Ast, scope: &AstScope) -> bool {
                     comparison_pattern_decided(ast, scope).is_none()
                         && (l || r)
                         && !ast_same_tokens(lhs, rhs)
-                        && !matches!(
-                            lhs.as_ref(),
-                            Ast::Unsupported { .. } | Ast::Closure { .. }
-                        )
-                        && !matches!(
-                            rhs.as_ref(),
-                            Ast::Unsupported { .. } | Ast::Closure { .. }
-                        )
+                        && !matches!(lhs.as_ref(), Ast::Unsupported { .. } | Ast::Closure { .. })
+                        && !matches!(rhs.as_ref(), Ast::Unsupported { .. } | Ast::Closure { .. })
                 }
                 "<" | ">" | "<=" | ">=" => {
                     comparison_pattern_decided(ast, scope).is_none() && (l || r)
@@ -14570,8 +15163,7 @@ fn expr_provenance(ast: &Ast, scope: &AstScope) -> bool {
                 }
                 let mut sub = AstParser::new(parts[0]);
                 let scrut = sub.parse_expr();
-                return expr_provenance(&scrut, scope)
-                    || operation_base_provenance(&scrut, scope);
+                return expr_provenance(&scrut, scope) || operation_base_provenance(&scrut, scope);
             }
             if matches!(last, "vec" | "format") && path.len() == 1 {
                 return split_tok_args(args).iter().any(|part| {
@@ -14609,8 +15201,12 @@ fn proven_bool(ast: &Ast, scope: &AstScope) -> Option<bool> {
 fn could_always_pass_const(ast: &Ast, scope: &AstScope) -> bool {
     match ast {
         Ast::Binary { op, lhs, rhs } if op == "||" => {
-            (!expr_provenance(lhs, scope) && !cond_runtime_decided(lhs, scope) && proven_bool(lhs, scope) != Some(false))
-                || (!expr_provenance(rhs, scope) && !cond_runtime_decided(rhs, scope) && proven_bool(rhs, scope) != Some(false))
+            (!expr_provenance(lhs, scope)
+                && !cond_runtime_decided(lhs, scope)
+                && proven_bool(lhs, scope) != Some(false))
+                || (!expr_provenance(rhs, scope)
+                    && !cond_runtime_decided(rhs, scope)
+                    && proven_bool(rhs, scope) != Some(false))
                 || could_always_pass_const(lhs, scope)
                 || could_always_pass_const(rhs, scope)
         }
@@ -14619,9 +15215,7 @@ fn could_always_pass_const(ast: &Ast, scope: &AstScope) -> bool {
         }
         Ast::Binary { op, lhs, rhs } if op == "==" => ast_same_tokens(lhs, rhs),
         Ast::Unary { op, expr } if op == "!" => could_always_fail_const(expr, scope),
-        Ast::MacroCall { path, args, .. }
-            if path.last().is_some_and(|x| x == "matches") =>
-        {
+        Ast::MacroCall { path, args, .. } if path.last().is_some_and(|x| x == "matches") => {
             let parts = split_tok_args(args);
             parts.len() >= 2 && pattern_irrefutable(parts[1])
         }
@@ -14639,8 +15233,12 @@ fn could_always_pass_const(ast: &Ast, scope: &AstScope) -> bool {
 fn could_always_fail_const(ast: &Ast, scope: &AstScope) -> bool {
     match ast {
         Ast::Binary { op, lhs, rhs } if op == "&&" => {
-            (!expr_provenance(lhs, scope) && !cond_runtime_decided(lhs, scope) && proven_bool(lhs, scope) != Some(true))
-                || (!expr_provenance(rhs, scope) && !cond_runtime_decided(rhs, scope) && proven_bool(rhs, scope) != Some(true))
+            (!expr_provenance(lhs, scope)
+                && !cond_runtime_decided(lhs, scope)
+                && proven_bool(lhs, scope) != Some(true))
+                || (!expr_provenance(rhs, scope)
+                    && !cond_runtime_decided(rhs, scope)
+                    && proven_bool(rhs, scope) != Some(true))
                 || could_always_fail_const(lhs, scope)
                 || could_always_fail_const(rhs, scope)
         }
@@ -14703,14 +15301,12 @@ fn cond_provenance(cond: &Ast, scope: &AstScope) -> bool {
             parts.first().is_some_and(|part| {
                 let mut sub = AstParser::new(part);
                 let scrut = sub.parse_expr();
-                expr_provenance(&scrut, scope)
-                    || operation_base_provenance(&scrut, scope)
+                expr_provenance(&scrut, scope) || operation_base_provenance(&scrut, scope)
             })
         }
         _ => {
             cond_runtime_decided(cond, scope)
-                || (expr_provenance(cond, scope)
-                    && !could_always_fail_const(cond, scope))
+                || (expr_provenance(cond, scope) && !could_always_fail_const(cond, scope))
         }
     }
 }
@@ -14733,14 +15329,9 @@ fn iter_provenance(iter: &Ast, scope: &AstScope) -> bool {
         _ => {}
     }
     match iter {
-        Ast::Leaf(_) => {
-            leaf_single_ident(iter)
-                .is_some_and(|name| scope.runtime.contains(&name))
-        }
+        Ast::Leaf(_) => leaf_single_ident(iter).is_some_and(|name| scope.runtime.contains(&name)),
         Ast::Array(_items) => false,
-        Ast::MacroCall { path, args, .. }
-            if path.last().is_some_and(|x| x == "vec") =>
-        {
+        Ast::MacroCall { path, args, .. } if path.last().is_some_and(|x| x == "vec") => {
             !args.is_empty() && expr_provenance(iter, scope)
         }
         _ => expr_provenance(iter, scope),
@@ -14772,8 +15363,7 @@ fn assert_provenance_decided(kind: &str, parts: &[&[Tok]], scope: &AstScope) -> 
     let left = parse(parts[0]);
     let right = parse(parts[1]);
     let lf = normalized_form(&left, scope);
-    let pure_const_pair = const_int(&left, scope).is_some()
-        && const_int(&right, scope).is_some();
+    let pure_const_pair = const_int(&left, scope).is_some() && const_int(&right, scope).is_some();
     if (ast_same_tokens(&left, &right) && const_int(&left, scope).is_none())
         || (lf == normalized_form(&right, scope) && !pure_const_pair)
     {
@@ -14788,10 +15378,10 @@ fn assert_provenance_decided(kind: &str, parts: &[&[Tok]], scope: &AstScope) -> 
                 | Ast::ConstBlock(_)
                 | Ast::Await(_)
         ) || matches!(side, Ast::MacroCall { path, .. }
-            if !matches!(
-                path.last().map(|x| x.as_str()),
-                Some("vec" | "format" | "matches" | "concat" | "env" | "option_env" | "cfg")
-            ))
+        if !matches!(
+            path.last().map(|x| x.as_str()),
+            Some("vec" | "format" | "matches" | "concat" | "env" | "option_env" | "cfg")
+        ))
     };
     if blocked_side(&left) || blocked_side(&right) {
         return false;
@@ -14809,12 +15399,9 @@ fn assert_provenance_decided(kind: &str, parts: &[&[Tok]], scope: &AstScope) -> 
     };
     let deciding = (could_always_pass_const(&left, scope)
         && proven_bool(&right, scope) == pass_value)
-        || (could_always_pass_const(&right, scope)
-            && proven_bool(&left, scope) == pass_value)
-        || (could_always_fail_const(&left, scope)
-            && proven_bool(&right, scope) == fail_value)
-        || (could_always_fail_const(&right, scope)
-            && proven_bool(&left, scope) == fail_value);
+        || (could_always_pass_const(&right, scope) && proven_bool(&left, scope) == pass_value)
+        || (could_always_fail_const(&left, scope) && proven_bool(&right, scope) == fail_value)
+        || (could_always_fail_const(&right, scope) && proven_bool(&left, scope) == fail_value);
     !deciding
 }
 
@@ -14840,9 +15427,7 @@ fn undecided_element(ast: &Ast, scope: &AstScope) -> &'static str {
             }
         }
         Ast::Leaf(_) => {
-            if leaf_single_ident(ast)
-                .is_some_and(|name| scope.consts.contains_key(&name))
-            {
+            if leaf_single_ident(ast).is_some_and(|name| scope.consts.contains_key(&name)) {
                 "undecidable-condition-const"
             } else {
                 "undecidable-condition"
@@ -14939,9 +15524,8 @@ fn pattern_matches_scrut(pattern: &[Tok], scrut: &Ast, scope: &AstScope) -> Opti
     }
     let pat_head = pattern_head_name(pattern)?;
     let scrut_head = scrut_head_name(scrut)?;
-    let pair = |a: &str, b: &str| {
-        (pat_head == a && scrut_head == b) || (pat_head == b && scrut_head == a)
-    };
+    let pair =
+        |a: &str, b: &str| (pat_head == a && scrut_head == b) || (pat_head == b && scrut_head == a);
     if pair("Some", "None") || pair("Ok", "Err") {
         return Some(false);
     }
@@ -14982,10 +15566,7 @@ fn pattern_matches_value(pattern: &[Tok], value: &ConstVal, scope: &AstScope) ->
         return if undecidable { None } else { Some(false) };
     }
     // `binding @ pattern`
-    if owned.len() >= 3
-        && owned[0].kind == TokKind::Ident
-        && owned[1].is_punct("@")
-    {
+    if owned.len() >= 3 && owned[0].kind == TokKind::Ident && owned[1].is_punct("@") {
         return pattern_matches_value(&owned[2..], value, scope);
     }
     // Range pattern `lo..hi` / `lo..=hi` / `..hi` / `lo..`.
@@ -15010,10 +15591,7 @@ fn pattern_matches_value(pattern: &[Tok], value: &ConstVal, scope: &AstScope) ->
                         let hi = bound(&owned[i + 1..])?;
                         let above = match &lo {
                             None => true,
-                            Some(lo) => {
-                                const_compare(value, lo)?
-                                    != std::cmp::Ordering::Less
-                            }
+                            Some(lo) => const_compare(value, lo)? != std::cmp::Ordering::Less,
                         };
                         let below = match &hi {
                             None => true,
@@ -15043,7 +15621,11 @@ fn pattern_matches_value(pattern: &[Tok], value: &ConstVal, scope: &AstScope) ->
                     return Some(matches!(value, ConstVal::Ctor(name, _) if name == "None"));
                 }
                 name => {
-                    if name.chars().next().is_some_and(|c| c == '_' || c.is_lowercase()) {
+                    if name
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c == '_' || c.is_lowercase())
+                    {
                         return Some(true); // binding
                     }
                     // Const/variant path pattern.
@@ -15070,9 +15652,7 @@ fn pattern_matches_value(pattern: &[Tok], value: &ConstVal, scope: &AstScope) ->
         return const_eq(value, &literal);
     }
     // Tuple / parenthesised pattern.
-    if owned[0].is_punct("(")
-        && matching_tok(&owned, 0) == Some(owned.len() - 1)
-    {
+    if owned[0].is_punct("(") && matching_tok(&owned, 0) == Some(owned.len() - 1) {
         let inner = &owned[1..owned.len() - 1];
         let parts: Vec<&[Tok]> = split_tok_args(inner)
             .into_iter()
@@ -15203,11 +15783,7 @@ fn pattern_matches_value(pattern: &[Tok], value: &ConstVal, scope: &AstScope) ->
                         // order are the declared approximation.
                         let fields: Vec<&[Tok]> = parts
                             .iter()
-                            .filter(|part| {
-                                !(part.len() == 2
-                                    && part[0].is_punct("..")
-                                    )
-                            })
+                            .filter(|part| !(part.len() == 2 && part[0].is_punct("..")))
                             .copied()
                             .collect();
                         if fields.len() != items.len() {
@@ -15215,11 +15791,10 @@ fn pattern_matches_value(pattern: &[Tok], value: &ConstVal, scope: &AstScope) ->
                         }
                         let mut all = true;
                         for (part, item) in fields.iter().zip(items.iter()) {
-                            let pat: &[Tok] =
-                                match part.iter().position(|t| t.is_punct(":")) {
-                                    Some(colon) => &part[colon + 1..],
-                                    None => part,
-                                };
+                            let pat: &[Tok] = match part.iter().position(|t| t.is_punct(":")) {
+                                Some(colon) => &part[colon + 1..],
+                                None => part,
+                            };
                             match pattern_matches_value(pat, item, scope)? {
                                 true => {}
                                 false => all = false,
@@ -15264,7 +15839,10 @@ fn pattern_irrefutable(pattern: &[Tok]) -> bool {
     if owned.len() >= 3 && owned[0].kind == TokKind::Ident && owned[1].is_punct("@") {
         return pattern_irrefutable(&owned[2..]);
     }
-    if owned.first().is_some_and(|t| t.is_ident("ref") || t.is_ident("mut")) {
+    if owned
+        .first()
+        .is_some_and(|t| t.is_ident("ref") || t.is_ident("mut"))
+    {
         return pattern_irrefutable(&owned[1..]);
     }
     // Tuple of irrefutable patterns.
@@ -15275,7 +15853,7 @@ fn pattern_irrefutable(pattern: &[Tok]) -> bool {
         return split_tok_args(inner)
             .into_iter()
             .filter(|part| !part.is_empty())
-            .all(|part| pattern_irrefutable(part));
+            .all(pattern_irrefutable);
     }
     false
 }
@@ -15315,12 +15893,15 @@ fn bind_pattern_value(pattern: &[Tok], value: &ConstVal, scope: &mut AstScope) {
             .is_some_and(|c| c == '_' || c.is_lowercase())
             && name != "_"
         {
-            scope.unknown.remove(&name);
-            scope.lets.insert(name, value.clone());
+            Rc::make_mut(&mut scope.unknown).remove(&name);
+            Rc::make_mut(&mut scope.lets).insert(name, value.clone());
         }
         return;
     }
-    if owned.first().is_some_and(|t| t.is_ident("mut") || t.is_ident("ref")) {
+    if owned
+        .first()
+        .is_some_and(|t| t.is_ident("mut") || t.is_ident("ref"))
+    {
         bind_pattern_value(&owned[1..], value, scope);
         return;
     }
@@ -15356,13 +15937,10 @@ fn bind_pattern_value(pattern: &[Tok], value: &ConstVal, scope: &mut AstScope) {
                     .collect();
                 if parts.len() == items.len() {
                     for (part, item) in parts.iter().zip(items.iter()) {
-                        let pat: &[Tok] =
-                            match part.iter().position(|t| t.is_punct(":")) {
-                                Some(colon) if owned[open].is_punct("{") => {
-                                    &part[colon + 1..]
-                                }
-                                _ => part,
-                            };
+                        let pat: &[Tok] = match part.iter().position(|t| t.is_punct(":")) {
+                            Some(colon) if owned[open].is_punct("{") => &part[colon + 1..],
+                            _ => part,
+                        };
                         bind_pattern_value(pat, item, scope);
                     }
                     return;
@@ -15371,23 +15949,23 @@ fn bind_pattern_value(pattern: &[Tok], value: &ConstVal, scope: &mut AstScope) {
         }
     }
     for name in pattern_binding_names(owned) {
-        scope.lets.remove(&name);
-        scope.unknown.insert(name);
+        Rc::make_mut(&mut scope.lets).remove(&name);
+        Rc::make_mut(&mut scope.unknown).insert(name);
     }
 }
 
 fn bind_pattern_unknown(pattern: &[Tok], scope: &mut AstScope) {
     for name in pattern_binding_names(pattern) {
-        scope.lets.remove(&name);
-        scope.mut_lets.remove(&name);
-        scope.runtime.remove(&name);
-        scope.provenance.remove(&name);
-        scope.computed_lets.remove(&name);
-        scope.struct_vars.remove(&name);
-        scope.dyn_bindings.remove(&name);
-        scope.std_state.remove(&name);
+        Rc::make_mut(&mut scope.lets).remove(&name);
+        Rc::make_mut(&mut scope.mut_lets).remove(&name);
+        Rc::make_mut(&mut scope.runtime).remove(&name);
+        Rc::make_mut(&mut scope.provenance).remove(&name);
+        Rc::make_mut(&mut scope.computed_lets).remove(&name);
+        Rc::make_mut(&mut scope.struct_vars).remove(&name);
+        Rc::make_mut(&mut scope.dyn_bindings).remove(&name);
+        Rc::make_mut(&mut scope.std_state).remove(&name);
         clear_identity_alias(scope, &name);
-        scope.unknown.insert(name);
+        Rc::make_mut(&mut scope.unknown).insert(name);
     }
 }
 
@@ -15396,9 +15974,9 @@ fn bind_pattern_unknown(pattern: &[Tok], scope: &mut AstScope) {
 fn bind_pattern_runtime(pattern: &[Tok], scope: &mut AstScope) {
     bind_pattern_unknown(pattern, scope);
     for name in pattern_binding_names(pattern) {
-        scope.const_derived.remove(&name);
-        scope.provenance.remove(&name);
-        scope.runtime.insert(name);
+        Rc::make_mut(&mut scope.const_derived).remove(&name);
+        Rc::make_mut(&mut scope.provenance).remove(&name);
+        Rc::make_mut(&mut scope.runtime).insert(name);
     }
 }
 
@@ -15407,7 +15985,7 @@ fn bind_pattern_runtime(pattern: &[Tok], scope: &mut AstScope) {
 fn bind_pattern_provenance(pattern: &[Tok], scope: &mut AstScope) {
     bind_pattern_runtime(pattern, scope);
     for name in pattern_binding_names(pattern) {
-        scope.provenance.insert(name);
+        Rc::make_mut(&mut scope.provenance).insert(name);
     }
 }
 
@@ -15419,9 +15997,9 @@ fn bind_pattern_scrut(pattern: &[Tok], scrut: &Ast, scope: &mut AstScope) {
     let const_derived = expr_const_derived(scrut, scope);
     for name in pattern_binding_names(pattern) {
         if const_derived {
-            scope.const_derived.insert(name);
+            Rc::make_mut(&mut scope.const_derived).insert(name);
         } else {
-            scope.const_derived.remove(&name);
+            Rc::make_mut(&mut scope.const_derived).remove(&name);
         }
     }
 }
@@ -15451,7 +16029,7 @@ fn register_const_items(items: &[Ast], scope: &mut AstScope) {
             } = item
             {
                 if kind == "static-mut" {
-                    if scope.unknown.insert(name.clone()) {
+                    if Rc::make_mut(&mut scope.unknown).insert(name.clone()) {
                         changed = true;
                     }
                     continue;
@@ -15459,15 +16037,15 @@ fn register_const_items(items: &[Ast], scope: &mut AstScope) {
                 if !matches!(kind.as_str(), "const" | "static") {
                     continue;
                 }
-                if scope.const_names.insert(name.clone()) {
+                if Rc::make_mut(&mut scope.const_names).insert(name.clone()) {
                     changed = true;
                 }
                 if scope.consts.contains_key(name) {
                     continue;
                 }
                 if let Some(value) = eval_const(init, scope, false) {
-                    scope.consts.insert(name.clone(), value.clone());
-                    scope.consts.insert(format!("self::{name}"), value);
+                    Rc::make_mut(&mut scope.consts).insert(name.clone(), value.clone());
+                    Rc::make_mut(&mut scope.consts).insert(format!("self::{name}"), value);
                     changed = true;
                 }
             }
@@ -15500,8 +16078,8 @@ fn apply_use_scope(leaves: &[UseLeaf], scope: &mut AstScope) {
                 })
                 .collect();
             for (name, value) in const_copies {
-                scope.consts.insert(format!("self::{name}"), value.clone());
-                scope.consts.insert(name, value);
+                Rc::make_mut(&mut scope.consts).insert(format!("self::{name}"), value.clone());
+                Rc::make_mut(&mut scope.consts).insert(name, value);
             }
             let macro_copies: Vec<(String, MacroDef)> = scope
                 .macros
@@ -15513,16 +16091,12 @@ fn apply_use_scope(leaves: &[UseLeaf], scope: &mut AstScope) {
                 })
                 .collect();
             for (name, kind) in macro_copies {
-                scope.macros.insert(format!("self::{name}"), kind.clone());
-                scope.macros.insert(name, kind);
+                Rc::make_mut(&mut scope.macros).insert(format!("self::{name}"), kind.clone());
+                Rc::make_mut(&mut scope.macros).insert(name, kind);
             }
             continue;
         }
-        let Some(bound) = leaf
-            .alias
-            .clone()
-            .or_else(|| leaf.path.last().cloned())
-        else {
+        let Some(bound) = leaf.alias.clone().or_else(|| leaf.path.last().cloned()) else {
             continue;
         };
         let joined = leaf.path.join("::");
@@ -15532,15 +16106,15 @@ fn apply_use_scope(leaves: &[UseLeaf], scope: &mut AstScope) {
         }
         for candidate in &candidates {
             if let Some(value) = scope.consts.get(candidate).cloned() {
-                scope.consts.insert(format!("self::{bound}"), value.clone());
-                scope.consts.insert(bound.clone(), value);
+                Rc::make_mut(&mut scope.consts).insert(format!("self::{bound}"), value.clone());
+                Rc::make_mut(&mut scope.consts).insert(bound.clone(), value);
                 break;
             }
         }
         for candidate in &candidates {
             if let Some(kind) = scope.macros.get(candidate).cloned() {
-                scope.macros.insert(format!("self::{bound}"), kind.clone());
-                scope.macros.insert(bound.clone(), kind);
+                Rc::make_mut(&mut scope.macros).insert(format!("self::{bound}"), kind.clone());
+                Rc::make_mut(&mut scope.macros).insert(bound.clone(), kind);
                 break;
             }
         }
@@ -15568,24 +16142,26 @@ const ASSERT_FAMILY: &[&str] = &[
 fn register_mod_scope(name: &str, body: &[Ast], scope: &mut AstScope, refresh_only: bool) {
     // Inner-module view of the enclosing scope.
     let mut inner = scope.snapshot();
-    inner.consts = transform_registry_super(&scope.consts);
-    for (key, value) in &scope.consts {
+    inner.consts = Rc::new(transform_registry_super(&scope.consts));
+    for (key, value) in scope.consts.iter() {
         if key.starts_with("crate::") {
-            inner.consts.insert(key.clone(), value.clone());
+            Rc::make_mut(&mut inner.consts).insert(key.clone(), value.clone());
         }
     }
-    inner.shadow_paths = transform_registry_super(
-        &scope
-            .shadow_paths
-            .iter()
-            .map(|path| (path.clone(), ()))
-            .collect::<BTreeMap<String, ()>>(),
-    )
-    .into_keys()
-    .collect();
-    for path in &scope.shadow_paths {
+    inner.shadow_paths = Rc::new(
+        transform_registry_super(
+            &scope
+                .shadow_paths
+                .iter()
+                .map(|path| (path.clone(), ()))
+                .collect::<BTreeMap<String, ()>>(),
+        )
+        .into_keys()
+        .collect(),
+    );
+    for path in scope.shadow_paths.iter() {
         if path.starts_with("crate::") {
-            inner.shadow_paths.insert(path.clone());
+            Rc::make_mut(&mut inner.shadow_paths).insert(path.clone());
         }
     }
     inner.parent_glob = scope.own_glob;
@@ -15593,12 +16169,8 @@ fn register_mod_scope(name: &str, body: &[Ast], scope: &mut AstScope, refresh_on
     // Inner use imports apply inside the module only.
     for item in body {
         if let Ast::Use(leaves) = item {
-            let sets = import_shadow_sets(
-                leaves,
-                inner.parent_glob,
-                inner.root_glob,
-                inner.own_glob,
-            );
+            let sets =
+                import_shadow_sets(leaves, inner.parent_glob, inner.root_glob, inner.own_glob);
             inner.apply_import_shadow(sets);
         }
     }
@@ -15621,32 +16193,26 @@ fn register_mod_scope(name: &str, body: &[Ast], scope: &mut AstScope, refresh_on
                 ..
             } => {
                 let kind = macro_def(macro_body, &inner.aliases, &inner.macros);
-                inner.macros.insert(macro_name.clone(), kind.clone());
-                inner
-                    .macros
-                    .insert(format!("self::{macro_name}"), kind.clone());
+                Rc::make_mut(&mut inner.macros).insert(macro_name.clone(), kind.clone());
+                Rc::make_mut(&mut inner.macros).insert(format!("self::{macro_name}"), kind.clone());
                 if ASSERT_FAMILY.contains(&macro_name.as_str())
                     || matches!(
                         macro_name.as_str(),
                         "println" | "eprintln" | "print" | "eprint" | "dbg"
                     )
                 {
-                    inner.shadow.insert(macro_name.clone());
+                    Rc::make_mut(&mut inner.shadow).insert(macro_name.clone());
                 }
                 if !refresh_only {
-                    scope
-                        .macros
+                    Rc::make_mut(&mut scope.macros)
                         .insert(format!("{name}::{macro_name}"), kind.clone());
-                    scope
-                        .macros
+                    Rc::make_mut(&mut scope.macros)
                         .insert(format!("self::{name}::{macro_name}"), kind.clone());
                     if *exported {
-                        scope
-                            .macros
+                        Rc::make_mut(&mut scope.macros)
                             .insert(format!("crate::{macro_name}"), kind);
                         if ASSERT_FAMILY.contains(&macro_name.as_str()) {
-                            scope
-                                .shadow_paths
+                            Rc::make_mut(&mut scope.shadow_paths)
                                 .insert(format!("crate::{macro_name}"));
                         }
                     }
@@ -15657,10 +16223,7 @@ fn register_mod_scope(name: &str, body: &[Ast], scope: &mut AstScope, refresh_on
                     if leaf.dead || leaf.glob {
                         continue;
                     }
-                    let Some(bound) = leaf
-                        .alias
-                        .clone()
-                        .or_else(|| leaf.path.last().cloned())
+                    let Some(bound) = leaf.alias.clone().or_else(|| leaf.path.last().cloned())
                     else {
                         continue;
                     };
@@ -15695,21 +16258,20 @@ fn register_mod_scope(name: &str, body: &[Ast], scope: &mut AstScope, refresh_on
                         })
                         .cloned();
                     if let Some(kind) = resolved {
-                        scope
-                            .macros
+                        Rc::make_mut(&mut scope.macros)
                             .insert(format!("{name}::{bound}"), kind.clone());
-                        scope
-                            .macros
+                        Rc::make_mut(&mut scope.macros)
                             .insert(format!("self::{name}::{bound}"), kind);
                         if ASSERT_FAMILY.contains(&bound.as_str()) {
-                            scope.shadow_paths.insert(format!("{name}::{bound}"));
+                            Rc::make_mut(&mut scope.shadow_paths)
+                                .insert(format!("{name}::{bound}"));
                         }
                     } else if leaf.is_pub && ASSERT_FAMILY.contains(&bound.as_str()) {
                         // Pub re-export of an assert-family name
                         // from a non-std source: shadowed path
                         // even when the definition is not in
                         // this body (external module file).
-                        scope.shadow_paths.insert(format!("{name}::{bound}"));
+                        Rc::make_mut(&mut scope.shadow_paths).insert(format!("{name}::{bound}"));
                     }
                 }
             }
@@ -15727,11 +16289,9 @@ fn register_mod_scope(name: &str, body: &[Ast], scope: &mut AstScope, refresh_on
             {
                 if matches!(kind.as_str(), "const" | "static") {
                     if let Some(value) = inner.consts.get(const_name).cloned() {
-                        scope
-                            .consts
+                        Rc::make_mut(&mut scope.consts)
                             .insert(format!("{name}::{const_name}"), value.clone());
-                        scope
-                            .consts
+                        Rc::make_mut(&mut scope.consts)
                             .insert(format!("self::{name}::{const_name}"), value);
                     }
                 }
@@ -15745,9 +16305,7 @@ fn register_mod_scope(name: &str, body: &[Ast], scope: &mut AstScope, refresh_on
         if matches!(name, "std" | "core") {
             for macro_name in ASSERT_FAMILY {
                 if !genuine_std_reexports.contains(*macro_name) {
-                    scope
-                        .shadow_paths
-                        .insert(format!("{name}::{macro_name}"));
+                    Rc::make_mut(&mut scope.shadow_paths).insert(format!("{name}::{macro_name}"));
                 }
             }
         }
@@ -15762,11 +16320,15 @@ fn register_mod_scope(name: &str, body: &[Ast], scope: &mut AstScope, refresh_on
         } = item
         {
             if *const_fn {
-                scope.const_fns.insert(fn_name.clone());
+                Rc::make_mut(&mut scope.const_fns).insert(fn_name.clone());
             }
-            scope.mod_fns.insert(
+            Rc::make_mut(&mut scope.mod_fns).insert(
                 format!("{name}::{fn_name}"),
-                (fn_body.clone(), inner.clone(), params.clone()),
+                (
+                    Rc::new(fn_body.clone()),
+                    Rc::new(inner.clone()),
+                    params.clone(),
+                ),
             );
         }
     }
@@ -15795,24 +16357,16 @@ fn analyze_seq(items: &[Ast], scope: &mut AstScope, reachable: bool) -> Quality 
     register_const_items(items, scope);
     for item in items {
         if let Ast::Use(leaves) = item {
-            let sets = import_shadow_sets(
-                leaves,
-                scope.parent_glob,
-                scope.root_glob,
-                scope.own_glob,
-            );
+            let sets =
+                import_shadow_sets(leaves, scope.parent_glob, scope.root_glob, scope.own_glob);
             scope.apply_import_shadow(sets);
             for leaf in leaves {
                 if leaf.dead {
                     continue;
                 }
                 if let Some(kind) = resolve_use_leaf(leaf, &scope.aliases.clone()) {
-                    if let Some(bound) = leaf
-                        .alias
-                        .clone()
-                        .or_else(|| leaf.path.last().cloned())
-                    {
-                        scope.aliases.insert(bound, PrintAlias { kind });
+                    if let Some(bound) = leaf.alias.clone().or_else(|| leaf.path.last().cloned()) {
+                        Rc::make_mut(&mut scope.aliases).insert(bound, PrintAlias { kind });
                     }
                 }
             }
@@ -15830,22 +16384,21 @@ fn analyze_seq(items: &[Ast], scope: &mut AstScope, reachable: bool) -> Quality 
                 ..
             } if !name.is_empty() => {
                 if *const_fn {
-                    scope.const_fns.insert(name.clone());
+                    Rc::make_mut(&mut scope.const_fns).insert(name.clone());
                 }
                 let snapshot = scope.snapshot();
-                scope.local_fns.insert(
+                Rc::make_mut(&mut scope.local_fns).insert(
                     name.clone(),
-                    (body.clone(), snapshot, params.clone()),
+                    (Rc::new(body.clone()), Rc::new(snapshot), params.clone()),
                 );
             }
             Ast::ImplDef { methods } => {
                 for (name, body, params, const_fn) in methods {
                     if *const_fn {
-                        scope.const_fns.insert(name.clone());
+                        Rc::make_mut(&mut scope.const_fns).insert(name.clone());
                     }
-                    scope
-                        .impl_methods
-                        .insert(name.clone(), (body.clone(), params.clone()));
+                    Rc::make_mut(&mut scope.impl_methods)
+                        .insert(name.clone(), (Rc::new(body.clone()), params.clone()));
                 }
             }
             _ => {}
@@ -15867,12 +16420,12 @@ fn analyze_seq(items: &[Ast], scope: &mut AstScope, reachable: bool) -> Quality 
                 ..
             } if !name.is_empty() => {
                 if *const_fn {
-                    scope.const_fns.insert(name.clone());
+                    Rc::make_mut(&mut scope.const_fns).insert(name.clone());
                 }
                 let snapshot = scope.snapshot();
-                scope.local_fns.insert(
+                Rc::make_mut(&mut scope.local_fns).insert(
                     name.clone(),
-                    (body.clone(), snapshot, params.clone()),
+                    (Rc::new(body.clone()), Rc::new(snapshot), params.clone()),
                 );
             }
             Ast::ModDef { name, body } => {
@@ -15890,30 +16443,25 @@ fn analyze_seq(items: &[Ast], scope: &mut AstScope, reachable: bool) -> Quality 
     if reachable {
         // Uncalled closure / nested-fn / mod-fn / impl-method
         // candidates earn nothing: named dead reasons.
-        for (name, (body, _)) in &scope.closures {
-            if !scope.called.contains(&format!("closure:{name}"))
-                && ast_has_candidate(body)
-            {
+        for (name, (body, _)) in scope.closures.iter() {
+            if !scope.called.contains(&format!("closure:{name}")) && ast_has_candidate(body) {
                 quality = quality.reason("dead-uncalled-closure");
             }
         }
-        for (name, (body, _, _)) in &scope.local_fns {
-            if !scope.called.contains(&format!("fn:{name}"))
-                && body.iter().any(ast_has_candidate)
-            {
+        for (name, (body, _, _)) in scope.local_fns.iter() {
+            if !scope.called.contains(&format!("fn:{name}")) && body.iter().any(ast_has_candidate) {
                 quality = quality.reason("dead-uncalled-fn");
             }
         }
-        for (name, (body, _, _)) in &scope.mod_fns {
+        for (name, (body, _, _)) in scope.mod_fns.iter() {
             if !scope.called.contains(&format!("modfn:{name}"))
                 && body.iter().any(ast_has_candidate)
             {
                 quality = quality.reason("dead-uncalled-mod-fn");
             }
         }
-        for (name, (body, _)) in &scope.impl_methods {
-            if !scope.called.contains(&format!("impl:{name}"))
-                && body.iter().any(ast_has_candidate)
+        for (name, (body, _)) in scope.impl_methods.iter() {
+            if !scope.called.contains(&format!("impl:{name}")) && body.iter().any(ast_has_candidate)
             {
                 quality = quality.reason("dead-uncalled-impl-method");
             }
@@ -15931,11 +16479,8 @@ fn merge_let_paths(scope: &mut AstScope, paths: &[AstScope]) {
         return;
     }
     let mut lets: BTreeMap<String, ConstVal> = BTreeMap::new();
-    for (name, value) in &paths[0].lets {
-        if paths
-            .iter()
-            .all(|path| path.lets.get(name) == Some(value))
-        {
+    for (name, value) in paths[0].lets.iter() {
+        if paths.iter().all(|path| path.lets.get(name) == Some(value)) {
             lets.insert(name.clone(), value.clone());
         }
     }
@@ -15953,30 +16498,36 @@ fn merge_let_paths(scope: &mut AstScope, paths: &[AstScope]) {
             unknown.insert(name.clone());
         }
     }
-    scope.lets = lets;
-    scope.unknown = unknown;
-    scope.mut_lets.retain(|name| scope.lets.contains_key(name));
+    scope.lets = Rc::new(lets);
+    scope.unknown = Rc::new(unknown);
+    Rc::make_mut(&mut scope.mut_lets).retain(|name| scope.lets.contains_key(name));
     // Runtime/computed/struct status survives only when
     // every merged path positively has it; a poisoned
     // (undecidable-context) path poisons the join.
-    scope.runtime = paths[0]
-        .runtime
-        .iter()
-        .filter(|name| paths.iter().all(|path| path.runtime.contains(*name)))
-        .cloned()
-        .collect();
-    scope.computed_lets = paths[0]
-        .computed_lets
-        .iter()
-        .filter(|name| paths.iter().all(|path| path.computed_lets.contains(*name)))
-        .cloned()
-        .collect();
-    scope.struct_vars = paths[0]
-        .struct_vars
-        .iter()
-        .filter(|name| paths.iter().all(|path| path.struct_vars.contains(*name)))
-        .cloned()
-        .collect();
+    scope.runtime = Rc::new(
+        paths[0]
+            .runtime
+            .iter()
+            .filter(|name| paths.iter().all(|path| path.runtime.contains(*name)))
+            .cloned()
+            .collect(),
+    );
+    scope.computed_lets = Rc::new(
+        paths[0]
+            .computed_lets
+            .iter()
+            .filter(|name| paths.iter().all(|path| path.computed_lets.contains(*name)))
+            .cloned()
+            .collect(),
+    );
+    scope.struct_vars = Rc::new(
+        paths[0]
+            .struct_vars
+            .iter()
+            .filter(|name| paths.iter().all(|path| path.struct_vars.contains(*name)))
+            .cloned()
+            .collect(),
+    );
     // Const-derived on any merged path blocks operation
     // provenance after the join (conservative), unless
     // runtime on every path.
@@ -15984,44 +16535,52 @@ fn merge_let_paths(scope: &mut AstScope, paths: &[AstScope]) {
     for path in paths {
         const_derived.extend(path.const_derived.iter().cloned());
     }
-    for name in &scope.runtime {
+    for name in scope.runtime.iter() {
         const_derived.remove(name);
     }
-    scope.const_derived = const_derived;
-    scope.mut_bindings = paths[0]
-        .mut_bindings
-        .iter()
-        .filter(|name| paths.iter().all(|path| path.mut_bindings.contains(*name)))
-        .cloned()
-        .collect();
-    scope.provenance = paths[0]
-        .provenance
-        .iter()
-        .filter(|name| paths.iter().all(|path| path.provenance.contains(*name)))
-        .cloned()
-        .collect();
+    scope.const_derived = Rc::new(const_derived);
+    scope.mut_bindings = Rc::new(
+        paths[0]
+            .mut_bindings
+            .iter()
+            .filter(|name| paths.iter().all(|path| path.mut_bindings.contains(*name)))
+            .cloned()
+            .collect(),
+    );
+    scope.provenance = Rc::new(
+        paths[0]
+            .provenance
+            .iter()
+            .filter(|name| paths.iter().all(|path| path.provenance.contains(*name)))
+            .cloned()
+            .collect(),
+    );
     // Dyn/std-state on any path blocks after the join
     // (conservative); identity alias only when every
     // path agrees on the same target.
     for path in paths {
-        scope.dyn_bindings.extend(path.dyn_bindings.iter().cloned());
-        scope.std_state.extend(path.std_state.iter().cloned());
-        scope
-            .helper_aliases
-            .extend(path.helper_aliases.iter().map(|(k, v)| (k.clone(), v.clone())));
-    }
-    scope.identity_alias = paths[0]
-        .identity_alias
-        .iter()
-        .filter(|(name, target)| {
-            paths
+        Rc::make_mut(&mut scope.dyn_bindings).extend(path.dyn_bindings.iter().cloned());
+        Rc::make_mut(&mut scope.std_state).extend(path.std_state.iter().cloned());
+        Rc::make_mut(&mut scope.helper_aliases).extend(
+            path.helper_aliases
                 .iter()
-                .all(|path| path.identity_alias.get(*name) == Some(*target))
-        })
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
+                .map(|(k, v)| (k.clone(), v.clone())),
+        );
+    }
+    scope.identity_alias = Rc::new(
+        paths[0]
+            .identity_alias
+            .iter()
+            .filter(|(name, target)| {
+                paths
+                    .iter()
+                    .all(|path| path.identity_alias.get(*name) == Some(*target))
+            })
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+    );
     for path in paths {
-        scope.called.extend(path.called.iter().cloned());
+        Rc::make_mut(&mut scope.called).extend(path.called.iter().cloned());
     }
 }
 
@@ -16034,14 +16593,14 @@ fn invalidate_mut_refs(ast: &Ast, scope: &mut AstScope) {
                 if let Ast::Leaf(toks) = expr.as_ref() {
                     let path = leaf_path(toks);
                     if path.len() == 1 && scope.mut_lets.contains(&path[0]) {
-                        scope.lets.remove(&path[0]);
-                        scope.mut_lets.remove(&path[0]);
-                        scope.unknown.insert(path[0].clone());
-                        scope.const_derived.remove(&path[0]);
-                        scope.std_state.remove(&path[0]);
+                        Rc::make_mut(&mut scope.lets).remove(&path[0]);
+                        Rc::make_mut(&mut scope.mut_lets).remove(&path[0]);
+                        Rc::make_mut(&mut scope.unknown).insert(path[0].clone());
+                        Rc::make_mut(&mut scope.const_derived).remove(&path[0]);
+                        Rc::make_mut(&mut scope.std_state).remove(&path[0]);
                         clear_identity_alias(scope, &path[0]);
-                        scope.runtime.insert(path[0].clone());
-                        scope.provenance.insert(path[0].clone());
+                        Rc::make_mut(&mut scope.runtime).insert(path[0].clone());
+                        Rc::make_mut(&mut scope.provenance).insert(path[0].clone());
                     }
                 }
             }
@@ -16082,7 +16641,7 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
             let quality = analyze_seq(items, &mut inner, reachable);
             // Called-closure/fn marks inside a block still
             // count for the outer uncalled check.
-            scope.called.extend(inner.called);
+            Rc::make_mut(&mut scope.called).extend(inner.called.iter().cloned());
             quality
         }
         Ast::ConstBlock(items) => {
@@ -16120,21 +16679,30 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
         } => {
             if reachable {
                 let kind = macro_def(body, &scope.aliases, &scope.macros);
-                scope.macros.insert(name.clone(), kind.clone());
-                scope.macros.insert(format!("self::{name}"), kind.clone());
+                Rc::make_mut(&mut scope.macros).insert(name.clone(), kind.clone());
+                Rc::make_mut(&mut scope.macros).insert(format!("self::{name}"), kind.clone());
                 if *exported {
-                    scope.macros.insert(format!("crate::{name}"), kind);
+                    Rc::make_mut(&mut scope.macros).insert(format!("crate::{name}"), kind);
                     if ASSERT_FAMILY.contains(&name.as_str()) {
-                        scope.shadow_paths.insert(format!("crate::{name}"));
+                        Rc::make_mut(&mut scope.shadow_paths).insert(format!("crate::{name}"));
                     }
                 }
                 if matches!(
                     name.as_str(),
-                    "assert" | "assert_eq" | "assert_ne" | "panic" | "debug_assert"
-                        | "debug_assert_eq" | "debug_assert_ne" | "println" | "eprintln"
-                        | "print" | "eprint" | "dbg"
+                    "assert"
+                        | "assert_eq"
+                        | "assert_ne"
+                        | "panic"
+                        | "debug_assert"
+                        | "debug_assert_eq"
+                        | "debug_assert_ne"
+                        | "println"
+                        | "eprintln"
+                        | "print"
+                        | "eprint"
+                        | "dbg"
                 ) {
-                    scope.shadow.insert(name.clone());
+                    Rc::make_mut(&mut scope.shadow).insert(name.clone());
                 }
             }
             Quality::default()
@@ -16194,12 +16762,13 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
             if let (Some(name), Ast::Closure { .. }) = (name, rhs.as_ref()) {
                 if reachable {
                     let snapshot = scope.snapshot_closure();
-                    scope
-                        .closures
-                        .insert(name.clone(), (rhs.as_ref().clone(), snapshot));
-                    scope.called.remove(&format!("closure:{name}"));
-                    scope.lets.remove(name);
-                    scope.unknown.insert(name.clone());
+                    Rc::make_mut(&mut scope.closures).insert(
+                        name.clone(),
+                        (Rc::new(rhs.as_ref().clone()), Rc::new(snapshot)),
+                    );
+                    Rc::make_mut(&mut scope.called).remove(&format!("closure:{name}"));
+                    Rc::make_mut(&mut scope.lets).remove(name);
+                    Rc::make_mut(&mut scope.unknown).insert(name.clone());
                 }
                 return Quality::default();
             }
@@ -16219,41 +16788,38 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                                 params,
                             };
                             let snapshot = scope.snapshot();
-                            scope
-                                .closures
-                                .insert(name.clone(), (closure, snapshot));
-                            scope.called.remove(&format!("closure:{name}"));
-                            scope.lets.remove(name);
-                            scope.unknown.insert(name.clone());
+                            Rc::make_mut(&mut scope.closures)
+                                .insert(name.clone(), (Rc::new(closure), Rc::new(snapshot)));
+                            Rc::make_mut(&mut scope.called).remove(&format!("closure:{name}"));
+                            Rc::make_mut(&mut scope.lets).remove(name);
+                            Rc::make_mut(&mut scope.unknown).insert(name.clone());
                         }
                         return Quality::default();
                     }
                 }
                 if path.len() == 1 {
-                    if let Some((body, snapshot, params)) =
-                        scope.local_fns.get(&path[0]).cloned()
-                    {
+                    if let Some((body, snapshot, params)) = scope.local_fns.get(&path[0]).cloned() {
                         if reachable {
                             let closure = Ast::Closure {
-                                body: Box::new(Ast::Seq(body)),
+                                body: Box::new(Ast::Seq((*body).clone())),
                                 line: 0,
                                 params,
                             };
-                            scope
-                                .closures
-                                .insert(name.clone(), (closure, snapshot));
-                            scope.called.remove(&format!("closure:{name}"));
-                            scope.lets.remove(name);
-                            scope.unknown.insert(name.clone());
+                            Rc::make_mut(&mut scope.closures)
+                                .insert(name.clone(), (Rc::new(closure), snapshot));
+                            Rc::make_mut(&mut scope.called).remove(&format!("closure:{name}"));
+                            Rc::make_mut(&mut scope.lets).remove(name);
+                            Rc::make_mut(&mut scope.unknown).insert(name.clone());
                         }
                         return Quality::default();
                     }
                     if let Some((closure, snapshot)) = scope.closures.get(&path[0]).cloned() {
                         if reachable {
-                            scope.closures.insert(name.clone(), (closure, snapshot));
-                            scope.called.remove(&format!("closure:{name}"));
-                            scope.lets.remove(name);
-                            scope.unknown.insert(name.clone());
+                            Rc::make_mut(&mut scope.closures)
+                                .insert(name.clone(), (closure, snapshot));
+                            Rc::make_mut(&mut scope.called).remove(&format!("closure:{name}"));
+                            Rc::make_mut(&mut scope.lets).remove(name);
+                            Rc::make_mut(&mut scope.unknown).insert(name.clone());
                         }
                         return Quality::default();
                     }
@@ -16267,7 +16833,7 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
             let mut quality = analyze_ast(rhs, scope, reachable);
             if let Some(name) = name {
                 if reachable {
-                    scope.closures.remove(name);
+                    Rc::make_mut(&mut scope.closures).remove(name);
                     // Let-bound stdout/stderr handle registers
                     // for writeln!(h, ..) print detection; any
                     // other binding shadows a bound handle.
@@ -16277,10 +16843,8 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                         Ast::Leaf(toks) => Some(toks),
                         _ => None,
                     };
-                    if rhs_toks
-                        .is_some_and(|toks| is_std_handle_toks(toks, &scope.aliases))
-                    {
-                        scope.aliases.insert(
+                    if rhs_toks.is_some_and(|toks| is_std_handle_toks(toks, &scope.aliases)) {
+                        Rc::make_mut(&mut scope.aliases).insert(
                             name.clone(),
                             PrintAlias {
                                 kind: AliasKind::BoundHandle,
@@ -16290,8 +16854,8 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                             reason != "undecidable-unknown-call"
                                 && reason != "undecidable-method-call"
                         });
-                        scope.lets.remove(name);
-                        scope.unknown.insert(name.clone());
+                        Rc::make_mut(&mut scope.lets).remove(name);
+                        Rc::make_mut(&mut scope.unknown).insert(name.clone());
                         return quality;
                     }
                     if scope.aliases.get(name).is_some_and(|a| {
@@ -16303,7 +16867,7 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                                 | AliasKind::ProcessMod
                         )
                     }) {
-                        scope.aliases.remove(name);
+                        Rc::make_mut(&mut scope.aliases).remove(name);
                     }
                 }
             }
@@ -16325,15 +16889,12 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                     || operation_base_provenance(rhs, scope)
                     || operand_decided(rhs, scope);
                 if reachable && !scrut_decided {
-                    let reason = format!(
-                        "undecidable-pattern:{}",
-                        undecided_element(rhs, scope)
-                    );
+                    let reason = format!("undecidable-pattern:{}", undecided_element(rhs, scope));
                     poison_branch(&mut else_scope, reason.clone());
                     poison_branch(scope, reason);
                 }
                 let else_quality = analyze_ast(else_block, &mut else_scope, else_live);
-                scope.called.extend(else_scope.called);
+                Rc::make_mut(&mut scope.called).extend(else_scope.called.iter().cloned());
                 if !else_live && ast_has_candidate(else_block) {
                     quality = quality.reason("dead-let-else");
                 }
@@ -16356,15 +16917,12 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 // other RHS (const, call, macro, unknown)
                 // binds undecidable.
                 let rhs_provenance = expr_provenance(rhs, scope);
-                let rhs_runtime =
-                    expr_runtime_decided(rhs, scope) || rhs_provenance;
+                let rhs_runtime = expr_runtime_decided(rhs, scope) || rhs_provenance;
                 let rhs_computed = !rhs_runtime && operand_decided(rhs, scope);
-                let rhs_const_derived =
-                    !rhs_runtime && expr_const_derived(rhs, scope);
+                let rhs_const_derived = !rhs_runtime && expr_const_derived(rhs, scope);
                 let rhs_std_state = !rhs_runtime && is_std_state_shape(rhs, scope);
                 let rhs_dyn = pattern.iter().any(|t| t.is_ident("dyn"))
-                    || leaf_single_ident(rhs)
-                        .is_some_and(|n| scope.dyn_bindings.contains(&n))
+                    || leaf_single_ident(rhs).is_some_and(|n| scope.dyn_bindings.contains(&n))
                     || matches!(rhs.as_ref(), Ast::Unary { expr, .. }
                         if leaf_single_ident(expr)
                             .is_some_and(|n| scope.dyn_bindings.contains(&n)));
@@ -16378,7 +16936,10 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                     Ast::Leaf(toks) => {
                         let path = leaf_path(toks);
                         path.len() == 1
-                            && path[0].chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                            && path[0]
+                                .chars()
+                                .next()
+                                .is_some_and(|c| c.is_ascii_uppercase())
                     }
                     Ast::Call { callee, .. } => {
                         if let Ast::Leaf(toks) = callee.as_ref() {
@@ -16408,38 +16969,37 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                     Some(value) => {
                         bind_pattern_value(pattern, value, scope);
                         if let Some(name) = name {
-                            scope.unknown.remove(name);
-                            scope.runtime.remove(name);
-                            scope.computed_lets.remove(name);
-                            scope.const_derived.insert(name.clone());
-                            scope.provenance.remove(name);
+                            Rc::make_mut(&mut scope.unknown).remove(name);
+                            Rc::make_mut(&mut scope.runtime).remove(name);
+                            Rc::make_mut(&mut scope.computed_lets).remove(name);
+                            Rc::make_mut(&mut scope.const_derived).insert(name.clone());
+                            Rc::make_mut(&mut scope.provenance).remove(name);
                             if *mutable {
-                                scope.mut_bindings.insert(name.clone());
+                                Rc::make_mut(&mut scope.mut_bindings).insert(name.clone());
                             } else {
-                                scope.mut_bindings.remove(name);
+                                Rc::make_mut(&mut scope.mut_bindings).remove(name);
                             }
-                            scope.struct_vars.remove(name);
+                            Rc::make_mut(&mut scope.struct_vars).remove(name);
                             if rhs_dyn {
-                                scope.dyn_bindings.insert(name.clone());
+                                Rc::make_mut(&mut scope.dyn_bindings).insert(name.clone());
                             } else {
-                                scope.dyn_bindings.remove(name);
+                                Rc::make_mut(&mut scope.dyn_bindings).remove(name);
                             }
                             if rhs_std_state {
-                                scope.std_state.insert(name.clone());
+                                Rc::make_mut(&mut scope.std_state).insert(name.clone());
                             } else {
-                                scope.std_state.remove(name);
+                                Rc::make_mut(&mut scope.std_state).remove(name);
                             }
                             clear_identity_alias(scope, name);
                             if let Some(target) = &rhs_identity {
-                                scope
-                                    .identity_alias
+                                Rc::make_mut(&mut scope.identity_alias)
                                     .insert(name.clone(), target.clone());
                             }
-                            scope.lets.insert(name.clone(), value.clone());
+                            Rc::make_mut(&mut scope.lets).insert(name.clone(), value.clone());
                             if *mutable {
-                                scope.mut_lets.insert(name.clone());
+                                Rc::make_mut(&mut scope.mut_lets).insert(name.clone());
                             } else {
-                                scope.mut_lets.remove(name);
+                                Rc::make_mut(&mut scope.mut_lets).remove(name);
                             }
                         }
                     }
@@ -16452,53 +17012,52 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                             bind_pattern_scrut(pattern, rhs, scope);
                         }
                         if let Some(name) = name {
-                            scope.lets.remove(name);
-                            scope.mut_lets.remove(name);
-                            scope.unknown.insert(name.clone());
+                            Rc::make_mut(&mut scope.lets).remove(name);
+                            Rc::make_mut(&mut scope.mut_lets).remove(name);
+                            Rc::make_mut(&mut scope.unknown).insert(name.clone());
                             if rhs_runtime {
-                                scope.runtime.insert(name.clone());
+                                Rc::make_mut(&mut scope.runtime).insert(name.clone());
                             } else {
-                                scope.runtime.remove(name);
+                                Rc::make_mut(&mut scope.runtime).remove(name);
                             }
                             if rhs_provenance {
-                                scope.provenance.insert(name.clone());
+                                Rc::make_mut(&mut scope.provenance).insert(name.clone());
                             } else {
-                                scope.provenance.remove(name);
+                                Rc::make_mut(&mut scope.provenance).remove(name);
                             }
                             if rhs_computed {
-                                scope.computed_lets.insert(name.clone());
+                                Rc::make_mut(&mut scope.computed_lets).insert(name.clone());
                             } else {
-                                scope.computed_lets.remove(name);
+                                Rc::make_mut(&mut scope.computed_lets).remove(name);
                             }
                             if rhs_const_derived {
-                                scope.const_derived.insert(name.clone());
+                                Rc::make_mut(&mut scope.const_derived).insert(name.clone());
                             } else {
-                                scope.const_derived.remove(name);
+                                Rc::make_mut(&mut scope.const_derived).remove(name);
                             }
                             if *mutable {
-                                scope.mut_bindings.insert(name.clone());
+                                Rc::make_mut(&mut scope.mut_bindings).insert(name.clone());
                             } else {
-                                scope.mut_bindings.remove(name);
+                                Rc::make_mut(&mut scope.mut_bindings).remove(name);
                             }
                             if rhs_struct {
-                                scope.struct_vars.insert(name.clone());
+                                Rc::make_mut(&mut scope.struct_vars).insert(name.clone());
                             } else {
-                                scope.struct_vars.remove(name);
+                                Rc::make_mut(&mut scope.struct_vars).remove(name);
                             }
                             if rhs_dyn {
-                                scope.dyn_bindings.insert(name.clone());
+                                Rc::make_mut(&mut scope.dyn_bindings).insert(name.clone());
                             } else {
-                                scope.dyn_bindings.remove(name);
+                                Rc::make_mut(&mut scope.dyn_bindings).remove(name);
                             }
                             if rhs_std_state {
-                                scope.std_state.insert(name.clone());
+                                Rc::make_mut(&mut scope.std_state).insert(name.clone());
                             } else {
-                                scope.std_state.remove(name);
+                                Rc::make_mut(&mut scope.std_state).remove(name);
                             }
                             clear_identity_alias(scope, name);
                             if let Some(target) = &rhs_identity {
-                                scope
-                                    .identity_alias
+                                Rc::make_mut(&mut scope.identity_alias)
                                     .insert(name.clone(), target.clone());
                             }
                         }
@@ -16512,12 +17071,13 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 let path = leaf_path(toks);
                 if path.len() == 1 && reachable {
                     let snapshot = scope.snapshot_closure();
-                    scope
-                        .closures
-                        .insert(path[0].clone(), (rhs.as_ref().clone(), snapshot));
-                    scope.called.remove(&format!("closure:{}", path[0]));
-                    scope.lets.remove(&path[0]);
-                    scope.unknown.insert(path[0].clone());
+                    Rc::make_mut(&mut scope.closures).insert(
+                        path[0].clone(),
+                        (Rc::new(rhs.as_ref().clone()), Rc::new(snapshot)),
+                    );
+                    Rc::make_mut(&mut scope.called).remove(&format!("closure:{}", path[0]));
+                    Rc::make_mut(&mut scope.lets).remove(&path[0]);
+                    Rc::make_mut(&mut scope.unknown).insert(path[0].clone());
                     return Quality::default();
                 }
             }
@@ -16540,9 +17100,7 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                                 scope
                                     .lets
                                     .get(&name)
-                                    .and_then(|current| {
-                                        eval_binary_op(base_op, current, value)
-                                    })
+                                    .and_then(|current| eval_binary_op(base_op, current, value))
                             }
                             _ => None,
                         };
@@ -16563,63 +17121,63 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                                 .map(|t| t.to_string())
                                 .filter(|t| t != &name)
                             {
-                                scope.identity_alias.insert(name.clone(), target);
+                                Rc::make_mut(&mut scope.identity_alias)
+                                    .insert(name.clone(), target);
                             }
                         }
                         match updated {
                             Some(value) => {
-                                scope.unknown.remove(&name);
-                                scope.runtime.remove(&name);
-                                scope.computed_lets.remove(&name);
-                                scope.const_derived.insert(name.clone());
-                                scope.provenance.remove(&name);
-                                scope.dyn_bindings.remove(&name);
-                                if is_std_state_shape(rhs, scope)
-                                    || (op != "=" && was_std_state)
-                                {
-                                    scope.std_state.insert(name.clone());
+                                Rc::make_mut(&mut scope.unknown).remove(&name);
+                                Rc::make_mut(&mut scope.runtime).remove(&name);
+                                Rc::make_mut(&mut scope.computed_lets).remove(&name);
+                                Rc::make_mut(&mut scope.const_derived).insert(name.clone());
+                                Rc::make_mut(&mut scope.provenance).remove(&name);
+                                Rc::make_mut(&mut scope.dyn_bindings).remove(&name);
+                                if is_std_state_shape(rhs, scope) || (op != "=" && was_std_state) {
+                                    Rc::make_mut(&mut scope.std_state).insert(name.clone());
                                 } else {
-                                    scope.std_state.remove(&name);
+                                    Rc::make_mut(&mut scope.std_state).remove(&name);
                                 }
-                                scope.lets.insert(name, value);
+                                Rc::make_mut(&mut scope.lets).insert(name, value);
                             }
                             None => {
-                                scope.lets.remove(&name);
-                                scope.mut_lets.remove(&name);
-                                scope.unknown.insert(name.clone());
+                                Rc::make_mut(&mut scope.lets).remove(&name);
+                                Rc::make_mut(&mut scope.mut_lets).remove(&name);
+                                Rc::make_mut(&mut scope.unknown).insert(name.clone());
                                 if rhs_runtime {
-                                    scope.runtime.insert(name.clone());
-                                    scope.const_derived.remove(&name);
-                                    scope.std_state.remove(&name);
-                                    scope.dyn_bindings.remove(&name);
+                                    Rc::make_mut(&mut scope.runtime).insert(name.clone());
+                                    Rc::make_mut(&mut scope.const_derived).remove(&name);
+                                    Rc::make_mut(&mut scope.std_state).remove(&name);
+                                    Rc::make_mut(&mut scope.dyn_bindings).remove(&name);
                                     if rhs_provenance {
-                                        scope.provenance.insert(name.clone());
+                                        Rc::make_mut(&mut scope.provenance).insert(name.clone());
                                     } else {
-                                        scope.provenance.remove(&name);
+                                        Rc::make_mut(&mut scope.provenance).remove(&name);
                                     }
                                 } else {
-                                    scope.provenance.remove(&name);
-                                    scope.runtime.remove(&name);
+                                    Rc::make_mut(&mut scope.provenance).remove(&name);
+                                    Rc::make_mut(&mut scope.runtime).remove(&name);
                                     if expr_const_derived(rhs, scope)
                                         || (op != "="
                                             && was_const_derived
                                             && expr_const_derived(rhs, scope))
                                     {
-                                        scope.const_derived.insert(name.clone());
+                                        Rc::make_mut(&mut scope.const_derived).insert(name.clone());
                                     } else {
-                                        scope.const_derived.remove(&name);
+                                        Rc::make_mut(&mut scope.const_derived).remove(&name);
                                     }
                                     if is_std_state_shape(rhs, scope)
-                                        || (op != "=" && was_std_state
+                                        || (op != "="
+                                            && was_std_state
                                             && expr_const_derived(rhs, scope))
                                     {
-                                        scope.std_state.insert(name.clone());
+                                        Rc::make_mut(&mut scope.std_state).insert(name.clone());
                                     } else {
-                                        scope.std_state.remove(&name);
+                                        Rc::make_mut(&mut scope.std_state).remove(&name);
                                     }
-                                    scope.dyn_bindings.remove(&name);
+                                    Rc::make_mut(&mut scope.dyn_bindings).remove(&name);
                                 }
-                                scope.computed_lets.remove(&name);
+                                Rc::make_mut(&mut scope.computed_lets).remove(&name);
                             }
                         }
                     }
@@ -16672,8 +17230,7 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 match eval_const(scrut, scope, false) {
                     Some(value) => bind_pattern_value(pattern, &value, &mut then_scope),
                     None => {
-                        if expr_provenance(scrut, scope)
-                            || operation_base_provenance(scrut, scope)
+                        if expr_provenance(scrut, scope) || operation_base_provenance(scrut, scope)
                         {
                             bind_pattern_provenance(pattern, &mut then_scope)
                         } else if expr_runtime_decided(scrut, scope) {
@@ -16720,7 +17277,8 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                             let paths = vec![else_scope];
                             merge_let_paths(scope, &paths);
                         } else {
-                            scope.called.extend(then_scope.called);
+                            Rc::make_mut(&mut scope.called)
+                                .extend(then_scope.called.iter().cloned());
                         }
                     }
                     None => {
@@ -16761,8 +17319,7 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 match eval_const(scrut, scope, false) {
                     Some(value) => bind_pattern_value(pattern, &value, &mut body_scope),
                     None => {
-                        if expr_provenance(scrut, scope)
-                            || operation_base_provenance(scrut, scope)
+                        if expr_provenance(scrut, scope) || operation_base_provenance(scrut, scope)
                         {
                             bind_pattern_provenance(pattern, &mut body_scope)
                         } else if expr_runtime_decided(scrut, scope) {
@@ -16785,7 +17342,7 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 let paths = vec![scope.clone(), body_scope];
                 merge_let_paths(scope, &paths);
             } else {
-                scope.called.extend(body_scope.called);
+                Rc::make_mut(&mut scope.called).extend(body_scope.called.iter().cloned());
             }
             quality.diverges = reachable && decidable == Some(true) && !body_breaks;
             quality
@@ -16804,13 +17361,11 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 || iter_provably_empty(iter, scope)
                 || match eval_const(iter, scope, false) {
                     Some(ConstVal::Array(items)) => items.is_empty(),
-                    Some(ConstVal::Range(lo, hi, inclusive)) => {
-                        match const_compare(&lo, &hi) {
-                            Some(std::cmp::Ordering::Greater) => true,
-                            Some(std::cmp::Ordering::Equal) => !inclusive,
-                            _ => false,
-                        }
-                    }
+                    Some(ConstVal::Range(lo, hi, inclusive)) => match const_compare(&lo, &hi) {
+                        Some(std::cmp::Ordering::Greater) => true,
+                        Some(std::cmp::Ordering::Equal) => !inclusive,
+                        _ => false,
+                    },
                     _ => false,
                 };
             let body_live = reachable && !iter_empty;
@@ -16866,7 +17421,7 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 let paths = vec![scope.clone(), body_scope];
                 merge_let_paths(scope, &paths);
             } else {
-                scope.called.extend(body_scope.called);
+                Rc::make_mut(&mut scope.called).extend(body_scope.called.iter().cloned());
             }
             quality
         }
@@ -16922,10 +17477,7 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 if reachable && !scrut_decided {
                     poison_branch(
                         &mut arm_scope,
-                        format!(
-                            "undecidable-pattern:{}",
-                            undecided_element(scrut, scope)
-                        ),
+                        format!("undecidable-pattern:{}", undecided_element(scrut, scope)),
                     );
                 }
                 if reachable
@@ -16937,16 +17489,14 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                             || cond_literal_true(guard, scope)
                     })
                 {
-                    let guard = arm.guard.as_ref().expect("guard present");
-                    poison_branch(&mut arm_scope, cond_undecided_reason(guard, scope));
+                    if let Some(guard) = arm.guard.as_ref() {
+                        poison_branch(&mut arm_scope, cond_undecided_reason(guard, scope));
+                    }
                 }
                 match &scrut_value {
-                    Some(value) => {
-                        bind_pattern_value(&arm.pattern, value, &mut arm_scope)
-                    }
+                    Some(value) => bind_pattern_value(&arm.pattern, value, &mut arm_scope),
                     None => {
-                        if expr_provenance(scrut, scope)
-                            || operation_base_provenance(scrut, scope)
+                        if expr_provenance(scrut, scope) || operation_base_provenance(scrut, scope)
                         {
                             bind_pattern_provenance(&arm.pattern, &mut arm_scope)
                         } else if expr_runtime_decided(scrut, scope) {
@@ -16973,12 +17523,10 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 if arm_live {
                     live_paths.push(arm_scope);
                 } else {
-                    scope.called.extend(arm_scope.called);
+                    Rc::make_mut(&mut scope.called).extend(arm_scope.called.iter().cloned());
                 }
                 let guard_passes = arm.guard.is_none() || guard_decidable == Some(true);
-                if guard_passes
-                    && (pattern_irrefutable(&arm.pattern) || decidable == Some(true))
-                {
+                if guard_passes && (pattern_irrefutable(&arm.pattern) || decidable == Some(true)) {
                     covered = true;
                 }
             }
@@ -17000,9 +17548,9 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
             // its body does not run on this path.
             let mut inner = scope.clone();
             for param in params {
-                inner.lets.remove(param);
-                inner.mut_lets.remove(param);
-                inner.unknown.insert(param.clone());
+                Rc::make_mut(&mut inner.lets).remove(param);
+                Rc::make_mut(&mut inner.mut_lets).remove(param);
+                Rc::make_mut(&mut inner.unknown).insert(param.clone());
             }
             let mut quality = analyze_ast(body, &mut inner, false);
             if ast_has_candidate(body) {
@@ -17017,9 +17565,7 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
             toks,
             line,
         } => analyze_macro_call(path, args, toks, *line, scope, reachable),
-        Ast::Call { callee, args, toks } => {
-            analyze_call(callee, args, toks, scope, reachable)
-        }
+        Ast::Call { callee, args, toks } => analyze_call(callee, args, toks, scope, reachable),
         Ast::MethodCall {
             recv,
             name,
@@ -17034,15 +17580,12 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 // Forged expect message poisons credit.
                 if name == "expect" && !scope.should_panic {
                     let forged = args.iter().any(|arg| match arg {
-                        Ast::Leaf(toks) => {
-                            forged_assertion_message_toks(toks, scope)
-                        }
+                        Ast::Leaf(toks) => forged_assertion_message_toks(toks, scope),
                         _ => false,
                     });
                     if forged {
                         quality.forged_panic = true;
-                        quality = quality
-                            .undecidable("undecidable-forged-assertion-panic");
+                        quality = quality.undecidable("undecidable-forged-assertion-panic");
                     }
                 }
                 // Stateful mutation (attempt2): a mutable
@@ -17054,29 +17597,28 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 // provenance (`v.push(count()); v.len()==1`
                 // honest). Query methods never upgrade.
                 if let Some(recv_name) = leaf_single_ident(recv) {
-                    let arg_runtime = args.iter().any(|arg| {
-                        expr_provenance(arg, scope)
-                            || expr_runtime_decided(arg, scope)
-                    });
+                    let arg_runtime = args
+                        .iter()
+                        .any(|arg| expr_provenance(arg, scope) || expr_runtime_decided(arg, scope));
                     let was_const = scope.const_derived.contains(&recv_name)
                         || scope.std_state.contains(&recv_name)
                         || scope.mut_lets.contains(&recv_name);
                     if scope.mut_lets.contains(&recv_name) {
-                        scope.lets.remove(&recv_name);
-                        scope.mut_lets.remove(&recv_name);
-                        scope.unknown.insert(recv_name.clone());
+                        Rc::make_mut(&mut scope.lets).remove(&recv_name);
+                        Rc::make_mut(&mut scope.mut_lets).remove(&recv_name);
+                        Rc::make_mut(&mut scope.unknown).insert(recv_name.clone());
                     }
                     if !is_query_method(name) {
                         clear_identity_alias(scope, &recv_name);
                         if arg_runtime {
-                            scope.const_derived.remove(&recv_name);
-                            scope.std_state.remove(&recv_name);
-                            scope.runtime.insert(recv_name.clone());
-                            scope.provenance.insert(recv_name.clone());
+                            Rc::make_mut(&mut scope.const_derived).remove(&recv_name);
+                            Rc::make_mut(&mut scope.std_state).remove(&recv_name);
+                            Rc::make_mut(&mut scope.runtime).insert(recv_name.clone());
+                            Rc::make_mut(&mut scope.provenance).insert(recv_name.clone());
                         } else if was_const {
-                            scope.const_derived.insert(recv_name.clone());
-                            scope.runtime.remove(&recv_name);
-                            scope.provenance.remove(&recv_name);
+                            Rc::make_mut(&mut scope.const_derived).insert(recv_name.clone());
+                            Rc::make_mut(&mut scope.runtime).remove(&recv_name);
+                            Rc::make_mut(&mut scope.provenance).remove(&recv_name);
                         }
                     }
                 }
@@ -17088,10 +17630,7 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 quality.print = true;
                 return quality;
             }
-            if reachable
-                && quality.print
-                && matches!(name.as_str(), "unwrap" | "expect")
-            {
+            if reachable && quality.print && matches!(name.as_str(), "unwrap" | "expect") {
                 // writeln!(stdout, ..).unwrap(): the print is
                 // the work; unwrapping its Result adds no
                 // assertion and no unknown work.
@@ -17119,33 +17658,36 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                     {
                         let visit_key = format!("impl::{name}");
                         if scope.visiting.contains(&visit_key) {
-                            quality = quality.undecidable("undecidable-recursive-fn");
+                            quality = quality.undecidable({
+                                RECURSION_CUTS.with(|c| c.set(c.get() + 1));
+                                "undecidable-recursive-fn"
+                            });
                         } else {
                             let mut inner = scope.clone();
-                            inner.lets.clear();
-                            inner.mut_lets.clear();
-                            inner.unknown.clear();
-                            inner.runtime.clear();
-                            inner.computed_lets.clear();
-                            inner.struct_vars.clear();
-                            inner.const_derived.clear();
-                            inner.mut_bindings.clear();
-                            inner.provenance.clear();
-                inner.dyn_bindings.clear();
-                inner.std_state.clear();
-                inner.identity_alias.clear();
-                            inner.dyn_bindings.clear();
-                            inner.std_state.clear();
-                            inner.identity_alias.clear();
+                            Rc::make_mut(&mut inner.lets).clear();
+                            Rc::make_mut(&mut inner.mut_lets).clear();
+                            Rc::make_mut(&mut inner.unknown).clear();
+                            Rc::make_mut(&mut inner.runtime).clear();
+                            Rc::make_mut(&mut inner.computed_lets).clear();
+                            Rc::make_mut(&mut inner.struct_vars).clear();
+                            Rc::make_mut(&mut inner.const_derived).clear();
+                            Rc::make_mut(&mut inner.mut_bindings).clear();
+                            Rc::make_mut(&mut inner.provenance).clear();
+                            Rc::make_mut(&mut inner.dyn_bindings).clear();
+                            Rc::make_mut(&mut inner.std_state).clear();
+                            Rc::make_mut(&mut inner.identity_alias).clear();
+                            Rc::make_mut(&mut inner.dyn_bindings).clear();
+                            Rc::make_mut(&mut inner.std_state).clear();
+                            Rc::make_mut(&mut inner.identity_alias).clear();
                             for param in &params {
-                                inner.unknown.insert(param.clone());
-                                inner.runtime.insert(param.clone());
-                                inner.const_derived.remove(param);
-                                inner.provenance.remove(param);
+                                Rc::make_mut(&mut inner.unknown).insert(param.clone());
+                                Rc::make_mut(&mut inner.runtime).insert(param.clone());
+                                Rc::make_mut(&mut inner.const_derived).remove(param);
+                                Rc::make_mut(&mut inner.provenance).remove(param);
                             }
-                            inner.visiting.insert(visit_key);
+                            Rc::make_mut(&mut inner.visiting).insert(visit_key);
                             let body_quality = analyze_seq(&body, &mut inner, true);
-                            scope.called.extend(inner.called);
+                            Rc::make_mut(&mut scope.called).extend(inner.called.iter().cloned());
                             quality.merge(body_quality);
                         }
                         return quality;
@@ -17165,9 +17707,8 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
             if op == "&&" || op == "||" {
                 let lhs_literal = cond_decidable(lhs, scope);
                 let mut quality = analyze_ast(lhs, scope, reachable);
-                let short_circuits =
-                    (op == "&&" && lhs_literal == Some(false))
-                        || (op == "||" && lhs_literal == Some(true));
+                let short_circuits = (op == "&&" && lhs_literal == Some(false))
+                    || (op == "||" && lhs_literal == Some(true));
                 // Root 8: RHS credit needs LHS positively
                 // decided or runtime-decided.
                 let mut rhs_scope = scope.clone();
@@ -17183,9 +17724,8 @@ fn analyze_ast(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality {
                 {
                     poison_branch(&mut rhs_scope, cond_undecided_reason(lhs, scope));
                 }
-                let rhs_quality =
-                    analyze_ast(rhs, &mut rhs_scope, reachable && !short_circuits);
-                scope.called.extend(rhs_scope.called.iter().cloned());
+                let rhs_quality = analyze_ast(rhs, &mut rhs_scope, reachable && !short_circuits);
+                Rc::make_mut(&mut scope.called).extend(rhs_scope.called.iter().cloned());
                 if short_circuits && ast_has_candidate(rhs) {
                     quality = quality.reason("dead-short-circuit");
                 }
@@ -17247,12 +17787,12 @@ fn analyze_call_arg(ast: &Ast, scope: &mut AstScope, reachable: bool) -> Quality
     if let Ast::Closure { body, params, .. } = ast {
         let mut inner = scope.clone();
         for param in params {
-            inner.lets.remove(param);
-            inner.mut_lets.remove(param);
-            inner.unknown.insert(param.clone());
-            inner.runtime.insert(param.clone());
-            inner.const_derived.remove(param);
-                                inner.provenance.remove(param);
+            Rc::make_mut(&mut inner.lets).remove(param);
+            Rc::make_mut(&mut inner.mut_lets).remove(param);
+            Rc::make_mut(&mut inner.unknown).insert(param.clone());
+            Rc::make_mut(&mut inner.runtime).insert(param.clone());
+            Rc::make_mut(&mut inner.const_derived).remove(param);
+            Rc::make_mut(&mut inner.provenance).remove(param);
         }
         let mut quality = analyze_ast(body, &mut inner, false);
         if reachable && ast_has_candidate(body) {
@@ -17336,15 +17876,15 @@ fn analyze_call(
     if let Ast::Closure { body, params, .. } = callee {
         let mut inner = scope.clone();
         for param in params {
-            inner.lets.remove(param);
-            inner.mut_lets.remove(param);
-            inner.unknown.insert(param.clone());
-            inner.runtime.insert(param.clone());
-            inner.const_derived.remove(param);
-                                inner.provenance.remove(param);
+            Rc::make_mut(&mut inner.lets).remove(param);
+            Rc::make_mut(&mut inner.mut_lets).remove(param);
+            Rc::make_mut(&mut inner.unknown).insert(param.clone());
+            Rc::make_mut(&mut inner.runtime).insert(param.clone());
+            Rc::make_mut(&mut inner.const_derived).remove(param);
+            Rc::make_mut(&mut inner.provenance).remove(param);
         }
         let body_quality = analyze_ast(body, &mut inner, true);
-        scope.called.extend(inner.called);
+        Rc::make_mut(&mut scope.called).extend(inner.called.iter().cloned());
         quality.merge(body_quality);
         return quality;
     }
@@ -17353,16 +17893,16 @@ fn analyze_call(
         if path.len() == 1 {
             let name = &path[0];
             if let Some((closure, snapshot)) = scope.closures.get(name).cloned() {
-                scope.called.insert(format!("closure:{name}"));
-                if let Ast::Closure { body, params, .. } = closure {
-                    let mut inner = snapshot;
-                    for param in &params {
-                        inner.lets.remove(param);
-                        inner.mut_lets.remove(param);
-                        inner.unknown.insert(param.clone());
-                        inner.runtime.insert(param.clone());
-                        inner.const_derived.remove(param);
-                                inner.provenance.remove(param);
+                Rc::make_mut(&mut scope.called).insert(format!("closure:{name}"));
+                if let Ast::Closure { body, params, .. } = closure.as_ref() {
+                    let mut inner = (*snapshot).clone();
+                    for param in params {
+                        Rc::make_mut(&mut inner.lets).remove(param);
+                        Rc::make_mut(&mut inner.mut_lets).remove(param);
+                        Rc::make_mut(&mut inner.unknown).insert(param.clone());
+                        Rc::make_mut(&mut inner.runtime).insert(param.clone());
+                        Rc::make_mut(&mut inner.const_derived).remove(param);
+                        Rc::make_mut(&mut inner.provenance).remove(param);
                     }
                     inner.live_decided = scope.live_decided;
                     inner.conditional = scope.conditional;
@@ -17376,38 +17916,41 @@ fn analyze_call(
                     inner.local_fns = scope.local_fns.clone();
                     inner.mod_fns = scope.mod_fns.clone();
                     inner.closures = scope.closures.clone();
-                    let body_quality = analyze_ast(&body, &mut inner, true);
-                    scope.called.extend(inner.called);
+                    let body_quality = analyze_ast(body, &mut inner, true);
+                    Rc::make_mut(&mut scope.called).extend(inner.called.iter().cloned());
                     quality.merge(body_quality);
                     return quality;
                 }
             }
             if let Some((body, snapshot, params)) = scope.local_fns.get(name).cloned() {
-                scope.called.insert(format!("fn:{name}"));
+                Rc::make_mut(&mut scope.called).insert(format!("fn:{name}"));
                 let key = format!("fn:{name}");
                 if scope.visiting.contains(&key) {
-                    return quality.undecidable("undecidable-recursive-fn");
+                    return quality.undecidable({
+                        RECURSION_CUTS.with(|c| c.set(c.get() + 1));
+                        "undecidable-recursive-fn"
+                    });
                 }
-                let mut inner = snapshot;
+                let mut inner = (*snapshot).clone();
                 for param in &params {
-                    inner.unknown.insert(param.clone());
-                    inner.runtime.insert(param.clone());
-                    inner.const_derived.remove(param);
-                                inner.provenance.remove(param);
+                    Rc::make_mut(&mut inner.unknown).insert(param.clone());
+                    Rc::make_mut(&mut inner.runtime).insert(param.clone());
+                    Rc::make_mut(&mut inner.const_derived).remove(param);
+                    Rc::make_mut(&mut inner.provenance).remove(param);
                 }
                 inner.live_decided = scope.live_decided;
-                    inner.conditional = scope.conditional;
+                inner.conditional = scope.conditional;
                 inner.undecided_context = scope.undecided_context.clone();
                 inner.should_panic = scope.should_panic;
                 inner.is_doctest = scope.is_doctest;
                 inner.hidden_lines = scope.hidden_lines.clone();
                 inner.visiting = scope.visiting.clone();
-                inner.visiting.insert(key);
+                Rc::make_mut(&mut inner.visiting).insert(key);
                 inner.local_fns = scope.local_fns.clone();
                 inner.mod_fns = scope.mod_fns.clone();
                 inner.closures = scope.closures.clone();
                 let body_quality = analyze_seq(&body, &mut inner, true);
-                scope.called.extend(inner.called);
+                Rc::make_mut(&mut scope.called).extend(inner.called.iter().cloned());
                 quality.merge(body_quality);
                 return quality;
             }
@@ -17417,17 +17960,20 @@ fn analyze_call(
             let mod_key = path[path.len() - 2..].join("::");
             for key in [&joined, &mod_key] {
                 if let Some((body, snapshot, params)) = scope.mod_fns.get(key).cloned() {
-                    scope.called.insert(format!("modfn:{key}"));
+                    Rc::make_mut(&mut scope.called).insert(format!("modfn:{key}"));
                     let visit_key = format!("modfn:{key}");
                     if scope.visiting.contains(&visit_key) {
-                        return quality.undecidable("undecidable-recursive-fn");
+                        return quality.undecidable({
+                            RECURSION_CUTS.with(|c| c.set(c.get() + 1));
+                            "undecidable-recursive-fn"
+                        });
                     }
-                    let mut inner = snapshot;
+                    let mut inner = (*snapshot).clone();
                     for param in &params {
-                        inner.unknown.insert(param.clone());
-                        inner.runtime.insert(param.clone());
-                        inner.const_derived.remove(param);
-                                inner.provenance.remove(param);
+                        Rc::make_mut(&mut inner.unknown).insert(param.clone());
+                        Rc::make_mut(&mut inner.runtime).insert(param.clone());
+                        Rc::make_mut(&mut inner.const_derived).remove(param);
+                        Rc::make_mut(&mut inner.provenance).remove(param);
                     }
                     inner.live_decided = scope.live_decided;
                     inner.conditional = scope.conditional;
@@ -17436,12 +17982,12 @@ fn analyze_call(
                     inner.is_doctest = scope.is_doctest;
                     inner.hidden_lines = scope.hidden_lines.clone();
                     inner.visiting = scope.visiting.clone();
-                    inner.visiting.insert(visit_key);
+                    Rc::make_mut(&mut inner.visiting).insert(visit_key);
                     inner.local_fns = scope.local_fns.clone();
                     inner.mod_fns = scope.mod_fns.clone();
                     inner.closures = scope.closures.clone();
                     let body_quality = analyze_seq(&body, &mut inner, true);
-                    scope.called.extend(inner.called);
+                    Rc::make_mut(&mut scope.called).extend(inner.called.iter().cloned());
                     quality.merge(body_quality);
                     return quality;
                 }
@@ -17450,7 +17996,7 @@ fn analyze_call(
             // impl method: no type resolution.
             let last = path.last().map(|s| s.as_str()).unwrap_or("");
             if scope.impl_methods.contains_key(last) {
-                scope.called.insert(format!("impl:{last}"));
+                Rc::make_mut(&mut scope.called).insert(format!("impl:{last}"));
                 return quality.undecidable("undecidable-impl-method-call");
             }
         }
@@ -17459,9 +18005,7 @@ fn analyze_call(
         let path = leaf_path(callee_toks);
         // Root 8: black_box is a positively runtime
         // identity function, not unknown work.
-        if path.last().is_some_and(|x| x == "black_box")
-            && path.iter().any(|seg| seg == "hint")
-        {
+        if path.last().is_some_and(|x| x == "black_box") && path.iter().any(|seg| seg == "hint") {
             return quality;
         }
         // Root 8: same-file helper / unique impl method,
@@ -17504,33 +18048,63 @@ fn analyze_call(
             });
         if let Some(key) = helper_key {
             if scope.visiting.contains(&key) {
-                return quality.undecidable("undecidable-recursive-fn");
+                return quality.undecidable({
+                    RECURSION_CUTS.with(|c| c.set(c.get() + 1));
+                    "undecidable-recursive-fn"
+                });
             }
             if let Some((body, params)) = scope.helper_fns.get(&key).cloned() {
-                scope.called.insert(format!("helper:{key}"));
-                let mut inner = scope.clone();
-                inner.lets.clear();
-                inner.mut_lets.clear();
-                inner.unknown.clear();
-                inner.runtime.clear();
-                inner.computed_lets.clear();
-                inner.struct_vars.clear();
-                inner.const_derived.clear();
-                inner.mut_bindings.clear();
-                inner.provenance.clear();
-                inner.dyn_bindings.clear();
-                inner.std_state.clear();
-                inner.identity_alias.clear();
-                inner.closures.clear();
-                for param in &params {
-                    inner.unknown.insert(param.clone());
-                    inner.runtime.insert(param.clone());
-                    inner.const_derived.remove(param);
-                                inner.provenance.remove(param);
+                Rc::make_mut(&mut scope.called).insert(format!("helper:{key}"));
+                let cache_key = helper_cache_key(scope, &body);
+                if let Some((cached_quality, cached_called, _pins)) =
+                    HELPER_CACHE.with(|cache| cache.borrow().get(&cache_key).cloned())
+                {
+                    Rc::make_mut(&mut scope.called).extend(cached_called);
+                    quality.merge(cached_quality);
+                    return quality;
                 }
-                inner.visiting.insert(key);
+                let called_before = scope.called.clone();
+                let mut inner = scope.clone();
+                Rc::make_mut(&mut inner.lets).clear();
+                Rc::make_mut(&mut inner.mut_lets).clear();
+                Rc::make_mut(&mut inner.unknown).clear();
+                Rc::make_mut(&mut inner.runtime).clear();
+                Rc::make_mut(&mut inner.computed_lets).clear();
+                Rc::make_mut(&mut inner.struct_vars).clear();
+                Rc::make_mut(&mut inner.const_derived).clear();
+                Rc::make_mut(&mut inner.mut_bindings).clear();
+                Rc::make_mut(&mut inner.provenance).clear();
+                Rc::make_mut(&mut inner.dyn_bindings).clear();
+                Rc::make_mut(&mut inner.std_state).clear();
+                Rc::make_mut(&mut inner.identity_alias).clear();
+                Rc::make_mut(&mut inner.closures).clear();
+                for param in &params {
+                    Rc::make_mut(&mut inner.unknown).insert(param.clone());
+                    Rc::make_mut(&mut inner.runtime).insert(param.clone());
+                    Rc::make_mut(&mut inner.const_derived).remove(param);
+                    Rc::make_mut(&mut inner.provenance).remove(param);
+                }
+                Rc::make_mut(&mut inner.visiting).insert(key);
                 let body_quality = analyze_seq(&body, &mut inner, true);
-                scope.called.extend(inner.called);
+                let called_delta: Vec<String> = inner
+                    .called
+                    .iter()
+                    .filter(|name| !called_before.contains(*name))
+                    .cloned()
+                    .collect();
+                {
+                    HELPER_CACHE.with(|cache| {
+                        cache.borrow_mut().insert(
+                            cache_key,
+                            (
+                                body_quality.clone(),
+                                called_delta,
+                                helper_cache_pins(scope, &body),
+                            ),
+                        );
+                    });
+                }
+                Rc::make_mut(&mut scope.called).extend(inner.called.iter().cloned());
                 quality.merge(body_quality);
                 return quality;
             }
@@ -17538,7 +18112,10 @@ fn analyze_call(
         let last = path.last().map(|s| s.as_str()).unwrap_or("");
         if matches!(last, "Ok" | "Err" | "Some")
             && (path.len() == 1
-                || matches!(path.first().map(|s| s.as_str()), Some("std" | "core" | "alloc")))
+                || matches!(
+                    path.first().map(|s| s.as_str()),
+                    Some("std" | "core" | "alloc")
+                ))
         {
             return quality;
         }
@@ -17560,8 +18137,13 @@ fn analyze_macro_call(
         let mut quality = Quality::default();
         if matches!(
             last,
-            "assert" | "assert_eq" | "assert_ne" | "panic" | "debug_assert"
-                | "debug_assert_eq" | "debug_assert_ne"
+            "assert"
+                | "assert_eq"
+                | "assert_ne"
+                | "panic"
+                | "debug_assert"
+                | "debug_assert_eq"
+                | "debug_assert_ne"
         ) {
             quality = quality.reason("dead-assert");
         }
@@ -17590,9 +18172,8 @@ fn analyze_macro_call(
     // positively-cleared glob never reaches here as
     // glob_unknown/glob_shadow.
     let bare = path.len() == 1;
-    let absolute = path.len() == 3
-        && path[0].is_empty()
-        && matches!(path[1].as_str(), "std" | "core");
+    let absolute =
+        path.len() == 3 && path[0].is_empty() && matches!(path[1].as_str(), "std" | "core");
     let renamed_kind: Option<String> = if bare {
         scope.renamed_std.get(last).cloned()
     } else {
@@ -17600,10 +18181,7 @@ fn analyze_macro_call(
     };
     let kind: &str = renamed_kind.as_deref().unwrap_or(last);
     let is_assert_family = matches!(kind, "assert" | "assert_eq" | "assert_ne");
-    let is_debug_family = matches!(
-        kind,
-        "debug_assert" | "debug_assert_eq" | "debug_assert_ne"
-    );
+    let is_debug_family = matches!(kind, "debug_assert" | "debug_assert_eq" | "debug_assert_ne");
     let joined_path = path.join("::");
     let qualified_std = absolute
         || (path.len() == 2
@@ -17612,10 +18190,7 @@ fn analyze_macro_call(
             && !scope.shadow_paths.contains(&joined_path)
             && !scope.macros.contains_key(&joined_path));
     if is_assert_family || is_debug_family || kind == "panic" {
-        if bare
-            && renamed_kind.is_none()
-            && !scope.explicit_std.contains(last)
-            && scope.glob_shadow
+        if bare && renamed_kind.is_none() && !scope.explicit_std.contains(last) && scope.glob_shadow
         {
             return Quality::default().undecidable("undecidable-glob-shadow");
         }
@@ -17628,10 +18203,7 @@ fn analyze_macro_call(
             // crate-root assert, textual macro_rules scope.
             return Quality::default().reason("shadowed-assert");
         }
-        if bare
-            && renamed_kind.is_none()
-            && !scope.explicit_std.contains(last)
-            && scope.glob_shadow
+        if bare && renamed_kind.is_none() && !scope.explicit_std.contains(last) && scope.glob_shadow
         {
             return Quality::default().undecidable("undecidable-glob-shadow");
         }
@@ -17641,10 +18213,7 @@ fn analyze_macro_call(
         if bare && renamed_kind.is_none() && scope.renamed.contains(last) {
             return Quality::default().undecidable("undecidable-renamed-import");
         }
-        if bare
-            && renamed_kind.is_none()
-            && !scope.explicit_std.contains(last)
-            && scope.glob_shadow
+        if bare && renamed_kind.is_none() && !scope.explicit_std.contains(last) && scope.glob_shadow
         {
             return Quality::default().undecidable("undecidable-glob-shadow");
         }
@@ -17682,8 +18251,7 @@ fn analyze_macro_call(
                 quality = quality.reason("panic-outside-should-panic");
                 if forged_assertion_message_toks(args, scope) {
                     quality.forged_panic = true;
-                    quality = quality
-                        .undecidable("undecidable-forged-assertion-panic");
+                    quality = quality.undecidable("undecidable-forged-assertion-panic");
                 }
                 if scope.live_decided && !scope.conditional {
                     quality.unconditional_panic = true;
@@ -17712,8 +18280,9 @@ fn analyze_macro_call(
             }
         } else if parts.len() >= 2 {
             match (direct_value(parts[0]), direct_value(parts[1])) {
-                (Some(a), Some(b)) => const_eq(&a, &b)
-                    .map(|equal| if kind == "assert_eq" { equal } else { !equal }),
+                (Some(a), Some(b)) => {
+                    const_eq(&a, &b).map(|equal| if kind == "assert_eq" { equal } else { !equal })
+                }
                 _ => None,
             }
         } else {
@@ -17722,8 +18291,8 @@ fn analyze_macro_call(
         // A directly-decided failing assert under
         // #[should_panic] positively panics; every other
         // directly-decided outcome is trivial.
-        let trivial = direct_outcome.is_some()
-            && !(scope.should_panic && direct_outcome == Some(false));
+        let trivial =
+            direct_outcome.is_some() && !(scope.should_panic && direct_outcome == Some(false));
         let mut quality = analyze_args(scope);
         // Nested assertive effects inside arguments were
         // analysed under this same context; an undecidable
@@ -17804,9 +18373,7 @@ fn analyze_macro_call(
             BodyKind::UnresolvedMacro => {
                 Quality::default().undecidable("undecidable-macro-generated")
             }
-            BodyKind::Other => {
-                Quality::default().undecidable("undecidable-macro-generated")
-            }
+            BodyKind::Other => Quality::default().undecidable("undecidable-macro-generated"),
         };
     }
     if is_print_macro_toks(toks, &scope.aliases) {
@@ -17825,16 +18392,36 @@ fn analyze_macro_call(
         }
         return quality;
     }
-    let std_path = bare
-        || matches!(path.first().map(|s| s.as_str()), Some("std" | "core" | "alloc"))
-        || (path.first().is_some_and(|s| s.is_empty())
-            && matches!(path.get(1).map(|s| s.as_str()), Some("std" | "core" | "alloc")));
+    let std_path =
+        bare || matches!(
+            path.first().map(|s| s.as_str()),
+            Some("std" | "core" | "alloc")
+        ) || (path.first().is_some_and(|s| s.is_empty())
+            && matches!(
+                path.get(1).map(|s| s.as_str()),
+                Some("std" | "core" | "alloc")
+            ));
     if std_path
         && matches!(
             last,
-            "vec" | "format" | "concat" | "env" | "option_env" | "include_str"
-                | "include_bytes" | "file" | "line" | "column" | "module_path" | "stringify"
-                | "cfg" | "matches" | "write" | "writeln" | "thread_local" | "global_allocator"
+            "vec"
+                | "format"
+                | "concat"
+                | "env"
+                | "option_env"
+                | "include_str"
+                | "include_bytes"
+                | "file"
+                | "line"
+                | "column"
+                | "module_path"
+                | "stringify"
+                | "cfg"
+                | "matches"
+                | "write"
+                | "writeln"
+                | "thread_local"
+                | "global_allocator"
         )
     {
         let mut quality = analyze_args(scope);
@@ -17924,23 +18511,23 @@ fn ast_quality_body(
     let mut parser = AstParser::new(toks);
     let items = parser.parse_seq();
     let mut scope = AstScope {
-        shadow: ctx.import_shadow.shadow.clone(),
-        shadow_modules: ctx.import_shadow.shadow_modules.clone(),
-        shadow_paths: ctx.shadow_paths.clone(),
-        renamed: ctx.import_shadow.renamed.clone(),
-        renamed_std: ctx.import_shadow.renamed_std.clone(),
-        explicit_std: ctx.import_shadow.explicit_std.clone(),
+        shadow: Rc::new(ctx.import_shadow.shadow.clone()),
+        shadow_modules: Rc::new(ctx.import_shadow.shadow_modules.clone()),
+        shadow_paths: Rc::new(ctx.shadow_paths.clone()),
+        renamed: Rc::new(ctx.import_shadow.renamed.clone()),
+        renamed_std: Rc::new(ctx.import_shadow.renamed_std.clone()),
+        explicit_std: Rc::new(ctx.import_shadow.explicit_std.clone()),
         glob_unknown: ctx.import_shadow.glob_unknown,
         glob_shadow: ctx.import_shadow.glob_shadow,
         glob_super: ctx.import_shadow.glob_super,
         parent_glob: ctx.parent_glob,
         root_glob: ctx.root_glob,
-        aliases: ctx.print_aliases.clone(),
-        macros: ctx.macro_defs.clone(),
+        aliases: Rc::new(ctx.print_aliases.clone()),
+        macros: Rc::new(ctx.macro_defs.clone()),
         should_panic,
-        consts: ctx.consts.clone(),
+        consts: Rc::new(ctx.consts.clone()),
         helper_fns: ctx.helper_fns.clone(),
-        helper_aliases: ctx.import_shadow.helper_aliases.clone(),
+        helper_aliases: Rc::new(ctx.import_shadow.helper_aliases.clone()),
         ..AstScope::empty()
     };
     // A macro_rules definition of an assert-family name in
@@ -17948,7 +18535,7 @@ fn ast_quality_body(
     // the caller) shadows the bare macro.
     for name in ASSERT_FAMILY {
         if scope.macros.contains_key(*name) {
-            scope.shadow.insert(name.to_string());
+            Rc::make_mut(&mut scope.shadow).insert(name.to_string());
         }
     }
     for key in scope.helper_fns.keys() {
@@ -17959,19 +18546,19 @@ fn ast_quality_body(
         if segments.len() >= 2 {
             let name = segments[segments.len() - 1];
             if segments[..segments.len() - 1].contains(&"constfn") {
-                scope.const_fns.insert(name.to_string());
+                Rc::make_mut(&mut scope.const_fns).insert(name.to_string());
             }
             if segments[..segments.len() - 1].contains(&"constname") {
-                scope.const_names.insert(name.to_string());
+                Rc::make_mut(&mut scope.const_names).insert(name.to_string());
             }
         }
     }
     // Test-fn parameters are positively runtime-dependent.
     for param in params {
-        scope.unknown.insert(param.clone());
-        scope.runtime.insert(param.clone());
-        scope.const_derived.remove(param);
-        scope.provenance.remove(param);
+        Rc::make_mut(&mut scope.unknown).insert(param.clone());
+        Rc::make_mut(&mut scope.runtime).insert(param.clone());
+        Rc::make_mut(&mut scope.const_derived).remove(param);
+        Rc::make_mut(&mut scope.provenance).remove(param);
     }
     let quality = analyze_seq(&items, &mut scope, true);
     quality_verdict(&quality)
@@ -17982,18 +18569,12 @@ fn ast_quality_body(
 /// does not count toward visible quality (lock section 5.2).
 /// A defined `fn main` is the entry; other items are
 /// definitions that must be called to count.
-fn ast_quality_doctest(
-    body: &str,
-    should_panic: bool,
-) -> (QualityVerdict, String) {
+fn ast_quality_doctest(body: &str, should_panic: bool) -> (QualityVerdict, String) {
     let mut hidden_lines: BTreeSet<usize> = BTreeSet::new();
     let mut code = String::new();
     for (idx, line) in body.lines().enumerate() {
         let trimmed = line.trim_start();
-        if trimmed.starts_with('#')
-            && !trimmed.starts_with("#[")
-            && !trimmed.starts_with("#!")
-        {
+        if trimmed.starts_with('#') && !trimmed.starts_with("#[") && !trimmed.starts_with("#!") {
             hidden_lines.insert(idx + 1);
             code.push_str(trimmed[1..].trim_start());
         } else {
@@ -18019,26 +18600,26 @@ fn ast_quality_doctest(
     let mut parser = AstParser::new(&toks);
     let items = parser.parse_seq();
     let mut scope = AstScope {
-        shadow: BTreeSet::new(),
-        shadow_modules: BTreeSet::new(),
-        shadow_paths: BTreeSet::new(),
-        renamed: BTreeSet::new(),
+        shadow: Rc::new(BTreeSet::new()),
+        shadow_modules: Rc::new(BTreeSet::new()),
+        shadow_paths: Rc::new(BTreeSet::new()),
+        renamed: Rc::new(BTreeSet::new()),
         glob_unknown: false,
-        aliases: PrintAliases::new(),
-        macros: MacroDefs::new(),
-        local_fns: BTreeMap::new(),
-        mod_fns: BTreeMap::new(),
-        impl_methods: BTreeMap::new(),
-        closures: BTreeMap::new(),
-        called: BTreeSet::new(),
+        aliases: Rc::new(PrintAliases::new()),
+        macros: Rc::new(MacroDefs::new()),
+        local_fns: Rc::new(BTreeMap::new()),
+        mod_fns: Rc::new(BTreeMap::new()),
+        impl_methods: Rc::new(BTreeMap::new()),
+        closures: Rc::new(BTreeMap::new()),
+        called: Rc::new(BTreeSet::new()),
         should_panic,
         is_doctest: true,
-        hidden_lines,
-        visiting: BTreeSet::new(),
-        consts: BTreeMap::new(),
-        lets: BTreeMap::new(),
-        mut_lets: BTreeSet::new(),
-        unknown: BTreeSet::new(),
+        hidden_lines: Rc::new(hidden_lines),
+        visiting: Rc::new(BTreeSet::new()),
+        consts: Rc::new(BTreeMap::new()),
+        lets: Rc::new(BTreeMap::new()),
+        mut_lets: Rc::new(BTreeSet::new()),
+        unknown: Rc::new(BTreeSet::new()),
         ..AstScope::empty()
     };
     // Entry selection: a top-level fn main is the entry;
@@ -18077,13 +18658,13 @@ fn ast_quality_doctest(
         for item in &items {
             if let Ast::FnDef { name, body, .. } = item {
                 if name == "main" {
-                    scope.called.insert("fn:main".to_string());
+                    Rc::make_mut(&mut scope.called).insert("fn:main".to_string());
                     quality.merge(analyze_seq(body, &mut scope, true));
                 }
             }
         }
         // Uncalled sibling definitions with candidates.
-        for (name, (body, _, _)) in &scope.local_fns {
+        for (name, (body, _, _)) in scope.local_fns.iter() {
             if name != "main"
                 && !scope.called.contains(&format!("fn:{name}"))
                 && body.iter().any(ast_has_candidate)
@@ -18148,7 +18729,7 @@ struct ItemCtx {
     root_glob: GlobClearance,
     /// Same-file helper fns by path as written from this
     /// module, plus `impl::<method>` (root 8).
-    helper_fns: BTreeMap<String, (Vec<Ast>, Vec<String>)>,
+    helper_fns: Rc<BTreeMap<String, (Rc<Vec<Ast>>, Vec<String>)>>,
 }
 
 impl ItemCtx {
@@ -18170,7 +18751,7 @@ impl ItemCtx {
             textual_macros: BTreeSet::new(),
             parent_glob: GlobClearance::unknown(),
             root_glob: GlobClearance::unknown(),
-            helper_fns: BTreeMap::new(),
+            helper_fns: Rc::new(BTreeMap::new()),
         }
     }
 }
@@ -18213,7 +18794,9 @@ fn collect_use_shadow(
         }
         if depth == 0
             && tok.is_ident("use")
-            && !toks.get(i.wrapping_sub(1)).is_some_and(|t| t.is_punct("::"))
+            && !toks
+                .get(i.wrapping_sub(1))
+                .is_some_and(|t| t.is_punct("::"))
         {
             // Capture to the top-level `;`.
             let mut j = i + 1;
@@ -18231,15 +18814,21 @@ fn collect_use_shadow(
             }
             let leaves = parse_use_leaves(&toks[i..j]);
             let sets = import_shadow_sets(&leaves, parent, root, own);
-            out.shadow.extend(sets.shadow);
-            out.shadow_modules.extend(sets.shadow_modules);
-            out.renamed.extend(sets.renamed);
-            out.renamed_std.extend(sets.renamed_std);
-            out.explicit_std.extend(sets.explicit_std);
+            out.shadow.extend(sets.shadow.iter().cloned());
+            out.shadow_modules
+                .extend(sets.shadow_modules.iter().cloned());
+            out.renamed.extend(sets.renamed.iter().cloned());
+            out.renamed_std
+                .extend(sets.renamed_std.iter().map(|(k, v)| (k.clone(), v.clone())));
+            out.explicit_std.extend(sets.explicit_std.iter().cloned());
             out.glob_unknown |= sets.glob_unknown;
             out.glob_shadow |= sets.glob_shadow;
             out.glob_super |= sets.glob_super;
-            out.helper_aliases.extend(sets.helper_aliases);
+            out.helper_aliases.extend(
+                sets.helper_aliases
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone())),
+            );
             i = j;
         }
         i += 1;
@@ -18279,10 +18868,8 @@ fn doctest_info_class(info: &str) -> &'static str {
         return "listed";
     }
     let first = tags[0].as_str();
-    let execution_first = matches!(
-        first,
-        "ignore" | "no_run" | "should_panic" | "compile_fail"
-    ) || first.starts_with("should_panic(")
+    let execution_first = matches!(first, "ignore" | "no_run" | "should_panic" | "compile_fail")
+        || first.starts_with("should_panic(")
         || first.starts_with("ignore(")
         || matches!(
             first,
@@ -18465,9 +19052,7 @@ fn process_doc_group(
         // only) and ignore (neither). A cfg(test) doctest is
         // declared not-executed by rustdoc, but its body
         // quality is still judged (silent-green surface).
-        let quality_required = (class == "listed" || ctx.in_cfg_test)
-            && !compile_fail
-            && !ignored;
+        let quality_required = (class == "listed" || ctx.in_cfg_test) && !compile_fail && !ignored;
         if quality_required {
             match &verdict {
                 QualityVerdict::Assertive => {}
@@ -18568,7 +19153,6 @@ fn dead_or_ctx(ctx: &ItemCtx, inner_dead: bool, item_attrs: &ItemAttrs) -> bool 
     ctx.dead || inner_dead || item_attrs.dead
 }
 
-
 /// Same-file helper registry for one item list (root 8):
 /// fn items and inline-module fns keyed by path as written
 /// from this module (`helper`, `mod::helper`,
@@ -18580,16 +19164,16 @@ fn dead_or_ctx(ctx: &ItemCtx, inner_dead: bool, item_attrs: &ItemAttrs) -> bool 
 fn collect_helper_fns(
     toks: &[Tok],
     crate_path: &Option<Vec<String>>,
-) -> BTreeMap<String, (Vec<Ast>, Vec<String>)> {
+) -> BTreeMap<String, (Rc<Vec<Ast>>, Vec<String>)> {
     let mut parser = AstParser::new(toks);
     let items = parser.parse_seq();
-    let mut out: BTreeMap<String, (Vec<Ast>, Vec<String>)> = BTreeMap::new();
+    let mut out: BTreeMap<String, (Rc<Vec<Ast>>, Vec<String>)> = BTreeMap::new();
     let mut impl_counts: BTreeMap<String, usize> = BTreeMap::new();
     fn walk(
         items: &[Ast],
         prefix: &[String],
         crate_prefix: &Option<Vec<String>>,
-        out: &mut BTreeMap<String, (Vec<Ast>, Vec<String>)>,
+        out: &mut BTreeMap<String, (Rc<Vec<Ast>>, Vec<String>)>,
         impl_counts: &mut BTreeMap<String, usize>,
     ) {
         for item in items {
@@ -18604,19 +19188,23 @@ fn collect_helper_fns(
                     if *const_fn {
                         out.insert(
                             format!("constfn::{name}"),
-                            (Vec::new(), Vec::new()),
+                            (Rc::new(Vec::new()), Vec::new()),
                         );
                     }
                     let mut path = prefix.to_vec();
                     path.push(name.clone());
                     let joined = path.join("::");
-                    out.insert(joined.clone(), (body.clone(), params.clone()));
-                    out.insert(format!("self::{joined}"), (body.clone(), params.clone()));
+                    let shared_body = Rc::new(body.clone());
+                    out.insert(joined.clone(), (shared_body.clone(), params.clone()));
+                    out.insert(
+                        format!("self::{joined}"),
+                        (shared_body.clone(), params.clone()),
+                    );
                     if let Some(crate_prefix) = crate_prefix {
                         let mut full = vec!["crate".to_string()];
                         full.extend(crate_prefix.iter().cloned());
                         full.extend(path.iter().cloned());
-                        out.insert(full.join("::"), (body.clone(), params.clone()));
+                        out.insert(full.join("::"), (shared_body.clone(), params.clone()));
                     }
                 }
                 Ast::Item {
@@ -18626,7 +19214,7 @@ fn collect_helper_fns(
                 } if matches!(kind.as_str(), "const" | "static") => {
                     out.insert(
                         format!("constname::{item_name}"),
-                        (Vec::new(), Vec::new()),
+                        (Rc::new(Vec::new()), Vec::new()),
                     );
                 }
                 Ast::ModDef { name, body } => {
@@ -18634,7 +19222,9 @@ fn collect_helper_fns(
                     path.push(name.clone());
                     walk(body, &path, crate_prefix, out, impl_counts);
                 }
-                Ast::Item { init: Some(inner), .. } => {
+                Ast::Item {
+                    init: Some(inner), ..
+                } => {
                     if let Ast::ModDef { name, body } = inner.as_ref() {
                         let mut path = prefix.to_vec();
                         path.push(name.clone());
@@ -18646,13 +19236,13 @@ fn collect_helper_fns(
                         if *const_fn {
                             out.insert(
                                 format!("constfn::{name}"),
-                                (Vec::new(), Vec::new()),
+                                (Rc::new(Vec::new()), Vec::new()),
                             );
                         }
                         *impl_counts.entry(name.clone()).or_default() += 1;
                         out.insert(
                             format!("impl::{name}"),
-                            (body.clone(), params.clone()),
+                            (Rc::new(body.clone()), params.clone()),
                         );
                     }
                 }
@@ -18720,21 +19310,21 @@ fn parse_items(
         scan.genuine_std_reexports = info.genuine_std_reexports.clone();
     }
     let mut ctx_owned = ctx.clone();
-    ctx_owned.print_aliases = info.aliases;
-    ctx_owned.macro_defs = info.macros;
+    ctx_owned.print_aliases = (*info.aliases).clone();
+    ctx_owned.macro_defs = (*info.macros).clone();
     ctx_owned.consts = info.consts;
     ctx_owned.shadow_paths = info.shadow_paths;
     // Root 8: positively-scanned glob clearance of this
     // module; a crate-root list also fixes the root
     // clearance its children resolve `crate::*` against.
     let own_glob = module_glob_clearance_toks(toks, ctx.parent_glob, ctx.root_glob);
-    if ctx.inline_path.is_empty()
-        && ctx.crate_path.as_ref().is_some_and(|path| path.is_empty())
-    {
+    if ctx.inline_path.is_empty() && ctx.crate_path.as_ref().is_some_and(|path| path.is_empty()) {
         ctx_owned.root_glob = own_glob;
     }
     for (key, value) in collect_helper_fns(toks, &ctx.crate_path) {
-        ctx_owned.helper_fns.entry(key).or_insert(value);
+        Rc::make_mut(&mut ctx_owned.helper_fns)
+            .entry(key)
+            .or_insert(value);
     }
     {
         let sets = collect_use_shadow(toks, ctx.parent_glob, ctx_owned.root_glob, own_glob);
@@ -18747,14 +19337,26 @@ fn parse_items(
                     .push(format!("{}: use import shadows {name}!", env.id));
             }
         }
-        ctx_owned.import_shadow.shadow.extend(sets.shadow);
+        ctx_owned
+            .import_shadow
+            .shadow
+            .extend(sets.shadow.iter().cloned());
         ctx_owned
             .import_shadow
             .shadow_modules
-            .extend(sets.shadow_modules);
-        ctx_owned.import_shadow.renamed.extend(sets.renamed);
-        ctx_owned.import_shadow.renamed_std.extend(sets.renamed_std);
-        ctx_owned.import_shadow.explicit_std.extend(sets.explicit_std);
+            .extend(sets.shadow_modules.iter().cloned());
+        ctx_owned
+            .import_shadow
+            .renamed
+            .extend(sets.renamed.iter().cloned());
+        ctx_owned
+            .import_shadow
+            .renamed_std
+            .extend(sets.renamed_std.iter().map(|(k, v)| (k.clone(), v.clone())));
+        ctx_owned
+            .import_shadow
+            .explicit_std
+            .extend(sets.explicit_std.iter().cloned());
         ctx_owned.import_shadow.glob_unknown |= sets.glob_unknown;
         ctx_owned.import_shadow.glob_shadow |= sets.glob_shadow;
         ctx_owned
@@ -19009,10 +19611,7 @@ fn parse_items(
                     let mut inner_ctx = ctx.clone();
                     inner_ctx.dead = dead;
                     if attrs.iter().any(|a| {
-                        a.is_exact("cfg")
-                            && a.args
-                                .as_ref()
-                                .is_some_and(|args| cfg_is_test(args))
+                        a.is_exact("cfg") && a.args.as_ref().is_some_and(|args| cfg_is_test(args))
                     }) {
                         inner_ctx.in_cfg_test = true;
                     }
@@ -19037,7 +19636,8 @@ fn parse_items(
                                 (format!("super::{key}"), value.clone())
                             }
                         })
-                        .collect();
+                        .collect::<BTreeMap<_, _>>()
+                        .into();
                     inner_ctx.inline_path.push(display_name.clone());
                     inner_ctx.inline_path_stripped.push(name.clone());
                     // `use` imports are not inherited bare into
@@ -19080,12 +19680,11 @@ fn parse_items(
                         path.push(name.clone());
                         path
                     });
-                    inner_ctx.crate_display_path =
-                        ctx.crate_display_path.as_ref().map(|path| {
-                            let mut path = path.clone();
-                            path.push(display_name.clone());
-                            path
-                        });
+                    inner_ctx.crate_display_path = ctx.crate_display_path.as_ref().map(|path| {
+                        let mut path = path.clone();
+                        path.push(display_name.clone());
+                        path
+                    });
                     parse_items(env, &toks[kw + 3..close], &inner_ctx, scan)?;
                     if macro_use && !dead {
                         // #[macro_use] mod: its macro_rules
@@ -19189,11 +19788,18 @@ fn parse_items(
                     let macro_name = toks[kw + 2].text.clone();
                     if matches!(
                         macro_name.as_str(),
-                        "assert" | "assert_eq" | "assert_ne" | "panic"
-                            | "debug_assert" | "debug_assert_eq" | "debug_assert_ne"
+                        "assert"
+                            | "assert_eq"
+                            | "assert_ne"
+                            | "panic"
+                            | "debug_assert"
+                            | "debug_assert_eq"
+                            | "debug_assert_ne"
                     ) {
-                        scan.assert_shadow_defs
-                            .push(format!("{}:{}: macro_rules! {macro_name}", env.id, toks[kw].line));
+                        scan.assert_shadow_defs.push(format!(
+                            "{}:{}: macro_rules! {macro_name}",
+                            env.id, toks[kw].line
+                        ));
                     }
                     let kind = macro_def(&toks[kw + 4..close], &ctx.print_aliases, &ctx.macro_defs);
                     ctx.macro_defs.insert(macro_name.clone(), kind.clone());
@@ -19217,11 +19823,7 @@ fn parse_items(
                     // the generated id. Any print/empty/
                     // unparseable/metavariable arm stays
                     // macro_unexpanded loud, invoked or not.
-                    match macro_definition_honest_fns(
-                        env,
-                        &toks[kw + 4..close],
-                        ctx,
-                    ) {
+                    match macro_definition_honest_fns(env, &toks[kw + 4..close], ctx) {
                         Some(fn_names) => {
                             scan.macro_generated_candidates
                                 .push((toks[kw + 2].text.clone(), fn_names));
@@ -19369,8 +19971,7 @@ fn try_parse_macro_invocation(
             // Literal include, or literal-only concat! of
             // string literals (R6-H05): statically resolvable.
             // concat!(env!(...), ...) stays unresolved loud.
-            let literal_target: Option<String> = if args.len() == 1
-                && args[0].kind == TokKind::Str
+            let literal_target: Option<String> = if args.len() == 1 && args[0].kind == TokKind::Str
             {
                 Some(args[0].text.clone())
             } else if args.len() >= 4
@@ -19429,7 +20030,6 @@ fn try_parse_macro_invocation(
     Some(end)
 }
 
-
 /// Honest macro-generated test analysis (red R7-H07): parse
 /// every `macro_rules!` arm expansion as items; return the
 /// generated fn names only when at least one arm generates
@@ -19439,11 +20039,7 @@ fn try_parse_macro_invocation(
 /// repetition, unparseable expansions, and print/empty arms
 /// return None: the definition stays `macro_unexpanded`
 /// loud. Credit is oracle-only (listing must prove the id).
-fn macro_definition_honest_fns(
-    env: &RustEnv,
-    body: &[Tok],
-    ctx: &ItemCtx,
-) -> Option<Vec<String>> {
+fn macro_definition_honest_fns(env: &RustEnv, body: &[Tok], ctx: &ItemCtx) -> Option<Vec<String>> {
     let mut fn_names: Vec<String> = Vec::new();
     let mut pos = 0usize;
     let mut arms = 0usize;
@@ -19455,7 +20051,10 @@ fn macro_definition_honest_fns(
         }
         let matcher_close = matching_tok(body, pos)?;
         // `=>`
-        if !body.get(matcher_close + 1).is_some_and(|t| t.is_punct("=>")) {
+        if !body
+            .get(matcher_close + 1)
+            .is_some_and(|t| t.is_punct("=>"))
+        {
             return None;
         }
         // Expansion group.
@@ -19500,10 +20099,7 @@ fn macro_definition_honest_fns(
             // above already excludes print/empty/unresolved;
             // require at least one non-ignored or ignored
             // entry and no doctest-only credit.
-            if inner.tests_seen == 0
-                && inner.ignored_with_reason == 0
-                && inner.benches_seen == 0
-            {
+            if inner.tests_seen == 0 && inner.ignored_with_reason == 0 && inner.benches_seen == 0 {
                 return None;
             }
             for entry in &inner.test_entries {
@@ -19513,7 +20109,10 @@ fn macro_definition_honest_fns(
             }
         }
         pos = exp_close + 1;
-        if body.get(pos).is_some_and(|t| t.is_punct(";") || t.is_punct(",")) {
+        if body
+            .get(pos)
+            .is_some_and(|t| t.is_punct(";") || t.is_punct(","))
+        {
             pos += 1;
         }
     }
@@ -19590,7 +20189,8 @@ fn scan_macro_token_tree(
     scan.macro_invocations += inner.macro_invocations;
     scan.doctest_candidates.extend(inner.doctest_candidates);
     scan.doc_include_refs.extend(inner.doc_include_refs);
-    scan.assert_shadow_imports.extend(inner.assert_shadow_imports);
+    scan.assert_shadow_imports
+        .extend(inner.assert_shadow_imports);
     scan.include_targets.extend(inner.include_targets);
     scan.include_refs.extend(inner.include_refs);
     scan.include_unresolved.extend(inner.include_unresolved);
@@ -19862,9 +20462,7 @@ fn parse_fn_item(
             let paren = kw + paren;
             if let Some(paren_close) = matching_tok(toks, paren) {
                 for part in split_tok_args(&toks[paren + 1..paren_close]) {
-                    if let Some(first) =
-                        part.iter().find(|t| t.kind == TokKind::Ident)
-                    {
+                    if let Some(first) = part.iter().find(|t| t.kind == TokKind::Ident) {
                         if first.text != "self" {
                             params.push(first.text.clone());
                         }
@@ -20025,7 +20623,7 @@ fn scan_rust_source_ctx(
             textual_macros: BTreeSet::new(),
             parent_glob: GlobClearance::unknown(),
             root_glob: GlobClearance::unknown(),
-            helper_fns: BTreeMap::new(),
+            helper_fns: Rc::new(BTreeMap::new()),
         };
         parse_items(&env, &toks, &ctx, &mut scan)
     });
@@ -20103,7 +20701,6 @@ impl Default for OracleConfig {
     }
 }
 
-
 /// MIR veto constants (root 8 pillar 2). The flags are
 /// gate-owned and override, never merge: the oracle child
 /// environment is cleared and pinned, and only the MIR
@@ -20116,7 +20713,10 @@ pub const MIR_FLAGS: &str =
 /// other version is loud `mir-toolchain-not-allowlisted`
 /// with no oracle quality credit (MIR text is an
 /// unversioned human-consumers-only format).
-pub const MIR_RUSTC_ALLOWLIST: &str = "rustc 1.100.1 (20ddd0171 2026-11-25)";
+pub const MIR_RUSTC_ALLOWLIST: &[&str] = &[
+    "rustc 1.88.0 (6b00bc388 2025-06-23)",
+    "rustc 1.101.0 (4fe83d837 2026-12-22)",
+];
 /// Per-target MIR text size cap; over it is loud
 /// `mir-size-cap`, never a silent truncation.
 pub const MIR_SIZE_CAP: usize = 64 * 1024 * 1024;
@@ -20314,12 +20914,7 @@ fn mir_parse(text: &str) -> (Vec<MirFn>, BTreeMap<String, bool>) {
             }
             current_static = None;
             current_bb = None;
-            let name = rest
-                .split('(')
-                .next()
-                .unwrap_or(rest)
-                .trim()
-                .to_string();
+            let name = rest.split('(').next().unwrap_or(rest).trim().to_string();
             current = Some(RawFn {
                 name,
                 header: line.to_string(),
@@ -20336,12 +20931,7 @@ fn mir_parse(text: &str) -> (Vec<MirFn>, BTreeMap<String, bool>) {
             // -- the name ends at ": " (colon-space); splitting
             // on ':' alone truncates namespaced roots to their
             // first segment and should_panic never matches.
-            let name = rest
-                .split(": ")
-                .next()
-                .unwrap_or(rest)
-                .trim()
-                .to_string();
+            let name = rest.split(": ").next().unwrap_or(rest).trim().to_string();
             current_static = Some(name);
             continue;
         }
@@ -20390,7 +20980,11 @@ fn mir_parse(text: &str) -> (Vec<MirFn>, BTreeMap<String, bool>) {
                             edges.push(token.to_string());
                         }
                     }
-                    current_fn.edges.entry(bb.clone()).or_default().extend(edges);
+                    current_fn
+                        .edges
+                        .entry(bb.clone())
+                        .or_default()
+                        .extend(edges);
                 }
             }
         }
@@ -20414,7 +21008,7 @@ fn mir_classify_call(callee: &str, should_panic: bool, line_hint: &str) -> MirCa
     let stripped = mir_strip_generics(callee);
     let last = stripped.rsplit("::").next().unwrap_or(&stripped);
     match stripped.as_str() {
-        "core::panicking::assert_failed" => return MirCallClass::Assertive,
+        "core::panicking::assert_failed" | "assert_failed" => return MirCallClass::Assertive,
         // Bare `panic_fmt` is the same callee printed short
         // in larger crates (observed dhon15 should_panic).
         "std::rt::panic_fmt" | "panic_fmt" => return MirCallClass::Assertive,
@@ -20518,11 +21112,7 @@ fn mir_classify_call(callee: &str, should_panic: bool, line_hint: &str) -> MirCa
 /// named veto reason. Panic-present alone never credits:
 /// the caller joins this with pillar 1. Per-fn only,
 /// never per-assert.
-pub fn mir_evaluate_text(
-    text: &str,
-    roots: &[String],
-    cap: usize,
-) -> Vec<(String, String)> {
+pub fn mir_evaluate_text(text: &str, roots: &[String], cap: usize) -> Vec<(String, String)> {
     if text.len() > cap {
         return roots
             .iter()
@@ -20546,8 +21136,7 @@ pub fn mir_evaluate_text(
                     .enumerate()
                     .filter(|(_, f)| {
                         let name = mir_strip_generics(&f.name);
-                        root.ends_with(&format!("::{name}"))
-                            || name.ends_with(&format!("::{root}"))
+                        root.ends_with(&format!("::{name}")) || name.ends_with(&format!("::{root}"))
                     })
                     .map(|(idx, _)| idx)
                     .collect();
@@ -20658,9 +21247,7 @@ fn mir_resolve(fns: &[MirFn], callee: &str) -> Option<usize> {
     let last_matches: Vec<usize> = fns
         .iter()
         .enumerate()
-        .filter(|(_, f)| {
-            mir_strip_generics(&f.name).rsplit("::").next() == Some(last)
-        })
+        .filter(|(_, f)| mir_strip_generics(&f.name).rsplit("::").next() == Some(last))
         .map(|(idx, _)| idx)
         .collect();
     if last_matches.len() == 1 {
@@ -20800,7 +21387,6 @@ pub struct OracleReport {
     /// Always 0, no increment path (see ScanReport).
     pub credits_spent: usize,
 }
-
 
 /// Duplicate-id integrity (DSNAP-03/04): a duplicate id in
 /// one listing/scan denominator is loud named duplicate,
@@ -21008,9 +21594,8 @@ fn oracle_tree_fingerprint(
             } else {
                 format!("{rel}/{name}")
             };
-            let meta = std::fs::symlink_metadata(&path).map_err(|e| {
-                format!("tree fingerprint: cannot stat {}: {e}", path.display())
-            })?;
+            let meta = std::fs::symlink_metadata(&path)
+                .map_err(|e| format!("tree fingerprint: cannot stat {}: {e}", path.display()))?;
             let ft = meta.file_type();
             #[cfg(unix)]
             let mode = {
@@ -21057,17 +21642,11 @@ fn oracle_tree_fingerprint(
                     let bytes = safe_read_regular(&path, 64 * 1024 * 1024, "tree file")?;
                     total_hashed += bytes.len() as u64;
                     if total_hashed > 512 * 1024 * 1024 {
-                        return Err(
-                            "tree fingerprint: over 512MiB hashed; refusing".to_string()
-                        );
+                        return Err("tree fingerprint: over 512MiB hashed; refusing".to_string());
                     }
                     entries.insert(
                         child_rel,
-                        format!(
-                            "file|{mode:o}|{}|{}",
-                            bytes.len(),
-                            sha256_hex(&bytes)
-                        ),
+                        format!("file|{mode:o}|{}|{}", bytes.len(), sha256_hex(&bytes)),
                     );
                 }
             } else {
@@ -21080,9 +21659,8 @@ fn oracle_tree_fingerprint(
     }
     let mut chain = sha256_hex(b"atlas-general-gate-tree-fingerprint/v1");
     for (id, digest) in &entries {
-        chain = sha256_hex(
-            format!("{chain};{}:{id};{}:{digest};", id.len(), digest.len()).as_bytes(),
-        );
+        chain =
+            sha256_hex(format!("{chain};{}:{id};{}:{digest};", id.len(), digest.len()).as_bytes());
     }
     Ok(TreeFingerprint {
         hash: chain,
@@ -21271,8 +21849,7 @@ fn oracle_lock_acquire(root_canonical: &Path) -> Result<OracleLock, String> {
     let bases = oracle_base_candidates(root_canonical);
     let Some(base) = bases.first() else {
         return Err(
-            "oracle recursion guard: no usable base outside the scan root for the lock"
-                .to_string(),
+            "oracle recursion guard: no usable base outside the scan root for the lock".to_string(),
         );
     };
     let path = base.join(format!("atlas-general-gate-oracle-{key}.lock"));
@@ -21635,12 +22212,8 @@ fn oracle_isolation_config_guard(isolation: &OracleIsolation) -> Result<(), Stri
     let mut stack: Vec<(PathBuf, String)> = vec![(isolation.cargo_home.clone(), String::new())];
     let mut seen_files: BTreeSet<String> = BTreeSet::new();
     while let Some((dir, rel)) = stack.pop() {
-        let entries = std::fs::read_dir(&dir).map_err(|e| {
-            format!(
-                "oracle isolation guard: cannot list {}: {e}",
-                dir.display()
-            )
-        })?;
+        let entries = std::fs::read_dir(&dir)
+            .map_err(|e| format!("oracle isolation guard: cannot list {}: {e}", dir.display()))?;
         for entry in entries {
             let entry = entry.map_err(|e| format!("oracle isolation guard: {e}"))?;
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -21792,28 +22365,24 @@ fn oracle_run_env(
                         // required: `kill -KILL -<pgid>` is
                         // misparsed by some kill builds and
                         // can signal the caller's group.
-                        let child_pgid = std::fs::read_to_string(format!(
-                            "/proc/{}/stat",
-                            child.id()
-                        ))
-                        .ok()
-                        .and_then(|stat| {
-                            let after = stat.rsplit_once(')')?.1.to_string();
-                            let fields: Vec<&str> = after.split_whitespace().collect();
-                            // state ppid pgrp ...
-                            fields.get(2)?.parse::<u32>().ok()
-                        });
-                        let own_pgid = std::fs::read_to_string("/proc/self/stat")
-                            .ok()
-                            .and_then(|stat| {
-                                let after = stat.rsplit_once(')')?.1.to_string();
-                                let fields: Vec<&str> =
-                                    after.split_whitespace().collect();
-                                fields.get(2)?.parse::<u32>().ok()
-                            });
-                        if child_pgid == Some(child.id())
-                            && own_pgid != Some(child.id())
-                        {
+                        let child_pgid =
+                            std::fs::read_to_string(format!("/proc/{}/stat", child.id()))
+                                .ok()
+                                .and_then(|stat| {
+                                    let after = stat.rsplit_once(')')?.1.to_string();
+                                    let fields: Vec<&str> = after.split_whitespace().collect();
+                                    // state ppid pgrp ...
+                                    fields.get(2)?.parse::<u32>().ok()
+                                });
+                        let own_pgid =
+                            std::fs::read_to_string("/proc/self/stat")
+                                .ok()
+                                .and_then(|stat| {
+                                    let after = stat.rsplit_once(')')?.1.to_string();
+                                    let fields: Vec<&str> = after.split_whitespace().collect();
+                                    fields.get(2)?.parse::<u32>().ok()
+                                });
+                        if child_pgid == Some(child.id()) && own_pgid != Some(child.id()) {
                             let kill = if Path::new("/bin/kill").exists() {
                                 "/bin/kill"
                             } else {
@@ -22143,11 +22712,7 @@ fn oracle_listing_ids(stdout: &str) -> Vec<String> {
 /// and must not be a hardlink (a hardlink to an outside
 /// file canonicalises inside while its body lives outside
 /// the scanned denominator). Any failure is loud and named.
-fn oracle_containment(
-    root_canonical: &Path,
-    path: &Path,
-    what: &str,
-) -> Result<PathBuf, String> {
+fn oracle_containment(root_canonical: &Path, path: &Path, what: &str) -> Result<PathBuf, String> {
     let canonical = path.canonicalize().map_err(|e| {
         format!(
             "oracle containment: {what} {} cannot be canonicalised: {e}",
@@ -22258,15 +22823,10 @@ fn toml_section_paths(content: &str) -> Vec<Vec<String>> {
             i += if triple { 3 } else { 1 };
             while i < chars.len() {
                 if triple {
-                    if chars[i] == c
-                        && chars.get(i + 1) == Some(&c)
-                        && chars.get(i + 2) == Some(&c)
+                    if chars[i] == c && chars.get(i + 1) == Some(&c) && chars.get(i + 2) == Some(&c)
                     {
                         i += 3;
                         break;
-                    }
-                    if chars[i] == '\n' {
-                        line_start = true;
                     }
                     i += 1;
                 } else {
@@ -22306,11 +22866,8 @@ fn toml_section_paths(content: &str) -> Vec<Vec<String>> {
                                 j += 1;
                                 match chars.get(j) {
                                     Some('u') => {
-                                        let hex: String = chars
-                                            .iter()
-                                            .skip(j + 1)
-                                            .take(4)
-                                            .collect();
+                                        let hex: String =
+                                            chars.iter().skip(j + 1).take(4).collect();
                                         if let Some(ch) = u32::from_str_radix(&hex, 16)
                                             .ok()
                                             .and_then(char::from_u32)
@@ -22320,11 +22877,8 @@ fn toml_section_paths(content: &str) -> Vec<Vec<String>> {
                                         }
                                     }
                                     Some('U') => {
-                                        let hex: String = chars
-                                            .iter()
-                                            .skip(j + 1)
-                                            .take(8)
-                                            .collect();
+                                        let hex: String =
+                                            chars.iter().skip(j + 1).take(8).collect();
                                         if let Some(ch) = u32::from_str_radix(&hex, 16)
                                             .ok()
                                             .and_then(char::from_u32)
@@ -22519,9 +23073,7 @@ fn workspace_manifest_violations(content: &str) -> Vec<String> {
         if let Some((lhs, _)) = trimmed.split_once('=') {
             let parts = split_dotted(lhs);
             if let Some(first) = parts.first() {
-                if matches!(first.as_str(), "patch" | "replace" | "profile")
-                    && section.is_empty()
-                {
+                if matches!(first.as_str(), "patch" | "replace" | "profile") && section.is_empty() {
                     out.push(parts.join("."));
                 }
             }
@@ -22889,7 +23441,10 @@ fn oracle_seed_validate(seed_dir: &Path, root_canonical: &Path) -> Result<SeedPl
 /// Seed eligibility against the workspace lock: every
 /// `.cache` entry's package must be a registry package in
 /// the workspace Cargo.lock (addendum §3d).
-fn oracle_seed_check_lock(plan: &SeedPlan, registry_names: &BTreeSet<String>) -> Result<(), String> {
+fn oracle_seed_check_lock(
+    plan: &SeedPlan,
+    registry_names: &BTreeSet<String>,
+) -> Result<(), String> {
     for file in &plan.files {
         if let Some(package) = &file.package {
             if !registry_names.contains(package) {
@@ -22938,18 +23493,11 @@ fn oracle_seed_install(
         let dest = isolation.cargo_home.join(&file.rel);
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent).map_err(|e| {
-                format!(
-                    "oracle index seed: cannot create {}: {e}",
-                    parent.display()
-                )
+                format!("oracle index seed: cannot create {}: {e}", parent.display())
             })?;
         }
-        std::fs::write(&dest, &bytes).map_err(|e| {
-            format!(
-                "oracle index seed: cannot write {}: {e}",
-                dest.display()
-            )
-        })?;
+        std::fs::write(&dest, &bytes)
+            .map_err(|e| format!("oracle index seed: cannot write {}: {e}", dest.display()))?;
         isolation
             .seed_files
             .push((file.rel.clone(), file.sha256.clone()));
@@ -23005,9 +23553,12 @@ pub fn oracle_list_tests(root: &Path, config: &OracleConfig) -> Result<OracleRep
             "oracle recursion guard: atlas_general_gate ancestor pid {ancestor} in this process's ancestry; refusing nested oracle invocation (guard env removal does not re-enable recursion)"
         ));
     }
-    let root_canonical = root
-        .canonicalize()
-        .map_err(|e| format!("oracle: scan root {} cannot be canonicalised: {e}", root.display()))?;
+    let root_canonical = root.canonicalize().map_err(|e| {
+        format!(
+            "oracle: scan root {} cannot be canonicalised: {e}",
+            root.display()
+        )
+    })?;
     let _oracle_lock = oracle_lock_acquire(&root_canonical)?;
     let mut isolation = oracle_isolation_create(&root_canonical)?;
     let isolation_base = isolation.base.clone();
@@ -23238,18 +23789,20 @@ fn oracle_list_tests_isolated(
         .get("workspace_root")
         .and_then(|w| w.as_str())
         .ok_or_else(|| "oracle: cargo metadata names no workspace_root".to_string())?;
-    let workspace_root = Path::new(workspace_root_raw)
-        .canonicalize()
-        .map_err(|e| format!("oracle: workspace root {workspace_root_raw} cannot be canonicalised: {e}"))?;
+    let workspace_root = Path::new(workspace_root_raw).canonicalize().map_err(|e| {
+        format!("oracle: workspace root {workspace_root_raw} cannot be canonicalised: {e}")
+    })?;
     let workspace_manifest_path = workspace_root.join("Cargo.toml");
     let workspace_lock_path = workspace_root.join("Cargo.lock");
     let workspace_inside_root = workspace_root.starts_with(root_canonical);
-    let workspace_manifest_text = String::from_utf8(safe_read_regular(
-        &workspace_manifest_path,
-        4 * 1024 * 1024,
-        "workspace manifest",
+    let workspace_manifest_text = String::from_utf8(
+        safe_read_regular(
+            &workspace_manifest_path,
+            4 * 1024 * 1024,
+            "workspace manifest",
+        )
+        .map_err(|e| format!("oracle workspace authority: {e}"))?,
     )
-    .map_err(|e| format!("oracle workspace authority: {e}"))?)
     .unwrap_or_default();
     let violations = workspace_manifest_violations(&workspace_manifest_text);
     if !violations.is_empty() {
@@ -23282,11 +23835,8 @@ fn oracle_list_tests_isolated(
         "workspace manifest",
     )?
     .unwrap_or_else(|| "absent".to_string());
-    let mut workspace_lock_hash_before = hash_file_optional(
-        &workspace_lock_path,
-        16 * 1024 * 1024,
-        "workspace lock",
-    )?;
+    let mut workspace_lock_hash_before =
+        hash_file_optional(&workspace_lock_path, 16 * 1024 * 1024, "workspace lock")?;
     // Metadata-phase authority change: a present external
     // manifest/lock that changed is loud; an absent lock
     // created by cargo metadata is declared normalization.
@@ -23374,7 +23924,11 @@ fn oracle_list_tests_isolated(
     }
     fn metadata_declared_deps(package: &Json) -> Vec<DeclaredDep> {
         let mut out = Vec::new();
-        for dep in package.get("dependencies").map(|d| d.as_arr()).unwrap_or(&[]) {
+        for dep in package
+            .get("dependencies")
+            .map(|d| d.as_arr())
+            .unwrap_or(&[])
+        {
             let name = dep
                 .get("rename")
                 .and_then(|r| r.as_str())
@@ -23390,10 +23944,7 @@ fn oracle_list_tests_isolated(
                         .and_then(|r| r.as_str())
                         .map(|r| format!("registry-name:{r}"))
                 });
-            let path = dep
-                .get("path")
-                .and_then(|p| p.as_str())
-                .map(PathBuf::from);
+            let path = dep.get("path").and_then(|p| p.as_str()).map(PathBuf::from);
             let kind = dep
                 .get("kind")
                 .and_then(|k| k.as_str())
@@ -23544,10 +24095,8 @@ fn oracle_list_tests_isolated(
                         .parent()
                         .map(|p| p.to_path_buf())
                         .unwrap_or_default();
-                    let mut root_candidates: Vec<PathBuf> = vec![
-                        dep_dir.join("src/lib.rs"),
-                        dep_dir.join("src/main.rs"),
-                    ];
+                    let mut root_candidates: Vec<PathBuf> =
+                        vec![dep_dir.join("src/lib.rs"), dep_dir.join("src/main.rs")];
                     for assign in toml_assignments(&dep_manifest_text) {
                         if assign.path.len() == 2
                             && matches!(
@@ -23670,8 +24219,10 @@ fn oracle_list_tests_isolated(
     }
     sibling_exclusions.sort();
     // Seed lock eligibility + installation, before listing.
-    let (index_seed_files, index_seed_bytes, index_seed_sha256) = match (&seed_plan, &config.index_seed)
-    {
+    let (index_seed_files, index_seed_bytes, index_seed_sha256) = match (
+        &seed_plan,
+        &config.index_seed,
+    ) {
         (Some(plan), Some(seed_dir)) => {
             if workspace_lock_hash_before.is_none() {
                 return Err(format!(
@@ -23725,11 +24276,8 @@ fn oracle_list_tests_isolated(
                 stderr.trim().chars().take(2000).collect::<String>()
             ));
         }
-        workspace_lock_hash_before = hash_file_optional(
-            &workspace_lock_path,
-            16 * 1024 * 1024,
-            "workspace lock",
-        )?;
+        workspace_lock_hash_before =
+            hash_file_optional(&workspace_lock_path, 16 * 1024 * 1024, "workspace lock")?;
         if workspace_lock_hash_before.is_none() {
             return Err(
                 "oracle lockfile generation reported success but workspace Cargo.lock is still absent; listing refused loud"
@@ -23740,9 +24288,11 @@ fn oracle_list_tests_isolated(
         tree_before = oracle_tree_fingerprint(root, deadline)?;
     }
 
-    let manifest_text = String::from_utf8(
-        safe_read_regular(Path::new(&package_manifest), 4 * 1024 * 1024, "manifest")?,
-    )
+    let manifest_text = String::from_utf8(safe_read_regular(
+        Path::new(&package_manifest),
+        4 * 1024 * 1024,
+        "manifest",
+    )?)
     .unwrap_or_default();
     let flags = manifest_target_flags(&manifest_text);
 
@@ -23789,9 +24339,7 @@ fn oracle_list_tests_isolated(
             && matches!(kind.as_str(), "lib" | "bin" | "test" | "bench" | "example");
         let class = if listed {
             "listed"
-        } else if harness
-            && !test_flag
-            && matches!(kind.as_str(), "lib" | "bin" | "test" | "bench")
+        } else if harness && !test_flag && matches!(kind.as_str(), "lib" | "bin" | "test" | "bench")
         {
             "declared-no-listing-test-false"
         } else {
@@ -24196,7 +24744,7 @@ fn oracle_list_tests_isolated(
                 }
                 mismatch
             };
-            if rustc_version != MIR_RUSTC_ALLOWLIST {
+            if !MIR_RUSTC_ALLOWLIST.contains(&rustc_version.as_str()) {
                 for id in &root_ids {
                     verdicts.push(format!("{id} mir-toolchain-not-allowlisted"));
                 }
@@ -24404,10 +24952,7 @@ fn oracle_list_tests_isolated(
     // append a misleading mutation-check error.
     if listing.is_err() && std::time::Instant::now() >= deadline {
         return Err(match monitor_mutation {
-            Some(mutation) => format!(
-                "{}; {mutation}",
-                listing.expect_err("checked is_err")
-            ),
+            Some(mutation) => format!("{}; {mutation}", listing.expect_err("checked is_err")),
             None => listing.expect_err("checked is_err"),
         });
     }
@@ -24442,13 +24987,10 @@ fn oracle_list_tests_isolated(
     .ok()
     .flatten()
     .unwrap_or_else(|| "absent".to_string());
-    let workspace_lock_hash_after = hash_file_optional(
-        &workspace_lock_path,
-        16 * 1024 * 1024,
-        "workspace lock",
-    )
-    .ok()
-    .flatten();
+    let workspace_lock_hash_after =
+        hash_file_optional(&workspace_lock_path, 16 * 1024 * 1024, "workspace lock")
+            .ok()
+            .flatten();
     let mut authority_mutation: Option<String> = None;
     if workspace_manifest_hash_after != workspace_manifest_hash_before {
         authority_mutation = Some(format!(
@@ -24518,10 +25060,7 @@ fn oracle_list_tests_isolated(
     let inherited_scope = if inherited_fields.is_empty() {
         "inherited-package-fields=none".to_string()
     } else {
-        format!(
-            "inherited-package-fields={}",
-            inherited_fields.join(",")
-        )
+        format!("inherited-package-fields={}", inherited_fields.join(","))
     };
     Ok(OracleReport {
         cargo_path: toolchain.cargo.display().to_string(),
@@ -24786,7 +25325,11 @@ fn x_scan(source: &str) -> Vec<XTok> {
     let mut line = 1usize;
     let mut line_start = 0usize;
     let adv = |source: &str, i: usize| -> usize {
-        source[i..].chars().next().map(|c| i + c.len_utf8()).unwrap_or(i)
+        source[i..]
+            .chars()
+            .next()
+            .map(|c| i + c.len_utf8())
+            .unwrap_or(i)
     };
     while i < source.len() {
         let ch = source[i..].chars().next().unwrap_or(' ');
@@ -24869,7 +25412,15 @@ fn x_scan(source: &str) -> Vec<XTok> {
                 line_start = i + nl + 1;
             }
             i = end;
-            toks.push(XTok { kind: XKind::Str, text: source[start..end].to_string(), start, end, line: tok_line, col: tok_col, col_byte: tok_col_byte });
+            toks.push(XTok {
+                kind: XKind::Str,
+                text: source[start..end].to_string(),
+                start,
+                end,
+                line: tok_line,
+                col: tok_col,
+                col_byte: tok_col_byte,
+            });
             continue;
         }
         if ch == '"' || ((ch == 'b' || ch == 'c') && rest[1..].starts_with('"')) {
@@ -24895,7 +25446,15 @@ fn x_scan(source: &str) -> Vec<XTok> {
                     _ => i += c.len_utf8(),
                 }
             }
-            toks.push(XTok { kind: XKind::Str, text: source[start..i].to_string(), start, end: i, line: tok_line, col: tok_col, col_byte: tok_col_byte });
+            toks.push(XTok {
+                kind: XKind::Str,
+                text: source[start..i].to_string(),
+                start,
+                end: i,
+                line: tok_line,
+                col: tok_col,
+                col_byte: tok_col_byte,
+            });
             continue;
         }
         if ch == '\'' {
@@ -24932,16 +25491,35 @@ fn x_scan(source: &str) -> Vec<XTok> {
             }
             if closed {
                 i = j;
-                toks.push(XTok { kind: XKind::Str, text: source[start..i].to_string(), start, end: i, line: tok_line, col: tok_col, col_byte: tok_col_byte });
+                toks.push(XTok {
+                    kind: XKind::Str,
+                    text: source[start..i].to_string(),
+                    start,
+                    end: i,
+                    line: tok_line,
+                    col: tok_col,
+                    col_byte: tok_col_byte,
+                });
             } else {
                 i += 1;
-                toks.push(XTok { kind: XKind::Punct, text: "'".to_string(), start, end: i, line: tok_line, col: tok_col, col_byte: tok_col_byte });
+                toks.push(XTok {
+                    kind: XKind::Punct,
+                    text: "'".to_string(),
+                    start,
+                    end: i,
+                    line: tok_line,
+                    col: tok_col,
+                    col_byte: tok_col_byte,
+                });
             }
             continue;
         }
         if ch == '_' || ch.is_alphabetic() {
             if rest.starts_with("r#")
-                && rest[2..].chars().next().is_some_and(|c| c == '_' || c.is_alphabetic())
+                && rest[2..]
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c == '_' || c.is_alphabetic())
             {
                 i += 2;
             }
@@ -24981,13 +25559,21 @@ fn x_scan(source: &str) -> Vec<XTok> {
                     break;
                 }
             }
-            toks.push(XTok { kind: XKind::Number, text: source[start..i].to_string(), start, end: i, line: tok_line, col: tok_col, col_byte: tok_col_byte });
+            toks.push(XTok {
+                kind: XKind::Number,
+                text: source[start..i].to_string(),
+                start,
+                end: i,
+                line: tok_line,
+                col: tok_col,
+                col_byte: tok_col_byte,
+            });
             continue;
         }
         let mut matched = "";
         for p in [
-            "<<=", ">>=", "..=", "==", "!=", "<=", ">=", "&&", "||", "<<", ">>", "+=", "-=",
-            "*=", "/=", "%=", "&=", "|=", "^=", "->", "=>", "::", "..",
+            "<<=", ">>=", "..=", "==", "!=", "<=", ">=", "&&", "||", "<<", ">>", "+=", "-=", "*=",
+            "/=", "%=", "&=", "|=", "^=", "->", "=>", "::", "..",
         ] {
             if rest.starts_with(p) {
                 matched = p;
@@ -24999,7 +25585,15 @@ fn x_scan(source: &str) -> Vec<XTok> {
         } else {
             i += matched.len();
         }
-        toks.push(XTok { kind: XKind::Punct, text: source[start..i].to_string(), start, end: i, line: tok_line, col: tok_col, col_byte: tok_col_byte });
+        toks.push(XTok {
+            kind: XKind::Punct,
+            text: source[start..i].to_string(),
+            start,
+            end: i,
+            line: tok_line,
+            col: tok_col,
+            col_byte: tok_col_byte,
+        });
     }
     toks
 }
@@ -25026,6 +25620,7 @@ fn x_match(toks: &[XTok], open: usize) -> Option<usize> {
 }
 
 #[derive(Clone, Debug)]
+#[allow(dead_code)] // guard/fn_path/compiler_kind retained diagnostic metadata
 struct ExecCandidate {
     /// Owning test, or empty for a site candidate evaluated
     /// against every listed test (helper/trait/Drop/CUT site).
@@ -25079,6 +25674,7 @@ struct ExecFnInfo {
 }
 
 #[derive(Clone, Debug)]
+#[allow(dead_code)] // span/fn metadata retained for tie diagnostics
 struct CutSite {
     file: String,
     line: usize,
@@ -25111,10 +25707,32 @@ const EXEC_PANIC_KINDS: [&str; 4] = ["panic", "todo", "unreachable", "unimplemen
 /// by execution (default-loud denominator, not a credit list:
 /// credit still needs coverage + mutant kill at the site).
 const EXEC_KNOWN_MACROS: [&str; 26] = [
-    "vec", "format", "format_args", "print", "println", "eprint", "eprintln", "write",
-    "writeln", "matches", "cfg", "env", "option_env", "include", "include_str",
-    "include_bytes", "concat", "stringify", "line", "column", "file", "module_path",
-    "thread_local", "concat_bytes", "is_x86_feature_detected", "write_fmt",
+    "vec",
+    "format",
+    "format_args",
+    "print",
+    "println",
+    "eprint",
+    "eprintln",
+    "write",
+    "writeln",
+    "matches",
+    "cfg",
+    "env",
+    "option_env",
+    "include",
+    "include_str",
+    "include_bytes",
+    "concat",
+    "stringify",
+    "line",
+    "column",
+    "file",
+    "module_path",
+    "thread_local",
+    "concat_bytes",
+    "is_x86_feature_detected",
+    "write_fmt",
 ];
 
 /// Renamed assert imports anywhere in the tree:
@@ -25159,11 +25777,7 @@ struct ExecMeta {
 /// Parse every `use` declaration in one source into alias
 /// and glob maps. Handles brace groups, `as`, `self`, `*`,
 /// leading `::`, and nested paths.
-fn exec_use_aliases(
-    source: &str,
-    aliases: &mut BTreeMap<String, String>,
-    globs: &mut Vec<String>,
-) {
+fn exec_use_aliases(source: &str, aliases: &mut BTreeMap<String, String>, globs: &mut Vec<String>) {
     let toks = x_scan(source);
     fn parse_item(
         toks: &[XTok],
@@ -25256,11 +25870,7 @@ fn exec_use_aliases(
     while i < toks.len() {
         let is_use = toks[i].kind == XKind::Ident
             && toks[i].text == "use"
-            && (i == 0
-                || matches!(
-                    toks[i - 1].text.as_str(),
-                    ";" | "{" | "}" | "pub" | "("
-                ));
+            && (i == 0 || matches!(toks[i - 1].text.as_str(), ";" | "{" | "}" | "pub" | "("));
         if is_use {
             let mut pos = i + 1;
             parse_item(&toks, &mut pos, &[], aliases, globs);
@@ -25331,10 +25941,7 @@ fn exec_meta_collect(sources: &BTreeMap<String, String>) -> ExecMeta {
                                             if depth == 1
                                                 && toks[k].kind == XKind::Ident
                                                 && k > j
-                                                && matches!(
-                                                    toks[k - 1].text.as_str(),
-                                                    "{" | ","
-                                                )
+                                                && matches!(toks[k - 1].text.as_str(), "{" | ",")
                                                 && toks.get(k + 1).is_some_and(|t| {
                                                     matches!(
                                                         t.text.as_str(),
@@ -25347,8 +25954,7 @@ fn exec_meta_collect(sources: &BTreeMap<String, String>) -> ExecMeta {
                                             k += 1;
                                         }
                                         if !variants.is_empty() {
-                                            meta.enum_variants
-                                                .insert(name.text.clone(), variants);
+                                            meta.enum_variants.insert(name.text.clone(), variants);
                                         }
                                     }
                                 }
@@ -25549,9 +26155,9 @@ fn exec_fn_dependence(
             }
             // NAME = EXPR; / NAME += EXPR; with dependent EXPR.
             if toks[t].kind == XKind::Ident
-                && toks
-                    .get(t + 1)
-                    .is_some_and(|x| matches!(x.text.as_str(), "=" | "+=" | "-=" | "*=" | "/=" | "%="))
+                && toks.get(t + 1).is_some_and(|x| {
+                    matches!(x.text.as_str(), "=" | "+=" | "-=" | "*=" | "/=" | "%=")
+                })
                 && (t == 0 || !matches!(toks[t - 1].text.as_str(), "." | "::" | "let"))
             {
                 let mut end = t + 2;
@@ -25580,14 +26186,10 @@ fn exec_fn_dependence(
         let ranges = control_ranges(&dependent);
         let mut t = open + 1;
         while t < close {
-            if toks[t].text == "=>"
-                && ranges.iter().any(|(a, b, _)| t > *a && t < *b)
-            {
+            if toks[t].text == "=>" && ranges.iter().any(|(a, b, _)| t > *a && t < *b) {
                 // Pattern idents since the previous arm/comma.
                 let mut a = t;
-                while a > open
-                    && !matches!(toks[a - 1].text.as_str(), "{" | "," | "=>")
-                {
+                while a > open && !matches!(toks[a - 1].text.as_str(), "{" | "," | "=>") {
                     a -= 1;
                 }
                 for k in a..t {
@@ -25665,7 +26267,15 @@ fn exec_extract(
     let mut test_bodies: Vec<(usize, usize, String, bool, bool, String)> = Vec::new();
     // name, fn path (module prefix + mod stack + name),
     // tok open brace, tok close brace
-    let mut fn_ranges: Vec<(String, String, usize, usize, Vec<String>, Vec<String>, String)> = Vec::new();
+    let mut fn_ranges: Vec<(
+        String,
+        String,
+        usize,
+        usize,
+        Vec<String>,
+        Vec<String>,
+        String,
+    )> = Vec::new();
     let mut mod_stack: Vec<(String, usize)> = Vec::new();
     // Impl/trait type stack: method candidate fn_path is
     // `Type::method` (S::go), matching compiler identity.
@@ -25719,8 +26329,7 @@ fn exec_extract(
                     || toks[k].text == "async"
                     || toks[k].text == "unsafe"
                     || toks[k].text == "default"
-                    || (toks[k].text == "const"
-                        && toks.get(k + 1).is_some_and(|t| t.text == "fn"))
+                    || (toks[k].text == "const" && toks.get(k + 1).is_some_and(|t| t.text == "fn"))
                     || toks[k].text == "(")
             {
                 if toks[k].text == "(" {
@@ -25796,13 +26405,20 @@ fn exec_extract(
             let mut seen_for = false;
             while m < toks.len() {
                 let t = &toks[m];
-                if t.text == "<" { angle += 1; }
-                else if t.text == ">" { angle = (angle - 1).max(0); }
-                else if angle == 0 && (t.text == "{" || t.text == ";" || t.text == "where") { break; }
-                else if angle == 0 && t.kind == XKind::Ident {
-                    if t.text == "for" && tok.text == "impl" { seen_for = true; }
-                    else if seen_for { after_for.push(t.text.clone()); }
-                    else { idents.push(t.text.clone()); }
+                if t.text == "<" {
+                    angle += 1;
+                } else if t.text == ">" {
+                    angle = (angle - 1).max(0);
+                } else if angle == 0 && (t.text == "{" || t.text == ";" || t.text == "where") {
+                    break;
+                } else if angle == 0 && t.kind == XKind::Ident {
+                    if t.text == "for" && tok.text == "impl" {
+                        seen_for = true;
+                    } else if seen_for {
+                        after_for.push(t.text.clone());
+                    } else {
+                        idents.push(t.text.clone());
+                    }
                 }
                 m += 1;
             }
@@ -25821,9 +26437,7 @@ fn exec_extract(
         }
         if tok.kind == XKind::Ident && tok.text == "mod" {
             if let Some(name_tok) = toks.get(i + 1) {
-                if name_tok.kind == XKind::Ident
-                    && toks.get(i + 2).is_some_and(|t| t.text == "{")
-                {
+                if name_tok.kind == XKind::Ident && toks.get(i + 2).is_some_and(|t| t.text == "{") {
                     mod_stack.push((name_tok.text.clone(), depth + 1));
                 }
             }
@@ -26002,9 +26616,8 @@ fn exec_extract(
         i += 1;
     }
 
-    let in_ranges = |ranges: &[(usize, usize)], pos: usize| {
-        ranges.iter().any(|(a, b)| pos >= *a && pos < *b)
-    };
+    let in_ranges =
+        |ranges: &[(usize, usize)], pos: usize| ranges.iter().any(|(a, b)| pos >= *a && pos < *b);
     let enclosing_fn = |pos: usize| -> Option<String> {
         fn_ranges
             .iter()
@@ -26039,8 +26652,7 @@ fn exec_extract(
     while j < toks.len() {
         // Path start: not preceded by :: or . or ident.
         let prev_ok = j == 0
-            || !matches!(toks[j - 1].text.as_str(), "::" | ".")
-                && toks[j - 1].kind != XKind::Ident;
+            || !matches!(toks[j - 1].text.as_str(), "::" | ".") && toks[j - 1].kind != XKind::Ident;
         let mut p = j;
         if toks[p].text == "::" {
             p += 1;
@@ -26049,10 +26661,7 @@ fn exec_extract(
         let mut q = p;
         while q < toks.len() && toks[q].kind == XKind::Ident {
             last = Some(q);
-            if q + 2 < toks.len()
-                && toks[q + 1].text == "::"
-                && toks[q + 2].kind == XKind::Ident
-            {
+            if q + 2 < toks.len() && toks[q + 1].text == "::" && toks[q + 2].kind == XKind::Ident {
                 q += 2;
             } else {
                 break;
@@ -26101,9 +26710,19 @@ fn exec_extract(
             || !is_known
             || matches!(
                 inv.name.as_str(),
-                "print" | "println" | "eprint" | "eprintln"
-                    | "write" | "writeln" | "env" | "option_env" | "include"
-                    | "include_str" | "include_bytes" | "concat" | "stringify"
+                "print"
+                    | "println"
+                    | "eprint"
+                    | "eprintln"
+                    | "write"
+                    | "writeln"
+                    | "env"
+                    | "option_env"
+                    | "include"
+                    | "include_str"
+                    | "include_bytes"
+                    | "concat"
+                    | "stringify"
             )
         {
             excluded.push((range_a, range_b));
@@ -26114,7 +26733,9 @@ fn exec_extract(
             || matches!(class, ExecFileClass::TestFile | ExecFileClass::BenchExample);
         let in_macro = in_ranges(&macro_ranges, start_byte);
         let args = source[toks[inv.arg_open].end..toks[inv.arg_close].start].to_string();
-        let push_candidate = |kind: String, preset: Option<String>, candidates: &mut Vec<ExecCandidate>| {
+        let push_candidate = |kind: String,
+                              preset: Option<String>,
+                              candidates: &mut Vec<ExecCandidate>| {
             // Innermost enclosing `if cond { ... }` in same fn.
             let mut guard: Option<String> = None;
             let fn_start = fn_ranges
@@ -26141,9 +26762,7 @@ fn exec_extract(
                     if m < toks.len() && toks[m].text == "{" {
                         if let Some(block_close) = x_match(&toks, m) {
                             if inv.start_tok > m && inv.start_tok < block_close {
-                                guard = Some(
-                                    source[toks[g].end..toks[m].start].trim().to_string(),
-                                );
+                                guard = Some(source[toks[g].end..toks[m].start].trim().to_string());
                             }
                         }
                     }
@@ -26170,16 +26789,23 @@ fn exec_extract(
                 span_start_line: toks[inv.start_tok].line,
                 span_start_col_byte: toks[inv.start_tok].col_byte,
                 end_line: toks[inv.arg_close].line,
-                end_col_byte: toks[inv.arg_close].col_byte
-                    + toks[inv.arg_close].text.len(),
+                end_col_byte: toks[inv.arg_close].col_byte + toks[inv.arg_close].text.len(),
                 compiler_kind,
             });
         };
         if let Some(kind) = canonical {
             if in_macro {
-                push_candidate(kind, Some("macro-rules-assert-undecidable".into()), candidates);
+                push_candidate(
+                    kind,
+                    Some("macro-rules-assert-undecidable".into()),
+                    candidates,
+                );
             } else if class == ExecFileClass::BuildScript {
-                push_candidate(kind, Some("build-script-assert-undecidable".into()), candidates);
+                push_candidate(
+                    kind,
+                    Some("build-script-assert-undecidable".into()),
+                    candidates,
+                );
             } else {
                 let preset = if test.is_some_and(|t| t.4) {
                     Some("ignored-test-no-credit".into())
@@ -26200,8 +26826,7 @@ fn exec_extract(
                         span_start_line: toks[inv.start_tok].line,
                         span_start_col_byte: toks[inv.start_tok].col_byte,
                         end_line: toks[inv.arg_close].line,
-                        end_col_byte: toks[inv.arg_close].col_byte
-                            + toks[inv.arg_close].text.len(),
+                        end_col_byte: toks[inv.arg_close].col_byte + toks[inv.arg_close].text.len(),
                         counted: false,
                     });
                     // assert-remove mutant: should_panic tie only.
@@ -26254,8 +26879,7 @@ fn exec_extract(
                     span_start_line: toks[inv.start_tok].line,
                     span_start_col_byte: toks[inv.start_tok].col_byte,
                     end_line: toks[inv.arg_close].line,
-                    end_col_byte: toks[inv.arg_close].col_byte
-                        + toks[inv.arg_close].text.len(),
+                    end_col_byte: toks[inv.arg_close].col_byte + toks[inv.arg_close].text.len(),
                     // CUT panic site gets its own candidate
                     // verdict below; cut_site keeps only the
                     // should_panic remove-mutant tie.
@@ -26280,8 +26904,7 @@ fn exec_extract(
                     span_start_line: toks[inv.start_tok].line,
                     span_start_col_byte: toks[inv.start_tok].col_byte,
                     end_line: toks[inv.arg_close].line,
-                    end_col_byte: toks[inv.arg_close].col_byte
-                        + toks[inv.arg_close].text.len(),
+                    end_col_byte: toks[inv.arg_close].col_byte + toks[inv.arg_close].text.len(),
                     compiler_kind: "assertion-panic".into(),
                 });
                 if class == ExecFileClass::Src {
@@ -26311,8 +26934,7 @@ fn exec_extract(
             // statement / let-underscore / tail position in CUT.
             let nested = invs.iter().any(|other| {
                 let (a, b) = inv_range(other);
-                a < range_a && range_b <= b
-                    && !matches!(other.name.as_str(), "vec" | "matches")
+                a < range_a && range_b <= b && !matches!(other.name.as_str(), "vec" | "matches")
             });
             let prev = if inv.start_tok > 0 {
                 toks[inv.start_tok - 1].text.as_str()
@@ -26321,14 +26943,13 @@ fn exec_extract(
             };
             let statement_pos = matches!(prev, ";" | "{" | "}" | "=>" | "return")
                 || inv.start_tok == 0
-                || (prev == "="
-                    && inv.start_tok >= 2
-                    && toks[inv.start_tok - 2].text == "_");
+                || (prev == "=" && inv.start_tok >= 2 && toks[inv.start_tok - 2].text == "_");
             // Unknown macro anywhere in test code (nested
             // inside format!/block included) or statement
             // position in CUT is a candidate; inline asm is
             // unknown-site loud, never credited.
-            if in_test_code || (!nested && statement_pos)
+            if in_test_code
+                || (!nested && statement_pos)
                 || matches!(inv.name.as_str(), "asm" | "global_asm")
             {
                 let preset = if test.is_some_and(|t| t.4) {
@@ -26372,12 +26993,16 @@ fn exec_extract(
                         && toks
                             .get(t + 2)
                             .is_some_and(|x| x.text == "exit" || x.text == "abort")
-                        && toks.get(t + 3).is_some_and(|x| x.text == "(" || x.text == ";" || x.text == "," || x.text == ")" || x.text == "}"))
+                        && toks.get(t + 3).is_some_and(|x| {
+                            x.text == "("
+                                || x.text == ";"
+                                || x.text == ","
+                                || x.text == ")"
+                                || x.text == "}"
+                        }))
                         || (toks[t].text == "panicking"
                             && toks.get(t + 1).is_some_and(|x| x.text == "::")
-                            && toks
-                                .get(t + 2)
-                                .is_some_and(|x| x.text.starts_with("panic"))
+                            && toks.get(t + 2).is_some_and(|x| x.text.starts_with("panic"))
                             && toks.get(t + 3).is_some_and(|x| x.text == "(")))
                 {
                     // Candidate position = start of the full
@@ -26396,7 +27021,11 @@ fn exec_extract(
                     let is_abort = toks[t].text == "process"
                         && toks.get(t + 2).is_some_and(|x| x.text == "abort");
                     let kind = if toks[t].text == "process" {
-                        if is_abort { "abort-site" } else { "exit-site" }
+                        if is_abort {
+                            "abort-site"
+                        } else {
+                            "exit-site"
+                        }
                     } else {
                         "panic-site"
                     };
@@ -26413,9 +27042,7 @@ fn exec_extract(
                     // exit has no observable tie).
                     let mut scan = start;
                     let mut is_use = false;
-                    while scan > 0
-                        && !matches!(toks[scan - 1].text.as_str(), ";" | "{" | "}")
-                    {
+                    while scan > 0 && !matches!(toks[scan - 1].text.as_str(), ";" | "{" | "}") {
                         scan -= 1;
                         if toks[scan].text == "use" {
                             is_use = true;
@@ -26439,9 +27066,7 @@ fn exec_extract(
                             || squashed.contains("pubmodstd{modprocess{"))
                             && toks[start].text != "::"
                     };
-                    if local_std_process
-                        && (kind == "exit-site" || kind == "abort-site")
-                    {
+                    if local_std_process && (kind == "exit-site" || kind == "abort-site") {
                         t += 1;
                         continue;
                     }
@@ -26604,13 +27229,9 @@ fn exec_extract(
                                 && t > inv.start_tok
                                 && t < inv.arg_close
                         });
-                        if (in_test_code && (after_ok || !in_assert_inv))
-                            || !in_test_code
-                        {
+                        if (in_test_code && (after_ok || !in_assert_inv)) || !in_test_code {
                             candidates.push(ExecCandidate {
-                                test_id: test
-                                    .map(|x| x.2.clone())
-                                    .unwrap_or_default(),
+                                test_id: test.map(|x| x.2.clone()).unwrap_or_default(),
                                 file: file.to_string(),
                                 line: toks[t + 1].line,
                                 col: toks[t + 1].col,
@@ -26628,8 +27249,7 @@ fn exec_extract(
                                 span_start_line: toks[start].line,
                                 span_start_col_byte: toks[start].col_byte,
                                 end_line: toks[close].line,
-                                end_col_byte: toks[close].col_byte
-                                    + toks[close].text.len(),
+                                end_col_byte: toks[close].col_byte + toks[close].text.len(),
                                 compiler_kind: "unwrap".into(),
                             });
                         }
@@ -26682,8 +27302,7 @@ fn exec_extract(
             while t < toks.len() {
                 if toks[t].kind == XKind::Ident
                     && toks[t].text == "use"
-                    && (t == 0
-                        || matches!(toks[t - 1].text.as_str(), ";" | "{" | "}" | "pub"))
+                    && (t == 0 || matches!(toks[t - 1].text.as_str(), ";" | "{" | "}" | "pub"))
                 {
                     let mut m = t;
                     let mut d = 0isize;
@@ -26701,9 +27320,7 @@ fn exec_extract(
                 }
                 if toks[t].kind == XKind::Ident && toks[t].text == "let" {
                     let mut m = t + 1;
-                    while m < toks.len()
-                        && !matches!(toks[m].text.as_str(), "=" | ";" | ":")
-                    {
+                    while m < toks.len() && !matches!(toks[m].text.as_str(), "=" | ";" | ":") {
                         if toks[m].kind == XKind::Ident
                             && !matches!(toks[m].text.as_str(), "mut" | "ref")
                         {
@@ -26730,11 +27347,10 @@ fn exec_extract(
             "expect_failed",
         ];
         let keywords = [
-            "if", "while", "for", "match", "return", "let", "mut", "ref", "move",
-            "unsafe", "async", "await", "in", "as", "loop", "break", "continue",
-            "else", "where", "dyn", "impl", "trait", "struct", "enum", "union",
-            "mod", "fn", "const", "static", "type", "pub", "crate", "self",
-            "super", "Self", "true", "false",
+            "if", "while", "for", "match", "return", "let", "mut", "ref", "move", "unsafe",
+            "async", "await", "in", "as", "loop", "break", "continue", "else", "where", "dyn",
+            "impl", "trait", "struct", "enum", "union", "mod", "fn", "const", "static", "type",
+            "pub", "crate", "self", "super", "Self", "true", "false",
         ];
         // (kind, preset, start_tok, end_tok, compiler_kind, call_close)
         let mut dangers: Vec<(String, Option<String>, usize, usize, String, Option<usize>)> =
@@ -26754,7 +27370,11 @@ fn exec_extract(
                 && !(first_defined_mod && !has("process") && !has("libc"))
             {
                 return Some((
-                    if last == "abort" { "abort-site" } else { "exit-site" },
+                    if last == "abort" {
+                        "abort-site"
+                    } else {
+                        "exit-site"
+                    },
                     if last == "abort" { "abort" } else { "exit" },
                 ));
             }
@@ -26799,8 +27419,16 @@ fn exec_extract(
             };
             if matches!(
                 prev_text,
-                "fn" | "mod" | "struct" | "enum" | "trait" | "union" | "impl"
-                    | "type" | "let" | "const" | "static"
+                "fn" | "mod"
+                    | "struct"
+                    | "enum"
+                    | "trait"
+                    | "union"
+                    | "impl"
+                    | "type"
+                    | "let"
+                    | "const"
+                    | "static"
             ) {
                 t += 1;
                 continue;
@@ -26808,9 +27436,7 @@ fn exec_extract(
             // Parse path segments ident (:: ident)*.
             let mut segments: Vec<String> = vec![toks[first_idx].text.clone()];
             let mut q = first_idx;
-            while q + 2 < toks.len()
-                && toks[q + 1].text == "::"
-                && toks[q + 2].kind == XKind::Ident
+            while q + 2 < toks.len() && toks[q + 1].text == "::" && toks[q + 2].kind == XKind::Ident
             {
                 segments.push(toks[q + 2].text.clone());
                 q += 2;
@@ -26839,20 +27465,15 @@ fn exec_extract(
                 after = m + 1;
             }
             let is_call = toks.get(after).is_some_and(|x| x.text == "(");
-            let call_close = if is_call {
-                x_match(&toks, after)
-            } else {
-                None
-            };
-            let is_reference = toks.get(after).is_some_and(|x| {
-                matches!(x.text.as_str(), ";" | "," | ")" | "}" | "]" | "=")
-            });
+            let call_close = if is_call { x_match(&toks, after) } else { None };
+            let is_reference = toks
+                .get(after)
+                .is_some_and(|x| matches!(x.text.as_str(), ";" | "," | ")" | "}" | "]" | "="));
             let first = segments[0].clone();
             let alias_target = aliases.get(&first).cloned();
             let resolved: Vec<String> = match &alias_target {
                 Some(target) => {
-                    let mut r: Vec<String> =
-                        target.split("::").map(|s| s.to_string()).collect();
+                    let mut r: Vec<String> = target.split("::").map(|s| s.to_string()).collect();
                     r.extend(segments[1..].iter().cloned());
                     r
                 }
@@ -26880,17 +27501,13 @@ fn exec_extract(
                     } else if is_call
                         && !matches!(
                             resolved[0].as_str(),
-                            "std" | "core" | "alloc" | "crate" | "self" | "super"
-                                | "Self"
+                            "std" | "core" | "alloc" | "crate" | "self" | "super" | "Self"
                         )
                         && !meta.defined_types.contains(&first)
                         && !meta.defined_fns.contains(segments.last().unwrap())
                         && !local_bindings.contains(&first)
                         && !(known_local_glob
-                            && first
-                                .chars()
-                                .next()
-                                .is_some_and(|c| c.is_uppercase()))
+                            && first.chars().next().is_some_and(|c| c.is_uppercase()))
                         && !(first.len() == 1
                             && first.chars().next().is_some_and(|c| c.is_uppercase()))
                     {
@@ -26912,21 +27529,21 @@ fn exec_extract(
             // Bare ident.
             let name = first.clone();
             if keywords.contains(&name.as_str())
-                || toks.get(after).is_some_and(|x| x.text == "!" || x.text == ":")
+                || toks
+                    .get(after)
+                    .is_some_and(|x| x.text == "!" || x.text == ":")
             {
                 t += 1;
                 continue;
             }
             let glob_dangerous = globs.iter().any(|g| {
                 let last_mod = g.rsplit("::").next().unwrap_or("");
-                (matches!(last_mod, "process" | "libc")
-                    && exit_terminals.contains(&name.as_str()))
+                (matches!(last_mod, "process" | "libc") && exit_terminals.contains(&name.as_str()))
                     || (matches!(last_mod, "panic" | "panicking" | "rt")
                         && panic_terminals.contains(&name.as_str()))
             });
             let alias_dangerous = alias_target.as_ref().and_then(|target| {
-                let segs: Vec<String> =
-                    target.split("::").map(|s| s.to_string()).collect();
+                let segs: Vec<String> = target.split("::").map(|s| s.to_string()).collect();
                 classify(&segs, true, false)
             });
             if (is_call || is_reference)
@@ -27000,9 +27617,10 @@ fn exec_extract(
         for (kind, preset, start_tok, end_tok, compiler_kind, call_close) in dangers {
             let line = toks[start_tok].line;
             let col = toks[start_tok].col;
-            if candidates.iter().any(|c| {
-                c.file == file && c.line == line && c.col == col && c.kind == kind
-            }) {
+            if candidates
+                .iter()
+                .any(|c| c.file == file && c.line == line && c.col == col && c.kind == kind)
+            {
                 continue;
             }
             let test = test_of(start_tok);
@@ -27205,19 +27823,25 @@ fn exec_extract(
                 let lower = text.to_ascii_lowercase();
                 let (value, suffix): (Option<i128>, String) =
                     if let Some(hex) = lower.strip_prefix("0x") {
-                        let cut = hex.find(|c: char| !c.is_ascii_hexdigit()).unwrap_or(hex.len());
+                        let cut = hex
+                            .find(|c: char| !c.is_ascii_hexdigit())
+                            .unwrap_or(hex.len());
                         (
                             i128::from_str_radix(&hex[..cut], 16).ok(),
                             hex[cut..].to_string(),
                         )
                     } else if let Some(oct) = lower.strip_prefix("0o") {
-                        let cut = oct.find(|c: char| !('0'..='7').contains(&c)).unwrap_or(oct.len());
+                        let cut = oct
+                            .find(|c: char| !('0'..='7').contains(&c))
+                            .unwrap_or(oct.len());
                         (
                             i128::from_str_radix(&oct[..cut], 8).ok(),
                             oct[cut..].to_string(),
                         )
                     } else if let Some(bin) = lower.strip_prefix("0b") {
-                        let cut = bin.find(|c: char| c != '0' && c != '1').unwrap_or(bin.len());
+                        let cut = bin
+                            .find(|c: char| c != '0' && c != '1')
+                            .unwrap_or(bin.len());
                         (
                             i128::from_str_radix(&bin[..cut], 2).ok(),
                             bin[cut..].to_string(),
@@ -27276,7 +27900,11 @@ fn exec_extract(
                 push(
                     "bool-flip",
                     0,
-                    if tok.text == "true" { "false".into() } else { "true".into() },
+                    if tok.text == "true" {
+                        "false".into()
+                    } else {
+                        "true".into()
+                    },
                     sites,
                 );
             }
@@ -27391,8 +28019,19 @@ fn exec_extract(
             let first = toks[*a].text.as_str();
             if matches!(
                 first,
-                "let" | "return" | "fn" | "struct" | "enum" | "impl" | "trait"
-                    | "mod" | "const" | "static" | "type" | "use" | "pub"
+                "let"
+                    | "return"
+                    | "fn"
+                    | "struct"
+                    | "enum"
+                    | "impl"
+                    | "trait"
+                    | "mod"
+                    | "const"
+                    | "static"
+                    | "type"
+                    | "use"
+                    | "pub"
             ) || seg_overlaps_excluded(*a, *b)
             {
                 continue;
@@ -27400,13 +28039,9 @@ fn exec_extract(
             if !(*a..*b).any(|t| toks[t].text == "(" || toks[t].text == ".") {
                 continue;
             }
-            let dependence =
-                exec_dependence_basis(&toks, *a..*b, params, &dependent, &control);
+            let dependence = exec_dependence_basis(&toks, *a..*b, params, &dependent, &control);
             sites.push(MutantSite {
-                id: format!(
-                    "{file}:{}:{}:stmt-delete",
-                    toks[*a].line, toks[*a].col
-                ),
+                id: format!("{file}:{}:{}:stmt-delete", toks[*a].line, toks[*a].col),
                 file: file.to_string(),
                 start: toks[*a].start,
                 end: toks[*b].end,
@@ -27427,9 +28062,23 @@ fn exec_extract(
         let first = toks[tail_a].text.as_str();
         if matches!(
             first,
-            "let" | "return" | "fn" | "struct" | "enum" | "impl" | "trait" | "mod"
-                | "const" | "static" | "type" | "use" | "pub" | "if" | "while"
-                | "for" | "loop"
+            "let"
+                | "return"
+                | "fn"
+                | "struct"
+                | "enum"
+                | "impl"
+                | "trait"
+                | "mod"
+                | "const"
+                | "static"
+                | "type"
+                | "use"
+                | "pub"
+                | "if"
+                | "while"
+                | "for"
+                | "loop"
         ) && first != "match"
         {
             // `if`/`while` tails return unit in practice;
@@ -27444,19 +28093,16 @@ fn exec_extract(
             .filter(|&t| !matches!(toks[t].text.as_str(), "(" | ")"))
             .collect();
         let bare_ident = stripped.len() == 1 && toks[stripped[0]].kind == XKind::Ident;
-        let preceding_transform = segments[..segments.len() - 1]
-            .iter()
-            .any(|(a, b, _)| {
-                (*a..*b).any(|t| {
-                    matches!(toks[t].text.as_str(), "(" | "." | "=" | "+=" | "-=")
-                }) && !((*a..*b).any(|t| toks[t].text == "let")
+        let preceding_transform = segments[..segments.len() - 1].iter().any(|(a, b, _)| {
+            (*a..*b).any(|t| matches!(toks[t].text.as_str(), "(" | "." | "=" | "+=" | "-="))
+                && !((*a..*b).any(|t| toks[t].text == "let")
                     && !(*a..*b).any(|t| {
                         matches!(
                             toks[t].text.as_str(),
                             "(" | "." | "+" | "-" | "*" | "/" | "%"
                         )
                     }))
-            });
+        });
         let transparent_method = {
             // Tail ends with `.clone()` / `.as_ref()` etc.
             let texts: Vec<&str> = (tail_a..tail_b).map(|t| toks[t].text.as_str()).collect();
@@ -27491,25 +28137,22 @@ fn exec_extract(
         if (bare_ident && !preceding_transform) || transparent_method || match_identity {
             continue;
         }
-        let dependence =
-            exec_dependence_basis(&toks, tail_a..tail_b, params, &dependent, &control);
+        let dependence = exec_dependence_basis(&toks, tail_a..tail_b, params, &dependent, &control);
         let rt = return_type.replace(' ', "");
-        let mut push_tail = |op: &str, rank: usize, replacement: String, sites: &mut Vec<MutantSite>| {
-            sites.push(MutantSite {
-                id: format!(
-                    "{file}:{}:{}:{op}",
-                    toks[tail_a].line, toks[tail_a].col
-                ),
-                file: file.to_string(),
-                start: toks[tail_a].start,
-                end: toks[tail_b - 1].end,
-                replacement,
-                op_rank: rank,
-                fn_name: Some(fn_name.clone()),
-                tie: None,
-                dependence: dependence.clone(),
-            });
-        };
+        let push_tail =
+            |op: &str, rank: usize, replacement: String, sites: &mut Vec<MutantSite>| {
+                sites.push(MutantSite {
+                    id: format!("{file}:{}:{}:{op}", toks[tail_a].line, toks[tail_a].col),
+                    file: file.to_string(),
+                    start: toks[tail_a].start,
+                    end: toks[tail_b - 1].end,
+                    replacement,
+                    op_rank: rank,
+                    fn_name: Some(fn_name.clone()),
+                    tie: None,
+                    dependence: dependence.clone(),
+                });
+            };
         // Top-level binary operator in the tail (for
         // generic/custom returns: replace with lhs/rhs).
         let binary_op = {
@@ -27519,8 +28162,8 @@ fn exec_extract(
                 match toks[t].text.as_str() {
                     "{" | "(" | "[" => d += 1,
                     "}" | ")" | "]" => d -= 1,
-                    "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<="
-                    | ">=" | "&&" | "||" | "&" | "|" | "^" | "<<" | ">>"
+                    "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">=" | "&&"
+                    | "||" | "&" | "|" | "^" | "<<" | ">>"
                         if d == 0 && t > tail_a =>
                     {
                         found = Some(t);
@@ -27531,11 +28174,15 @@ fn exec_extract(
             found
         };
         let int_types = [
-            "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64",
-            "u128", "usize",
+            "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize",
         ];
         if rt == "bool" {
-            push_tail("tail-perturb", 1, format!("{{ let __atlas_mutant_b: bool = {tail_text}; !__atlas_mutant_b }}"), sites);
+            push_tail(
+                "tail-perturb",
+                1,
+                format!("{{ let __atlas_mutant_b: bool = {tail_text}; !__atlas_mutant_b }}"),
+                sites,
+            );
         } else if int_types.contains(&rt.as_str()) {
             push_tail(
                 "tail-perturb",
@@ -27544,7 +28191,12 @@ fn exec_extract(
                 sites,
             );
         } else if rt == "f32" || rt == "f64" {
-            push_tail("tail-perturb", 1, format!("{{ let __atlas_mutant_n: {rt} = {tail_text}; __atlas_mutant_n + 1.0 }}"), sites);
+            push_tail(
+                "tail-perturb",
+                1,
+                format!("{{ let __atlas_mutant_n: {rt} = {tail_text}; __atlas_mutant_n + 1.0 }}"),
+                sites,
+            );
         } else if rt == "String" {
             push_tail(
                 "tail-perturb",
@@ -27574,11 +28226,18 @@ fn exec_extract(
                 sites,
             );
         } else if rt.starts_with("Option<") {
-            push_tail("tail-perturb", 1, format!("{{ let __atlas_mutant_o: {rt} = None; __atlas_mutant_o }}"), sites);
+            push_tail(
+                "tail-perturb",
+                1,
+                format!("{{ let __atlas_mutant_o: {rt} = None; __atlas_mutant_o }}"),
+                sites,
+            );
             push_tail(
                 "tail-perturb-some",
                 3,
-                format!("{{ let __atlas_mutant_o: {rt} = Some(Default::default()); __atlas_mutant_o }}"),
+                format!(
+                    "{{ let __atlas_mutant_o: {rt} = Some(Default::default()); __atlas_mutant_o }}"
+                ),
                 sites,
             );
         } else if rt == "char" {
@@ -27621,16 +28280,15 @@ fn exec_extract(
         // Method-call deletion mutants in the tail chain.
         let mut t = tail_a;
         while t + 2 < tail_b {
-            if toks[t].text == "."
-                && toks[t + 1].kind == XKind::Ident
-                && toks[t + 2].text == "("
-            {
+            if toks[t].text == "." && toks[t + 1].kind == XKind::Ident && toks[t + 2].text == "(" {
                 if let Some(close_paren) = x_match(&toks, t + 2) {
                     if close_paren < tail_b {
                         sites.push(MutantSite {
                             id: format!(
                                 "{file}:{}:{}:method-delete-{}",
-                                toks[t].line, toks[t].col, toks[t + 1].text
+                                toks[t].line,
+                                toks[t].col,
+                                toks[t + 1].text
                             ),
                             file: file.to_string(),
                             start: toks[t].start,
@@ -27811,8 +28469,7 @@ fn exec_run(
         #[cfg(not(unix))]
         let _ = pid;
     };
-    let deadline =
-        std::time::Instant::now() + std::time::Duration::from_secs(timeout_secs.max(1));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(timeout_secs.max(1));
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
@@ -27887,7 +28544,10 @@ fn exec_parse_coverage(json: &str) -> Vec<(String, usize, usize, u64, bool)> {
                     }
                 }
                 let body = &after[..end];
-                for seg in body.split("],[").map(|s| s.trim_matches(|c| c == '[' || c == ']')) {
+                for seg in body
+                    .split("],[")
+                    .map(|s| s.trim_matches(|c| c == '[' || c == ']'))
+                {
                     let fields: Vec<&str> = seg.split(',').collect();
                     if fields.len() >= 4 {
                         if let (Ok(line), Ok(col), Ok(count)) = (
@@ -27932,9 +28592,11 @@ fn exec_coverage_segments(
     timeout_secs: u64,
     cap: u64,
 ) -> CoverageSegments {
-    if std::fs::metadata(profraw).is_ok_and(|meta| meta.len() > cap)
-    {
-        return CoverageSegments { segments: Vec::new(), cap_exhausted: true };
+    if std::fs::metadata(profraw).is_ok_and(|meta| meta.len() > cap) {
+        return CoverageSegments {
+            segments: Vec::new(),
+            cap_exhausted: true,
+        };
     }
     let merged = work.join("cov/merged.profdata");
     let merge = exec_run(
@@ -27951,15 +28613,22 @@ fn exec_coverage_segments(
         timeout_secs,
     );
     let Ok(merge) = merge else {
-        return CoverageSegments { segments: Vec::new(), cap_exhausted: false };
+        return CoverageSegments {
+            segments: Vec::new(),
+            cap_exhausted: false,
+        };
     };
     if !merge.success {
-        return CoverageSegments { segments: Vec::new(), cap_exhausted: false };
+        return CoverageSegments {
+            segments: Vec::new(),
+            cap_exhausted: false,
+        };
     }
-    if std::fs::metadata(&merged)
-        .is_ok_and(|meta| meta.len() > cap)
-    {
-        return CoverageSegments { segments: Vec::new(), cap_exhausted: true };
+    if std::fs::metadata(&merged).is_ok_and(|meta| meta.len() > cap) {
+        return CoverageSegments {
+            segments: Vec::new(),
+            cap_exhausted: true,
+        };
     }
     let export = exec_run(
         llvm_cov,
@@ -27973,14 +28642,18 @@ fn exec_coverage_segments(
         timeout_secs,
     );
     match export {
-        Ok(export) if (export.stdout.len() as u64) > cap => {
-            CoverageSegments { segments: Vec::new(), cap_exhausted: true }
-        }
+        Ok(export) if (export.stdout.len() as u64) > cap => CoverageSegments {
+            segments: Vec::new(),
+            cap_exhausted: true,
+        },
         Ok(export) if export.success => CoverageSegments {
             segments: exec_parse_coverage(&export.stdout),
             cap_exhausted: false,
         },
-        _ => CoverageSegments { segments: Vec::new(), cap_exhausted: false },
+        _ => CoverageSegments {
+            segments: Vec::new(),
+            cap_exhausted: false,
+        },
     }
 }
 
@@ -27994,8 +28667,7 @@ fn exec_segment_positive(
     col_byte: usize,
 ) -> bool {
     segments.iter().any(|(f, l, c, count, has)| {
-        *has && *count > 0 && *l == line && *c == col_byte
-            && exec_exact_file(f, crate_dir, file)
+        *has && *count > 0 && *l == line && *c == col_byte && exec_exact_file(f, crate_dir, file)
     })
 }
 
@@ -28059,11 +28731,7 @@ fn exec_exact_file(reported: &str, crate_dir: &Path, file: &str) -> bool {
 }
 
 fn exec_snapshot(crate_dir: &Path) -> Result<BTreeMap<String, String>, String> {
-    fn walk(
-        dir: &Path,
-        root: &Path,
-        out: &mut BTreeMap<String, String>,
-    ) -> Result<(), String> {
+    fn walk(dir: &Path, root: &Path, out: &mut BTreeMap<String, String>) -> Result<(), String> {
         let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
             .map_err(|e| format!("exec-credit: cannot read {}: {e}", dir.display()))?
             .filter_map(|e| e.ok().map(|e| e.path()))
@@ -28073,7 +28741,10 @@ fn exec_snapshot(crate_dir: &Path) -> Result<BTreeMap<String, String>, String> {
             let meta = std::fs::symlink_metadata(&path)
                 .map_err(|e| format!("exec-credit: cannot stat {}: {e}", path.display()))?;
             if meta.is_dir() {
-                if path.file_name().is_some_and(|n| n == "target" || n == ".git") {
+                if path
+                    .file_name()
+                    .is_some_and(|n| n == "target" || n == ".git")
+                {
                     continue;
                 }
                 walk(&path, root, out)?;
@@ -28128,7 +28799,10 @@ fn exec_chmod_tree(crate_dir: &Path, dir_mode: u32, file_mode: u32, sources_only
             for entry in rd.filter_map(|e| e.ok()) {
                 let path = entry.path();
                 if path.is_dir() {
-                    if path.file_name().is_some_and(|n| n == "target" || n == ".git") {
+                    if path
+                        .file_name()
+                        .is_some_and(|n| n == "target" || n == ".git")
+                    {
                         continue;
                     }
                     walk(&path, dir_mode, file_mode, sources_only);
@@ -28136,10 +28810,8 @@ fn exec_chmod_tree(crate_dir: &Path, dir_mode: u32, file_mode: u32, sources_only
                     || path.extension().is_some_and(|e| e == "rs" || e == "toml")
                     || path.file_name().is_some_and(|n| n == "Cargo.lock")
                 {
-                    let _ = std::fs::set_permissions(
-                        &path,
-                        std::fs::Permissions::from_mode(file_mode),
-                    );
+                    let _ =
+                        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(file_mode));
                 }
             }
         }
@@ -28164,7 +28836,10 @@ fn exec_hide_sources(crate_dir: &Path, hidden: &Path) -> Vec<(PathBuf, PathBuf)>
             for entry in rd.filter_map(|e| e.ok()) {
                 let path = entry.path();
                 if path.is_dir() {
-                    if path.file_name().is_some_and(|n| n == "target" || n == ".git") {
+                    if path
+                        .file_name()
+                        .is_some_and(|n| n == "target" || n == ".git")
+                    {
                         continue;
                     }
                     walk(&path, root, hidden, out);
@@ -28230,21 +28905,20 @@ fn exec_sha256_hex(text: &str) -> String {
     // SHA-256 (FIPS 180-4), self-contained for site-id
     // hashing; verified against known vectors in tests.
     const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
-        0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
-        0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
-        0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
-        0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
-        0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
-        0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
-        0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
     ];
     let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c,
-        0x1f83d9ab, 0x5be0cd19,
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
     ];
     let mut msg = text.as_bytes().to_vec();
     let bit_len = (msg.len() as u64) * 8;
@@ -28264,10 +28938,8 @@ fn exec_sha256_hex(text: &str) -> String {
             ]);
         }
         for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18)
-                ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19)
-                ^ (w[i - 2] >> 10);
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
             w[i] = w[i - 16]
                 .wrapping_add(s0)
                 .wrapping_add(w[i - 7])
@@ -28348,8 +29020,7 @@ pub fn exec_credit_check(
     }
     if root.join(".cargo/config.toml").exists() || root.join(".cargo/config").exists() {
         return Err(
-            "exec-credit: in-root .cargo/config is loud D3 before any cargo invocation"
-                .to_string(),
+            "exec-credit: in-root .cargo/config is loud D3 before any cargo invocation".to_string(),
         );
     }
     let tree_hash_before = exec_tree_hash(root)?;
@@ -28363,7 +29034,10 @@ pub fn exec_credit_check(
         entries.sort();
         for path in entries {
             if path.is_dir() {
-                if path.file_name().is_some_and(|n| n == "target" || n == ".git") {
+                if path
+                    .file_name()
+                    .is_some_and(|n| n == "target" || n == ".git")
+                {
                     continue;
                 }
                 collect(&path, root, rs, toml);
@@ -28427,19 +29101,19 @@ pub fn exec_credit_check(
         for file in &rs_files {
             let source = &sources[file];
             let toks = x_scan(source);
-            let dir = Path::new(file).parent().map(|p| p.to_path_buf()).unwrap_or_default();
+            let dir = Path::new(file)
+                .parent()
+                .map(|p| p.to_path_buf())
+                .unwrap_or_default();
             let mut idx = 0usize;
             while idx < toks.len() {
                 // #[path = "..."] mod name;
-                if toks[idx].text == "#"
-                    && toks.get(idx + 2).is_some_and(|t| t.text == "path")
-                {
+                if toks[idx].text == "#" && toks.get(idx + 2).is_some_and(|t| t.text == "path") {
                     if let Some(str_tok) = toks.get(idx + 4) {
                         if str_tok.kind == XKind::Str {
                             let rel = str_tok.text.trim_matches('"').to_string();
                             let resolved = exec_normalise_path(&dir.join(&rel));
-                            let resolved_rel =
-                                resolved.to_string_lossy().replace('\\', "/");
+                            let resolved_rel = resolved.to_string_lossy().replace('\\', "/");
                             // mod name after attribute close.
                             let mut m = idx;
                             while m < toks.len() && toks[m].text != "mod" {
@@ -28511,8 +29185,7 @@ pub fn exec_credit_check(
                         Some(t) if t.kind == XKind::Str => {
                             let rel = t.text.trim_matches('"').to_string();
                             let resolved = exec_normalise_path(&dir.join(&rel));
-                            let resolved_rel =
-                                resolved.to_string_lossy().replace('\\', "/");
+                            let resolved_rel = resolved.to_string_lossy().replace('\\', "/");
                             if resolved_rel.starts_with("../")
                                 || !sources.contains_key(&resolved_rel)
                             {
@@ -28542,7 +29215,10 @@ pub fn exec_credit_check(
         }
     }
     loud.sort_by(|a, b| {
-        a.file.cmp(&b.file).then(a.line.cmp(&b.line)).then(a.kind.cmp(&b.kind))
+        a.file
+            .cmp(&b.file)
+            .then(a.line.cmp(&b.line))
+            .then(a.kind.cmp(&b.kind))
     });
     loud.dedup_by(|a, b| a.file == b.file && a.line == b.line && a.kind == b.kind);
 
@@ -28638,7 +29314,10 @@ pub fn exec_credit_check(
     for toml in &toml_files {
         let text = std::fs::read_to_string(root.join(toml))
             .map_err(|e| format!("exec-credit: cannot read {toml}: {e}"))?;
-        let manifest_dir = Path::new(toml).parent().map(|p| p.to_path_buf()).unwrap_or_default();
+        let manifest_dir = Path::new(toml)
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_default();
         let mut in_deps = false;
         for (ln, line) in text.lines().enumerate() {
             let t = line.trim();
@@ -28659,10 +29338,8 @@ pub fn exec_credit_check(
                     if let Some(q1) = t[pos..].find('"') {
                         if let Some(q2) = t[pos + q1 + 1..].find('"') {
                             let rel = &t[pos + q1 + 1..pos + q1 + 1 + q2];
-                            let resolved =
-                                exec_normalise_path(&manifest_dir.join(rel));
-                            let resolved_rel =
-                                resolved.to_string_lossy().replace('\\', "/");
+                            let resolved = exec_normalise_path(&manifest_dir.join(rel));
+                            let resolved_rel = resolved.to_string_lossy().replace('\\', "/");
                             if resolved_rel.starts_with("../") || resolved_rel == ".." {
                                 candidates.push(exec_loud_candidate(
                                     "",
@@ -28678,7 +29355,7 @@ pub fn exec_credit_check(
                 }
                 // Registry/git dependency: its assert sites are
                 // outside the denominator (declared cost).
-                let value = t.splitn(2, '=').nth(1).unwrap_or("").trim();
+                let value = t.split_once('=').map(|x| x.1).unwrap_or("").trim();
                 if value.starts_with('"') || value.starts_with('{') {
                     candidates.push(exec_loud_candidate(
                         "",
@@ -28693,8 +29370,7 @@ pub fn exec_credit_check(
     }
     if candidates.is_empty() {
         return Err(
-            "exec-credit: no test assert candidates found (loud, no quality credit)"
-                .to_string(),
+            "exec-credit: no test assert candidates found (loud, no quality credit)".to_string(),
         );
     }
     if candidates.len() > config.candidate_cap {
@@ -28747,7 +29423,10 @@ pub fn exec_credit_check(
         });
     }
     sites.sort_by(|a, b| {
-        a.file.cmp(&b.file).then(a.start.cmp(&b.start)).then(a.id.cmp(&b.id))
+        a.file
+            .cmp(&b.file)
+            .then(a.start.cmp(&b.start))
+            .then(a.id.cmp(&b.id))
     });
     sites.dedup_by(|a, b| {
         a.file == b.file && a.start == b.start && a.end == b.end && a.replacement == b.replacement
@@ -28788,8 +29467,7 @@ pub fn exec_credit_check(
     report.tree_hash_after = exec_tree_hash(root)?;
     if report.tree_hash_after != tree_hash_before {
         return Err(
-            "exec-credit: tree changed during execution check (loud, credit discarded)"
-                .to_string(),
+            "exec-credit: tree changed during execution check (loud, credit discarded)".to_string(),
         );
     }
     Ok(report)
@@ -28903,14 +29581,15 @@ fn exec_scope_from_invocations(
             opt_values.insert(opt.clone());
         }
         if let Some(value) = codegen.get("debug-assertions") {
-            debug_assertions = Some(matches!(
-                value.as_str(),
-                "on" | "yes" | "true" | "1"
-            ));
+            debug_assertions = Some(matches!(value.as_str(), "on" | "yes" | "true" | "1"));
         }
         per_crate_features.push(format!(
             "{}[{}]",
-            if crate_name.is_empty() { "target" } else { &crate_name },
+            if crate_name.is_empty() {
+                "target"
+            } else {
+                &crate_name
+            },
             features.iter().cloned().collect::<Vec<_>>().join(",")
         ));
     }
@@ -29073,11 +29752,7 @@ fn exec_perturbations(
                 positions.push((
                     toks[t + 2].start,
                     toks[t + 2].end,
-                    variants
-                        .iter()
-                        .filter(|v| *v != current)
-                        .cloned()
-                        .collect(),
+                    variants.iter().filter(|v| *v != current).cloned().collect(),
                 ));
                 t += 3;
                 continue;
@@ -29088,8 +29763,7 @@ fn exec_perturbations(
                 let text = tok.text.replace('_', "");
                 let lower = text.to_ascii_lowercase();
                 let is_float = text.contains('.')
-                    || ((text.contains('e') || text.contains('E'))
-                        && !lower.starts_with("0x"));
+                    || ((text.contains('e') || text.contains('E')) && !lower.starts_with("0x"));
                 if is_float {
                     if let Ok(v) = text
                         .trim_end_matches(|c: char| c.is_alphabetic())
@@ -29098,8 +29772,12 @@ fn exec_perturbations(
                         let suffix: String = text
                             .chars()
                             .skip_while(|c| {
-                                c.is_ascii_digit() || *c == '.' || *c == 'e' || *c == 'E'
-                                    || *c == '+' || *c == '-'
+                                c.is_ascii_digit()
+                                    || *c == '.'
+                                    || *c == 'e'
+                                    || *c == 'E'
+                                    || *c == '+'
+                                    || *c == '-'
                             })
                             .collect();
                         let variants: Vec<String> = [v + 1.0, 0.0, -1.0, v - 1.0, 999999.0]
@@ -29119,13 +29797,8 @@ fn exec_perturbations(
                             hex[cut..].to_string(),
                         )
                     } else {
-                        let cut = text
-                            .find(|c: char| c.is_alphabetic())
-                            .unwrap_or(text.len());
-                        (
-                            text[..cut].parse::<i128>().ok(),
-                            text[cut..].to_string(),
-                        )
+                        let cut = text.find(|c: char| c.is_alphabetic()).unwrap_or(text.len());
+                        (text[..cut].parse::<i128>().ok(), text[cut..].to_string())
                     };
                     if let Some(n) = value {
                         let unsigned = suffix.starts_with('u')
@@ -29137,18 +29810,7 @@ fn exec_perturbations(
                         let raw: Vec<i128> = if unsigned {
                             vec![n + 1, 0, 1, 2, 3, 999999, n + 2, 4, 5, 10]
                         } else {
-                            vec![
-                                n + 1,
-                                0,
-                                -1,
-                                999999,
-                                n - 1,
-                                -999999,
-                                1,
-                                2,
-                                -n - 1,
-                                10,
-                            ]
+                            vec![n + 1, 0, -1, 999999, n - 1, -999999, 1, 2, -n - 1, 10]
                         };
                         let variants: Vec<String> = raw
                             .iter()
@@ -29161,16 +29823,11 @@ fn exec_perturbations(
             }
             XKind::Str => {
                 if tok.text.starts_with('"') && !tok.text.contains('{') {
-                    let variants: Vec<String> = [
-                        "\"__atlas_probe__\"",
-                        "\"\"",
-                        "\"a\"",
-                        "\"xyz\"",
-                    ]
-                    .iter()
-                    .filter(|v| **v != tok.text)
-                    .map(|v| v.to_string())
-                    .collect();
+                    let variants: Vec<String> = ["\"__atlas_probe__\"", "\"\"", "\"a\"", "\"xyz\""]
+                        .iter()
+                        .filter(|v| **v != tok.text)
+                        .map(|v| v.to_string())
+                        .collect();
                     positions.push((tok.start, tok.end, variants));
                 } else if tok.text.starts_with('\'') {
                     let variants: Vec<String> = ["'x'", "'y'", "'a'", "'0'"]
@@ -29249,9 +29906,7 @@ fn exec_perturbations(
                 perturbed.push_str(&expr[..*start]);
                 perturbed.push_str(replacement);
                 perturbed.push_str(&expr[*end..]);
-                if perturbed != expr
-                    && !out.iter().any(|(p, _, _, _)| p == &perturbed)
-                {
+                if perturbed != expr && !out.iter().any(|(p, _, _, _)| p == &perturbed) {
                     out.push((perturbed, *start, *end, replacement.clone()));
                     if out.len() >= 6 {
                         return out;
@@ -29357,9 +30012,9 @@ fn exec_probe_plan(
         while t < b {
             // Method call .name(args) with CUT method name.
             if toks[t].text == "."
-                && toks.get(t + 1).is_some_and(|x| {
-                    x.kind == XKind::Ident && meta.defined_fns.contains(&x.text)
-                })
+                && toks
+                    .get(t + 1)
+                    .is_some_and(|x| x.kind == XKind::Ident && meta.defined_fns.contains(&x.text))
                 && toks.get(t + 2).is_some_and(|x| x.text == "(")
             {
                 if let Some(close) = x_match(&toks, t + 2) {
@@ -29376,9 +30031,9 @@ fn exec_probe_plan(
                                 }
                                 d -= 1;
                             }
-                            ";" | "=" | "," | "=>" | "return" | "&&" | "||" | "=="
-                            | "!=" | "<" | ">" | "<=" | ">=" | "+" | "-" | "*" | "/"
-                            | "%" | "&" | "|" | "^" | "!" | "?" | ":" | ".."
+                            ";" | "=" | "," | "=>" | "return" | "&&" | "||" | "==" | "!=" | "<"
+                            | ">" | "<=" | ">=" | "+" | "-" | "*" | "/" | "%" | "&" | "|" | "^"
+                            | "!" | "?" | ":" | ".."
                                 if d == 0 =>
                             {
                                 break;
@@ -29415,9 +30070,7 @@ fn exec_probe_plan(
                 let alias_terminal = meta
                     .aliases
                     .get(&segments[0])
-                    .and_then(|target| {
-                        target.rsplit("::").next().map(|s| s.to_string())
-                    });
+                    .and_then(|target| target.rsplit("::").next().map(|s| s.to_string()));
                 let is_cut = meta.defined_fns.contains(&terminal)
                     || alias_terminal
                         .as_ref()
@@ -29492,8 +30145,7 @@ fn exec_probe_plan(
             while t < cand_idx {
                 if toks[t].text == ";" || toks[t].text == "{" || toks[t].text == "}" {
                     if (stmt_start..t).any(|k| {
-                        toks[k].kind == XKind::Ident
-                            && assert_idents.contains(&toks[k].text)
+                        toks[k].kind == XKind::Ident && assert_idents.contains(&toks[k].text)
                     }) {
                         regions.push((stmt_start, t));
                     }
@@ -29541,19 +30193,14 @@ fn exec_probe_plan(
                 .iter()
                 .filter_map(|arg| text.find(arg.as_str()).map(|p| (p, p + arg.len())))
                 .collect();
-            let perturbations =
-                exec_perturbations(&text, meta, &[], &arg_spans);
+            let perturbations = exec_perturbations(&text, meta, &[], &arg_spans);
             if perturbations.is_empty() {
                 continue;
             }
             let falsify_edits = perturbations
                 .iter()
                 .map(|(_, s, e, replacement)| {
-                    (
-                        toks[a].start + s,
-                        toks[a].start + e,
-                        replacement.clone(),
-                    )
+                    (toks[a].start + s, toks[a].start + e, replacement.clone())
                 })
                 .collect();
             return Some(ExecProbePlan {
@@ -29562,10 +30209,7 @@ fn exec_probe_plan(
                 replace_end,
                 expr: text,
                 args,
-                perturbations: perturbations
-                    .into_iter()
-                    .map(|(p, _, _, _)| p)
-                    .collect(),
+                perturbations: perturbations.into_iter().map(|(p, _, _, _)| p).collect(),
                 falsify_edits,
             });
         }
@@ -29623,7 +30267,11 @@ fn exec_probe_plan(
         perturbations
             .iter()
             .map(|(_, s, e, replacement)| {
-                (expr_start_byte + s, expr_start_byte + e, replacement.clone())
+                (
+                    expr_start_byte + s,
+                    expr_start_byte + e,
+                    replacement.clone(),
+                )
             })
             .collect()
     } else {
@@ -29635,10 +30283,7 @@ fn exec_probe_plan(
         replace_end,
         expr,
         args: arg_texts,
-        perturbations: perturbations
-            .into_iter()
-            .map(|(p, _, _, _)| p)
-            .collect(),
+        perturbations: perturbations.into_iter().map(|(p, _, _, _)| p).collect(),
         falsify_edits,
     })
 }
@@ -29670,16 +30315,25 @@ fn exec_credit_inner(
     // same LLVM_PROFILE_FILE value, same flags, same profile
     // vars — a mutant run is indistinguishable by env/exe.
     let base_env: Vec<(String, String)> = vec![
-        ("PATH".into(), format!("{}:/usr/bin:/bin", toolchain.bin_dir.display())),
+        (
+            "PATH".into(),
+            format!("{}:/usr/bin:/bin", toolchain.bin_dir.display()),
+        ),
         ("HOME".into(), work.join("home").display().to_string()),
-        ("CARGO_HOME".into(), work.join("cargo-home").display().to_string()),
+        (
+            "CARGO_HOME".into(),
+            work.join("cargo-home").display().to_string(),
+        ),
         ("RUSTC".into(), rustc_path.display().to_string()),
         ("CARGO".into(), toolchain.cargo.display().to_string()),
         (ORACLE_GUARD_ENV.into(), "1".into()),
         ("TMPDIR".into(), work.join("tmp").display().to_string()),
         ("RUST_BACKTRACE".into(), "0".into()),
         ("RUSTFLAGS".into(), EXEC_COVERAGE_FLAGS.to_string()),
-        ("CARGO_TARGET_DIR".into(), work.join("target").display().to_string()),
+        (
+            "CARGO_TARGET_DIR".into(),
+            work.join("target").display().to_string(),
+        ),
         ("CARGO_INCREMENTAL".into(), "0".into()),
         ("CARGO_TERM_COLOR".into(), "never".into()),
         ("TERM".into(), "dumb".into()),
@@ -29688,9 +30342,15 @@ fn exec_credit_inner(
             work.join("cov/prof-%p.profraw").display().to_string(),
         ),
     ];
-    let version = exec_run(&rustc_path, &["--version".to_string()], &base_env, work, config.timeout_secs)?;
+    let version = exec_run(
+        &rustc_path,
+        &["--version".to_string()],
+        &base_env,
+        work,
+        config.timeout_secs,
+    )?;
     let toolchain_version = version.stdout.trim().to_string();
-    if toolchain_version != MIR_RUSTC_ALLOWLIST {
+    if !MIR_RUSTC_ALLOWLIST.contains(&toolchain_version.as_str()) {
         return Err(format!(
             "exec-credit: toolchain-not-allowlisted ({toolchain_version:?} != {MIR_RUSTC_ALLOWLIST:?}), loud, no credit"
         ));
@@ -29705,14 +30365,24 @@ fn exec_credit_inner(
     .stdout
     .trim()
     .to_string();
-    let verbose = exec_run(&rustc_path, &["-vV".to_string()], &base_env, work, config.timeout_secs)?.stdout;
+    let verbose = exec_run(
+        &rustc_path,
+        &["-vV".to_string()],
+        &base_env,
+        work,
+        config.timeout_secs,
+    )?
+    .stdout;
     let host = verbose
         .lines()
         .find_map(|l| l.strip_prefix("host: "))
         .unwrap_or("")
         .trim()
         .to_string();
-    let llvm_bin = PathBuf::from(&sysroot).join("lib/rustlib").join(&host).join("bin");
+    let llvm_bin = PathBuf::from(&sysroot)
+        .join("lib/rustlib")
+        .join(&host)
+        .join("bin");
     let llvm_cov = llvm_bin.join("llvm-cov");
     let llvm_profdata = llvm_bin.join("llvm-profdata");
     if !llvm_cov.is_file() || !llvm_profdata.is_file() {
@@ -29787,7 +30457,10 @@ fn exec_credit_inner(
         watch_stop.store(true, std::sync::atomic::Ordering::SeqCst);
         let _ = watcher.join();
         let check = if watch_hit.load(std::sync::atomic::Ordering::SeqCst) {
-            Err("exec-credit: source-mutation-during-build loud, credit discarded (watcher)".to_string())
+            Err(
+                "exec-credit: source-mutation-during-build loud, credit discarded (watcher)"
+                    .to_string(),
+            )
         } else {
             exec_check_snapshot(&crate_dir, &snapshot, "build")
         };
@@ -29808,7 +30481,9 @@ fn exec_credit_inner(
                 .rev()
                 .collect::<Vec<_>>()
                 .join(" | ");
-            return Err(format!("exec-credit: baseline build failed (loud, no credit): {tail}"));
+            return Err(format!(
+                "exec-credit: baseline build failed (loud, no credit): {tail}"
+            ));
         }
         let mut bins: Vec<(String, PathBuf)> = Vec::new();
         for line in run.stdout.lines() {
@@ -29818,7 +30493,11 @@ fn exec_credit_inner(
             let name = line
                 .find("\"target\":{")
                 .and_then(|p| line[p..].find("\"name\":\"").map(|q| p + q + 8))
-                .and_then(|start| line[start..].find('"').map(|e| line[start..start + e].to_string()))
+                .and_then(|start| {
+                    line[start..]
+                        .find('"')
+                        .map(|e| line[start..start + e].to_string())
+                })
                 .unwrap_or_default();
             if let Some(pos) = line.find("\"executable\":\"") {
                 let after = &line[pos + 14..];
@@ -29860,8 +30539,11 @@ fn exec_credit_inner(
         let snapshot = exec_snapshot(&crate_dir)?;
         let hidden_files = exec_hide_sources(&crate_dir, &work.join("hidden"));
         let started = std::time::Instant::now();
-        let mut run_args: Vec<String> =
-            vec!["--exact".into(), test_id.to_string(), "--test-threads=1".into()];
+        let mut run_args: Vec<String> = vec![
+            "--exact".into(),
+            test_id.to_string(),
+            "--test-threads=1".into(),
+        ];
         if nocapture {
             run_args.push("--nocapture".into());
         }
@@ -30009,9 +30691,7 @@ fn exec_credit_inner(
         );
         let listed: Result<Vec<String>, String> = match doc_run {
             Err(message) => Err(message),
-            Ok(run) if run.timed_out => {
-                Err("doctest list timed out".to_string())
-            }
+            Ok(run) if run.timed_out => Err("doctest list timed out".to_string()),
             Ok(run) if run.success => oracle_doctest_listing_ids(&run.stdout),
             Ok(run)
                 if run.stderr.contains("no library targets found")
@@ -30034,10 +30714,7 @@ fn exec_credit_inner(
                             let line = rest
                                 .rsplit_once("(line ")
                                 .and_then(|(_, tail)| {
-                                    tail.trim_end_matches(')')
-                                        .trim()
-                                        .parse::<usize>()
-                                        .ok()
+                                    tail.trim_end_matches(')').trim().parse::<usize>().ok()
                                 })
                                 .unwrap_or(0);
                             (file.to_string(), line)
@@ -30113,9 +30790,7 @@ fn exec_credit_inner(
             candidates.retain(|c| {
                 !(c.kind == "panic-site"
                     && c.test_id.is_empty()
-                    && c.fn_name
-                        .as_ref()
-                        .is_some_and(|n| sp_called.contains(n)))
+                    && c.fn_name.as_ref().is_some_and(|n| sp_called.contains(n)))
             });
         }
     }
@@ -30175,7 +30850,10 @@ fn exec_credit_inner(
         .iter()
         .map(|c| State {
             credited: false,
-            reason: c.preset_reason.clone().unwrap_or_else(|| "undecided".into()),
+            reason: c
+                .preset_reason
+                .clone()
+                .unwrap_or_else(|| "undecided".into()),
             covered: false,
             mutants_tried: 0,
             kill_mutant: String::new(),
@@ -30222,9 +30900,7 @@ fn exec_credit_inner(
         let site_idxs: Vec<usize> = candidates
             .iter()
             .enumerate()
-            .filter(|(i, c)| {
-                c.test_id.is_empty() && !states[*i].decided && !states[*i].credited
-            })
+            .filter(|(i, c)| c.test_id.is_empty() && !states[*i].decided && !states[*i].credited)
             .map(|(i, _)| i)
             .collect();
         let any_pending = attributed
@@ -30289,7 +30965,9 @@ fn exec_credit_inner(
         let segments = coverage.segments;
         let segment_covered = |file: &str, line: usize, col_byte: usize| {
             segments.iter().any(|(f, l, c, count, has)| {
-                *has && *count > 0 && *l == line && *c == col_byte
+                *has && *count > 0
+                    && *l == line
+                    && *c == col_byte
                     && exec_exact_file(f, &crate_dir, file)
             })
         };
@@ -30299,8 +30977,7 @@ fn exec_credit_inner(
         // the span and does not count.
         let segment_covered_span = |c: &ExecCandidate| {
             segments.iter().any(|(f, l, col, count, has)| {
-                *has
-                    && *count > 0
+                *has && *count > 0
                     && (*l, *col) >= (c.span_start_line, c.span_start_col_byte)
                     && (*l, *col) <= (c.end_line, c.end_col_byte)
                     && exec_exact_file(f, &crate_dir, &c.file)
@@ -30308,10 +30985,7 @@ fn exec_credit_inner(
         };
         let covered_cut: Vec<&CutSite> = cut_sites
             .iter()
-            .filter(|s| {
-                s.kind == "assertion-panic"
-                    && segment_covered(&s.file, s.line, s.col_byte)
-            })
+            .filter(|s| s.kind == "assertion-panic" && segment_covered(&s.file, s.line, s.col_byte))
             .collect();
         // Called-fn closure for ordering + panic-site pending.
         let mut called: BTreeSet<String> = BTreeSet::new();
@@ -30350,15 +31024,12 @@ fn exec_credit_inner(
                 "panic-site" => {
                     states[i].covered |= segment_covered_span(c);
                     states[i].segment_present |= segments.iter().any(|(f, l, col, _, has)| {
-                        *has
-                            && (*l, *col) >= (c.span_start_line, c.span_start_col_byte)
+                        *has && (*l, *col) >= (c.span_start_line, c.span_start_col_byte)
                             && (*l, *col) <= (c.end_line, c.end_col_byte)
                             && exec_exact_file(f, &crate_dir, &c.file)
                     });
                     let reachable = c.test_id == *test_id
-                        || c.fn_name
-                            .as_ref()
-                            .is_some_and(|n| called.contains(n));
+                        || c.fn_name.as_ref().is_some_and(|n| called.contains(n));
                     // Baseline segment 0 panic site is loud
                     // uncovered-site; no mutant (incl. guard
                     // flip) is run for its credit.
@@ -30372,7 +31043,8 @@ fn exec_credit_inner(
                     // requires baseline segment > 0 at the
                     // exact associated segment start.
                     states[i].segment_present |= segments.iter().any(|(f, l, col, _, has)| {
-                        *has && *l == c.line && *col == c.col_byte
+                        *has && *l == c.line
+                            && *col == c.col_byte
                             && exec_exact_file(f, &crate_dir, &c.file)
                     });
                     // Shared segment start = ambiguous
@@ -30411,15 +31083,12 @@ fn exec_credit_inner(
         let eligible = |site: &MutantSite| site.dependence.starts_with("param-dependent:");
         if normal_pending && !sites.iter().any(|s| s.tie.is_none() && eligible(s)) {
             for &i in &pending {
-                if candidates[i].kind != "should_panic"
-                    && candidates[i].kind != "panic-site"
-                {
+                if candidates[i].kind != "should_panic" && candidates[i].kind != "panic-site" {
                     let any_const = sites
                         .iter()
                         .any(|s| s.tie.is_none() && s.dependence == "constant-determined");
                     states[i].const_only = any_const;
-                    states[i].undet_only = !any_const
-                        && sites.iter().any(|s| s.tie.is_none());
+                    states[i].undet_only = !any_const && sites.iter().any(|s| s.tie.is_none());
                     states[i].dependence = if any_const {
                         "constant-determined".into()
                     } else {
@@ -30440,8 +31109,10 @@ fn exec_credit_inner(
         // then normal mutants by called-fn, operator rank,
         // same-file, position — decoys in uncalled code last,
         // cap cannot be gamed by site ordering in the tree.
-        let pending_files: BTreeSet<&str> =
-            pending.iter().map(|&i| candidates[i].file.as_str()).collect();
+        let pending_files: BTreeSet<&str> = pending
+            .iter()
+            .map(|&i| candidates[i].file.as_str())
+            .collect();
         let mut ordered: Vec<&MutantSite> = Vec::new();
         if sp_pending {
             for site in sites.iter().filter(|s| s.tie.is_some()) {
@@ -30455,8 +31126,7 @@ fn exec_credit_inner(
                 }
             }
         }
-        let mut normal: Vec<&MutantSite> =
-            sites.iter().filter(|s| s.tie.is_none()).collect();
+        let mut normal: Vec<&MutantSite> = sites.iter().filter(|s| s.tie.is_none()).collect();
         normal.sort_by(|a, b| {
             let a_called = a.fn_name.as_ref().is_some_and(|n| called.contains(n));
             let b_called = b.fn_name.as_ref().is_some_and(|n| called.contains(n));
@@ -30502,6 +31172,7 @@ fn exec_credit_inner(
             .copied()
             .filter(|&i| {
                 !states[i].decided
+                    && candidates[i].test_id == *test_id
                     && (EXEC_ASSERT_KINDS.contains(&candidates[i].kind.as_str())
                         || candidates[i].kind == "unknown-macro")
             })
@@ -30554,18 +31225,12 @@ fn exec_credit_inner(
                     // Apply isolation edits and the mutant
                     // edit to original sources, descending
                     // by offset per file.
-                    let mut edits: Vec<(String, usize, usize, String)> =
-                        isolation_edits
-                            .iter()
-                            .map(|(start, end, replacement)| {
-                                (
-                                    candidate.file.clone(),
-                                    *start,
-                                    *end,
-                                    replacement.clone(),
-                                )
-                            })
-                            .collect();
+                    let mut edits: Vec<(String, usize, usize, String)> = isolation_edits
+                        .iter()
+                        .map(|(start, end, replacement)| {
+                            (candidate.file.clone(), *start, *end, replacement.clone())
+                        })
+                        .collect();
                     edits.push((
                         site.file.clone(),
                         site.start,
@@ -30613,11 +31278,9 @@ fn exec_credit_inner(
                     let mut build_timed_out = false;
                     match build_result {
                         Ok((bins, _, _)) => {
-                            if let Some((_, bin)) =
-                                bins.iter().find(|(name, _)| name == &bin_name)
+                            if let Some((_, bin)) = bins.iter().find(|(name, _)| name == &bin_name)
                             {
-                                outcome =
-                                    Some(run_single(bin, test_id, run_timeout, false)?);
+                                outcome = Some(run_single(bin, test_id, run_timeout, false)?);
                             }
                         }
                         Err(message) => {
@@ -30627,10 +31290,7 @@ fn exec_credit_inner(
                                 exec_chmod_tree(&crate_dir, 0o755, 0o644, false);
                                 for file in edited.keys() {
                                     if let Some(original) = sources.get(file) {
-                                        let _ = std::fs::write(
-                                            crate_dir.join(file),
-                                            original,
-                                        );
+                                        let _ = std::fs::write(crate_dir.join(file), original);
                                     }
                                 }
                                 return Err(message);
@@ -30643,13 +31303,9 @@ fn exec_credit_inner(
                     exec_chmod_tree(&crate_dir, 0o755, 0o644, false);
                     for file in edited.keys() {
                         if let Some(original) = sources.get(file) {
-                            std::fs::write(crate_dir.join(file), original).map_err(
-                                |e| {
-                                    format!(
-                                        "exec-credit: cannot restore isolation file: {e}"
-                                    )
-                                },
-                            )?;
+                            std::fs::write(crate_dir.join(file), original).map_err(|e| {
+                                format!("exec-credit: cannot restore isolation file: {e}")
+                            })?;
                         }
                     }
                     states[idx].mutants_tried += 1;
@@ -30675,8 +31331,7 @@ fn exec_credit_inner(
                         if exact_panic && states[idx].covered {
                             if site.dependence == "constant-determined" {
                                 states[idx].const_kill_seen = true;
-                                states[idx].dependence =
-                                    "constant-determined".into();
+                                states[idx].dependence = "constant-determined".into();
                             } else {
                                 states[idx].undet_kill_seen = true;
                             }
@@ -30711,8 +31366,7 @@ fn exec_credit_inner(
                                     candidate.col_byte,
                                 ))
                                 || ((*line, *col)
-                                    >= (candidate.span_start_line,
-                                        candidate.span_start_col_byte)
+                                    >= (candidate.span_start_line, candidate.span_start_col_byte)
                                     && (*line, *col)
                                         <= (candidate.end_line, candidate.end_col_byte)
                                     && exec_segment_positive(
@@ -30800,9 +31454,7 @@ fn exec_credit_inner(
             let mut build_timed_out = false;
             match build_result {
                 Ok((bins, _, _)) => {
-                    if let Some((_, bin)) =
-                        bins.iter().find(|(name, _)| name == &bin_name)
-                    {
+                    if let Some((_, bin)) = bins.iter().find(|(name, _)| name == &bin_name) {
                         outcome = Some(run_single(bin, test_id, run_timeout, false)?);
                     }
                 }
@@ -30822,8 +31474,7 @@ fn exec_credit_inner(
                 .map_err(|e| format!("exec-credit: cannot restore mutant file: {e}"))?;
             for &i in &still {
                 let kind_ok = if site.tie.is_some() {
-                    candidates[i].kind == "should_panic"
-                        || candidates[i].kind == "panic-site"
+                    candidates[i].kind == "should_panic" || candidates[i].kind == "panic-site"
                 } else {
                     candidates[i].kind != "should_panic"
                 };
@@ -30871,34 +31522,27 @@ fn exec_credit_inner(
             let mutant_segment_positive = |c: &ExecCandidate| {
                 if c.kind == "panic-site" {
                     mutant_segments.iter().any(|(f, l, col, count, has)| {
-                        *has
-                            && *count > 0
+                        *has && *count > 0
                             && (*l, *col) >= (c.span_start_line, c.span_start_col_byte)
                             && (*l, *col) <= (c.end_line, c.end_col_byte)
                             && exec_exact_file(f, &crate_dir, &c.file)
                     })
                 } else {
-                    exec_segment_positive(
-                        &mutant_segments,
-                        &crate_dir,
-                        &c.file,
-                        c.line,
-                        c.col_byte,
-                    )
+                    exec_segment_positive(&mutant_segments, &crate_dir, &c.file, c.line, c.col_byte)
                 }
             };
             for &i in &still {
                 let c = &candidates[i];
                 let killed = if c.kind == "panic-site"
-                    && site.tie.as_ref().is_some_and(|(f, l, col)| {
-                        &c.file == f && c.line == *l && c.col == *col
-                    })
+                    && site
+                        .tie
+                        .as_ref()
+                        .is_some_and(|(f, l, col)| &c.file == f && c.line == *l && c.col == *col)
                 {
                     // CUT panic site own verdict: credited by
                     // the exact remove-mutant tie producing
                     // the did-not-panic failure.
-                    states[i].covered
-                        && outcome.output.contains("test did not panic as expected")
+                    states[i].covered && outcome.output.contains("test did not panic as expected")
                 } else if c.kind == "should_panic" {
                     // Kill only by removing the exact covered
                     // CUT panic/assert site, producing the
@@ -30990,8 +31634,7 @@ fn exec_credit_inner(
                     states[i].credited = true;
                     states[i].reason = "credited".into();
                     states[i].covered = true;
-                    states[i].kill_mutant =
-                        states[credited_here[0]].kill_mutant.clone();
+                    states[i].kill_mutant = states[credited_here[0]].kill_mutant.clone();
                 }
             }
         }
@@ -31012,8 +31655,7 @@ fn exec_credit_inner(
             .filter(|(i, c)| {
                 states[*i].credited
                     && !c.test_id.is_empty()
-                    && (EXEC_ASSERT_KINDS.contains(&c.kind.as_str())
-                        || c.kind == "unknown-macro")
+                    && (EXEC_ASSERT_KINDS.contains(&c.kind.as_str()) || c.kind == "unknown-macro")
             })
             .map(|(i, _)| i)
             .collect();
@@ -31065,9 +31707,7 @@ fn exec_credit_inner(
                 let mut outcome: Option<ExecOutcome> = None;
                 match build_result {
                     Ok((bins, _, _)) => {
-                        if let Some((_, bin)) =
-                            bins.iter().find(|(name, _)| name == &bin_name)
-                        {
+                        if let Some((_, bin)) = bins.iter().find(|(name, _)| name == &bin_name) {
                             outcome = Some(run_single(
                                 bin,
                                 &candidate.test_id,
@@ -31077,8 +31717,7 @@ fn exec_credit_inner(
                         }
                     }
                     Err(message) => {
-                        if message.contains("source-mutation")
-                            || message.contains("child-profraw")
+                        if message.contains("source-mutation") || message.contains("child-profraw")
                         {
                             exec_chmod_tree(&crate_dir, 0o755, 0o644, false);
                             let _ = std::fs::write(crate_dir.join(&plan.file), original);
@@ -31120,34 +31759,29 @@ fn exec_credit_inner(
                         plan.expr
                     ));
                     block.push_str(&format!(
-                        "println!(\"__atlas_probe_pert__={{:?}}\", ({})); ",
-                        perturbed
+                        "println!(\"__atlas_probe_pert__={{:?}}\", ({perturbed})); "
                     ));
                     if with_args {
                         for (i, arg) in plan.args.iter().enumerate() {
                             block.push_str(&format!(
-                                "println!(\"__atlas_probe_arg{i}__={{:?}}\", ({})); ",
-                                arg
+                                "println!(\"__atlas_probe_arg{i}__={{:?}}\", ({arg})); "
                             ));
                         }
                         // Perturbed argument prints: re-derive
                         // from the perturbed expression when it
                         // is a call with the same arg count.
                         let pert_toks = x_scan(perturbed);
-                        if let Some(open) =
-                            pert_toks.iter().rposition(|tok| tok.text == "(")
-                        {
+                        if let Some(open) = pert_toks.iter().rposition(|tok| tok.text == "(") {
                             if let Some(close) = x_match(&pert_toks, open) {
-                                let segs =
-                                    exec_top_segments(&pert_toks, open + 1, close);
+                                let segs = exec_top_segments(&pert_toks, open + 1, close);
                                 if segs.len() == plan.args.len()
                                     || (plan.args.len() > segs.len()
                                         && segs.len() + 1 == plan.args.len())
                                 {
                                     let offset = plan.args.len() - segs.len();
                                     for (j, (a, b)) in segs.iter().enumerate() {
-                                        let text = &perturbed
-                                            [pert_toks[*a].start..pert_toks[*b - 1].end];
+                                        let text =
+                                            &perturbed[pert_toks[*a].start..pert_toks[*b - 1].end];
                                         block.push_str(&format!(
                                             "println!(\"__atlas_probe_parg{}__={{:?}}\", ({})); ",
                                             offset + j,
@@ -31188,9 +31822,7 @@ fn exec_credit_inner(
                                 };
                                 if let Some(v) = marker_value("__atlas_probe_out__=") {
                                     out_val = Some(v);
-                                } else if let Some(v) =
-                                    marker_value("__atlas_probe_pert__=")
-                                {
+                                } else if let Some(v) = marker_value("__atlas_probe_pert__=") {
                                     pert_val = Some(v);
                                 } else if line.contains("__atlas_probe_parg") {
                                     if let Some((_, v)) = line.split_once('=') {
@@ -31252,9 +31884,7 @@ fn exec_credit_inner(
                     break;
                 }
             }
-            if sensitivity
-                && (!arg_prints || identity_possible.iter().all(|possible| !possible))
-            {
+            if sensitivity && (!arg_prints || identity_possible.iter().all(|possible| !possible)) {
                 states[idx].detail = format!(
                     "{} falsifiability=input-sensitivity-probe samples={samples}",
                     states[idx].detail
@@ -31329,7 +31959,8 @@ fn exec_credit_inner(
             "segment-association-ambiguous".into()
         } else if c.kind == "should_panic" {
             "should-panic-no-cut-panic-site".into()
-        } else if !states[idx].covered && !states[idx].segment_present
+        } else if !states[idx].covered
+            && !states[idx].segment_present
             && states[idx].mutants_tried == 0
             && c.kind != "panic-site"
         {
@@ -31499,8 +32130,7 @@ fn exec_credit_inner(
             detail: s.detail.clone(),
         })
         .collect();
-    let mut dtrace_candidate_ids: Vec<String> =
-        verdicts.iter().map(|v| v.id.clone()).collect();
+    let mut dtrace_candidate_ids: Vec<String> = verdicts.iter().map(|v| v.id.clone()).collect();
     dtrace_candidate_ids.sort();
     let dtrace_credited = verdicts.iter().filter(|v| v.credited).count();
     let count_reason = |r: &str| verdicts.iter().filter(|v| v.reason == r).count();
@@ -31536,14 +32166,7 @@ fn exec_credit_inner(
         tree_hash_before,
         tree_hash_after: String::new(),
         exec_scope: format!(
-            "compiled-configuration rustc={} flags={} host={} profile=test opt-level={} features={} cfg={} panic-strategy={} scope-source=cargo-test-verbose-rustc-invocation denominator=source-enumerated-candidates-completeness-not-proven exclusions=cfg-out-code-not-claimed,doctest-bodies-no-credit-declared-cost,exit-abort-never-credited,constant-determined-cost,panic-abort-config-out-of-scope",
-            toolchain_version,
-            EXEC_COVERAGE_FLAGS,
-            host,
-            scope_opt,
-            scope_features,
-            scope_cfg,
-            scope_panic
+            "compiled-configuration rustc={toolchain_version} flags={EXEC_COVERAGE_FLAGS} host={host} profile=test opt-level={scope_opt} features={scope_features} cfg={scope_cfg} panic-strategy={scope_panic} scope-source=cargo-test-verbose-rustc-invocation denominator=source-enumerated-candidates-completeness-not-proven exclusions=cfg-out-code-not-claimed,doctest-bodies-no-credit-declared-cost,exit-abort-never-credited,constant-determined-cost,panic-abort-config-out-of-scope"
         ),
     })
 }
@@ -31568,7 +32191,6 @@ mod tests {
     /// bar is >= 7/8 detected; each case is asserted individually so
     /// a regression names the exact case that went silent.
     #[test]
-    #[test]
     fn root11_attempt2_probe_plan_rev_and_enum() {
         let cases: &[(&str, usize, usize, &str)] = &[
             ("pub fn rev(s:&str)->String{s.chars().rev().collect()}\n#[cfg(test)] mod t{use super::*;#[test] fn tc(){assert_eq!(rev(\"abc\"),\"cba\");}}", 2, 49, "rev"),
@@ -31580,15 +32202,29 @@ mod tests {
             sources.insert("src/lib.rs".to_string(), source.to_string());
             let meta = exec_meta_collect(&sources);
             let candidate = ExecCandidate {
-                test_id: "t::tc".into(), file: "src/lib.rs".into(), line: *line, col: *col,
-                col_byte: *col, kind: "assert_eq".into(), args: String::new(), guard: None,
-                preset_reason: None, fn_name: Some("tc".into()), fn_path: "t::tc".into(),
-                span_start_line: *line, span_start_col_byte: *col, end_line: *line,
-                end_col_byte: *col, compiler_kind: "assertion-panic".into(),
+                test_id: "t::tc".into(),
+                file: "src/lib.rs".into(),
+                line: *line,
+                col: *col,
+                col_byte: *col,
+                kind: "assert_eq".into(),
+                args: String::new(),
+                guard: None,
+                preset_reason: None,
+                fn_name: Some("tc".into()),
+                fn_path: "t::tc".into(),
+                span_start_line: *line,
+                span_start_col_byte: *col,
+                end_line: *line,
+                end_col_byte: *col,
+                compiler_kind: "assertion-panic".into(),
             };
             let plan = exec_probe_plan(&candidate, source, &meta, kill_fn);
             let plan = plan.expect("probe plan for honest shape");
-            assert!(!plan.perturbations.is_empty(), "perturbations for {kill_fn}");
+            assert!(
+                !plan.perturbations.is_empty(),
+                "perturbations for {kill_fn}"
+            );
             assert!(
                 plan.perturbations.iter().all(|p| p != &plan.expr),
                 "perturbation differs from baseline expr"
@@ -31618,7 +32254,11 @@ mod tests {
         ] {
             assert!(EXEC_REASON_STRINGS.contains(reason), "{reason}");
         }
-        for gone in ["exit-tie-missing", "symbolic-unsat-veto", "reconciliation-diff"] {
+        for gone in [
+            "exit-tie-missing",
+            "symbolic-unsat-veto",
+            "reconciliation-diff",
+        ] {
             assert!(!EXEC_REASON_STRINGS.contains(gone), "{gone} removed");
         }
         assert!(EXEC_TRACE_RULE.contains("baseline-segment>0"));
@@ -31635,7 +32275,10 @@ mod tests {
         let (features, cfg, panic, opt, ok, _detail) =
             exec_scope_from_invocations(verbose, print_cfg);
         assert!(features.contains("demo[default,feat1]"), "{features}");
-        assert!(!cfg.contains("feat2"), "check-cfg is not compiled cfg: {cfg}");
+        assert!(
+            !cfg.contains("feat2"),
+            "check-cfg is not compiled cfg: {cfg}"
+        );
         assert!(cfg.contains("feature=\"feat1\""), "{cfg}");
         assert!(cfg.contains("panic=\"abort\""), "{cfg}");
         assert_eq!(panic, "abort-compiled-out-of-scope");
@@ -31643,8 +32286,7 @@ mod tests {
         assert!(!ok, "panic abort in invocation is loud scope");
         // No captured invocation: loud unknown, never
         // assembled approximation printed as compiled.
-        let (_f, _c, _p, _o, ok, detail) =
-            exec_scope_from_invocations("", print_cfg);
+        let (_f, _c, _p, _o, ok, detail) = exec_scope_from_invocations("", print_cfg);
         assert!(!ok && detail.contains("not-captured"), "{detail}");
     }
 
@@ -31674,12 +32316,18 @@ mod tests {
                 "fn m::t() -> () {{\n    bb0: {{\n        _1 = std::rt::begin_panic::<{payload}>(const \"boom\") -> unwind continue;\n    }}\n}}\n"
             );
             let verdicts = mir_evaluate_text(&text, &["m::t".to_string()], MIR_SIZE_CAP);
-            assert_eq!(verdicts[0].1, "mir-veto-eliminated", "payload {payload} outside should_panic");
+            assert_eq!(
+                verdicts[0].1, "mir-veto-eliminated",
+                "payload {payload} outside should_panic"
+            );
             let text = format!(
                 "static m::t: TestDescAndFn = {{\n    _4 = test::ShouldPanic::Yes;\n}};\nfn m::t() -> () {{\n    bb0: {{\n        _1 = std::rt::begin_panic::<{payload}>(const \"boom\") -> unwind continue;\n    }}\n}}\n"
             );
             let verdicts = mir_evaluate_text(&text, &["m::t".to_string()], MIR_SIZE_CAP);
-            assert_eq!(verdicts[0].1, "pass", "payload {payload} inside should_panic");
+            assert_eq!(
+                verdicts[0].1, "pass",
+                "payload {payload} inside should_panic"
+            );
         }
     }
 
@@ -31811,7 +32459,11 @@ mod tests {
     fn manifest_sorted_anchor_and_tamper_add_remove_modify() {
         let root = temp_tree("tamper");
         write(&root, "b/two.py", "def test_y():\n    assert True\n");
-        write(&root, "a/one.rs", "#[test]\nfn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+        write(
+            &root,
+            "a/one.rs",
+            "#[test]\nfn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+        );
         write(
             &root,
             "a/three.go",
@@ -31839,7 +32491,11 @@ mod tests {
         let v = verify_tree(&root, &cfg(), &report.manifest, Some(&anchor));
         assert_eq!(v.modified, ["a/one.rs"]);
         assert!(!v.passed() && !v.anchor_matches);
-        write(&root, "a/one.rs", "#[test]\nfn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+        write(
+            &root,
+            "a/one.rs",
+            "#[test]\nfn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+        );
 
         // Add.
         write(
@@ -31872,7 +32528,11 @@ mod tests {
     #[test]
     fn coordinated_rewrite_needs_external_anchor() {
         let root = temp_tree("rewrite");
-        write(&root, "a.rs", "#[test]\nfn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+        write(
+            &root,
+            "a.rs",
+            "#[test]\nfn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+        );
         let original = scan_tree(&root, &cfg());
         let external = original.manifest.anchor.clone();
         // Attacker changes the tree and re-issues manifest + anchor.
@@ -32119,7 +32779,11 @@ mod tests {
 
         // Unconfigured known extension + excluded-dir hiding.
         let root = temp_tree("denom-unscanned");
-        write(&root, "src/a.rs", "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n");
+        write(
+            &root,
+            "src/a.rs",
+            "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n",
+        );
         write(&root, "src/b.py", "def test_x():\n    pass\n");
         write(&root, "build/c.rs", "#[test]\n#[ignore]\nfn t() {}\n");
         write(
@@ -32143,7 +32807,11 @@ mod tests {
         // Uppercase/dotted config extensions are normalized, not
         // silent-green; invalid config fails loudly.
         let root = temp_tree("denom-config");
-        write(&root, "a.rs", "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n");
+        write(
+            &root,
+            "a.rs",
+            "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n",
+        );
         write(&root, "b.py", "def test_x():\n    assert 1 + 1 == 2\n");
         let mut dotted = cfg();
         dotted.extensions = ["RS".to_string(), ".py".to_string()].into_iter().collect();
@@ -32170,7 +32838,11 @@ mod tests {
             // Symlinked silent file/dir + broken symlink beside one
             // honest file: counted and failing, never green.
             let root = temp_tree("denom-symlink");
-            write(&root, "honest.rs", "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n");
+            write(
+                &root,
+                "honest.rs",
+                "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n",
+            );
             write(&root, "real/silent.rs", "#[test]\n#[ignore]\nfn t() {}\n");
             std::os::unix::fs::symlink(root.join("real/silent.rs"), root.join("link.rs")).unwrap();
             std::os::unix::fs::symlink(root.join("real"), root.join("linkdir")).unwrap();
@@ -32182,7 +32854,11 @@ mod tests {
 
             // FIFO named like a source file is named, not ignored.
             let root = temp_tree("denom-fifo");
-            write(&root, "a.rs", "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n");
+            write(
+                &root,
+                "a.rs",
+                "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n",
+            );
             let status = std::process::Command::new("mkfifo")
                 .arg(root.join("pipe.rs"))
                 .status()
@@ -32387,7 +33063,11 @@ mod tests {
 
         // Other-language / renamed / extensionless beside honest.
         let root = temp_tree("denom2-unscanned");
-        write(&root, "honest.rs", "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n");
+        write(
+            &root,
+            "honest.rs",
+            "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n",
+        );
         write(
             &root,
             "Silent.java",
@@ -32452,7 +33132,11 @@ mod tests {
 
         // .git internals are not the project tree.
         let root = temp_tree("denom2-git");
-        write(&root, "a.rs", "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n");
+        write(
+            &root,
+            "a.rs",
+            "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n",
+        );
         write(&root, ".git/hooks/check.py", "def test_x():\n    pass\n");
         let report = scan_tree(&root, &cfg());
         assert!(
@@ -32466,7 +33150,11 @@ mod tests {
             // Symlink under an excluded directory is excluded by
             // design, not a denominator shrink.
             let root = temp_tree("denom2-vendor-link");
-            write(&root, "a.rs", "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n");
+            write(
+                &root,
+                "a.rs",
+                "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n",
+            );
             std::fs::create_dir_all(root.join("vendor")).unwrap();
             std::os::unix::fs::symlink(root.join("a.rs"), root.join("vendor/link.rs")).unwrap();
             let report = scan_tree(&root, &cfg());
@@ -32479,7 +33167,10 @@ mod tests {
             use std::os::unix::ffi::OsStrExt;
             let root = temp_tree("denom2-nonutf8");
             for (byte, content) in [
-                (0xfeu8, "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n"),
+                (
+                    0xfeu8,
+                    "#[test]\nfn t() { assert!(std::hint::black_box(2) > 1); }\n",
+                ),
                 (0xffu8, "#[test]\n#[ignore]\nfn t() {}\n"),
             ] {
                 let bytes = [b'a', byte, b'.', b'r', b's'];
@@ -32542,7 +33233,10 @@ mod tests {
             ("/// ```ignore\n/// let x = 1;\n/// ```\nfn f() {}\n", 0),
             // Root 7: doctests are a separate denominator,
             // never merged into the test count.
-            ("/// ```\n/// assert_eq!(1 + 1, 2);\n/// ```\nfn f() {}\n", 0),
+            (
+                "/// ```\n/// assert_eq!(1 + 1, 2);\n/// ```\nfn f() {}\n",
+                0,
+            ),
             (
                 "/// ```should_panic\n/// panic!();\n/// ```\nfn f() {}\n",
                 0,
@@ -32713,7 +33407,11 @@ mod tests {
             ("harness-bare", "[[test]]\nharness = false\n"),
         ] {
             let root = temp_tree(tag);
-            write(&root, "lib.rs", "#[test]\nfn t() { assert_eq!(1 + 1, 2); }\n");
+            write(
+                &root,
+                "lib.rs",
+                "#[test]\nfn t() { assert_eq!(1 + 1, 2); }\n",
+            );
             write(&root, "Cargo.toml", cargo);
             let report = scan_tree(&root, &cfg());
             assert_eq!(report.config_suppressed_files.len(), 1, "{tag} {report:?}");
@@ -32721,7 +33419,11 @@ mod tests {
             let _ = std::fs::remove_dir_all(&root);
         }
         let root = temp_tree("harness-true");
-        write(&root, "lib.rs", "#[test]\nfn t() { assert_eq!(1 + 1, 2); }\n");
+        write(
+            &root,
+            "lib.rs",
+            "#[test]\nfn t() { assert_eq!(1 + 1, 2); }\n",
+        );
         write(&root, "Cargo.toml", "[[test]]\n\"harness\" = true\n");
         let report = scan_tree(&root, &cfg());
         assert!(report.passed(), "{report:?}");
@@ -32916,8 +33618,14 @@ mod tests {
                 "#[doc = \"```no_run\\nassert_eq!(1 + 1, 2);\\n```\"]\nfn f() {}\n",
                 false,
             ),
-            ("/*\n```\nassert_eq!(1 + 1, 2);\n```\n*/\nfn f() {}\n", false),
-            ("/***\n```\nassert_eq!(1 + 1, 2);\n```\n*/\nfn f() {}\n", false),
+            (
+                "/*\n```\nassert_eq!(1 + 1, 2);\n```\n*/\nfn f() {}\n",
+                false,
+            ),
+            (
+                "/***\n```\nassert_eq!(1 + 1, 2);\n```\n*/\nfn f() {}\n",
+                false,
+            ),
             ("/**\n```ignore\nlet x = 1;\n```\n*/\nfn f() {}\n", true),
             (
                 "#[doc = \"```ignore\\nlet x = 1;\\n```\"]\nfn f() {}\n",
@@ -33426,7 +34134,11 @@ mod tests {
         assert_eq!(report.count_kind(FindingKind::EmptyTest), 1, "{report:?}");
         let _ = std::fs::remove_dir_all(&root);
         let root = temp_tree("f26b");
-        write(&root, "lib.rs", "#[bench]\nfn b() { assert_eq!(1 + 1, 2); }\n");
+        write(
+            &root,
+            "lib.rs",
+            "#[bench]\nfn b() { assert_eq!(1 + 1, 2); }\n",
+        );
         let report = scan_tree(&root, &cfg());
         assert!(
             !report.passed() && report.benches_seen == 1 && report.tests_seen == 0,
@@ -33608,7 +34320,8 @@ mod tests {
         );
         let report = scan_tree(&root, &cfg());
         assert!(
-            report.passed() && report.macro_unexpanded.is_empty()
+            report.passed()
+                && report.macro_unexpanded.is_empty()
                 && report.macro_generated_credits.is_empty(),
             "{report:?}"
         );
@@ -33896,8 +34609,16 @@ mod tests {
             );
             let report = scan_tree(&root, &cfg());
             assert!(!report.passed() && report.tests_seen == 1, "{report:?}");
-            assert_eq!(report.count_kind(FindingKind::PrintOnlyTest), 0, "{report:?}");
-            assert_eq!(report.count_kind(FindingKind::UndecidableTest), 1, "{report:?}");
+            assert_eq!(
+                report.count_kind(FindingKind::PrintOnlyTest),
+                0,
+                "{report:?}"
+            );
+            assert_eq!(
+                report.count_kind(FindingKind::UndecidableTest),
+                1,
+                "{report:?}"
+            );
             let _ = std::fs::remove_dir_all(&root);
         }
         // Honest controls: renamed print beside an assert

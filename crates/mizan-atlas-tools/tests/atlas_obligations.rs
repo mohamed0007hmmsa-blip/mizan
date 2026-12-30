@@ -1076,7 +1076,11 @@ fn obl10_rung2_glob_star_question() {
 #[test]
 fn obl10_rung2_json_escape_roundtrip() {
     use mizan_atlas_tools::json::{dumps, parse, DumpsOpts, Value};
-    let opts = DumpsOpts { indent: None, sort_keys: true, ensure_ascii: true };
+    let opts = DumpsOpts {
+        indent: None,
+        sort_keys: true,
+        ensure_ascii: true,
+    };
     let v = parse(r#"{"k":"a\"b\\c"}"#).unwrap_or(Value::Null);
     assert_eq!(v.get("k"), Some(&Value::Str("a\"b\\c".to_string())));
     assert_eq!(dumps(&v, &opts), r#"{"k": "a\"b\\c"}"#);
@@ -1100,7 +1104,7 @@ fn obl10_rung2_modes_round_half_even() {
     assert_eq!(py_round(0.5, 0), 0.0);
     assert_eq!(py_round(1.5, 0), 2.0);
     assert_eq!(py_round(-2.5, 0), -2.0);
-    assert_eq!(py_round(3.14159, 3), 3.142);
+    assert_eq!(py_round(1.23456, 3), 1.235);
 }
 
 #[test]
@@ -1115,8 +1119,250 @@ fn obl10_rung2_repair_segment_id_bounds() {
 #[test]
 fn obl10_rung2_general_gate_count_surface() {
     use mizan_atlas_tools::atlas_general_gate::{count_tests_in_source, PATTERN_VERSION};
-    assert_eq!(PATTERN_VERSION, 12);
+    assert_eq!(PATTERN_VERSION, 21);
     let src = format!("#[{}]\nfn t() {{ assert!(true); }}\n", "test");
     assert_eq!(count_tests_in_source("lib.rs", &src), 1);
     assert_eq!(count_tests_in_source("lib.rs", "pub fn f() {}\n"), 0);
+}
+
+// ---- denominator lock v3: fragment12, depth16, oracle expansion ----
+
+fn fragment_case(name: &str, lib: &str) -> mizan_atlas_tools::atlas_fragment12::Fragment12Report {
+    let root = temp_root(name);
+    write(
+        &root,
+        "Cargo.toml",
+        &format!("[package]\nname=\"{name}\"\nversion=\"0.1.0\"\nedition=\"2021\"\n"),
+    );
+    write(&root, "src/lib.rs", lib);
+    let report = mizan_atlas_tools::atlas_fragment12::fragment_credit12_check(&root);
+    let _ = std::fs::remove_dir_all(&root);
+    report
+}
+
+#[test]
+fn obl_fragment12_invariant_loud_no_credit() {
+    let report = fragment_case(
+        "fraginv",
+        "pub fn f(x:i64)->i64{x.abs()}\n#[cfg(test)]\nmod tests{use super::*;#[test]fn t(){assert!(f(-3)>=0);}}",
+    );
+    assert!(!report.passed);
+    assert_eq!(report.credited, 0);
+    assert_eq!(report.loud, 1);
+    assert_eq!(report.credits_spent, 0);
+}
+
+#[test]
+fn obl_fragment12_forwarded_closure_loud() {
+    let report = fragment_case(
+        "fragfwd",
+        "pub fn apply<F:Fn(i64)->bool>(g:F,x:i64)->bool{g(x)}\n#[cfg(test)]\nmod tests{use super::*;#[test]fn t(){assert!(apply(|_|true,6));}}",
+    );
+    assert!(!report.passed);
+    assert!(report
+        .sites
+        .iter()
+        .any(|site| site.outcome.contains("forwarded-callable")));
+}
+
+#[test]
+fn obl_fragment12_identity_loud() {
+    let report = fragment_case(
+        "fragid",
+        "pub fn f(x:i64)->i64{if x<100{x}else{0}}\n#[cfg(test)]\nmod tests{use super::*;#[test]fn t(){assert_eq!(f(3),3);}}",
+    );
+    assert!(!report.passed);
+    assert!(report
+        .sites
+        .iter()
+        .any(|site| site.outcome == "loud:identity-on-path"));
+}
+
+#[test]
+fn obl_fragment12_multiply_credited_with_witness() {
+    let report = fragment_case(
+        "fragmul",
+        "pub fn mul(a:i64,b:i64)->i64{a*b}\n#[cfg(test)]\nmod tests{use super::*;#[test]fn t(){assert_eq!(mul(6,7),42);}}",
+    );
+    assert!(report.passed, "{:?}", report.sites);
+    assert_eq!(report.credited, 1);
+    assert!(report.sites[0].witness.contains("inputs="));
+    assert!(report.sites[0].witness.contains("output="));
+}
+
+#[test]
+fn obl_fragment12_live_unwrap_is_behaviour() {
+    let report = fragment_case(
+        "fragunwrap",
+        "pub fn f(x:i64)->i64{let o=if x>0{Some(x+1)}else{None};o.unwrap()}\n#[cfg(test)]\nmod tests{use super::*;#[test]fn t(){assert_eq!(f(3),4);}}",
+    );
+    assert!(report.passed, "{:?}", report.sites);
+    assert_eq!(report.hazard_behaviour, 1);
+    assert_eq!(report.hazard_loud, 0);
+}
+
+#[test]
+fn obl_fragment12_dead_hazard_loud() {
+    let report = fragment_case(
+        "fragdead",
+        "pub fn f(x:i64)->i64{if false{panic!(\"dead\");}x+1}\n#[cfg(test)]\nmod tests{use super::*;#[test]fn t(){assert_eq!(f(3),4);}}",
+    );
+    assert!(!report.passed);
+    assert_eq!(report.credited, 1);
+    assert_eq!(report.hazard_loud, 1);
+}
+
+#[test]
+fn obl_fragment12_clamp_boundary_credited() {
+    let report = fragment_case(
+        "fragclamp",
+        "pub fn f(x:i64)->i64{x.clamp(0,100)}\n#[cfg(test)]\nmod tests{use super::*;#[test]fn t(){assert_eq!(f(150),100);}}",
+    );
+    assert!(report.passed, "{:?}", report.sites);
+    assert_eq!(report.credited, 1);
+}
+
+#[test]
+fn obl_fragment12_scope_and_caps_declared() {
+    use mizan_atlas_tools::atlas_fragment12::{
+        fragment_credit12_check, FRAGMENT12_NODE_CAP, FRAGMENT12_PATH_CAP, FRAGMENT12_SCOPE,
+    };
+    let root = temp_root("fragempty");
+    let report = fragment_credit12_check(&root);
+    assert!(!report.passed);
+    assert_eq!(report.credits_spent, 0);
+    assert!(FRAGMENT12_SCOPE.contains("decidable-fragment-F12"));
+    assert!(FRAGMENT12_SCOPE.contains("credits_spent=0"));
+    assert_eq!(FRAGMENT12_PATH_CAP, 64);
+    assert_eq!(FRAGMENT12_NODE_CAP, 256);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn obl_depth16_patterns_mode_concrete() {
+    let data = parse(
+        "{\"nodes\":[{\"kind\":\"file\",\"lang\":\"rust\",\"crate\":\"c1\",\"degree_by_dimension\":{\"D1_structure\":10}},{\"kind\":\"file\",\"lang\":\"rust\",\"crate\":\"c1\",\"degree_by_dimension\":{\"D1_structure\":10}},{\"kind\":\"file\",\"lang\":\"rust\",\"crate\":\"c1\",\"degree_by_dimension\":{\"D1_structure\":10}}],\"deviation\":7}",
+    )
+    .ok()
+    .expect("fixture parses");
+    let result = mizan_atlas_tools::atlas_modes::patterns_mode(&data).expect("mode succeeds");
+    assert_eq!(result.get("deviation"), Some(&Value::Int(7)));
+    assert_eq!(
+        result
+            .get("systematic_patterns")
+            .and_then(|value| value.as_list())
+            .map(|list| list.len()),
+        Some(1)
+    );
+}
+
+#[test]
+fn obl_depth16_passed_except_denominator_concrete() {
+    let root = temp_root("depth16pass");
+    let config = mizan_atlas_tools::atlas_general_gate::GateConfig::default();
+    let mut report = mizan_atlas_tools::atlas_general_gate::scan_tree(&root, &config);
+    report.files_scanned = 1;
+    report.findings.clear();
+    report.skipped_symlinks = 0;
+    report.unscanned_test_like_files.clear();
+    report.config_suppressed_files.clear();
+    report.non_regular_files.clear();
+    report.config_errors.clear();
+    report.oversized_files.clear();
+    report.errors.clear();
+    report.resolution_errors.clear();
+    report.in_root_cargo_configs.clear();
+    report.macro_unexpanded.clear();
+    report.parse_errors.clear();
+    report.truncated = false;
+    assert!(report.passed_except_test_denominator());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn obl_depth16_audit_baseline_concrete() {
+    let root = temp_root("depth16audit");
+    write(&root, "baseline.json", "{}");
+    let data = parse(
+        "{\"nodes\":[],\"edges\":[],\"deviation\":{},\"security_audit\":{\"proof_card_drift\":\"built-drift\"}}",
+    )
+    .ok()
+    .expect("fixture parses");
+    let result = mizan_atlas_tools::atlas_modes::audit_baseline_mode(
+        &data,
+        &root.join("baseline.json").to_string_lossy(),
+    )
+    .expect("mode succeeds");
+    assert_eq!(
+        result
+            .get("security_audit")
+            .and_then(|audit| audit.get("proof_card_drift")),
+        Some(&Value::Str("built-drift".to_string()))
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn obl_depth16_patterns_empty_no_systematic() {
+    let data = parse("{\"nodes\":[],\"deviation\":0}")
+        .ok()
+        .expect("fixture parses");
+    let result = mizan_atlas_tools::atlas_modes::patterns_mode(&data).expect("mode succeeds");
+    assert_eq!(result.get("deviation"), Some(&Value::Int(0)));
+    assert_eq!(
+        result
+            .get("systematic_patterns")
+            .and_then(|value| value.as_list())
+            .map(|list| list.len()),
+        Some(0)
+    );
+}
+
+#[test]
+fn obl_oracle_duplicate_ids_loud_named() {
+    use mizan_atlas_tools::atlas_general_gate::oracle_check_duplicate_ids;
+    let ids = vec!["a::t".to_string(), "b::t".to_string(), "a::t".to_string()];
+    let error = oracle_check_duplicate_ids(&ids, "fixture").expect_err("duplicate refused");
+    assert!(error.contains("duplicate id a::t"), "{error}");
+    assert!(oracle_check_duplicate_ids(&ids[..2], "fixture").is_ok());
+}
+
+#[test]
+fn obl_oracle_gate_config_defaults_concrete() {
+    use mizan_atlas_tools::atlas_general_gate::GateConfig;
+    let config = GateConfig::default();
+    assert!(config.extensions.contains("rs"));
+    assert!(config.excluded_dirs.contains("target"));
+    assert_eq!(config.max_files, 20_000);
+    assert_eq!(config.max_file_bytes, 2_000_000);
+    assert_eq!(config.min_reason_len, 3);
+    assert!(config.validate().is_empty());
+}
+
+#[test]
+fn obl_oracle_scan_empty_tree_never_passes() {
+    use mizan_atlas_tools::atlas_general_gate::{scan_tree, GateConfig};
+    let root = temp_root("oracleempty");
+    let report = scan_tree(&root, &GateConfig::default());
+    assert_eq!(report.files_scanned, 0);
+    assert_eq!(report.tests_seen, 0);
+    assert!(!report.passed());
+    assert_eq!(report.credits_spent, 0);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn obl_oracle_config_normalizes_extensions() {
+    use mizan_atlas_tools::atlas_general_gate::GateConfig;
+    let config = GateConfig {
+        extensions: ["RS", ".Py", " rs "]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        ..GateConfig::default()
+    };
+    let normalized = config.normalized_extensions();
+    assert_eq!(normalized.len(), 2);
+    assert!(normalized.contains("rs"));
+    assert!(normalized.contains("py"));
 }

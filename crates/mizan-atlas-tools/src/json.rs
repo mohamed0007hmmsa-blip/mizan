@@ -228,10 +228,7 @@ impl<'a> Parser<'a> {
                 // typed error (LOCK4 Decision 3) — never silent
                 // float degradation, saturation, or wrapping.
                 // Manifest bytes never legitimately contain these.
-                Err(_) => Err(self.err(
-                    "Integer outside i64 range (scoped out, LOCK4 D')",
-                    start,
-                )),
+                Err(_) => Err(self.err("Integer outside i64 range (scoped out, LOCK4 D')", start)),
             }
         }
     }
@@ -468,7 +465,7 @@ pub fn py_float(f: f64) -> String {
     // for >=1e16 or <1e-4. Handle those ranges with format {:e}
     // normalised to Python style (e+XX / e-XX, at least two digits).
     let a = f.abs();
-    if a >= 1e16 || a < 1e-4 {
+    if !(1e-4..1e16).contains(&a) {
         let s = format!("{f:e}"); // e.g. 1.5e16, 1e-5
         if let Some((mant, exp)) = s.split_once('e') {
             let exp: i32 = exp.parse().unwrap_or(0);

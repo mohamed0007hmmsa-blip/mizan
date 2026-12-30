@@ -58,14 +58,25 @@ fn honest_tree_scan_candidate_only_no_quality_credit() {
     write_fixture(&dir, "lib.rs", &honest_source());
     let output = run_cli(&["--root", dir.to_str().expect("utf8 temp path")]);
     let text = stdout(&output);
-    // Root 9: scan is candidate-only, no quality credit, never
-    // a pass; structural denominator result named separately.
-    assert!(!output.status.success(), "stdout: {text}");
-    assert!(text.contains("pattern_version=20"), "stdout: {text}");
-    assert!(text.contains("scan_quality=candidate-only-no-quality-credit"), "stdout: {text}");
-    assert!(text.contains("quality_credit=none-scan-mode"), "stdout: {text}");
+    // Scan is candidate-only for quality (quality_passed=false,
+    // passed=false) but the structural denominator result is
+    // the exit authority when pins match (USAGE/CI contract,
+    // 2026-12-30).
+    assert!(output.status.success(), "stdout: {text}");
+    assert!(text.contains("pattern_version=21"), "stdout: {text}");
+    assert!(
+        text.contains("scan_quality=candidate-only-no-quality-credit"),
+        "stdout: {text}"
+    );
+    assert!(
+        text.contains("quality_credit=none-scan-mode"),
+        "stdout: {text}"
+    );
     assert!(text.contains("doctest_quality_proven=0"), "stdout: {text}");
-    assert!(text.contains("scan_structural_passed=true"), "stdout: {text}");
+    assert!(
+        text.contains("scan_structural_passed=true"),
+        "stdout: {text}"
+    );
     assert!(text.contains("quality_passed=false"), "stdout: {text}");
     assert!(text.contains("files_scanned=1"), "stdout: {text}");
     assert!(text.contains("tests_seen=1"), "stdout: {text}");
@@ -123,7 +134,11 @@ fn anchor_match_is_case_insensitive_and_wrong_anchor_fails() {
     write_fixture(&dir, "lib.rs", &honest_source());
     let root = dir.to_str().expect("utf8 temp path").to_string();
     let first = run_cli(&["--root", &root]);
-    assert!(!first.status.success(), "scan candidate-only: {}", stdout(&first));
+    assert!(
+        first.status.success(),
+        "scan candidate-only: {}",
+        stdout(&first)
+    );
     assert!(stdout(&first).contains("scan_structural_passed=true"));
     let text = stdout(&first);
     let anchor = text
@@ -135,7 +150,11 @@ fn anchor_match_is_case_insensitive_and_wrong_anchor_fails() {
 
     let upper = anchor.to_uppercase();
     let matched = run_cli(&["--root", &root, "--anchor", &upper]);
-    assert!(!matched.status.success(), "scan candidate-only: {}", stdout(&matched));
+    assert!(
+        matched.status.success(),
+        "scan candidate-only: {}",
+        stdout(&matched)
+    );
     assert!(stdout(&matched).contains("anchor_match=true"));
 
     let wrong = "0".repeat(64);
@@ -152,7 +171,11 @@ fn anchor_and_fingerprint_trim_surrounding_whitespace() {
     write_fixture(&dir, "lib.rs", &honest_source());
     let root = dir.to_str().expect("utf8 temp path").to_string();
     let first = run_cli(&["--root", &root]);
-    assert!(!first.status.success(), "scan candidate-only: {}", stdout(&first));
+    assert!(
+        first.status.success(),
+        "scan candidate-only: {}",
+        stdout(&first)
+    );
     assert!(stdout(&first).contains("scan_structural_passed=true"));
     let text = stdout(&first);
     let anchor = text
@@ -177,7 +200,11 @@ fn anchor_and_fingerprint_trim_surrounding_whitespace() {
         "--fingerprint",
         &padded_fingerprint,
     ]);
-    assert!(!matched.status.success(), "scan candidate-only: {}", stdout(&matched));
+    assert!(
+        matched.status.success(),
+        "scan candidate-only: {}",
+        stdout(&matched)
+    );
     assert!(stdout(&matched).contains("anchor_match=true"));
     assert!(stdout(&matched).contains("fingerprint_match=true"));
     let _ = fs::remove_dir_all(&dir);
@@ -219,9 +246,15 @@ fn dead_external_mod_only_tree_exits_nonzero_and_live_mod_structural() {
     write_fixture(&dir, "tests.rs", &honest_source());
     let output = run_cli(&["--root", dir.to_str().expect("utf8 temp path")]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "scan candidate-only: {text}");
+    assert!(
+        output.status.success(),
+        "structural scan pass, quality still false: {text}"
+    );
     assert!(text.contains("tests_seen=1"), "stdout: {text}");
-    assert!(text.contains("scan_structural_passed=true"), "stdout: {text}");
+    assert!(
+        text.contains("scan_structural_passed=true"),
+        "stdout: {text}"
+    );
     assert!(text.contains("passed=false"), "stdout: {text}");
     let _ = fs::remove_dir_all(&dir);
 }

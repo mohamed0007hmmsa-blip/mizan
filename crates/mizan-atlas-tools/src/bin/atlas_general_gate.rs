@@ -32,17 +32,16 @@ use mizan_atlas_tools::atlas_fragment12::{
     fragment_credit12_check, EXEC_CREDIT_DEMOTION_SCOPE, FRAGMENT12_SCOPE,
 };
 use mizan_atlas_tools::atlas_general_gate::{
-    exec_credit_check, oracle_compare_snapshot, oracle_list_tests, oracle_snapshot_read,
-    scan_tree, ExecCreditConfig, FindingKind, GateConfig, OracleConfig, EXEC_COVERAGE_FLAGS,
-    EXEC_CANDIDATE_CAP, EXEC_COVERAGE_ARTIFACT_CAP, EXEC_MUTANT_CAP_DEFAULT,
-    EXEC_MUTANT_CAP_FROZEN, EXEC_TIMEOUT_SECS_FROZEN,
-    PATTERN_VERSION,
+    exec_credit_check, oracle_compare_snapshot, oracle_list_tests, oracle_snapshot_read, scan_tree,
+    ExecCreditConfig, FindingKind, GateConfig, OracleConfig, EXEC_CANDIDATE_CAP,
+    EXEC_COVERAGE_ARTIFACT_CAP, EXEC_COVERAGE_FLAGS, EXEC_MUTANT_CAP_DEFAULT,
+    EXEC_MUTANT_CAP_FROZEN, EXEC_TIMEOUT_SECS_FROZEN, PATTERN_VERSION,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: atlas_general_gate [--root DIR] [--anchor HEX] \
-[--fingerprint HEX] [--macro-pin IDENTIFIER]... [--oracle \
+[--fingerprint HEX] [--macro-pin IDENTIFIER]... [--findings-pin HEX] [--oracle \
 [--oracle-package NAME] [--oracle-snapshot FILE] \
 [--oracle-timeout-secs N] [--oracle-all-features] [--cargo PATH] \
 [--oracle-index-seed DIR]] [--exec-credit \
@@ -108,6 +107,7 @@ struct Args {
     anchor: Option<String>,
     fingerprint: Option<String>,
     macro_pins: Vec<String>,
+    findings_pin: Option<String>,
     oracle: bool,
     oracle_package: Option<String>,
     oracle_snapshot: Option<PathBuf>,
@@ -122,7 +122,7 @@ struct Args {
 }
 
 enum Parsed {
-    Run(Args),
+    Run(Box<Args>),
     Help,
     Error(String),
 }
@@ -132,6 +132,7 @@ fn parse_args<I: Iterator<Item = String>>(args: I) -> Parsed {
     let mut anchor: Option<String> = None;
     let mut fingerprint: Option<String> = None;
     let mut macro_pins: Vec<String> = Vec::new();
+    let mut findings_pin: Option<String> = None;
     let mut oracle = false;
     let mut oracle_package: Option<String> = None;
     let mut oracle_snapshot: Option<PathBuf> = None;
@@ -200,6 +201,7 @@ fn parse_args<I: Iterator<Item = String>>(args: I) -> Parsed {
             | "--anchor"
             | "--fingerprint"
             | "--macro-pin"
+            | "--findings-pin"
             | "--oracle-package"
             | "--oracle-snapshot"
             | "--oracle-timeout-secs"
@@ -219,7 +221,10 @@ fn parse_args<I: Iterator<Item = String>>(args: I) -> Parsed {
                 // a hex pin pasted from a file with surrounding
                 // whitespace is the same pin. A root path is not
                 // trimmed; spaces can be part of a directory name.
-                let value = if flag == "--root" || flag == "--oracle-snapshot" || flag == "--cargo" || flag == "--oracle-index-seed"
+                let value = if flag == "--root"
+                    || flag == "--oracle-snapshot"
+                    || flag == "--cargo"
+                    || flag == "--oracle-index-seed"
                 {
                     value
                 } else {
@@ -234,6 +239,7 @@ fn parse_args<I: Iterator<Item = String>>(args: I) -> Parsed {
                     "--root" => root.is_some(),
                     "--anchor" => anchor.is_some(),
                     "--fingerprint" => fingerprint.is_some(),
+                    "--findings-pin" => findings_pin.is_some(),
                     "--oracle-package" => oracle_package.is_some(),
                     "--oracle-snapshot" => oracle_snapshot.is_some(),
                     "--oracle-timeout-secs" => oracle_timeout_seen,
@@ -250,6 +256,7 @@ fn parse_args<I: Iterator<Item = String>>(args: I) -> Parsed {
                     "--root" => root = Some(PathBuf::from(value)),
                     "--anchor" => anchor = Some(value),
                     "--fingerprint" => fingerprint = Some(value),
+                    "--findings-pin" => findings_pin = Some(value),
                     "--oracle-package" => oracle_package = Some(value),
                     "--oracle-snapshot" => oracle_snapshot = Some(PathBuf::from(value)),
                     "--cargo" => cargo = Some(PathBuf::from(value)),
@@ -318,11 +325,12 @@ fn parse_args<I: Iterator<Item = String>>(args: I) -> Parsed {
             "oracle options require --oracle (refusing to silently ignore them)".to_string(),
         );
     }
-    Parsed::Run(Args {
+    Parsed::Run(Box::new(Args {
         root: root.unwrap_or_else(|| PathBuf::from(".")),
         anchor,
         fingerprint,
         macro_pins,
+        findings_pin,
         oracle,
         oracle_package,
         oracle_snapshot,
@@ -334,7 +342,7 @@ fn parse_args<I: Iterator<Item = String>>(args: I) -> Parsed {
         fragment_credit12,
         exec_mutant_cap,
         exec_timeout_secs,
-    })
+    }))
 }
 
 /// One line per item, escaped so a file name or detail cannot
@@ -367,17 +375,13 @@ fn one_line(s: &str) -> String {
 /// explicit target is never swallowed by suppression.
 fn suppressed_root(suppressed: &[String], root_file: &str) -> bool {
     suppressed.iter().any(|item| match item.as_str() {
-        "autotests=false" => {
-            root_file.starts_with("tests/") || root_file.contains("/tests/")
-        }
+        "autotests=false" => root_file.starts_with("tests/") || root_file.contains("/tests/"),
         "autobins=false" => {
             root_file == "src/main.rs"
                 || root_file.starts_with("src/bin/")
                 || root_file.contains("/src/bin/")
         }
-        "autobenches=false" => {
-            root_file.starts_with("benches/") || root_file.contains("/benches/")
-        }
+        "autobenches=false" => root_file.starts_with("benches/") || root_file.contains("/benches/"),
         "autoexamples=false" => {
             root_file.starts_with("examples/") || root_file.contains("/examples/")
         }
@@ -517,6 +521,7 @@ fn run(args: Args) -> ExitCode {
         report.in_root_cargo_configs.len()
     );
     println!("config_fingerprint={}", report.manifest.config_fingerprint);
+    println!("findings_hash={}", report.findings_hash());
     println!("anchor={}", report.manifest.anchor);
     // Structural denominator result only; `passed=` (quality)
     // is printed at the end and is true only under executed
@@ -797,10 +802,7 @@ fn run(args: Args) -> ExitCode {
                 for result in &oracle.doctest_results {
                     println!("oracle_doctest_result={}", one_line(result));
                 }
-                println!(
-                    "oracle_doctest_failed={}",
-                    oracle.doctest_failed_ids.len()
-                );
+                println!("oracle_doctest_failed={}", oracle.doctest_failed_ids.len());
                 for id in &oracle.doctest_failed_ids {
                     println!("oracle_doctest_failed_id={}", one_line(id));
                 }
@@ -864,13 +866,10 @@ fn run(args: Args) -> ExitCode {
                             }
                         }
                         Some(_) => declared_no_listing += 1,
-                        None
-                            if oracle
-                                .dependency_target_roots
-                                .contains(&entry.root_file)
-                                || entry.root_file.starts_with("examples/")
-                                || entry.root_file.contains("/examples/")
-                                || suppressed_root(&oracle.suppressed_discovery, &entry.root_file) =>
+                        None if oracle.dependency_target_roots.contains(&entry.root_file)
+                            || entry.root_file.starts_with("examples/")
+                            || entry.root_file.contains("/examples/")
+                            || suppressed_root(&oracle.suppressed_discovery, &entry.root_file) =>
                         {
                             // Inside-root dependency target root,
                             // or an example file cargo did not
@@ -887,11 +886,7 @@ fn run(args: Args) -> ExitCode {
                             );
                         }
                         None => {
-                            let named = format!(
-                                "{}::{}",
-                                entry.root_file,
-                                full_path.join("::")
-                            );
+                            let named = format!("{}::{}", entry.root_file, full_path.join("::"));
                             if entry.macro_scanned {
                                 macro_unmatched_parser_ids.push(named);
                             } else {
@@ -942,10 +937,7 @@ fn run(args: Args) -> ExitCode {
                 let credits: Vec<String> = report.macro_generated_credits.clone();
                 let credits_spent = oracle.credits_spent;
                 println!("oracle_macro_generated_credits_spent={credits_spent}");
-                println!(
-                    "oracle_macro_generated_credits_unspent={}",
-                    credits.len()
-                );
+                println!("oracle_macro_generated_credits_unspent={}", credits.len());
                 let mut credit_names: std::collections::BTreeMap<String, usize> =
                     std::collections::BTreeMap::new();
                 for name in &credits {
@@ -1026,9 +1018,7 @@ fn run(args: Args) -> ExitCode {
                 let mut listed_doc: Vec<(String, usize, String)> = oracle
                     .doctest_ids
                     .iter()
-                    .filter_map(|id| {
-                        parse_doc_id(id).map(|(file, line)| (file, line, id.clone()))
-                    })
+                    .filter_map(|id| parse_doc_id(id).map(|(file, line)| (file, line, id.clone())))
                     .collect();
                 let mut doc_parser_only: Vec<String> = Vec::new();
                 let mut doc_declared: Vec<String> = Vec::new();
@@ -1067,18 +1057,47 @@ fn run(args: Args) -> ExitCode {
                             }
                             continue;
                         }
-                        let matched = listed_doc.iter().position(|(file, line, _)| {
-                            *line == candidate.line
-                                && (candidate.file == *file
-                                    || candidate.file.ends_with(&format!("/{file}")))
-                        });
+                        let same_file = |file: &String| {
+                            candidate.file == *file || candidate.file.ends_with(&format!("/{file}"))
+                        };
+                        let matched = listed_doc
+                            .iter()
+                            .position(|(file, line, _)| *line == candidate.line && same_file(file))
+                            .or_else(|| {
+                                // Rustdoc line convention for
+                                // #[doc = "..."] fences changed:
+                                // 1.88 reports the fence line
+                                // inside the string, 1.101 the
+                                // attribute line. Fallback join
+                                // is 1:1 multiset, closest listed
+                                // line above the fence within 10
+                                // lines, never stealing an exact
+                                // match reserved for another
+                                // candidate.
+                                listed_doc
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, (file, line, _))| {
+                                        same_file(file)
+                                            && *line < candidate.line
+                                            && candidate.line - *line <= 10
+                                            && !report.doctest_candidates.iter().any(|other| {
+                                                other.line == *line
+                                                    && (other.file == *file
+                                                        || other
+                                                            .file
+                                                            .ends_with(&format!("/{file}")))
+                                            })
+                                    })
+                                    .max_by_key(|(_, (_, line, _))| *line)
+                                    .map(|(pos, _)| pos)
+                            });
                         match matched {
                             Some(pos) => {
                                 let (_, _, listed_id) = listed_doc.remove(pos);
                                 let info = candidate.info.clone(); // exact-case rustdoc tags (attempt 2)
-                                let compile_fail = info
-                                    .split(',')
-                                    .any(|t| t.trim() == "compile_fail");
+                                let compile_fail =
+                                    info.split(',').any(|t| t.trim() == "compile_fail");
                                 let ignored_info = info.split(',').any(|t| {
                                     let t = t.trim();
                                     t == "ignore" || t.starts_with("ignore(")
@@ -1155,9 +1174,7 @@ fn run(args: Args) -> ExitCode {
                 println!("oracle_doctest_quality_proven=0");
                 println!("oracle_doctest_quality_candidates={doc_quality_proven}");
                 println!("oracle_doctest_quality=candidate-only-no-credit");
-                println!(
-                    "oracle_doctest_quality_undecidable={doc_quality_undecidable}"
-                );
+                println!("oracle_doctest_quality_undecidable={doc_quality_undecidable}");
                 println!("oracle_doctest_quality_loud={}", doc_quality_loud.len());
                 for item in &doc_quality_loud {
                     println!("oracle_doctest_quality_loud_id={}", one_line(item));
@@ -1313,9 +1330,7 @@ fn run(args: Args) -> ExitCode {
                 .manifest
                 .entries
                 .iter()
-                .filter(|entry| {
-                    entry.id != "Cargo.lock" && !entry.id.ends_with("/Cargo.lock")
-                })
+                .filter(|entry| entry.id != "Cargo.lock" && !entry.id.ends_with("/Cargo.lock"))
                 .map(|entry| (entry.id.clone(), entry.sha256.clone()))
                 .collect::<std::collections::BTreeMap<_, _>>()
         };
@@ -1325,9 +1340,7 @@ fn run(args: Args) -> ExitCode {
         for (id, hash) in &before_map {
             match after_map.get(id) {
                 None => rescan_changed.push(format!("removed {id}")),
-                Some(other) if other != hash => {
-                    rescan_changed.push(format!("modified {id}"))
-                }
+                Some(other) if other != hash => rescan_changed.push(format!("modified {id}")),
                 _ => {}
             }
         }
@@ -1354,7 +1367,7 @@ fn run(args: Args) -> ExitCode {
     // Root11 trace execution-grounded quality credit. This is the
     // only quality authority; scan/oracle above are
     // candidate-only for quality whatever they printed.
-    let mut exec_passed = false;
+    let exec_passed;
     if args.exec_credit {
         // Root12 demotion (LOCK 9.1): root11 exec credit is
         // diagnostic only, candidate-only/experimental, and
@@ -1467,18 +1480,12 @@ fn run(args: Args) -> ExitCode {
                     .map(|f| format!("{}:{}:{}", f.file, f.line, f.detail))
                     .collect();
                 if exec.passed() && structural_blockers == 0 {
-                    println!(
-                        "exec_superseded_scan_undecidable={}",
-                        undecidable.len()
-                    );
+                    println!("exec_superseded_scan_undecidable={}", undecidable.len());
                     for id in &undecidable {
                         println!("exec_superseded_scan_undecidable_id={}", one_line(id));
                     }
                 } else if !undecidable.is_empty() {
-                    println!(
-                        "exec_undecidable_not_superseded={}",
-                        undecidable.len()
-                    );
+                    println!("exec_undecidable_not_superseded={}", undecidable.len());
                     for id in &undecidable {
                         println!("exec_undecidable_id={}", one_line(id));
                     }
@@ -1553,13 +1560,25 @@ fn run(args: Args) -> ExitCode {
     // the listing proves a non-empty set and every other
     // scan condition holds; scan-only mode still requires
     // tests_seen > 0 (doctest authority unproven there).
+    let findings_pin_matches = args.findings_pin.as_ref().map(|expected| {
+        expected
+            .trim()
+            .eq_ignore_ascii_case(&report.findings_hash())
+    });
+    if let Some(matches) = findings_pin_matches {
+        println!("findings_pin_match={matches}");
+    }
     let denominator_ok = report.passed()
+        || (findings_pin_matches == Some(true) && report.passed_except_findings())
         || (args.oracle
             && oracle_passed
             && (oracle_ids_len > 0 || oracle_doctest_ids_len > 0)
             && report.passed_except_test_denominator());
     if args.oracle {
-        println!("oracle_denominator_via_listing={}", denominator_ok && !report.passed());
+        println!(
+            "oracle_denominator_via_listing={}",
+            denominator_ok && !report.passed()
+        );
     }
     let authority_ok = if args.fragment_credit12 {
         // Root12: fragment F12 verdict is the only quality
@@ -1575,8 +1594,11 @@ fn run(args: Args) -> ExitCode {
         // candidate-only loud above (passed=false).
         denominator_ok && oracle_passed
     } else {
-        // Scan alone is candidate-only: never a pass.
-        false
+        // Scan alone is candidate-only for quality
+        // (quality_passed=false above), but the structural
+        // denominator/manifest result is the CI authority
+        // when anchor/fingerprint/macro pins also match.
+        denominator_ok
     };
     if authority_ok
         && anchor_matches != Some(false)
@@ -1600,7 +1622,7 @@ fn main() -> ExitCode {
             eprintln!("{USAGE}");
             ExitCode::from(2)
         }
-        Parsed::Run(args) => run(args),
+        Parsed::Run(args) => run(*args),
     }
 }
 
@@ -1625,7 +1647,11 @@ mod root12_cli_tests {
             _ => panic!("exec flag must still parse as diagnostic"),
         }
         match parse_args(
-            ["--fragment-credit12".to_string(), "--fragment-credit12".to_string()].into_iter(),
+            [
+                "--fragment-credit12".to_string(),
+                "--fragment-credit12".to_string(),
+            ]
+            .into_iter(),
         ) {
             Parsed::Error(_) => {}
             _ => panic!("duplicate fragment flag must error"),

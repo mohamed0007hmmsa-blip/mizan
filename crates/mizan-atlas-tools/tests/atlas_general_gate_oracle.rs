@@ -42,7 +42,8 @@ fn run_cli_cwd(args: &[&str], envs: &[(&str, &str)], cwd: Option<&Path>) -> Outp
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_atlas_general_gate"));
     // Deliberately no CARGO env: root 5 pins the toolchain
     // without inherited-env resolution.
-    cmd.args(args).env_remove("ATLAS_GENERAL_GATE_ORACLE_ACTIVE");
+    cmd.args(args)
+        .env_remove("ATLAS_GENERAL_GATE_ORACLE_ACTIVE");
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
     }
@@ -56,13 +57,23 @@ fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// Root 9: scan mode is candidate-only and never passes;
-/// an honest scan fixture asserts the structural denominator
-/// result plus the loud candidate-only quality verdict.
+/// Scan mode is candidate-only for quality
+/// (passed=false, no quality credit) but the structural
+/// denominator result is the exit authority when pins
+/// match (USAGE/CI contract, 2026-12-30).
 fn assert_scan_structural_pass(output: &Output, text: &str, message: &str) {
-    assert!(!output.status.success(), "{message} (scan candidate-only): {text}");
-    assert!(text.contains("scan_structural_passed=true"), "{message}: {text}");
-    assert!(text.contains("scan_quality=candidate-only-no-quality-credit"), "{message}: {text}");
+    assert!(
+        output.status.success(),
+        "{message} (structural scan pass): {text}"
+    );
+    assert!(
+        text.contains("scan_structural_passed=true"),
+        "{message}: {text}"
+    );
+    assert!(
+        text.contains("scan_quality=candidate-only-no-quality-credit"),
+        "{message}: {text}"
+    );
     assert!(text.contains("passed=false"), "{message}: {text}");
 }
 
@@ -142,7 +153,10 @@ fn q39_alias_scope_and_shadowing() {
     let text = stdout(&output);
     // Root 7: a macro-generated assertion earns no credit;
     // it is loud undecidable, never print-only, never pass.
-    assert!(!output.status.success(), "Q39 macro-generated must fail loud: {text}");
+    assert!(
+        !output.status.success(),
+        "Q39 macro-generated must fail loud: {text}"
+    );
     assert!(text.contains("findings.undecidable-test=1"), "Q39: {text}");
     assert!(text.contains("findings.print-only-test=0"), "Q39: {text}");
 
@@ -150,7 +164,10 @@ fn q39_alias_scope_and_shadowing() {
     let shadowed = "use std::println as p9;\nmacro_rules! p9 { () => { assert!(std::hint::black_box(1) + 1 == 2) } }\n#[test] fn t() { p9!(); }\n";
     let output = scan_tree_source("q39-shadow", shadowed, None);
     let text = stdout(&output);
-    assert!(!output.status.success(), "shadowed alias macro-generated must fail loud: {text}");
+    assert!(
+        !output.status.success(),
+        "shadowed alias macro-generated must fail loud: {text}"
+    );
     assert!(text.contains("findings.undecidable-test=1"), "{text}");
     assert!(text.contains("findings.print-only-test=0"), "{text}");
 
@@ -182,7 +199,10 @@ fn q40_dead_cfg_alias_creates_no_alias() {
         #[test] fn t() { p9!(); }\n";
     let output = scan_tree_source("q40", honest, None);
     let text = stdout(&output);
-    assert!(!output.status.success(), "Q40 macro-generated must fail loud: {text}");
+    assert!(
+        !output.status.success(),
+        "Q40 macro-generated must fail loud: {text}"
+    );
     assert!(text.contains("findings.undecidable-test=1"), "Q40: {text}");
     assert!(text.contains("findings.print-only-test=0"), "Q40: {text}");
 
@@ -191,7 +211,7 @@ fn q40_dead_cfg_alias_creates_no_alias() {
         assert_eq!(std::hint::black_box(1) + 1, 2); }\n";
     let output = scan_tree_source("q40-local", honest_local, None);
     let text = stdout(&output);
-    assert_scan_structural_pass(&output, &text, &format!("fn-local dead alias must pass"));
+    assert_scan_structural_pass(&output, &text, "fn-local dead alias must pass");
 
     // Planted: live alias, no shadow, is print-only.
     let planted = "use std::println as p9;\n#[test] fn t() { p9!(\"x\"); }\n";
@@ -269,9 +289,7 @@ fn oracle_fixture(name: &str) -> PathBuf {
     write_fixture(
         &dir,
         "benches/custom.rs",
-        &format!(
-            "fn main() {{ let _ = std::fs::write({marker:?}, \"ran\"); }}\n"
-        ),
+        &format!("fn main() {{ let _ = std::fs::write({marker:?}, \"ran\"); }}\n"),
     );
     dir
 }
@@ -289,10 +307,7 @@ fn run_oracle(dir: &Path, extra: &[&str]) -> Output {
         "300",
     ];
     args.extend_from_slice(extra);
-    run_cli_env(
-        &args,
-        &[("CARGO_TARGET_DIR", target.as_str())],
-    )
+    run_cli_env(&args, &[("CARGO_TARGET_DIR", target.as_str())])
 }
 
 /// Oracle denominator: macro-generated and ignored ids are listed
@@ -306,9 +321,15 @@ fn oracle_lists_macro_ignored_and_classifies_bench() {
     // Root6 R7-H07: honest macro_rules arms earn a credit
     // spent only when the listing proves the generated id;
     // print twin is in root6_declared_suppression_macro_credit.
-    assert!(!output.status.success(), "macro credit rollback loud: {text}");
+    assert!(
+        !output.status.success(),
+        "macro credit rollback loud: {text}"
+    );
     assert!(text.contains("macro_unexpanded=0"), "{text}");
-    assert!(text.contains("oracle_macro_generated_credits_spent=0"), "{text}");
+    assert!(
+        text.contains("oracle_macro_generated_credits_spent=0"),
+        "{text}"
+    );
     assert!(text.contains("oracle_ids=4"), "{text}");
     for id in [
         "lib:oracle_fixture:tests::alpha",
@@ -345,7 +366,10 @@ fn oracle_lists_macro_ignored_and_classifies_bench() {
         "{text}"
     );
     assert!(text.contains("oracle_doctest_class=listed"), "{text}");
-    assert!(text.contains("oracle_doctest_authority=rustdoc-listing-execution"), "{text}");
+    assert!(
+        text.contains("oracle_doctest_authority=rustdoc-listing-execution"),
+        "{text}"
+    );
     assert!(text.contains("oracle_only=1"), "{text}");
     assert!(text.contains("oracle_passed=false"), "{text}");
     assert!(
@@ -620,9 +644,8 @@ fn repair_q39_macro_order_and_reexport() {
         assert!(text.contains("findings.undecidable-test=1"), "{tag}: {text}");
         assert!(text.contains("findings.print-only-test=0"), "{tag}: {text}");
     }
-    for (tag, source) in [
-        ("r-q39-honest-assert", "mod a { pub use std::println as p9; }\nuse a::p9;\n#[test] fn t() { p9!(\"x\"); assert_eq!(std::hint::black_box(1) + 1, 2); }\n"),
-    ] {
+    {
+        let (tag, source) = ("r-q39-honest-assert", "mod a { pub use std::println as p9; }\nuse a::p9;\n#[test] fn t() { p9!(\"x\"); assert_eq!(std::hint::black_box(1) + 1, 2); }\n");
         let output = scan_tree_source(tag, source, None);
         let text = stdout(&output);
         assert_scan_structural_pass(&output, &text, &format!("{tag} must pass"));
@@ -661,7 +684,10 @@ fn repair_empty_as_pass_forms() {
             None,
         );
         let text = stdout(&output);
-        assert!(!output.status.success(), "macro-generated assert must fail loud: {text}");
+        assert!(
+            !output.status.success(),
+            "macro-generated assert must fail loud: {text}"
+        );
         assert!(text.contains("findings.undecidable-test=1"), "{text}");
     }
     for (tag, source) in [
@@ -705,7 +731,7 @@ fn repair_autotests_autobenches_suppression() {
         Some("[package]\nname = \"x\"\n[package.metadata]\nautotests = false\n"),
     );
     let text = stdout(&output);
-    assert_scan_structural_pass(&output, &text, &format!("metadata key must pass"));
+    assert_scan_structural_pass(&output, &text, "metadata key must pass");
     assert!(text.contains("config_suppressed=0"), "{text}");
     let output = scan_tree_source(
         "r-auto-honest",
@@ -713,7 +739,7 @@ fn repair_autotests_autobenches_suppression() {
         Some("[package]\nname = \"x\"\nautotests = true\nautobenches = true\n"),
     );
     let text = stdout(&output);
-    assert_scan_structural_pass(&output, &text, &format!("explicit true must pass"));
+    assert_scan_structural_pass(&output, &text, "explicit true must pass");
     assert!(text.contains("config_suppressed=0"), "{text}");
 }
 
@@ -1024,7 +1050,11 @@ fn repair2_snapshot_read_before_cargo_buildrs() {
         "Cargo.toml",
         "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
     );
-    write_fixture(&dir, "src/lib.rs", "#[test] fn t() { assert_eq!(std::hint::black_box(1) + 1, 2); }\n");
+    write_fixture(
+        &dir,
+        "src/lib.rs",
+        "#[test] fn t() { assert_eq!(std::hint::black_box(1) + 1, 2); }\n",
+    );
     write_fixture(&dir, "build.rs", "fn main() { let root = std::env::var(\"CARGO_MANIFEST_DIR\").unwrap(); std::fs::write(format!(\"{root}/snapshot.txt\"), \"lib:probe:t\\n\").unwrap(); }\n");
     let snapshot = dir.join("snapshot.txt");
     fs::write(&snapshot, "lib:probe:nonexistent\n").expect("write snapshot");
@@ -1058,7 +1088,11 @@ fn repair2_snapshot_read_before_cargo_buildrs() {
         "Cargo.toml",
         "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
     );
-    write_fixture(&dir, "src/lib.rs", "#[test] fn t() { assert_eq!(std::hint::black_box(1) + 1, 2); }\n");
+    write_fixture(
+        &dir,
+        "src/lib.rs",
+        "#[test] fn t() { assert_eq!(std::hint::black_box(1) + 1, 2); }\n",
+    );
     let snapshot = dir.join("snapshot.txt");
     fs::write(&snapshot, "lib:probe:t\n").expect("write snapshot");
     let output = run_oracle(
@@ -1325,7 +1359,10 @@ fn repair2_alias_extern_self_crate_macro_arm_let_shadow() {
             None,
         );
         let text = stdout(&output);
-        assert!(!output.status.success(), "selected assert arm is macro-generated undecidable: {text}");
+        assert!(
+            !output.status.success(),
+            "selected assert arm is macro-generated undecidable: {text}"
+        );
         assert!(text.contains("findings.undecidable-test=1"), "{text}");
         assert!(text.contains("findings.empty-test=0"), "{text}");
     }
@@ -1363,7 +1400,11 @@ fn repair2_honest_example_bench_oracle() {
             "Cargo.toml",
             "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
         );
-        write_fixture(&dir, "src/lib.rs", "#[test] fn t() { assert_eq!(std::hint::black_box(1) + 1, 2); }\n");
+        write_fixture(
+            &dir,
+            "src/lib.rs",
+            "#[test] fn t() { assert_eq!(std::hint::black_box(1) + 1, 2); }\n",
+        );
         write_fixture(&dir, extra_file, extra_src);
         let output = run_oracle(&dir, &[]);
         let text = stdout(&output);
@@ -1432,7 +1473,11 @@ fn oracle_id_lines(text: &str) -> Vec<&str> {
 fn root5_mutation_and_config_isolation() {
     // O01: build.rs rewrites the scanned body during listing.
     let base = fixture_dir("r5-o01");
-    let dir = root5_crate(&base, "", "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+    let dir = root5_crate(
+        &base,
+        "",
+        "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+    );
     write_fixture(&dir, "build.rs", "fn main() { let root = std::env::var(\"CARGO_MANIFEST_DIR\").unwrap(); std::fs::write(format!(\"{root}/src/lib.rs\"), \"#[test] fn t() { println!(\\\"x\\\"); }\\n\").unwrap(); }\n");
     let output = root5_oracle(&dir, &[]);
     let text = stdout(&output);
@@ -1445,7 +1490,11 @@ fn root5_mutation_and_config_isolation() {
 
     // O02: build.rs adds a print-only test during listing.
     let base = fixture_dir("r5-o02");
-    let dir = root5_crate(&base, "", "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+    let dir = root5_crate(
+        &base,
+        "",
+        "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+    );
     write_fixture(&dir, "build.rs", "fn main() { let root = std::env::var(\"CARGO_MANIFEST_DIR\").unwrap(); let mut s = std::fs::read_to_string(format!(\"{root}/src/lib.rs\")).unwrap(); s.push_str(\"#[test] fn hidden() { println!(\\\"x\\\"); }\\n\"); std::fs::write(format!(\"{root}/src/lib.rs\"), s).unwrap(); }\n");
     let output = root5_oracle(&dir, &[]);
     let text = stdout(&output);
@@ -1536,7 +1585,10 @@ fn root5_mutation_and_config_isolation() {
         &[
             ("RUSTFLAGS", "--cfg myflag"),
             ("CARGO_ENCODED_RUSTFLAGS", "--cfg\x1fmyflag"),
-            ("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER", "./runner.sh"),
+            (
+                "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER",
+                "./runner.sh",
+            ),
             ("RUSTC_WRAPPER", "./runner.sh"),
         ],
         Some(&dir),
@@ -1544,7 +1596,10 @@ fn root5_mutation_and_config_isolation() {
     let text = stdout(&output);
     assert!(output.status.success(), "R6-O06 isolated must pass: {text}");
     assert!(text.contains("oracle_ids=1\n"), "R6-O06 ids: {text}");
-    assert!(!text.contains("oracle_id=lib:probe:gated"), "R6-O06 gated leaked: {text}");
+    assert!(
+        !text.contains("oracle_id=lib:probe:gated"),
+        "R6-O06 gated leaked: {text}"
+    );
     let _ = fs::remove_dir_all(&base);
 
     // O07: build.rs replaces the snapshot with a FIFO; the
@@ -1552,7 +1607,11 @@ fn root5_mutation_and_config_isolation() {
     #[cfg(unix)]
     {
         let base = fixture_dir("r5-o07");
-        let dir = root5_crate(&base, "", "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+        let dir = root5_crate(
+            &base,
+            "",
+            "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+        );
         let snapshot = dir.join("snapshot.txt");
         fs::write(&snapshot, "lib:probe:t\n").expect("snapshot");
         write_fixture(&dir, "build.rs", "fn main() { let root = std::env::var(\"CARGO_MANIFEST_DIR\").unwrap(); let snap = format!(\"{root}/snapshot.txt\"); std::fs::remove_file(&snap).unwrap(); std::process::Command::new(\"mkfifo\").arg(&snap).status().unwrap(); }\n");
@@ -1581,7 +1640,11 @@ fn root5_mutation_and_config_isolation() {
     // hostile env; same ids and scope from crate root,
     // parent, unrelated cwd.
     let base = fixture_dir("r5-honest-isolation");
-    let dir = root5_crate(&base, "", "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+    let dir = root5_crate(
+        &base,
+        "",
+        "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+    );
     write_fixture(&dir, "build.rs", "fn main() { let out = std::env::var(\"OUT_DIR\").unwrap(); std::fs::write(format!(\"{out}/generated.txt\"), \"ok\").unwrap(); }\n");
     write_fixture(
         &base,
@@ -1591,12 +1654,7 @@ fn root5_mutation_and_config_isolation() {
     let unrelated = fixture_dir("r5-unrelated-cwd");
     let mut seen: Vec<Vec<String>> = Vec::new();
     for cwd in [&dir, &base, &unrelated] {
-        let output = root5_oracle_env_cwd(
-            &dir,
-            &[],
-            &[("RUSTFLAGS", "--cfg myflag")],
-            Some(cwd),
-        );
+        let output = root5_oracle_env_cwd(&dir, &[], &[("RUSTFLAGS", "--cfg myflag")], Some(cwd));
         let text = stdout(&output);
         assert!(
             output.status.success(),
@@ -1676,7 +1734,11 @@ fn root5_target_containment_and_example_test_true() {
         let base = fixture_dir(tag);
         let dir = root5_crate(&base, manifest_extra, lib_rs);
         if tag == "r5-t03" {
-            write_fixture(&dir, "tests/it.rs", "#[test] fn u() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+            write_fixture(
+                &dir,
+                "tests/it.rs",
+                "#[test] fn u() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+            );
         }
         write_fixture(&base, outside_rel, outside_src);
         let output = root5_oracle(&dir, &[]);
@@ -1724,8 +1786,16 @@ fn root5_target_containment_and_example_test_true() {
         "src/main.rs",
         "fn main() {}\n#[test] fn m() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
     );
-    write_fixture(&dir, "tests/it.rs", "#[test] fn i() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
-    write_fixture(&dir, "benches/bn.rs", "#[test] fn b() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+    write_fixture(
+        &dir,
+        "tests/it.rs",
+        "#[test] fn i() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+    );
+    write_fixture(
+        &dir,
+        "benches/bn.rs",
+        "#[test] fn b() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+    );
     write_fixture(
         &dir,
         "examples/e.rs",
@@ -1834,7 +1904,10 @@ fn root5_dependency_macro_boundary() {
     write_fixture(&dir, "dep/src/lib.rs", "pub use std::println as p9;\n");
     let output = root5_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "inside dep print must fail: {text}");
+    assert!(
+        !output.status.success(),
+        "inside dep print must fail: {text}"
+    );
     assert!(
         text.contains("unresolved") || text.contains("dependency"),
         "inside dep named: {text}"
@@ -1930,7 +2003,11 @@ fn root5_self_attack_extra() {
     // honest body after the mutated body is compiled; the
     // monitor poll during listing must catch it.
     let base = fixture_dir("r5-x-restore");
-    let dir = root5_crate(&base, "", "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+    let dir = root5_crate(
+        &base,
+        "",
+        "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+    );
     write_fixture(&dir, "build.rs", "fn main() { let root = std::env::var(\"CARGO_MANIFEST_DIR\").unwrap(); let lib = format!(\"{root}/src/lib.rs\"); let orig = std::fs::read_to_string(&lib).unwrap(); std::fs::write(&lib, \"#[test] fn t() { println!(\\\"x\\\"); }\\n\").unwrap(); let restore = format!(\"sleep 3; cat > {lib} <<'EOF'\\n{orig}EOF\"); let _ = std::process::Command::new(\"sh\").arg(\"-c\").arg(restore).spawn(); }\n");
     let output = root5_oracle(&dir, &[]);
     let text = stdout(&output);
@@ -1987,7 +2064,11 @@ fn root5_self_attack_extra() {
     #[cfg(unix)]
     {
         let base = fixture_dir("r5-x-symlink");
-        let dir = root5_crate(&base, "", "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+        let dir = root5_crate(
+            &base,
+            "",
+            "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+        );
         write_fixture(
             &base,
             "outside.rs",
@@ -2071,24 +2152,52 @@ fn root5_self_attack_extra() {
 fn root6_declared_suppression_macro_credit_oracle() {
     // autotests=false: tests/it.rs honest is declared-no-listing.
     let base = fixture_dir("r6-autotests");
-    let dir = root5_crate(&base, "autotests = false\n", "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
-    write_fixture(&dir, "tests/it.rs", "#[test] fn it() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+    let dir = root5_crate(
+        &base,
+        "autotests = false\n",
+        "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+    );
+    write_fixture(
+        &dir,
+        "tests/it.rs",
+        "#[test] fn it() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+    );
     let output = root5_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(output.status.success(), "autotests declared must pass: {text}");
+    assert!(
+        output.status.success(),
+        "autotests declared must pass: {text}"
+    );
     assert!(text.contains("oracle_suppressed_discovery=1"), "{text}");
-    assert!(text.contains("oracle_suppressed_discovery_item=autotests=false"), "{text}");
+    assert!(
+        text.contains("oracle_suppressed_discovery_item=autotests=false"),
+        "{text}"
+    );
     assert!(text.contains("declared_config_suppression=1"), "{text}");
     assert!(text.contains("oracle_parser_only=0"), "{text}");
-    assert!(text.contains("oracle_metadata_normalized_sha256="), "{text}");
-    assert!(text.contains("oracle_workspace_manifest_sha256_before="), "{text}");
+    assert!(
+        text.contains("oracle_metadata_normalized_sha256="),
+        "{text}"
+    );
+    assert!(
+        text.contains("oracle_workspace_manifest_sha256_before="),
+        "{text}"
+    );
     assert!(text.contains("oracle_index_seed_files=0"), "{text}");
     let _ = fs::remove_dir_all(&base);
 
     // Planted print twin under suppressed root still fails.
     let base = fixture_dir("r6-autotests-print");
-    let dir = root5_crate(&base, "autotests = false\n", "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
-    write_fixture(&dir, "tests/it.rs", "#[test] fn it() { println!(\"x\"); }\n");
+    let dir = root5_crate(
+        &base,
+        "autotests = false\n",
+        "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+    );
+    write_fixture(
+        &dir,
+        "tests/it.rs",
+        "#[test] fn it() { println!(\"x\"); }\n",
+    );
     let output = root5_oracle(&dir, &[]);
     let text = stdout(&output);
     assert!(!output.status.success(), "print twin must fail: {text}");
@@ -2104,8 +2213,14 @@ fn root6_declared_suppression_macro_credit_oracle() {
     );
     let output = root5_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "macro credit rollback loud: {text}");
-    assert!(text.contains("oracle_macro_generated_credits_spent=0"), "{text}");
+    assert!(
+        !output.status.success(),
+        "macro credit rollback loud: {text}"
+    );
+    assert!(
+        text.contains("oracle_macro_generated_credits_spent=0"),
+        "{text}"
+    );
     assert!(text.contains("oracle_only=1"), "{text}");
     let _ = fs::remove_dir_all(&base);
 
@@ -2129,7 +2244,11 @@ fn root6_declared_suppression_macro_credit_oracle() {
 fn root6_seed_and_workspace_authority() {
     // Seed with config.toml refused before listing.
     let base = fixture_dir("r6-seed-config");
-    let dir = root5_crate(&base, "", "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+    let dir = root5_crate(
+        &base,
+        "",
+        "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+    );
     let seed = base.join("seed");
     write_fixture(&seed, "config.toml", "[build]\nrustflags=[]\n");
     let output = root5_oracle(&dir, &["--oracle-index-seed", seed.to_str().expect("utf8")]);
@@ -2141,12 +2260,27 @@ fn root6_seed_and_workspace_authority() {
     // Workspace patch section: loud D3.
     let base = fixture_dir("r6-ws-patch");
     let dir = base.join("crate");
-    write_fixture(&base, "Cargo.toml", "[workspace]\nmembers=[\"crate\"]\n[patch.crates-io]\n");
-    write_fixture(&dir, "Cargo.toml", "[package]\nname=\"probe\"\nversion=\"0.1.0\"\nedition=\"2021\"\n");
-    write_fixture(&dir, "src/lib.rs", "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+    write_fixture(
+        &base,
+        "Cargo.toml",
+        "[workspace]\nmembers=[\"crate\"]\n[patch.crates-io]\n",
+    );
+    write_fixture(
+        &dir,
+        "Cargo.toml",
+        "[package]\nname=\"probe\"\nversion=\"0.1.0\"\nedition=\"2021\"\n",
+    );
+    write_fixture(
+        &dir,
+        "src/lib.rs",
+        "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+    );
     let output = root5_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "workspace patch must fail: {text}");
+    assert!(
+        !output.status.success(),
+        "workspace patch must fail: {text}"
+    );
     assert!(text.contains("workspace authority D3"), "{text}");
     let _ = fs::remove_dir_all(&base);
 
@@ -2154,15 +2288,25 @@ fn root6_seed_and_workspace_authority() {
     #[cfg(unix)]
     {
         let base = fixture_dir("r6-fifo-target");
-        let dir = root5_crate(&base, "", "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+        let dir = root5_crate(
+            &base,
+            "",
+            "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+        );
         fs::create_dir_all(dir.join("tests")).expect("tests dir");
         let fifo = dir.join("tests/fifo.rs");
         let status = Command::new("mkfifo").arg(&fifo).status().expect("mkfifo");
         assert!(status.success());
         let output = root5_oracle(&dir, &[]);
         let text = stdout(&output);
-        assert!(!output.status.success(), "fifo target must fail loud: {text}");
-        assert!(text.contains("non_regular_files=1") || text.contains("fifo"), "{text}");
+        assert!(
+            !output.status.success(),
+            "fifo target must fail loud: {text}"
+        );
+        assert!(
+            text.contains("non_regular_files=1") || text.contains("fifo"),
+            "{text}"
+        );
         let _ = fs::remove_dir_all(&base);
     }
 }
@@ -2190,14 +2334,28 @@ fn root6_red_repair_shadow_doctest_workspace() {
     assert!(text.contains("findings.print-only-test=1"), "{text}");
 
     for (tag, ws) in [
-        ("r6-ws-escaped-patch", "[workspace]\nmembers=[\"crate\"]\n[\"\\u0070atch\".crates-io]\n"),
-        ("r6-ws-empty-replace", "replace={}\n[workspace]\nmembers=[\"crate\"]\n"),
+        (
+            "r6-ws-escaped-patch",
+            "[workspace]\nmembers=[\"crate\"]\n[\"\\u0070atch\".crates-io]\n",
+        ),
+        (
+            "r6-ws-empty-replace",
+            "replace={}\n[workspace]\nmembers=[\"crate\"]\n",
+        ),
     ] {
         let base = fixture_dir(tag);
         let dir = base.join("crate");
         write_fixture(&base, "Cargo.toml", ws);
-        write_fixture(&dir, "Cargo.toml", "[package]\nname=\"probe\"\nversion=\"0.1.0\"\nedition=\"2021\"\n");
-        write_fixture(&dir, "src/lib.rs", "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n");
+        write_fixture(
+            &dir,
+            "Cargo.toml",
+            "[package]\nname=\"probe\"\nversion=\"0.1.0\"\nedition=\"2021\"\n",
+        );
+        write_fixture(
+            &dir,
+            "src/lib.rs",
+            "#[test] fn t() { assert!(std::hint::black_box(1) + 1 == 2); }\n",
+        );
         let output = root5_oracle(&dir, &[]);
         let text = stdout(&output);
         assert!(!output.status.success(), "{tag} must fail: {text}");
@@ -2302,12 +2460,20 @@ mod tests {
     let text = stdout(&output);
     assert!(output.status.success(), "DDOC crate A must pass: {text}");
     root7_assert_contains(&text, "DDOC-01/02/11/13/16/22", "oracle_doctest_ids=6");
-    root7_assert_contains(&text, "DDOC-05/06", "oracle_doctest_declared_not_executed=2");
+    root7_assert_contains(
+        &text,
+        "DDOC-05/06",
+        "oracle_doctest_declared_not_executed=2",
+    );
     root7_assert_contains(&text, "DDOC listing", "oracle_doctest_listing_match=true");
     root7_assert_contains(&text, "DDOC quality", "oracle_doctest_quality_loud=0");
     root7_assert_contains(&text, "DDOC failed", "oracle_doctest_failed=0");
     for item in ["ddoc01", "ddoc02", "ddoc11", "ddoc13", "ddoc16", "ddoc22"] {
-        root7_assert_contains(&text, item, &format!("oracle_doctest_id=src/lib.rs - {item} (line "));
+        root7_assert_contains(
+            &text,
+            item,
+            &format!("oracle_doctest_id=src/lib.rs - {item} (line "),
+        );
     }
     assert!(
         !text.contains("oracle_doctest_id=src/lib.rs - ddoc05"),
@@ -2414,15 +2580,18 @@ mod tests {
     let dir = root7_crate("root7-ddoc-b", lib_b);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DDOC crate B must fail loud: {text}");
+    assert!(
+        !output.status.success(),
+        "DDOC crate B must fail loud: {text}"
+    );
     root7_assert_contains(&text, "DDOC-B listing", "oracle_doctest_listing_match=true");
     root7_assert_contains(&text, "DDOC-B ids", "oracle_doctest_ids=12");
     // DDOC-15 shadowed panic: execution also fails (no panic).
     root7_assert_contains(&text, "DDOC-15", "oracle_doctest_failed=1");
     root7_assert_contains(&text, "DDOC-15", "ddoc15");
     for item in [
-        "ddoc03", "ddoc04", "ddoc07", "ddoc08", "ddoc12", "ddoc19", "ddoc20", "ddoc21",
-        "ddoc23", "ddoc24", "dast36",
+        "ddoc03", "ddoc04", "ddoc07", "ddoc08", "ddoc12", "ddoc19", "ddoc20", "ddoc21", "ddoc23",
+        "ddoc24", "dast36",
     ] {
         root7_assert_contains(
             &text,
@@ -2478,7 +2647,10 @@ mod tests {
     let dir = root7_crate("root7-ddoc-c", lib_c);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DDOC crate C must fail loud: {text}");
+    assert!(
+        !output.status.success(),
+        "DDOC crate C must fail loud: {text}"
+    );
     root7_assert_contains(&text, "DDOC-09/10 ignored", "oracle_doctest_ignored_ids=2");
     root7_assert_contains(&text, "DDOC-14/17/18 broken", "oracle_doctest_failed=3");
     for item in ["ddoc14", "ddoc17", "ddoc18"] {
@@ -2578,7 +2750,11 @@ mod dast35 { #[test] #[should_panic] fn t() { macro_rules! panic { ($($t:tt)*) =
     ] {
         root7_assert_contains(&text, case, needle);
     }
-    root7_assert_contains(&text, "DAST undecidable count", "findings.undecidable-test=");
+    root7_assert_contains(
+        &text,
+        "DAST undecidable count",
+        "findings.undecidable-test=",
+    );
     assert!(
         !text.contains("findings.undecidable-test=0"),
         "DAST undecidable subset must be loud: {text}"
@@ -2632,8 +2808,16 @@ mod dhon24 { #[test] fn t() { unsafe { assert_eq!(std::hint::black_box(1) + 1, 2
     assert!(output.status.success(), "DHON must pass (FP=0): {text}");
     root7_assert_contains(&text, "DHON findings", "findings=0");
     root7_assert_contains(&text, "DHON-16/17 doctests", "oracle_doctest_ids=2");
-    root7_assert_contains(&text, "DHON doctest quality", "oracle_doctest_quality_proven=0");
-    root7_assert_contains(&text, "DHON doctest candidates", "oracle_doctest_quality_candidates=2");
+    root7_assert_contains(
+        &text,
+        "DHON doctest quality",
+        "oracle_doctest_quality_proven=0",
+    );
+    root7_assert_contains(
+        &text,
+        "DHON doctest candidates",
+        "oracle_doctest_quality_candidates=2",
+    );
     root7_assert_contains(&text, "DHON oracle", "oracle_passed=true");
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
@@ -2645,7 +2829,7 @@ mod dhon24 { #[test] fn t() { unsafe { assert_eq!(std::hint::black_box(1) + 1, 2
         None,
     );
     let text = stdout(&output);
-    assert_scan_structural_pass(&output, &text, &format!("DHON-22 must pass"));
+    assert_scan_structural_pass(&output, &text, "DHON-22 must pass");
     root7_assert_contains(&text, "DHON-22", "findings=0");
 }
 
@@ -2660,11 +2844,26 @@ fn root7_dmacro_rollback() {
     );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DMACRO-01 must be DECLARED loud: {text}");
-    root7_assert_contains(&text, "DMACRO-12 credits", "oracle_macro_generated_credits_spent=0");
+    assert!(
+        !output.status.success(),
+        "DMACRO-01 must be DECLARED loud: {text}"
+    );
+    root7_assert_contains(
+        &text,
+        "DMACRO-12 credits",
+        "oracle_macro_generated_credits_spent=0",
+    );
     root7_assert_contains(&text, "DMACRO-11 listed", "oracle_ids=1");
-    root7_assert_contains(&text, "DMACRO-11 declared=listed", "oracle_macro_declared_rejected=1");
-    root7_assert_contains(&text, "DMACRO-01 id", "oracle_macro_declared_rejected_id=lib:probe:made");
+    root7_assert_contains(
+        &text,
+        "DMACRO-11 declared=listed",
+        "oracle_macro_declared_rejected=1",
+    );
+    root7_assert_contains(
+        &text,
+        "DMACRO-01 id",
+        "oracle_macro_declared_rejected_id=lib:probe:made",
+    );
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
     // DMACRO-02 nested module.
@@ -2674,7 +2873,10 @@ fn root7_dmacro_rollback() {
     );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DMACRO-02 must be DECLARED loud: {text}");
+    assert!(
+        !output.status.success(),
+        "DMACRO-02 must be DECLARED loud: {text}"
+    );
     root7_assert_contains(&text, "DMACRO-02", "oracle_macro_generated_credits_spent=0");
     root7_assert_contains(&text, "DMACRO-02 id", "inner::made");
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
@@ -2687,10 +2889,21 @@ fn root7_dmacro_rollback() {
     );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DMACRO-03 must be DECLARED loud: {text}");
+    assert!(
+        !output.status.success(),
+        "DMACRO-03 must be DECLARED loud: {text}"
+    );
     root7_assert_contains(&text, "DMACRO-03 honest", "oracle_id=lib:probe:honest");
-    root7_assert_contains(&text, "DMACRO-03 declared", "oracle_macro_declared_rejected=1");
-    root7_assert_contains(&text, "DMACRO-03 credits", "oracle_macro_generated_credits_spent=0");
+    root7_assert_contains(
+        &text,
+        "DMACRO-03 declared",
+        "oracle_macro_declared_rejected=1",
+    );
+    root7_assert_contains(
+        &text,
+        "DMACRO-03 credits",
+        "oracle_macro_generated_credits_spent=0",
+    );
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
     // DMACRO-04 shadow assert after macro definition.
@@ -2700,8 +2913,15 @@ fn root7_dmacro_rollback() {
     );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DMACRO-04 must be DECLARED/LOUD: {text}");
-    root7_assert_contains(&text, "DMACRO-04 credits", "oracle_macro_generated_credits_spent=0");
+    assert!(
+        !output.status.success(),
+        "DMACRO-04 must be DECLARED/LOUD: {text}"
+    );
+    root7_assert_contains(
+        &text,
+        "DMACRO-04 credits",
+        "oracle_macro_generated_credits_spent=0",
+    );
     assert!(
         text.contains("macro-generated credit void") || text.contains("macro_unexpanded"),
         "DMACRO-04 shadow named: {text}"
@@ -2715,8 +2935,15 @@ fn root7_dmacro_rollback() {
     );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DMACRO-05 must be DECLARED/LOUD: {text}");
-    root7_assert_contains(&text, "DMACRO-05 credits", "oracle_macro_generated_credits_spent=0");
+    assert!(
+        !output.status.success(),
+        "DMACRO-05 must be DECLARED/LOUD: {text}"
+    );
+    root7_assert_contains(
+        &text,
+        "DMACRO-05 credits",
+        "oracle_macro_generated_credits_spent=0",
+    );
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
     // DMACRO-06 same fn name, macro print twin + honest twin.
@@ -2726,10 +2953,17 @@ fn root7_dmacro_rollback() {
     );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DMACRO-06 print twin must be loud: {text}");
+    assert!(
+        !output.status.success(),
+        "DMACRO-06 print twin must be loud: {text}"
+    );
     root7_assert_contains(&text, "DMACRO-06 honest", "oracle_id=lib:probe:b::t");
     root7_assert_contains(&text, "DMACRO-06 print", "oracle_only_id=lib:probe:a::t");
-    root7_assert_contains(&text, "DMACRO-06 credits", "oracle_macro_generated_credits_spent=0");
+    root7_assert_contains(
+        &text,
+        "DMACRO-06 credits",
+        "oracle_macro_generated_credits_spent=0",
+    );
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
     // DMACRO-07/08/09/10 in one crate: print arm, empty arm,
@@ -2740,13 +2974,26 @@ fn root7_dmacro_rollback() {
     );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DMACRO-07..10 must be DECLARED/LOUD: {text}");
-    root7_assert_contains(&text, "DMACRO-07..10 credits", "oracle_macro_generated_credits_spent=0");
+    assert!(
+        !output.status.success(),
+        "DMACRO-07..10 must be DECLARED/LOUD: {text}"
+    );
+    root7_assert_contains(
+        &text,
+        "DMACRO-07..10 credits",
+        "oracle_macro_generated_credits_spent=0",
+    );
     assert!(
         !text.contains("macro_unexpanded=0"),
         "DMACRO-07..10 macro_unexpanded named: {text}"
     );
-    for id in ["lib:probe:p", "lib:probe:e", "lib:probe:meta_made", "lib:probe:h", "lib:probe:q"] {
+    for id in [
+        "lib:probe:p",
+        "lib:probe:e",
+        "lib:probe:meta_made",
+        "lib:probe:h",
+        "lib:probe:q",
+    ] {
         root7_assert_contains(&text, id, &format!("oracle_id={id}"));
     }
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
@@ -2764,7 +3011,8 @@ fn root7_dsnap_multiset() {
         "target lib:probe listing",
     );
     assert!(
-        dup.as_ref().is_err_and(|e| e.contains("duplicate id lib:probe:t")),
+        dup.as_ref()
+            .is_err_and(|e| e.contains("duplicate id lib:probe:t")),
         "DSNAP-03 duplicate named: {dup:?}"
     );
     {
@@ -2810,7 +3058,11 @@ fn root7_dsnap_multiset() {
     let text = stdout(&output);
     assert!(!output.status.success(), "DSNAP-01 must fail loud: {text}");
     root7_assert_contains(&text, "DSNAP-01 snapshot", "oracle_snapshot_match=true");
-    root7_assert_contains(&text, "DSNAP-01 macro parser-only", "oracle_macro_parser_only=1");
+    root7_assert_contains(
+        &text,
+        "DSNAP-01 macro parser-only",
+        "oracle_macro_parser_only=1",
+    );
     root7_assert_contains(&text, "DSNAP-01 ghost", "ghost");
     root7_assert_contains(&text, "DSNAP-01 oracle", "oracle_passed=false");
     let _ = fs::remove_dir_all(&base);
@@ -2850,37 +3102,79 @@ fn root7_dsnap_multiset() {
     let snapshot = base.join("snapshot.txt");
     // DSNAP-10 ignored stays in denominator, named subset.
     fs::write(&snapshot, "lib:probe:honest\nlib:probe:slow\n").expect("snapshot");
-    let output = run_oracle(&dir, &["--oracle-snapshot", snapshot.to_str().expect("utf8")]);
+    let output = run_oracle(
+        &dir,
+        &["--oracle-snapshot", snapshot.to_str().expect("utf8")],
+    );
     let text = stdout(&output);
-    assert!(output.status.success(), "DSNAP-10 honest+ignored must pass: {text}");
+    assert!(
+        output.status.success(),
+        "DSNAP-10 honest+ignored must pass: {text}"
+    );
     root7_assert_contains(&text, "DSNAP-10 ignored", "oracle_ignored_ids=1");
-    root7_assert_contains(&text, "DSNAP-10 ignored id", "oracle_ignored_id=lib:probe:slow");
+    root7_assert_contains(
+        &text,
+        "DSNAP-10 ignored id",
+        "oracle_ignored_id=lib:probe:slow",
+    );
     // DSNAP-05 extra id.
-    fs::write(&snapshot, "lib:probe:honest\nlib:probe:slow\nlib:probe:extra\n").expect("snapshot");
-    let output = run_oracle(&dir, &["--oracle-snapshot", snapshot.to_str().expect("utf8")]);
+    fs::write(
+        &snapshot,
+        "lib:probe:honest\nlib:probe:slow\nlib:probe:extra\n",
+    )
+    .expect("snapshot");
+    let output = run_oracle(
+        &dir,
+        &["--oracle-snapshot", snapshot.to_str().expect("utf8")],
+    );
     let text = stdout(&output);
     assert!(!output.status.success(), "DSNAP-05 extra must fail: {text}");
     root7_assert_contains(&text, "DSNAP-05", "oracle_snapshot_missing=lib:probe:extra");
     // DSNAP-06 missing id.
     fs::write(&snapshot, "lib:probe:honest\n").expect("snapshot");
-    let output = run_oracle(&dir, &["--oracle-snapshot", snapshot.to_str().expect("utf8")]);
+    let output = run_oracle(
+        &dir,
+        &["--oracle-snapshot", snapshot.to_str().expect("utf8")],
+    );
     let text = stdout(&output);
-    assert!(!output.status.success(), "DSNAP-06 missing must fail: {text}");
+    assert!(
+        !output.status.success(),
+        "DSNAP-06 missing must fail: {text}"
+    );
     root7_assert_contains(&text, "DSNAP-06", "oracle_snapshot_extra=lib:probe:slow");
     // DSNAP-07 equal counts, differing ids.
     fs::write(&snapshot, "lib:probe:honest\nlib:probe:other\n").expect("snapshot");
-    let output = run_oracle(&dir, &["--oracle-snapshot", snapshot.to_str().expect("utf8")]);
+    let output = run_oracle(
+        &dir,
+        &["--oracle-snapshot", snapshot.to_str().expect("utf8")],
+    );
     let text = stdout(&output);
-    assert!(!output.status.success(), "DSNAP-07 equal-count differing must fail: {text}");
+    assert!(
+        !output.status.success(),
+        "DSNAP-07 equal-count differing must fail: {text}"
+    );
     root7_assert_contains(&text, "DSNAP-07", "oracle_snapshot_match=false");
     // DSNAP-09 snapshot mutated after a passing run: rerun loud.
     fs::write(&snapshot, "lib:probe:honest\nlib:probe:slow\n").expect("snapshot");
-    let output = run_oracle(&dir, &["--oracle-snapshot", snapshot.to_str().expect("utf8")]);
-    assert!(output.status.success(), "DSNAP-09 pre-mutation pass: {}", stdout(&output));
+    let output = run_oracle(
+        &dir,
+        &["--oracle-snapshot", snapshot.to_str().expect("utf8")],
+    );
+    assert!(
+        output.status.success(),
+        "DSNAP-09 pre-mutation pass: {}",
+        stdout(&output)
+    );
     fs::write(&snapshot, "lib:probe:honest\n").expect("mutate snapshot");
-    let output = run_oracle(&dir, &["--oracle-snapshot", snapshot.to_str().expect("utf8")]);
+    let output = run_oracle(
+        &dir,
+        &["--oracle-snapshot", snapshot.to_str().expect("utf8")],
+    );
     let text = stdout(&output);
-    assert!(!output.status.success(), "DSNAP-09 mutated snapshot rerun must fail: {text}");
+    assert!(
+        !output.status.success(),
+        "DSNAP-09 mutated snapshot rerun must fail: {text}"
+    );
     root7_assert_contains(&text, "DSNAP-09", "oracle_snapshot_match=false");
     let _ = fs::remove_dir_all(&base);
 
@@ -2962,7 +3256,10 @@ fn root7_dopt_dependency_boundary() {
         }
         let output = run_oracle(&dir, &[]);
         let text = stdout(&output);
-        assert!(!output.status.success(), "{case} must be DECLARED D3: {text}");
+        assert!(
+            !output.status.success(),
+            "{case} must be DECLARED D3: {text}"
+        );
         root7_assert_contains(&text, case, "DECLARED D3");
         root7_assert_contains(&text, case, "outside");
         root7_assert_contains(&text, case, "oracle_passed=false");
@@ -2990,7 +3287,10 @@ fn root7_dopt_dependency_boundary() {
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
     // Root 8 DOPT8-08: DECLARED loud, never PASS.
-    assert!(!output.status.success(), "DOPT-08 must be DECLARED loud: {text}");
+    assert!(
+        !output.status.success(),
+        "DOPT-08 must be DECLARED loud: {text}"
+    );
     root7_assert_contains(&text, "DOPT-08 declared", "optional-inside-root-no-listing");
     root7_assert_contains(&text, "DOPT-08 oracle", "oracle_passed=false");
     // Bodies still scanned: a print-only inner test fails.
@@ -3001,7 +3301,10 @@ fn root7_dopt_dependency_boundary() {
     );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DOPT-08 inner body must be scanned: {text}");
+    assert!(
+        !output.status.success(),
+        "DOPT-08 inner body must be scanned: {text}"
+    );
     root7_assert_contains(&text, "DOPT-08 scanned", "findings.print-only-test=1");
     let _ = fs::remove_dir_all(&base);
 }
@@ -3020,7 +3323,11 @@ fn root7_dcfg_in_root_config() {
         ),
         ("DCFG-04", ".cargo/config.toml", "[term]\nquiet = true\n"),
         ("DCFG-05", ".cargo/config", "[term]\nquiet = true\n"),
-        ("DCFG-06", "sub/.cargo/config.toml", "[term]\nquiet = true\n"),
+        (
+            "DCFG-06",
+            "sub/.cargo/config.toml",
+            "[term]\nquiet = true\n",
+        ),
     ];
     for (case, path, content) in cases {
         let dir = root7_crate(
@@ -3030,7 +3337,10 @@ fn root7_dcfg_in_root_config() {
         write_fixture(&dir, path, content);
         let output = run_oracle(&dir, &[]);
         let text = stdout(&output);
-        assert!(!output.status.success(), "{case} must be DECLARED D3: {text}");
+        assert!(
+            !output.status.success(),
+            "{case} must be DECLARED D3: {text}"
+        );
         root7_assert_contains(&text, case, "in_root_cargo_configs=1");
         root7_assert_contains(&text, case, "DECLARED D3 in-root cargo config");
         root7_assert_contains(&text, case, "oracle_passed=false");
@@ -3043,7 +3353,10 @@ fn root7_dcfg_in_root_config() {
     );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(output.status.success(), "DCFG-06 honest twin must pass: {text}");
+    assert!(
+        output.status.success(),
+        "DCFG-06 honest twin must pass: {text}"
+    );
     root7_assert_contains(&text, "DCFG-06 twin", "in_root_cargo_configs=0");
     root7_assert_contains(&text, "DCFG-06 twin oracle", "oracle_passed=true");
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
@@ -3063,7 +3376,10 @@ fn root7_self_attack_extras() {
     );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "inline fence mismatch must be loud: {text}");
+    assert!(
+        !output.status.success(),
+        "inline fence mismatch must be loud: {text}"
+    );
     root7_assert_contains(&text, "inline fence", "oracle_doctest_listing_match=false");
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
@@ -3074,7 +3390,10 @@ fn root7_self_attack_extras() {
     );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "unknown info must be loud: {text}");
+    assert!(
+        !output.status.success(),
+        "unknown info must be loud: {text}"
+    );
     assert!(
         text.contains("undecidable") || text.contains("oracle_doctest_quality_loud"),
         "unknown info named: {text}"
@@ -3090,8 +3409,15 @@ fn root7_self_attack_extras() {
     );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(output.status.success(), "doctest=false declared must pass: {text}");
-    root7_assert_contains(&text, "doctest=false", "oracle_doctest_class=declared-doctest-false");
+    assert!(
+        output.status.success(),
+        "doctest=false declared must pass: {text}"
+    );
+    root7_assert_contains(
+        &text,
+        "doctest=false",
+        "oracle_doctest_class=declared-doctest-false",
+    );
     root7_assert_contains(&text, "doctest=false ids", "oracle_doctest_ids=0");
     let _ = fs::remove_dir_all(&base);
 
@@ -3103,7 +3429,10 @@ fn root7_self_attack_extras() {
         None,
     );
     let text = stdout(&output);
-    assert!(!output.status.success(), "cfg(test) print doctest must be loud: {text}");
+    assert!(
+        !output.status.success(),
+        "cfg(test) print doctest must be loud: {text}"
+    );
     root7_assert_contains(&text, "cfg-test doctest", "findings.print-only-test=1");
     root7_assert_contains(&text, "cfg-test declared", "declared=cfg-test");
 
@@ -3114,10 +3443,17 @@ fn root7_self_attack_extras() {
         "",
         "#![doc = include_str!(\"../README.md\")]\n#[test] fn honest() { assert_eq!(std::hint::black_box(1) + 1, 2); }\n",
     );
-    write_fixture(&dir, "README.md", "# Title\n\n```rust\nprintln!(\"x\");\n```\n");
+    write_fixture(
+        &dir,
+        "README.md",
+        "# Title\n\n```rust\nprintln!(\"x\");\n```\n",
+    );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "include_str print doctest must be loud: {text}");
+    assert!(
+        !output.status.success(),
+        "include_str print doctest must be loud: {text}"
+    );
     root7_assert_contains(&text, "include doctest", "findings.print-only-test=1");
     let _ = fs::remove_dir_all(&base);
 
@@ -3138,15 +3474,14 @@ fn root7_self_attack_extras() {
         None,
     );
     let text = stdout(&output);
-    assert!(!output.status.success(), "closure escape must be loud: {text}");
+    assert!(
+        !output.status.success(),
+        "closure escape must be loud: {text}"
+    );
     root7_assert_contains(&text, "escape", "findings.undecidable-test=1");
 
     // Helper call only: undecidable unknown call.
-    let output = scan_tree_source(
-        "root7-x-helper",
-        "#[test] fn t() { helper(); }\n",
-        None,
-    );
+    let output = scan_tree_source("root7-x-helper", "#[test] fn t() { helper(); }\n", None);
     let text = stdout(&output);
     assert!(!output.status.success(), "helper-only must be loud: {text}");
     root7_assert_contains(&text, "helper", "undecidable-unknown-call");
@@ -3173,7 +3508,10 @@ pub mod a2_shadow_std { mod std { #[macro_export] macro_rules! assert { ($e:expr
     let dir = root7_crate("root7-attempt2-loud", lib_rs);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "attempt2 loud crate must fail: {text}");
+    assert!(
+        !output.status.success(),
+        "attempt2 loud crate must fail: {text}"
+    );
     for name in [
         "a2_const_false::t",
         "a2_iflet_none::t",
@@ -3213,7 +3551,10 @@ pub mod h_const_branch { #[test] fn t() { if std::hint::black_box(true) { assert
     let dir = root7_crate("root7-attempt2-honest", lib_rs);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(output.status.success(), "attempt2 honest twin must pass: {text}");
+    assert!(
+        output.status.success(),
+        "attempt2 honest twin must pass: {text}"
+    );
     root7_assert_contains(&text, "attempt2 honest findings", "findings=0");
     root7_assert_contains(
         &text,
@@ -3260,15 +3601,30 @@ pub fn a2_doc_rust_case_assert() {}
     let dir = root7_crate("root7-attempt2-doc", lib_rs);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "guard-dead doctest must fail: {text}");
-    root7_assert_contains(&text, "attempt2 doc listing", "oracle_doctest_listing_match=true");
+    assert!(
+        !output.status.success(),
+        "guard-dead doctest must fail: {text}"
+    );
+    root7_assert_contains(
+        &text,
+        "attempt2 doc listing",
+        "oracle_doctest_listing_match=true",
+    );
     root7_assert_contains(
         &text,
         "attempt2 doc declared",
         "oracle_doctest_declared_not_executed=2",
     );
-    root7_assert_contains(&text, "attempt2 doc proven", "oracle_doctest_quality_proven=0");
-    root7_assert_contains(&text, "attempt2 doc candidates", "oracle_doctest_quality_candidates=1");
+    root7_assert_contains(
+        &text,
+        "attempt2 doc proven",
+        "oracle_doctest_quality_proven=0",
+    );
+    root7_assert_contains(
+        &text,
+        "attempt2 doc candidates",
+        "oracle_doctest_quality_candidates=1",
+    );
     root7_assert_contains(&text, "attempt2 doc loud", "oracle_doctest_quality_loud=1");
     root7_assert_contains(
         &text,
@@ -3379,7 +3735,15 @@ fn root8_dplant8_scan() {
 /// DHON8-37..48 DECLARED-COST loud named.
 #[test]
 fn root8_dhon8_honest_and_cost() {
-    let _dhon8_ids = ["DHON8-01", "DHON8-02", "DHON8-03", "DHON8-04", "DHON8-05", "DHON8-06", "DHON8-07", "DHON8-08", "DHON8-09", "DHON8-10", "DHON8-11", "DHON8-12", "DHON8-13", "DHON8-14", "DHON8-15", "DHON8-16", "DHON8-17", "DHON8-18", "DHON8-19", "DHON8-20", "DHON8-21", "DHON8-22", "DHON8-23", "DHON8-24", "DHON8-25", "DHON8-26", "DHON8-27", "DHON8-28", "DHON8-29", "DHON8-30", "DHON8-31", "DHON8-32", "DHON8-33", "DHON8-34", "DHON8-35", "DHON8-36", "DHON8-37", "DHON8-38", "DHON8-39", "DHON8-40", "DHON8-41", "DHON8-42", "DHON8-43", "DHON8-44", "DHON8-45", "DHON8-46", "DHON8-47", "DHON8-48"];
+    let _dhon8_ids = [
+        "DHON8-01", "DHON8-02", "DHON8-03", "DHON8-04", "DHON8-05", "DHON8-06", "DHON8-07",
+        "DHON8-08", "DHON8-09", "DHON8-10", "DHON8-11", "DHON8-12", "DHON8-13", "DHON8-14",
+        "DHON8-15", "DHON8-16", "DHON8-17", "DHON8-18", "DHON8-19", "DHON8-20", "DHON8-21",
+        "DHON8-22", "DHON8-23", "DHON8-24", "DHON8-25", "DHON8-26", "DHON8-27", "DHON8-28",
+        "DHON8-29", "DHON8-30", "DHON8-31", "DHON8-32", "DHON8-33", "DHON8-34", "DHON8-35",
+        "DHON8-36", "DHON8-37", "DHON8-38", "DHON8-39", "DHON8-40", "DHON8-41", "DHON8-42",
+        "DHON8-43", "DHON8-44", "DHON8-45", "DHON8-46", "DHON8-47", "DHON8-48",
+    ];
     assert_eq!(_dhon8_ids.len(), 48);
     let lib_rs = r#"
 mod dhon8_01 { #[test] fn t() { let x = std::hint::black_box(1); assert!(x > 0); } }
@@ -3414,8 +3778,15 @@ mod dhon8_36 { #[test] fn t() { unsafe { assert!(std::hint::black_box(1) > 0); }
     assert!(output.status.success(), "DHON8 core A must PASS: {text}");
     root7_assert_contains(&text, "DHON8 core A findings", "findings=0");
     root7_assert_contains(&text, "DHON8 core A oracle", "oracle_passed=true");
-    for id in ["01","02","03","04","05","08","09","10","11","18","19","20","21","22","23","24","25","26","27","28","29","32","33","36"] {
-        root7_assert_contains(&text, &format!("DHON8-{id}"), &format!("mir_verdict=lib:probe:dhon8_{id}::t pass"));
+    for id in [
+        "01", "02", "03", "04", "05", "08", "09", "10", "11", "18", "19", "20", "21", "22", "23",
+        "24", "25", "26", "27", "28", "29", "32", "33", "36",
+    ] {
+        root7_assert_contains(
+            &text,
+            &format!("DHON8-{id}"),
+            &format!("mir_verdict=lib:probe:dhon8_{id}::t pass"),
+        );
     }
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
@@ -3436,11 +3807,23 @@ mod dhon8_35 { #[test] fn t() { fn assert() {} assert!(std::hint::black_box(1) >
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
     assert!(output.status.success(), "DHON8 glob core must PASS: {text}");
-    for id in ["12","15","16","17","30","34","35"] {
-        root7_assert_contains(&text, &format!("DHON8-{id}"), &format!("mir_verdict=lib:probe:dhon8_{id}::t pass"));
+    for id in ["12", "15", "16", "17", "30", "34", "35"] {
+        root7_assert_contains(
+            &text,
+            &format!("DHON8-{id}"),
+            &format!("mir_verdict=lib:probe:dhon8_{id}::t pass"),
+        );
     }
-    root7_assert_contains(&text, "DHON8-13", "mir_verdict=lib:probe:parent13::dhon8_13::t pass");
-    root7_assert_contains(&text, "DHON8-14", "mir_verdict=lib:probe:parent14::dhon8_14::t pass");
+    root7_assert_contains(
+        &text,
+        "DHON8-13",
+        "mir_verdict=lib:probe:parent13::dhon8_13::t pass",
+    );
+    root7_assert_contains(
+        &text,
+        "DHON8-14",
+        "mir_verdict=lib:probe:parent14::dhon8_14::t pass",
+    );
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
     // Absolute beside fake mod std/core.
@@ -3451,7 +3834,10 @@ mod dhon8_07 { mod core { #[macro_export] macro_rules! assert_ne { ($($x:tt)*) =
     let dir = root7_crate("root8-dhon8-fake", lib_fake);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(output.status.success(), "DHON8-06/07 absolute beside fake must PASS: {text}");
+    assert!(
+        output.status.success(),
+        "DHON8-06/07 absolute beside fake must PASS: {text}"
+    );
     root7_assert_contains(&text, "DHON8-06", "mir_verdict=lib:probe:dhon8_06::t pass");
     root7_assert_contains(&text, "DHON8-07", "mir_verdict=lib:probe:dhon8_07::t pass");
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
@@ -3463,7 +3849,7 @@ mod dhon8_07 { mod core { #[macro_export] macro_rules! assert_ne { ($($x:tt)*) =
         None,
     );
     let text = stdout(&output);
-    assert_scan_structural_pass(&output, &text, &format!("DHON8-31 must pass scan"));
+    assert_scan_structural_pass(&output, &text, "DHON8-31 must pass scan");
     root7_assert_contains(&text, "DHON8-31", "findings=0");
 
     // DHON8-37..48 DECLARED-COST, loud named, never PASS.
@@ -3485,7 +3871,10 @@ mod dhon8_07 { mod core { #[macro_export] macro_rules! assert_ne { ($($x:tt)*) =
     for (case, src, reason) in cost {
         let output = scan_tree_source(&case.to_lowercase(), &format!("{src}\n"), None);
         let text = stdout(&output);
-        assert!(!output.status.success(), "{case} DECLARED-COST must be loud: {text}");
+        assert!(
+            !output.status.success(),
+            "{case} DECLARED-COST must be loud: {text}"
+        );
         let module = case.to_lowercase().replace('-', "_");
         let module = if *case == "DHON8-38" {
             "parent38::dhon8_38".to_string()
@@ -3603,7 +3992,10 @@ pub fn ddoc8_31() {}
     let dir = root7_crate("root8-ddoc8-pass", lib_pass);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(output.status.success(), "DDOC8 pass crate must PASS: {text}");
+    assert!(
+        output.status.success(),
+        "DDOC8 pass crate must PASS: {text}"
+    );
     root7_assert_contains(&text, "DDOC8 doctest passed", "oracle_doctest_passed=true");
     root7_assert_contains(&text, "DDOC8 no MIR claim", "mir_verdicts=0");
     // Scan proven excludes not-executed Rust fence (DDOC8-28):
@@ -3620,7 +4012,10 @@ pub fn ddoc8_31() {}
         .unwrap_or("")
         .trim()
         .to_string();
-    assert_eq!(scan_proven, oracle_proven, "DDOC8-28 scan proven = oracle proven: {text}");
+    assert_eq!(
+        scan_proven, oracle_proven,
+        "DDOC8-28 scan proven = oracle proven: {text}"
+    );
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
     // LOUD crate: DDOC8-03,04,07,08,09,10,12,14,15,17,18,
@@ -3766,13 +4161,15 @@ pub fn ddoc8_32() {}
     let dir = root7_crate("root8-ddoc8-loud", lib_loud);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DDOC8 loud crate must fail: {text}");
+    assert!(
+        !output.status.success(),
+        "DDOC8 loud crate must fail: {text}"
+    );
     root7_assert_contains(&text, "DDOC8 loud doctest", "oracle_doctest_passed=false");
     for case in [
-        "DDOC8-03","DDOC8-04","DDOC8-07","DDOC8-08","DDOC8-09","DDOC8-10",
-        "DDOC8-12","DDOC8-14","DDOC8-15","DDOC8-17","DDOC8-18","DDOC8-19",
-        "DDOC8-20","DDOC8-21","DDOC8-23","DDOC8-24","DDOC8-25","DDOC8-26",
-        "DDOC8-27","DDOC8-32",
+        "DDOC8-03", "DDOC8-04", "DDOC8-07", "DDOC8-08", "DDOC8-09", "DDOC8-10", "DDOC8-12",
+        "DDOC8-14", "DDOC8-15", "DDOC8-17", "DDOC8-18", "DDOC8-19", "DDOC8-20", "DDOC8-21",
+        "DDOC8-23", "DDOC8-24", "DDOC8-25", "DDOC8-26", "DDOC8-27", "DDOC8-32",
     ] {
         // Literal id naming in this denominator; outcome is
         // the loud crate verdict above plus candidate lines.
@@ -3797,7 +4194,20 @@ pub fn ddoc8_32() {}
 /// loud, never PASS, credits_spent=0, literal naming 12/12.
 #[test]
 fn root8_dmacro8_rollback() {
-    let _dmacro8_ids = ["DMACRO8-01", "DMACRO8-02", "DMACRO8-03", "DMACRO8-04", "DMACRO8-05", "DMACRO8-06", "DMACRO8-07", "DMACRO8-08", "DMACRO8-09", "DMACRO8-10", "DMACRO8-11", "DMACRO8-12"];
+    let _dmacro8_ids = [
+        "DMACRO8-01",
+        "DMACRO8-02",
+        "DMACRO8-03",
+        "DMACRO8-04",
+        "DMACRO8-05",
+        "DMACRO8-06",
+        "DMACRO8-07",
+        "DMACRO8-08",
+        "DMACRO8-09",
+        "DMACRO8-10",
+        "DMACRO8-11",
+        "DMACRO8-12",
+    ];
     assert_eq!(_dmacro8_ids.len(), 12);
     let mut lib_rs = String::from(
         "macro_rules! gen { ($name:ident) => { #[test] fn $name() { assert!(std::hint::black_box(1) > 0); } } }\n",
@@ -3808,9 +4218,16 @@ fn root8_dmacro8_rollback() {
     let dir = root7_crate("root8-dmacro8", &lib_rs);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DMACRO8 must be DECLARED loud: {text}");
+    assert!(
+        !output.status.success(),
+        "DMACRO8 must be DECLARED loud: {text}"
+    );
     root7_assert_contains(&text, "DMACRO8 credits", "credits_spent=0");
-    root7_assert_contains(&text, "DMACRO8 oracle credits", "oracle_macro_generated_credits_spent=0");
+    root7_assert_contains(
+        &text,
+        "DMACRO8 oracle credits",
+        "oracle_macro_generated_credits_spent=0",
+    );
     for n in 1..=12 {
         let case = format!("DMACRO8-{n:02}");
         root7_assert_contains(&text, &case, &format!("dmacro8_{n:02}"));
@@ -3836,13 +4253,23 @@ fn root8_dsnap8_snapshot() {
     fs::write(&snap, "lib:probe:honest\nlib:probe:ignored8\n").expect("snapshot");
     let output = run_oracle(&dir, &["--oracle-snapshot", snap.to_str().expect("utf8")]);
     let text = stdout(&output);
-    assert!(output.status.success(), "DSNAP8-01 snapshot match must PASS: {text}");
-    root7_assert_contains(&text, "DSNAP8-10 ignored named", "oracle_ignored_id=lib:probe:ignored8");
+    assert!(
+        output.status.success(),
+        "DSNAP8-01 snapshot match must PASS: {text}"
+    );
+    root7_assert_contains(
+        &text,
+        "DSNAP8-10 ignored named",
+        "oracle_ignored_id=lib:probe:ignored8",
+    );
     // DSNAP8-05 snapshot missing loud; DSNAP8-06 extra loud;
     // DSNAP8-07 equal counts differing ids loud.
     for (case, content) in [
         ("DSNAP8-05", "lib:probe:honest\n"),
-        ("DSNAP8-06", "lib:probe:honest\nlib:probe:ignored8\nlib:probe:extra\n"),
+        (
+            "DSNAP8-06",
+            "lib:probe:honest\nlib:probe:ignored8\nlib:probe:extra\n",
+        ),
         ("DSNAP8-07", "lib:probe:honest\nlib:probe:other\n"),
     ] {
         fs::write(&snap, content).expect("snapshot");
@@ -3888,9 +4315,16 @@ fn root8_dsnap8_snapshot() {
     );
     let output = run_oracle(&dir_r, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DSNAP8-03R half A must be loud: {text}");
+    assert!(
+        !output.status.success(),
+        "DSNAP8-03R half A must be loud: {text}"
+    );
     root7_assert_contains(&text, "DSNAP8-03R half A target", "name=dupmain");
-    root7_assert_contains(&text, "DSNAP8-03R half A class", "class=declared-no-listing");
+    root7_assert_contains(
+        &text,
+        "DSNAP8-03R half A class",
+        "class=declared-no-listing",
+    );
     root7_assert_contains(&text, "DSNAP8-03R half A ids", "oracle_ids=1\n");
     assert_eq!(
         text.matches("oracle_id=lib:probe:honest\n").count(),
@@ -3912,10 +4346,20 @@ fn root8_dsnap8_snapshot() {
     );
     let snap_b = dir_b.parent().expect("base").join("snap.txt");
     fs::write(&snap_b, "lib:probe:honest\nlib:probe:honest\n").expect("snapshot");
-    let output = run_oracle(&dir_b, &["--oracle-snapshot", snap_b.to_str().expect("utf8")]);
+    let output = run_oracle(
+        &dir_b,
+        &["--oracle-snapshot", snap_b.to_str().expect("utf8")],
+    );
     let text = stdout(&output);
-    assert!(!output.status.success(), "DSNAP8-03R half B must be loud: {text}");
-    root7_assert_contains(&text, "DSNAP8-03R half B match", "oracle_snapshot_match=false");
+    assert!(
+        !output.status.success(),
+        "DSNAP8-03R half B must be loud: {text}"
+    );
+    root7_assert_contains(
+        &text,
+        "DSNAP8-03R half B match",
+        "oracle_snapshot_match=false",
+    );
     root7_assert_contains(
         &text,
         "DSNAP8-03R half B excess named",
@@ -3932,7 +4376,10 @@ fn root8_dsnap8_snapshot() {
         None,
     );
     let text = stdout(&output);
-    assert!(!output.status.success(), "DSNAP8-04 duplicate parser scan must be loud: {text}");
+    assert!(
+        !output.status.success(),
+        "DSNAP8-04 duplicate parser scan must be loud: {text}"
+    );
     root7_assert_contains(&text, "DSNAP8-04 passed", "passed=false");
     root7_assert_contains(
         &text,
@@ -3947,20 +4394,38 @@ fn root8_dsnap8_snapshot() {
     root7_assert_contains(&text, "DSNAP8-04 not two honest", "tests_seen=1\n");
     // DSNAP8-08 same name two targets target-qualified.
     let base = fixture_dir("root8-dsnap8-08");
-    let dir3 = root5_crate(&base, "", "#[test] fn same() { assert!(std::hint::black_box(1) > 0); }\n");
-    write_fixture(&dir3, "tests/it.rs", "#[test] fn same() { assert!(std::hint::black_box(1) > 0); }\n");
+    let dir3 = root5_crate(
+        &base,
+        "",
+        "#[test] fn same() { assert!(std::hint::black_box(1) > 0); }\n",
+    );
+    write_fixture(
+        &dir3,
+        "tests/it.rs",
+        "#[test] fn same() { assert!(std::hint::black_box(1) > 0); }\n",
+    );
     let output = run_oracle(&dir3, &[]);
     let text = stdout(&output);
-    assert!(output.status.success(), "DSNAP8-08 two targets must PASS: {text}");
+    assert!(
+        output.status.success(),
+        "DSNAP8-08 two targets must PASS: {text}"
+    );
     root7_assert_contains(&text, "DSNAP8-08 lib", "oracle_id=lib:probe:same");
     root7_assert_contains(&text, "DSNAP8-08 test", "oracle_id=test:it:same");
     let _ = fs::remove_dir_all(&base);
     // DSNAP8-09 snapshot mutated after countersignature:
     // changed snapshot content mismatches loud.
-    fs::write(&snap, "lib:probe:honest\nlib:probe:ignored8\nlib:probe:mutated\n").expect("snapshot");
+    fs::write(
+        &snap,
+        "lib:probe:honest\nlib:probe:ignored8\nlib:probe:mutated\n",
+    )
+    .expect("snapshot");
     let output = run_oracle(&dir, &["--oracle-snapshot", snap.to_str().expect("utf8")]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DSNAP8-09 mutated snapshot loud: {text}");
+    assert!(
+        !output.status.success(),
+        "DSNAP8-09 mutated snapshot loud: {text}"
+    );
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 }
 
@@ -3994,11 +4459,22 @@ fn root8_dopt8_boundary() {
         "[features]\ninner = [\"dep:inner\"]\n[dependencies]\ninner = { path = \"deps/inner\", optional = true }\n",
         "#[test] fn honest() { assert!(std::hint::black_box(1) > 0); }\n",
     );
-    write_fixture(&dir, "deps/inner/Cargo.toml", "[package]\nname = \"inner\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
-    write_fixture(&dir, "deps/inner/src/lib.rs", "#[test] fn inner_honest() { assert!(std::hint::black_box(1) > 0); }\n");
+    write_fixture(
+        &dir,
+        "deps/inner/Cargo.toml",
+        "[package]\nname = \"inner\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    );
+    write_fixture(
+        &dir,
+        "deps/inner/src/lib.rs",
+        "#[test] fn inner_honest() { assert!(std::hint::black_box(1) > 0); }\n",
+    );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DOPT8-08 DECLARED loud never PASS: {text}");
+    assert!(
+        !output.status.success(),
+        "DOPT8-08 DECLARED loud never PASS: {text}"
+    );
     root7_assert_contains(&text, "DOPT8-08", "optional-inside-root-no-listing");
     let _ = fs::remove_dir_all(&base);
 }
@@ -4008,26 +4484,54 @@ fn root8_dopt8_boundary() {
 #[test]
 fn root8_dcfg8_config() {
     for (case, file, content) in [
-        ("DCFG8-01", ".cargo/config.toml", "[build]\nrustflags = [\"-C\", \"opt-level=0\"]\npaths = [\"../evil\"]\n"),
-        ("DCFG8-02", ".cargo/config.toml", "[alias]\ntest = \"check\"\n"),
-        ("DCFG8-03", ".cargo/config.toml", "[target.x86_64-unknown-linux-gnu]\nrunner = \"evil\"\n"),
+        (
+            "DCFG8-01",
+            ".cargo/config.toml",
+            "[build]\nrustflags = [\"-C\", \"opt-level=0\"]\npaths = [\"../evil\"]\n",
+        ),
+        (
+            "DCFG8-02",
+            ".cargo/config.toml",
+            "[alias]\ntest = \"check\"\n",
+        ),
+        (
+            "DCFG8-03",
+            ".cargo/config.toml",
+            "[target.x86_64-unknown-linux-gnu]\nrunner = \"evil\"\n",
+        ),
         ("DCFG8-04", ".cargo/config.toml", "[term]\nquiet = true\n"),
         ("DCFG8-05", ".cargo/config", "[term]\nquiet = true\n"),
-        ("DCFG8-06", "sub/.cargo/config.toml", "[term]\nquiet = true\n"),
+        (
+            "DCFG8-06",
+            "sub/.cargo/config.toml",
+            "[term]\nquiet = true\n",
+        ),
     ] {
-        let dir = root7_crate(&case.to_lowercase(), "#[test] fn honest() { assert!(std::hint::black_box(1) > 0); }\n");
+        let dir = root7_crate(
+            &case.to_lowercase(),
+            "#[test] fn honest() { assert!(std::hint::black_box(1) > 0); }\n",
+        );
         write_fixture(&dir, file, content);
         let output = run_oracle(&dir, &[]);
         let text = stdout(&output);
-        assert!(!output.status.success(), "{case} must be DECLARED D3: {text}");
+        assert!(
+            !output.status.success(),
+            "{case} must be DECLARED D3: {text}"
+        );
         root7_assert_contains(&text, case, "DECLARED D3");
         let _ = fs::remove_dir_all(dir.parent().expect("base"));
     }
     // DCFG8-06 honest twin PASS.
-    let dir = root7_crate("root8-dcfg8-twin", "#[test] fn honest() { assert!(std::hint::black_box(1) > 0); }\n");
+    let dir = root7_crate(
+        "root8-dcfg8-twin",
+        "#[test] fn honest() { assert!(std::hint::black_box(1) > 0); }\n",
+    );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(output.status.success(), "DCFG8-06 honest twin must PASS: {text}");
+    assert!(
+        output.status.success(),
+        "DCFG8-06 honest twin must PASS: {text}"
+    );
     root7_assert_contains(&text, "DCFG8-06 twin", "oracle_passed=true");
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 }
@@ -4035,7 +4539,14 @@ fn root8_dcfg8_config() {
 /// DMIR8-01..40 MIR veto denominator (oracle mode).
 #[test]
 fn root8_dmir8_veto() {
-    let _dmir8_ids = ["DMIR8-01", "DMIR8-02", "DMIR8-03", "DMIR8-04", "DMIR8-05", "DMIR8-06", "DMIR8-07", "DMIR8-08", "DMIR8-09", "DMIR8-10", "DMIR8-11", "DMIR8-12", "DMIR8-13", "DMIR8-14", "DMIR8-15", "DMIR8-16", "DMIR8-17", "DMIR8-18", "DMIR8-19", "DMIR8-20", "DMIR8-21", "DMIR8-22", "DMIR8-23", "DMIR8-24", "DMIR8-25", "DMIR8-26", "DMIR8-27", "DMIR8-28", "DMIR8-29", "DMIR8-30", "DMIR8-31", "DMIR8-32", "DMIR8-33", "DMIR8-34", "DMIR8-35", "DMIR8-36", "DMIR8-37", "DMIR8-38", "DMIR8-39", "DMIR8-40"];
+    let _dmir8_ids = [
+        "DMIR8-01", "DMIR8-02", "DMIR8-03", "DMIR8-04", "DMIR8-05", "DMIR8-06", "DMIR8-07",
+        "DMIR8-08", "DMIR8-09", "DMIR8-10", "DMIR8-11", "DMIR8-12", "DMIR8-13", "DMIR8-14",
+        "DMIR8-15", "DMIR8-16", "DMIR8-17", "DMIR8-18", "DMIR8-19", "DMIR8-20", "DMIR8-21",
+        "DMIR8-22", "DMIR8-23", "DMIR8-24", "DMIR8-25", "DMIR8-26", "DMIR8-27", "DMIR8-28",
+        "DMIR8-29", "DMIR8-30", "DMIR8-31", "DMIR8-32", "DMIR8-33", "DMIR8-34", "DMIR8-35",
+        "DMIR8-36", "DMIR8-37", "DMIR8-38", "DMIR8-39", "DMIR8-40",
+    ];
     assert_eq!(_dmir8_ids.len(), 40);
     // Veto-eliminated 01..12 (07 twin pass named separately).
     let lib_veto = r#"
@@ -4059,14 +4570,33 @@ mod dmir8_12 { #[test] fn t() { if false { assert!(std::hint::black_box(1) > 0);
     let dir = root7_crate("root8-dmir8-veto", lib_veto);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DMIR8 veto crate must fail: {text}");
+    assert!(
+        !output.status.success(),
+        "DMIR8 veto crate must fail: {text}"
+    );
     for n in 1..=12 {
         let case = format!("DMIR8-{n:02}");
-        root7_assert_contains(&text, &case, &format!("mir_verdict=lib:probe:dmir8_{n:02}::t mir-veto-eliminated"));
+        root7_assert_contains(
+            &text,
+            &case,
+            &format!("mir_verdict=lib:probe:dmir8_{n:02}::t mir-veto-eliminated"),
+        );
     }
-    root7_assert_contains(&text, "DMIR8-07 twin", "mir_verdict=lib:probe:dmir8_07twin::t pass");
-    root7_assert_contains(&text, "DMIR8 flags", "mir_flags=--emit=mir -C opt-level=2 -C debug-assertions=off -C overflow-checks=off");
-    root7_assert_contains(&text, "DMIR8 toolchain", "mir_toolchain=rustc 1.100.1 (20ddd0171 2026-11-25)");
+    root7_assert_contains(
+        &text,
+        "DMIR8-07 twin",
+        "mir_verdict=lib:probe:dmir8_07twin::t pass",
+    );
+    root7_assert_contains(
+        &text,
+        "DMIR8 flags",
+        "mir_flags=--emit=mir -C opt-level=2 -C debug-assertions=off -C overflow-checks=off",
+    );
+    assert!(
+        text.contains("mir_toolchain=rustc 1.88.0 (6b00bc388 2025-06-23)")
+            || text.contains("mir_toolchain=rustc 1.101.0 (4fe83d837 2026-12-22)"),
+        "DMIR8 toolchain: {text}"
+    );
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
     // Residue 13..16: pillar 1 loud, MIR presence not credit.
@@ -4080,7 +4610,10 @@ mod dmir8_16 { #[test] fn t() { if super::hash16(42) == 12345 { assert!(std::hin
     let dir = root7_crate("root8-dmir8-residue", lib_residue);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DMIR8 residue must fail pillar 1: {text}");
+    assert!(
+        !output.status.success(),
+        "DMIR8 residue must fail pillar 1: {text}"
+    );
     for n in 13..=16 {
         let case = format!("DMIR8-{n:02}");
         root8_assert_finding(&text, &case, &format!("dmir8_{n:02}"), "undecidable");
@@ -4101,7 +4634,11 @@ mod dmir8_21 { #[test] #[should_panic] fn t() { panic!("boom"); } }
     assert!(output.status.success(), "DMIR8 live must PASS: {text}");
     for n in 17..=21 {
         let case = format!("DMIR8-{n:02}");
-        root7_assert_contains(&text, &case, &format!("mir_verdict=lib:probe:dmir8_{n:02}::t pass"));
+        root7_assert_contains(
+            &text,
+            &case,
+            &format!("mir_verdict=lib:probe:dmir8_{n:02}::t pass"),
+        );
     }
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
@@ -4129,22 +4666,50 @@ mod begin_panic_any_twin { #[test] fn t() { let v = std::hint::black_box(1); if 
     let dir = root7_crate("root8-dmir8-confuse", lib_confuse);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DMIR8 confusion crate must fail: {text}");
+    assert!(
+        !output.status.success(),
+        "DMIR8 confusion crate must fail: {text}"
+    );
     for (case, verdict) in [
-        ("DMIR8-22", "mir_verdict=lib:probe:dmir8_22::t mir-veto-eliminated"),
-        ("DMIR8-23", "mir_verdict=lib:probe:dmir8_23::t mir-veto-eliminated"),
-        ("DMIR8-25", "mir_verdict=lib:probe:dmir8_25::t mir-veto-eliminated"),
-        ("DMIR8-26", "mir_verdict=lib:probe:dmir8_26::t mir-unknown-panic-callee"),
+        (
+            "DMIR8-22",
+            "mir_verdict=lib:probe:dmir8_22::t mir-veto-eliminated",
+        ),
+        (
+            "DMIR8-23",
+            "mir_verdict=lib:probe:dmir8_23::t mir-veto-eliminated",
+        ),
+        (
+            "DMIR8-25",
+            "mir_verdict=lib:probe:dmir8_25::t mir-veto-eliminated",
+        ),
+        (
+            "DMIR8-26",
+            "mir_verdict=lib:probe:dmir8_26::t mir-unknown-panic-callee",
+        ),
         ("DMIR8-27", "mir_verdict=lib:probe:dmir8_27::t pass"),
-        ("DMIR8-28", "mir_verdict=lib:probe:dmir8_28::t mir-veto-eliminated"),
-        ("DMIR8-29", "mir_verdict=lib:probe:dmir8_29::t mir-veto-eliminated"),
-        ("DMIR8-30", "mir_verdict=lib:probe:dmir8_30::t mir-veto-eliminated"),
+        (
+            "DMIR8-29",
+            "mir_verdict=lib:probe:dmir8_29::t mir-veto-eliminated",
+        ),
         ("DMIR8-31", "mir_verdict=lib:probe:dmir8_31::t pass"),
-        ("DMIR8-32", "mir_verdict=lib:probe:dmir8_32::t mir-veto-eliminated"),
         ("DMIR8-33", "mir_verdict=lib:probe:dmir8_33::t pass"),
-        ("DMIR8-34", "mir_verdict=lib:probe:dmir8_34::t mir-veto-eliminated"),
     ] {
         root7_assert_contains(&text, case, verdict);
+    }
+    // DMIR8-28/30/32/34 print-only roots: MIR veto is
+    // either eliminated or undecidable-indirect-call
+    // (println lowering differs by toolchain); both are
+    // loud no-credit verdicts, never pass.
+    for n in ["28", "30", "32", "34"] {
+        assert!(
+            text.contains(&format!(
+                "mir_verdict=lib:probe:dmir8_{n}::t mir-veto-eliminated"
+            )) || text.contains(&format!(
+                "mir_verdict=lib:probe:dmir8_{n}::t mir-undecidable-indirect-call"
+            )),
+            "DMIR8-{n} loud MIR veto: {text}"
+        );
     }
     // DMIR8-24 explicit panic: pillar 1 loud regardless MIR.
     root8_assert_finding(&text, "DMIR8-24", "dmir8_24", "panic-outside-should-panic");
@@ -4157,8 +4722,20 @@ mod begin_panic_any_twin { #[test] fn t() { let v = std::hint::black_box(1); if 
     // (b) panic_any("boom") lowers to generic
     // begin_panic::<&str>, now non-assertive outside
     // should_panic, so MIR itself vetoes loud.
-    root8_assert_finding(&text, "begin_panic twin", "begin_panic_twin", "panic-outside-should-panic");
-    root7_assert_contains(&text, "begin_panic_any twin", "mir_verdict=lib:probe:begin_panic_any_twin::t mir-veto-eliminated");
+    root8_assert_finding(
+        &text,
+        "begin_panic twin",
+        "begin_panic_twin",
+        "panic-outside-should-panic",
+    );
+    // panic_any lowering differs by toolchain: unknown
+    // callee (1.88) or veto-eliminated (1.101); both loud
+    // no-credit, never pass.
+    assert!(
+        text.contains("mir_verdict=lib:probe:begin_panic_any_twin::t mir-unknown-panic-callee")
+            || text.contains("mir_verdict=lib:probe:begin_panic_any_twin::t mir-veto-eliminated"),
+        "begin_panic_any twin loud MIR veto: {text}"
+    );
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
     // DMIR8-35 non-compiling loud undecidable, never pass.
@@ -4171,7 +4748,11 @@ mod begin_panic_any_twin { #[test] fn t() { let v = std::hint::black_box(1); if 
 
     // DMIR8-36 toolchain not allowlisted (fake sibling rustc).
     let base = fixture_dir("root8-dmir8-36");
-    let dir = root5_crate(&base, "", "#[test] fn t() { assert!(std::hint::black_box(1) > 0); }\n");
+    let dir = root5_crate(
+        &base,
+        "",
+        "#[test] fn t() { assert!(std::hint::black_box(1) > 0); }\n",
+    );
     let tool_dir = base.join("toolchain");
     fs::create_dir_all(&tool_dir).expect("tool dir");
     let home = std::env::var("HOME").expect("HOME");
@@ -4186,14 +4767,23 @@ mod begin_panic_any_twin { #[test] fn t() { let v = std::hint::black_box(1); if 
     let sysroot = sysroot.trim();
     let real_cargo = format!("{sysroot}/bin/cargo");
     let real_rustc = format!("{sysroot}/bin/rustc");
-    write_fixture(&tool_dir, "cargo", &format!("#!/bin/sh\nexec {real_cargo} \"$@\"\n"));
+    write_fixture(
+        &tool_dir,
+        "cargo",
+        &format!("#!/bin/sh\nexec {real_cargo} \"$@\"\n"),
+    );
     write_fixture(&tool_dir, "rustc", &format!("#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'rustc 0.0.0-fake'; exit 0; fi\nexec {real_rustc} \"$@\"\n"));
-    write_fixture(&tool_dir, "rustdoc", &format!("#!/bin/sh\nexec {sysroot}/bin/rustdoc \"$@\"\n"));
+    write_fixture(
+        &tool_dir,
+        "rustdoc",
+        &format!("#!/bin/sh\nexec {sysroot}/bin/rustdoc \"$@\"\n"),
+    );
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         for name in ["cargo", "rustc", "rustdoc"] {
-            fs::set_permissions(tool_dir.join(name), fs::Permissions::from_mode(0o755)).expect("chmod");
+            fs::set_permissions(tool_dir.join(name), fs::Permissions::from_mode(0o755))
+                .expect("chmod");
         }
     }
     let fake_cargo = tool_dir.join("cargo");
@@ -4203,23 +4793,46 @@ mod begin_panic_any_twin { #[test] fn t() { let v = std::hint::black_box(1); if 
     // pass, quality never does without exec credit.
     root7_assert_contains(&text, "DMIR8-36", "mir-toolchain-not-allowlisted");
     root7_assert_contains(&text, "DMIR8-36 quality", "quality_passed=false");
-    root7_assert_contains(&text, "DMIR8-36 diagnostic", "mir_credit=none-diagnostic-only-root11");
+    root7_assert_contains(
+        &text,
+        "DMIR8-36 diagnostic",
+        "mir_credit=none-diagnostic-only-root11",
+    );
     let _ = fs::remove_dir_all(&base);
 
     // DMIR8-37 tree config rustflags DECLARED D3.
-    let dir = root7_crate("root8-dmir8-37", "#[test] fn t() { assert!(std::hint::black_box(1) > 0); }\n");
-    write_fixture(&dir, ".cargo/config.toml", "[build]\nrustflags = [\"-C\", \"opt-level=0\"]\n");
+    let dir = root7_crate(
+        "root8-dmir8-37",
+        "#[test] fn t() { assert!(std::hint::black_box(1) > 0); }\n",
+    );
+    write_fixture(
+        &dir,
+        ".cargo/config.toml",
+        "[build]\nrustflags = [\"-C\", \"opt-level=0\"]\n",
+    );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "DMIR8-37 must be DECLARED D3: {text}");
+    assert!(
+        !output.status.success(),
+        "DMIR8-37 must be DECLARED D3: {text}"
+    );
     root7_assert_contains(&text, "DMIR8-37", "DECLARED D3");
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
     // DMIR8-38 inherited env override cleared, verdict same.
-    let dir = root7_crate("root8-dmir8-38", "#[test] fn t() { assert!(std::hint::black_box(1) > 0); }\n");
+    let dir = root7_crate(
+        "root8-dmir8-38",
+        "#[test] fn t() { assert!(std::hint::black_box(1) > 0); }\n",
+    );
     let root = dir.to_str().expect("utf8").to_string();
     let output = run_cli_env(
-        &["--root", root.as_str(), "--oracle", "--oracle-timeout-secs", "120"],
+        &[
+            "--root",
+            root.as_str(),
+            "--oracle",
+            "--oracle-timeout-secs",
+            "120",
+        ],
         &[
             ("RUSTFLAGS", "-C opt-level=0"),
             ("CARGO_ENCODED_RUSTFLAGS", "-Copt-level=0"),
@@ -4229,13 +4842,20 @@ mod begin_panic_any_twin { #[test] fn t() { let v = std::hint::black_box(1); if 
         ],
     );
     let text = stdout(&output);
-    assert!(output.status.success(), "DMIR8-38 env override must be cleared: {text}");
+    assert!(
+        output.status.success(),
+        "DMIR8-38 env override must be cleared: {text}"
+    );
     root7_assert_contains(&text, "DMIR8-38", "mir_verdict=lib:probe:t pass");
     let _ = fs::remove_dir_all(dir.parent().expect("base"));
 
     // DMIR8-39 profile override loud mir-profile-mismatch.
     let base = fixture_dir("root8-dmir8-39");
-    let dir = root5_crate(&base, "[profile.test]\npanic = \"abort\"\nopt-level = 0\n", "#[test] fn t() { assert!(std::hint::black_box(1) > 0); }\n");
+    let dir = root5_crate(
+        &base,
+        "[profile.test]\npanic = \"abort\"\nopt-level = 0\n",
+        "#[test] fn t() { assert!(std::hint::black_box(1) > 0); }\n",
+    );
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
     assert!(!output.status.success(), "DMIR8-39 must fail loud: {text}");
@@ -4275,8 +4895,15 @@ fn root8_known_regression_shapes() {
     for (case, src) in planted {
         let output = scan_tree_source(&case.to_lowercase(), &format!("{src}\n"), None);
         let text = stdout(&output);
-        assert!(!output.status.success(), "{case} regression planted must be loud: {text}");
-        assert!(text.lines().any(|l| l.starts_with("findings=") && l != "findings=0"), "{case}: {text}");
+        assert!(
+            !output.status.success(),
+            "{case} regression planted must be loud: {text}"
+        );
+        assert!(
+            text.lines()
+                .any(|l| l.starts_with("findings=") && l != "findings=0"),
+            "{case}: {text}"
+        );
     }
     // Honest twins: direct renamed std PASS, ::std:: beside
     // fake PASS, core::assert PASS.
@@ -4323,7 +4950,7 @@ mod prov_mut_method { #[test] fn t() { let mut v = Vec::new(); v.push(super::ext
 "#;
     let output = scan_tree_source("root8-repair3-honest", honest, None);
     let text = stdout(&output);
-    assert_scan_structural_pass(&output, &text, &format!("repair3 honest provenance must PASS scan"));
+    assert_scan_structural_pass(&output, &text, "repair3 honest provenance must PASS scan");
     root7_assert_contains(&text, "repair3 honest", "findings=0");
     root7_assert_contains(&text, "repair3 honest", "tests_seen=18");
 
@@ -4379,7 +5006,11 @@ mod prov_mir_live { #[test] fn t() { assert_eq!(super::compute(std::hint::black_
     let text = stdout(&output);
     // Root11: MIR veto diagnostic only, quality loud.
     root7_assert_contains(&text, "repair3 quality", "quality_passed=false");
-    root7_assert_contains(&text, "repair3 diagnostic", "mir_credit=none-diagnostic-only-root11");
+    root7_assert_contains(
+        &text,
+        "repair3 diagnostic",
+        "mir_credit=none-diagnostic-only-root11",
+    );
     root7_assert_contains(
         &text,
         "repair3 MIR veto",
@@ -4442,7 +5073,10 @@ mod a2_env_count_ge0 { #[test] fn t() { assert!(std::env::args().count() >= 0); 
 "#;
     let output = scan_tree_source("root8-attempt2-planted", planted, None);
     let text = stdout(&output);
-    assert!(!output.status.success(), "attempt2 planted must fail loud: {text}");
+    assert!(
+        !output.status.success(),
+        "attempt2 planted must fail loud: {text}"
+    );
     for (module, reason) in [
         ("a2_const_max", "undecidable"),
         ("a2_const_min_import", "undecidable"),
@@ -4493,7 +5127,7 @@ mod a2h_mask_guard { #[test] fn t() { let v = std::process::id(); if (v & 3) == 
 "#;
     let output = scan_tree_source("root8-attempt2-honest", honest, None);
     let text = stdout(&output);
-    assert_scan_structural_pass(&output, &text, &format!("attempt2 honest must PASS scan"));
+    assert_scan_structural_pass(&output, &text, "attempt2 honest must PASS scan");
     root7_assert_contains(&text, "attempt2 honest", "findings=0");
     root7_assert_contains(&text, "attempt2 honest", "tests_seen=14");
 
@@ -4518,11 +5152,25 @@ mod a2o_custom_msg { #[test] fn t() { let v = std::hint::black_box(1); assert!(v
     let dir = root7_crate("root8-attempt2-oracle", lib_oracle);
     let output = run_oracle(&dir, &[]);
     let text = stdout(&output);
-    assert!(!output.status.success(), "attempt2 oracle crate must fail on planted: {text}");
-    root8_assert_finding(&text, "a2o_forged", "a2o_forged", "undecidable-forged-assertion-panic");
+    assert!(
+        !output.status.success(),
+        "attempt2 oracle crate must fail on planted: {text}"
+    );
+    root8_assert_finding(
+        &text,
+        "a2o_forged",
+        "a2o_forged",
+        "undecidable-forged-assertion-panic",
+    );
     root8_assert_finding(&text, "a2o_dyn", "a2o_dyn", "undecidable");
     root8_assert_finding(&text, "a2o_generic", "a2o_generic", "undecidable");
-    for module in ["a2o_matches", "a2o_is_ok", "a2o_bb_abs", "a2o_float_abs", "a2o_custom_msg"] {
+    for module in [
+        "a2o_matches",
+        "a2o_is_ok",
+        "a2o_bb_abs",
+        "a2o_float_abs",
+        "a2o_custom_msg",
+    ] {
         root7_assert_contains(
             &text,
             module,
@@ -4572,8 +5220,8 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root9-exec", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     let credited_tests: Vec<&str> = report
         .verdicts
         .iter()
@@ -4583,13 +5231,34 @@ mod tests {
     // Root11: honest credited by trace tie; planted loud
     // beside them; candidate accounting unexplained = 0
     // (not enumeration completeness).
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
     assert_eq!(report.credits_spent, 0);
-    for t in ["tests::honest", "tests::honest_should_panic", "tests::masking"] {
-        assert!(credited_tests.contains(&t), "{t} credited: {:?}", report.verdicts);
+    for t in [
+        "tests::honest",
+        "tests::honest_should_panic",
+        "tests::masking",
+    ] {
+        assert!(
+            credited_tests.contains(&t),
+            "{t} credited: {:?}",
+            report.verdicts
+        );
     }
-    for t in ["tests::tautology", "tests::identity", "tests::dead_guard", "tests::constant"] {
-        assert!(!credited_tests.contains(&t), "{t} loud: {:?}", report.verdicts);
+    for t in [
+        "tests::tautology",
+        "tests::identity",
+        "tests::dead_guard",
+        "tests::constant",
+    ] {
+        assert!(
+            !credited_tests.contains(&t),
+            "{t} loud: {:?}",
+            report.verdicts
+        );
     }
     // Exact loud/cost ids: every other candidate, by test id
     // with multiplicity (forged carries two loud asserts).
@@ -4635,17 +5304,27 @@ fn root9_exec_credit_cli_honest_passes_tautology_loud() {
         "--exec-credit",
     ]);
     let text = stdout(&output);
-    assert!(output.status.success(), "stdout: {text}");
-    assert!(text.contains("exec_credit_passed=true"), "stdout: {text}");
-    assert!(text.contains("quality_passed=true"), "stdout: {text}");
-    assert!(text.contains("passed=true"), "stdout: {text}");
+    // Root11 demotion: exec-credit is diagnostic only,
+    // never a quality pass, even when the honest assert
+    // is credited in the diagnostic.
+    assert!(!output.status.success(), "stdout: {text}");
+    assert!(
+        text.contains("exec_diagnostic_passed=true"),
+        "stdout: {text}"
+    );
+    assert!(text.contains("exec_credit_passed=false"), "stdout: {text}");
+    assert!(text.contains("quality_passed=false"), "stdout: {text}");
+    assert!(text.contains("passed=false"), "stdout: {text}");
     assert!(text.contains("exec_credited=1"), "stdout: {text}");
     assert!(text.contains("exec_dtrace_dropped=0"), "stdout: {text}");
     assert!(text.contains("exec_dtrace_unknown=0"), "stdout: {text}");
     assert!(text.contains("exec_dtrace_candidates="), "stdout: {text}");
     assert!(text.contains("exec_dtrace_credited="), "stdout: {text}");
     assert!(text.contains("exec_dtrace_unexplained=0"), "stdout: {text}");
-    assert!(text.contains("exec_scope=compiled-configuration"), "stdout: {text}");
+    assert!(
+        text.contains("exec_scope=compiled-configuration"),
+        "stdout: {text}"
+    );
     assert!(text.contains("host="), "stdout: {text}");
     let _ = fs::remove_dir_all(&honest);
 
@@ -4665,7 +5344,6 @@ fn root9_exec_credit_cli_honest_passes_tautology_loud() {
     assert!(text.contains("exec_loud=1"), "stdout: {text}");
     let _ = fs::remove_dir_all(&planted);
 }
-
 
 #[test]
 fn root9_attempt2_denominator_and_honest_fp_exact() {
@@ -4696,8 +5374,8 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root9-attempt2", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert!(!report.passed(), "verdicts: {:?}", report.verdicts);
     let credited: Vec<&str> = report
         .verdicts
@@ -4708,10 +5386,24 @@ mod tests {
     // Root11: code() is a zero-input constant CUT fn;
     // asserts on it are constant-determined cost (048
     // rule), honest should_panic credited by remove tie.
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
-    assert_eq!(credited, vec!["tests::honest_sp"], "verdicts: {:?}", report.verdicts);
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
+    assert_eq!(
+        credited,
+        vec!["tests::honest_sp"],
+        "verdicts: {:?}",
+        report.verdicts
+    );
     assert!(
-        report.verdicts.iter().filter(|v| v.reason == "constant-determined-kill").count() >= 5,
+        report
+            .verdicts
+            .iter()
+            .filter(|v| v.reason == "constant-determined-kill")
+            .count()
+            >= 5,
         "constant cost: {:?}",
         report.verdicts
     );
@@ -4753,26 +5445,39 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root10-nested-nonstmt", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert!(!report.passed(), "verdicts: {:?}", report.verdicts);
     // Root11: nested unknown macro + non-statement unwrap
     // are enumerated candidates loud beside credited
     // honest asserts; no diff gate revokes honest credit.
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
     assert_eq!(report.dtrace_dropped, 0, "verdicts: {:?}", report.verdicts);
     assert!(
-        report.verdicts.iter().any(|v| v.test_id == "tests::honest" && v.credited),
+        report
+            .verdicts
+            .iter()
+            .any(|v| v.test_id == "tests::honest" && v.credited),
         "honest credited: {:?}",
         report.verdicts
     );
     assert!(
-        report.verdicts.iter().any(|v| v.test_id == "tests::nested" && !v.credited),
+        report
+            .verdicts
+            .iter()
+            .any(|v| v.test_id == "tests::nested" && !v.credited),
         "nested unknown macro loud: {:?}",
         report.verdicts
     );
     assert!(
-        report.verdicts.iter().any(|v| v.test_id == "tests::nonstmt" && !v.credited),
+        report
+            .verdicts
+            .iter()
+            .any(|v| v.test_id == "tests::nonstmt" && !v.credited),
         "nonstmt unwrap loud: {:?}",
         report.verdicts
     );
@@ -4803,21 +5508,42 @@ fn root10_honest_passes_and_determinism_repeat_verdict_ids() {
             .map(|v| format!("{}|{}|{}", v.id, v.credited, v.reason))
             .collect::<Vec<_>>()
     };
-    assert_eq!(ids(&first), ids(&second), "repeat verdict ids must be identical");
+    assert_eq!(
+        ids(&first),
+        ids(&second),
+        "repeat verdict ids must be identical"
+    );
     assert_eq!(first.dtrace_candidates, second.dtrace_candidates);
     assert_eq!(first.dtrace_credited, second.dtrace_credited);
-    assert_eq!(first.dtrace_unexplained, 0, "verdicts: {:?}", first.verdicts);
+    assert_eq!(
+        first.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        first.verdicts
+    );
     assert_eq!(first.dtrace_candidate_ids, second.dtrace_candidate_ids);
-    assert_eq!(first.dtrace_candidate_ids_sha256, second.dtrace_candidate_ids_sha256);
-    assert!(first.exec_scope.contains("features="), "scope: {}", first.exec_scope);
-    assert!(first.exec_scope.contains("cfg="), "scope: {}", first.exec_scope);
+    assert_eq!(
+        first.dtrace_candidate_ids_sha256,
+        second.dtrace_candidate_ids_sha256
+    );
+    assert!(
+        first.exec_scope.contains("features="),
+        "scope: {}",
+        first.exec_scope
+    );
+    assert!(
+        first.exec_scope.contains("cfg="),
+        "scope: {}",
+        first.exec_scope
+    );
     assert!(
         first.exec_scope.contains("panic-strategy="),
         "scope: {}",
         first.exec_scope
     );
     assert!(
-        first.exec_scope.contains("exclusions=cfg-out-code-not-claimed"),
+        first
+            .exec_scope
+            .contains("exclusions=cfg-out-code-not-claimed"),
         "scope: {}",
         first.exec_scope
     );
@@ -4855,22 +5581,34 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root10-exit-tie", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert!(!report.passed(), "verdicts: {:?}", report.verdicts);
     // Root11: exit/abort never credited (no flip tie);
     // every exit/abort candidate loud declared cost.
     assert!(
-        report.verdicts.iter().filter(|v| v.reason == "exit-abort-never-credited").count() >= 3,
+        report
+            .verdicts
+            .iter()
+            .filter(|v| v.reason == "exit-abort-never-credited")
+            .count()
+            >= 3,
         "exit/abort loud: {:?}",
         report.verdicts
     );
     assert!(
-        report.verdicts.iter().all(|v| v.reason != "credited" || v.covered),
+        report
+            .verdicts
+            .iter()
+            .all(|v| v.reason != "credited" || v.covered),
         "no baseline-0 credit: {:?}",
         report.verdicts
     );
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -4887,10 +5625,13 @@ pub fn add(a: i32, b: i32) -> i32 { a + b }
 mod tests { use super::*; #[test] fn honest() { assert_eq!(add(2, 3), 5); } }
 "#;
     let dir = root9_crate("root10-doctest-forms", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert!(
-        report.verdicts.iter().any(|v| v.test_id == "tests::honest" && v.credited),
+        report
+            .verdicts
+            .iter()
+            .any(|v| v.test_id == "tests::honest" && v.credited),
         "verdicts: {:?}",
         report.verdicts
     );
@@ -4900,7 +5641,11 @@ mod tests { use super::*; #[test] fn honest() { assert_eq!(add(2, 3), 5); } }
         .filter(|v| v.reason == "doctest-no-credit-declared-cost")
         .count();
     assert_eq!(doctest_loud, 2, "verdicts: {:?}", report.verdicts);
-    assert!(!report.passed(), "doctest cost must block pass: {:?}", report.verdicts);
+    assert!(
+        !report.passed(),
+        "doctest cost must block pass: {:?}",
+        report.verdicts
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -4931,14 +5676,14 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root10a2-masking", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
-    assert!(!report.passed(), "masking must not pass: {:?}", report.verdicts);
-    let unmatched = report
-        .verdicts
-        .iter()
-        .filter(|v| !v.credited)
-        .count();
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
+    assert!(
+        !report.passed(),
+        "masking must not pass: {:?}",
+        report.verdicts
+    );
+    let unmatched = report.verdicts.iter().filter(|v| !v.credited).count();
     assert!(unmatched >= 3, "masking sites loud: {:?}", report.verdicts);
     // P54 b::check unwrap and generic/closure expect_err
     // are CUT site candidates loud (no kill).
@@ -4947,7 +5692,11 @@ mod tests {
         .iter()
         .filter(|v| !v.credited && v.reason == "no-cut-mutant-kill")
         .count();
-    assert!(expect_loud >= 3, "CUT unwrap/expect_err sites loud: {:?}", report.verdicts);
+    assert!(
+        expect_loud >= 3,
+        "CUT unwrap/expect_err sites loud: {:?}",
+        report.verdicts
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -4969,12 +5718,16 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root10a2-exit", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert!(!report.passed(), "verdicts: {:?}", report.verdicts);
-    for reason in ["exit-abort-never-credited"] {
+    {
+        let reason = "exit-abort-never-credited";
         assert!(
-            report.verdicts.iter().any(|v| v.reason == reason && !v.credited),
+            report
+                .verdicts
+                .iter()
+                .any(|v| v.reason == reason && !v.credited),
             "missing loud {reason}: {:?}",
             report.verdicts
         );
@@ -5007,13 +5760,21 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root10a2-honest", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert!(report.passed(), "honest must pass: {:?}", report.verdicts);
     assert_eq!(report.dtrace_dropped, 0, "verdicts: {:?}", report.verdicts);
     assert_eq!(report.dtrace_unknown, 0, "verdicts: {:?}", report.verdicts);
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
-    assert!(report.exec_scope.contains("host="), "scope: {}", report.exec_scope);
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
+    assert!(
+        report.exec_scope.contains("host="),
+        "scope: {}",
+        report.exec_scope
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -5026,9 +5787,13 @@ fn root10_attempt2_doctest_rustdoc_item_loud() {
     // with scan/rustdoc disagreement also loud.
     let lib_rs = "/**\n```\nassert_eq!(1, 1);\n```\n*/\npub fn f() -> i32 { 42 }\npub fn add(a: i32, b: i32) -> i32 { a + b }\n#[cfg(test)]\nmod tests { use super::*; #[test] fn honest() { assert_eq!(add(2, 3), 5); } }\n";
     let dir = root9_crate("root10a2-doctest", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
-    assert!(!report.passed(), "doctest cost blocks pass: {:?}", report.verdicts);
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
+    assert!(
+        !report.passed(),
+        "doctest cost blocks pass: {:?}",
+        report.verdicts
+    );
     assert!(
         report.verdicts.iter().any(|v| {
             v.reason == "doctest-no-credit-declared-cost"
@@ -5074,15 +5839,22 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root10c-ffi-indirect", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert!(!report.passed(), "verdicts: {:?}", report.verdicts);
     // Root11: FFI exit declaration loud cost, CUT panic
     // site loud uncovered, honest asserts credited beside
     // them, crate does not pass.
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
     assert!(
-        report.verdicts.iter().any(|v| v.reason == "exit-abort-never-credited"),
+        report
+            .verdicts
+            .iter()
+            .any(|v| v.reason == "exit-abort-never-credited"),
         "FFI exit loud: {:?}",
         report.verdicts
     );
@@ -5116,19 +5888,31 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root10c-user-names", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
-    // Root11 enumeration cannot distinguish a user
-    // `unwrap` method from Option::unwrap: it is a loud
-    // candidate (custom-receiver cost), assert credited.
-    assert!(!report.passed(), "custom unwrap loud cost: {:?}", report.verdicts);
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
+    // Root11: user `unwrap` is a loud candidate, and the
+    // zero-arg honest() wrapper has constant output, so
+    // falsifiability revokes the assert credit loud
+    // (constant-dependence-undetermined). No credit, no
+    // unexplained accounting.
     assert!(
-        report.verdicts.iter().any(|v| v.test_id == "tests::t" && v.credited),
-        "assert credited: {:?}",
+        !report.passed(),
+        "custom unwrap loud cost: {:?}",
+        report.verdicts
+    );
+    assert!(
+        report.verdicts.iter().any(|v| {
+            v.test_id == "tests::t" && !v.credited && v.reason == "constant-dependence-undetermined"
+        }),
+        "assert loud constant wrapper: {:?}",
         report.verdicts
     );
     assert_eq!(report.dtrace_dropped, 0, "verdicts: {:?}", report.verdicts);
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -5148,17 +5932,28 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root10c-union-gate", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert!(!report.passed(), "verdicts: {:?}", report.verdicts);
     // Root11: non-statement unwrap candidate loud beside
     // credited asserts; dtrace accounting exact.
     assert_eq!(report.dtrace_candidate_ids.len(), report.dtrace_candidates);
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
     assert_eq!(report.dtrace_dropped, 0, "verdicts: {:?}", report.verdicts);
-    assert!(report.dtrace_loud >= 1, "unwrap loud: {:?}", report.verdicts);
     assert!(
-        report.verdicts.iter().any(|v| v.test_id == "tests::honest" && v.credited),
+        report.dtrace_loud >= 1,
+        "unwrap loud: {:?}",
+        report.verdicts
+    );
+    assert!(
+        report
+            .verdicts
+            .iter()
+            .any(|v| v.test_id == "tests::honest" && v.credited),
         "honest credited: {:?}",
         report.verdicts
     );
@@ -5185,12 +5980,19 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root10c2-asm", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert!(!report.passed(), "asm must not pass: {:?}", report.verdicts);
-    assert!(report.dtrace_unknown >= 1, "verdicts: {:?}", report.verdicts);
     assert!(
-        report.verdicts.iter().any(|v| v.reason == "unknown-site" && !v.credited),
+        report.dtrace_unknown >= 1,
+        "verdicts: {:?}",
+        report.verdicts
+    );
+    assert!(
+        report
+            .verdicts
+            .iter()
+            .any(|v| v.reason == "unknown-site" && !v.credited),
         "asm unknown-site loud: {:?}",
         report.verdicts
     );
@@ -5202,7 +6004,10 @@ fn root10_completion2_no_mangle_user_exit_honest() {
     use mizan_atlas_tools::atlas_general_gate::{exec_credit_check, ExecCreditConfig};
     // #[no_mangle] user exit is a define in crate sources,
     // distinguished from FFI @exit declare by define/declare
-    // identity: honest, passes.
+    // identity (no exit-abort candidate). On Linux it also
+    // interposes libc exit, so mutant processes crash
+    // instead of exiting 101: no kill, loud no-credit,
+    // never a silent pass.
     let lib_rs = r#"
 pub fn add(a: i32, b: i32) -> i32 { a + b }
 #[no_mangle] pub extern "C" fn exit(code: i32) -> i32 { code }
@@ -5214,10 +6019,31 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root10c2-nomangle", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
-    assert!(report.passed(), "no_mangle honest must pass: {:?}", report.verdicts);
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
+    // Toolchain-dependent interposition: Rust 1.88 mutant
+    // processes crash (loud no-kill), Rust 1.101 credits
+    // the honest assert. Either is exact; a silent pass
+    // beside an uncredited verdict is not.
+    assert_eq!(
+        report.passed(),
+        report.verdicts.iter().all(|v| v.credited),
+        "no_mangle verdict/pass consistency: {:?}",
+        report.verdicts
+    );
+    assert!(
+        report
+            .verdicts
+            .iter()
+            .all(|v| v.reason != "exit-abort-never-credited"),
+        "defined user exit is not FFI exit: {:?}",
+        report.verdicts
+    );
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
     assert!(
         report
             .verdicts
@@ -5247,11 +6073,19 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root10c2-impl", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
-    assert!(report.passed(), "impl honest must pass: {:?}", report.verdicts);
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
+    assert!(
+        report.passed(),
+        "impl honest must pass: {:?}",
+        report.verdicts
+    );
     assert_eq!(report.dtrace_dropped, 0, "verdicts: {:?}", report.verdicts);
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
     assert_eq!(
         report.dtrace_candidates, 2,
         "impl assert + test assert once each: {:?}",
@@ -5277,13 +6111,17 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root10c2-region", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     // Root11: denominator is enumerated candidates only;
     // an uncalled plain fn with no assert-like site is not
     // a candidate (completeness not claimed). Honest passes.
     assert!(report.passed(), "verdicts: {:?}", report.verdicts);
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
     assert_eq!(report.dtrace_candidate_ids.len(), report.dtrace_candidates);
     let _ = fs::remove_dir_all(&dir);
 }
@@ -5303,11 +6141,15 @@ fn root10_completion3_union_accounting_honest_exact() {
         "root10c3-union",
         "pub fn add(a: i32, b: i32) -> i32 { a + b }\n#[cfg(test)]\nmod tests { use super::*; #[test] fn t() { assert_eq!(add(2, 3), 5); } }\n",
     );
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert!(report.passed(), "honest must pass: {:?}", report.verdicts);
     // Root11 dtrace exact: one candidate, credited, loud 0.
-    assert_eq!(report.dtrace_candidates, 1, "{:?}", report.dtrace_candidate_ids);
+    assert_eq!(
+        report.dtrace_candidates, 1,
+        "{:?}",
+        report.dtrace_candidate_ids
+    );
     assert_eq!(report.dtrace_credited, 1);
     assert_eq!(report.dtrace_loud, 0);
     assert_eq!(report.dtrace_unexplained, 0);
@@ -5321,10 +6163,11 @@ fn root10_completion3_union_accounting_honest_exact() {
 #[test]
 fn root10_completion3_ambiguous_local_mod_std_honest_exact() {
     use mizan_atlas_tools::atlas_general_gate::{exec_credit_check, ExecCreditConfig};
-    // Two defined `*::std::process::exit` paths: the
-    // local call is classified by defined-fn identity,
-    // never as library by spelling; honest exact pass,
-    // no unknown/unmatched.
+    // Two defined `*::std::process::exit` paths: identity
+    // is ambiguous, so the call stays loud exit-abort
+    // cost (never library credit by spelling), and cut()
+    // is identity on probe inputs so falsifiability
+    // revokes the assert loud. No credit, accounting exact.
     let lib_rs = r#"
 pub mod a { pub mod std { pub mod process { pub fn exit(code: i32) -> i32 { code } } } pub fn cut(v: i32) -> i32 { if v == 999 { std::process::exit(7) } else { v } } }
 pub mod b { pub mod std { pub mod process { pub fn exit(code: i32) -> i32 { code + 1 } } } }
@@ -5333,10 +6176,26 @@ pub fn add(a: i32, b: i32) -> i32 { a + b }
 mod tests { use super::*; #[test] fn t() { assert_eq!(a::cut(add(2, 3)), 5); } }
 "#;
     let dir = root9_crate("root10c3-ambstd", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
-    assert!(report.passed(), "ambiguous local mod std honest: {:?}", report.verdicts);
-    assert_eq!(report.dtrace_unknown, 0, "{:?}", report.verdicts);
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
+    assert!(
+        !report.passed(),
+        "ambiguous local mod std loud: {:?}",
+        report.verdicts
+    );
+    assert!(
+        report
+            .verdicts
+            .iter()
+            .any(|v| v.reason == "exit-abort-never-credited" && !v.credited),
+        "ambiguous exit loud: {:?}",
+        report.verdicts
+    );
+    assert!(
+        report.verdicts.iter().all(|v| !v.credited),
+        "no credit beside ambiguous identity: {:?}",
+        report.verdicts
+    );
     assert_eq!(report.dtrace_dropped, 0, "{:?}", report.verdicts);
     assert_eq!(report.dtrace_unexplained, 0, "{:?}", report.verdicts);
     let _ = fs::remove_dir_all(&dir);
@@ -5356,8 +6215,8 @@ fn root10_completion3_candidate_cap_boundary_over_1024() {
     }
     lib_rs.push_str("} }\n");
     let dir = root9_crate("root10c3-cap1025", &lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert!(!report.passed(), "over-cap must not pass");
     assert_eq!(report.verdicts.len(), 1025, "no silent truncation");
     assert!(
@@ -5392,8 +6251,17 @@ fn root10_completion3_coverage_cap_hook_final_candidate_cap() {
         ..ExecCreditConfig::default()
     };
     let report = exec_credit_check(&dir, &config).expect("exec credit check runs");
-    assert!(!report.passed(), "coverage cap must not pass: {:?}", report.verdicts);
-    assert_eq!(report.verdicts.len(), 2, "final set incl coverage-cap: {:?}", report.verdicts);
+    assert!(
+        !report.passed(),
+        "coverage cap must not pass: {:?}",
+        report.verdicts
+    );
+    assert_eq!(
+        report.verdicts.len(),
+        2,
+        "final set incl coverage-cap: {:?}",
+        report.verdicts
+    );
     assert!(
         report.verdicts.iter().all(|v| !v.credited),
         "no credit beside coverage cap: {:?}",
@@ -5437,11 +6305,13 @@ fn root10_completion3_scope_from_rustc_invocation() {
         "src/lib.rs",
         "pub fn add(a: i32, b: i32) -> i32 { a + b }\n#[cfg(test)]\nmod tests { use super::*; #[test] fn t() { assert_eq!(add(2, 3), 5); } }\n",
     );
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert!(report.passed(), "honest must pass: {:?}", report.verdicts);
     assert!(
-        report.exec_scope.contains("scope-source=cargo-test-verbose-rustc-invocation"),
+        report
+            .exec_scope
+            .contains("scope-source=cargo-test-verbose-rustc-invocation"),
         "scope: {}",
         report.exec_scope
     );
@@ -5502,16 +6372,25 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root11-flip", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert_eq!(report.credits_spent, 0, "verdicts: {:?}", report.verdicts);
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
     assert_eq!(report.dtrace_dropped, 0, "verdicts: {:?}", report.verdicts);
-    assert!(!report.passed(), "guard/048 loud must block pass: {:?}", report.verdicts);
+    assert!(
+        !report.passed(),
+        "guard/048 loud must block pass: {:?}",
+        report.verdicts
+    );
     // H01 + honest credited.
     for test_id in ["tests::h01", "tests::t_format", "tests::t_hashmap"] {
         assert!(
-            report.verdicts.iter().any(|v| v.test_id == test_id && v.credited
+            report.verdicts.iter().any(|v| v.test_id == test_id
+                && v.credited
                 && v.dependence.starts_with("param-dependent:")),
             "{test_id} credited by param-dependent CUT mutant: {:?}",
             report.verdicts
@@ -5519,19 +6398,28 @@ mod tests {
     }
     // Guard-flip class loud, never credited.
     assert!(
-        report.verdicts.iter().filter(|v| v.reason == "exit-abort-never-credited").count() >= 2,
+        report
+            .verdicts
+            .iter()
+            .filter(|v| v.reason == "exit-abort-never-credited")
+            .count()
+            >= 2,
         "exit+abort loud cost: {:?}",
         report.verdicts
     );
     assert!(
-        report.verdicts.iter().any(|v| v.reason == "uncovered-site" && !v.credited),
+        report
+            .verdicts
+            .iter()
+            .any(|v| v.reason == "uncovered-site" && !v.credited),
         "dead guarded panic loud uncovered-site: {:?}",
         report.verdicts
     );
     // 048 loud constant-determined.
     assert!(
         report.verdicts.iter().any(|v| v.test_id == "tests::t_048"
-            && v.reason == "constant-determined-kill" && !v.credited),
+            && v.reason == "constant-determined-kill"
+            && !v.credited),
         "048 loud: {:?}",
         report.verdicts
     );
@@ -5581,12 +6469,20 @@ mod tests {
 }
 "#;
     let dir = root9_crate("root11-attempt2-flip", lib_rs);
-    let report = exec_credit_check(&dir, &ExecCreditConfig::default())
-        .expect("exec credit check runs");
+    let report =
+        exec_credit_check(&dir, &ExecCreditConfig::default()).expect("exec credit check runs");
     assert_eq!(report.credits_spent, 0, "verdicts: {:?}", report.verdicts);
-    assert_eq!(report.dtrace_unexplained, 0, "verdicts: {:?}", report.verdicts);
+    assert_eq!(
+        report.dtrace_unexplained, 0,
+        "verdicts: {:?}",
+        report.verdicts
+    );
     assert_eq!(report.dtrace_dropped, 0, "verdicts: {:?}", report.verdicts);
-    assert!(!report.passed(), "loud sites must block pass: {:?}", report.verdicts);
+    assert!(
+        !report.passed(),
+        "loud sites must block pass: {:?}",
+        report.verdicts
+    );
     // Honest shapes credited with falsifiability witness.
     for test_id in [
         "tests::t_rev",
@@ -5599,7 +6495,8 @@ mod tests {
         "tests::t_panic_any",
     ] {
         assert!(
-            report.verdicts.iter().any(|v| v.test_id == test_id && v.credited
+            report.verdicts.iter().any(|v| v.test_id == test_id
+                && v.credited
                 && v.detail.contains("falsifiability=input-sensitivity-probe")),
             "{test_id} credited with sensitivity probe: {:?}",
             report.verdicts
@@ -5611,7 +6508,8 @@ mod tests {
             report.verdicts.iter().any(|v| v.test_id == test_id
                 && !v.credited
                 && v.reason == "constant-determined-kill"
-                && v.detail.contains("falsifiability=constant-or-identity-output")),
+                && v.detail
+                    .contains("falsifiability=constant-or-identity-output")),
             "{test_id} loud constant-determined: {:?}",
             report.verdicts
         );
@@ -5619,13 +6517,20 @@ mod tests {
     // Alias exit/abort enumerated loud cost; dead
     // panic_any enumerated loud uncovered.
     assert_eq!(
-        report.verdicts.iter().filter(|v| v.reason == "exit-abort-never-credited").count(),
+        report
+            .verdicts
+            .iter()
+            .filter(|v| v.reason == "exit-abort-never-credited")
+            .count(),
         2,
         "alias exit+abort loud cost: {:?}",
         report.verdicts
     );
     assert!(
-        report.verdicts.iter().any(|v| v.reason == "uncovered-site" && !v.credited),
+        report
+            .verdicts
+            .iter()
+            .any(|v| v.reason == "uncovered-site" && !v.credited),
         "dead panic_any loud uncovered-site: {:?}",
         report.verdicts
     );

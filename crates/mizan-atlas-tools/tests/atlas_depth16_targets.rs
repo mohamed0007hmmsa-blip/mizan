@@ -53,7 +53,7 @@ fn depth16_s24_passed_except_test_denominator() {
     report.macro_unexpanded.clear();
     report.parse_errors.clear();
     report.truncated = false;
-    assert_eq!(report.passed_except_test_denominator(), true);
+    assert!(report.passed_except_test_denominator());
 }
 
 #[test]

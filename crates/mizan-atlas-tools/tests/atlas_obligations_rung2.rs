@@ -1064,8 +1064,8 @@ fn obl2_json_value_semantics_and_ascii_dumps() {
         ("a".to_string(), Value::Int(2)),
     ]);
     assert_eq!(dup.get("a"), Some(&Value::Int(2)), "get returns last");
-    assert_eq!(Value::Int(0).truthy(), false);
-    assert_eq!(Value::Str("x".into()).truthy(), true);
+    assert!(!Value::Int(0).truthy());
+    assert!(Value::Str("x".into()).truthy());
     assert_eq!(Value::List(vec![]).type_name(), "list");
     assert_eq!(Value::Null.type_name(), "NoneType");
     let text = dumps(
@@ -1211,7 +1211,7 @@ fn repair_record2() -> Value {
 #[test]
 fn obl2_repair_test_registry_duplicate_rejected() {
     let rec = repair_record2();
-    let single = mizan_atlas_tools::atlas_repair::verify_registry(&[rec.clone()]);
+    let single = mizan_atlas_tools::atlas_repair::verify_registry(std::slice::from_ref(&rec));
     assert!(single.is_empty(), "single record must verify: {single:?}");
     let errors = mizan_atlas_tools::atlas_repair::verify_registry(&[rec.clone(), rec]);
     assert!(
@@ -1746,8 +1746,7 @@ fn obl2r_repair_derive_saturation_penalty() {
     assert_eq!(cal.trust, 37.5, "{cal:?}");
     let bad = pj(r#"{"segment_id":"seg-001","mutation_killed":21,"mutation_total":20}"#);
     let errs = mizan_atlas_tools::atlas_repair::parse_evidence(&bad)
-        .err()
-        .expect("killed > total evidence must refuse");
+        .expect_err("killed > total evidence must refuse");
     assert!(
         errs.iter()
             .any(|e| e.contains("mutation_killed exceeds mutation_total")),
@@ -2233,7 +2232,10 @@ fn obl2r_remote_test_one_defect_never_claims_readback() {
 // the general gate scan of its own crate.
 
 fn obl10_honest_src() -> String {
-    format!("#[{}]\nfn honest() {{\n    assert_eq!(1 + 1, 2);\n}}\n", "test")
+    format!(
+        "#[{}]\nfn honest() {{\n    assert_eq!(1 + 1, 2);\n}}\n",
+        "test"
+    )
 }
 fn obl10_empty_src() -> String {
     format!("#[{}]\nfn empty() {{}}\n", "test")
@@ -2263,7 +2265,11 @@ fn obl10_general_scan_empty_and_print_kinds() {
 fn obl10_general_scan_ignore_reason_gate() {
     use mizan_atlas_tools::atlas_general_gate::{scan_source, GateConfig};
     let cfg = GateConfig::default();
-    let bare = format!("#[{}]\n#[{}]\nfn t() {{ assert!(true); }}\n", "test", concat!("ig", "nore"));
+    let bare = format!(
+        "#[{}]\n#[{}]\nfn t() {{ assert!(true); }}\n",
+        "test",
+        concat!("ig", "nore")
+    );
     let got = scan_source("a.rs", &bare, &cfg);
     assert_eq!(got.len(), 1, "{got:?}");
     assert_eq!(got[0].kind.as_str(), "ignore-without-reason");
@@ -2291,7 +2297,10 @@ fn obl10_general_count_tests_languages() {
         2
     );
     assert_eq!(
-        count_tests_in_source("a.js", "it('a', () => { expect(1).toBe(1); });\ntest('b', () => { expect(2).toBe(2); });\n"),
+        count_tests_in_source(
+            "a.js",
+            "it('a', () => { expect(1).toBe(1); });\ntest('b', () => { expect(2).toBe(2); });\n"
+        ),
         2
     );
     assert_eq!(
@@ -2326,7 +2335,10 @@ fn obl10_general_config_validate_and_fingerprint() {
         errors.iter().any(|e| e.contains("extensions is empty")),
         "{errors:?}"
     );
-    assert!(errors.iter().any(|e| e.contains("max_files is 0")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("max_files is 0")),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -2351,12 +2363,17 @@ fn obl10_general_manifest_anchor_and_canonical() {
     let conflict = Manifest::try_new(
         vec![
             entry.clone(),
-            ManifestEntry { size: 4, ..entry.clone() },
+            ManifestEntry {
+                size: 4,
+                ..entry.clone()
+            },
         ],
         "fp".to_string(),
     );
     assert!(
-        conflict.unwrap_err().contains("conflicting manifest entries"),
+        conflict
+            .unwrap_err()
+            .contains("conflicting manifest entries"),
         "conflicting duplicate must refuse"
     );
     let mut tampered = manifest.clone();
@@ -2394,7 +2411,11 @@ fn obl10_general_verify_tree_drift() {
     assert!(ok.passed(), "{ok:?}");
     assert!(ok.anchor_matches);
     assert_eq!(ok.external_anchor_matches, Some(true));
-    write(&root, "lib.rs", &format!("{}// changed\n", obl10_honest_src()));
+    write(
+        &root,
+        "lib.rs",
+        &format!("{}// changed\n", obl10_honest_src()),
+    );
     let drift = verify_tree(&root, &cfg, &manifest, Some("0".repeat(64).as_str()));
     assert!(!drift.passed());
     assert_eq!(drift.modified, vec!["lib.rs".to_string()]);
@@ -2424,7 +2445,11 @@ fn obl10_general_scan_rust_source_counts() {
 fn obl10_general_bin_help_and_bad_arg() {
     let help = run_bin(obl10_general_bin(), &["--help"]);
     assert_eq!(help.status.code(), Some(0), "{}", stderr(&help));
-    assert!(stdout(&help).contains("usage: atlas_general_gate"), "{}", stdout(&help));
+    assert!(
+        stdout(&help).contains("usage: atlas_general_gate"),
+        "{}",
+        stdout(&help)
+    );
     assert!(stdout(&help).contains("--macro-pin"), "{}", stdout(&help));
     let bad = run_bin(obl10_general_bin(), &["--no-such-flag"]);
     assert_eq!(bad.status.code(), Some(2));
@@ -2438,10 +2463,12 @@ fn obl10_general_bin_honest_tree_counts() {
     let o = run_bin(obl10_general_bin(), &["--root", root.to_str().unwrap()]);
     assert_eq!(o.status.code(), Some(0), "{} / {}", stdout(&o), stderr(&o));
     let s = stdout(&o);
-    assert!(s.contains("pattern_version=12\n"), "{s}");
+    assert!(s.contains("pattern_version=21\n"), "{s}");
     assert!(s.contains("tests_seen=1\n"), "{s}");
     assert!(s.contains("findings=0\n"), "{s}");
-    assert!(s.contains("passed=true\n"), "{s}");
+    assert!(s.contains("scan_structural_passed=true\n"), "{s}");
+    assert!(s.contains("quality_passed=false\n"), "{s}");
+    assert!(s.contains("passed=false\n"), "{s}");
 }
 
 #[test]
@@ -2463,7 +2490,11 @@ fn obl10_general_bin_missing_root_usage() {
     let o = run_bin(obl10_general_bin(), &["--root", missing.to_str().unwrap()]);
     assert_eq!(o.status.code(), Some(2));
     assert!(stderr(&o).contains("does not exist"), "{}", stderr(&o));
-    assert!(stderr(&o).contains("usage: atlas_general_gate"), "{}", stderr(&o));
+    assert!(
+        stderr(&o).contains("usage: atlas_general_gate"),
+        "{}",
+        stderr(&o)
+    );
 }
 
 // ---- 26 tests_atlas_behavioral_binding ----
@@ -2475,8 +2506,14 @@ fn obl10_behavioral_hash_known_answers() {
         sha256_hex(b"atlas"),
         "7c82602500857aa6ed0cf38c4c3e4ec645bdcaa82c00b9155eb08be100c778a9"
     );
-    assert_eq!(sha1_hex(b"atlas"), "ece8f46bf734ca267a2b6e0f7c3b471a5c964428");
-    assert_eq!(git_blob_sha(b"atlas"), "98c8f47051d4be25ec4b7c2d99d6befa25cf05f0");
+    assert_eq!(
+        sha1_hex(b"atlas"),
+        "ece8f46bf734ca267a2b6e0f7c3b471a5c964428"
+    );
+    assert_eq!(
+        git_blob_sha(b"atlas"),
+        "98c8f47051d4be25ec4b7c2d99d6befa25cf05f0"
+    );
 }
 
 #[test]
@@ -2494,9 +2531,13 @@ fn obl10_behavioral_globmatch_classes() {
 
 #[test]
 fn obl10_behavioral_json_canonical() {
-    use mizan_atlas_tools::json::{dumps, parse, DumpsOpts, Value};
+    use mizan_atlas_tools::json::{dumps, DumpsOpts, Value};
     let v = pj(r#"{"b":1,"a":[true,null,"x\ny"]}"#);
-    let opts = DumpsOpts { indent: None, sort_keys: true, ensure_ascii: true };
+    let opts = DumpsOpts {
+        indent: None,
+        sort_keys: true,
+        ensure_ascii: true,
+    };
     assert_eq!(dumps(&v, &opts), r#"{"a": [true, null, "x\ny"], "b": 1}"#);
     assert_eq!(pj("-42"), Value::Int(-42));
     assert_eq!(pj(r#""é""#), Value::Str("é".to_string()));
@@ -2543,14 +2584,22 @@ fn obl10_cli_anchor_case_insensitive() {
         &["--root", root.to_str().unwrap(), "--anchor", &upper],
     );
     assert_eq!(ok.status.code(), Some(0), "{}", stdout(&ok));
-    assert!(stdout(&ok).contains("anchor_match=true\n"), "{}", stdout(&ok));
+    assert!(
+        stdout(&ok).contains("anchor_match=true\n"),
+        "{}",
+        stdout(&ok)
+    );
     let wrong = "0".repeat(64);
     let bad = run_bin(
         obl10_general_bin(),
         &["--root", root.to_str().unwrap(), "--anchor", &wrong],
     );
     assert_eq!(bad.status.code(), Some(1));
-    assert!(stdout(&bad).contains("anchor_match=false\n"), "{}", stdout(&bad));
+    assert!(
+        stdout(&bad).contains("anchor_match=false\n"),
+        "{}",
+        stdout(&bad)
+    );
 }
 
 #[test]
@@ -2570,14 +2619,22 @@ fn obl10_cli_fingerprint_mismatch_fails() {
         &["--root", root.to_str().unwrap(), "--fingerprint", &padded],
     );
     assert_eq!(ok.status.code(), Some(0), "{}", stdout(&ok));
-    assert!(stdout(&ok).contains("fingerprint_match=true\n"), "{}", stdout(&ok));
+    assert!(
+        stdout(&ok).contains("fingerprint_match=true\n"),
+        "{}",
+        stdout(&ok)
+    );
     let wrong = "f".repeat(64);
     let bad = run_bin(
         obl10_general_bin(),
         &["--root", root.to_str().unwrap(), "--fingerprint", &wrong],
     );
     assert_eq!(bad.status.code(), Some(1));
-    assert!(stdout(&bad).contains("fingerprint_match=false\n"), "{}", stdout(&bad));
+    assert!(
+        stdout(&bad).contains("fingerprint_match=false\n"),
+        "{}",
+        stdout(&bad)
+    );
 }
 
 #[test]
@@ -2586,14 +2643,26 @@ fn obl10_cli_macro_pin_exact_required() {
     write(&root, "lib.rs", &obl10_honest_src());
     let ok = run_bin(obl10_general_bin(), &["--root", root.to_str().unwrap()]);
     assert_eq!(ok.status.code(), Some(0), "{}", stdout(&ok));
-    assert!(stdout(&ok).contains("macro_pin_match=true\n"), "{}", stdout(&ok));
+    assert!(
+        stdout(&ok).contains("macro_pin_match=true\n"),
+        "{}",
+        stdout(&ok)
+    );
     let bad = run_bin(
         obl10_general_bin(),
         &["--root", root.to_str().unwrap(), "--macro-pin", "bogus-id"],
     );
     assert_eq!(bad.status.code(), Some(1), "{}", stdout(&bad));
-    assert!(stdout(&bad).contains("macro_pin_match=false\n"), "{}", stdout(&bad));
-    assert!(stdout(&bad).contains("macro_pin_extra=bogus-id\n"), "{}", stdout(&bad));
+    assert!(
+        stdout(&bad).contains("macro_pin_match=false\n"),
+        "{}",
+        stdout(&bad)
+    );
+    assert!(
+        stdout(&bad).contains("macro_pin_extra=bogus-id\n"),
+        "{}",
+        stdout(&bad)
+    );
 }
 
 // ---- 28 tests_atlas_general_gate_oracle ----
@@ -2618,7 +2687,10 @@ fn obl10_oracle_snapshot_read_trims_and_hashes() {
     let body = "  lib:demo::a  \n\nlib:demo::b\n";
     write(&root, "snapshot.txt", body);
     let (ids, hash) = oracle_snapshot_read(&root.join("snapshot.txt")).unwrap();
-    assert_eq!(ids, vec!["lib:demo::a".to_string(), "lib:demo::b".to_string()]);
+    assert_eq!(
+        ids,
+        vec!["lib:demo::a".to_string(), "lib:demo::b".to_string()]
+    );
     assert_eq!(hash, sha256_hex(body.as_bytes()));
     assert!(oracle_snapshot_read(&root.join("missing.txt")).is_err());
 }
@@ -2637,7 +2709,11 @@ fn obl10_oracle_scan_source_python_js_go_kinds() {
     let js = scan_source("a.js", "test('x', () => {});\n", &cfg);
     assert_eq!(js.len(), 1, "{js:?}");
     assert_eq!(js[0].kind.as_str(), "empty-test");
-    let go = scan_source("a.go", "package p\nfunc TestX(t *testing.T) { t.Skip() }\n", &cfg);
+    let go = scan_source(
+        "a.go",
+        "package p\nfunc TestX(t *testing.T) { t.Skip() }\n",
+        &cfg,
+    );
     assert_eq!(go.len(), 1, "{go:?}");
     assert_eq!(go[0].kind.as_str(), "skip-without-reason");
     let honest = scan_source(
@@ -2653,7 +2729,10 @@ fn obl10_oracle_count_tests_bom_and_other() {
     use mizan_atlas_tools::atlas_general_gate::count_tests_in_source;
     let bom = format!("\u{feff}{}", obl10_honest_src());
     assert_eq!(count_tests_in_source("a.rs", &bom), 1);
-    assert_eq!(count_tests_in_source("a.java", "class T { void testX() {} }"), 0);
+    assert_eq!(
+        count_tests_in_source("a.java", "class T { void testX() {} }"),
+        0
+    );
     let ignored = format!(
         "#[{}]\n#[{} = \"needs gpu runner, ticket 7\"]\nfn t() {{ assert!(true); }}\n",
         "test",
@@ -2677,7 +2756,8 @@ fn obl10_obligations_argparse_int() {
 #[test]
 fn obl10_obligations_gate_sorry_atoms() {
     use mizan_atlas_tools::atlas_gate::sorry_atoms;
-    let atoms = sorry_atoms("theorem t : True := by sorry\n-- admit in comment\ntheorem u := sorryAx\n");
+    let atoms =
+        sorry_atoms("theorem t : True := by sorry\n-- admit in comment\ntheorem u := sorryAx\n");
     assert_eq!(atoms, vec!["sorry".to_string(), "sorryAx".to_string()]);
     assert!(sorry_atoms("theorem t : True := trivial\n").is_empty());
 }
@@ -2716,12 +2796,22 @@ fn obl10_obligations_repair_valid_segment_id() {
 fn obl10_obligations_toml_parse() {
     use mizan_atlas_tools::atlas_toml::parse as toml_parse;
     use mizan_atlas_tools::toml::TomlValue;
-    let doc = toml_parse("[package]\nname = \"demo\"\nversion = 3\n[dependencies]\nserde = \"1\"\n").unwrap();
-    let package = doc.iter().find(|(k, _)| k == "package").map(|(_, v)| v).unwrap();
+    let doc =
+        toml_parse("[package]\nname = \"demo\"\nversion = 3\n[dependencies]\nserde = \"1\"\n")
+            .unwrap();
+    let package = doc
+        .iter()
+        .find(|(k, _)| k == "package")
+        .map(|(_, v)| v)
+        .unwrap();
     match package {
         TomlValue::Table(items) => {
-            assert!(items.iter().any(|(k, v)| k == "name" && matches!(v, TomlValue::Str(x) if x == "demo")));
-            assert!(items.iter().any(|(k, v)| k == "version" && matches!(v, TomlValue::Int(3))));
+            assert!(items
+                .iter()
+                .any(|(k, v)| k == "name" && matches!(v, TomlValue::Str(x) if x == "demo")));
+            assert!(items
+                .iter()
+                .any(|(k, v)| k == "version" && matches!(v, TomlValue::Int(3))));
         }
         other => panic!("package table expected, got {other:?}"),
     }
@@ -2738,8 +2828,15 @@ fn obl10_obligations_json_numbers() {
         Value::Float(f) => assert_eq!(f, 1.5),
         other => panic!("float expected, got {other:?}"),
     }
-    let opts = DumpsOpts { indent: None, sort_keys: false, ensure_ascii: false };
-    assert_eq!(dumps(&Value::List(vec![Value::Int(1), Value::Int(2)]), &opts), "[1, 2]");
+    let opts = DumpsOpts {
+        indent: None,
+        sort_keys: false,
+        ensure_ascii: false,
+    };
+    assert_eq!(
+        dumps(&Value::List(vec![Value::Int(1), Value::Int(2)]), &opts),
+        "[1, 2]"
+    );
     assert!(parse("{bad json").is_err());
 }
 
@@ -2765,10 +2862,22 @@ fn obl10_obligations_hash_glob_surface() {
 fn obl10_partition_hash_length_residues() {
     use mizan_atlas_tools::hash::sha256_hex;
     let cases: [(usize, &str); 4] = [
-        (55, "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"),
-        (56, "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a"),
-        (64, "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"),
-        (65, "635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0"),
+        (
+            55,
+            "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318",
+        ),
+        (
+            56,
+            "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a",
+        ),
+        (
+            64,
+            "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb",
+        ),
+        (
+            65,
+            "635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0",
+        ),
     ];
     for (n, want) in cases {
         assert_eq!(sha256_hex(&vec![b'a'; n]), want, "length {n}");
@@ -2816,7 +2925,11 @@ fn obl10_partition_json_depth_and_i64() {
 fn obl10_partition_py_float_splitlines() {
     use mizan_atlas_tools::json::{dumps, DumpsOpts, Value};
     use mizan_atlas_tools::py::splitlines;
-    let opts = DumpsOpts { indent: None, sort_keys: false, ensure_ascii: false };
+    let opts = DumpsOpts {
+        indent: None,
+        sort_keys: false,
+        ensure_ascii: false,
+    };
     assert_eq!(dumps(&Value::Float(1.5), &opts), "1.5");
     assert_eq!(dumps(&Value::Float(2.0), &opts), "2.0");
     assert_eq!(splitlines("a\u{b}b\u{c}c\u{85}d"), vec!["a", "b", "c", "d"]);
@@ -2896,7 +3009,7 @@ fn obl11_py_os_error_and_now_stamps() {
     assert!(micros < 1_000_000);
     let iso = now_isoformat_utc();
     assert!(iso.ends_with("+00:00") && iso.contains('T'), "{iso}");
-    assert_eq!(iso.len() >= 25, true, "{iso}");
+    assert!(iso.len() >= 25, "{iso}");
     let stamp = now_stamp_utc();
     assert!(stamp.ends_with(" UTC") && stamp.len() == 20, "{stamp}");
     assert_eq!(&stamp[..4], &iso[..4]);
@@ -3001,7 +3114,7 @@ fn obl11_repair_ledger_and_registry_segment_credit() {
     let rec = repair_record2();
     let (pass, reasons, cal) = verify_segment(&rec, None);
     assert!(pass && reasons.is_empty() && cal.is_some(), "{reasons:?}");
-    assert!(verify_registry(&[rec.clone()]).is_empty());
+    assert!(verify_registry(std::slice::from_ref(&rec)).is_empty());
     let dup = verify_registry(&[rec.clone(), rec.clone()]);
     assert!(dup.iter().any(|e| e.contains("duplicate")), "{dup:?}");
     let mut ledger = FreshnessLedger::new();
@@ -3037,15 +3150,15 @@ fn obl11_gate_registry_report_clean_anchored() {
     let record = make_binding_record(&content);
     assert_eq!(record.gate_verdict, "accept");
     assert_eq!(record.segment_id, "seg-a");
-    let root_hash = registry_root_hash(&[record.clone()]);
+    let root_hash = registry_root_hash(std::slice::from_ref(&record));
     assert_ne!(
         root_hash,
         mizan_atlas_tools::hash::sha256_hex(b""),
         "root hash must bind the record set, not the empty buffer"
     );
     let anchored = verify_registry(
-        &[record.clone()],
-        &[content.clone()],
+        std::slice::from_ref(&record),
+        std::slice::from_ref(&content),
         &["seg-a".to_string()],
         Some(&root_hash),
     );
@@ -3092,12 +3205,14 @@ fn obl11_write_fingerprint_cache_scip_cargo() {
     assert!(cargo.ends_with("cargo"), "{cargo}");
     let path_var = std::env::var_os("PATH").unwrap_or_default();
     assert!(
-        std::env::split_paths(&path_var)
-            .any(|dir| dir.join("cargo").to_string_lossy() == cargo),
+        std::env::split_paths(&path_var).any(|dir| dir.join("cargo").to_string_lossy() == cargo),
         "cargo_binary must return the PATH cargo first: {cargo}"
     );
     let scip_err = run_scip(&root, &root.join("nested/scip.out"));
-    assert!(root.join("nested").is_dir(), "run_scip creates output parent");
+    assert!(
+        root.join("nested").is_dir(),
+        "run_scip creates output parent"
+    );
     if let Err(e) = &scip_err {
         assert!(
             e.contains("rust-analyzer") || e.contains("scip"),
@@ -3109,8 +3224,8 @@ fn obl11_write_fingerprint_cache_scip_cargo() {
 #[test]
 fn obl11_contract_build_record_unbound_links() {
     use mizan_atlas_tools::atlas_contract::{
-        build_record, verify, Clause, CmpOp, Contract, Effects, Instr, IrOp, IrProgram,
-        LinkStatus, Operand, OverflowMode, PanicMode, Term,
+        build_record, verify, Clause, CmpOp, Contract, Effects, Instr, IrOp, IrProgram, LinkStatus,
+        Operand, OverflowMode, PanicMode, Term,
     };
     let contract = Contract {
         requires: vec![Clause {
@@ -3138,8 +3253,14 @@ fn obl11_contract_build_record_unbound_links() {
         }],
         ret: Operand::Var(0),
     };
-    let record = build_record("fn f(x: i64) -> i64 { x + 1 }", contract, ir, "theorem f", "rustc")
-        .unwrap();
+    let record = build_record(
+        "fn f(x: i64) -> i64 { x + 1 }",
+        contract,
+        ir,
+        "theorem f",
+        "rustc",
+    )
+    .unwrap();
     assert_eq!(record.code_ir_link, LinkStatus::Unbound);
     assert_eq!(record.proof_contract_link, LinkStatus::Unbound);
     assert_eq!(record.target_bytes_link, LinkStatus::Unbound);

@@ -82,17 +82,18 @@ fn obl2_lib_surface_atlas_items_public() {
 // lib surface; the text assertion flips at runtime.
 
 fn obl10_lib_text() -> String {
-    std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs"),
-    )
-    .unwrap()
+    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs"))
+        .unwrap()
 }
 
 #[test]
 fn obl10_lib_surface_general_gate_public() {
     let lib = obl10_lib_text();
-    assert!(lib.contains("pub mod atlas_general_gate;"), "general gate surface");
-    assert_eq!(mizan_atlas_tools::atlas_general_gate::PATTERN_VERSION, 12);
+    assert!(
+        lib.contains("pub mod atlas_general_gate;"),
+        "general gate surface"
+    );
+    assert_eq!(mizan_atlas_tools::atlas_general_gate::PATTERN_VERSION, 21);
     let src = format!("#[{}]\nfn t() {{ assert!(true); }}\n", "test");
     assert_eq!(
         mizan_atlas_tools::atlas_general_gate::count_tests_in_source("lib.rs", &src),
