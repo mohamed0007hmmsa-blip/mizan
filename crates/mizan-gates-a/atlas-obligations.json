@@ -1,6 +1,6 @@
 {
   "schema": "atlas-obligations/1",
-  "note": "Behavioral obligations for the 36 named Atlas self-binding segments (denominator lock v2 rung10 expansion, obligations lock v3, 2026-12-28; supersedes the 26-segment denominator lock v1 / obligations lock v2 with 178 obligations; redo2 history: red re-attack behavioral kill 15/52 below the 85% bar, 37 named survivors): 266 obligations, at least 4 per segment, at least 8 in each segment with at least 50 extracted fn, each an executable test against real product code with concrete expected values, registered target fn name(s) (at most 4 outside src_lib, no duplicates) and one named planted fault (exact find/replace) in the code under test. For test segments, target_fns name the production fn(s) whose behavior the segment pins (the existing test-segment convention), except lib-surface cases which name module::fn. Distinct target fn counts (segment, target_fn) pairs whose target is an extracted fn of that segment AND whose leaf name appears as a word inside the named test function body with comments and strings stripped, excluding src_lib, the reproduce_atlas bin and the eleven test segments, which pin surface/behavior and contribute 0; gate floors are 260 total obligations and 130 distinct target fn (rung11 raised floors; exact current totals are printed by the gate and bound in the registry). Naming an extracted fn in the registry, a comment, a string or the planted-fault file earns no distinct credit. Flip evidence: apply the planted fault, run the named test (it must fail at runtime while the package compiles), revert byte-for-byte. Sampled checks only: not completeness over the extracted-fn denominator, not Rust=Lean, not correctness.",
+  "note": "Behavioral obligations for the 38 named Atlas self-binding segments (denominator lock v3 CI-repair expansion, obligations lock v4, 2026-12-30; supersedes 36-segment lock v2): 282 obligations, at least 4 per segment, at least 8 in each segment with at least 50 extracted fn, each an executable test against real product code with concrete expected values, registered target fn name(s) (at most 4 outside src_lib, no duplicates) and one named planted fault (exact find/replace) in the code under test. For test segments, target_fns name the production fn(s) whose behavior the segment pins, except lib-surface cases which name module::fn. Distinct target fn counts (segment, target_fn) pairs whose target is an extracted fn of that segment AND whose leaf name appears as a word inside the named test function body with comments and strings stripped, excluding src_lib, the reproduce_atlas bin and the thirteen test segments, which pin surface/behavior and contribute 0; gate floors are 282 total obligations and 130 distinct target fn. Naming an extracted fn in the registry, a comment, a string or the planted-fault file earns no distinct credit. Flip evidence: apply the planted fault, run the named test (it must fail at runtime while the package compiles), revert byte-for-byte. Sampled checks only: not completeness over the extracted-fn denominator, not Rust=Lean, not correctness. Headline pass 0/11, fail 11/11, refused.",
   "obligations": [
     {
       "id": "obl-01a",
@@ -1557,8 +1557,8 @@
       "planted_fault": {
         "description": "py_float exponent threshold raised",
         "file": "crates/mizan-atlas-tools/src/json.rs",
-        "find": "if a >= 1e16 || a < 1e-4 {",
-        "replace": "if a >= 1e18 || a < 1e-4 {"
+        "find": "if !(1e-4..1e16).contains(&a) {",
+        "replace": "if !(1e-4..1e18).contains(&a) {"
       },
       "target_fns": [
         "parse",
@@ -2039,7 +2039,7 @@
       }
     },
     {
-      "id": "obl-34a",
+      "id": "obl-36a",
       "segment": "mizan_small_tools_src_reproduce_atlas",
       "behavior": "write_manifest then verify_manifest roundtrip ok verified=8",
       "package": "mizan-gates-a",
@@ -2057,7 +2057,7 @@
       ]
     },
     {
-      "id": "obl-34b",
+      "id": "obl-36b",
       "segment": "mizan_small_tools_src_reproduce_atlas",
       "behavior": "verify_manifest detects tampered bundle file and malformed manifest",
       "package": "mizan-gates-a",
@@ -2074,7 +2074,7 @@
       ]
     },
     {
-      "id": "obl-34c",
+      "id": "obl-36c",
       "segment": "mizan_small_tools_src_reproduce_atlas",
       "behavior": "missing bundle file classified missing, verified 7 of 8",
       "package": "mizan-gates-a",
@@ -2091,7 +2091,7 @@
       }
     },
     {
-      "id": "obl-34d",
+      "id": "obl-36d",
       "segment": "mizan_small_tools_src_reproduce_atlas",
       "behavior": "sha256_file known vector, missing err, incomplete bundle write refused",
       "package": "mizan-gates-a",
@@ -2109,7 +2109,7 @@
       }
     },
     {
-      "id": "obl-35a",
+      "id": "obl-37a",
       "segment": "mizan_small_tools_src_bin_reproduce_atlas",
       "behavior": "reproduce bin --write-manifest reports files=8",
       "package": "mizan-gates-a",
@@ -2126,7 +2126,7 @@
       ]
     },
     {
-      "id": "obl-35b",
+      "id": "obl-37b",
       "segment": "mizan_small_tools_src_bin_reproduce_atlas",
       "behavior": "reproduce bin --verify-only exit 0 honest, 1 tampered, 2 usage",
       "package": "mizan-gates-a",
@@ -2143,7 +2143,7 @@
       ]
     },
     {
-      "id": "obl-35c",
+      "id": "obl-37c",
       "segment": "mizan_small_tools_src_bin_reproduce_atlas",
       "behavior": "reproduce bin --verify-only without manifest exit 2",
       "package": "mizan-gates-a",
@@ -2160,7 +2160,7 @@
       }
     },
     {
-      "id": "obl-35d",
+      "id": "obl-37d",
       "segment": "mizan_small_tools_src_bin_reproduce_atlas",
       "behavior": "reproduce bin write-manifest missing bundle exit 1",
       "package": "mizan-gates-a",
@@ -2172,17 +2172,17 @@
       "planted_fault": {
         "description": "write-manifest error exits 0",
         "file": "crates/mizan-small-tools/src/bin/reproduce_atlas.rs",
-        "find": "eprintln!(\"error: {}\", e);\n                std::process::exit(1);",
-        "replace": "eprintln!(\"error: {}\", e);\n                std::process::exit(0);"
+        "find": "eprintln!(\"error: {e}\");\n                std::process::exit(1);",
+        "replace": "eprintln!(\"error: {e}\");\n                std::process::exit(0);"
       }
     },
     {
-      "id": "obl-36a",
+      "id": "obl-38a",
       "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
       "behavior": "gate honest copy verifies 36/36 obligations=230 anchored; coordinated rewrite detected",
       "package": "mizan-gates-a",
       "test_file": "crates/mizan-gates-a/tests/atlas_obligations.rs",
-      "test": "obl_gate_honest_copy_verifies_36_of_36_with_anchor",
+      "test": "obl_gate_honest_copy_verifies_38_of_38_with_anchor",
       "planted_fault": {
         "description": "anchor latest-field comparison inverted",
         "file": "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
@@ -2195,7 +2195,7 @@
       ]
     },
     {
-      "id": "obl-36b",
+      "id": "obl-38b",
       "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
       "behavior": "missing or tampered anchor fails closed with named error",
       "package": "mizan-gates-a",
@@ -2213,7 +2213,7 @@
       ]
     },
     {
-      "id": "obl-36c",
+      "id": "obl-38c",
       "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
       "behavior": "gate --help exit 0 usage, unknown argument exit 2",
       "package": "mizan-gates-a",
@@ -2230,9 +2230,9 @@
       }
     },
     {
-      "id": "obl-36d",
+      "id": "obl-38d",
       "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
-      "behavior": "gate enforces obligation floors below 260/4/8/130",
+      "behavior": "gate enforces obligation floors below 282/4/8/130",
       "package": "mizan-gates-a",
       "test_file": "crates/mizan-gates-a/tests/atlas_obligations_rung2.rs",
       "test": "obl2_gate_obligation_floor_enforced",
@@ -2243,7 +2243,7 @@
       "planted_fault": {
         "description": "total obligation floor lowered to 52",
         "file": "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
-        "find": "if items.len() < 260 {",
+        "find": "if items.len() < 282 {",
         "replace": "if items.len() < 52 {"
       }
     },
@@ -2422,7 +2422,7 @@
       }
     },
     {
-      "id": "obl-36e",
+      "id": "obl-38e",
       "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
       "behavior": "per-segment obligation floor of 4 refuses a redistributed registry (src_hash 4 to 2, total unchanged) even after --write + --anchor-append",
       "package": "mizan-gates-a",
@@ -3044,7 +3044,7 @@
       }
     },
     {
-      "id": "obl-36f",
+      "id": "obl-38f",
       "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
       "behavior": "redo2 red re-attack S26a: gate distinct-target-fn floor lowered 130 -> 10; registry below 130 distinct fn passes floor -- pinned behavior is the honest opposite",
       "package": "mizan-gates-a",
@@ -3061,7 +3061,7 @@
       }
     },
     {
-      "id": "obl-36g",
+      "id": "obl-38g",
       "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
       "behavior": "redo2 red re-attack S26b: gate big-segment obligation floor lowered 8 -> 4; big segment with 4..7 obligations passes floor -- pinned behavior is the honest opposite",
       "package": "mizan-gates-a",
@@ -3078,7 +3078,7 @@
       }
     },
     {
-      "id": "obl-36h",
+      "id": "obl-38h",
       "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
       "behavior": "redo2 anchor strict schema: unknown field at anchor top level or in an entry, and empty external_anchor object, refuse; honest anchor verifies after restore",
       "package": "mizan-gates-a",
@@ -3096,7 +3096,7 @@
       }
     },
     {
-      "id": "obl-36i",
+      "id": "obl-38i",
       "segment": "mizan_gates_a_src_bin_check_atlas_selfbind",
       "behavior": "redo2 naming-inflation guard: naming extracted fns outside the test body earns no distinct credit; a fifth target_fn breaches the cap of 4",
       "package": "mizan-gates-a",
@@ -3218,8 +3218,8 @@
       "planted_fault": {
         "description": "passed() requires more than one test",
         "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
-        "find": "&& self.tests_seen > 0",
-        "replace": "&& self.tests_seen > 1"
+        "find": "pub fn passed(&self) -> bool {\n        self.files_scanned > 0\n            && self.tests_seen > 0",
+        "replace": "pub fn passed(&self) -> bool {\n        self.files_scanned > 0\n            && self.tests_seen > 1"
       }
     },
     {
@@ -3305,10 +3305,10 @@
         "main"
       ],
       "planted_fault": {
-        "description": "passed count label renamed",
+        "description": "quality passed label renamed",
         "file": "crates/mizan-atlas-tools/src/bin/atlas_general_gate.rs",
-        "find": "println!(\"passed={}\", report.passed());",
-        "replace": "println!(\"passed: {}\", report.passed());"
+        "find": "println!(\"passed={quality_passed}\");",
+        "replace": "println!(\"passed: {quality_passed}\");"
       }
     },
     {
@@ -3504,8 +3504,8 @@
       "planted_fault": {
         "description": "snapshot reader keeps only blank lines",
         "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
-        "find": ".filter(|line| !line.is_empty())",
-        "replace": ".filter(|line| line.is_empty())"
+        "find": "    let ids: Vec<String> = text\n        .lines()\n        .map(|line| line.trim().to_string())\n        .filter(|line| !line.is_empty())\n        .collect();",
+        "replace": "    let ids: Vec<String> = text\n        .lines()\n        .map(|line| line.trim().to_string())\n        .filter(|line| line.is_empty())\n        .collect();"
       }
     },
     {
@@ -3887,8 +3887,8 @@
       "planted_fault": {
         "description": "pattern version bumped without lock",
         "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
-        "find": "pub const PATTERN_VERSION: u32 = 11",
-        "replace": "pub const PATTERN_VERSION: u32 = 12"
+        "find": "pub const PATTERN_VERSION: u32 = 21;",
+        "replace": "pub const PATTERN_VERSION: u32 = 22;"
       }
     },
     {
@@ -3973,7 +3973,7 @@
       "planted_fault": {
         "description": "out-of-i64 integers saturate instead of typed refusal",
         "file": "crates/mizan-atlas-tools/src/json.rs",
-        "find": "Err(_) => Err(self.err(\n                    \"Integer outside i64 range (scoped out, LOCK4 D')\",\n                    start,\n                )),",
+        "find": "Err(_) => Err(self.err(\"Integer outside i64 range (scoped out, LOCK4 D')\", start)),",
         "replace": "Err(_) => Ok(Value::Int(i64::MAX)),"
       }
     },
@@ -4643,6 +4643,278 @@
         "file": "crates/mizan-atlas-tools/src/json.rs",
         "find": "if self.depth >= MAX_DEPTH {",
         "replace": "if self.depth >= MAX_DEPTH - 100 {"
+      }
+    },
+    {
+      "id": "obl-34a",
+      "segment": "src_atlas_fragment12",
+      "behavior": "invariant assert is loud and spends no credit",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_fragment12_invariant_loud_no_credit",
+      "target_fns": [
+        "fragment_credit12_check"
+      ],
+      "planted_fault": {
+        "description": "credits spent becomes nonzero",
+        "file": "crates/mizan-atlas-tools/src/atlas_fragment12.rs",
+        "find": "        credits_spent: 0,",
+        "replace": "        credits_spent: 1,"
+      }
+    },
+    {
+      "id": "obl-34b",
+      "segment": "src_atlas_fragment12",
+      "behavior": "forwarded closure oracle is loud named",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_fragment12_forwarded_closure_loud",
+      "target_fns": [
+        "fragment_credit12_check"
+      ],
+      "planted_fault": {
+        "description": "forwarded callable outcome renamed at first site",
+        "file": "crates/mizan-atlas-tools/src/atlas_fragment12.rs",
+        "find": "                    \"provenance:forwarded-callable\",",
+        "replace": "                    \"provenance:forwarded_callable\","
+      }
+    },
+    {
+      "id": "obl-34c",
+      "segment": "src_atlas_fragment12",
+      "behavior": "identity on taken path is loud",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_fragment12_identity_loud",
+      "target_fns": [
+        "fragment_credit12_check"
+      ],
+      "planted_fault": {
+        "description": "identity outcome renamed",
+        "file": "crates/mizan-atlas-tools/src/atlas_fragment12.rs",
+        "find": "                    \"identity-on-path\",",
+        "replace": "                    \"identity_on_path\","
+      }
+    },
+    {
+      "id": "obl-34d",
+      "segment": "src_atlas_fragment12",
+      "behavior": "multiply oracle credited with concrete witness",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_fragment12_multiply_credited_with_witness",
+      "target_fns": [
+        "fragment_credit12_check"
+      ],
+      "planted_fault": {
+        "description": "credited count not incremented",
+        "file": "crates/mizan-atlas-tools/src/atlas_fragment12.rs",
+        "find": "                    report.credited += 1;",
+        "replace": "                    report.credited += 0;"
+      }
+    },
+    {
+      "id": "obl-34e",
+      "segment": "src_atlas_fragment12",
+      "behavior": "live unwrap hazard is behaviour not loud",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_fragment12_live_unwrap_is_behaviour",
+      "target_fns": [
+        "fragment_credit12_check"
+      ],
+      "planted_fault": {
+        "description": "hazard behaviour count not incremented",
+        "file": "crates/mizan-atlas-tools/src/atlas_fragment12.rs",
+        "find": "                    report.hazard_behaviour += 1;",
+        "replace": "                    report.hazard_behaviour += 0;"
+      }
+    },
+    {
+      "id": "obl-34f",
+      "segment": "src_atlas_fragment12",
+      "behavior": "dead hazard is loud while oracle credited",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_fragment12_dead_hazard_loud",
+      "target_fns": [
+        "fragment_credit12_check"
+      ],
+      "planted_fault": {
+        "description": "hazard loud count not incremented",
+        "file": "crates/mizan-atlas-tools/src/atlas_fragment12.rs",
+        "find": "                    report.hazard_loud += 1;",
+        "replace": "                    report.hazard_loud += 0;"
+      }
+    },
+    {
+      "id": "obl-34g",
+      "segment": "src_atlas_fragment12",
+      "behavior": "clamp boundary oracle credited and report passes",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_fragment12_clamp_boundary_credited",
+      "target_fns": [
+        "fragment_credit12_check"
+      ],
+      "planted_fault": {
+        "description": "passed requires more than one oracle",
+        "file": "crates/mizan-atlas-tools/src/atlas_fragment12.rs",
+        "find": "    report.passed = report.test_oracle_total > 0",
+        "replace": "    report.passed = report.test_oracle_total > 1"
+      }
+    },
+    {
+      "id": "obl-34h",
+      "segment": "src_atlas_fragment12",
+      "behavior": "empty tree never passes and F12 scope/caps declared",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_fragment12_scope_and_caps_declared",
+      "target_fns": [
+        "fragment_credit12_check"
+      ],
+      "planted_fault": {
+        "description": "path cap changed without lock",
+        "file": "crates/mizan-atlas-tools/src/atlas_fragment12.rs",
+        "find": "pub const FRAGMENT12_PATH_CAP: usize = 64;",
+        "replace": "pub const FRAGMENT12_PATH_CAP: usize = 65;"
+      }
+    },
+    {
+      "id": "obl-35a",
+      "segment": "tests_atlas_depth16_targets",
+      "behavior": "patterns mode concrete systematic pattern and deviation",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_depth16_patterns_mode_concrete",
+      "target_fns": [
+        "patterns_mode"
+      ],
+      "planted_fault": {
+        "description": "systematic pattern threshold raised",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "            systematic_patterns(data, &Value::Int(3), &Value::Float(0.34))?,",
+        "replace": "            systematic_patterns(data, &Value::Int(4), &Value::Float(0.34))?,"
+      }
+    },
+    {
+      "id": "obl-35b",
+      "segment": "tests_atlas_depth16_targets",
+      "behavior": "passed except denominator concrete clean report",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_depth16_passed_except_denominator_concrete",
+      "target_fns": [
+        "passed_except_test_denominator"
+      ],
+      "planted_fault": {
+        "description": "passed-except denominator requires two files",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "    pub fn passed_except_test_denominator(&self) -> bool {\n        self.files_scanned > 0",
+        "replace": "    pub fn passed_except_test_denominator(&self) -> bool {\n        self.files_scanned > 1"
+      }
+    },
+    {
+      "id": "obl-35c",
+      "segment": "tests_atlas_depth16_targets",
+      "behavior": "audit baseline mode preserves concrete drift value",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_depth16_audit_baseline_concrete",
+      "target_fns": [
+        "audit_baseline_mode"
+      ],
+      "planted_fault": {
+        "description": "built proof-card drift discarded",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "    let drift = get_or(built_audit, \"proof_card_drift\", &empty)?.clone();",
+        "replace": "    let drift = empty.clone();"
+      }
+    },
+    {
+      "id": "obl-35d",
+      "segment": "tests_atlas_depth16_targets",
+      "behavior": "patterns mode empty tree has zero systematic patterns",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_depth16_patterns_empty_no_systematic",
+      "target_fns": [
+        "patterns_mode"
+      ],
+      "planted_fault": {
+        "description": "patterns deviation replaced by one",
+        "file": "crates/mizan-atlas-tools/src/atlas_modes.rs",
+        "find": "        (\"deviation\", req(data, \"deviation\")?.clone()),\n    ]))\n}\n\n/// `--audit`: the security audit as built.",
+        "replace": "        (\"deviation\", Value::Int(1)),\n    ]))\n}\n\n/// `--audit`: the security audit as built."
+      }
+    },
+    {
+      "id": "obl-28e",
+      "segment": "tests_atlas_general_gate_oracle",
+      "behavior": "duplicate oracle ids loud named, unique ids pass",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_oracle_duplicate_ids_loud_named",
+      "target_fns": [
+        "oracle_check_duplicate_ids"
+      ],
+      "planted_fault": {
+        "description": "duplicate id message renamed",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "                \"oracle listing integrity: duplicate id {} in {scope}\",",
+        "replace": "                \"oracle listing integrity: duplicate_id {} in {scope}\","
+      }
+    },
+    {
+      "id": "obl-28f",
+      "segment": "tests_atlas_general_gate_oracle",
+      "behavior": "gate config defaults concrete and valid",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_oracle_gate_config_defaults_concrete",
+      "target_fns": [
+        "GateConfig"
+      ],
+      "planted_fault": {
+        "description": "default max files changed",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "            max_files: 20_000,",
+        "replace": "            max_files: 20_001,"
+      }
+    },
+    {
+      "id": "obl-28g",
+      "segment": "tests_atlas_general_gate_oracle",
+      "behavior": "empty tree scan has zero denominator and never passes",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_oracle_scan_empty_tree_never_passes",
+      "target_fns": [
+        "scan_tree"
+      ],
+      "planted_fault": {
+        "description": "empty tree can pass file denominator",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "    pub fn passed(&self) -> bool {\n        self.files_scanned > 0",
+        "replace": "    pub fn passed(&self) -> bool {\n        self.files_scanned >= 0"
+      }
+    },
+    {
+      "id": "obl-28h",
+      "segment": "tests_atlas_general_gate_oracle",
+      "behavior": "config extensions normalized case dot and space",
+      "package": "mizan-atlas-tools",
+      "test_file": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
+      "test": "obl_oracle_config_normalizes_extensions",
+      "target_fns": [
+        "normalized_extensions"
+      ],
+      "planted_fault": {
+        "description": "extension normalization removed",
+        "file": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
+        "find": "            .map(|e| e.trim().trim_start_matches('.').to_lowercase())",
+        "replace": "            .map(|e| e.trim().to_string())"
       }
     }
   ]

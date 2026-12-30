@@ -37,3 +37,6 @@ path = "src/bin/check_atlas_selfbind.rs"
 [[bin]]
 name = "atlas_snapshot_bind"
 path = "src/bin/atlas_snapshot_bind.rs"
+
+[lints]
+workspace = true

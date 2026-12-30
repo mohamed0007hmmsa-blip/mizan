@@ -945,7 +945,7 @@ fn audit_file(
     let mut lean_path = olean_dir.to_string_lossy().into_owned();
     if let Ok(extra) = std::env::var("LEAN_PATH") {
         if !extra.is_empty() {
-            lean_path = format!("{lean_path}:{}", extra);
+            lean_path = format!("{lean_path}:{extra}");
         }
     }
     let olean_out = olean_dir.join(format!("{module}.olean"));

@@ -25,3 +25,6 @@ path = "src/bin/publish_evidence.rs"
 
 [dependencies]
 mizan-tools-shared = { path = "../mizan-tools-shared" }
+
+[lints]
+workspace = true

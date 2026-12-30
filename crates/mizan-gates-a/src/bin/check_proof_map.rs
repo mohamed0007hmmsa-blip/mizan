@@ -103,7 +103,7 @@ fn duplicate_keys(pairs: &[(String, Json)]) -> Vec<String> {
     let mut seen: Vec<&str> = Vec::new();
     let mut dups: Vec<String> = Vec::new();
     for (key, _) in pairs {
-        if seen.iter().any(|k| *k == key.as_str()) {
+        if seen.contains(&key.as_str()) {
             if !dups.iter().any(|k| k == key) {
                 dups.push(key.clone());
             }
@@ -138,17 +138,17 @@ fn json_type(value: &Json) -> &'static str {
 fn describe_value(value: &Json) -> String {
     match value {
         Json::Null => "null".to_string(),
-        Json::Bool(b) => format!("boolean {}", b),
-        Json::Int(text) => format!("integer {}", text),
-        Json::Float(f) => format!("float {:?}", f),
-        Json::RawNum(raw, true) => format!("integer {}", raw),
-        Json::RawNum(raw, false) => format!("float {}", raw),
+        Json::Bool(b) => format!("boolean {b}"),
+        Json::Int(text) => format!("integer {text}"),
+        Json::Float(f) => format!("float {f:?}"),
+        Json::RawNum(raw, true) => format!("integer {raw}"),
+        Json::RawNum(raw, false) => format!("float {raw}"),
         Json::Str(s) => {
             if s.chars().count() > 64 {
                 let head: String = s.chars().take(64).collect();
                 format!("string \"{}...\" ({} chars)", head, s.chars().count())
             } else {
-                format!("string \"{}\"", s)
+                format!("string \"{s}\"")
             }
         }
         Json::Arr(_) => "array".to_string(),
@@ -198,17 +198,16 @@ fn nested_duplicate_errors(value: &Json, path: &str, errors: &mut Vec<String>) {
         Json::Obj(pairs) => {
             for key in duplicate_keys(pairs) {
                 errors.push(format!(
-                    "proof-map.json: duplicate JSON key '{}' at {} rejected (strict schema)",
-                    key, path
+                    "proof-map.json: duplicate JSON key '{key}' at {path} rejected (strict schema)"
                 ));
             }
             for (key, child) in pairs {
-                nested_duplicate_errors(child, &format!("{}.{}", path, key), errors);
+                nested_duplicate_errors(child, &format!("{path}.{key}"), errors);
             }
         }
         Json::Arr(items) => {
             for (index, child) in items.iter().enumerate() {
-                nested_duplicate_errors(child, &format!("{}[{}]", path, index), errors);
+                nested_duplicate_errors(child, &format!("{path}[{index}]"), errors);
             }
         }
         _ => {}
@@ -230,35 +229,32 @@ fn levels_schema_errors(levels: &Json, errors: &mut Vec<String>) {
     };
     for key in duplicate_keys(pairs) {
         errors.push(format!(
-            "proof-map.json: duplicate JSON key '{}' in 'levels' rejected (strict schema)",
-            key
+            "proof-map.json: duplicate JSON key '{key}' in 'levels' rejected (strict schema)"
         ));
     }
     let mut judged: Vec<&str> = Vec::new();
     for (key, value) in pairs {
-        if !judged.iter().any(|k| *k == key.as_str()) {
+        if !judged.contains(&key.as_str()) {
             judged.push(key.as_str());
-            if !ALLOWED.iter().any(|k| *k == key.as_str()) {
+            if !ALLOWED.contains(&key.as_str()) {
                 errors.push(format!(
-                    "proof-map.json: unknown 'levels' key '{}' rejected (strict schema)",
-                    key
+                    "proof-map.json: unknown 'levels' key '{key}' rejected (strict schema)"
                 ));
             }
         }
-        if ALLOWED.iter().any(|k| *k == key.as_str()) && value.as_str().is_none() {
+        if ALLOWED.contains(&key.as_str()) && value.as_str().is_none() {
             errors.push(format!(
                 "proof-map.json: 'levels' key '{}' must be a string, found {} (strict schema)",
                 key,
                 json_type(value)
             ));
         }
-        nested_duplicate_errors(value, &format!("levels.{}", key), errors);
+        nested_duplicate_errors(value, &format!("levels.{key}"), errors);
     }
     for key in ALLOWED {
-        if !judged.iter().any(|k| *k == key) {
+        if !judged.contains(&key) {
             errors.push(format!(
-                "proof-map.json: missing required 'levels' key '{}' (strict schema)",
-                key
+                "proof-map.json: missing required 'levels' key '{key}' (strict schema)"
             ));
         }
     }
@@ -286,30 +282,28 @@ fn entries_schema_errors(entries_value: &Json, errors: &mut Vec<String>) {
                 index,
                 json_type(entry)
             ));
-            nested_duplicate_errors(entry, &format!("entries[{}]", index), errors);
+            nested_duplicate_errors(entry, &format!("entries[{index}]"), errors);
             continue;
         };
         let label = entry
             .get_last("source")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string())
-            .unwrap_or_else(|| format!("entries[{}]", index));
+            .unwrap_or_else(|| format!("entries[{index}]"));
         // Each distinct key judged once, in first-appearance
         // order; duplicates are named separately below.
         let mut judged: Vec<&str> = Vec::new();
         for (key, value) in pairs {
-            if !judged.iter().any(|k| *k == key.as_str()) {
+            if !judged.contains(&key.as_str()) {
                 judged.push(key.as_str());
                 if key == "tests" {
                     errors.push(format!(
-                        "{}: legacy entry key 'tests' rejected at any value (strict schema; \
-                         'declared_test_marker_lines' is not a test count)",
-                        label
+                        "{label}: legacy entry key 'tests' rejected at any value (strict schema; \
+                         'declared_test_marker_lines' is not a test count)"
                     ));
-                } else if !ENTRY_KEYS.iter().any(|k| *k == key.as_str()) {
+                } else if !ENTRY_KEYS.contains(&key.as_str()) {
                     errors.push(format!(
-                        "{}: unknown entry key '{}' rejected (strict schema)",
-                        label, key
+                        "{label}: unknown entry key '{key}' rejected (strict schema)"
                     ));
                 }
             }
@@ -319,7 +313,7 @@ fn entries_schema_errors(entries_value: &Json, errors: &mut Vec<String>) {
             // plus the element index for array elements. No
             // coercion: a number where a string belongs is a
             // named FAIL here, never stringified into a card.
-            if ENTRY_STRING_KEYS.iter().any(|k| *k == key.as_str()) {
+            if ENTRY_STRING_KEYS.contains(&key.as_str()) {
                 if value.as_str().is_none() {
                     errors.push(format!(
                         "{}: entry key '{}' must be a string, found {} (strict schema)",
@@ -328,7 +322,7 @@ fn entries_schema_errors(entries_value: &Json, errors: &mut Vec<String>) {
                         describe_value(value)
                     ));
                 }
-            } else if ENTRY_NONNEG_INT_KEYS.iter().any(|k| *k == key.as_str()) {
+            } else if ENTRY_NONNEG_INT_KEYS.contains(&key.as_str()) {
                 if !is_nonneg_int(value) {
                     errors.push(format!(
                         "{}: entry key '{}' must be a non-negative integer, found {} \
@@ -338,7 +332,7 @@ fn entries_schema_errors(entries_value: &Json, errors: &mut Vec<String>) {
                         describe_value(value)
                     ));
                 }
-            } else if ENTRY_STRING_ARRAY_KEYS.iter().any(|k| *k == key.as_str()) {
+            } else if ENTRY_STRING_ARRAY_KEYS.contains(&key.as_str()) {
                 match value.as_arr() {
                     Some(items) => {
                         for (elem_index, item) in items.iter().enumerate() {
@@ -365,20 +359,18 @@ fn entries_schema_errors(entries_value: &Json, errors: &mut Vec<String>) {
                     }
                 }
             }
-            nested_duplicate_errors(value, &format!("entries[{}].{}", index, key), errors);
+            nested_duplicate_errors(value, &format!("entries[{index}].{key}"), errors);
         }
         for key in ENTRY_KEYS {
-            if !judged.iter().any(|k| *k == key) {
+            if !judged.contains(&key) {
                 errors.push(format!(
-                    "{}: missing required entry key '{}' (strict schema)",
-                    label, key
+                    "{label}: missing required entry key '{key}' (strict schema)"
                 ));
             }
         }
         for key in duplicate_keys(pairs) {
             errors.push(format!(
-                "{}: duplicate JSON key '{}' in entry rejected (strict schema)",
-                label, key
+                "{label}: duplicate JSON key '{key}' in entry rejected (strict schema)"
             ));
         }
     }
@@ -406,18 +398,16 @@ fn strict_schema_errors(data: &Json) -> Vec<String> {
     };
     for key in duplicate_keys(pairs) {
         errors.push(format!(
-            "proof-map.json: duplicate JSON key '{}' at top level rejected (strict schema)",
-            key
+            "proof-map.json: duplicate JSON key '{key}' at top level rejected (strict schema)"
         ));
     }
     let mut judged: Vec<&str> = Vec::new();
     for (key, value) in pairs {
-        if !judged.iter().any(|k| *k == key.as_str()) {
+        if !judged.contains(&key.as_str()) {
             judged.push(key.as_str());
-            if !TOP_KEYS.iter().any(|k| *k == key.as_str()) {
+            if !TOP_KEYS.contains(&key.as_str()) {
                 errors.push(format!(
-                    "proof-map.json: unknown top-level key '{}' rejected (strict schema)",
-                    key
+                    "proof-map.json: unknown top-level key '{key}' rejected (strict schema)"
                 ));
             }
         }
@@ -460,7 +450,7 @@ fn strict_schema_errors(data: &Json) -> Vec<String> {
                         }
                         nested_duplicate_errors(
                             item,
-                            &format!("theory_lean_files[{}]", index),
+                            &format!("theory_lean_files[{index}]"),
                             &mut errors,
                         );
                     }
@@ -480,10 +470,9 @@ fn strict_schema_errors(data: &Json) -> Vec<String> {
         }
     }
     for key in TOP_KEYS {
-        if !judged.iter().any(|k| *k == key) {
+        if !judged.contains(&key) {
             errors.push(format!(
-                "proof-map.json: missing required top-level key '{}' (strict schema)",
-                key
+                "proof-map.json: missing required top-level key '{key}' (strict schema)"
             ));
         }
     }
@@ -789,34 +778,34 @@ fn resolve_card_path(root_canon: &Path, card_rel: &str) -> Result<PathBuf, Strin
     Ok(resolved)
 }
 
-/// Adjacent containment-or-shape (silent-green rung 10
-/// bar 6, 2026-12-28, yellow ADDENDUM6 section 2): the
-/// blind review refuted the central claim through adjacent
-/// escapes the card rule did not cover — an escaped `lean`
-/// or `theory_lean_files` value, a Lean file symlinked
-/// outside, a source file or directory symlinked outside
-/// all produced a full gate PASS with the certified content
-/// outside the root, and an escaped `source` value leaked
-/// the outside file's exact counts and acted as a
-/// hash-confirmation oracle. Bar 6 judges every `source`
-/// occurrence, every `lean` element, and every
-/// `theory_lean_files` element, in both modes, before any
-/// dependent read, existence check, hash, count, coverage
-/// comparison, or card write uses the value; any bar 6 or
-/// walk FAIL blocks ALL card writes in that run, and
-/// `--allow-stale-hash` never downgrades one. A failing
-/// value is never read, hashed, counted, or
-/// existence-probed through the raw joined path, and its
-/// FAIL line names the entry (or `theory layer`), the key,
-/// the raw value, and the reason only — never the resolved
-/// outside path, outside counts, or any line distinguishing
-/// outside existence, content, or hash match (oracle
-/// closure). Symlinks are in the threat model (committable
-/// through git); hardlink, bind-mount, and TOCTOU
-/// filesystem planting are the declared excluded residuals,
-/// and `canonical_lean` / `snapshot` / `theory_note` /
-/// `verify` strings plus existing-card link existence are
-/// the named section 2.3 residuals, not claimed closed.
+// Adjacent containment-or-shape (silent-green rung 10
+// bar 6, 2026-12-28, yellow ADDENDUM6 section 2): the
+// blind review refuted the central claim through adjacent
+// escapes the card rule did not cover — an escaped `lean`
+// or `theory_lean_files` value, a Lean file symlinked
+// outside, a source file or directory symlinked outside
+// all produced a full gate PASS with the certified content
+// outside the root, and an escaped `source` value leaked
+// the outside file's exact counts and acted as a
+// hash-confirmation oracle. Bar 6 judges every `source`
+// occurrence, every `lean` element, and every
+// `theory_lean_files` element, in both modes, before any
+// dependent read, existence check, hash, count, coverage
+// comparison, or card write uses the value; any bar 6 or
+// walk FAIL blocks ALL card writes in that run, and
+// `--allow-stale-hash` never downgrades one. A failing
+// value is never read, hashed, counted, or
+// existence-probed through the raw joined path, and its
+// FAIL line names the entry (or `theory layer`), the key,
+// the raw value, and the reason only — never the resolved
+// outside path, outside counts, or any line distinguishing
+// outside existence, content, or hash match (oracle
+// closure). Symlinks are in the threat model (committable
+// through git); hardlink, bind-mount, and TOCTOU
+// filesystem planting are the declared excluded residuals,
+// and `canonical_lean` / `snapshot` / `theory_note` /
+// `verify` strings plus existing-card link existence are
+// the named section 2.3 residuals, not claimed closed.
 
 /// `source` (ADDENDUM6 section 2.1): resolved strictly
 /// inside the canonical root, resolved shape
@@ -1058,17 +1047,15 @@ impl ContainedWalk {
 
     fn symlink_fail(&mut self, rel: &str) {
         self.errors.push(format!(
-            "walk containment: symlink at {} is not followed or collected by the \
-             coverage walk (walk containment)",
-            rel
+            "walk containment: symlink at {rel} is not followed or collected by the \
+             coverage walk (walk containment)"
         ));
     }
 
     fn non_regular_fail(&mut self, rel: &str) {
         self.errors.push(format!(
-            "walk containment: non-regular entry at {} is not traversed or collected \
-             by the coverage walk (walk containment)",
-            rel
+            "walk containment: non-regular entry at {rel} is not traversed or collected \
+             by the coverage walk (walk containment)"
         ));
     }
 
@@ -1080,9 +1067,8 @@ impl ContainedWalk {
             Ok(read_dir) => read_dir,
             Err(_) => {
                 self.errors.push(format!(
-                    "walk containment: cannot read directory at {} during the coverage \
-                     walk (walk containment)",
-                    rel
+                    "walk containment: cannot read directory at {rel} during the coverage \
+                     walk (walk containment)"
                 ));
                 return;
             }
@@ -1093,9 +1079,8 @@ impl ContainedWalk {
                 Ok(entry) => names.push(entry.file_name()),
                 Err(_) => {
                     self.errors.push(format!(
-                        "walk containment: cannot read an entry in directory at {} \
-                         during the coverage walk (walk containment)",
-                        rel
+                        "walk containment: cannot read an entry in directory at {rel} \
+                         during the coverage walk (walk containment)"
                     ));
                 }
             }
@@ -1104,21 +1089,19 @@ impl ContainedWalk {
         for name in names {
             let Some(name_str) = name.to_str() else {
                 self.errors.push(format!(
-                    "walk containment: non-UTF-8 entry name under {} is not traversed \
-                     or collected by the coverage walk (walk containment)",
-                    rel
+                    "walk containment: non-UTF-8 entry name under {rel} is not traversed \
+                     or collected by the coverage walk (walk containment)"
                 ));
                 continue;
             };
-            let child_rel = format!("{}/{}", rel, name_str);
+            let child_rel = format!("{rel}/{name_str}");
             let child = dir.join(&name);
             let metadata = match std::fs::symlink_metadata(&child) {
                 Ok(metadata) => metadata,
                 Err(_) => {
                     self.errors.push(format!(
-                        "walk containment: cannot verify entry at {} during the \
-                         coverage walk (walk containment)",
-                        child_rel
+                        "walk containment: cannot verify entry at {child_rel} during the \
+                         coverage walk (walk containment)"
                     ));
                     continue;
                 }
@@ -1239,7 +1222,7 @@ fn contained_card_walk(root: &Path) -> ContainedWalk {
             );
             continue;
         };
-        let crate_rel = format!("crates/{}", name_str);
+        let crate_rel = format!("crates/{name_str}");
         let crate_dir = crates_dir.join(&name);
         match std::fs::symlink_metadata(&crate_dir) {
             Ok(md) if md.file_type().is_symlink() => {
@@ -1248,7 +1231,7 @@ fn contained_card_walk(root: &Path) -> ContainedWalk {
                 walk.symlink_fail(&crate_rel);
             }
             Ok(md) if md.is_dir() => {
-                let proof_rel = format!("{}/proof", crate_rel);
+                let proof_rel = format!("{crate_rel}/proof");
                 let proof_dir = crate_dir.join("proof");
                 match std::fs::symlink_metadata(&proof_dir) {
                     Ok(md) if md.file_type().is_symlink() => {
@@ -1263,9 +1246,8 @@ fn contained_card_walk(root: &Path) -> ContainedWalk {
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                     Err(_) => {
                         walk.errors.push(format!(
-                            "walk containment: cannot verify entry at {} during the \
-                             coverage walk (walk containment)",
-                            proof_rel
+                            "walk containment: cannot verify entry at {proof_rel} during the \
+                             coverage walk (walk containment)"
                         ));
                     }
                 }
@@ -1273,9 +1255,8 @@ fn contained_card_walk(root: &Path) -> ContainedWalk {
             Ok(_) => {}
             Err(_) => {
                 walk.errors.push(format!(
-                    "walk containment: cannot verify entry at {} during the coverage \
-                     walk (walk containment)",
-                    crate_rel
+                    "walk containment: cannot verify entry at {crate_rel} during the coverage \
+                     walk (walk containment)"
                 ));
             }
         }
@@ -1327,7 +1308,7 @@ fn card_text(entry: &Json, levels: &Json, card_depth: usize) -> Result<String, S
         entry
             .get_last(k)
             .map(|v| v.py_str_flavor(mizan_tools_shared::json::Flavor::GatesA))
-            .ok_or_else(|| format!("missing entry key '{}'", k))
+            .ok_or_else(|| format!("missing entry key '{k}'"))
     };
     let lean = entry
         .get_last("lean")
@@ -1755,22 +1736,20 @@ fn manifest_parse_failures(text: &str, parse_error: &str) -> Vec<String> {
     let mut failures: Vec<String> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     for key in prescan_top_level_keys(text) {
-        if seen.iter().any(|k| *k == key) {
+        if seen.contains(&key) {
             let line = format!(
-                "proof-map.json: duplicate JSON key '{}' at top level rejected \
-                 (strict schema; named by text pre-scan, manifest unparseable)",
-                key
+                "proof-map.json: duplicate JSON key '{key}' at top level rejected \
+                 (strict schema; named by text pre-scan, manifest unparseable)"
             );
             if !failures.contains(&line) {
                 failures.push(line);
             }
         } else {
             seen.push(key.clone());
-            if !TOP_KEYS.iter().any(|k| *k == key.as_str()) {
+            if !TOP_KEYS.contains(&key.as_str()) {
                 failures.push(format!(
-                    "proof-map.json: unknown top-level key '{}' rejected \
-                     (strict schema; named by text pre-scan, manifest unparseable)",
-                    key
+                    "proof-map.json: unknown top-level key '{key}' rejected \
+                     (strict schema; named by text pre-scan, manifest unparseable)"
                 ));
             }
         }
@@ -1788,7 +1767,6 @@ fn manifest_parse_failures(text: &str, parse_error: &str) -> Vec<String> {
     ));
     failures
 }
-
 
 /// Semantic classification checks (rung11 bar 4, SEM1-SEM6).
 /// Mechanical checks only: they raise the cost of dishonest
@@ -1956,7 +1934,7 @@ const SEM_CLASSIFICATION: &[(&str, &str, &str)] = &[
     ("crates/gates-b/tests/ported_check_premise_registry.rs", "empirical-only", ""),
     ("crates/mizan-atlas-tools/src/argparse.rs", "interface-only", "AtlasSelfBind.lean"),
     ("crates/mizan-atlas-tools/src/atlas_contract.rs", "empirical-only", "AtlasSelfBind.lean"),
-    ("crates/mizan-atlas-tools/src/atlas_fragment12.rs", "empirical-only", ""),
+    ("crates/mizan-atlas-tools/src/atlas_fragment12.rs", "empirical-only", "AtlasSelfBind.lean"),
     ("crates/mizan-atlas-tools/src/atlas_gate.rs", "empirical-only", "AtlasSelfBind.lean"),
     ("crates/mizan-atlas-tools/src/atlas_general_gate.rs", "empirical-only", "AtlasSelfBind.lean"),
     ("crates/mizan-atlas-tools/src/atlas_graph.rs", "interface-only", "AtlasSelfBind.lean"),
@@ -1979,7 +1957,7 @@ const SEM_CLASSIFICATION: &[(&str, &str, &str)] = &[
     ("crates/mizan-atlas-tools/src/toml.rs", "interface-only", "AtlasSelfBind.lean"),
     ("crates/mizan-atlas-tools/tests/atlas_behavioral_binding.rs", "empirical-only", "AtlasBehavioralBinding.lean,AtlasSelfBind.lean"),
     ("crates/mizan-atlas-tools/tests/atlas_cli.rs", "empirical-only", "AtlasSelfBind.lean"),
-    ("crates/mizan-atlas-tools/tests/atlas_depth16_targets.rs", "empirical-only", ""),
+    ("crates/mizan-atlas-tools/tests/atlas_depth16_targets.rs", "empirical-only", "AtlasSelfBind.lean"),
     ("crates/mizan-atlas-tools/tests/atlas_general_gate_cli.rs", "empirical-only", "AtlasSelfBind.lean"),
     ("crates/mizan-atlas-tools/tests/atlas_general_gate_oracle.rs", "empirical-only", "AtlasSelfBind.lean"),
     ("crates/mizan-atlas-tools/tests/atlas_obligations.rs", "empirical-only", "AtlasSelfBind.lean"),
@@ -2050,8 +2028,8 @@ const SEM_CLASSIFICATION: &[(&str, &str, &str)] = &[
 /// 10 honest capabilities name a conversion/boundary whose
 /// content tokens do not occur in the segment source, so the
 /// >=2 source-token relevance rule would false-FAIL them.
-/// Every other entry must pass the rule; a new waiver is a
-/// reviewed diff naming the source here.
+/// > Every other entry must pass the rule; a new waiver is a
+/// > reviewed diff naming the source here.
 const SEM_CAP_TOKEN_WAIVERS: &[&str] = &[
     "crates/engine-complexity/src/held_out.rs",
     "crates/engine-rules/src/rules.rs",
@@ -2130,9 +2108,16 @@ const SEM_PAIR_DUP_WAIVERS: &[&str] = &[
     "crates/mizan-tools-shared/src/toml.rs",
 ];
 const SEM_BOILERPLATE: &[&str] = &[
-    "generic", "copied everywhere", "placeholder", "lorem ipsum",
-    "capability text", "important functionality", "does things",
-    "todo", "tbd", "xxx",
+    "generic",
+    "copied everywhere",
+    "placeholder",
+    "lorem ipsum",
+    "capability text",
+    "important functionality",
+    "does things",
+    "todo",
+    "tbd",
+    "xxx",
 ];
 fn sem_text_errors(label: &str, field: &str, text: &str) -> Vec<String> {
     let mut errs = Vec::new();
@@ -2183,8 +2168,11 @@ fn sem_verify_errors(root: &Path, label: &str, verify: &[String]) -> Vec<String>
                 let bin = parts[i + 1];
                 let found = match crate_name {
                     Some(c) => root
-                        .join("crates").join(c).join("src/bin")
-                        .join(format!("{bin}.rs")).is_file(),
+                        .join("crates")
+                        .join(c)
+                        .join("src/bin")
+                        .join(format!("{bin}.rs"))
+                        .is_file(),
                     None => std::fs::read_dir(root.join("crates"))
                         .map(|rd| {
                             rd.flatten().any(|e| {
@@ -2202,23 +2190,31 @@ fn sem_verify_errors(root: &Path, label: &str, verify: &[String]) -> Vec<String>
             }
             i += 1;
         }
-        if (parts[0] == "sh" || parts[0] == "python3") && parts.len() > 1 {
-            if !root.join(parts[1]).is_file() && !root.join("..").join(parts[1]).is_file() {
-                errs.push(format!(
-                    "{label}: verify names nonexistent script {:?} in {cmd:?} (semantic)",
-                    parts[1]
-                ));
-            }
+        if (parts[0] == "sh" || parts[0] == "python3")
+            && parts.len() > 1
+            && !root.join(parts[1]).is_file()
+            && !root.join("..").join(parts[1]).is_file()
+        {
+            errs.push(format!(
+                "{label}: verify names nonexistent script {:?} in {cmd:?} (semantic)",
+                parts[1]
+            ));
         }
     }
     errs
 }
 fn semantic_errors(root: &Path, entries: &[Json]) -> Vec<String> {
     let mut errs = Vec::new();
-    let get = |e: &Json, k: &str| e.get_last(k).and_then(|v| v.as_str()).map(|s| s.to_string());
+    let get = |e: &Json, k: &str| {
+        e.get_last(k)
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+    };
     let mut pair_seen: Vec<((String, String), String)> = Vec::new();
     for (index, e) in entries.iter().enumerate() {
-        if e.as_obj().is_none() { continue; }
+        if e.as_obj().is_none() {
+            continue;
+        }
         let label = get(e, "source").unwrap_or_else(|| format!("entries[{index}]"));
         let capability = get(e, "capability");
         let gap = get(e, "gap");
@@ -2231,9 +2227,16 @@ fn semantic_errors(root: &Path, entries: &[Json]) -> Vec<String> {
                 if let Ok(source_text) = std::fs::read_to_string(root.join(&label)) {
                     let lower_src = source_text.to_lowercase();
                     let mut hits: Vec<String> = Vec::new();
-                    for tok in cap.to_lowercase().split(|c: char| !c.is_ascii_alphanumeric()) {
+                    for tok in cap
+                        .to_lowercase()
+                        .split(|c: char| !c.is_ascii_alphanumeric())
+                    {
                         if tok.len() >= 5
-                            && tok.chars().next().map(|c| c.is_ascii_alphabetic()).unwrap_or(false)
+                            && tok
+                                .chars()
+                                .next()
+                                .map(|c| c.is_ascii_alphabetic())
+                                .unwrap_or(false)
                             && !hits.iter().any(|h| h == tok)
                             && lower_src.contains(tok)
                         {
@@ -2267,18 +2270,30 @@ fn semantic_errors(root: &Path, entries: &[Json]) -> Vec<String> {
             }
         }
         if let Some(items) = e.get_last("verify").and_then(|v| v.as_arr()) {
-            let verify: Vec<String> = items.iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
+            let verify: Vec<String> = items
+                .iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect();
             if verify.len() == items.len() {
                 errs.extend(sem_verify_errors(root, &label, &verify));
             }
         }
         // Classification mapping + lean theorem evidence.
         let level = get(e, "level").unwrap_or_default();
-        let lean: Vec<String> = e.get_last("lean").and_then(|v| v.as_arr())
-            .map(|items| items.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+        let lean: Vec<String> = e
+            .get_last("lean")
+            .and_then(|v| v.as_arr())
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
             .unwrap_or_default();
-        match SEM_CLASSIFICATION.iter().find(|(s, _, _)| *s == label.as_str()) {
+        match SEM_CLASSIFICATION
+            .iter()
+            .find(|(s, _, _)| *s == label.as_str())
+        {
             None => errs.push(format!(
                 "{label}: source not in enumerated semantic classification mapping (semantic)"
             )),
@@ -2298,7 +2313,8 @@ fn semantic_errors(root: &Path, entries: &[Json]) -> Vec<String> {
         if ["direct-model", "partial-model", "bounded-formal"].contains(&level.as_str()) {
             for name in &lean {
                 if let Ok(text) = std::fs::read_to_string(root.join("lean").join(name)) {
-                    let theorems = text.lines()
+                    let theorems = text
+                        .lines()
                         .filter(|l| {
                             let t = l.trim_start();
                             t.starts_with("theorem ") || t.starts_with("lemma ")
@@ -2334,8 +2350,8 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
     let data = match parse_json(&map_text) {
         Ok(data) => data,
         Err(e) => {
-            for failure in manifest_parse_failures(&map_text, &format!("{}", e)) {
-                eprintln!("FAIL {}", failure);
+            for failure in manifest_parse_failures(&map_text, &e.to_string()) {
+                eprintln!("FAIL {failure}");
             }
             return Ok(1);
         }
@@ -2418,7 +2434,7 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
             .get_last("source")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string())
-            .unwrap_or_else(|| format!("entries[{}]", index))
+            .unwrap_or_else(|| format!("entries[{index}]"))
     };
     let string_field = |entry: &Json, key: &str| -> Option<String> {
         entry
@@ -2493,10 +2509,9 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
                                 adjacent_clean = false;
                                 resolved_source_for_entry = None;
                                 errors.push(format!(
-                                    "{}: entry key 'source' value {:?} fails adjacent \
-                                     containment-or-shape: {} (adjacent \
-                                     containment-or-shape)",
-                                    label, source_rel, reason
+                                    "{label}: entry key 'source' value {source_rel:?} fails adjacent \
+                                     containment-or-shape: {reason} (adjacent \
+                                     containment-or-shape)"
                                 ));
                             }
                         }
@@ -2514,15 +2529,14 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
                                     Ok(_) => {}
                                     Err(LeanNameError::Missing) => {
                                         adjacent_clean = false;
-                                        errors.push(format!("{}: missing lean/{}", label, name));
+                                        errors.push(format!("{label}: missing lean/{name}"));
                                     }
                                     Err(LeanNameError::Adjacent(reason)) => {
                                         adjacent_clean = false;
                                         errors.push(format!(
-                                            "{}: entry key 'lean' value {:?} fails \
-                                             adjacent containment-or-shape: {} \
-                                             (adjacent containment-or-shape)",
-                                            label, name, reason
+                                            "{label}: entry key 'lean' value {name:?} fails \
+                                             adjacent containment-or-shape: {reason} \
+                                             (adjacent containment-or-shape)"
                                         ));
                                     }
                                 }
@@ -2544,9 +2558,8 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
                             containment_shape_clean = false;
                             resolved_for_entry = None;
                             errors.push(format!(
-                                "{}: entry key 'card' value {:?} fails card containment-or-shape: \
-                                 {} (card containment-or-shape)",
-                                label, card_rel, reason
+                                "{label}: entry key 'card' value {card_rel:?} fails card containment-or-shape: \
+                                 {reason} (card containment-or-shape)"
                             ));
                         }
                     }
@@ -2616,15 +2629,14 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
                             Ok(_) => {}
                             Err(LeanNameError::Missing) => {
                                 adjacent_clean = false;
-                                errors.push(format!("theory layer: missing lean/{}", name));
+                                errors.push(format!("theory layer: missing lean/{name}"));
                             }
                             Err(LeanNameError::Adjacent(reason)) => {
                                 adjacent_clean = false;
                                 errors.push(format!(
-                                    "theory layer: key 'theory_lean_files' value {:?} \
-                                     fails adjacent containment-or-shape: {} (adjacent \
-                                     containment-or-shape)",
-                                    name, reason
+                                    "theory layer: key 'theory_lean_files' value {name:?} \
+                                     fails adjacent containment-or-shape: {reason} (adjacent \
+                                     containment-or-shape)"
                                 ));
                             }
                         }
@@ -2716,13 +2728,13 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
         let source = entry_string(e, "source");
         let level = entry_string(e, "level");
         if let Some(level) = &level {
-            if !ALLOWED.iter().any(|k| *k == level.as_str()) {
-                errors.push(format!("{}: forbidden/unknown level {}", label, level));
+            if !ALLOWED.contains(&level.as_str()) {
+                errors.push(format!("{label}: forbidden/unknown level {level}"));
             }
         }
         for claim in FORBIDDEN_CLAIMS {
             if e.contains_lower(claim) {
-                errors.push(format!("{}: forbidden claim {}", label, claim));
+                errors.push(format!("{label}: forbidden claim {claim}"));
             }
         }
         // Only the adjacent-resolved source path is ever
@@ -2737,14 +2749,13 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
             {
                 match std::fs::read(src) {
                     Err(err) => {
-                        errors.push(format!("{}: cannot read source: {}", source, err));
+                        errors.push(format!("{source}: cannot read source: {err}"));
                     }
                     Ok(raw) => {
                         let digest = sha256_hex(&raw);
                         if let Some(claimed) = entry_string(e, "sha256") {
                             if digest != claimed {
-                                let msg =
-                                    format!("{}: source changed since classification", source);
+                                let msg = format!("{source}: source changed since classification");
                                 if allow_stale_hash {
                                     warnings.push(msg);
                                 } else {
@@ -2754,7 +2765,7 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
                         }
                         match String::from_utf8(raw) {
                             Err(_) => {
-                                errors.push(format!("{}: invalid utf-8", source));
+                                errors.push(format!("{source}: invalid utf-8"));
                             }
                             Ok(text) => {
                                 // Declared marker lines only (rung3
@@ -2818,12 +2829,10 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
                 })
                 .count();
             if let Some(level) = &level {
-                if ["direct-model", "partial-model", "bounded-formal"]
-                    .iter()
-                    .any(|k| *k == level.as_str())
+                if ["direct-model", "partial-model", "bounded-formal"].contains(&level.as_str())
                     && form_valid == 0
                 {
-                    errors.push(format!("{}: model level without Lean file", label));
+                    errors.push(format!("{label}: model level without Lean file"));
                 }
             }
         }
@@ -2853,7 +2862,7 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
                 .unwrap_or(0);
             match card_text(e, &levels, card_depth) {
                 Err(msg) => {
-                    errors.push(format!("{}: card cannot be rendered: {}", label, msg));
+                    errors.push(format!("{label}: card cannot be rendered: {msg}"));
                 }
                 Ok(expected) => {
                     if write_cards && !writes_allowed {
@@ -2869,8 +2878,7 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
                                 Ok(()) => true,
                                 Err(err) => {
                                     errors.push(format!(
-                                        "{}: cannot create card directory: {}",
-                                        card_rel, err
+                                        "{card_rel}: cannot create card directory: {err}"
                                     ));
                                     false
                                 }
@@ -2879,11 +2887,11 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
                         };
                         if parent_ok {
                             if let Err(err) = std::fs::write(card, &expected) {
-                                errors.push(format!("{}: cannot write card: {}", card_rel, err));
+                                errors.push(format!("{card_rel}: cannot write card: {err}"));
                             }
                         }
                     } else if !card.exists() {
-                        errors.push(format!("missing card {}", card_rel));
+                        errors.push(format!("missing card {card_rel}"));
                     } else {
                         match read_text_py(card) {
                             Err(err) => {
@@ -2892,8 +2900,7 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
                             Ok(actual_card) => {
                                 if actual_card != expected {
                                     errors.push(format!(
-                                        "stale card {} (run --write-cards after review)",
-                                        card_rel
+                                        "stale card {card_rel} (run --write-cards after review)"
                                     ));
                                 }
                             }
@@ -2912,7 +2919,7 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
                         for link in card_links(&card_text_now) {
                             // (card.parent / link).resolve().exists()
                             if !parent.join(&link).exists() {
-                                errors.push(format!("{}: broken link {}", card_rel, link));
+                                errors.push(format!("{card_rel}: broken link {link}"));
                             }
                         }
                     }
@@ -2964,7 +2971,7 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
         "levels: {}",
         counts
             .iter()
-            .map(|(k, v)| format!("{}={}", k, v))
+            .map(|(k, v)| format!("{k}={v}"))
             .collect::<Vec<_>>()
             .join(", ")
     );
@@ -2989,14 +2996,14 @@ fn run(write_cards: bool, allow_stale_hash: bool) -> Result<i32, String> {
     );
     large.sort_by(|a, b| b.cmp(a)); // sorted(large, reverse=True)
     for (lines, source) in &large {
-        println!("  {:5} {}", lines, source);
+        println!("  {lines:5} {source}");
     }
     for w in &warnings {
-        println!("WARNING {}", w);
+        println!("WARNING {w}");
     }
     if !errors.is_empty() {
         for err in &errors {
-            eprintln!("FAIL {}", err);
+            eprintln!("FAIL {err}");
         }
         return Ok(1);
     }
@@ -3034,7 +3041,7 @@ fn main() -> ExitCode {
             ExitCode::from(0)
         }
         ParseOutcome::Error(text) => {
-            eprint!("{}", text);
+            eprint!("{text}");
             ExitCode::from(2)
         }
         ParseOutcome::Ok(found) => {
@@ -3043,7 +3050,7 @@ fn main() -> ExitCode {
             match run(write_cards, allow_stale) {
                 Ok(code) => ExitCode::from(code as u8),
                 Err(msg) => {
-                    eprintln!("{}", msg);
+                    eprintln!("{msg}");
                     ExitCode::from(1)
                 }
             }
@@ -3059,9 +3066,8 @@ fn _path_marker(_: &Path) {}
 mod tests {
     use super::{
         count_declared_test_marker_lines, manifest_parse_failures, parse_json, resolve_card_path,
-        sem_text_errors, sem_verify_errors, semantic_errors,
-        strict_schema_errors, ENTRY_KEYS, ENTRY_NONNEG_INT_KEYS, ENTRY_STRING_ARRAY_KEYS,
-        ENTRY_STRING_KEYS,
+        sem_text_errors, sem_verify_errors, semantic_errors, strict_schema_errors, ENTRY_KEYS,
+        ENTRY_NONNEG_INT_KEYS, ENTRY_STRING_ARRAY_KEYS, ENTRY_STRING_KEYS,
     };
     use std::path::PathBuf;
 
@@ -3507,7 +3513,7 @@ mod tests {
         deep.push('}');
         let parse_error = match parse_json(&deep) {
             Ok(_) => panic!("450-deep manifest must not parse"),
-            Err(e) => format!("{}", e),
+            Err(e) => e.to_string(),
         };
         assert!(parse_error.contains("nesting"), "{parse_error}");
         let failures = manifest_parse_failures(&deep, &parse_error);
@@ -4879,22 +4885,32 @@ mod tests {
     /// row passes the mapping check.
     #[test]
     fn semantic_checks_catch_sem1_to_sem6_shapes() {
-        assert!(!sem_text_errors("x", "capability",
-            "Generic capability text copied everywhere.").is_empty());
+        assert!(!sem_text_errors(
+            "x",
+            "capability",
+            "Generic capability text copied everywhere."
+        )
+        .is_empty());
         assert!(!sem_text_errors("x", "gap", "").is_empty());
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        assert!(!sem_verify_errors(&root, "x",
-            &["cargo test -p no-such-crate-xyz".to_string()]).is_empty());
+        assert!(
+            !sem_verify_errors(&root, "x", &["cargo test -p no-such-crate-xyz".to_string()])
+                .is_empty()
+        );
         assert!(!sem_verify_errors(&root, "x", &[]).is_empty());
-        assert!(sem_verify_errors(&root, "x",
-            &["cargo test -p engine-complexity".to_string()]).is_empty());
+        assert!(
+            sem_verify_errors(&root, "x", &["cargo test -p engine-complexity".to_string()])
+                .is_empty()
+        );
         let honest = parse_json(
             r#"[{"source":"crates/engine-complexity/src/agi_budget.rs","level":"bounded-formal","lean":["AgiBudget.lean"],"capability":"charges total work units to declared solver classes and measures cumulative success budget curve","gap":"Lean proves abstract monotonicity only, not Rust counters equivalence declared approximation","verify":["cargo test -p engine-complexity"]}]"#,
         ).expect("honest semantic fixture parses");
         let entries = honest.as_arr().expect("array").clone();
         assert_eq!(semantic_errors(&root, &entries), Vec::<String>::new());
-        for (level, lean) in [("direct-model", "AgiBudget.lean"),
-                              ("bounded-formal", "AgiGraded.lean")] {
+        for (level, lean) in [
+            ("direct-model", "AgiBudget.lean"),
+            ("bounded-formal", "AgiGraded.lean"),
+        ] {
             let tampered = parse_json(&format!(
                 r#"[{{"source":"crates/engine-complexity/src/agi_budget.rs","level":"{level}","lean":["{lean}"],"capability":"charges total work units to declared solver classes and measures cumulative success budget curve","gap":"Lean proves abstract monotonicity only, not Rust counters equivalence declared approximation","verify":["cargo test -p engine-complexity"]}}]"#
             )).expect("tampered semantic fixture parses");

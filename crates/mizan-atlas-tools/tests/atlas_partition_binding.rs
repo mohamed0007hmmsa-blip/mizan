@@ -16070,9 +16070,7 @@ fn oracle_fnmatch(name: &str, pat: &str) -> bool {
                 }
             }
             Tok::Any => {
-                for i in 0..n.len() {
-                    next[i] = dp[i + 1];
-                }
+                next[..n.len()].copy_from_slice(&dp[1..(n.len() + 1)]);
             }
             Tok::Lit(c) => {
                 for i in 0..n.len() {
@@ -16555,9 +16553,8 @@ fn abb06_json_parse_partition() {
     }
     // Number grammar exhaustive strings length<=5 (Python bitset+values).
     let num_alpha = ['0', '1', '9', '-', '+', '.', 'e', 'E'];
-    let mut idx = 0usize;
     let mut val_idx = 0usize;
-    for s in strings_over(&num_alpha, 5).into_iter().skip(1) {
+    for (idx, s) in strings_over(&num_alpha, 5).into_iter().skip(1).enumerate() {
         let want = bit(JSON_NUM_BITS, idx);
         match json::parse(&s) {
             Ok(v) => {
@@ -16571,7 +16568,6 @@ fn abb06_json_parse_partition() {
             }
             Err(_) => assert!(!want, "number {s:?} rejected, Python accepts"),
         }
-        idx += 1;
         cases += 1;
     }
     // Literal mutations (Python bitset + values).

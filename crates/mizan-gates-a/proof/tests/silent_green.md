@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/mizan-gates-a/tests/silent_green.rs` (1857 lines, 20 functions, 2 declared #[test] marker lines at snapshot (not a test count, not a bound))
+- **Segment:** `crates/mizan-gates-a/tests/silent_green.rs` (1884 lines, 20 functions, 2 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-gates-a`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `52d437ffa6726bcb164ed3fcd1246eb927e3c6f77ed404f24b4fba54ce086a44`
+- **Source SHA-256 at classification:** `e71419869339e3ddb82eabb737225562cfca9d589c3cc8f12d73399990557105`
 
 ## Canonical Lean file(s)
 

@@ -122,16 +122,12 @@ fn make_live(root: &Path) {
             "proof-map/atlas-anchor.json" => {
                 "{\"entries\":[{\"external_anchor\":null}]}".to_string()
             }
-            "crates/mizan-gates-a/atlas-obligations.json" => {
-                "{\"obligations\":[]}".to_string()
-            }
+            "crates/mizan-gates-a/atlas-obligations.json" => "{\"obligations\":[]}".to_string(),
             "crates/mizan-atlas-tools/tests/atlas_obligations.rs" => {
-                "#[test]\nfn obl_synthetic() {\n    assert_eq!(unique_fn_0(), 41);\n}\n"
-                    .to_string()
+                "#[test]\nfn obl_synthetic() {\n    assert_eq!(unique_fn_0(), 41);\n}\n".to_string()
             }
             "crates/mizan-atlas-tools/src/argparse.rs" => {
-                "pub fn unique_fn_0() -> usize {\n    let base = 40;\n    base + 1\n}\n"
-                    .to_string()
+                "pub fn unique_fn_0() -> usize {\n    let base = 40;\n    base + 1\n}\n".to_string()
             }
             _ if rel.ends_with(".rs") => {
                 format!("pub fn unique_fn_{i}() -> usize {{\n    {i} + 1\n}}\n")
@@ -240,7 +236,11 @@ fn create_verify_integrate_honest() {
         base.join("out").to_str().unwrap(),
     ]);
     assert!(out.status.success(), "{}", stdout(&out));
-    assert!(stdout(&out).contains("EXISTING-VERIFIED"), "{}", stdout(&out));
+    assert!(
+        stdout(&out).contains("EXISTING-VERIFIED"),
+        "{}",
+        stdout(&out)
+    );
     // 0-drift integrate-check with locked wording.
     let out = run(&[
         "integrate-check",
@@ -260,7 +260,11 @@ fn create_verify_integrate_honest() {
     // Wrong expected fingerprint refused.
     let out = verify(&snap, &"0".repeat(64));
     assert!(!out.status.success());
-    assert!(stdout(&out).contains("FAIL fingerprint-mismatch"), "{}", stdout(&out));
+    assert!(
+        stdout(&out).contains("FAIL fingerprint-mismatch"),
+        "{}",
+        stdout(&out)
+    );
     let _ = remove_tree(&base);
 }
 
@@ -278,35 +282,53 @@ fn tamper_classes_refused_named() {
     assert!(out.status.success(), "control: {}", stdout(&out));
 
     let cases: Vec<(&str, Box<dyn Fn(&Path)>)> = vec![
-        ("tamper", Box::new(|d: &Path| {
-            let p = d.join("files").join(BOUND[0]);
-            let mut data = std::fs::read(&p).unwrap();
-            data[0] ^= 1;
-            std::fs::write(&p, data).unwrap();
-        })),
-        ("missing", Box::new(|d: &Path| {
-            std::fs::remove_file(d.join("files").join(BOUND[0])).unwrap();
-        })),
-        ("extra", Box::new(|d: &Path| {
-            write(&d.join("files/extra.txt"), "x");
-        })),
-        ("symlink", Box::new(|d: &Path| {
-            let p = d.join("files").join(BOUND[0]);
-            let target = d.join("files").join(BOUND[1]);
-            std::fs::remove_file(&p).unwrap();
-            std::os::unix::fs::symlink(&target, &p).unwrap();
-        })),
-        ("manifest-edit", Box::new(|d: &Path| {
-            let p = d.join("MANIFEST.tsv");
-            let mut data = std::fs::read(&p).unwrap();
-            data.push(b'\n');
-            std::fs::write(&p, data).unwrap();
-        })),
-        ("writable", Box::new(|d: &Path| {
-            // reseal skipped by caller flag below via class name.
-            let p = d.join("files").join(BOUND[0]);
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644)).unwrap();
-        })),
+        (
+            "tamper",
+            Box::new(|d: &Path| {
+                let p = d.join("files").join(BOUND[0]);
+                let mut data = std::fs::read(&p).unwrap();
+                data[0] ^= 1;
+                std::fs::write(&p, data).unwrap();
+            }),
+        ),
+        (
+            "missing",
+            Box::new(|d: &Path| {
+                std::fs::remove_file(d.join("files").join(BOUND[0])).unwrap();
+            }),
+        ),
+        (
+            "extra",
+            Box::new(|d: &Path| {
+                write(&d.join("files/extra.txt"), "x");
+            }),
+        ),
+        (
+            "symlink",
+            Box::new(|d: &Path| {
+                let p = d.join("files").join(BOUND[0]);
+                let target = d.join("files").join(BOUND[1]);
+                std::fs::remove_file(&p).unwrap();
+                std::os::unix::fs::symlink(&target, &p).unwrap();
+            }),
+        ),
+        (
+            "manifest-edit",
+            Box::new(|d: &Path| {
+                let p = d.join("MANIFEST.tsv");
+                let mut data = std::fs::read(&p).unwrap();
+                data.push(b'\n');
+                std::fs::write(&p, data).unwrap();
+            }),
+        ),
+        (
+            "writable",
+            Box::new(|d: &Path| {
+                // reseal skipped by caller flag below via class name.
+                let p = d.join("files").join(BOUND[0]);
+                std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644)).unwrap();
+            }),
+        ),
     ];
     for (class, mutate) in cases {
         let dir = base.join(format!("case-{class}/snapshot-{}", &fp[..32]));
@@ -350,11 +372,7 @@ fn tamper_classes_refused_named() {
     reseal(&dir);
     let out = verify(&dir, &fp);
     assert!(!out.status.success(), "hardlink accepted: {}", stdout(&out));
-    assert!(
-        stdout(&out).contains("FAIL hardlink:"),
-        "{}",
-        stdout(&out)
-    );
+    assert!(stdout(&out).contains("FAIL hardlink:"), "{}", stdout(&out));
     let _ = remove_tree(&base);
 }
 
@@ -380,8 +398,16 @@ fn integrate_drift_missing_symlink_refused() {
     std::fs::write(&p, format!("{orig}// drift\n")).unwrap();
     let out = integrate(&live);
     assert!(!out.status.success());
-    assert!(stdout(&out).contains(&format!("DRIFT {}", BOUND[0])), "{}", stdout(&out));
-    assert!(stdout(&out).contains("FAIL integrate-drift:1/42"), "{}", stdout(&out));
+    assert!(
+        stdout(&out).contains(&format!("DRIFT {}", BOUND[0])),
+        "{}",
+        stdout(&out)
+    );
+    assert!(
+        stdout(&out).contains("FAIL integrate-drift:1/42"),
+        "{}",
+        stdout(&out)
+    );
     // Missing live bound file.
     std::fs::remove_file(&p).unwrap();
     let out = integrate(&live);
@@ -412,7 +438,11 @@ fn create_refuses_forged_anchor_and_shrunk_registry() {
         base.join("out").to_str().unwrap(),
     ]);
     assert!(!out.status.success());
-    assert!(stdout(&out).contains("FAIL external-anchor:"), "{}", stdout(&out));
+    assert!(
+        stdout(&out).contains("FAIL external-anchor:"),
+        "{}",
+        stdout(&out)
+    );
 
     let live2 = base.join("live2");
     make_live(&live2);
@@ -456,7 +486,11 @@ fn gen_obligations_deterministic_with_candidate() {
         // candidates << need, so B3 shortfall refusal is correct;
         // the file is still written deterministically.
         assert!(!out.status.success(), "{}", stdout(&out));
-        assert!(stdout(&out).contains("FLOORS F=36 O=0 D=0"), "{}", stdout(&out));
+        assert!(
+            stdout(&out).contains("FLOORS F=36 O=0 D=0"),
+            "{}",
+            stdout(&out)
+        );
         assert!(
             stdout(&out).contains("FAIL candidate-shortfall:"),
             "{}",
@@ -576,8 +610,14 @@ fn verify_flips_honest_and_forged_classes_refused() {
     let cand_lines: Vec<&str> = cands_text.lines().collect();
     assert_eq!(cand_lines.len(), 2, "{cands_text}");
     assert!(cands_text.contains("\"distance\":1"), "{cands_text}");
-    assert!(cands_text.contains("\"mutation_class\":\"numeric\""), "{cands_text}");
-    assert!(cands_text.contains("\"mutation_class\":\"arithmetic\""), "{cands_text}");
+    assert!(
+        cands_text.contains("\"mutation_class\":\"numeric\""),
+        "{cands_text}"
+    );
+    assert!(
+        cands_text.contains("\"mutation_class\":\"arithmetic\""),
+        "{cands_text}"
+    );
 
     let verify_flips = |cands: &Path, flips: &Path| {
         run(&[
@@ -604,9 +644,14 @@ fn verify_flips_honest_and_forged_classes_refused() {
     let flips_path = base.join("flip-results.jsonl");
     write(&flips_path, &honest);
     let out = verify_flips(&cands_path, &flips_path);
-    assert!(out.status.success(), "honest verify-flips: {}", stdout(&out));
     assert!(
-        stdout(&out).contains("counted 1/1 segments 1 O+counted 1/260 D+counted 1/130 floors not met"),
+        out.status.success(),
+        "honest verify-flips: {}",
+        stdout(&out)
+    );
+    assert!(
+        stdout(&out)
+            .contains("counted 1/1 segments 1 O+counted 1/260 D+counted 1/130 floors not met"),
         "{}",
         stdout(&out)
     );

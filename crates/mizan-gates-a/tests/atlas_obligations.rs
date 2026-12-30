@@ -282,13 +282,13 @@ fn gate_run(root: &Path, extra: &[&str]) -> Output {
 }
 
 #[test]
-fn obl_gate_honest_copy_verifies_36_of_36_with_anchor() {
+fn obl_gate_honest_copy_verifies_38_of_38_with_anchor() {
     let root = gate_fixture("gate-honest");
     let o = gate_run(&root, &[]);
     assert!(o.status.success(), "{} / {}", stdout(&o), stderr(&o));
     let s = stdout(&o);
-    assert!(s.contains("ATLAS SELFBIND OK segments=36/36"), "{s}");
-    assert!(s.contains("obligations=266"), "{s}");
+    assert!(s.contains("ATLAS SELFBIND OK segments=38/38"), "{s}");
+    assert!(s.contains("obligations=282"), "{s}");
     assert!(s.contains("anchor_seq="), "{s}");
     assert!(s.contains("external_anchor=pending"), "{s}");
     // Coordinated rewrite of a bound source + regeneration is
@@ -347,7 +347,7 @@ fn obl_gate_missing_or_tampered_anchor_fails_closed() {
 // ---- registry mapping (not counted as an obligation) ----
 
 #[test]
-fn obligation_registry_covers_36_segments_with_266_entries() {
+fn obligation_registry_covers_38_segments_with_282_entries() {
     let root = product_root();
     let text =
         std::fs::read_to_string(root.join("crates/mizan-gates-a/atlas-obligations.json")).unwrap();
@@ -360,7 +360,7 @@ fn obligation_registry_covers_36_segments_with_266_entries() {
         Some(mizan_tools_shared::json::Value::Arr(a)) => a.clone(),
         _ => panic!("no obligations array"),
     };
-    assert_eq!(items.len(), 266);
+    assert_eq!(items.len(), 282);
     let mut segments: Vec<String> = items
         .iter()
         .filter_map(|i| {
@@ -371,7 +371,7 @@ fn obligation_registry_covers_36_segments_with_266_entries() {
         .collect();
     segments.sort();
     segments.dedup();
-    assert_eq!(segments.len(), 36, "{segments:?}");
+    assert_eq!(segments.len(), 38, "{segments:?}");
     for segment in &segments {
         let n = items
             .iter()
@@ -399,7 +399,9 @@ fn obligation_registry_covers_36_segments_with_266_entries() {
             "src_argparse" | "src_lib" => 5,
             // Big segments (>=50 extracted fn) carry 8,
             // including scoped_binding at 50 fn (rung11).
-            "src_atlas_general_gate"
+            "src_atlas_fragment12"
+            | "src_atlas_general_gate"
+            | "tests_atlas_general_gate_oracle"
             | "tests_atlas_obligations"
             | "tests_atlas_obligations_rung2"
             | "tests_atlas_scoped_binding" => 8,

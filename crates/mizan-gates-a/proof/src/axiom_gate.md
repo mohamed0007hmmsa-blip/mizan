@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-gates-a/src/axiom_gate.rs` (1293 lines, 27 functions, 0 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-gates-a`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `eb2ff056e917eb00b4b485ccb71918cab2ada4869b813161b867c722b8e30860`
+- **Source SHA-256 at classification:** `e4977176235777bb0d858441adce8220173a0e3d32c627d51d23c1ce405a40db`
 
 ## Canonical Lean file(s)
 

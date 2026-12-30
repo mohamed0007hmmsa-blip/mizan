@@ -1,22 +1,21 @@
 //! Atlas self-binding gate (Mohamed's triple binding applied to Atlas
 //! itself, integrated into the product 2026-12-27).
 //!
-//! Denominator, declared explicitly (36 named segments, locked
-//! 2026-12-28, denominator lock v2 rung10 expansion, obligations
-//! lock v3 of the Atlas binding-depth track; supersedes the
-//! 26-segment denominator lock v1): the 33
+//! Denominator, declared explicitly (38 named segments, locked
+//! 2026-12-30, denominator lock v3 CI-repair expansion, obligations
+//! lock v4; supersedes the 36-segment denominator lock v2): the 35
 //! segments of crate `mizan-atlas-tools` in
 //! `proof-map/proof-map.json`, the two `reproduce_atlas` segments
-//! in `mizan-small-tools` (items 34-35), and this gate segment itself
+//! in `mizan-small-tools` (items 36-37), and this gate segment itself
 //! (`crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs`,
-//! denominator item 36 of 36), bound to the same standard. Its
+//! denominator item 38 of 38), bound to the same standard. Its
 //! expected fingerprint lives outside this file (proof-map,
 //! registry, explanation, Lean), so self-binding has no
 //! fixed-point problem and no in-file self-hash constant. The
 //! other `mizan-gates-a` segments are enumerated in
 //! `OUTSIDE_DENOMINATOR`; every other crate's segments are outside
-//! this denominator by declaration (36 named segments only, of
-//! 234 proof-map entries at expansion lock time).
+//! this denominator by declaration (38 named segments only, of
+//! 238 proof-map entries at expansion lock time).
 //!
 //! What is bound, per segment: source SHA-256, proof-card SHA-256,
 //! correspondence level, proof-map Lean link, contract text
@@ -29,7 +28,7 @@
 //! model-level binding plus sampled behavioral obligations plus a
 //! local hash-chain anchor. It proves the registry, explanation,
 //! Lean statement and current source/card fingerprints agree, that
-//! at least 260 registered behavioral obligations (at least 4 per
+//! at least 282 registered behavioral obligations (at least 4 per
 //! segment, at least 8 in each segment with at least 50 extracted
 //! fn, distinct target fn at least 130 of the extracted-fn total,
 //! each with a named planted fault whose find-string occurs
@@ -99,17 +98,17 @@ decision; no key generated in his identity). Rewriting this file too is \
 detected only once a root exists outside the repo.";
 const OBLIGATIONS_SCHEMA: &str = "atlas-obligations/1";
 const GENESIS_PREV: &str = "0000000000000000000000000000000000000000000000000000000000000000";
-/// Locked denominator (2026-12-28, denominator lock v2 rung10
-/// expansion; obligations lock v3): 33
-/// `mizan-atlas-tools` segments (items 1-33; items 24-33 added
-/// by the rung10 expansion) plus the 2 `reproduce_atlas`
-/// segments in `mizan-small-tools` (items 34-35) plus this gate segment in
-/// `mizan-gates-a` (item 36), named explicitly so the denominator
+/// Locked denominator (2026-12-30, denominator lock v3 CI-repair
+/// expansion; obligations lock v4): 35
+/// `mizan-atlas-tools` segments (items 1-35; fragment12 and
+/// depth16 targets added explicitly) plus the 2 `reproduce_atlas`
+/// segments in `mizan-small-tools` (items 36-37) plus this gate segment in
+/// `mizan-gates-a` (item 38), named explicitly so the denominator
 /// cannot drift or shrink silently. Any `mizan-atlas-tools`
 /// proof-map segment not named here fails the gate, as does any
 /// `mizan-gates-a` segment neither named here nor enumerated in
 /// `OUTSIDE_DENOMINATOR`; renaming/removing a named segment fails.
-const DENOMINATOR: [&str; 36] = [
+const DENOMINATOR: [&str; 38] = [
     "crates/mizan-atlas-tools/src/argparse.rs",
     "crates/mizan-atlas-tools/src/atlas_contract.rs",
     "crates/mizan-atlas-tools/src/atlas_gate.rs",
@@ -143,6 +142,8 @@ const DENOMINATOR: [&str; 36] = [
     "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
     "crates/mizan-atlas-tools/tests/atlas_partition_binding.rs",
     "crates/mizan-atlas-tools/tests/atlas_scoped_binding.rs",
+    "crates/mizan-atlas-tools/src/atlas_fragment12.rs",
+    "crates/mizan-atlas-tools/tests/atlas_depth16_targets.rs",
     "crates/mizan-small-tools/src/reproduce_atlas.rs",
     "crates/mizan-small-tools/src/bin/reproduce_atlas.rs",
     "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
@@ -150,7 +151,7 @@ const DENOMINATOR: [&str; 36] = [
 /// The other `mizan-gates-a` segments, enumerated so the residual
 /// inside the gate's own crate is a list, not prose. Segments of
 /// every other crate are outside this denominator by declaration;
-/// the denominator is the 36 named segments only.
+/// the denominator is the 38 named segments only.
 const OUTSIDE_DENOMINATOR: [&str; 13] = [
     "crates/mizan-gates-a/src/axiom_gate.rs",
     "crates/mizan-gates-a/src/bin/atlas_snapshot_bind.rs",
@@ -168,12 +169,12 @@ const OUTSIDE_DENOMINATOR: [&str; 13] = [
 ];
 const OUTSIDE_NOTE: &str = "the gate segment \
 crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs was outside the \
-denominator before 2026-12-28 and is inside it now (denominator item 36 \
-of 36), bound to the same standard; the two reproduce_atlas segments in \
-mizan-small-tools are denominator items 34-35 of 36. Declared residual: \
+denominator before 2026-12-28 and is inside it now (denominator item 38 \
+of 38), bound to the same standard; the two reproduce_atlas segments in \
+mizan-small-tools are denominator items 36-37 of 38. Declared residual: \
 the 13 other mizan-gates-a segments listed in outside_denominator, and \
 every segment of every other crate, are outside this denominator by \
-declaration; this binding covers the 36 named segments only, not the \
+declaration; this binding covers the 38 named segments only, not the \
 whole proof-map.";
 const SCOPE: &str = "line-anchored syntactic extraction, leading \
 whitespace trimmed per line (trim_start), so indented items, including \
@@ -202,7 +203,7 @@ is counted as a phantom item, bound as extracted, not claimed real; \
 rung8 phantom inventory over the then-26 segments found exactly 4 such \
 items and all 4 were removed by reflowing the string literals with \
 byte-identical string content, leaving 0 known phantoms in those 26; \
-the 10 rung10 expansion segments had that phantom inventory at rung11: 5 phantoms found (1 fn in atlas_general_gate, 4 non-fn in atlas_general_gate_oracle) and all 5 removed by reflowing the string literals with byte-identical string content, leaving 0 known phantoms in all 36). \
+the 10 rung10 expansion segments had that phantom inventory at rung11: 5 phantoms found (1 fn in atlas_general_gate, 4 non-fn in atlas_general_gate_oracle) and all 5 removed by reflowing the string literals with byte-identical string content, leaving 0 known phantoms in the prior 36). \
 Residual shapes, exact behaviour, pinned by unit tests in this gate \
 and in check_proof_map count_functions, which implements the same \
 fn-shape definition so the two counters agree on every probe: a \
@@ -221,9 +222,9 @@ shapes record static:NAME with the real name; the pub-macro_rules \
 shape records macro:NAME. Names are ASCII identifier prefixes \
 only, not full Rust identifiers";
 const CLAIM_SCOPE: &str = "Model-level binding plus sampled behavioral \
-obligations plus local hash-chain anchor, for the 36 named segments \
+obligations plus local hash-chain anchor, for the 38 named segments \
 only: source+card fingerprints, contract text, extracted-item list, \
-deterministic explanation and Lean Valid statement agree; at least 260 \
+deterministic explanation and Lean Valid statement agree; at least 282 \
 registered behavioral obligations (at least 4 per segment, at least 8 \
 in each segment with at least 50 extracted fn, distinct target fn at \
 least 130 of the extracted-fn total, each with a named planted fault) \
@@ -385,8 +386,8 @@ fn extract_line(line: &str) -> Option<String> {
             "const" => {
                 let next = take_word(rest).map(|(n, _)| n).unwrap_or("");
                 if [
-                    "fn", "async", "unsafe", "extern", "default", "const", "pub", "struct",
-                    "enum", "trait", "type", "static", "mod", "union",
+                    "fn", "async", "unsafe", "extern", "default", "const", "pub", "struct", "enum",
+                    "trait", "type", "static", "mod", "union",
                 ]
                 .contains(&next)
                 {
@@ -550,12 +551,12 @@ fn lean_text(segs: &[Seg]) -> String {
          and verified byte-for-byte by the same gate without `--write`\n\
          (wired in CI traceability). Toolchain: leanprover/lean4:v4.36.0.\n\
          \n\
-         Denominator, declared (36 named segments, locked 2026-12-28,\n\
-         denominator lock v2 rung10 expansion, obligations lock v3): the 33 segments of crate mizan-atlas-tools in\n\
+         Denominator, declared (38 named segments, locked 2026-12-30,\n\
+         denominator lock v3 CI-repair expansion, obligations lock v4): the 35 segments of crate mizan-atlas-tools in\n\
          proof-map/proof-map.json, the two reproduce_atlas segments in\n\
-         mizan-small-tools (items 34-35), and the gate segment\n\
+         mizan-small-tools (items 36-37), and the gate segment\n\
          crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs itself\n\
-         (item 36 of 36), bound to the same standard. Declared residual:\n\
+         (item 38 of 38), bound to the same standard. Declared residual:\n\
          the 13 other mizan-gates-a segments enumerated in the registry\n\
          outside_denominator list, and every segment of every other\n\
          crate, are outside this denominator by declaration.\n\
@@ -810,11 +811,11 @@ fn registry_text(
         (
             "denominator",
             Value::s(
-                "36 named segments (locked 2026-12-28, denominator lock v2 rung10 expansion, obligations lock v3): the 33 \
+                "38 named segments (locked 2026-12-30, denominator lock v3 CI-repair expansion, obligations lock v4): the 35 \
                  segments of crate mizan-atlas-tools, the 2 reproduce_atlas \
-                 segments of crate mizan-small-tools (items 34-35), and the \
+                 segments of crate mizan-small-tools (items 36-37), and the \
                  gate segment crates/mizan-gates-a/src/bin/\
-                 check_atlas_selfbind.rs (item 36 of 36), in \
+                 check_atlas_selfbind.rs (item 38 of 38), in \
                  proof-map/proof-map.json",
             ),
         ),
@@ -857,12 +858,12 @@ fn registry_text(
                 (
                     "floors",
                     Value::s(
-                        "at least 260 total, at least 4 per segment, at \
+                        "at least 282 total, at least 4 per segment, at \
                          least 8 in each segment with at least 50 extracted \
                          fn, distinct target fn at least 130; distinct \
                          counts (segment, target_fn) pairs whose target is \
                          an extracted fn of that segment, excluding \
-                         src_lib, the reproduce_atlas bin and the eleven \
+                         src_lib, the reproduce_atlas bin and the thirteen \
                          test segments, which pin surface/behavior and \
                          contribute 0; a target_fn counts toward \
                          distinct only when its leaf name appears as a \
@@ -944,10 +945,10 @@ fn explanation_text(segs: &[Seg]) -> String {
     format!(
         "# Atlas self-binding explanation (deterministically generated by \
          check_atlas_selfbind --write; verified byte-for-byte by the same \
-         gate in CI)\n\nDenominator: {} named segments (locked 2026-12-28, \
-         denominator lock v2 rung10 expansion, obligations lock v3): the 33 segments of crate mizan-atlas-tools, the 2 \
+         gate in CI)\n\nDenominator: {} named segments (locked 2026-12-30, \
+         denominator lock v3 CI-repair expansion, obligations lock v4): the 35 segments of crate mizan-atlas-tools, the 2 \
          reproduce_atlas segments of crate mizan-small-tools (items \
-         34-35), and the gate segment itself (item 36 of 36). Outside the \
+         36-37), and the gate segment itself (item 38 of 38). Outside the \
          denominator: {} Claim scope: {}\n\n{}\n",
         segs.len(),
         OUTSIDE_NOTE,
@@ -980,24 +981,24 @@ fn get_usize(v: &Value, key: &str) -> Option<usize> {
     }
 }
 
-/// Load and validate the behavioral-obligation registry. Every
-/// obligation must name a denominator segment, target fn name(s)
-/// whose leaf name appears in the test source or the planted-fault
-/// file (blind-review naming check), at most 4 target_fns outside
-/// src_lib and no duplicates; a target counts toward the distinct
-/// floor only when its leaf name appears as a word inside the
-/// named test function body with comments and strings stripped
-/// (redo2 naming-inflation guard: the planted-fault file mentions
-/// every extracted fn by construction, so naming alone there, in
-/// a comment, or in a string earns no distinct credit; this is
-/// still a naming check, not proof the test exercises the fn),
-/// an executable test in one of the wired obligation test files,
-/// and a planted
-/// fault (exact find/replace) in the code under test, never in
-/// the test file itself, whose find-string occurs exactly once
-/// today. A registry that rots (renamed test, moved fault site,
-/// dropped segment) fails the gate instead of silently keeping
-/// the claim. Returns (per-segment counts, total, file sha256).
+// Load and validate the behavioral-obligation registry. Every
+// obligation must name a denominator segment, target fn name(s)
+// whose leaf name appears in the test source or the planted-fault
+// file (blind-review naming check), at most 4 target_fns outside
+// src_lib and no duplicates; a target counts toward the distinct
+// floor only when its leaf name appears as a word inside the
+// named test function body with comments and strings stripped
+// (redo2 naming-inflation guard: the planted-fault file mentions
+// every extracted fn by construction, so naming alone there, in
+// a comment, or in a string earns no distinct credit; this is
+// still a naming check, not proof the test exercises the fn),
+// an executable test in one of the wired obligation test files,
+// and a planted
+// fault (exact find/replace) in the code under test, never in
+// the test file itself, whose find-string occurs exactly once
+// today. A registry that rots (renamed test, moved fault site,
+// dropped segment) fails the gate instead of silently keeping
+// the claim. Returns (per-segment counts, total, file sha256).
 
 /// Strict-schema key check: value must be an object, every key
 /// must be allowed, no key may repeat, every required key must be
@@ -1184,15 +1185,14 @@ fn contains_word(haystack: &str, word: &str) -> bool {
     })
 }
 
-fn load_obligations(
-    root: &Path,
-    errors: &mut Vec<String>,
-) -> (
+type ObligationsLoad = (
     Vec<(String, usize)>,
     usize,
     String,
     Vec<(String, Vec<(String, bool)>)>,
-) {
+);
+
+fn load_obligations(root: &Path, errors: &mut Vec<String>) -> ObligationsLoad {
     let mut counts: Vec<(String, usize)> =
         DENOMINATOR.iter().map(|src| (slug(src), 0usize)).collect();
     let path = root.join(OBLIGATIONS_REL);
@@ -1275,7 +1275,7 @@ fn load_obligations(
             Some((_, n)) => *n += 1,
             None => errors.push(format!(
                 "{OBLIGATIONS_REL}: obligation {id} names segment {segment:?} \
-                 outside the locked 36-segment denominator"
+                 outside the locked 38-segment denominator"
             )),
         }
         if get_str(item, "behavior").unwrap_or("").trim().is_empty() {
@@ -1416,9 +1416,9 @@ fn load_obligations(
         }
         targets.push((segment.to_string(), credited));
     }
-    if items.len() < 260 {
+    if items.len() < 282 {
         errors.push(format!(
-            "{OBLIGATIONS_REL}: {} obligations, below the locked floor of 260",
+            "{OBLIGATIONS_REL}: {} obligations, below the locked floor of 282",
             items.len()
         ));
     }
@@ -1467,7 +1467,7 @@ fn build(root: &Path) -> Result<Built, String> {
         if get_str(e, "crate") == Some("mizan-atlas-tools") && !DENOMINATOR.contains(&src) {
             errors.push(format!(
                 "mizan-atlas-tools segment {src} is not in the locked \
-                 36-segment denominator; redeclare the denominator explicitly"
+                 38-segment denominator; redeclare the denominator explicitly"
             ));
         }
         if get_str(e, "crate") == Some("mizan-gates-a")
@@ -1475,7 +1475,7 @@ fn build(root: &Path) -> Result<Built, String> {
             && !OUTSIDE_DENOMINATOR.contains(&src)
         {
             errors.push(format!(
-                "mizan-gates-a segment {src} is neither denominator item 36 \
+                "mizan-gates-a segment {src} is neither denominator item 38 \
                  nor enumerated in outside_denominator; declare it explicitly"
             ));
         }
@@ -1494,7 +1494,7 @@ fn build(root: &Path) -> Result<Built, String> {
     }
     let (obligation_counts, obligations_total, obligations_sha256, obligation_targets) =
         load_obligations(root, &mut errors);
-    // Canonical projection of the 36 denominator proof-map entries
+    // Canonical projection of the 38 denominator proof-map entries
     // (whole entry objects, sorted by source, keys sorted, compact):
     // the anchor binds this, so a coordinated proof-map rewrite of a
     // denominator entry is detected while other tracks' entries stay
@@ -2273,7 +2273,8 @@ fn run(root: &Path, mode: Mode) -> Result<i32, String> {
                                 anchor_info.as_ref().unwrap().1
                             );
                         } else {
-                            let entry = anchor_entry_value(seq, &prev, DENOMINATOR.len(), &snapshot);
+                            let entry =
+                                anchor_entry_value(seq, &prev, DENOMINATOR.len(), &snapshot);
                             let root_hash = get_str(&entry, "root").unwrap_or("").to_string();
                             entries.push(entry);
                             let doc = Value::obj(vec![
@@ -2531,7 +2532,10 @@ mod tests {
             extract_items("pub static mut COUNT: u8 = 0;"),
             vec!["static:COUNT"]
         );
-        assert_eq!(extract_items("pub macro_rules! m { () => {} }"), vec!["macro:m"]);
+        assert_eq!(
+            extract_items("pub macro_rules! m { () => {} }"),
+            vec!["macro:m"]
+        );
         assert_eq!(
             extract_items("pub(crate) macro_rules! m { () => {} }"),
             vec!["macro:m"]
@@ -2546,7 +2550,7 @@ mod tests {
             .map(|f| (f.to_string(), "a".repeat(64)))
             .collect();
         let honest = anchor_entry_value(1, GENESIS_PREV, DENOMINATOR.len(), &snap);
-        assert!(anchor_verify_chain(Some(ANCHOR_NOTE), &[honest.clone()]).is_ok());
+        assert!(anchor_verify_chain(Some(ANCHOR_NOTE), std::slice::from_ref(&honest)).is_ok());
         let entry_root = get_str(&honest, "root").unwrap_or("").to_string();
         for claimed in ["a".repeat(64), entry_root.clone(), "not-hex".to_string()] {
             let mut forged = honest.clone();
@@ -2618,8 +2622,8 @@ mod tests {
         let mut slugs: Vec<String> = DENOMINATOR.iter().map(|s| slug(s)).collect();
         slugs.sort();
         slugs.dedup();
-        assert_eq!(slugs.len(), 36);
-        assert_eq!(DENOMINATOR.len(), 36);
+        assert_eq!(slugs.len(), 38);
+        assert_eq!(DENOMINATOR.len(), 38);
         assert_eq!(OUTSIDE_DENOMINATOR.len(), 13);
         assert!(!OUTSIDE_DENOMINATOR.contains(&DENOMINATOR[35]));
     }

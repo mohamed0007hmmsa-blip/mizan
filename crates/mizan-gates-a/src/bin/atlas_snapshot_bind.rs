@@ -12,6 +12,7 @@
 //! forged/survivor/equivalent/renamed/unflipped/compile-error
 //! records by name. Std-only, no network, plain copies (never
 //! hardlink or symlink creation).
+#![allow(clippy::needless_range_loop)] // token indices are the parser state
 //!
 //! A snapshot proves only that these exact bytes were copied and
 //! have not changed since; it proves nothing about correctness,
@@ -1211,7 +1212,7 @@ struct TestFn {
 
 /// Existing #[test] fns of the snapshot test segments. Scanned on
 /// comments/strings-stripped text so #[test] markers inside string
-/// fixtures are not phantom tests. #[ignore]d tests excluded.
+/// fixtures are not phantom tests. #\[ignore\]d tests excluded.
 fn snapshot_tests(files: &BoundBytes) -> Vec<TestFn> {
     let mut out = Vec::new();
     let mut test_files: Vec<&str> = TEST_SEG_IDX.iter().map(|&i| BOUND[i]).collect();
@@ -3877,7 +3878,7 @@ fn main() -> ExitCode {
         }
         i += 2;
     }
-    let get = |k: &str| opts.get(k).map(|s| PathBuf::from(s));
+    let get = |k: &str| opts.get(k).map(PathBuf::from);
     let expect = opts.get("--expect-fingerprint").map(|s| s.as_str());
     // Rung16: --expect-fingerprint mandatory for verify,
     // integrate-check, verify-flips-exec.
