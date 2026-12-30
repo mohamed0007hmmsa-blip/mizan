@@ -336,7 +336,7 @@ pub fn apply_op(state: &mut [u8; REGISTERS], op: &Op) {
             state[op.i] = ((state[op.j] as i32 + state[op.k] as i32 + op.c as i32) % m) as u8;
         }
         OpKind::EraseFold => {
-            state[op.i] = ((2 * (state[op.j] % 4) + (state[op.k] % 2) + op.c) % MODULUS) as u8;
+            state[op.i] = (2 * (state[op.j] % 4) + (state[op.k] % 2) + op.c) % MODULUS;
         }
     }
 }
@@ -379,7 +379,7 @@ fn generate_raw(id: &str, secret: u128) -> Option<(usize, usize, [u8; REGISTERS]
     // Operation kinds with exact locked counts, order shuffled.
     let mut kinds: Vec<OpKind> = Vec::with_capacity(t);
     for (kind, n) in op_kind_counts(t, e) {
-        kinds.extend(std::iter::repeat(kind).take(n));
+        kinds.extend(std::iter::repeat_n(kind, n));
     }
     rng.shuffle(&mut kinds);
     // Targets: one permuted cycle of 0..7 repeated.
@@ -635,7 +635,7 @@ pub fn prompt_leaks(task: &SeqEraseTask, secret: u128) -> bool {
     let seed = parse_id(&task.id).map(|(_, _, s)| s.to_string());
     task.prompt.contains(&task.id)
         || task.prompt.contains("DA4")
-        || seed.map_or(false, |s| task.prompt.contains(&s))
+        || seed.is_some_and(|s| task.prompt.contains(&s))
         || task.prompt.contains(&secret.to_string())
         || task.prompt.contains(&format!("{secret:x}"))
 }
@@ -1148,7 +1148,7 @@ fn local_search(
             }
             break;
         }
-        if best.map_or(true, |(_, bv)| value > bv) {
+        if best.is_none_or(|(_, bv)| value > bv) {
             best = Some((state, value));
         }
         if units >= budget {
@@ -1299,7 +1299,7 @@ pub fn measure_seq_erase_ids(ids: &[String], secret: u128) -> Vec<SeqEraseCellRe
     for (t, e) in locked_cells() {
         let cell_ids: Vec<&String> = ids
             .iter()
-            .filter(|id| parse_id(id).map_or(false, |(ct, ce, _)| ct == t && ce == e))
+            .filter(|id| parse_id(id).is_some_and(|(ct, ce, _)| ct == t && ce == e))
             .collect();
         if cell_ids.is_empty() {
             continue;
@@ -1614,7 +1614,7 @@ mod tests {
                 c: 0,
             },
         );
-        assert_eq!(s[7], (0 + 8 - 7) % 8);
+        assert_eq!(s[7], (8 - 7));
     }
 
     #[test]

@@ -4,7 +4,7 @@
 //! Locked design (yellow/LOCK-V7.md,
 //! `difficulty-v7-rule-induct-hs`): symbols `0..7`, a planted
 //! short program of the declared class
-//! `a[t] = (alpha*a[t-p] + beta*a[t-q] + gamma*a[t-p]*a[t-q]
+//! `a\[t\] = (alpha*a\[t-p\] + beta*a\[t-q\] + gamma*a\[t-p\]*a\[t-q\]
 //! + delta) mod 8` with `p < q` in the cell delay range,
 //! `alpha,beta,gamma,delta` all odd in `{1,3,5,7}`
 //! (amendment LOCK-V7-AMENDMENT: delta odd, declared class).
@@ -801,7 +801,7 @@ fn best_linear_solve(prefix: &[u8], cell: Cell) -> Vec<u8> {
                     let violations = (q..prefix.len())
                         .filter(|&t| step(&prog, prefix[t - p], prefix[t - q]) != prefix[t])
                         .count();
-                    if best.map_or(true, |(bv, _)| violations < bv) {
+                    if best.is_none_or(|(bv, _)| violations < bv) {
                         best = Some((violations, prog));
                     }
                 }
@@ -833,7 +833,7 @@ fn local_window_solve(prefix: &[u8], cell: Cell) -> Vec<u8> {
                         let violations = (q..prefix.len())
                             .filter(|&t| step(&prog, prefix[t - p], prefix[t - q]) != prefix[t])
                             .count();
-                        if best.map_or(true, |(bv, _)| violations < bv) {
+                        if best.is_none_or(|(bv, _)| violations < bv) {
                             best = Some((violations, prog));
                         }
                     }
@@ -1025,7 +1025,7 @@ pub fn measure_rule_ids(ids: &[String], secret: u128) -> Vec<RuleCellResult> {
     for cell in locked_cells().into_iter().filter(|c| !c.composite) {
         let cell_ids: Vec<&String> = ids
             .iter()
-            .filter(|id| parse_id(id).map_or(false, |(c, _)| c == cell))
+            .filter(|id| parse_id(id).is_some_and(|(c, _)| c == cell))
             .collect();
         if cell_ids.is_empty() {
             continue;
@@ -1237,7 +1237,7 @@ pub fn measure_composite_ids(ids: &[String], secret: u128) -> CompositeResult {
     let cell = locked_cells()[3];
     let cell_ids: Vec<&String> = ids
         .iter()
-        .filter(|id| parse_id(id).map_or(false, |(c, _)| c == cell))
+        .filter(|id| parse_id(id).is_some_and(|(c, _)| c == cell))
         .collect();
     let mut result = CompositeResult {
         total: cell_ids.len(),

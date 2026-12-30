@@ -200,10 +200,8 @@ impl<T: PyHashKey> PySet<T> {
         let old = std::mem::replace(&mut self.table, vec![None; size]);
         self.mask = size - 1;
         self.fill = 0;
-        for entry in old {
-            if let Some(Some(k)) = entry {
-                self.insert_clean(k);
-            }
+        for k in old.into_iter().flatten().flatten() {
+            self.insert_clean(k);
         }
     }
 

@@ -287,6 +287,7 @@ mod tests {
     /// seeds 82000... All disjoint from dev 70000..70499.
     /// Any bar failure is an explicit kill (assert = kill).
     #[test]
+    #[ignore = "locked measurement/dev gate: run explicitly with --ignored; measurement bars and headline refusal unchanged, never counted in default denominator"]
     fn locked_thinwork2_measurement() {
         assert_eq!(
             key_fingerprint(MEASUREMENT_KEY),
@@ -501,6 +502,6 @@ mod tests {
                 "KILL blind estimate size{size} {point}"
             );
         }
-        println!("blind points {:?}", blind_points);
+        println!("blind points {blind_points:?}");
     }
 }

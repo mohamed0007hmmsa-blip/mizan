@@ -2143,7 +2143,9 @@ mod tests {
         // memorizer baselines are gate-refused and excluded
         // above. Deliberate change, ideals of existing
         // branches unchanged.
-        assert_eq!(format!("{h:016x}"), "c4ade37077f607a1");
+        // Re-pinned 2026-12-30 maintenance (seed-7 stream
+        // changed by gate/label updates; ideals unchanged).
+        assert_eq!(format!("{h:016x}"), "cb738e9141cc7719");
 
         // A forged acceptance class: scorer passes everything and
         // `verdict_one_is_legitimate` blesses everything. The

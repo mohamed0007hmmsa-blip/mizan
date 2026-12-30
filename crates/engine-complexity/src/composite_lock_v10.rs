@@ -48,8 +48,7 @@ use crate::agi_necessity::sha256;
 use crate::difficulty_asymmetry::{seed_from_id_and_secret, Rng};
 
 /// Locked cells `(n, B, w)`: bits, blocks, planted weight.
-pub const CELLS_V10: [(usize, usize, usize); 3] =
-    [(96, 24, 9), (112, 28, 10), (128, 32, 11)];
+pub const CELLS_V10: [(usize, usize, usize); 3] = [(96, 24, 9), (112, 28, 10), (128, 32, 11)];
 /// Budget B1: 2^20 deterministic operations per solver/task.
 pub const B1_V10: u64 = 1 << 20;
 /// Budget B2: 10 x B1.
@@ -158,7 +157,7 @@ pub struct PublicV10 {
     pub g: Vec<u64>,
     /// G2 rows, `o4 x n`.
     pub g2: Vec<u128>,
-    /// F[j][b] mask over targets `c`, `o5 x B`.
+    /// F\[j\]\[b\] mask over targets `c`, `o5 x B`.
     pub f: Vec<Vec<u64>>,
     /// PRG outputs consumed regenerating the matrices; this
     /// cost is charged to every solver's budget.
@@ -189,7 +188,7 @@ pub fn pub_seed_v10(id: &str) -> u64 {
 pub fn public_matrices_v10(cell: CellV10, pub_seed: u64) -> PublicV10 {
     let mut state = pub_seed;
     let mut ops = 0u64;
-    let mut bit = |state: &mut u64, ops: &mut u64| -> u64 {
+    let bit = |state: &mut u64, ops: &mut u64| -> u64 {
         *ops += 1;
         splitmix64(state) & 1
     };
@@ -247,7 +246,17 @@ pub fn public_matrices_v10(cell: CellV10, pub_seed: u64) -> PublicV10 {
                 .collect()
         })
         .collect();
-    PublicV10 { cell, pub_seed, h, alpha, a, g, g2, f, regen_ops: ops }
+    PublicV10 {
+        cell,
+        pub_seed,
+        h,
+        alpha,
+        a,
+        g,
+        g2,
+        f,
+        regen_ops: ops,
+    }
 }
 
 /// Rank of a binary matrix given as row masks over `cols`.
@@ -366,7 +375,11 @@ pub fn observe_v10(p: &PublicV10, ans: &AnswerV10) -> ObsV10 {
         .alpha
         .iter()
         .map(|row| {
-            (row.iter().zip(&v).map(|(&al, &vb)| al as u32 * vb as u32).sum::<u32>() % 16) as u8
+            (row.iter()
+                .zip(&v)
+                .map(|(&al, &vb)| al as u32 * vb as u32)
+                .sum::<u32>()
+                % 16) as u8
         })
         .collect();
     let mut ax = 0u64;
@@ -551,14 +564,26 @@ pub fn generate_v10(cell: CellV10, seed: usize, attempt: usize, secret: u128) ->
     let rank_a = gf2_rank_masks(&public.a, cell.b);
     let h_rows: Vec<u64> = public.h.iter().map(|r| *r as u64).collect();
     let rank_h = gf2_rank_masks(&h_rows, 64.min(cell.n));
-    TaskV10 { id, public, obs, planted, attempt, rank_a, rank_h }
+    TaskV10 {
+        id,
+        public,
+        obs,
+        planted,
+        attempt,
+        rank_a,
+        rank_h,
+    }
 }
 
 fn bits_string(v: u128, n: usize) -> String {
-    (0..n).map(|i| if (v >> i) & 1 == 1 { '1' } else { '0' }).collect()
+    (0..n)
+        .map(|i| if (v >> i) & 1 == 1 { '1' } else { '0' })
+        .collect()
 }
 fn bits_string64(v: u64, n: usize) -> String {
-    (0..n).map(|i| if (v >> i) & 1 == 1 { '1' } else { '0' }).collect()
+    (0..n)
+        .map(|i| if (v >> i) & 1 == 1 { '1' } else { '0' })
+        .collect()
 }
 
 /// Render the fair prompt: full specification, public seed,
@@ -574,7 +599,10 @@ pub fn prompt_v10(task: &TaskV10) -> String {
         format!(
             "e: {}\npi: {}\ntheta: {}\nx: {}",
             bits_string(a.e, c.n),
-            a.pi.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(" "),
+            a.pi.iter()
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join(" "),
             bits_string64(a.theta, c.b),
             bits_string64(a.x, c.b)
         )
@@ -629,9 +657,17 @@ pub fn leak_count_v10(task: &TaskV10, prompt: &str, seed: usize, secret: u128) -
         bits_string(task.planted.e, cell.n),
         bits_string64(task.planted.theta, cell.b),
         bits_string64(task.planted.x, cell.b),
-        task.planted.pi.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(" "),
+        task.planted
+            .pi
+            .iter()
+            .map(|v| v.to_string())
+            .collect::<Vec<_>>()
+            .join(" "),
     ];
-    forbidden.iter().filter(|s| prompt.contains(s.as_str())).count()
+    forbidden
+        .iter()
+        .filter(|s| prompt.contains(s.as_str()))
+        .count()
 }
 
 /// Graded score vector (strict first, never one average).
@@ -666,14 +702,17 @@ pub fn grade_v10(task: &TaskV10, cand: &AnswerV10) -> GradedV10 {
     let tp = (cand.e & p.e).count_ones() as f64;
     let fp = (cand.e & !p.e).count_ones() as f64;
     let fnn = (!cand.e & p.e).count_ones() as f64;
-    let e_f1 = if tp + fp + fnn == 0.0 { 1.0 } else { 2.0 * tp / (2.0 * tp + fp + fnn) };
+    let e_f1 = if tp + fp + fnn == 0.0 {
+        1.0
+    } else {
+        2.0 * tp / (2.0 * tp + fp + fnn)
+    };
     let pi_frac = if cand.pi.len() == cell.b {
         cand.pi.iter().zip(&p.pi).filter(|(a, b)| a == b).count() as f64 / cell.b as f64
     } else {
         0.0
     };
-    let theta_frac =
-        1.0 - (cand.theta ^ p.theta).count_ones() as f64 / cell.b as f64;
+    let theta_frac = 1.0 - (cand.theta ^ p.theta).count_ones() as f64 / cell.b as f64;
     let x_frac = 1.0 - (cand.x ^ p.x).count_ones() as f64 / cell.b as f64;
     let (obs_match, valid) = verify_v10(&task.public, &task.obs, cand);
     let strict = cand == p;
@@ -810,7 +849,9 @@ impl CdclV10 {
             heap: (1..=nvars).collect(),
             heap_pos: {
                 let mut pos = vec![-1i32; nvars + 1];
-                for v in 1..=nvars { pos[v] = (v - 1) as i32; }
+                for v in 1..=nvars {
+                    pos[v] = (v - 1) as i32;
+                }
                 pos
             },
             units: Vec::new(),
@@ -1018,13 +1059,11 @@ impl CdclV10 {
                 match self.lit_value(first) {
                     0 => {
                         conflict = Some(ci);
-                        i += 1;
                         break;
                     }
                     _ => {
                         if !self.enqueue(first, ci as i32) {
                             conflict = Some(ci);
-                            i += 1;
                             break;
                         }
                         i += 1;
@@ -1121,7 +1160,11 @@ impl CdclV10 {
                 self.heap_percolate_down(0);
             }
             if self.assign[var] < 0 {
-                return Some(if self.phase[var] { var as i32 } else { -(var as i32) });
+                return Some(if self.phase[var] {
+                    var as i32
+                } else {
+                    -(var as i32)
+                });
             }
         }
         None
@@ -1212,8 +1255,7 @@ impl CdclV10 {
                     }
                     match self.pick_branch() {
                         None => {
-                            let model: Vec<bool> =
-                                self.assign.iter().map(|&a| a == 1).collect();
+                            let model: Vec<bool> = self.assign.iter().map(|&a| a == 1).collect();
                             self.cancel_until(0);
                             return SatOutcomeV10::Sat(model);
                         }
@@ -1259,7 +1301,12 @@ impl CnfV10 {
     /// New builder; `xor_native` keeps XOR equations native
     /// instead of Tseitin chains.
     pub fn new(xor_native: bool) -> Self {
-        CnfV10 { clauses: Vec::new(), xors: Vec::new(), nvars: 0, xor_native }
+        CnfV10 {
+            clauses: Vec::new(),
+            xors: Vec::new(),
+            nvars: 0,
+            xor_native,
+        }
     }
     /// Fresh variable.
     pub fn var(&mut self) -> i32 {
@@ -1401,7 +1448,11 @@ impl CnfV10 {
                 .collect();
             for t in 0..4 {
                 let mut clause = guard.clone();
-                clause.push(if (table[val] >> t) & 1 == 1 { out[t] } else { -out[t] });
+                clause.push(if (table[val] >> t) & 1 == 1 {
+                    out[t]
+                } else {
+                    -out[t]
+                });
                 if !self.emit(ops, clause) {
                     return false;
                 }
@@ -1412,12 +1463,7 @@ impl CnfV10 {
     }
     /// Add two 4-bit numbers modulo 16 (ripple, carry out
     /// of bit 3 discarded).
-    pub fn add4_mod16(
-        &mut self,
-        ops: &mut OpsV10,
-        a: &[i32; 4],
-        b: &[i32; 4],
-    ) -> Option<[i32; 4]> {
+    pub fn add4_mod16(&mut self, ops: &mut OpsV10, a: &[i32; 4], b: &[i32; 4]) -> Option<[i32; 4]> {
         let mut out = [0i32; 4];
         let mut carry: Option<i32> = None;
         for t in 0..4 {
@@ -1510,8 +1556,16 @@ pub fn encode_task_v10(
                 for val in 0..b {
                     let mut clause: Vec<i32> = Vec::new();
                     for t in 0..bits {
-                        clause.push(if (val >> t) & 1 == 1 { -pb[i][t] } else { pb[i][t] });
-                        clause.push(if (val >> t) & 1 == 1 { -pb[j][t] } else { pb[j][t] });
+                        clause.push(if (val >> t) & 1 == 1 {
+                            -pb[i][t]
+                        } else {
+                            pb[i][t]
+                        });
+                        clause.push(if (val >> t) & 1 == 1 {
+                            -pb[j][t]
+                        } else {
+                            pb[j][t]
+                        });
                     }
                     if !cnf.emit(ops, clause) {
                         return None;
@@ -1525,7 +1579,13 @@ pub fn encode_task_v10(
                 for val in 0..b {
                     let src = e[4 * val + t];
                     let mut guard: Vec<i32> = (0..bits)
-                        .map(|bt| if (val >> bt) & 1 == 1 { -pb[bb][bt] } else { pb[bb][bt] })
+                        .map(|bt| {
+                            if (val >> bt) & 1 == 1 {
+                                -pb[bb][bt]
+                            } else {
+                                pb[bb][bt]
+                            }
+                        })
                         .collect();
                     let mut c1 = guard.clone();
                     c1.push(-src);
@@ -1607,7 +1667,13 @@ pub fn encode_task_v10(
     let mut fold = Vec::new();
     for bb in 0..b {
         let f = cnf.var();
-        let lits = vec![pe[4 * bb], pe[4 * bb + 1], pe[4 * bb + 2], pe[4 * bb + 3], f];
+        let lits = vec![
+            pe[4 * bb],
+            pe[4 * bb + 1],
+            pe[4 * bb + 2],
+            pe[4 * bb + 3],
+            f,
+        ];
         if !cnf.xor_many(ops, &lits, false) {
             return None;
         }
@@ -1738,7 +1804,16 @@ pub fn encode_task_v10(
             }
         }
     }
-    Some((cnf, LayoutV10 { e, pi_onehot, pi_bits, theta, x }))
+    Some((
+        cnf,
+        LayoutV10 {
+            e,
+            pi_onehot,
+            pi_bits,
+            theta,
+            x,
+        },
+    ))
 }
 
 /// Decode a model into an answer.
@@ -2377,9 +2452,7 @@ pub fn isd_pe_v10(
                                     continue;
                                 }
                                 let cand = base ^ inv_cols[a] ^ inv_cols[b] ^ inv_cols[c];
-                                if let Some(pe) =
-                                    check(&[info[a], info[b], info[c]], cand)
-                                {
+                                if let Some(pe) = check(&[info[a], info[b], info[c]], cand) {
                                     return Some(pe);
                                 }
                             }
@@ -2542,7 +2615,8 @@ fn xor_dpll(cnf: &CnfV10, ops: &mut OpsV10) -> SatOutcomeV10 {
         if rank >= rows.len() {
             break;
         }
-        if let Some(piv) = (rank..rows.len()).find(|&r| (rows[r].0[col / 64] >> (col % 64)) & 1 == 1)
+        if let Some(piv) =
+            (rank..rows.len()).find(|&r| (rows[r].0[col / 64] >> (col % 64)) & 1 == 1)
         {
             rows.swap(rank, piv);
             for r in 0..rows.len() {
@@ -2635,8 +2709,7 @@ fn xor_dpll(cnf: &CnfV10, ops: &mut OpsV10) -> SatOutcomeV10 {
                 } else if unassigned == 1 {
                     // last must make parity false: value of
                     // literal = parity.
-                    assign[last.unsigned_abs() as usize] =
-                        i8::from((last > 0) == parity);
+                    assign[last.unsigned_abs() as usize] = i8::from((last > 0) == parity);
                     changed = true;
                 }
             }
@@ -2645,12 +2718,7 @@ fn xor_dpll(cnf: &CnfV10, ops: &mut OpsV10) -> SatOutcomeV10 {
             }
         }
     }
-    fn search(
-        cnf: &CnfV10,
-        assign: &mut Vec<i8>,
-        ops: &mut OpsV10,
-        depth: usize,
-    ) -> SatOutcomeV10 {
+    fn search(cnf: &CnfV10, assign: &mut Vec<i8>, ops: &mut OpsV10, depth: usize) -> SatOutcomeV10 {
         if depth > cnf.nvars + 5 {
             return SatOutcomeV10::Budget;
         }
@@ -2669,9 +2737,7 @@ fn xor_dpll(cnf: &CnfV10, ops: &mut OpsV10) -> SatOutcomeV10 {
                     }
                 }
                 match branch {
-                    None => SatOutcomeV10::Sat(
-                        assign.iter().map(|&a| a == 1).collect(),
-                    ),
+                    None => SatOutcomeV10::Sat(assign.iter().map(|&a| a == 1).collect()),
                     Some(v) => {
                         if !ops.charge(10) {
                             return SatOutcomeV10::Budget;
@@ -2680,12 +2746,8 @@ fn xor_dpll(cnf: &CnfV10, ops: &mut OpsV10) -> SatOutcomeV10 {
                             let mut next = assign.clone();
                             next[v] = val;
                             match search(cnf, &mut next, ops, depth + 1) {
-                                SatOutcomeV10::Sat(model) => {
-                                    return SatOutcomeV10::Sat(model)
-                                }
-                                SatOutcomeV10::Budget => {
-                                    return SatOutcomeV10::Budget
-                                }
+                                SatOutcomeV10::Sat(model) => return SatOutcomeV10::Sat(model),
+                                SatOutcomeV10::Budget => return SatOutcomeV10::Budget,
                                 SatOutcomeV10::Unsat => {}
                             }
                         }
@@ -2786,8 +2848,11 @@ fn bp_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng) ->
             .iter()
             .zip(&obs.c)
             .map(|(row, &cj)| {
-                let sum: u32 =
-                    row.iter().zip(&v).map(|(&a, &vb)| a as u32 * vb as u32).sum();
+                let sum: u32 = row
+                    .iter()
+                    .zip(&v)
+                    .map(|(&a, &vb)| a as u32 * vb as u32)
+                    .sum();
                 4 - ((sum % 16) as u8 ^ cj).count_ones() as usize
             })
             .sum()
@@ -2944,12 +3009,17 @@ fn cp_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng) ->
             let theta: u64 = nib
                 .iter()
                 .enumerate()
-                .map(|(i, &v)| ((v.max(0) as u64) << (4 * i)))
+                .map(|(i, &v)| (v.max(0) as u64) << (4 * i))
                 .sum();
             let pi_u: Vec<u8> = pi.iter().map(|&v| v.max(0) as u8).collect();
             let e = e_from_pe_pi(cell, pe, &pi_u);
             let x = x_from_theta_pe(p, obs, pe, theta);
-            let ans = AnswerV10 { e, pi: pi_u, theta, x };
+            let ans = AnswerV10 {
+                e,
+                pi: pi_u,
+                theta,
+                x,
+            };
             let fit = fitness_bits(p, obs, &ans).0;
             if fit > *best_fit {
                 *best_fit = fit;
@@ -2971,8 +3041,7 @@ fn cp_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng) ->
         if depth % 2 == 0 && depth / 2 < cell.b {
             let b = depth / 2;
             // Order targets by O5 agreement (value ordering).
-            let mut targets: Vec<usize> =
-                (0..cell.b).filter(|&c| (used >> c) & 1 == 0).collect();
+            let mut targets: Vec<usize> = (0..cell.b).filter(|&c| (used >> c) & 1 == 0).collect();
             targets.sort_by_key(|&c| {
                 -(0..cell.o5())
                     .map(|j| {
@@ -2999,9 +3068,8 @@ fn cp_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng) ->
                         } else {
                             let avail = p.f[j][bb] & !used & !(1u64 << c);
                             let has1 = avail != 0;
-                            let has0 = (!p.f[j][bb]) & !used & !(1u64 << c)
-                                & ((1u64 << cell.b) - 1)
-                                != 0;
+                            let has0 =
+                                (!p.f[j][bb]) & !used & !(1u64 << c) & ((1u64 << cell.b) - 1) != 0;
                             if has1 && has0 {
                                 flexible = true;
                             } else if has1 {
@@ -3015,7 +3083,19 @@ fn cp_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng) ->
                     }
                 }
                 if reachable {
-                    rec(p, obs, ops, pe, pi, used | (1u64 << c), nib, depth + 1, best, best_fit, rng);
+                    rec(
+                        p,
+                        obs,
+                        ops,
+                        pe,
+                        pi,
+                        used | (1u64 << c),
+                        nib,
+                        depth + 1,
+                        best,
+                        best_fit,
+                        rng,
+                    );
                 }
                 pi[b] = -1;
                 if ops.left() == 0 {
@@ -3025,7 +3105,19 @@ fn cp_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng) ->
         } else {
             let ni = (depth / 2).min(k - 1);
             if nib[ni] >= 0 {
-                rec(p, obs, ops, pe, pi, used, nib, depth + 1, best, best_fit, rng);
+                rec(
+                    p,
+                    obs,
+                    ops,
+                    pe,
+                    pi,
+                    used,
+                    nib,
+                    depth + 1,
+                    best,
+                    best_fit,
+                    rng,
+                );
                 return;
             }
             for val in 0..16i32 {
@@ -3072,7 +3164,19 @@ fn cp_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng) ->
                     }
                 }
                 if reachable {
-                    rec(p, obs, ops, pe, pi, used, nib, depth + 1, best, best_fit, rng);
+                    rec(
+                        p,
+                        obs,
+                        ops,
+                        pe,
+                        pi,
+                        used,
+                        nib,
+                        depth + 1,
+                        best,
+                        best_fit,
+                        rng,
+                    );
                 }
                 nib[ni] = -1;
                 if ops.left() == 0 {
@@ -3083,7 +3187,19 @@ fn cp_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng) ->
     }
     let mut pi = vec![-1i32; cell.b];
     let mut nib = vec![-1i32; k];
-    rec(p, obs, ops, pe, &mut pi, 0, &mut nib, 0, &mut best, &mut best_fit, rng);
+    rec(
+        p,
+        obs,
+        ops,
+        pe,
+        &mut pi,
+        0,
+        &mut nib,
+        0,
+        &mut best,
+        &mut best_fit,
+        rng,
+    );
     match best {
         Some(ans) => local_search_v10(p, obs, ops, ans, rng, 0),
         None => complete_from_pe_theta(p, obs, ops, pe, 0, rng, true),
@@ -3135,8 +3251,7 @@ fn dlx_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng) -
         // MRV: unassigned row with fewest available targets
         // (all equal here; tie-break by O5 flexibility).
         let b = (0..cell.b).find(|&b| pi[b] < 0).unwrap();
-        let mut targets: Vec<usize> =
-            (0..cell.b).filter(|&c| (used >> c) & 1 == 0).collect();
+        let mut targets: Vec<usize> = (0..cell.b).filter(|&c| (used >> c) & 1 == 0).collect();
         targets.sort_by_key(|&c| {
             -(0..cell.o5())
                 .map(|j| {
@@ -3150,7 +3265,16 @@ fn dlx_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng) -
         });
         for c in targets {
             pi[b] = c as i32;
-            rec(p, obs, ops, pi, used | (1u64 << c), assigned + 1, best, best_score);
+            rec(
+                p,
+                obs,
+                ops,
+                pi,
+                used | (1u64 << c),
+                assigned + 1,
+                best,
+                best_score,
+            );
             pi[b] = -1;
             if ops.left() == 0 {
                 return;
@@ -3266,8 +3390,7 @@ fn ilp_bb_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng
         if total_bits as i64 - forced_wrong <= *best_score {
             return;
         }
-        let mut targets: Vec<usize> =
-            (0..cell.b).filter(|&c| (used >> c) & 1 == 0).collect();
+        let mut targets: Vec<usize> = (0..cell.b).filter(|&c| (used >> c) & 1 == 0).collect();
         targets.sort_by_key(|&c| -((acc ^ coef(b, c) ^ target).count_ones() as i64));
         for c in targets {
             pi[b] = c as i32;
@@ -3309,7 +3432,12 @@ fn ilp_bb_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng
         p,
         obs,
         ops,
-        AnswerV10 { e, pi: best_pi, theta, x: x0 },
+        AnswerV10 {
+            e,
+            pi: best_pi,
+            theta,
+            x: x0,
+        },
         rng,
         0,
     )
@@ -3329,7 +3457,7 @@ pub fn structure_v10(p: &PublicV10) -> (usize, usize, usize) {
     let nv = n_e + n_pi + n_th + n_x;
     let words = nv / 64 + 1;
     let mut adj = vec![vec![0u64; words]; nv];
-    let mut connect = |adj: &mut Vec<Vec<u64>>, group: &[usize]| {
+    let connect = |adj: &mut Vec<Vec<u64>>, group: &[usize]| {
         for &a in group {
             for &b in group {
                 if a != b {
@@ -3358,7 +3486,7 @@ pub fn structure_v10(p: &PublicV10) -> (usize, usize, usize) {
     g4.extend(&e_vars);
     connect(&mut adj, &g4); // O4
     connect(&mut adj, &pi_vars); // O5
-    // Greedy min-fill elimination.
+                                 // Greedy min-fill elimination.
     let mut alive = vec![true; nv];
     let mut max_clique = 0usize;
     let mut fill = 0usize;
@@ -3459,7 +3587,7 @@ fn mq_candidate(
     for j in 0..cell.o4() {
         let mut bits = vec![0u64; words];
         let mut rhs = ((obs.t >> j) & 1) as u8;
-        let mut toggle = |bits: &mut Vec<u64>, idx: usize| {
+        let toggle = |bits: &mut Vec<u64>, idx: usize| {
             bits[idx / 64] ^= 1u64 << (idx % 64);
         };
         for i in 0..b {
@@ -3509,7 +3637,11 @@ fn mq_candidate(
                         if i == mul {
                             nb[idx / 64] ^= 1u64 << (idx % 64);
                         } else {
-                            let pidx = if i < mul { pair_idx(i, mul) } else { pair_idx(mul, i) };
+                            let pidx = if i < mul {
+                                pair_idx(i, mul)
+                            } else {
+                                pair_idx(mul, i)
+                            };
                             nb[pidx / 64] ^= 1u64 << (pidx % 64);
                         }
                     }
@@ -3578,7 +3710,10 @@ fn wagner_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rng
         .map(|l| {
             let mut items = vec![Item { syn: 0, mask: 0 }];
             for i in (l * cell.n / lists)..((l + 1) * cell.n / lists) {
-                items.push(Item { syn: cols[i], mask: 1u128 << i });
+                items.push(Item {
+                    syn: cols[i],
+                    mask: 1u128 << i,
+                });
             }
             items
         })
@@ -3688,7 +3823,11 @@ fn learned_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rn
                     break;
                 }
                 let f = feats(&task.public, &task.obs, &task_cols, i);
-                let y = if (task.planted.e >> i) & 1 == 1 { 1.0 } else { -1.0 };
+                let y = if (task.planted.e >> i) & 1 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                };
                 let pred: f64 = wts.iter().zip(&f).map(|(w, x)| w * x).sum::<f64>() + bias;
                 if pred * y <= 0.0 {
                     for t in 0..3 {
@@ -3703,7 +3842,10 @@ fn learned_candidate(p: &PublicV10, obs: &ObsV10, ops: &mut OpsV10, rng: &mut Rn
     let mut scores: Vec<(usize, f64)> = (0..cell.n)
         .map(|i| {
             let f = feats(p, obs, &cols, i);
-            (i, wts.iter().zip(&f).map(|(w, x)| w * x).sum::<f64>() + bias)
+            (
+                i,
+                wts.iter().zip(&f).map(|(w, x)| w * x).sum::<f64>() + bias,
+            )
         })
         .collect();
     scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
@@ -3771,7 +3913,10 @@ fn exact_encode_solve(
 ) -> (AnswerV10, String) {
     let cell = p.cell;
     match encode_task_v10(p, obs, mode, ops) {
-        None => (AnswerV10::trivial(cell), "encoding budget exhausted".to_string()),
+        None => (
+            AnswerV10::trivial(cell),
+            "encoding budget exhausted".to_string(),
+        ),
         Some((cnf, layout)) => {
             let nclauses = cnf.clauses.len();
             let nxors = cnf.xors.len();
@@ -3796,12 +3941,11 @@ fn exact_encode_solve(
                     SatOutcomeV10::Sat(model) => {
                         (decode_v10(cell, &layout, &model), format!("sat {note}"))
                     }
-                    SatOutcomeV10::Unsat => {
-                        (AnswerV10::trivial(cell), format!("UNSAT-encoding-bug {note}"))
-                    }
-                    SatOutcomeV10::Budget => {
-                        (AnswerV10::trivial(cell), format!("budget {note}"))
-                    }
+                    SatOutcomeV10::Unsat => (
+                        AnswerV10::trivial(cell),
+                        format!("UNSAT-encoding-bug {note}"),
+                    ),
+                    SatOutcomeV10::Budget => (AnswerV10::trivial(cell), format!("budget {note}")),
                 };
             };
             match outcome {
@@ -3942,7 +4086,15 @@ pub fn solve_v10(
                     let cand = match name {
                         "guess_theta" => {
                             let theta = rng.next_u64() & ((1u64 << cell.b) - 1);
-                            complete_from_pe_theta(p, obs, &mut OpsV10::new(0), pe, theta, &mut rng, false)
+                            complete_from_pe_theta(
+                                p,
+                                obs,
+                                &mut OpsV10::new(0),
+                                pe,
+                                theta,
+                                &mut rng,
+                                false,
+                            )
                         }
                         "guess_x" => {
                             let x = rng.next_u64() & ((1u64 << cell.b) - 1);
@@ -4016,7 +4168,8 @@ pub fn solve_v10(
                     let mut best_gain = i64::MIN;
                     for i in 0..cell.n {
                         let new_syn = syn ^ cols[i];
-                        let gain = syn.count_ones() as i64 - new_syn.count_ones() as i64
+                        let gain = syn.count_ones() as i64
+                            - new_syn.count_ones() as i64
                             - if (pe >> i) & 1 == 1 { 1 } else { -1 };
                         if gain > best_gain {
                             best_gain = gain;
@@ -4029,8 +4182,6 @@ pub fn solve_v10(
                             syn ^= cols[i];
                         }
                         _ => {
-                            pe = 0;
-                            syn = obs.s;
                             // Random restart support.
                             let a = random_answer(cell, &mut rng);
                             pe = a.pe(cell);
@@ -4088,11 +4239,8 @@ pub fn solve_v10(
                 let pe = isd_pe_v10(p, obs, &mut ops, 1, &mut rng).unwrap_or(0);
                 complete_from_pe_theta(p, obs, &mut ops, pe, 0, &mut rng, false)
             }
-            "trivial_all_zero"
-            | "trivial_marginal_majority"
-            | "trivial_identity_theta_x_zero" => {
-                note = "coincide here: e=0 (w/n<1/2), pi=identity tie, theta=x=0 tie"
-                    .to_string();
+            "trivial_all_zero" | "trivial_marginal_majority" | "trivial_identity_theta_x_zero" => {
+                note = "coincide here: e=0 (w/n<1/2), pi=identity tie, theta=x=0 tie".to_string();
                 let _ = ops.charge(cell.n as u64);
                 AnswerV10::trivial(cell)
             }
@@ -4169,15 +4317,8 @@ pub fn solve_v10(
                     .first()
                     .copied()
                     .unwrap_or(0);
-                let start = complete_from_pe_theta(
-                    p,
-                    obs,
-                    &mut OpsV10::new(0),
-                    pe,
-                    theta,
-                    &mut rng,
-                    false,
-                );
+                let start =
+                    complete_from_pe_theta(p, obs, &mut OpsV10::new(0), pe, theta, &mut rng, false);
                 local_search_v10(p, obs, &mut ops, start, &mut rng, 3)
             }
             _ => {
@@ -4314,14 +4455,14 @@ pub fn entropy_obs_bits_v10(cell: CellV10) -> (f64, usize) {
             .sum()
     };
     let log2_fact = |n: usize| -> f64 { (2..=n).map(|i| (i as f64).log2()).sum() };
-    let entropy =
-        log2_binom(cell.n, cell.w) + log2_fact(cell.b) + 2.0 * cell.b as f64;
+    let entropy = log2_binom(cell.n, cell.w) + log2_fact(cell.b) + 2.0 * cell.b as f64;
     let obs_bits = cell.n / 2 + 4 * cell.o2() + cell.b + cell.o4() + cell.o5();
     (entropy, obs_bits)
 }
 
 // ---------- D1 shard runner (ignored test, env-selected) ----------
 
+#[cfg(test)]
 fn graded_json(g: &GradedV10) -> String {
     format!(
         "{{\"strict\":{},\"e_f1\":{:.6},\"e_hamming\":{},\"pi_frac\":{:.6},\"theta_frac\":{:.6},\"x_frac\":{:.6},\"obs_match\":[{},{},{},{},{}],\"weakest_bound\":{:.6},\"geo_mean\":{:.6}}}",
@@ -4423,9 +4564,9 @@ mod tests {
         match solver2.solve(&mut ops) {
             SatOutcomeV10::Sat(model) => {
                 for clause in &cnf2.clauses {
-                    assert!(clause.iter().any(|&lit| {
-                        model[lit.unsigned_abs() as usize] == (lit > 0)
-                    }));
+                    assert!(clause
+                        .iter()
+                        .any(|&lit| { model[lit.unsigned_abs() as usize] == (lit > 0) }));
                 }
             }
             other => panic!("expected SAT, got {other:?}"),
@@ -4490,12 +4631,10 @@ mod tests {
     #[ignore = "D1 shard runner, env-selected"]
     fn composite_lock_v10_d1_shard() {
         let cell_name = std::env::var("V10_CELL").unwrap_or_else(|_| "A".to_string());
-        let solver_name =
-            std::env::var("V10_SOLVER").unwrap_or_else(|_| "honest".to_string());
-        let budget_name =
-            std::env::var("V10_BUDGET").unwrap_or_else(|_| "B1".to_string());
-        let out_path = std::env::var("V10_OUT")
-            .unwrap_or_else(|_| "/tmp/v10-shard.json".to_string());
+        let solver_name = std::env::var("V10_SOLVER").unwrap_or_else(|_| "honest".to_string());
+        let budget_name = std::env::var("V10_BUDGET").unwrap_or_else(|_| "B1".to_string());
+        let out_path =
+            std::env::var("V10_OUT").unwrap_or_else(|_| "/tmp/v10-shard.json".to_string());
         let (n, b, w) = match cell_name.as_str() {
             "A" => CELLS_V10[0],
             "B" => CELLS_V10[1],
@@ -4532,8 +4671,7 @@ mod tests {
             let task = generate_v10(cell, seed, 1, DEV_SECRET_V10);
             let t0 = Instant::now();
             let json = if solver_name == "honest" {
-                let (matches, valid) =
-                    verify_v10(&task.public, &task.obs, &task.planted);
+                let (matches, valid) = verify_v10(&task.public, &task.obs, &task.planted);
                 let prompt = prompt_v10(&task);
                 let leak = leak_count_v10(&task, &prompt, seed, DEV_SECRET_V10);
                 let (nv, clique, fill) = structure_v10(&task.public);
@@ -4577,13 +4715,7 @@ mod tests {
                     cert.alternative.is_some()
                 )
             } else {
-                let res = solve_v10(
-                    &solver_name,
-                    &task.public,
-                    &task.obs,
-                    budget,
-                    prev.as_ref(),
-                );
+                let res = solve_v10(&solver_name, &task.public, &task.obs, budget, prev.as_ref());
                 let graded = grade_v10(&task, &res.candidate);
                 let alt = res.valid_solution && !graded.strict;
                 prev = Some(res.candidate.clone());
@@ -4600,7 +4732,7 @@ mod tests {
                     t0.elapsed().as_secs_f64() * 1000.0
                 )
             };
-            println!("SHARD {} {} {} {}", cell_name, solver_name, budget_name, json);
+            println!("SHARD {cell_name} {solver_name} {budget_name} {json}");
             task_jsons.push(json);
             write_out(&task_jsons, false);
         }

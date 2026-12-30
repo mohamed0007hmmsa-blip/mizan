@@ -533,23 +533,23 @@ impl DiversityReport {
     /// `mean_pairwise_similarity` as `Option`: `None` when no
     /// pair was compared.
     pub fn mean_pairwise_similarity_opt(&self) -> Option<f64> {
-        finite_opt(!(self.pairs_compared == 0), self.mean_pairwise_similarity)
+        finite_opt(self.pairs_compared != 0, self.mean_pairwise_similarity)
     }
 
     /// `max_pairwise_similarity` as `Option`: `None` when no
     /// pair was compared.
     pub fn max_pairwise_similarity_opt(&self) -> Option<f64> {
-        finite_opt(!(self.pairs_compared == 0), self.max_pairwise_similarity)
+        finite_opt(self.pairs_compared != 0, self.max_pairwise_similarity)
     }
     /// `frac_pairs_over_0_8` as `Option`: `None` when no pair
     /// was compared.
     pub fn frac_pairs_over_0_8_opt(&self) -> Option<f64> {
-        finite_opt(!(self.pairs_compared == 0), self.frac_pairs_over_0_8)
+        finite_opt(self.pairs_compared != 0, self.frac_pairs_over_0_8)
     }
     /// `frac_pairs_over_0_9` as `Option`: `None` when no pair
     /// was compared.
     pub fn frac_pairs_over_0_9_opt(&self) -> Option<f64> {
-        finite_opt(!(self.pairs_compared == 0), self.frac_pairs_over_0_9)
+        finite_opt(self.pairs_compared != 0, self.frac_pairs_over_0_9)
     }
     /// `mean_filled_fraction` as `Option`: `None` iff it is
     /// `NaN` (empty batch, or no task with a non-zero grid).

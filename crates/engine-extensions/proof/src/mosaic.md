@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-extensions/src/mosaic.rs` (5249 lines, 151 functions, 33 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-extensions`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `9d6f2310358caae387272cbe8bc0c4fd2d6efb99117367f40963d76162c265e8`
+- **Source SHA-256 at classification:** `c77881eae632c75f51c4e820e2cf985db8f28da4fd2f6675885a10ad08c5e58e`
 
 ## Canonical Lean file(s)
 

@@ -1398,11 +1398,11 @@ pub fn percolation_from_seeds(g: &[u64], h: &[u64], seeds: &[(usize, usize)]) ->
                 }
                 let common = (h[v] & neighbour_images).count_ones() as usize;
                 let key = (common, -dist[u][v], u, v);
-                if best.map_or(true, |b| key > b) {
+                if best.is_none_or(|b| key > b) {
                     best = Some(key);
                 }
                 let fb = (dist[u][v], u, v);
-                if fallback.map_or(true, |f| fb < f) {
+                if fallback.is_none_or(|f| fb < f) {
                     fallback = Some(fb);
                 }
             }
@@ -2012,7 +2012,7 @@ pub fn measure_gi_ids(ids: &[String], secret: u128) -> Vec<GiCellResult> {
     for cell in locked_cells().into_iter().filter(|c| !c.composite) {
         let cell_ids: Vec<&String> = ids
             .iter()
-            .filter(|id| parse_id(id).map_or(false, |(c, _)| c == cell))
+            .filter(|id| parse_id(id).is_some_and(|(c, _)| c == cell))
             .collect();
         if cell_ids.is_empty() {
             continue;

@@ -340,15 +340,14 @@ fn round_mag_to_f64(q: &BigInt, sticky: bool, exp2: i32, negative: bool) -> f64 
         (q.to_u64(), exp2)
     } else {
         let drop = bitlen - 53;
-        let (kept_big, dropped_any) = q.shr_mag(drop);
+        let (kept_big, _dropped_any) = q.shr_mag(drop);
         let mut kept = kept_big.to_u64();
         // Compare dropped bits against exactly half.
         let half = BigInt::from_u64(1).shl(drop - 1);
         let dropped = q.sub(&kept_big.shl(drop));
         let cmp = dropped.cmp_mag(&half);
         let round_up = cmp == std::cmp::Ordering::Greater
-            || (cmp == std::cmp::Ordering::Equal
-                && (sticky || dropped_any && false || kept % 2 == 1));
+            || (cmp == std::cmp::Ordering::Equal && (sticky || kept % 2 == 1));
         if round_up {
             kept += 1;
         }

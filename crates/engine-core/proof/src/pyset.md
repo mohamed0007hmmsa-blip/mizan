@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-core/src/pyset.rs` (499 lines, 29 functions, 3 declared #[test] marker lines at snapshot (not a test count, not a bound))
+- **Segment:** `crates/engine-core/src/pyset.rs` (497 lines, 29 functions, 3 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-core`
 - **Correspondence level:** `direct-model` — Lean model closely mirrors algorithm; Rust correspondence tested, not extracted
-- **Source SHA-256 at classification:** `3a3872f410fa96b4eaa0c922b94eb688eb4f8d22dbb2a361ff2bbc914f849f1f`
+- **Source SHA-256 at classification:** `ca6a6f21ce8a291c93e483c31c0a9697bc5247f5988b9bf10091e987a918914b`
 
 ## Canonical Lean file(s)
 

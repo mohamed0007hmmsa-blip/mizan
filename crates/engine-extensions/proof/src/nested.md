@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-extensions/src/nested.rs` (2741 lines, 43 functions, 13 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-extensions`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `a91fedff46c66a761d838b21dbbdbe3d46fda47ee55cacbbf7525835d6e8a758`
+- **Source SHA-256 at classification:** `e90aaf5e358e8e75d360a5b15a1396b092c2a96e4885257aee451373f48979ee`
 
 ## Canonical Lean file(s)
 

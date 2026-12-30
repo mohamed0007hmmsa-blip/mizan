@@ -439,7 +439,7 @@ fn gen_hs(rng: &mut Rng, n: usize, ablated: bool) -> (Presented, Answer, Certifi
             }
             if n <= 8 {
                 let basin = hs_local_search_basin(&rows, n);
-                if best.as_ref().map_or(true, |(b, _)| basin < *b) {
+                if best.as_ref().is_none_or(|(b, _)| basin < *b) {
                     best = Some((basin, rows));
                 }
                 if basin <= 3 {
@@ -452,7 +452,7 @@ fn gen_hs(rng: &mut Rng, n: usize, ablated: bool) -> (Presented, Answer, Certifi
                     .enumerate()
                     .fold(0u32, |acc, (j, bit)| acc | ((*bit as u32) << j));
                 let b_mask: u32 = rows.iter().enumerate().fold(0u32, |acc, (i, row)| {
-                    acc | ((((row & secret_mask).count_ones() & 1) as u32) << i)
+                    acc | (((row & secret_mask).count_ones() & 1) << i)
                 });
                 if hs_local_search_battery_fails(&cols, b_mask, n) {
                     best = Some((0, rows));
@@ -502,7 +502,7 @@ fn hs_columns(rows: &[u32], n: usize) -> Vec<u32> {
         .map(|j| {
             rows.iter()
                 .enumerate()
-                .fold(0u32, |acc, (i, row)| acc | ((((row >> j) & 1) as u32) << i))
+                .fold(0u32, |acc, (i, row)| acc | (((row >> j) & 1) << i))
         })
         .collect()
 }
@@ -778,7 +778,7 @@ fn gen_plan(rng: &mut Rng, layers: usize, ablated: bool) -> (Presented, Answer, 
         }
         if best_candidate
             .as_ref()
-            .map_or(true, |(best, _)| successes < *best)
+            .is_none_or(|(best, _)| successes < *best)
         {
             best_candidate = Some((successes, candidate));
         }
@@ -1770,8 +1770,7 @@ fn cheap_plan(name: &str, plan: &PlanPresented, rng_seed: u64) -> Option<Vec<usi
                             .find(|label| {
                                 if layer + 1 == plan.layers {
                                     plan.edges
-                                        .iter()
-                                        .any(|e| *e == (PlanNode::Cell(*label), PlanNode::Goal))
+                                        .contains(&(PlanNode::Cell(*label), PlanNode::Goal))
                                 } else {
                                     degrees[label].0 >= 1 && degrees[label].1 >= 1
                                 }
@@ -1879,7 +1878,7 @@ fn verify_plan_certificate(plan: &PlanPresented, path: &[usize], dead: &[usize])
     {
         return false;
     }
-    let has_edge = |from: PlanNode, to: PlanNode| plan.edges.iter().any(|e| *e == (from, to));
+    let has_edge = |from: PlanNode, to: PlanNode| plan.edges.contains(&(from, to));
     if !has_edge(PlanNode::Start, PlanNode::Cell(path[0]))
         || !has_edge(PlanNode::Cell(path[plan.layers - 1]), PlanNode::Goal)
         || (0..plan.layers - 1)
@@ -2752,7 +2751,7 @@ mod tests {
             .flat_map(|size| {
                 (32001..=32040usize).map(move |seed| {
                     generate_with_secret(
-                        &format!("DA-PLAN-IRREV-n{}-s{}", size, seed),
+                        &format!("DA-PLAN-IRREV-n{size}-s{seed}"),
                         MEASUREMENT_TEST_SECRET,
                     )
                     .unwrap()
@@ -2848,7 +2847,7 @@ mod tests {
             .flat_map(|size| {
                 (32001..=32020usize).map(move |seed| {
                     generate_with_secret(
-                        &format!("DA-PLAN-IRREV-n{}-s{}", size, seed),
+                        &format!("DA-PLAN-IRREV-n{size}-s{seed}"),
                         MEASUREMENT_TEST_SECRET,
                     )
                     .unwrap()
@@ -2860,7 +2859,7 @@ mod tests {
             .flat_map(|size| {
                 (31001..=31020usize).map(move |seed| {
                     generate_with_secret(
-                        &format!("DA-PLAN-IRREV-n{}-s{}", size, seed),
+                        &format!("DA-PLAN-IRREV-n{size}-s{seed}"),
                         MEASUREMENT_TEST_SECRET,
                     )
                     .unwrap()
@@ -2893,7 +2892,7 @@ mod tests {
             let tasks: Vec<Task> = (31001..=31020usize)
                 .map(|seed| {
                     generate_with_secret(
-                        &format!("DA-PLAN-IRREV-n{}-s{}", size, seed),
+                        &format!("DA-PLAN-IRREV-n{size}-s{seed}"),
                         MEASUREMENT_TEST_SECRET,
                     )
                     .unwrap()
@@ -2937,7 +2936,7 @@ mod tests {
         // enumeration over a small id range does not reproduce
         // secret-generated prompts.
         let ids: Vec<String> = (31001..=31020usize)
-            .map(|seed| format!("DA2-PLAN-IRREV-n8-s{}", seed))
+            .map(|seed| format!("DA2-PLAN-IRREV-n8-s{seed}"))
             .collect();
         let distinct = secret_distinctness(&ids, 0x1234_5678_9ABC_DEF0, 0x0F0F_0F0F_0F0F_0F0F);
         assert_eq!(distinct, 20);

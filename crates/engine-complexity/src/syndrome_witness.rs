@@ -1839,7 +1839,7 @@ mod presentation_split_tests {
             "Puzzle { n: 12, q: 101, r: 6, a: \"<redacted>\", b: \"<redacted>\", \
              checks: \"<redacted>\" }"
         );
-        let dbg = format!("{:?}", g);
+        let dbg = format!("{g:?}");
         assert!(dbg.contains("seed: \"<redacted>\""), "{dbg}");
         assert!(dbg.contains("witness: \"<redacted>\""), "{dbg}");
         // No witness/check values anywhere in either rendering.

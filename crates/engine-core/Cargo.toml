@@ -18,3 +18,5 @@ test-support = []
 
 [dependencies]
 
+[lints]
+workspace = true

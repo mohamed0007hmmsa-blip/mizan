@@ -43,8 +43,8 @@
 //! Ablation on the same ids (separate denominator): the
 //! matching local solver (`ablation_solver`) must reach
 //! >= 18/20 on the ablated variant and <= 2/20 on the full
-//! variant in every cell, else the load is formatting, not
-//! coupling.
+//! > variant in every cell, else the load is formatting, not
+//! > coupling.
 //!
 //! Marginal quietness: frozen classifiers fitted only on
 //! dev-fit seeds 72001-72060 (dev secret declared in

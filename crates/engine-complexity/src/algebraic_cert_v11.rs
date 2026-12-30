@@ -69,7 +69,7 @@ pub struct CellV11 {
 }
 
 impl CellV11 {
-    /// Cell A: B=32, n=128, w=12, m1=120, RS [7,4,4], K=4.
+    /// Cell A: B=32, n=128, w=12, m1=120, RS \[7,4,4\], K=4.
     pub const A: CellV11 = CellV11 {
         name: "A",
         b: 32,
@@ -81,7 +81,7 @@ impl CellV11 {
         rs_k: 4,
         kmom: 4,
     };
-    /// Cell B: B=40, n=160, w=14, m1=136, RS [9,5,5], K=8.
+    /// Cell B: B=40, n=160, w=14, m1=136, RS \[9,5,5\], K=8.
     pub const B: CellV11 = CellV11 {
         name: "B",
         b: 40,
@@ -93,7 +93,7 @@ impl CellV11 {
         rs_k: 5,
         kmom: 8,
     };
-    /// Cell C: B=48, n=192, w=16, m1=152, RS [11,6,6], K=12.
+    /// Cell C: B=48, n=192, w=16, m1=152, RS \[11,6,6\], K=12.
     pub const C: CellV11 = CellV11 {
         name: "C",
         b: 48,
@@ -418,7 +418,7 @@ pub struct PublicV11 {
     pub mask_coeff: Vec<Vec<u64>>,
     /// Moment mask coefficients, (8K) rows over (theta,x,z).
     pub mask_mom_coeff: Vec<Vec<u64>>,
-    /// Delta h coefficients: delta_h[b][t] mask over theta.
+    /// Delta h coefficients: delta_h\[b\]\[t\] mask over theta.
     pub delta_h: Vec<Vec<Vec<u64>>>,
     /// Delta s_c bytes.
     pub delta_s: Vec<u8>,
@@ -516,9 +516,9 @@ pub fn public_matrices_v11(cell: CellV11, pub_seed: u64) -> PublicV11 {
     }
 }
 
-/// Delta(theta)[b][c] = ((h_b(theta) * s_c) mod 129) - 64,
+/// Delta(theta)\[b\]\[c\] = ((h_b(theta) * s_c) mod 129) - 64,
 /// |Delta| <= 64, public formula; h_b(theta) is the byte whose
-/// bit t is the parity of delta_h[b][t] AND theta.
+/// bit t is the parity of delta_h\[b\]\[t\] AND theta.
 pub fn delta_v11(public: &PublicV11, theta: &[bool]) -> Vec<Vec<i64>> {
     let cell = public.cell;
     let theta_w = bits_to_words(theta);
@@ -538,7 +538,7 @@ pub fn delta_v11(public: &PublicV11, theta: &[bool]) -> Vec<Vec<i64>> {
 }
 
 /// Phi(z): PRESENT S-box fold of z nibbles (nibble q maps to
-/// SBOX[nibble], giving n bits) then dense linear mix to
+/// SBOX\[nibble\], giving n bits) then dense linear mix to
 /// 8*rs_n bits, packed as rs_n bytes.
 pub fn phi_v11(public: &PublicV11, z: &[bool]) -> Vec<u8> {
     let cell = public.cell;
@@ -581,7 +581,7 @@ pub fn psi_v11(public: &PublicV11, z: &[bool], theta: &[bool]) -> Vec<bool> {
 }
 
 /// Reed-Solomon encode theta (B bits = rs_k bytes) over
-/// GF(256): codeword byte i = sum_t msg[t] * (i+1)^t.
+/// GF(256): codeword byte i = sum_t msg\[t\] * (i+1)^t.
 pub fn rs_encode_v11(cell: CellV11, theta: &[bool]) -> Vec<u8> {
     let msg: Vec<u8> = (0..cell.rs_k)
         .map(|t| (0..8).fold(0u8, |acc, bit| acc | ((theta[8 * t + bit] as u8) << bit)))
@@ -633,7 +633,7 @@ pub fn mask_mom_v11(public: &PublicV11, theta: &[bool], x: &[bool], z: &[bool]) 
 pub struct PlantedV11 {
     /// e, weight w.
     pub e: Vec<bool>,
-    /// pi as images pi[b].
+    /// pi as images pi\[b\].
     pub pi: Vec<usize>,
     /// theta.
     pub theta: Vec<bool>,
@@ -761,7 +761,7 @@ fn random_rows(rng: &mut u64, ops: &mut OpsV11, rows: usize, cols: usize) -> Vec
 
 /// Hungarian assignment (minimisation), O(B^3) potentials.
 /// Returns (assignment pi_hat, u, v) with reduced costs
-/// W[b][c] - u[b] - v[c] >= 0 and equality on the assignment.
+/// W\[b\]\[c\] - u\[b\] - v\[c\] >= 0 and equality on the assignment.
 pub fn hungarian_v11(w: &[Vec<i64>], ops: &mut OpsV11) -> (Vec<usize>, Vec<i64>, Vec<i64>) {
     let n = w.len();
     let m = w[0].len();
@@ -827,8 +827,8 @@ pub fn hungarian_v11(w: &[Vec<i64>], ops: &mut OpsV11) -> (Vec<usize>, Vec<i64>,
 
 /// Exact dual-margin feasibility for a fixed pi: potentials
 /// u,v with reduced cost 0 on pi and >= rho off pi. With
-/// v_{pi(b)} = W[b][pi(b)] - u_b this is a system of difference
-/// constraints u_b - u_{b'} <= W[b][pi(b')] - W[b'][pi(b')] - rho
+/// v_{pi(b)} = W\[b\]\[pi(b)\] - u_b this is a system of difference
+/// constraints u_b - u_{b'} <= W\[b\]\[pi(b')\] - W\[b'\]\[pi(b')\] - rho
 /// (b != b'), solved by Bellman-Ford. Returns (u, v, rho_min)
 /// with rho_min the achieved minimum off-pi reduced cost, or
 /// None when infeasible at the requested rho.
@@ -1210,7 +1210,7 @@ pub fn cert_hash_v11(cert: &CertV11) -> String {
 }
 
 /// Independent certificate verification (LOCK-V11 section 3):
-/// recomputes H_BCH, checks H_pub = S [H_BCH;R] P0, S
+/// recomputes H_BCH, checks H_pub = S \[H_BCH;R\] P0, S
 /// invertible, A1/A2 columns inside the mask space, RS
 /// generator full rank, A_x full rank, dual reduced costs
 /// (0 on pi, >= rho >= 128 off pi), planted weight/permutation

@@ -964,7 +964,7 @@ fn swap_ascent(
                     sel[pos] = old;
                     if fit > cur {
                         if best_improvement {
-                            if move_found.map_or(true, |(_, _, f)| fit > f) {
+                            if move_found.is_none_or(|(_, _, f)| fit > f) {
                                 move_found = Some((pos, cand, fit));
                             }
                         } else {
@@ -1052,7 +1052,7 @@ fn walksat_ec(p: &EcPresented, rng: &mut Rng, budget: usize) -> Vec<usize> {
                         let fit = ec_fitness(p, &sel);
                         evals += 1;
                         sel[pos] = old;
-                        if best_move.map_or(true, |(_, _, f)| fit > f) {
+                        if best_move.is_none_or(|(_, _, f)| fit > f) {
                             best_move = Some((pos, cand, fit));
                         }
                     }

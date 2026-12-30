@@ -9,8 +9,11 @@
 //! never generated here. Locked seeds are never touched by
 //! the development gate in this module's runner.
 
+/// B1 V13 (constant).
 pub const B1_V13: u64 = 1 << 20;
+/// B2 V13 (constant).
 pub const B2_V13: u64 = 10 * B1_V13;
+/// DEV SECRET V13 (constant).
 pub const DEV_SECRET_V13: &str = "mizan-v13-dev-secret-declared-in-code";
 /// Battery instances (11 <= 16). Implemented but excluded
 /// as dominated duplicates, declared in fingerprint:
@@ -47,66 +50,100 @@ pub const ABSENT_V13: [&str; 9] = [
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// CellV13 (struct).
 pub struct CellV13 {
+    /// name (struct field).
     pub name: char,
+    /// n (struct field).
     pub n: usize,
+    /// d (struct field).
     pub d: usize,
 }
+/// CELLS V13 (constant).
 pub const CELLS_V13: [CellV13; 3] = [
-    CellV13 { name: 'A', n: 41, d: 65 },
-    CellV13 { name: 'B', n: 49, d: 65 },
-    CellV13 { name: 'C', n: 57, d: 65 },
+    CellV13 {
+        name: 'A',
+        n: 41,
+        d: 65,
+    },
+    CellV13 {
+        name: 'B',
+        n: 49,
+        d: 65,
+    },
+    CellV13 {
+        name: 'C',
+        n: 57,
+        d: 65,
+    },
 ];
 impl CellV13 {
+    /// id (method).
     pub fn id(&self, seed: usize) -> String {
         format!("DA13-HFEG-n{}D65-s{}", self.n, seed)
     }
+    /// coeffs per eq (method).
     pub fn coeffs_per_eq(&self) -> usize {
         self.n * (self.n - 1) / 2 + self.n + 1
     }
+    /// coeff bits (method).
     pub fn coeff_bits(&self) -> usize {
         self.n * self.coeffs_per_eq()
     }
+    /// hex len (method).
     pub fn hex_len(&self) -> usize {
-        (self.coeff_bits() + 3) / 4
+        self.coeff_bits().div_ceil(4)
     }
 }
 
 /// Quadratic centre term pairs (i,j), j<i<=6, 2^i+2^j<=65,
 /// lexicographic in (i,j). 16 pairs; last is (6,0), degree 65.
 pub const PAIRS_IJ_V13: [(usize, usize); 16] = [
-    (1, 0), (2, 0), (2, 1), (3, 0), (3, 1), (3, 2), (4, 0),
-    (4, 1), (4, 2), (4, 3), (5, 0), (5, 1), (5, 2), (5, 3),
-    (5, 4), (6, 0),
+    (1, 0),
+    (2, 0),
+    (2, 1),
+    (3, 0),
+    (3, 1),
+    (3, 2),
+    (4, 0),
+    (4, 1),
+    (4, 2),
+    (4, 3),
+    (5, 0),
+    (5, 1),
+    (5, 2),
+    (5, 3),
+    (5, 4),
+    (6, 0),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// CentreV13 (enum).
 pub enum CentreV13 {
+    /// General (variant).
     General,
+    /// Monomial (variant).
     Monomial,
+    /// Linear (variant).
     Linear,
 }
 
 // ---------- sha256 (std only) ----------
 const K256: [u32; 64] = [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b,
-    0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
-    0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7,
-    0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
-    0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152,
-    0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
-    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
-    0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
-    0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08,
-    0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f,
-    0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
-    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
+/// sha256 v13 (function).
 pub fn sha256_v13(data: &[u8]) -> [u8; 32] {
     let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f,
-        0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
     ];
     let mut msg = data.to_vec();
     let bitlen = (data.len() as u64) * 8;
@@ -119,15 +156,15 @@ pub fn sha256_v13(data: &[u8]) -> [u8; 32] {
         let mut w = [0u32; 64];
         for i in 0..16 {
             w[i] = u32::from_be_bytes([
-                chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2],
+                chunk[4 * i],
+                chunk[4 * i + 1],
+                chunk[4 * i + 2],
                 chunk[4 * i + 3],
             ]);
         }
         for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18)
-                ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19)
-                ^ (w[i - 2] >> 10);
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
             w[i] = w[i - 16]
                 .wrapping_add(s0)
                 .wrapping_add(w[i - 7])
@@ -136,21 +173,23 @@ pub fn sha256_v13(data: &[u8]) -> [u8; 32] {
         let (mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh) =
             (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]);
         for i in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11)
-                ^ e.rotate_right(25);
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
             let ch = (e & f) ^ ((!e) & g);
             let t1 = hh
                 .wrapping_add(s1)
                 .wrapping_add(ch)
                 .wrapping_add(K256[i])
                 .wrapping_add(w[i]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13)
-                ^ a.rotate_right(22);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
             let maj = (a & b) ^ (a & c) ^ (b & c);
             let t2 = s0.wrapping_add(maj);
-            hh = g; g = f; f = e;
+            hh = g;
+            g = f;
+            f = e;
             e = d.wrapping_add(t1);
-            d = c; c = b; b = a;
+            d = c;
+            c = b;
+            b = a;
             a = t1.wrapping_add(t2);
         }
         h[0] = h[0].wrapping_add(a);
@@ -168,8 +207,9 @@ pub fn sha256_v13(data: &[u8]) -> [u8; 32] {
     }
     out
 }
+/// hex v13 (function).
 pub fn hex_v13(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{:02x}", b)).collect()
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 // ---------- GF(2^n), polynomial basis ----------
@@ -199,6 +239,7 @@ fn carryless(a: u64, b: u64) -> u128 {
     }
     r
 }
+/// gf mul v13 (function).
 pub fn gf_mul_v13(a: u64, b: u64, poly: u64) -> u64 {
     poly_mod128(carryless(a, b), poly)
 }
@@ -206,6 +247,7 @@ pub fn gf_mul_v13(a: u64, b: u64, poly: u64) -> u64 {
 /// 4 reduction folds (2 ops each) + 1 overhead = 10 worst;
 /// charged flat 8, declared in fingerprint.
 pub const GF_MUL_OPS_V13: u64 = 8;
+/// gf pow v13 (function).
 pub fn gf_pow_v13(mut a: u64, mut e: u64, poly: u64) -> u64 {
     let mut r = 1u64;
     while e != 0 {
@@ -225,6 +267,7 @@ fn poly_gcd_u64(mut a: u64, mut b: u64) -> u64 {
     }
     a
 }
+/// is irreducible v13 (function).
 pub fn is_irreducible_v13(p: u64, n: usize) -> bool {
     // x^(2^n) = x mod p; gcd(x^(2^(n/q)) - x, p) = 1 for
     // each prime factor q of n.
@@ -265,8 +308,7 @@ pub fn is_irreducible_v13(p: u64, n: usize) -> bool {
 /// (odd, constant term 1), deterministic.
 pub fn field_poly_v13(n: usize) -> u64 {
     use std::sync::OnceLock;
-    static CACHE: OnceLock<std::collections::HashMap<usize, u64>> =
-        OnceLock::new();
+    static CACHE: OnceLock<std::collections::HashMap<usize, u64>> = OnceLock::new();
     let map = CACHE.get_or_init(|| {
         let mut m = std::collections::HashMap::new();
         for cell in CELLS_V13 {
@@ -289,6 +331,7 @@ pub fn field_poly_v13(n: usize) -> u64 {
 }
 
 // ---------- GF(2) matrices as row bitsets (n<=57 fits u64) ----------
+/// mat apply v13 (function).
 pub fn mat_apply_v13(rows: &[u64], x: u64) -> u64 {
     let mut r = 0u64;
     for (i, row) in rows.iter().enumerate() {
@@ -298,13 +341,12 @@ pub fn mat_apply_v13(rows: &[u64], x: u64) -> u64 {
     }
     r
 }
+/// mat rank v13 (function).
 pub fn mat_rank_v13(rows_in: &[u64]) -> usize {
     let mut rows = rows_in.to_vec();
     let mut rank = 0usize;
     for col in (0..64).rev() {
-        if let Some(p) = (rank..rows.len())
-            .find(|&i| (rows[i] >> col) & 1 == 1)
-        {
+        if let Some(p) = (rank..rows.len()).find(|&i| (rows[i] >> col) & 1 == 1) {
             rows.swap(rank, p);
             for i in 0..rows.len() {
                 if i != rank && (rows[i] >> col) & 1 == 1 {
@@ -316,6 +358,7 @@ pub fn mat_rank_v13(rows_in: &[u64]) -> usize {
     }
     rank
 }
+/// mat inverse v13 (function).
 pub fn mat_inverse_v13(rows: &[u64], n: usize) -> Option<Vec<u64>> {
     let mut aug: Vec<u128> = rows
         .iter()
@@ -349,23 +392,16 @@ pub fn mat_inverse_v13(rows: &[u64], n: usize) -> Option<Vec<u64>> {
 }
 /// Solve rows (bitsets over nvars<=64) = rhs bits; returns one
 /// solution if consistent (free vars 0), plus rank.
-pub fn solve_linear_v13(
-    rows_in: &[u64],
-    rhs_in: u64,
-    nvars: usize,
-) -> (Option<u64>, usize) {
+pub fn solve_linear_v13(rows_in: &[u64], rhs_in: u64, nvars: usize) -> (Option<u64>, usize) {
     let mut rows: Vec<u128> = rows_in
         .iter()
         .enumerate()
         .map(|(i, r)| (*r as u128) | (((rhs_in >> i) & 1) as u128) << 64)
         .collect();
-    let mut pivot_col_of_row: Vec<Option<usize>> =
-        vec![None; rows.len()];
+    let mut pivot_col_of_row: Vec<Option<usize>> = vec![None; rows.len()];
     let mut rank = 0usize;
     for col in (0..nvars).rev() {
-        if let Some(p) = (rank..rows.len())
-            .find(|&i| (rows[i] >> col) & 1 == 1)
-        {
+        if let Some(p) = (rank..rows.len()).find(|&i| (rows[i] >> col) & 1 == 1) {
             rows.swap(rank, p);
             for i in 0..rows.len() {
                 if i != rank && (rows[i] >> col) & 1 == 1 {
@@ -394,52 +430,80 @@ pub fn solve_linear_v13(
 
 // ---------- certificate / public system ----------
 #[derive(Clone, Debug)]
+/// CertV13 (struct).
 pub struct CertV13 {
+    /// a (struct field).
     pub a: [u64; 16],
+    /// b (struct field).
     pub b: [u64; 7],
+    /// c (struct field).
     pub c: u64,
+    /// s mat (struct field).
     pub s_mat: Vec<u64>,
+    /// s vec (struct field).
     pub s_vec: u64,
+    /// t mat (struct field).
     pub t_mat: Vec<u64>,
+    /// t vec (struct field).
     pub t_vec: u64,
+    /// x0 (struct field).
     pub x0: u64,
+    /// poly (struct field).
     pub poly: u64,
 }
 #[derive(Clone, Debug)]
+/// TaskV13 (struct).
 pub struct TaskV13 {
+    /// cell (struct field).
     pub cell: CellV13,
+    /// seed (struct field).
     pub seed: usize,
+    /// id (struct field).
     pub id: String,
-    /// quad[k] = bitset over pairs i<j (lexicographic).
+    /// quad\[k\] = bitset over pairs i<j (lexicographic).
     pub quad: Vec<Vec<u64>>,
-    /// lin[k] = mask over variables; diagonal folded in.
+    /// lin\[k\] = mask over variables; diagonal folded in.
     pub lin: Vec<u64>,
+    /// konst (struct field).
     pub konst: u64,
+    /// y (struct field).
     pub y: u64,
 }
 impl TaskV13 {
+    /// pair count (method).
     pub fn pair_count(&self) -> usize {
         self.cell.n * (self.cell.n - 1) / 2
     }
+    /// pair idx (method).
     pub fn pair_idx(&self, i: usize, j: usize) -> usize {
         debug_assert!(i < j);
         let n = self.cell.n;
         i * n - i * (i + 1) / 2 + (j - i - 1)
     }
+    /// coeff (method).
     pub fn coeff(&self, k: usize, i: usize, j: usize) -> bool {
         let idx = self.pair_idx(i, j);
         (self.quad[k][idx / 64] >> (idx % 64)) & 1 == 1
     }
 }
 #[derive(Clone, Debug)]
+/// GeneratedV13 (struct).
 pub struct GeneratedV13 {
+    /// task (struct field).
     pub task: TaskV13,
+    /// cert (struct field).
     pub cert: CertV13,
+    /// attempts f (struct field).
     pub attempts_f: usize,
+    /// attempts s (struct field).
     pub attempts_s: usize,
+    /// attempts t (struct field).
     pub attempts_t: usize,
+    /// attempts x0 (struct field).
     pub attempts_x0: usize,
+    /// gen ops (struct field).
     pub gen_ops: u64,
+    /// gcd deg (struct field).
     pub gcd_deg: usize,
 }
 
@@ -491,6 +555,7 @@ impl BitStream {
     }
 }
 
+/// centre v13 (function).
 pub fn centre_v13(cert: &CertV13, x: u64) -> u64 {
     let poly = cert.poly;
     let mut frob = [0u64; 7];
@@ -512,6 +577,7 @@ pub fn centre_v13(cert: &CertV13, x: u64) -> u64 {
     }
     r
 }
+/// trapdoor v13 (function).
 pub fn trapdoor_v13(cert: &CertV13, x: u64) -> u64 {
     let inner = mat_apply_v13(&cert.s_mat, x) ^ cert.s_vec;
     let f = centre_v13(cert, inner);
@@ -519,14 +585,11 @@ pub fn trapdoor_v13(cert: &CertV13, x: u64) -> u64 {
 }
 
 /// Interpolate a quadratic map at weight<=2 points.
-/// Diagonal folded: lin[k][i] includes P(e_i) fully, since
+/// Diagonal folded: lin\[k\]\[i\] includes P(e_i) fully, since
 /// x_i^2 = x_i for bits. This is the V12 defect fix.
-pub fn interpolate_v13<F: Fn(u64) -> u64>(
-    n: usize,
-    eval: F,
-) -> (Vec<Vec<u64>>, Vec<u64>, u64) {
+pub fn interpolate_v13<F: Fn(u64) -> u64>(n: usize, eval: F) -> (Vec<Vec<u64>>, Vec<u64>, u64) {
     let pairs = n * (n - 1) / 2;
-    let wq = (pairs + 63) / 64;
+    let wq = pairs.div_ceil(64);
     let p0 = eval(0);
     let mut pe = vec![0u64; n];
     for i in 0..n {
@@ -556,10 +619,11 @@ pub fn interpolate_v13<F: Fn(u64) -> u64>(
     (quad, lin, p0)
 }
 
+/// public eval v13 (function).
 pub fn public_eval_v13(task: &TaskV13, x: u64) -> u64 {
     let n = task.cell.n;
     let pairs = task.pair_count();
-    let wq = (pairs + 63) / 64;
+    let wq = pairs.div_ceil(64);
     let mut m = vec![0u64; wq];
     let mut idx = 0usize;
     for i in 0..n {
@@ -583,7 +647,7 @@ pub fn public_eval_v13(task: &TaskV13, x: u64) -> u64 {
     r
 }
 
-/// Polar masks: pol[k][i] = mask over j!=i of c[k,min,max].
+/// Polar masks: pol\[k\]\[i\] = mask over j!=i of c\[k,min,max\].
 pub fn polar_masks_v13(task: &TaskV13) -> Vec<Vec<u64>> {
     let n = task.cell.n;
     let mut pol = vec![vec![0u64; n]; n];
@@ -601,8 +665,8 @@ pub fn polar_masks_v13(task: &TaskV13) -> Vec<Vec<u64>> {
     }
     pol
 }
-/// Flip delta vectors: d[i] (bits over k) = P(x^e_i)^P(x),
-/// independent of x_i. v[i][j] = column over k of c[k,i,j].
+/// Flip delta vectors: d\[i\] (bits over k) = P(x^e_i)^P(x),
+/// independent of x_i. v\[i\]\[j\] = column over k of c\[k,i,j\].
 pub fn flip_columns_v13(task: &TaskV13) -> (Vec<Vec<u64>>, Vec<u64>) {
     let n = task.cell.n;
     let mut v = vec![vec![0u64; n]; n];
@@ -630,6 +694,7 @@ pub fn flip_columns_v13(task: &TaskV13) -> (Vec<Vec<u64>>, Vec<u64>) {
     }
     (v, lincol)
 }
+/// flip deltas v13 (function).
 pub fn flip_deltas_v13(task: &TaskV13, x: u64) -> Vec<u64> {
     let (v, lincol) = flip_columns_v13(task);
     let n = task.cell.n;
@@ -687,12 +752,7 @@ fn gf_inv_v13(a: u64, poly: u64, n: usize) -> u64 {
     }
     r
 }
-fn gf_poly_mod_v13(
-    a_in: &[u64],
-    g_monic: &[u64],
-    poly: u64,
-    ops: &mut u64,
-) -> Vec<u64> {
+fn gf_poly_mod_v13(a_in: &[u64], g_monic: &[u64], poly: u64, ops: &mut u64) -> Vec<u64> {
     let dg = gf_poly_deg(g_monic) as usize;
     let mut a = a_in.to_vec();
     if a.len() < dg {
@@ -703,8 +763,7 @@ fn gf_poly_mod_v13(
         if coef != 0 {
             for j in 0..dg {
                 if g_monic[j] != 0 {
-                    a[k - dg + j] ^=
-                        gf_mul_v13(coef, g_monic[j], poly);
+                    a[k - dg + j] ^= gf_mul_v13(coef, g_monic[j], poly);
                     *ops += GF_MUL_OPS_V13 + 1;
                 }
             }
@@ -714,12 +773,7 @@ fn gf_poly_mod_v13(
     gf_poly_trim(&mut a);
     a
 }
-fn gf_poly_square_mod_v13(
-    a: &[u64],
-    g_monic: &[u64],
-    poly: u64,
-    ops: &mut u64,
-) -> Vec<u64> {
+fn gf_poly_square_mod_v13(a: &[u64], g_monic: &[u64], poly: u64, ops: &mut u64) -> Vec<u64> {
     let mut sq = vec![0u64; 2 * a.len()];
     for (i, &c) in a.iter().enumerate() {
         if c != 0 {
@@ -731,11 +785,7 @@ fn gf_poly_square_mod_v13(
 }
 /// deg gcd(F(X)-Y0, X^(2^n)-X) and the gcd itself (monic).
 /// Degree 1 with known root X0 certifies unique preimage.
-pub fn uniqueness_gcd_v13(
-    cert: &CertV13,
-    y0: u64,
-    n: usize,
-) -> (usize, Vec<u64>, u64) {
+pub fn uniqueness_gcd_v13(cert: &CertV13, y0: u64, n: usize) -> (usize, Vec<u64>, u64) {
     let poly = cert.poly;
     let mut ops = 0u64;
     let mut g = centre_poly_v13(cert, y0);
@@ -787,6 +837,7 @@ pub fn uniqueness_gcd_v13(
     (deg, a, ops)
 }
 
+/// generate v13 (function).
 pub fn generate_v13(
     cell: CellV13,
     seed: usize,
@@ -835,12 +886,9 @@ pub fn generate_v13(
             c = 0;
         }
     }
-    let draw_mat = |stream: &mut BitStream,
-                    ops: &mut u64|
-     -> Option<(Vec<u64>, usize)> {
+    let draw_mat = |stream: &mut BitStream, ops: &mut u64| -> Option<(Vec<u64>, usize)> {
         for attempt in 1..=32usize {
-            let rows: Vec<u64> =
-                (0..n).map(|_| stream.bits(n)).collect();
+            let rows: Vec<u64> = (0..n).map(|_| stream.bits(n)).collect();
             *ops += (n * n) as u64;
             if mat_inverse_v13(&rows, n).is_some() {
                 return Some((rows, attempt));
@@ -854,7 +902,15 @@ pub fn generate_v13(
     let t_vec = stream.bits(n);
     let t_inv = mat_inverse_v13(&t_mat, n)?;
     let mut cert = CertV13 {
-        a, b, c, s_mat, s_vec, t_mat, t_vec, x0: 0, poly,
+        a,
+        b,
+        c,
+        s_mat,
+        s_vec,
+        t_mat,
+        t_vec,
+        x0: 0,
+        poly,
     };
     // x0 attempts until uniqueness gcd degree 1.
     let mut attempts_x0 = 0usize;
@@ -876,12 +932,19 @@ pub fn generate_v13(
     };
     cert.x0 = x0;
     let y = trapdoor_v13(&cert, x0);
-    let (quad, lin, konst) =
-        interpolate_v13(n, |x| trapdoor_v13(&cert, x));
+    let (quad, lin, konst) = interpolate_v13(n, |x| trapdoor_v13(&cert, x));
     // Interpolation cost: (1+n+pairs) trapdoor evals.
     let evals = (1 + n + n * (n - 1) / 2) as u64;
     ops += evals * (60 * GF_MUL_OPS_V13 + 4 * (n as u64));
-    let task = TaskV13 { cell, seed, id, quad, lin, konst, y };
+    let task = TaskV13 {
+        cell,
+        seed,
+        id,
+        quad,
+        lin,
+        konst,
+        y,
+    };
     Some(GeneratedV13 {
         task,
         cert,
@@ -894,6 +957,7 @@ pub fn generate_v13(
     })
 }
 
+/// cert bytes v13 (function).
 pub fn cert_bytes_v13(cell: CellV13, cert: &CertV13) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(format!("v13-n{}-poly{:x}-", cell.n, cert.poly).as_bytes());
@@ -909,21 +973,31 @@ pub fn cert_bytes_v13(cell: CellV13, cert: &CertV13) -> Vec<u8> {
     out.extend_from_slice(&cert.x0.to_be_bytes());
     out
 }
+/// cert hash v13 (function).
 pub fn cert_hash_v13(cell: CellV13, cert: &CertV13) -> String {
     hex_v13(&sha256_v13(&cert_bytes_v13(cell, cert)))
 }
 
 #[derive(Clone, Debug)]
+/// CertReportV13 (struct).
 pub struct CertReportV13 {
+    /// invertible (struct field).
     pub invertible: bool,
+    /// deg f (struct field).
     pub deg_f: usize,
+    /// coeffs match (struct field).
     pub coeffs_match: bool,
+    /// honest (struct field).
     pub honest: bool,
+    /// gcd deg (struct field).
     pub gcd_deg: usize,
+    /// random points match (struct field).
     pub random_points_match: bool,
+    /// ops (struct field).
     pub ops: u64,
 }
 impl CertReportV13 {
+    /// ok (method).
     pub fn ok(&self) -> bool {
         self.invertible
             && self.deg_f == 65
@@ -940,21 +1014,17 @@ impl CertReportV13 {
 pub fn verify_cert_v13(task: &TaskV13, cert: &CertV13) -> CertReportV13 {
     let n = task.cell.n;
     let mut ops = 0u64;
-    let invertible = mat_inverse_v13(&cert.s_mat, n).is_some()
-        && mat_inverse_v13(&cert.t_mat, n).is_some();
+    let invertible =
+        mat_inverse_v13(&cert.s_mat, n).is_some() && mat_inverse_v13(&cert.t_mat, n).is_some();
     ops += 4 * (n as u64) * (n as u64);
     let deg_f = if cert.a[15] != 0 { 65 } else { 0 };
-    let (quad, lin, konst) =
-        interpolate_v13(n, |x| trapdoor_v13(cert, x));
+    let (quad, lin, konst) = interpolate_v13(n, |x| trapdoor_v13(cert, x));
     let evals = (1 + n + n * (n - 1) / 2) as u64;
     ops += evals * (60 * GF_MUL_OPS_V13 + 4 * (n as u64));
-    let coeffs_match = quad == task.quad && lin == task.lin
-        && konst == task.konst;
-    let honest = public_eval_v13(task, cert.x0) == task.y
-        && trapdoor_v13(cert, cert.x0) == task.y;
+    let coeffs_match = quad == task.quad && lin == task.lin && konst == task.konst;
+    let honest = public_eval_v13(task, cert.x0) == task.y && trapdoor_v13(cert, cert.x0) == task.y;
     ops += 2 * (n as u64) * (n as u64);
-    let t_inv = mat_inverse_v13(&cert.t_mat, n)
-        .unwrap_or_else(|| vec![0; n]);
+    let t_inv = mat_inverse_v13(&cert.t_mat, n).unwrap_or_else(|| vec![0; n]);
     let y0 = mat_apply_v13(&t_inv, task.y ^ cert.t_vec);
     let (gcd_deg, _, gcd_ops) = uniqueness_gcd_v13(cert, y0, n);
     ops += gcd_ops;
@@ -983,6 +1053,7 @@ pub fn verify_cert_v13(task: &TaskV13, cert: &CertV13) -> CertReportV13 {
     }
 }
 
+/// density v13 (function).
 pub fn density_v13(task: &TaskV13) -> (f64, f64, f64) {
     // (overall, min per-eq, max per-eq)
     let n = task.cell.n;
@@ -995,7 +1066,7 @@ pub fn density_v13(task: &TaskV13) -> (f64, f64, f64) {
         for w in &task.quad[k] {
             cnt += w.count_ones() as u64;
         }
-        cnt += ((task.konst >> k) & 1) as u64;
+        cnt += (task.konst >> k) & 1;
         total += cnt;
         let d = cnt as f64 / per;
         mn = mn.min(d);
@@ -1004,6 +1075,7 @@ pub fn density_v13(task: &TaskV13) -> (f64, f64, f64) {
     (total as f64 / (per * n as f64), mn, mx)
 }
 
+/// coeff hex v13 (function).
 pub fn coeff_hex_v13(task: &TaskV13) -> String {
     let n = task.cell.n;
     let mut bits: Vec<bool> = Vec::with_capacity(task.cell.coeff_bits());
@@ -1026,7 +1098,7 @@ pub fn coeff_hex_v13(task: &TaskV13) -> String {
                 v |= 1 << (3 - t);
             }
         }
-        out.push_str(&format!("{:x}", v));
+        out.push_str(&format!("{v:x}"));
     }
     out
 }
@@ -1035,6 +1107,7 @@ fn bits_string(x: u64, n: usize) -> String {
         .map(|i| if (x >> i) & 1 == 1 { '1' } else { '0' })
         .collect()
 }
+/// render prompt v13 (function).
 pub fn render_prompt_v13(task: &TaskV13) -> String {
     let n = task.cell.n;
     // Small solved example n=5, D=5, same folded format,
@@ -1044,7 +1117,11 @@ pub fn render_prompt_v13(task: &TaskV13) -> String {
     let ex_eval = |x: u64| gf_pow_v13(x, 5, ex_poly);
     let (eq_, el, ek) = interpolate_v13(5, ex_eval);
     let ex_task = TaskV13 {
-        cell: CellV13 { name: 'E', n: 5, d: 5 },
+        cell: CellV13 {
+            name: 'E',
+            n: 5,
+            d: 5,
+        },
         seed: 0,
         id: String::new(),
         quad: eq_,
@@ -1085,6 +1162,7 @@ Solved example (n=5, same folded format): coefficients hex \
         exsol = bits_string(0b10110, 5),
     )
 }
+/// leakage v13 (function).
 pub fn leakage_v13(prompt: &str, forbidden: &[&str]) -> usize {
     forbidden
         .iter()
@@ -1094,20 +1172,23 @@ pub fn leakage_v13(prompt: &str, forbidden: &[&str]) -> usize {
 
 // ---------- graded ----------
 #[derive(Clone, Debug)]
+/// GradedV13 (struct).
 pub struct GradedV13 {
+    /// exact (struct field).
     pub exact: bool,
+    /// bits correct (struct field).
     pub bits_correct: f64,
+    /// hamming (struct field).
     pub hamming: usize,
+    /// eqs satisfied (struct field).
     pub eqs_satisfied: f64,
+    /// triple blocks (struct field).
     pub triple_blocks: f64,
+    /// form defect (struct field).
     pub form_defect: bool,
 }
-pub fn score_v13(
-    task: &TaskV13,
-    planted: u64,
-    cand: u64,
-    form_defect: bool,
-) -> GradedV13 {
+/// score v13 (function).
+pub fn score_v13(task: &TaskV13, planted: u64, cand: u64, form_defect: bool) -> GradedV13 {
     let n = task.cell.n;
     let mask = (1u64 << n) - 1;
     let diff = (planted ^ cand) & mask;
@@ -1137,6 +1218,7 @@ pub fn score_v13(
         form_defect,
     }
 }
+/// adjusted v13 (function).
 pub fn adjusted_v13(raw: f64, best_trivial: f64) -> f64 {
     if best_trivial >= 1.0 {
         0.0
@@ -1144,6 +1226,7 @@ pub fn adjusted_v13(raw: f64, best_trivial: f64) -> f64 {
         ((raw - best_trivial) / (1.0 - best_trivial)).clamp(-1.0, 1.0)
     }
 }
+/// trivial candidates v13 (function).
 pub fn trivial_candidates_v13(task: &TaskV13) -> Vec<(&'static str, u64)> {
     let n = task.cell.n;
     let mask = (1u64 << n) - 1;
@@ -1161,18 +1244,27 @@ pub fn trivial_candidates_v13(task: &TaskV13) -> Vec<(&'static str, u64)> {
             maj |= 1u64 << i;
         }
     }
-    vec![("all-zero", 0), ("all-ones", mask), ("marginal-majority", maj)]
+    vec![
+        ("all-zero", 0),
+        ("all-ones", mask),
+        ("marginal-majority", maj),
+    ]
 }
 
 // ---------- M4RI-style elimination over GF(2) ----------
+/// ElimV13 (struct).
 pub struct ElimV13 {
     /// Echelon pivot rows (identity at own block pivot
     /// columns, zero at earlier pivot columns), columns in
     /// original variable order.
     pub pivot_rows: Vec<Vec<u64>>,
+    /// pivot cols (struct field).
     pub pivot_cols: Vec<usize>,
+    /// free cols (struct field).
     pub free_cols: Vec<usize>,
+    /// ops (struct field).
     pub ops: u64,
+    /// aborted (struct field).
     pub aborted: bool,
 }
 fn get_bit(row: &[u64], col: usize) -> bool {
@@ -1187,12 +1279,8 @@ fn get_bit(row: &[u64], col: usize) -> bool {
 /// exact for the echelon form and for nullspace extraction
 /// by back substitution. Ops counted per 64-bit xor;
 /// aborts honestly over budget.
-pub fn eliminate_v13(
-    rows_in: &[Vec<u64>],
-    nvars: usize,
-    budget: u64,
-) -> ElimV13 {
-    let words = (nvars + 63) / 64;
+pub fn eliminate_v13(rows_in: &[Vec<u64>], nvars: usize, budget: u64) -> ElimV13 {
+    let words = nvars.div_ceil(64);
     let mut rows: Vec<Vec<u64>> = rows_in
         .iter()
         .map(|r| {
@@ -1264,9 +1352,7 @@ pub fn eliminate_v13(
             if rr2 >= kk {
                 break;
             }
-            if let Some(p) =
-                (rr2..kk).find(|&t| (aug0[t] >> c) & 1 == 1)
-            {
+            if let Some(p) = (rr2..kk).find(|&t| (aug0[t] >> c) & 1 == 1) {
                 aug0.swap(rr2, p);
                 for t in 0..kk {
                     if t != rr2 && (aug0[t] >> c) & 1 == 1 {
@@ -1297,9 +1383,7 @@ pub fn eliminate_v13(
             .collect();
         let mut rr3 = 0usize;
         for c in 0..kk {
-            if let Some(p) =
-                (rr3..kk).find(|&t| (aug[t].0 >> c) & 1 == 1)
-            {
+            if let Some(p) = (rr3..kk).find(|&t| (aug[t].0 >> c) & 1 == 1) {
                 aug.swap(rr3, p);
                 for t in 0..kk {
                     if t != rr3 && (aug[t].0 >> c) & 1 == 1 {
@@ -1312,8 +1396,7 @@ pub fn eliminate_v13(
         }
         debug_assert_eq!(rr3, kk);
         let w0 = pos / 64;
-        let mut table: Vec<Vec<u64>> =
-            vec![vec![0u64; words]; 1usize << kk];
+        let mut table: Vec<Vec<u64>> = vec![vec![0u64; words]; 1usize << kk];
         for mask in 1..(1usize << kk) {
             let lsb = mask.trailing_zeros() as usize;
             let prev = mask & (mask - 1);
@@ -1339,10 +1422,9 @@ pub fn eliminate_v13(
         let mut transform = vec![0usize; 1usize << kk];
         for mask in 1..(1usize << kk) {
             let lsb = mask.trailing_zeros() as usize;
-            transform[mask] =
-                transform[mask & (mask - 1)] ^ (aug[lsb].1 as usize);
+            transform[mask] = transform[mask & (mask - 1)] ^ (aug[lsb].1 as usize);
         }
-        ops += (1u64 << kk) as u64;
+        ops += 1u64 << kk;
         for i in (r + kk)..nrows {
             let mut idx = 0usize;
             for (t, &c) in pivot_local.iter().enumerate() {
@@ -1378,9 +1460,14 @@ pub fn eliminate_v13(
         free_cols.push(pos);
         pos += 1;
     }
-    let pivot_rows: Vec<Vec<u64>> =
-        rows[..pivot_cols.len()].to_vec();
-    ElimV13 { pivot_rows, pivot_cols, free_cols, ops, aborted: false }
+    let pivot_rows: Vec<Vec<u64>> = rows[..pivot_cols.len()].to_vec();
+    ElimV13 {
+        pivot_rows,
+        pivot_cols,
+        free_cols,
+        ops,
+        aborted: false,
+    }
 }
 /// Nullspace basis from echelon pivot rows by back
 /// substitution: for each free column, set it to 1, other
@@ -1391,7 +1478,7 @@ pub fn eliminate_v13(
 /// pivot row's later pivot columns are already solved;
 /// within a block, rows are identity at block pivots.
 pub fn nullspace_basis_v13(elim: &ElimV13, nvars: usize) -> Vec<Vec<u64>> {
-    let words = (nvars + 63) / 64;
+    let words = nvars.div_ceil(64);
     let mut basis = Vec::new();
     for &f in &elim.free_cols {
         let mut x = vec![0u64; words];
@@ -1419,15 +1506,23 @@ pub fn nullspace_basis_v13(elim: &ElimV13, nvars: usize) -> Vec<Vec<u64>> {
 }
 
 // ---------- local search state ----------
+/// LocalV13 (struct).
 pub struct LocalV13 {
+    /// n (struct field).
     pub n: usize,
+    /// x (struct field).
     pub x: u64,
+    /// cur (struct field).
     pub cur: u64, // P(x) ^ y (unsatisfied equation bits)
+    /// d (struct field).
     pub d: Vec<u64>, // flip deltas
+    /// v (struct field).
     pub v: Vec<Vec<u64>>,
+    /// lincol (struct field).
     pub lincol: Vec<u64>,
 }
 impl LocalV13 {
+    /// new (associated function).
     pub fn new(task: &TaskV13, x: u64) -> Self {
         let (v, lincol) = flip_columns_v13(task);
         let n = task.cell.n;
@@ -1448,9 +1543,11 @@ impl LocalV13 {
             lincol,
         }
     }
+    /// unsat (method).
     pub fn unsat(&self) -> u32 {
         self.cur.count_ones()
     }
+    /// flip (method).
     pub fn flip(&mut self, t: usize) {
         self.cur ^= self.d[t];
         self.x ^= 1u64 << t;
@@ -1474,22 +1571,30 @@ fn rng_next(state: &mut u64) -> u64 {
     z
 }
 fn solver_seed(task: &TaskV13, name: &str, budget: u64) -> u64 {
-    let h = sha256_v13(
-        format!("{}|{}|{}", task.id, name, budget).as_bytes(),
-    );
+    let h = sha256_v13(format!("{}|{}|{}", task.id, name, budget).as_bytes());
     u64::from_be_bytes(h[0..8].try_into().unwrap()) | 1
 }
 
 #[derive(Clone, Debug)]
+/// SolveV13 (struct).
 pub struct SolveV13 {
+    /// cand (struct field).
     pub cand: u64,
+    /// ops (struct field).
     pub ops: u64,
+    /// aborted (struct field).
     pub aborted: bool,
+    /// note (struct field).
     pub note: String,
 }
 fn finish(task: &TaskV13, cand: u64, ops: u64, aborted: bool, note: String) -> SolveV13 {
     let _ = task;
-    SolveV13 { cand, ops, aborted, note }
+    SolveV13 {
+        cand,
+        ops,
+        aborted,
+        note,
+    }
 }
 
 /// WalkSAT/GSAT core shared by several named instances with
@@ -1581,14 +1686,14 @@ fn local_search(
         best_x,
         ops.min(budget + (n * n) as u64),
         ops >= budget && best_unsat > 0,
-        format!("best_unsat={}", best_unsat),
+        format!("best_unsat={best_unsat}"),
     )
 }
 
 // ---------- Patarin linearization ----------
 fn pair_words(x: u64, n: usize) -> Vec<u64> {
     let pairs = n * (n - 1) / 2;
-    let mut m = vec![0u64; (pairs + 63) / 64];
+    let mut m = vec![0u64; pairs.div_ceil(64)];
     let mut idx = 0usize;
     for i in 0..n {
         for j in (i + 1)..n {
@@ -1611,7 +1716,7 @@ fn feature_words(x: u64, y: u64, n: usize, mode: usize) -> Vec<u64> {
         1 => n * n + 2 * pairs + 2 * n + 1,
         _ => n * n,
     };
-    let mut row = vec![0u64; (u + 63) / 64];
+    let mut row = vec![0u64; u.div_ceil(64)];
     let set = |row: &mut Vec<u64>, pos: usize| {
         row[pos / 64] |= 1u64 << (pos % 64);
     };
@@ -1726,10 +1831,7 @@ pub fn patarin_v13(
         rows.push(feature_words(x, y, n, mode));
         ops += (u / 64 + n + 16) as u64;
         if ops > budget {
-            return (
-                finish(task, 0, ops, true, "sample budget".into()),
-                None,
-            );
+            return (finish(task, 0, ops, true, "sample budget".into()), None);
         }
     }
     let elim = eliminate_v13(&rows, u, budget.saturating_sub(ops));
@@ -1742,7 +1844,7 @@ pub fn patarin_v13(
     }
     let rel_dim = elim.free_cols.len();
     let basis = nullspace_basis_v13(&elim, u);
-    ops += (rel_dim * u * ((u + 63) / 64)) as u64;
+    ops += (rel_dim * u * u.div_ceil(64)) as u64;
     // Each relation -> linear equation in x at target y.
     let pairs = n * (n - 1) / 2;
     let mut eq_rows: Vec<u64> = Vec::new();
@@ -1766,19 +1868,13 @@ pub fn patarin_v13(
         }
         let mut rhs = 0u64;
         if mode != 2 {
-            let pos = if mode == 1 {
-                n * n + 2 * pairs
-            } else {
-                n * n
-            };
+            let pos = if mode == 1 { n * n + 2 * pairs } else { n * n };
             // b_i x_i terms move to coeff; c_j y_j + d to rhs.
             for i in 0..n {
                 if get_bit(rel, pos + i) {
                     coeff ^= 1u64 << i;
                 }
-                if get_bit(rel, pos + n + i)
-                    && (task.y >> i) & 1 == 1
-                {
+                if get_bit(rel, pos + n + i) && (task.y >> i) & 1 == 1 {
                     rhs ^= 1;
                 }
             }
@@ -1809,9 +1905,7 @@ pub fn patarin_v13(
                         for i in 0..n {
                             for j in (i + 1)..n {
                                 if idx == p {
-                                    if (task.y >> i) & 1 == 1
-                                        && (task.y >> j) & 1 == 1
-                                    {
+                                    if (task.y >> i) & 1 == 1 && (task.y >> j) & 1 == 1 {
                                         rhs ^= 1;
                                     }
                                     done = true;
@@ -1824,13 +1918,11 @@ pub fn patarin_v13(
                 }
             }
         }
-        if coeff != 0 || rhs == 1 {
-            if eq_rows.len() < 64 {
-                if rhs == 1 {
-                    eq_rhs |= 1u64 << eq_rows.len();
-                }
-                eq_rows.push(coeff);
+        if (coeff != 0 || rhs == 1) && eq_rows.len() < 64 {
+            if rhs == 1 {
+                eq_rhs |= 1u64 << eq_rows.len();
             }
+            eq_rows.push(coeff);
         }
     }
     ops += (eq_rows.len() * n) as u64;
@@ -1844,7 +1936,7 @@ pub fn patarin_v13(
                     x0,
                     ops,
                     false,
-                    format!("rel_dim={} rank={} verified={}", rel_dim, rank, ok),
+                    format!("rel_dim={rel_dim} rank={rank} verified={ok}"),
                 ),
                 Some(rel_dim),
             );
@@ -1855,8 +1947,7 @@ pub fn patarin_v13(
         // monomial centre leaves exactly this small freedom.
         let dim = n - rank;
         if dim <= 20 && !eq_rows.is_empty() {
-            let row_words: Vec<Vec<u64>> =
-                eq_rows.iter().map(|r| vec![*r]).collect();
+            let row_words: Vec<Vec<u64>> = eq_rows.iter().map(|r| vec![*r]).collect();
             let elim2 = eliminate_v13(&row_words, n, budget);
             ops += elim2.ops;
             if !elim2.aborted {
@@ -1878,8 +1969,7 @@ pub fn patarin_v13(
                                 ops,
                                 false,
                                 format!(
-                                    "rel_dim={} rank={} affine_dim={} verified=true",
-                                    rel_dim, rank, dim
+                                    "rel_dim={rel_dim} rank={rank} affine_dim={dim} verified=true"
                                 ),
                             ),
                             Some(rel_dim),
@@ -1895,7 +1985,7 @@ pub fn patarin_v13(
             sol.unwrap_or(0),
             ops,
             false,
-            format!("rel_dim={} rank={} insufficient", rel_dim, rank),
+            format!("rel_dim={rel_dim} rank={rank} insufficient"),
         ),
         Some(rel_dim),
     )
@@ -1989,8 +2079,7 @@ fn minrank_kernel(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
                 // Find any nonzero kernel vector by trying
                 // unit rhs on each row is wrong; instead use
                 // nullspace via elimination on rows.
-                let row_words: Vec<Vec<u64>> =
-                    rows.iter().map(|r| vec![*r]).collect();
+                let row_words: Vec<Vec<u64>> = rows.iter().map(|r| vec![*r]).collect();
                 let elim = eliminate_v13(&row_words, n, budget);
                 ops += elim.ops;
                 if elim.aborted || elim.free_cols.is_empty() {
@@ -2029,7 +2118,7 @@ fn minrank_kernel(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
         0,
         ops,
         ops >= budget && best_rank > 7,
-        format!("min_polar_rank_found={} trials={}", best_rank, trials),
+        format!("min_polar_rank_found={best_rank} trials={trials}"),
     )
 }
 fn xl_lite(task: &TaskV13, budget: u64) -> SolveV13 {
@@ -2040,12 +2129,11 @@ fn xl_lite(task: &TaskV13, budget: u64) -> SolveV13 {
     let pairs = n * (n - 1) / 2;
     let triples = n * (n - 1) * (n - 2) / 6;
     let u = triples + pairs + n + 1;
-    let words = (u + 63) / 64;
+    let words = u.div_ceil(64);
     let mut ops = 0u64;
     // Monomial index helpers.
-    let pair_idx = |i: usize, j: usize| -> usize {
-        triples + i * n - i * (i + 1) / 2 + (j - i - 1)
-    };
+    let pair_idx =
+        |i: usize, j: usize| -> usize { triples + i * n - i * (i + 1) / 2 + (j - i - 1) };
     let triple_idx = |i: usize, j: usize, k: usize| -> usize {
         // i<j<k lexicographic
         let mut idx = 0usize;
@@ -2152,7 +2240,11 @@ fn xl_lite(task: &TaskV13, budget: u64) -> SolveV13 {
         x,
         ops,
         false,
-        format!("xl rank={} linear_pivots={}", elim.pivot_cols.len(), determined),
+        format!(
+            "xl rank={} linear_pivots={}",
+            elim.pivot_cols.len(),
+            determined
+        ),
     )
 }
 fn dpll_xor(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
@@ -2166,11 +2258,7 @@ fn dpll_xor(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
     // at each node, equations that became linear in the
     // remaining vars are collected and solved by Gaussian
     // elimination (XOR part); branch on a variable otherwise.
-    fn simplify(
-        task: &TaskV13,
-        assigned: u64,
-        values: u64,
-    ) -> (Vec<u64>, u64, bool) {
+    fn simplify(task: &TaskV13, assigned: u64, values: u64) -> (Vec<u64>, u64, bool) {
         // Returns linear rows over unassigned vars, rhs, and
         // whether a fully assigned equation is violated.
         let n = task.cell.n;
@@ -2195,8 +2283,7 @@ fn dpll_xor(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
                         let aj = (assigned >> j) & 1 == 1;
                         match (ai, aj) {
                             (true, true) => {
-                                konst ^= ((values >> i) & 1)
-                                    & ((values >> j) & 1);
+                                konst ^= ((values >> i) & 1) & ((values >> j) & 1);
                             }
                             (true, false) => {
                                 if (values >> i) & 1 == 1 {
@@ -2241,8 +2328,7 @@ fn dpll_xor(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
         }
         let unassigned = mask & !assigned;
         if unassigned == 0 {
-            let unsat =
-                (public_eval_v13(task, values) ^ task.y).count_ones();
+            let unsat = (public_eval_v13(task, values) ^ task.y).count_ones();
             if unsat < best_unsat {
                 best_unsat = unsat;
                 best_x = values;
@@ -2284,10 +2370,7 @@ fn dpll_xor(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
             continue;
         }
         stack.push((assigned | (1u64 << var), values));
-        stack.push((
-            assigned | (1u64 << var),
-            values | (1u64 << var),
-        ));
+        stack.push((assigned | (1u64 << var), values | (1u64 << var)));
         if stack.len() > 100_000 {
             break;
         }
@@ -2297,7 +2380,7 @@ fn dpll_xor(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
         best_x,
         ops,
         ops > budget && best_unsat > 0,
-        format!("best_unsat={}", best_unsat),
+        format!("best_unsat={best_unsat}"),
     )
 }
 fn mitm_split(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
@@ -2342,7 +2425,7 @@ fn mitm_split(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
         best_x,
         ops,
         ops > budget && best_unsat > 0,
-        format!("enumerated_half={} best_unsat={}", half, best_unsat),
+        format!("enumerated_half={half} best_unsat={best_unsat}"),
     )
 }
 fn bp_minsum(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
@@ -2406,7 +2489,7 @@ fn bp_minsum(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
         best_x,
         ops,
         ops >= budget && best_unsat > 0,
-        format!("best_unsat={}", best_unsat),
+        format!("best_unsat={best_unsat}"),
     )
 }
 fn greedy_radial(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
@@ -2448,9 +2531,7 @@ fn greedy_radial(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
                 let mut st2 = st;
                 for _ in 0..2 {
                     for i in 0..n {
-                        if i != var && (fixed_mask >> i) & 1 == 0
-                            && st2.gain(i) > 0
-                        {
+                        if i != var && (fixed_mask >> i) & 1 == 0 && st2.gain(i) > 0 {
                             st2.flip(i);
                             ops += n as u64;
                         }
@@ -2484,21 +2565,18 @@ fn greedy_radial(task: &TaskV13, budget: u64, seed: u64) -> SolveV13 {
         best_x,
         ops,
         ops >= budget && best_unsat > 0,
-        format!("best_unsat={}", best_unsat),
+        format!("best_unsat={best_unsat}"),
     )
 }
 
+/// solve v13 (function).
 pub fn solve_v13(name: &str, task: &TaskV13, budget: u64) -> Option<SolveV13> {
     let seed = solver_seed(task, name, budget);
     let out = match name {
         "patarin-linearization" => patarin_v13(task, budget, 0, 128).0,
         "patarin-extended" => patarin_v13(task, budget, 1, 128).0,
-        "kipnis-shamir-bilinear-lite" => {
-            patarin_v13(task, budget, 2, 128).0
-        }
-        "fgs-differential-kernel" => {
-            differential_kernels(task, budget, seed)
-        }
+        "kipnis-shamir-bilinear-lite" => patarin_v13(task, budget, 2, 128).0,
+        "fgs-differential-kernel" => differential_kernels(task, budget, seed),
         "ip-differential-lite" => {
             // Differential-algebraic lite: kernel dims plus
             // check whether a itself lies in kernel of D_a
@@ -2539,15 +2617,10 @@ pub fn solve_v13(name: &str, task: &TaskV13, budget: u64) -> Option<SolveV13> {
                     150,
                 );
                 ops += s.ops;
-                let unsat =
-                    (public_eval_v13(task, s.cand) ^ task.y).count_ones();
+                let unsat = (public_eval_v13(task, s.cand) ^ task.y).count_ones();
                 let better = match &best {
                     None => true,
-                    Some(b) => {
-                        unsat
-                            < (public_eval_v13(task, b.cand) ^ task.y)
-                                .count_ones()
-                    }
+                    Some(b) => unsat < (public_eval_v13(task, b.cand) ^ task.y).count_ones(),
                 };
                 if better {
                     best = Some(s);
@@ -2571,8 +2644,7 @@ pub fn solve_v13(name: &str, task: &TaskV13, budget: u64) -> Option<SolveV13> {
             let mut best_unsat = u32::MAX;
             let mut best_name = "";
             for (nm, cand) in trivial_candidates_v13(task) {
-                let unsat =
-                    (public_eval_v13(task, cand) ^ task.y).count_ones();
+                let unsat = (public_eval_v13(task, cand) ^ task.y).count_ones();
                 if unsat < best_unsat {
                     best_unsat = unsat;
                     best_x = cand;
@@ -2584,7 +2656,7 @@ pub fn solve_v13(name: &str, task: &TaskV13, budget: u64) -> Option<SolveV13> {
                 best_x,
                 (task.cell.n * task.cell.n) as u64,
                 false,
-                format!("{} unsat={}", best_name, best_unsat),
+                format!("{best_name} unsat={best_unsat}"),
             )
         }
         _ => return None,
@@ -2624,10 +2696,7 @@ pub fn ablate_linear_v13(task: &TaskV13) -> (Option<u64>, u64) {
 /// Reveal all but 16 bits: Gray-code brute force over the
 /// hidden bits with incremental flip deltas restricted to
 /// the hidden set.
-pub fn ablate_reveal16_v13(
-    task: &TaskV13,
-    planted: u64,
-) -> (Option<u64>, u64) {
+pub fn ablate_reveal16_v13(task: &TaskV13, planted: u64) -> (Option<u64>, u64) {
     let n = task.cell.n;
     let hidden: Vec<usize> = (0..16).collect();
     let (vcol, lincol) = flip_columns_v13(task);
@@ -2637,7 +2706,7 @@ pub fn ablate_reveal16_v13(
     }
     let mut cur = public_eval_v13(task, x) ^ task.y;
     // d[t] = flip delta for hidden bit t at current x.
-    let mut d = vec![0u64; 16];
+    let mut d = [0u64; 16];
     for (t, &i) in hidden.iter().enumerate() {
         let mut delta = lincol[i];
         for j in 0..n {
@@ -2687,8 +2756,7 @@ pub fn quiet_scores_v13(task: &TaskV13) -> Vec<[f64; 5]> {
             tot += 1;
             for j in 0..n {
                 if j != i {
-                    let (a, b) =
-                        if i < j { (i, j) } else { (j, i) };
+                    let (a, b) = if i < j { (i, j) } else { (j, i) };
                     if task.coeff(k, a, b) {
                         cnt += 1;
                     }
@@ -2723,8 +2791,9 @@ pub fn quiet_scores_v13(task: &TaskV13) -> Vec<[f64; 5]> {
             m[j][i] = s;
         }
     }
-    let mut vec_v: Vec<f64> =
-        (0..n).map(|i| ((i * 2654435761usize) % 97) as f64 / 97.0 - 0.5).collect();
+    let mut vec_v: Vec<f64> = (0..n)
+        .map(|i| ((i * 2654435761usize) % 97) as f64 / 97.0 - 0.5)
+        .collect();
     for _ in 0..32 {
         let mut nv = vec![0f64; n];
         for i in 0..n {
@@ -2800,6 +2869,7 @@ pub fn quiet_scores_v13(task: &TaskV13) -> Vec<[f64; 5]> {
     }
     scores
 }
+/// auc v13 (function).
 pub fn auc_v13(scores: &[f64], labels: &[bool]) -> f64 {
     let pos: Vec<f64> = scores
         .iter()
@@ -2831,35 +2901,41 @@ pub fn auc_v13(scores: &[f64], labels: &[bool]) -> f64 {
 
 // ---------- D0 ----------
 #[derive(Clone, Debug)]
+/// D0CellV13 (struct).
 pub struct D0CellV13 {
+    /// cell (struct field).
     pub cell: char,
+    /// honest (struct field).
     pub honest: bool,
+    /// unique (struct field).
     pub unique: bool,
+    /// cert ok (struct field).
     pub cert_ok: bool,
+    /// leak (struct field).
     pub leak: usize,
+    /// density (struct field).
     pub density: f64,
+    /// attempts (struct field).
     pub attempts: (usize, usize, usize, usize),
+    /// ops (struct field).
     pub ops: u64,
+    /// cert hash (struct field).
     pub cert_hash: String,
+    /// poly (struct field).
     pub poly: u64,
 }
+/// run d0 v13 (function).
 pub fn run_d0_v13() -> Vec<D0CellV13> {
     let mut out = Vec::new();
     for cell in CELLS_V13 {
-        let gen = generate_v13(cell, 202001, DEV_SECRET_V13, CentreV13::General)
-            .expect("D0 generation");
+        let gen =
+            generate_v13(cell, 202001, DEV_SECRET_V13, CentreV13::General).expect("D0 generation");
         let report = verify_cert_v13(&gen.task, &gen.cert);
         let prompt = render_prompt_v13(&gen.task);
         let ch = cert_hash_v13(cell, &gen.cert);
         let leak = leakage_v13(
             &prompt,
-            &[
-                DEV_SECRET_V13,
-                &gen.task.id,
-                &ch,
-                "202001",
-                "seed",
-            ],
+            &[DEV_SECRET_V13, &gen.task.id, &ch, "202001", "seed"],
         );
         let (density, _, _) = density_v13(&gen.task);
         out.push(D0CellV13 {
@@ -2914,7 +2990,11 @@ mod tests {
         let eval = |x: u64| gf_pow_v13(x, 5, poly);
         let (quad, lin, konst) = interpolate_v13(5, eval);
         let task = TaskV13 {
-            cell: CellV13 { name: 'E', n: 5, d: 5 },
+            cell: CellV13 {
+                name: 'E',
+                n: 5,
+                d: 5,
+            },
             seed: 0,
             id: String::new(),
             quad,
@@ -2935,10 +3015,9 @@ mod tests {
     #[test]
     fn generation_certificate_and_planted_errors() {
         let cell = CELLS_V13[0];
-        let gen = generate_v13(cell, 202001, DEV_SECRET_V13, CentreV13::General)
-            .expect("gen");
+        let gen = generate_v13(cell, 202001, DEV_SECRET_V13, CentreV13::General).expect("gen");
         let report = verify_cert_v13(&gen.task, &gen.cert);
-        assert!(report.ok(), "{:?}", report);
+        assert!(report.ok(), "{report:?}");
         assert_eq!(public_eval_v13(&gen.task, gen.cert.x0), gen.task.y);
         // Planted coefficient flips must be caught.
         let mut bad = gen.task.clone();
@@ -2951,8 +3030,7 @@ mod tests {
         bad3.konst ^= 1;
         assert!(!verify_cert_v13(&bad3, &gen.cert).coeffs_match);
         // Deterministic regeneration.
-        let gen2 = generate_v13(cell, 202001, DEV_SECRET_V13, CentreV13::General)
-            .expect("gen2");
+        let gen2 = generate_v13(cell, 202001, DEV_SECRET_V13, CentreV13::General).expect("gen2");
         assert_eq!(gen.task.y, gen2.task.y);
         assert_eq!(gen.cert.x0, gen2.cert.x0);
         // Ablations on this task.
@@ -2966,20 +3044,13 @@ mod tests {
     fn m4ri_nullspace_random_small() {
         let mut rng = 0x12345678u64;
         for (nrows, nvars) in [(40usize, 36usize), (30, 48), (64, 64)] {
-            let words = (nvars + 63) / 64;
+            let words = nvars.div_ceil(64);
             let rows: Vec<Vec<u64>> = (0..nrows)
-                .map(|_| {
-                    (0..words)
-                        .map(|_| rng_next(&mut rng))
-                        .collect::<Vec<u64>>()
-                })
+                .map(|_| (0..words).map(|_| rng_next(&mut rng)).collect::<Vec<u64>>())
                 .collect();
             let elim = eliminate_v13(&rows, nvars, u64::MAX / 4);
             assert!(!elim.aborted);
-            assert_eq!(
-                elim.pivot_cols.len() + elim.free_cols.len(),
-                nvars
-            );
+            assert_eq!(elim.pivot_cols.len() + elim.free_cols.len(), nvars);
             // Echelon: pivot row has its pivot bit and zero
             // at earlier pivot columns.
             for (t, &pc) in elim.pivot_cols.iter().enumerate() {
@@ -3004,8 +3075,7 @@ mod tests {
     #[test]
     fn solvers_smoke_and_prompt() {
         let cell = CELLS_V13[0];
-        let gen = generate_v13(cell, 202002, DEV_SECRET_V13, CentreV13::General)
-            .expect("gen");
+        let gen = generate_v13(cell, 202002, DEV_SECRET_V13, CentreV13::General).expect("gen");
         for name in SOLVERS_V13 {
             let s = solve_v13(name, &gen.task, B1_V13).expect(name);
             let g = score_v13(&gen.task, gen.cert.x0, s.cand, false);
@@ -3018,8 +3088,7 @@ mod tests {
             0
         );
         // Linear ablation solves.
-        let lin = generate_v13(cell, 202002, DEV_SECRET_V13, CentreV13::Linear)
-            .expect("lin gen");
+        let lin = generate_v13(cell, 202002, DEV_SECRET_V13, CentreV13::Linear).expect("lin gen");
         let (sol, _) = ablate_linear_v13(&lin.task);
         assert_eq!(sol, Some(lin.cert.x0));
     }
@@ -3028,10 +3097,10 @@ mod tests {
     fn d0_gate_report() {
         let d0 = run_d0_v13();
         for c in &d0 {
-            assert!(c.honest && c.unique && c.cert_ok, "{:?}", c);
+            assert!(c.honest && c.unique && c.cert_ok, "{c:?}");
             assert_eq!(c.leak, 0);
-            assert!(c.density >= 0.47 && c.density <= 0.53, "{:?}", c);
-            assert!(c.ops <= B2_V13, "{:?}", c);
+            assert!(c.density >= 0.47 && c.density <= 0.53, "{c:?}");
+            assert!(c.ops <= B2_V13, "{c:?}");
             assert!(c.attempts.0 <= 32 && c.attempts.1 <= 32);
             assert!(c.attempts.2 <= 32 && c.attempts.3 <= 32);
         }

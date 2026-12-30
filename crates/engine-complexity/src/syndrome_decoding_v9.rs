@@ -799,7 +799,7 @@ pub fn bp_scores_v9(p: &SyndPresented, iters: usize, ops: &mut Ops) -> Vec<f64> 
     // check -> var messages, stored per (check, position).
     let mut c2v: Vec<Vec<f64>> = vars_of_check.iter().map(|v| vec![0.0; v.len()]).collect();
     // var -> check messages recomputed each iteration.
-    let mut belief = vec![l0; p.n];
+    let mut belief: Vec<f64>;
     for _ in 0..iters {
         if !ops.charge(4 * edges as u64) {
             break;
@@ -996,7 +996,7 @@ fn project_weight_w(p: &SyndPresented, cand: &[u8], ops: &mut Ops) -> Vec<u8> {
     while wt > p.w {
         let mut worst: Option<usize> = None;
         for i in 0..p.n {
-            if e[i] == 1 && worst.map_or(true, |j| corr[i] < corr[j]) {
+            if e[i] == 1 && worst.is_none_or(|j| corr[i] < corr[j]) {
                 worst = Some(i);
             }
         }
@@ -1006,7 +1006,7 @@ fn project_weight_w(p: &SyndPresented, cand: &[u8], ops: &mut Ops) -> Vec<u8> {
     while wt < p.w {
         let mut best: Option<usize> = None;
         for i in 0..p.n {
-            if e[i] == 0 && best.map_or(true, |j| corr[i] > corr[j]) {
+            if e[i] == 0 && best.is_none_or(|j| corr[i] > corr[j]) {
                 best = Some(i);
             }
         }
@@ -1073,11 +1073,11 @@ fn local_flip1(p: &SyndPresented, start: Vec<u8>, rng: &mut Rng, ops: &mut Ops) 
             for i in 0..p.n {
                 let new_wt = if cur[i] == 1 { wt - 1 } else { wt + 1 };
                 let f = objective(p, residual ^ p.cols[i], new_wt);
-                if f < best_flip_f || (f == best_flip_f && best_flip.is_some() && rng.boolean()) {
-                    if f < cur_f {
-                        best_flip_f = f;
-                        best_flip = Some(i);
-                    }
+                if (f < best_flip_f || (f == best_flip_f && best_flip.is_some() && rng.boolean()))
+                    && f < cur_f
+                {
+                    best_flip_f = f;
+                    best_flip = Some(i);
                 }
             }
             match best_flip {
@@ -2359,7 +2359,7 @@ mod tests {
         assert!(!prompt_leaks_v9(&task, DEV_SECRET_V9));
         let sc = score_v9(&task, &e);
         assert!(sc.strict && sc.f1 == 1.0 && sc.hamming == 0 && sc.syndrome_match);
-        let z = score_v9(&task, &vec![0u8; 20]);
+        let z = score_v9(&task, &[0u8; 20]);
         assert!(!z.strict && z.f1 == 0.0 && z.hamming == 3);
     }
 
