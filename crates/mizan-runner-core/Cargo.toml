@@ -8,3 +8,6 @@ license.workspace = true
 description = "Living pure logic extracted from the archived runs/*.py measurement drivers (2026-12-26). Std only; no provider calls, no file evidence mutation."
 
 [dependencies]
+
+[lints]
+workspace = true

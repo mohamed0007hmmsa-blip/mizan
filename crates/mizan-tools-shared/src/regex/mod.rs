@@ -470,21 +470,12 @@ struct FailCache<'a> {
 /// so hash-flooding resistance is not needed here. This is
 /// the rustc-hash FxHash multiply-rotate scheme, implemented
 /// locally to stay std-only.
+#[derive(Default)]
 struct FailSet {
     small: [(usize, usize); 16],
     small_len: usize,
     large:
         Option<std::collections::HashSet<(usize, usize), std::hash::BuildHasherDefault<FxHasher>>>,
-}
-
-impl Default for FailSet {
-    fn default() -> Self {
-        FailSet {
-            small: [(0, 0); 16],
-            small_len: 0,
-            large: None,
-        }
-    }
 }
 
 impl FailSet {
@@ -1642,7 +1633,12 @@ mod tests {
     #[test]
     fn memoised_short_text_semantics_preserved() {
         // (pattern, text, expected (start, end, groups))
-        let cases: &[(&str, &str, Option<(usize, usize, &[Option<&str>])>)] = &[
+        type Case<'a> = (
+            &'a str,
+            &'a str,
+            Option<(usize, usize, &'a [Option<&'a str>])>,
+        );
+        let cases: &[Case<'_>] = &[
             // Greedy first star keeps everything; second empty.
             (r"(a*)(a*)b", "aaab", Some((0, 4, &[Some("aaa"), Some("")]))),
             (r"(a*)(a*)b", "aaa", None),
@@ -1719,9 +1715,9 @@ mod tests {
     /// H-R1 cliff regression: the exact rung-6 shapes at
     /// n=4096 (previously ~8.4 s release for the digit miss,
     /// >15 s timeout for `.*.*.*b`) must now complete in
-    /// bounded time, with no cliff against n=4097. The bound
-    /// is deliberately generous (loaded 1.5-CPU box, debug
-    /// build) while still far below the pre-fix times.
+    /// > bounded time, with no cliff against n=4097. The bound
+    /// > is deliberately generous (loaded 1.5-CPU box, debug
+    /// > build) while still far below the pre-fix times.
     #[test]
     fn memo_threshold_cliff_removed_at_4096() {
         use std::time::{Duration, Instant};

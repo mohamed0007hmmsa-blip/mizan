@@ -1,4 +1,4 @@
-# test-denominator-lock v2 (2026-12-28, silent-green rung5, rung4 yellow LOCK.md + ADDENDUM.md, rung5 LOCK.md)
+# test-denominator-lock v3 (2026-12-30, CI-repair re-lock; named diff in round EXECUTION, coordinator approval recorded there)
 # quiet-window: 2026-12-28T15:28:47Z..2026-12-28T15:50:47Z UTC
 # scope: 18/18 workspace members, workspace order: engine-core, engine-rules, engine-verify, engine-uniqueness, engine-text, engine-generation, engine-audit, engine-complexity, engine-extensions, engine-cli, mizan-publish-tools, mizan-atlas-tools, mizan-seal-incident, gates-b, mizan-gates-a, mizan-tools-shared, mizan-small-tools, mizan-runner-core
 # id format: <package>|<target>|<test-path>; target is lib, bin:main,
@@ -18,29 +18,29 @@
 # doctests: excluded, uncounted
 # excluded by name: doctests, non-default features, non-linux cfg-gated
 #   tests, RUSTFLAGS/env-generated tests. Windows is a separate lock.
-# count: 1668
-# sha256: 35e186fe6f4f103fcfef7378233ffb8eb7cb0c35128693f49874de02f3c2eecd
+# count: 1950
+# sha256: 25fd536d1de51aed06a732f311b36fa9d8afdd095fb5a7591dc153207881c9bb
 #   (sha256 over the identifier lines below, one per line, trailing newline)
-# quiet-count: 152
-# quiet-sha256: 0f78755aef0ab33a00c5f89300b4e73ff7e0ffbc4bcd84cd6c1a24ad2df77e82
+# quiet-count: 155
+# quiet-sha256: 7b1637f02e2bae1358fa7b36f13e047bb44f285a7dc64dab045142bff600e4d0
 #   (quiet-5 subset: engine-core, engine-generation, engine-rules,
 #   engine-uniqueness, engine-verify; byte-identical to rung 3)
 # package-count: engine-core 29
 # package-count: engine-rules 10
-# package-count: engine-verify 67
+# package-count: engine-verify 68
 # package-count: engine-uniqueness 30
-# package-count: engine-text 88
-# package-count: engine-generation 16
-# package-count: engine-audit 157
-# package-count: engine-complexity 433
-# package-count: engine-extensions 197
-# package-count: engine-cli 155
+# package-count: engine-text 89
+# package-count: engine-generation 18
+# package-count: engine-audit 198
+# package-count: engine-complexity 439
+# package-count: engine-extensions 220
+# package-count: engine-cli 156
 # package-count: mizan-publish-tools 18
-# package-count: mizan-atlas-tools 275
+# package-count: mizan-atlas-tools 450
 # package-count: mizan-seal-incident 19
 # package-count: gates-b 34
-# package-count: mizan-gates-a 88
-# package-count: mizan-tools-shared 12
+# package-count: mizan-gates-a 116
+# package-count: mizan-tools-shared 16
 # package-count: mizan-small-tools 30
 # package-count: mizan-runner-core 10
 # update rule: only with a named identifier diff (added/removed/renamed,
@@ -52,26 +52,26 @@
 #   between reviewed re-locks is an honest signal that the tree moved,
 #   not a defect to silence.
 # config-pin v2
-# config-pin: Cargo.toml sha256:d0768a85f8b6aeb38b9104518cb7781673940e392ea19ab43d668c1dc5a5c644
-# config-pin: Cargo.lock sha256:090d2ce4f7c9b1b88813b40c1129efc258a2659e2b57eabf016d9b7182adcb4d
-# config-pin: crates/engine-core/Cargo.toml sha256:f2d7953f9488bf204fae823dfcea4a6cfef9fd54e104014a81ff2f92fbd5071c
-# config-pin: crates/engine-rules/Cargo.toml sha256:8dccc845db93097bac16195aad89670e52d05c41b00cd0388b1df5ff5aef7436
-# config-pin: crates/engine-verify/Cargo.toml sha256:1551df7514c4a55d2662eb42d989523412b4652f3f52f5982a198b3825e3d886
-# config-pin: crates/engine-uniqueness/Cargo.toml sha256:d116bd11401ed4fb553b21f0a1fe6a591fd1b511f0ade2fce60a895a9abc11ef
-# config-pin: crates/engine-text/Cargo.toml sha256:13f58b9f23303955efc0a08c00bb7d9cd6ac79c0106fa74902156dea7aa98e2f
-# config-pin: crates/engine-generation/Cargo.toml sha256:87028c7843243231afee3039dca32ca6aa25692320e7a69a4f024cad9452ad09
-# config-pin: crates/engine-audit/Cargo.toml sha256:1121f261928075c2e27f81be345f2fa1151776b6215903f86a4adebe65ec37cc
-# config-pin: crates/engine-complexity/Cargo.toml sha256:d8b663f78e860569ba84ba6c25f45b482024b59057993125fb0d6f9217cd28b3
-# config-pin: crates/engine-extensions/Cargo.toml sha256:8d3d2ea31ac0c23f811971f840b9857b0d1fba5f71bb0ff4918e43872525c420
-# config-pin: crates/engine-cli/Cargo.toml sha256:ebf79e744a89163b3a4a9f5116751522547334467f89b7e961cb63e6e1f4d08d
-# config-pin: crates/mizan-publish-tools/Cargo.toml sha256:ad2a2e9ba15e2bd863d03515a263b9f1da98f99f347a0679dbb32ef73e829399
-# config-pin: crates/mizan-atlas-tools/Cargo.toml sha256:e1a62ce5e5c6abc228ddd54b43ee8befe3a7e924d8249a4bd6d6984e5e9d6e10
-# config-pin: crates/mizan-seal-incident/Cargo.toml sha256:8a5a8db6508040389865b6dd837c1599f98f0342b359899577e2c7e309f7ebee
-# config-pin: crates/gates-b/Cargo.toml sha256:6ce11a2bc5c6d8069f908a7a6b734f209d6bbaf6b17030e773e4b78687dbf312
-# config-pin: crates/mizan-gates-a/Cargo.toml sha256:cc030b12e5f10b75125c9f044ad60bfae2f916716eebae1e6cc1c1a7beaebff2
-# config-pin: crates/mizan-tools-shared/Cargo.toml sha256:c046ad6bea6f1be58e9454f1c0bc6c8118a1c2d63873af09582c2d41aeca3ec8
-# config-pin: crates/mizan-small-tools/Cargo.toml sha256:87314e0e0d82729b2a10afb206fa869c7608f15ba130a370e91b8dba38d77b50
-# config-pin: crates/mizan-runner-core/Cargo.toml sha256:6b0c59e57056f2937a299e0df8521d8d320e15f257ba8baf52badd6eb019e775
+# config-pin: Cargo.toml sha256:28321833350bfe0d9ba4dd4244df0997d973cbfd2a486fa53b21f9530a183a8c
+# config-pin: Cargo.lock sha256:96d7eb0d840cc3800687a9c15c036e60ba90fe7b73abcf5d354564c9c3ce0955
+# config-pin: crates/engine-core/Cargo.toml sha256:6574a0a99cfe8d807ecc8fc0a36495347c52404806caba5fac2a6e1382b410b3
+# config-pin: crates/engine-rules/Cargo.toml sha256:0e93c4c21d4ee788cf4c627b314d7a45bd8d4c3c8a1de1e5edc76e4d073fc2ab
+# config-pin: crates/engine-verify/Cargo.toml sha256:f6f63ac037965334142d8cb85275bb8b73ad62d85745ee128c141354e98f4b83
+# config-pin: crates/engine-uniqueness/Cargo.toml sha256:4922a34c238f228fe3da4836406dbb6ae78ded79ebd10a81bbac54c9dfcc9192
+# config-pin: crates/engine-text/Cargo.toml sha256:8761c99426a620a45082f67d45e05356aaab03a20e7f55d070873b11c6629a47
+# config-pin: crates/engine-generation/Cargo.toml sha256:7b3feff6e6cb79db5b058f614192cc2d9918ef93266efbde2b11e02f268f1dad
+# config-pin: crates/engine-audit/Cargo.toml sha256:ba124b04c05cc5487571c46ac2c76f163de9e85933cc008485ea99b6d0c72000
+# config-pin: crates/engine-complexity/Cargo.toml sha256:6ee57aadce652cba795d9e03b668e8231ee01e33eba75ccd4e4727988aa09ad4
+# config-pin: crates/engine-extensions/Cargo.toml sha256:3bebb680ac0e9a522b238c8325b871cfe1a118d9621f4815514fb64f184098ec
+# config-pin: crates/engine-cli/Cargo.toml sha256:d4985d68934f6edefcd7d7a767f8f6e3a2c97a894bb334c2095d1704cc7952af
+# config-pin: crates/mizan-publish-tools/Cargo.toml sha256:195b43bc84c77f8559bd080fcbcf4fb02d300c2712e53be26145ab5b91204765
+# config-pin: crates/mizan-atlas-tools/Cargo.toml sha256:0fcf9f20aea1ef41154bc651a7338073752059953f19c651c39bd71affb82e31
+# config-pin: crates/mizan-seal-incident/Cargo.toml sha256:4da3f7c1ad5ca5859b86fbaddbf39cc6bfd0dc9d86a5aa39deff1ff3600d9745
+# config-pin: crates/gates-b/Cargo.toml sha256:7fb49e06304192492c38814c9f0e8a1127f96a028f913e9cd2f21f6044fd88e5
+# config-pin: crates/mizan-gates-a/Cargo.toml sha256:b4a548160ee64062f1d79b6e2b8a578de786e6c503aa1d5f76a2db6755167242
+# config-pin: crates/mizan-tools-shared/Cargo.toml sha256:1fae4ab536aef09e5ee5e00ccdd15344deb1f4635d0ab6ab6e3c4cafc9cf9248
+# config-pin: crates/mizan-small-tools/Cargo.toml sha256:4619640200493016b1e19e09610fd3a310e59295483302f30feb3d77564f90ed
+# config-pin: crates/mizan-runner-core/Cargo.toml sha256:21334a38b6ce480fc8013c8d73b25df1e502af2fe4a8ffb04ca3b7cb5402abce
 # config-pin: .cargo/config absent
 # config-pin: .cargo/config.toml absent
 # config-pin: ../.cargo/config absent
@@ -170,12 +170,52 @@ engine-audit|lib|branch_validity::tests::c_h1_honest_measured_under_bar_passes_l
 engine-audit|lib|branch_validity::tests::c_p1_fabricated_complete_record_refused
 engine-audit|lib|branch_validity::tests::c_p2_other_branch_record_refused
 engine-audit|lib|branch_validity::tests::c_p3_declared_only_refused
-engine-audit|lib|branch_validity::tests::c_p4_n_199_refused_n_200_at_bar_passes
-engine-audit|lib|branch_validity::tests::c_p5_eight_percent_passes_8_01_refused
-engine-audit|lib|branch_validity::tests::c_p6_chance_10_twelve_percent_passes_12_01_refused
+engine-audit|lib|branch_validity::tests::c_p4_n_199_refused_n_200_at_bar_refused_by_ci
+engine-audit|lib|branch_validity::tests::c_p5_eight_percent_refused_by_ci_8_01_refused
+engine-audit|lib|branch_validity::tests::c_p6_chance_10_twelve_percent_refused_by_ci
 engine-audit|lib|branch_validity::tests::c_p7_empty_confounds_refused
 engine-audit|lib|branch_validity::tests::c_p8_empty_component_refused
+engine-audit|lib|branch_validity::tests::diverse10_fixture_gates
+engine-audit|lib|branch_validity::tests::diverse10_measurement_all_items
+engine-audit|lib|branch_validity::tests::diverse10_sweep_proxy
+engine-audit|lib|branch_validity::tests::diverse11_fixture_gates
+engine-audit|lib|branch_validity::tests::diverse11_measurement_item
+engine-audit|lib|branch_validity::tests::diverse11_sweep_proxy
+engine-audit|lib|branch_validity::tests::diverse2_attestation_missing_stale_reviewer_eq_refused
+engine-audit|lib|branch_validity::tests::diverse2_bare_and_nonrecomputing_chance_refused
+engine-audit|lib|branch_validity::tests::diverse2_cp_reference_and_exactly_at_bar_flip
+engine-audit|lib|branch_validity::tests::diverse2_honest_two_confounds_own_evidence_passes
+engine-audit|lib|branch_validity::tests::diverse2_shared_evidence_two_confounds_refused
+engine-audit|lib|branch_validity::tests::diverse2_spatial_local_greedy_ablation_measurement
+engine-audit|lib|branch_validity::tests::diverse3_ci_wording_and_reason_masking
+engine-audit|lib|branch_validity::tests::diverse3_measurement_m1_m6
+engine-audit|lib|branch_validity::tests::diverse3_provenance_flips_and_honest_fixture
+engine-audit|lib|branch_validity::tests::diverse3_repair1_a11_a15_and_first_only_masking
+engine-audit|lib|branch_validity::tests::diverse3_repair2_roots2_5_and_root1_scope
+engine-audit|lib|branch_validity::tests::diverse3_verdict_table_continuity_pins
+engine-audit|lib|branch_validity::tests::diverse4_e01_e27_exact_recompute
+engine-audit|lib|branch_validity::tests::diverse4_h1_h8_honest_controls
+engine-audit|lib|branch_validity::tests::diverse4_measurement_m1prime_m6prime
+engine-audit|lib|branch_validity::tests::diverse4_reproducibility_r1_r6
+engine-audit|lib|branch_validity::tests::diverse4_x1_x9_refuse_controls
+engine-audit|lib|branch_validity::tests::diverse5_d01_d04_doc_formula_version_timing
+engine-audit|lib|branch_validity::tests::diverse5_f01_f12_fast_path_point_summary
+engine-audit|lib|branch_validity::tests::diverse5_w01_w05_ci_wording
+engine-audit|lib|branch_validity::tests::diverse8_fixture_smoke
+engine-audit|lib|branch_validity::tests::diverse8_measurement_all_items
+engine-audit|lib|branch_validity::tests::diverse9_fixture_gates
+engine-audit|lib|branch_validity::tests::diverse9_measurement_all_items
+engine-audit|lib|branch_validity::tests::diverse9_sweep_proxy
 engine-audit|lib|branch_validity::tests::invalid_ablation_evidence_refused
+engine-audit|lib|branch_validity::tests::repair1_h1_same_attacker_disjoint_seeds_refused
+engine-audit|lib|branch_validity::tests::repair1_h2_baseline_disjoint_from_all_evidence
+engine-audit|lib|branch_validity::tests::repair1_h3_ci_fast_exact_and_work_bounded
+engine-audit|lib|branch_validity::tests::repair2_baseline_baseline_overlap_refused
+engine-audit|lib|branch_validity::tests::repair2_name_length_capped_and_fast
+engine-audit|lib|branch_validity::tests::repair2_over_cap_verdict_unknown_when_no_evidence
+engine-audit|lib|branch_validity::tests::restart1_fixture_gates
+engine-audit|lib|branch_validity::tests::restart1_measurement_item
+engine-audit|lib|branch_validity::tests::restart1_sweep_proxy
 engine-audit|lib|branch_validity::tests::shipped_registry_11_unmeasured_empty_in_required_order
 engine-audit|lib|cluster::tests::boundary_exactly_two_clusters_singletons_and_t_crit_df30
 engine-audit|lib|cluster::tests::equal_size_sandwich_equals_cluster_mean_se
@@ -213,6 +253,7 @@ engine-audit|lib|dif_twin::tests::heterogeneity_positive_when_strata_differ
 engine-audit|lib|dif_twin::tests::known_values
 engine-audit|lib|dif_twin::tests::logit_clip
 engine-audit|lib|dif_twin::tests::verdict_logic
+engine-audit|lib|doc_gate_tests::every_public_module_is_named_in_responsibility_docs
 engine-audit|lib|eb_pooling::tests::extreme_heterogeneity_barely_shrinks
 engine-audit|lib|eb_pooling::tests::fit_is_deterministic_and_render_carries_gate
 engine-audit|lib|eb_pooling::tests::fit_recovers_heterogeneous_prior_direction
@@ -295,6 +336,7 @@ engine-audit|lib|tost::tests::verdict_boundaries
 engine-audit|lib|tost::tests::zero_variance_is_data
 engine-cli|bin:main|tests::battery_views_split_executor_from_scorer
 engine-cli|bin:main|tests::break_report_outcomes_render_finite_or_null
+engine-cli|bin:main|tests::coupled_issuance_wired_executor_no_leak_scorer_cert
 engine-cli|bin:main|tests::crosslingual_battery_cli_shuffled_and_executor_clean
 engine-cli|bin:main|tests::empirical_laws_validate_args_and_caps
 engine-cli|bin:main|tests::extension_battery_hunt_and_break_emit_certified_tasks
@@ -306,7 +348,7 @@ engine-cli|bin:main|tests::fuzz_round2_capped_read_dup_format_and_json_are_loud
 engine-cli|bin:main|tests::fuzz_strict_args_caps_and_json_are_loud
 engine-cli|bin:main|tests::gen_shortcut_gate_refuses_cheap_solved_tiling_seed
 engine-cli|bin:main|tests::help_status_block_is_derived_and_honest
-engine-cli|bin:main|tests::help_version_unknown_dispatch_all_19_commands
+engine-cli|bin:main|tests::help_version_unknown_dispatch_all_20_commands
 engine-cli|bin:main|tests::hole_b2_v4_wrapper_headline_is_derived_not_constant
 engine-cli|bin:main|tests::leaderboard_argument_fairness_guards_are_loud
 engine-cli|bin:main|tests::leaderboard_official_scorer_binds_and_rejects_forgery
@@ -753,6 +795,12 @@ engine-complexity|lib|mq_hfe_v12::tests::prompt_no_leakage_and_hex_lengths
 engine-complexity|lib|mq_hfe_v12::tests::sha256_vector_and_polys
 engine-complexity|lib|mq_hfe_v12::tests::small_centre_bijective_but_cross_only_diagonal_defect
 engine-complexity|lib|mq_hfe_v12::tests::solvers_and_graded_smoke
+engine-complexity|lib|mq_hfe_v13::tests::d0_gate_report
+engine-complexity|lib|mq_hfe_v13::tests::generation_certificate_and_planted_errors
+engine-complexity|lib|mq_hfe_v13::tests::m4ri_nullspace_random_small
+engine-complexity|lib|mq_hfe_v13::tests::sha256_vector_and_field_polys
+engine-complexity|lib|mq_hfe_v13::tests::small_example_folded_diagonal
+engine-complexity|lib|mq_hfe_v13::tests::solvers_smoke_and_prompt
 engine-complexity|lib|pcas_lc::audit_tests::audit_degenerate_thresholds_and_duplicate_presented_seeds
 engine-complexity|lib|pcas_lc::audit_tests::audit_valid_input_fingerprint_pinned
 engine-complexity|lib|pcas_lc::context_binding_tests::bound_confirm_keeps_protocol_checks_and_seed_disjointness
@@ -979,6 +1027,7 @@ engine-extensions|lib|extension_gate::tests::gated_battery_accounting_and_langua
 engine-extensions|lib|extension_gate::tests::gated_default_tasks_admitted_and_labelled
 engine-extensions|lib|extension_gate::tests::glyph_symbols_mode_is_copy_and_refused
 engine-extensions|lib|extension_gate::tests::labels_split_gated_from_not_gated
+engine-extensions|lib|extension_gate::tests::noise_v1_encoded_token_is_not_a_permutation_pair
 engine-extensions|lib|extension_gate::tests::unparseable_gated_prompt_fails_closed
 engine-extensions|lib|fairness::tests::every_registered_family_passes_fairness_fuzz
 engine-extensions|lib|fairness::tests::format_spec_derived_from_ideal_shape
@@ -986,8 +1035,16 @@ engine-extensions|lib|fairness::tests::prompt_round_trip_and_removal_detection
 engine-extensions|lib|fairness::tests::skeleton_never_prints_content_lines_literally
 engine-extensions|lib|fairness::tests::whitespace_variants_are_equivalent_mutations_are_not
 engine-extensions|lib|general::tests::audit_kernel_forgery_and_degenerate_bundles
+engine-extensions|lib|general::tests::blue_b10_spatial_substitution_fresh
+engine-extensions|lib|general::tests::blue_b11_retry1_spatial_digit_token_fresh
+engine-extensions|lib|general::tests::blue_b11_retry2_spatial_digit_token_fresh
+engine-extensions|lib|general::tests::blue_b11_spatial_modal_derived_fresh
 engine-extensions|lib|general::tests::blue_b2_wired_issuance_flip
 engine-extensions|lib|general::tests::blue_b2_wired_locked_measurement
+engine-extensions|lib|general::tests::blue_b4_semantic_red2_holes_fresh
+engine-extensions|lib|general::tests::blue_b4_spatial_red2_holes_fresh
+engine-extensions|lib|general::tests::blue_b7_spatial_xor_fresh
+engine-extensions|lib|general::tests::blue_b9_spatial_drop_term_fresh
 engine-extensions|lib|general::tests::blue_b_semantic_locked_measurement
 engine-extensions|lib|general::tests::blue_b_spatial_locked_measurement
 engine-extensions|lib|general::tests::composition_requires_every_component
@@ -996,6 +1053,7 @@ engine-extensions|lib|general::tests::search_based_or_expensive_checking_is_refu
 engine-extensions|lib|general::tests::witness_first_scene_bundle_admits_and_scores
 engine-extensions|lib|general::tests::witness_without_uniqueness_certificate_is_refused
 engine-extensions|lib|glyph::tests::blue_b3_glyph_red_holes_locked_and_red_seeds
+engine-extensions|lib|glyph::tests::blue_b4_glyph_parameter_necessity_fresh
 engine-extensions|lib|glyph::tests::blue_b_glyph_locked_measurement
 engine-extensions|lib|glyph::tests::every_alphabet_roundtrip
 engine-extensions|lib|glyph::tests::extra_ink_outside_grid_counts_against_content_and_form
@@ -1022,6 +1080,7 @@ engine-extensions|lib|mixed::tests::roundtrip_every_style_and_language_mode
 engine-extensions|lib|mixed::tests::scoring_separates_understanding_from_encoding
 engine-extensions|lib|mixed::tests::user_data_source_and_mixed_source
 engine-extensions|lib|mosaic::tests::anti_stereotypy_across_seeds_and_mechanisms
+engine-extensions|lib|mosaic::tests::blue_b7_mosaic_headline_false_fresh
 engine-extensions|lib|mosaic::tests::canonical_fingerprint_identifies_renaming_and_rotation
 engine-extensions|lib|mosaic::tests::certificate_property_many_seeds_levels_mechanisms
 engine-extensions|lib|mosaic::tests::certificate_rejects_tampering_and_malformed_recipes
@@ -1035,6 +1094,7 @@ engine-extensions|lib|mosaic::tests::forged_recipe_is_typed_error_never_panic
 engine-extensions|lib|mosaic::tests::grid_interweaves_symbols_letters_words_shapes_colours_text
 engine-extensions|lib|mosaic::tests::ideal_passes_and_mutations_fail_every_mechanism
 engine-extensions|lib|mosaic::tests::large_grid_certificate_sampled_mutations_full_singleton
+engine-extensions|lib|mosaic::tests::locked_bar_rejects_cheat_above_bar_mosaic
 engine-extensions|lib|mosaic::tests::locked_memorization_measurement_mosaic
 engine-extensions|lib|mosaic::tests::low_level_auto_never_fails_spuriously
 engine-extensions|lib|mosaic::tests::manual_and_auto_params_and_loud_infeasibility
@@ -1054,6 +1114,10 @@ engine-extensions|lib|mosaic::tests::unknown_symbol_counts_as_content_mismatch
 engine-extensions|lib|mosaic::tests::unpredictability_256_auto_seeds
 engine-extensions|lib|nested::tests::all_six_criteria_generate_distinct_tasks
 engine-extensions|lib|nested::tests::attack_plans_are_separated_from_headline
+engine-extensions|lib|nested::tests::blue_b10_nested_level_axis_fresh
+engine-extensions|lib|nested::tests::blue_b5_nested_registry_locked_measurement
+engine-extensions|lib|nested::tests::blue_b8_nested_colour_fixed_guess_fresh
+engine-extensions|lib|nested::tests::blue_b9_nested_colour_misreading_fresh
 engine-extensions|lib|nested::tests::blue_b_nested_locked_measurement
 engine-extensions|lib|nested::tests::content_perfect_form_defect_never_reads_perfect_form
 engine-extensions|lib|nested::tests::depth_and_seed_modes_are_dynamic_controls
@@ -1070,19 +1134,26 @@ engine-extensions|lib|noise::tests::roundtrip_every_style_density_language
 engine-extensions|lib|noise::tests::scoring_classifications
 engine-extensions|lib|relational::tests::adversarial_replies_never_score_verdict_one
 engine-extensions|lib|relational::tests::audit_count_agrees_on_small_grid
+engine-extensions|lib|relational::tests::blue_b11_relational_modal_ignore_locked
+engine-extensions|lib|relational::tests::blue_b11_retry2_design_arithmetic_support
+engine-extensions|lib|relational::tests::blue_b7_relational_colour_fixed_guess_fresh
+engine-extensions|lib|relational::tests::blue_b9_relational_colour_misreading_fresh
 engine-extensions|lib|relational::tests::break_report_empty_is_no_data_never_not_broken
 engine-extensions|lib|relational::tests::break_report_monotone_fingerprint_unchanged
 engine-extensions|lib|relational::tests::break_report_non_monotone_evidence_is_loudly_qualified
 engine-extensions|lib|relational::tests::break_report_order_and_duplicates_are_explicit_not_silent
 engine-extensions|lib|relational::tests::break_score_clamped_to_documented_range
 engine-extensions|lib|relational::tests::break_test_finds_smallest_zero_threshold_and_scores_it
+engine-extensions|lib|relational::tests::colour_gate_rank_matches_enumeration
 engine-extensions|lib|relational::tests::content_and_form_are_separate_and_recoverable
 engine-extensions|lib|relational::tests::correspondence_checker_rejects_tampering
 engine-extensions|lib|relational::tests::hunt_escalates_targets_and_bounds
 engine-extensions|lib|relational::tests::ideal_passes_and_mutations_fail_across_levels
 engine-extensions|lib|relational::tests::interaction_metrics_show_nonlinear_coupling
 engine-extensions|lib|relational::tests::invalid_params_are_loud
+engine-extensions|lib|relational::tests::locked_bar_rejects_cheat_above_bar_relational
 engine-extensions|lib|relational::tests::locked_memorization_measurement_relational
+engine-extensions|lib|relational::tests::mode_labelling_measurement_relational
 engine-extensions|lib|relational::tests::mode_verdict_labelling_board_only_eligible
 engine-extensions|lib|relational::tests::modes_separate_plan_from_execution
 engine-extensions|lib|relational::tests::no_redundant_weak_rules_are_stated
@@ -1118,8 +1189,10 @@ engine-generation|lib|drawing::tests::legacy_generate_tasks_and_errors
 engine-generation|lib|drawing::tests::multi_content_generates
 engine-generation|lib|drawing::tests::named_duplicate_position_pin_seed_is_fixed_and_reproven
 engine-generation|lib|drawing::tests::no_family_issues_duplicate_rules_on_small_grids
+engine-generation|lib|drawing::tests::propagation_saturation_counter_increments_per_exhausted_call
 engine-generation|lib|drawing::tests::propagation_task_generates_and_is_unique
 engine-generation|lib|drawing::tests::pyset_iteration_order_matches_cpython_sample
+engine-generation|lib|drawing::tests::read_locked_empty_combos_generate
 engine-generation|lib|drawing::tests::shape_cells_unknown_kind_is_typed_err
 engine-generation|test:k6d_seed_grinding_adversarial|k6d_seed_grinding_measurement
 engine-generation|test:k6d_seed_grinding_adversarial|mirror_trailing_spaces_give_distinct_locks_and_disjoint_seeds
@@ -1178,6 +1251,7 @@ engine-text|lib|custom::tests::unknown_symbol_counts_as_content_mismatch
 engine-text|lib|description::tests::adversarial_descriptions_rejected_not_scored_or_panicking
 engine-text|lib|description::tests::parity_order_headers_and_rule_truth
 engine-text|lib|description::tests::read_empty_ideal_empty_answer_does_not_win
+engine-text|lib|description::tests::read_mechanical_search_spellings_not_gated
 engine-text|lib|description::tests::read_transcription_evasion_not_gated
 engine-text|lib|description::tests::regenerate_and_canonical
 engine-text|lib|dsl::tests::adversarial_dsl_rejected_not_scored_or_panicking
@@ -1288,6 +1362,7 @@ engine-verify|lib|verify::tests::parse_and_format_round_trip
 engine-verify|lib|verify::tests::parse_huge_grid_refused_before_allocation
 engine-verify|lib|verify::tests::parse_symbol_huge_width_refused_not_overflow
 engine-verify|lib|verify::tests::read_basics
+engine-verify|lib|verify::tests::spaces_and_empty_token_are_form_defect_only
 engine-verify|lib|verify::tests::try_parse_and_try_verify_checked_twins
 engine-verify|lib|verify::tests::unique_guard_and_ranking
 engine-verify|lib|verify::tests::unknown_ink_inside_grid_counts_as_content
@@ -1352,6 +1427,7 @@ gates-b|test:ported_check_premise_registry|status_link_consistency
 gates-b|test:ported_check_premise_registry|unknown_keys_and_source_provenance
 gates-b|test:ported_check_premise_registry|unlinked_fails_by_default
 gates-b|test:ported_check_premise_registry|write_hashes_cli_roundtrip_and_refusal
+mizan-atlas-tools|bin:atlas_general_gate|root12_cli_tests::root12_fragment_flag_parses_exec_flag_still_diagnostic
 mizan-atlas-tools|lib|atlas_contract::tests::domain_relative_acceptance_is_declared
 mizan-atlas-tools|lib|atlas_contract::tests::every_single_byte_flip_rejected_even_rebound
 mizan-atlas-tools|lib|atlas_contract::tests::explanation_and_binding_attacks_rejected
@@ -1360,6 +1436,14 @@ mizan-atlas-tools|lib|atlas_contract::tests::obligations_are_directional
 mizan-atlas-tools|lib|atlas_contract::tests::obligations_cover_format_load_and_vacuity_and_encode_refuses
 mizan-atlas-tools|lib|atlas_contract::tests::planted_semantic_attacks_rejected
 mizan-atlas-tools|lib|atlas_contract::tests::semantic_tautology_and_fake_link_claims_rejected
+mizan-atlas-tools|lib|atlas_fragment12::tests::root12_clamp_middle_identity_loud_boundary_passes
+mizan-atlas-tools|lib|atlas_fragment12::tests::root12_cut_unwrap_honest_passes_behaviour
+mizan-atlas-tools|lib|atlas_fragment12::tests::root12_dead_hazard_loud_live_unwrap_behaviour
+mizan-atlas-tools|lib|atlas_fragment12::tests::root12_demotion_and_scope_constants
+mizan-atlas-tools|lib|atlas_fragment12::tests::root12_forwarded_closure_loud
+mizan-atlas-tools|lib|atlas_fragment12::tests::root12_guarded_identity_loud
+mizan-atlas-tools|lib|atlas_fragment12::tests::root12_invariant_abs_loud
+mizan-atlas-tools|lib|atlas_fragment12::tests::root12_multiply_honest_passes_with_witness
 mizan-atlas-tools|lib|atlas_gate::tests::gate_attacks_all_refuse
 mizan-atlas-tools|lib|atlas_gate::tests::honest_gate_evidence_accepts
 mizan-atlas-tools|lib|atlas_gate::tests::honest_registry_verifies_anchored
@@ -1374,8 +1458,12 @@ mizan-atlas-tools|lib|atlas_general_gate::tests::excluded_dirs_and_extensions_bo
 mizan-atlas-tools|lib|atlas_general_gate::tests::fingerprint_injective_and_manifest_conflict_errors
 mizan-atlas-tools|lib|atlas_general_gate::tests::honest_fixture_zero_false
 mizan-atlas-tools|lib|atlas_general_gate::tests::honest_reason_forms_zero_false
+mizan-atlas-tools|lib|atlas_general_gate::tests::ignored_no_credit_flip_fixture_f43
+mizan-atlas-tools|lib|atlas_general_gate::tests::leading_colon_attr_flip_fixture_f41
+mizan-atlas-tools|lib|atlas_general_gate::tests::macro_scan_flip_fixtures_f31_f40
 mizan-atlas-tools|lib|atlas_general_gate::tests::manifest_new_panics_on_conflicting_duplicates
 mizan-atlas-tools|lib|atlas_general_gate::tests::manifest_sorted_anchor_and_tamper_add_remove_modify
+mizan-atlas-tools|lib|atlas_general_gate::tests::mir_evaluate_synthetic_root8
 mizan-atlas-tools|lib|atlas_general_gate::tests::parser_root_flip_fixtures_f01_f30
 mizan-atlas-tools|lib|atlas_general_gate::tests::planted_silent_cases_detected
 mizan-atlas-tools|lib|atlas_general_gate::tests::reattack2_denominator_and_config_named
@@ -1384,9 +1472,14 @@ mizan-atlas-tools|lib|atlas_general_gate::tests::reattack3_denominator_config_an
 mizan-atlas-tools|lib|atlas_general_gate::tests::reattack3_source_evasions_and_honest_pairs
 mizan-atlas-tools|lib|atlas_general_gate::tests::reattack4_denominator_and_config_named
 mizan-atlas-tools|lib|atlas_general_gate::tests::reattack4_source_evasions_and_honest_pairs
+mizan-atlas-tools|lib|atlas_general_gate::tests::renamed_print_and_writeln_flip_fixture_f42
+mizan-atlas-tools|lib|atlas_general_gate::tests::root10_completion3_scope_invocation_parser_exact
+mizan-atlas-tools|lib|atlas_general_gate::tests::root11_attempt2_probe_plan_rev_and_enum
+mizan-atlas-tools|lib|atlas_general_gate::tests::root11_trace_authority_constants_exact
 mizan-atlas-tools|lib|atlas_general_gate::tests::scan_root_from_env
 mizan-atlas-tools|lib|atlas_general_gate::tests::string_and_comment_mentions_are_not_findings
 mizan-atlas-tools|lib|atlas_general_gate::tests::symlink_oversized_and_truncation_fail_loudly
+mizan-atlas-tools|lib|atlas_general_gate::tests::trivial_reason_declared_flip_fixture_f44
 mizan-atlas-tools|lib|atlas_write::tests::compact_dumps_has_no_spaces
 mizan-atlas-tools|lib|atlas_write::tests::fuzz_validation_rejects_bool_limit_and_tampered_command
 mizan-atlas-tools|lib|atlas_write::tests::summary_strips_config_path_to_name
@@ -1409,21 +1502,154 @@ mizan-atlas-tools|test:atlas_cli|fuzz_limit_zero_is_rejected
 mizan-atlas-tools|test:atlas_cli|query_plus_write_prints_bare_report_and_writes
 mizan-atlas-tools|test:atlas_cli|top_option_reaches_similar
 mizan-atlas-tools|test:atlas_cli|write_baseline_reports_real_file_count
+mizan-atlas-tools|test:atlas_depth16_targets|depth16_s07_audit_baseline_mode
+mizan-atlas-tools|test:atlas_depth16_targets|depth16_s07_patterns_mode
+mizan-atlas-tools|test:atlas_depth16_targets|depth16_s24_passed_except_test_denominator
 mizan-atlas-tools|test:atlas_general_gate_cli|anchor_and_fingerprint_trim_surrounding_whitespace
 mizan-atlas-tools|test:atlas_general_gate_cli|anchor_match_is_case_insensitive_and_wrong_anchor_fails
 mizan-atlas-tools|test:atlas_general_gate_cli|bad_arguments_exit_nonzero_with_usage_on_stderr
-mizan-atlas-tools|test:atlas_general_gate_cli|block_doc_comment_doctest_only_tree_exits_zero
-mizan-atlas-tools|test:atlas_general_gate_cli|dead_external_mod_only_tree_exits_nonzero_and_live_mod_passes
+mizan-atlas-tools|test:atlas_general_gate_cli|block_doc_comment_doctest_only_tree_scan_only_loud_unproven
+mizan-atlas-tools|test:atlas_general_gate_cli|dead_external_mod_only_tree_exits_nonzero_and_live_mod_structural
 mizan-atlas-tools|test:atlas_general_gate_cli|escape_in_filename_is_escaped_in_output
+mizan-atlas-tools|test:atlas_general_gate_cli|exec_mutant_cap_below_locked_floor_rejected
 mizan-atlas-tools|test:atlas_general_gate_cli|help_exits_zero
-mizan-atlas-tools|test:atlas_general_gate_cli|honest_tree_exits_zero_with_named_counts
+mizan-atlas-tools|test:atlas_general_gate_cli|honest_tree_scan_candidate_only_no_quality_credit
+mizan-atlas-tools|test:atlas_general_gate_cli|macro_pin_trivial_constant_declared_loud_credits_zero
 mizan-atlas-tools|test:atlas_general_gate_cli|missing_root_exits_nonzero_with_usage_on_stderr
 mizan-atlas-tools|test:atlas_general_gate_cli|never_compiled_only_tree_exits_nonzero_with_zero_tests
 mizan-atlas-tools|test:atlas_general_gate_cli|silent_tree_exits_nonzero_naming_the_finding
 mizan-atlas-tools|test:atlas_general_gate_cli|zero_test_tree_exits_nonzero
+mizan-atlas-tools|test:atlas_general_gate_oracle|oracle_failures_are_loud
+mizan-atlas-tools|test:atlas_general_gate_oracle|oracle_lists_macro_ignored_and_classifies_bench
+mizan-atlas-tools|test:atlas_general_gate_oracle|oracle_snapshot_set_compare_names_missing_and_extra
+mizan-atlas-tools|test:atlas_general_gate_oracle|q39_alias_scope_and_shadowing
+mizan-atlas-tools|test:atlas_general_gate_oracle|q40_dead_cfg_alias_creates_no_alias
+mizan-atlas-tools|test:atlas_general_gate_oracle|q64_parenthesized_handle_is_print_only
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair2_alias_extern_self_crate_macro_arm_let_shadow
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair2_config_inline_autobins_doctest
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair2_honest_example_bench_oracle
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair2_include_path_non_rs_scanned
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair2_oracle_per_id_no_compensation
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair2_process_exit_flagged
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair2_snapshot_read_before_cargo_buildrs
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair_autotests_autobenches_suppression
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair_empty_as_pass_forms
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair_oracle_cfg_scope_and_test_false
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair_oracle_duplicate_multiset_target_qualified
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair_oracle_timeout_group_kill_and_recursion_hardening
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair_q39_macro_order_and_reexport
+mizan-atlas-tools|test:atlas_general_gate_oracle|repair_q64_handle_forms
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_attempt2_doctest_rustdoc_item_loud
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_attempt2_fn_pointer_and_cut_exit_abort_loud
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_attempt2_honest_unwrap_user_names_pass
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_attempt2_same_name_masking_loud
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_compiler_denominator_nested_nonstmt_loud_honest_credited
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_completion2_impl_method_once
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_completion2_inline_asm_loud
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_completion2_no_mangle_user_exit_honest
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_completion2_union_region_loud
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_completion3_ambiguous_local_mod_std_honest_exact
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_completion3_candidate_cap_boundary_over_1024
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_completion3_coverage_cap_hook_final_candidate_cap
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_completion3_scope_from_rustc_invocation
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_completion3_union_accounting_honest_exact
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_completion_ffi_exit_and_cut_indirect_panic_loud
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_completion_union_counts_and_diff_credit_gate
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_completion_user_result_wrapper_and_my_assert_failed_honest
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_doctest_doc_attr_forms_loud_cost_blocking
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_exit_tie_region_flip_and_dead_exit_not_credited
+mizan-atlas-tools|test:atlas_general_gate_oracle|root10_honest_passes_and_determinism_repeat_verdict_ids
+mizan-atlas-tools|test:atlas_general_gate_oracle|root11_attempt2_tautology_alias_loud_honest_credited
+mizan-atlas-tools|test:atlas_general_gate_oracle|root11_guard_flip_loud_h01_honest_credited_048_loud
+mizan-atlas-tools|test:atlas_general_gate_oracle|root5_dependency_macro_boundary
+mizan-atlas-tools|test:atlas_general_gate_oracle|root5_honest_false_positives
+mizan-atlas-tools|test:atlas_general_gate_oracle|root5_mutation_and_config_isolation
+mizan-atlas-tools|test:atlas_general_gate_oracle|root5_self_attack_extra
+mizan-atlas-tools|test:atlas_general_gate_oracle|root5_target_containment_and_example_test_true
+mizan-atlas-tools|test:atlas_general_gate_oracle|root6_declared_suppression_macro_credit_oracle
+mizan-atlas-tools|test:atlas_general_gate_oracle|root6_red_repair_shadow_doctest_workspace
+mizan-atlas-tools|test:atlas_general_gate_oracle|root6_seed_and_workspace_authority
+mizan-atlas-tools|test:atlas_general_gate_oracle|root7_attempt2_constant_dead_shadow
+mizan-atlas-tools|test:atlas_general_gate_oracle|root7_attempt2_doctest_guard_and_fence_case
+mizan-atlas-tools|test:atlas_general_gate_oracle|root7_attempt2_honest_twin
+mizan-atlas-tools|test:atlas_general_gate_oracle|root7_dast_ast_quality
+mizan-atlas-tools|test:atlas_general_gate_oracle|root7_dcfg_in_root_config
+mizan-atlas-tools|test:atlas_general_gate_oracle|root7_ddoc_rustdoc_authority
+mizan-atlas-tools|test:atlas_general_gate_oracle|root7_dhon_honest_controls
+mizan-atlas-tools|test:atlas_general_gate_oracle|root7_dmacro_rollback
+mizan-atlas-tools|test:atlas_general_gate_oracle|root7_dopt_dependency_boundary
+mizan-atlas-tools|test:atlas_general_gate_oracle|root7_dsnap_multiset
+mizan-atlas-tools|test:atlas_general_gate_oracle|root7_self_attack_extras
+mizan-atlas-tools|test:atlas_general_gate_oracle|root8_attempt2_repair_classes
+mizan-atlas-tools|test:atlas_general_gate_oracle|root8_dcfg8_config
+mizan-atlas-tools|test:atlas_general_gate_oracle|root8_ddoc8_doctests
+mizan-atlas-tools|test:atlas_general_gate_oracle|root8_dhon8_honest_and_cost
+mizan-atlas-tools|test:atlas_general_gate_oracle|root8_dmacro8_rollback
+mizan-atlas-tools|test:atlas_general_gate_oracle|root8_dmir8_veto
+mizan-atlas-tools|test:atlas_general_gate_oracle|root8_dopt8_boundary
+mizan-atlas-tools|test:atlas_general_gate_oracle|root8_dplant8_scan
+mizan-atlas-tools|test:atlas_general_gate_oracle|root8_dsnap8_snapshot
+mizan-atlas-tools|test:atlas_general_gate_oracle|root8_known_regression_shapes
+mizan-atlas-tools|test:atlas_general_gate_oracle|root8_repair3_runtime_provenance
+mizan-atlas-tools|test:atlas_general_gate_oracle|root9_attempt2_denominator_and_honest_fp_exact
+mizan-atlas-tools|test:atlas_general_gate_oracle|root9_exec_credit_cli_honest_passes_tautology_loud
+mizan-atlas-tools|test:atlas_general_gate_oracle|root9_exec_credit_honest_credited_planted_loud_exact_cost
+mizan-atlas-tools|test:atlas_general_gate_oracle|x22_bench_harness_false_is_declared_class
+mizan-atlas-tools|test:atlas_obligations_lib|obl10_lib_surface_contract_gate_public
+mizan-atlas-tools|test:atlas_obligations_lib|obl10_lib_surface_foundation_public
+mizan-atlas-tools|test:atlas_obligations_lib|obl10_lib_surface_general_gate_public
+mizan-atlas-tools|test:atlas_obligations_lib|obl10_lib_surface_toml_parsers_public
 mizan-atlas-tools|test:atlas_obligations_lib|obl2_lib_surface_atlas_items_public
 mizan-atlas-tools|test:atlas_obligations_lib|obl2_lib_surface_graph_modes_write_callable
 mizan-atlas-tools|test:atlas_obligations_lib|obl2_lib_surface_premise_impact_items_callable
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_behavioral_globmatch_classes
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_behavioral_hash_known_answers
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_behavioral_json_canonical
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_behavioral_py_helpers
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_cli_anchor_case_insensitive
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_cli_fingerprint_mismatch_fails
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_cli_macro_pin_exact_required
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_cli_zero_test_tree_fails
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_general_bin_help_and_bad_arg
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_general_bin_honest_tree_counts
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_general_bin_missing_root_usage
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_general_bin_silent_tree_fails_named
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_general_config_validate_and_fingerprint
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_general_count_tests_languages
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_general_manifest_anchor_and_canonical
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_general_scan_empty_and_print_kinds
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_general_scan_ignore_reason_gate
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_general_scan_rust_source_counts
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_general_scan_tree_honest_and_silent
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_general_verify_tree_drift
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_obligations_argparse_int
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_obligations_gate_sorry_atoms
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_obligations_graph_nid
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_obligations_hash_glob_surface
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_obligations_json_numbers
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_obligations_modes_py_round
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_obligations_repair_valid_segment_id
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_obligations_toml_parse
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_oracle_compare_snapshot_multiset
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_oracle_count_tests_bom_and_other
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_oracle_scan_source_python_js_go_kinds
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_oracle_snapshot_read_trims_and_hashes
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_partition_glob_exhaustive_small
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_partition_hash_length_residues
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_partition_json_depth_and_i64
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_partition_py_float_splitlines
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_scoped_glob_class_negation
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_scoped_json_depth_cap
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_scoped_json_i64_boundary_refusal
+mizan-atlas-tools|test:atlas_obligations_rung2|obl10_scoped_py_lower_repr_subset
+mizan-atlas-tools|test:atlas_obligations_rung2|obl11_contract_build_record_unbound_links
+mizan-atlas-tools|test:atlas_obligations_rung2|obl11_gate_registry_report_clean_anchored
+mizan-atlas-tools|test:atlas_obligations_rung2|obl11_json_obj_s_float_repr_cmp
+mizan-atlas-tools|test:atlas_obligations_rung2|obl11_modes_audit_baseline_roundtrip
+mizan-atlas-tools|test:atlas_obligations_rung2|obl11_modes_fuzz_harness_discovery_and_wrappers
+mizan-atlas-tools|test:atlas_obligations_rung2|obl11_py_os_error_and_now_stamps
+mizan-atlas-tools|test:atlas_obligations_rung2|obl11_repair_ledger_and_registry_segment_credit
+mizan-atlas-tools|test:atlas_obligations_rung2|obl11_write_fingerprint_cache_scip_cargo
 mizan-atlas-tools|test:atlas_obligations_rung2|obl2_argparse_exact_match_wins_over_prefix
 mizan-atlas-tools|test:atlas_obligations_rung2|obl2_argparse_missing_option_defaults
 mizan-atlas-tools|test:atlas_obligations_rung2|obl2_atlas_gate_each_allowed_axiom_accepted
@@ -1536,6 +1762,14 @@ mizan-atlas-tools|test:atlas_obligations_rung2|obl2r_toml_basic_string_tab_escap
 mizan-atlas-tools|test:atlas_obligations_rung2|obl2r_toml_hex_integer_literal
 mizan-atlas-tools|test:atlas_obligations_rung2|obl2r_write_py_repr_duplicate_key_last_wins
 mizan-atlas-tools|test:atlas_obligations_rung2|obl2r_write_svg_single_quote_escaped
+mizan-atlas-tools|test:atlas_obligations|obl10_rung2_argparse_prefix_and_int
+mizan-atlas-tools|test:atlas_obligations|obl10_rung2_general_gate_count_surface
+mizan-atlas-tools|test:atlas_obligations|obl10_rung2_glob_star_question
+mizan-atlas-tools|test:atlas_obligations|obl10_rung2_hash_sha1_vectors
+mizan-atlas-tools|test:atlas_obligations|obl10_rung2_json_escape_roundtrip
+mizan-atlas-tools|test:atlas_obligations|obl10_rung2_modes_round_half_even
+mizan-atlas-tools|test:atlas_obligations|obl10_rung2_py_repr_lower
+mizan-atlas-tools|test:atlas_obligations|obl10_rung2_repair_segment_id_bounds
 mizan-atlas-tools|test:atlas_obligations|obl_argparse_abbrev_flag_int_str
 mizan-atlas-tools|test:atlas_obligations|obl_argparse_py_int_underscores_and_sign
 mizan-atlas-tools|test:atlas_obligations|obl_atlas_gate_sorry_atoms_ignores_comments_and_strings
@@ -1562,6 +1796,18 @@ mizan-atlas-tools|test:atlas_obligations|obl_code_atlas_definitions_finds_exact_
 mizan-atlas-tools|test:atlas_obligations|obl_code_atlas_search_case_insensitive_lines
 mizan-atlas-tools|test:atlas_obligations|obl_contract_clamp_verify_exact_counts
 mizan-atlas-tools|test:atlas_obligations|obl_contract_tampered_ensures_rejected_after_rebind
+mizan-atlas-tools|test:atlas_obligations|obl_depth16_audit_baseline_concrete
+mizan-atlas-tools|test:atlas_obligations|obl_depth16_passed_except_denominator_concrete
+mizan-atlas-tools|test:atlas_obligations|obl_depth16_patterns_empty_no_systematic
+mizan-atlas-tools|test:atlas_obligations|obl_depth16_patterns_mode_concrete
+mizan-atlas-tools|test:atlas_obligations|obl_fragment12_clamp_boundary_credited
+mizan-atlas-tools|test:atlas_obligations|obl_fragment12_dead_hazard_loud
+mizan-atlas-tools|test:atlas_obligations|obl_fragment12_forwarded_closure_loud
+mizan-atlas-tools|test:atlas_obligations|obl_fragment12_identity_loud
+mizan-atlas-tools|test:atlas_obligations|obl_fragment12_invariant_loud_no_credit
+mizan-atlas-tools|test:atlas_obligations|obl_fragment12_live_unwrap_is_behaviour
+mizan-atlas-tools|test:atlas_obligations|obl_fragment12_multiply_credited_with_witness
+mizan-atlas-tools|test:atlas_obligations|obl_fragment12_scope_and_caps_declared
 mizan-atlas-tools|test:atlas_obligations|obl_gen_code_map_missing_manifest_fails_closed
 mizan-atlas-tools|test:atlas_obligations|obl_gen_code_map_writes_module_tree_for_fixture
 mizan-atlas-tools|test:atlas_obligations|obl_globmatch_fnmatch_classes_and_negation
@@ -1572,6 +1818,10 @@ mizan-atlas-tools|test:atlas_obligations|obl_json_extra_data_refused_and_py_floa
 mizan-atlas-tools|test:atlas_obligations|obl_json_parse_and_sorted_dumps_exact
 mizan-atlas-tools|test:atlas_obligations|obl_lib_surface_atlas_toml_is_nested_parser
 mizan-atlas-tools|test:atlas_obligations|obl_lib_surface_every_module_callable
+mizan-atlas-tools|test:atlas_obligations|obl_oracle_config_normalizes_extensions
+mizan-atlas-tools|test:atlas_obligations|obl_oracle_duplicate_ids_loud_named
+mizan-atlas-tools|test:atlas_obligations|obl_oracle_gate_config_defaults_concrete
+mizan-atlas-tools|test:atlas_obligations|obl_oracle_scan_empty_tree_never_passes
 mizan-atlas-tools|test:atlas_obligations|obl_py_civil_from_unix_and_isoformat_validation
 mizan-atlas-tools|test:atlas_obligations|obl_py_repr_and_splitlines_python_semantics
 mizan-atlas-tools|test:atlas_obligations|obl_remote_diff_differing_exit_three_counts
@@ -1627,12 +1877,15 @@ mizan-atlas-tools|test:ported_atlas_remote_diff|structural_defects_raise
 mizan-atlas-tools|test:ported_atlas_remote_diff|symlink_refused
 mizan-atlas-tools|test:ported_atlas_remote_diff|unverified_manifest_never_matches
 mizan-atlas-tools|test:ported_atlas_remote_diff|verified_match
+mizan-gates-a|bin:atlas_snapshot_bind|tests::attempt_order_round_robin_by_segment
 mizan-gates-a|bin:atlas_snapshot_bind|tests::bound_set_is_42_and_segments_36
 mizan-gates-a|bin:atlas_snapshot_bind|tests::call_sites_immediate_paren_only
 mizan-gates-a|bin:atlas_snapshot_bind|tests::candidate_id_recomputes
 mizan-gates-a|bin:atlas_snapshot_bind|tests::equivalent_mutant_detection
 mizan-gates-a|bin:atlas_snapshot_bind|tests::extraction_matches_declared_scope
+mizan-gates-a|bin:atlas_snapshot_bind|tests::gate_predicate_thresholds_exact
 mizan-gates-a|bin:atlas_snapshot_bind|tests::json_parse_and_anchor_scan
+mizan-gates-a|bin:atlas_snapshot_bind|tests::leg_classify_never_counts_timeout_or_compile_error
 mizan-gates-a|bin:atlas_snapshot_bind|tests::manifest_canonical_form
 mizan-gates-a|bin:atlas_snapshot_bind|tests::mutation_inside_body_unique_and_typed
 mizan-gates-a|bin:atlas_snapshot_bind|tests::mutation_not_in_string_or_comment
@@ -1640,12 +1893,37 @@ mizan-gates-a|bin:atlas_snapshot_bind|tests::mutation_one_per_class_in_scan_orde
 mizan-gates-a|bin:atlas_snapshot_bind|tests::sha256_known_vectors
 mizan-gates-a|bin:check_atlas_selfbind|tests::anchor_chain_verifies_and_tamper_fails
 mizan-gates-a|bin:check_atlas_selfbind|tests::effects_and_panic_counts_are_syntactic
+mizan-gates-a|bin:check_atlas_selfbind|tests::extractor_fn_shape_probes_match_declared_scope
 mizan-gates-a|bin:check_atlas_selfbind|tests::extracts_all_kinds_and_qualifiers
+mizan-gates-a|bin:check_atlas_selfbind|tests::forged_external_anchor_objects_refuse_fail_closed
 mizan-gates-a|bin:check_atlas_selfbind|tests::lean_quote_escapes
 mizan-gates-a|bin:check_atlas_selfbind|tests::lib_segment_has_mod_items_not_empty
 mizan-gates-a|bin:check_atlas_selfbind|tests::slug_derives_from_source_path
 mizan-gates-a|bin:check_atlas_selfbind|tests::structural_check_rejects_sorry_and_missing_prints
+mizan-gates-a|bin:check_proof_map|count_functions_tests::count_functions_matches_extractor_fn_shape_probes
+mizan-gates-a|bin:check_proof_map|tests::adjacent_contained_walk_rejects_symlinks_and_non_regular
+mizan-gates-a|bin:check_proof_map|tests::adjacent_honest_controls_resolve_inside
+mizan-gates-a|bin:check_proof_map|tests::adjacent_honest_manifest_zero_cost
+mizan-gates-a|bin:check_proof_map|tests::adjacent_lean_rejects_escape_shape_and_form_plants
+mizan-gates-a|bin:check_proof_map|tests::adjacent_oracle_reasons_identical_present_absent
+mizan-gates-a|bin:check_proof_map|tests::adjacent_source_rejects_escape_shape_and_form_plants
+mizan-gates-a|bin:check_proof_map|tests::adjacent_theory_names_rejected_by_lean_resolver
+mizan-gates-a|bin:check_proof_map|tests::card_containment_allows_honest_internal_dotdot_and_symlink_inside
+mizan-gates-a|bin:check_proof_map|tests::card_containment_honest_manifest_cards_all_inside
+mizan-gates-a|bin:check_proof_map|tests::card_containment_rejects_absolute_paths_inside_and_outside
+mizan-gates-a|bin:check_proof_map|tests::card_containment_rejects_lexical_and_form_escapes
+mizan-gates-a|bin:check_proof_map|tests::card_containment_rejects_symlink_escapes
+mizan-gates-a|bin:check_proof_map|tests::card_containment_stale_inside_card_write_lands_resolved
+mizan-gates-a|bin:check_proof_map|tests::card_shape_allows_honest_proof_card_paths
+mizan-gates-a|bin:check_proof_map|tests::card_shape_rejects_inside_non_proof_card_paths
 mizan-gates-a|bin:check_proof_map|tests::declared_marker_fixture_table_matches_lock_section5
+mizan-gates-a|bin:check_proof_map|tests::entry_value_types_cover_all_twelve_keys
+mizan-gates-a|bin:check_proof_map|tests::schema_errors_are_never_masked_by_missing_or_wrong_typed_keys
+mizan-gates-a|bin:check_proof_map|tests::schema_pin_is_exactly_integer_one
+mizan-gates-a|bin:check_proof_map|tests::semantic_checks_catch_sem1_to_sem6_shapes
+mizan-gates-a|bin:check_proof_map|tests::strict_entry_schema_rejects_legacy_unknown_and_duplicate_keys
+mizan-gates-a|bin:check_proof_map|tests::unparseable_deep_manifest_rejected_by_named_fail_lines
+mizan-gates-a|bin:check_proof_map|tests::whole_manifest_schema_rejects_unknown_typed_and_nested_duplicate
 mizan-gates-a|test:atlas_obligations_rung2|obl2_gate_help_and_unknown_arg
 mizan-gates-a|test:atlas_obligations_rung2|obl2_gate_obligation_floor_enforced
 mizan-gates-a|test:atlas_obligations_rung2|obl2_gate_per_segment_floor_redistribution_refused
@@ -1657,13 +1935,13 @@ mizan-gates-a|test:atlas_obligations_rung2|obl2r_gate_anchor_unknown_field_refus
 mizan-gates-a|test:atlas_obligations_rung2|obl2r_gate_big_segment_floor_redistribution_refused
 mizan-gates-a|test:atlas_obligations_rung2|obl2r_gate_distinct_floor_redistribution_refused
 mizan-gates-a|test:atlas_obligations_rung2|obl2r_gate_naming_inflation_earns_no_distinct
-mizan-gates-a|test:atlas_obligations|obl_gate_honest_copy_verifies_26_of_26_with_anchor
+mizan-gates-a|test:atlas_obligations|obl_gate_honest_copy_verifies_38_of_38_with_anchor
 mizan-gates-a|test:atlas_obligations|obl_gate_missing_or_tampered_anchor_fails_closed
 mizan-gates-a|test:atlas_obligations|obl_reproduce_bin_verify_only_exit_codes
 mizan-gates-a|test:atlas_obligations|obl_reproduce_bin_write_manifest_reports_eight_files
 mizan-gates-a|test:atlas_obligations|obl_reproduce_verify_detects_tampered_bundle_file
 mizan-gates-a|test:atlas_obligations|obl_reproduce_write_then_verify_manifest_roundtrip
-mizan-gates-a|test:atlas_obligations|obligation_registry_covers_26_segments_with_178_entries
+mizan-gates-a|test:atlas_obligations|obligation_registry_covers_38_segments_with_282_entries
 mizan-gates-a|test:atlas_snapshot_bind|create_refuses_forged_anchor_and_shrunk_registry
 mizan-gates-a|test:atlas_snapshot_bind|create_verify_integrate_honest
 mizan-gates-a|test:atlas_snapshot_bind|gen_obligations_deterministic_with_candidate
@@ -1792,6 +2070,10 @@ mizan-small-tools|test:ported|k_nested_keys
 mizan-small-tools|test:ported|k_private_and_public_fields
 mizan-small-tools|test:ported|k_valid_scored_excludes_errors_and_empty
 mizan-small-tools|test:ported|seal_digests_match_python_integrity_seal
+mizan-tools-shared|lib|regex::tests::backtracking_semantics_preserved
+mizan-tools-shared|lib|regex::tests::long_repetition_does_not_overflow_stack
+mizan-tools-shared|lib|regex::tests::memo_threshold_cliff_removed_at_4096
+mizan-tools-shared|lib|regex::tests::memoised_short_text_semantics_preserved
 mizan-tools-shared|lib|tests::gates_a_splitlines
 mizan-tools-shared|lib|tests::gates_a_surrogate_bug_preserved
 mizan-tools-shared|lib|tests::publish_regex_empty_repeat_bug_preserved

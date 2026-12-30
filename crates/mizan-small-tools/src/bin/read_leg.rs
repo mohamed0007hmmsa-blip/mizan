@@ -37,16 +37,13 @@ fn main() {
         Err(e) => {
             println!(
                 "{}",
-                mizan_small_tools::json::obj(vec![(
-                    "error",
-                    Value::Str(format!("bad json: {}", e))
-                )])
-                .dumps_flavor(
-                    None,
-                    false,
-                    false,
-                    mizan_small_tools::json::Flavor::SmallTools
-                )
+                mizan_small_tools::json::obj(vec![("error", Value::Str(format!("bad json: {e}")))])
+                    .dumps_flavor(
+                        None,
+                        false,
+                        false,
+                        mizan_small_tools::json::Flavor::SmallTools
+                    )
             );
             return;
         }

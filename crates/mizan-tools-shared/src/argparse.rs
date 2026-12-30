@@ -941,8 +941,8 @@ pub mod gates_a {
         argv: &[String],
     ) -> ParseOutcome {
         let opts: Vec<&str> = specs.iter().map(|s| s.long).collect();
-        let usage = format!("usage: {} {}\n", prog, usage_args);
-        let err = |msg: String| ParseOutcome::Error(format!("{}{}: error: {}\n", usage, prog, msg));
+        let usage = format!("usage: {prog} {usage_args}\n");
+        let err = |msg: String| ParseOutcome::Error(format!("{usage}{prog}: error: {msg}\n"));
         let mut found: Vec<(String, Option<String>)> = Vec::new();
         let mut unrecognized: Vec<String> = Vec::new();
         let mut i = 0usize;

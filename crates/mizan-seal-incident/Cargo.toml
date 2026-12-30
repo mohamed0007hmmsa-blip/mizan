@@ -25,3 +25,6 @@ path = "src/bin/integrity_seal.rs"
 
 [dependencies]
 mizan-tools-shared = { path = "../mizan-tools-shared" }
+
+[lints]
+workspace = true

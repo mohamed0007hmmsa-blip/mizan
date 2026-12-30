@@ -422,7 +422,7 @@
    "code": {
     "file": "crates/engine-complexity/src/diversity.rs",
     "name": "diversity_report",
-    "sha256": "308eeac0445a27a6abcd5006e3e3156c4ce580b2596f4801527eae612436a1a1",
+    "sha256": "36ed6d90f0373c03f7c0f739dbe1b544219a5eb728470d755dcd94ff799a8271",
     "decl_sha256": "19a400a8432847343db5f3cd59481a0ecf8d690cbf53c7e065fc8822e9d840ab"
    },
    "test": {
@@ -441,14 +441,14 @@
    "code": {
     "file": "crates/engine-extensions/src/extension.rs",
     "name": "with_builtins",
-    "sha256": "619c60afadaf99afa90e2efc5bc5c3eea47ebbf512762fb3bb4b5c1717b565ba",
+    "sha256": "36ae38013e150fb7efc998a432ee8011376811f9d98abb9f5e5e68ba3d89bf1d",
     "decl_sha256": "0935e6d6053f4a29112c35ea3054092afb943aae9a499113f18c246dcd267890"
    },
    "test": {
     "file": "crates/engine-extensions/src/extension.rs",
     "name": "audit_core_registry_forgery_and_degenerate_inputs",
-    "sha256": "619c60afadaf99afa90e2efc5bc5c3eea47ebbf512762fb3bb4b5c1717b565ba",
-    "decl_sha256": "0fd403bba204edffae021483c8cbc72fc8c73112c4cb835526c843bdcf80b499"
+    "sha256": "36ae38013e150fb7efc998a432ee8011376811f9d98abb9f5e5e68ba3d89bf1d",
+    "decl_sha256": "dea256b956db97db6eb6412016ef760b649cca90a362cedd10b585fb50423efd"
    },
    "status": "empirical",
    "note": "sculpting KILLED; quantitative claim measured externally, product test does not re-verify number. KILLED as measured (READ removable on 1 model, 2/10 components uncovered). Registry::with_builtins enumerates the built-in branches; no product code encodes a capability-component coverage matrix or removability analysis."
@@ -593,7 +593,7 @@
    "code": {
     "file": "crates/engine-extensions/src/extension.rs",
     "name": "with_builtins",
-    "sha256": "619c60afadaf99afa90e2efc5bc5c3eea47ebbf512762fb3bb4b5c1717b565ba",
+    "sha256": "36ae38013e150fb7efc998a432ee8011376811f9d98abb9f5e5e68ba3d89bf1d",
     "decl_sha256": "0935e6d6053f4a29112c35ea3054092afb943aae9a499113f18c246dcd267890"
    },
    "test": null,
@@ -607,7 +607,7 @@
    "code": {
     "file": "crates/engine-cli/src/leaderboard.rs",
     "name": "render_markdown",
-    "sha256": "6235086c0e3591db450558e854480a387d0eaa8e0b0de5a104c2c20f8c20af17",
+    "sha256": "903fc859c26af5c72cd3cf367326247852bd7207309ce69929c7e6c18e106ec7",
     "decl_sha256": "48945c555be7f610f33d3a349e48430c854f99fc2523766373bc74bc45a04b5f"
    },
    "test": null,
@@ -1267,7 +1267,7 @@
    "code": {
     "file": "crates/engine-extensions/src/extension.rs",
     "name": "with_builtins",
-    "sha256": "619c60afadaf99afa90e2efc5bc5c3eea47ebbf512762fb3bb4b5c1717b565ba",
+    "sha256": "36ae38013e150fb7efc998a432ee8011376811f9d98abb9f5e5e68ba3d89bf1d",
     "decl_sha256": "0935e6d6053f4a29112c35ea3054092afb943aae9a499113f18c246dcd267890"
    },
    "test": null,

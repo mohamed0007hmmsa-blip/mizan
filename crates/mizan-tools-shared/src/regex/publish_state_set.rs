@@ -329,8 +329,9 @@ impl Regex {
                 ClassItem::Ch(x) => self.char_eq(*x, c),
                 ClassItem::Range(a, b) => {
                     (*a <= c && c <= *b)
-                        || (self.case_i && c.to_lowercase().any(|lc| *a <= lc && lc <= *b)
-                            || self.case_i && c.to_uppercase().any(|uc| *a <= uc && uc <= *b))
+                        || (self.case_i
+                            && (c.to_lowercase().any(|lc| *a <= lc && lc <= *b)
+                                || c.to_uppercase().any(|uc| *a <= uc && uc <= *b)))
                 }
                 ClassItem::Digit => c.is_numeric(),
                 ClassItem::NotDigit => !c.is_numeric(),

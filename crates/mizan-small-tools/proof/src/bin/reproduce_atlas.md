@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-small-tools/src/bin/reproduce_atlas.rs` (128 lines, 1 functions, 0 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-small-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `47725582f89a46c942f0a0031bb2daa457ba108233395e2871ee2ef85dde5909`
+- **Source SHA-256 at classification:** `c7af458bcbed68f0200013ddca8ce72c30dfd515d40600942e02a5e918712fef`
 
 ## Canonical Lean file(s)
 

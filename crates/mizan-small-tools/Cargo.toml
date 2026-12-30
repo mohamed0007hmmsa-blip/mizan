@@ -15,3 +15,6 @@ engine-text = { path = "../engine-text" }
 [[bin]]
 name = "read-leg"
 path = "src/bin/read_leg.rs"
+
+[lints]
+workspace = true

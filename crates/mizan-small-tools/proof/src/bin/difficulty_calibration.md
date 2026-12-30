@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-small-tools/src/bin/difficulty_calibration.rs` (57 lines, 1 functions, 0 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-small-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `58af258701ae041e6931a2be313a26cf50c1e7dddf1d4ac8244e79bbe9396283`
+- **Source SHA-256 at classification:** `afd5080ed5f7cc3190fe37743f93032cd5c117cee41870edd11cc7b1e5f7de8b`
 
 ## Canonical Lean file(s)
 

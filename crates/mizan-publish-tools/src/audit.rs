@@ -280,7 +280,11 @@ pub fn compute_facts(contents: &Contents) -> Facts {
             }
         }
     }
-    let lock_packages: Vec<String> = match texts.get(&"Cargo.lock".to_string()) {
+    let lock_packages: Vec<String> = match texts
+        .iter()
+        .find(|(k, _)| k.as_str() == "Cargo.lock")
+        .map(|(_, v)| v)
+    {
         Some(lock) => Regex::new("^\\[\\[package\\]\\]\nname = \"([^\"]+)\"", false, true)
             .finditer(lock)
             .iter()
@@ -289,8 +293,9 @@ pub fn compute_facts(contents: &Contents) -> Facts {
         None => Vec::new(),
     };
     let licence = texts
-        .get(&"LICENSE".to_string())
-        .cloned()
+        .iter()
+        .find(|(k, _)| k.as_str() == "LICENSE")
+        .map(|(_, v)| v.clone())
         .unwrap_or_default();
     Facts {
         manifest_files: texts.len(),

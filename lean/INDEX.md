@@ -39,7 +39,7 @@ evidence. In particular, **no file proves that engine performance
 named, bounded, and shown irreducible in `Identification.lean`.
 
 **Totals (recounted 2026-12-29 by `./count.sh`, comment-stripped):
-163 files, 6,041 theorems, 116,407 lines, 5,216 `#print axioms`
+163 files, 6,043 theorems, 116,457 lines, 5,218 `#print axioms`
 lines; the tables below carry one row for each of the 161 family
 files (`Foundation.lean`/`Master.lean` exempt by design) and
 `./count.sh` fails on any mismatch, orphan row, or duplicate row.

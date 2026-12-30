@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-tools-shared/src/argparse.rs` (1036 lines, 31 functions, 0 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-tools-shared`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `1613c8adcd41edea007998cb0cd0887bfe142b9d9fe0a115f7158b3e06f5cc99`
+- **Source SHA-256 at classification:** `71d9796d2a4e42b30e084818f62aef988983e6b1bc49f3dca06f5d939247ebb6`
 
 ## Canonical Lean file(s)
 

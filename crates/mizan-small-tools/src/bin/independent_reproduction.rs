@@ -45,7 +45,7 @@ fn main() {
             std::process::exit(if ok { 0 } else { 1 });
         }
         Err(e) => {
-            eprintln!("error: {}", e);
+            eprintln!("error: {e}");
             std::process::exit(1);
         }
     }

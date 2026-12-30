@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/mizan-tools-shared/src/regex/mod.rs` (1755 lines, 58 functions, 4 declared #[test] marker lines at snapshot (not a test count, not a bound))
+- **Segment:** `crates/mizan-tools-shared/src/regex/mod.rs` (1751 lines, 57 functions, 4 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-tools-shared`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `3cf5f0a970c8fe3f44f62adb9ec464c8c79ef2782398e728fc5bcb90b1fd7f28`
+- **Source SHA-256 at classification:** `77eb71aab2f999672f48717c14633cb488ba4094c8ae461ae137cb8027229b83`
 
 ## Canonical Lean file(s)
 

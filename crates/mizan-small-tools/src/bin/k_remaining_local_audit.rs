@@ -16,7 +16,7 @@ fn main() {
                 i += 2;
             }
             other => {
-                eprintln!("unknown argument: {}", other);
+                eprintln!("unknown argument: {other}");
                 std::process::exit(2);
             }
         }

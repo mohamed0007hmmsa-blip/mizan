@@ -618,7 +618,7 @@ fn float_repr_small(f: f64) -> String {
     let mut digits = String::new();
     let mut exp10: i32 = 0;
     for prec in 0..=17usize {
-        let s = format!("{:.*e}", prec, a);
+        let s = format!("{a:.prec$e}");
         if s.parse::<f64>().map(|v| v == a).unwrap_or(false) {
             let (mant, exp) = s.split_once('e').unwrap();
             exp10 = exp.parse().unwrap();
@@ -630,7 +630,7 @@ fn float_repr_small(f: f64) -> String {
         }
     }
     if digits.is_empty() {
-        return format!("{}{:?}", sign, a);
+        return format!("{sign}{a:?}");
     }
     if (-4..16).contains(&exp10) {
         let mut out = String::from(sign);
@@ -736,7 +736,7 @@ fn float_repr_atlas(f: f64) -> String {
         };
     }
     let a = f.abs();
-    if a >= 1e16 || a < 1e-4 {
+    if !(1e-4..1e16).contains(&a) {
         let s = format!("{f:e}");
         if let Some((mant, exp)) = s.split_once('e') {
             let exp: i32 = exp.parse().unwrap_or(0);

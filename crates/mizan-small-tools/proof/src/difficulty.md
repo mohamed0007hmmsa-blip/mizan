@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-small-tools/src/difficulty.rs` (847 lines, 11 functions, 0 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-small-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `c318e738de0deb720fb5aa66c0fb462117ad7ae52836358e6e29b114ab0eeb9e`
+- **Source SHA-256 at classification:** `1a3d757d48a4b212617cfc9eff5f3a257987a5df7cd14dded33d6537fbe6189b`
 
 ## Canonical Lean file(s)
 

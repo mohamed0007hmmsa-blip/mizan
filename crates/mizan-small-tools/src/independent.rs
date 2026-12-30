@@ -111,7 +111,7 @@ pub fn cli(ctx: &Ctx, args: &[String], stdin: Option<&str>) -> (bool, Value) {
     }
     match parse(&String::from_utf8_lossy(&out.stdout)) {
         Ok(v) => (true, v),
-        Err(e) => (false, Value::Str(format!("non-json CLI output: {}", e))),
+        Err(e) => (false, Value::Str(format!("non-json CLI output: {e}"))),
     }
 }
 
@@ -717,7 +717,7 @@ pub fn regen_spatial_task(ctx: &Ctx, task: &Value) -> Value {
     {
         let (args, err) = semantic_spec_args(task.get("semantic_spec").unwrap());
         if let Some(err) = err {
-            return refused(format!("invalid semantic_spec: {}", err));
+            return refused(format!("invalid semantic_spec: {err}"));
         }
         let (ok, g) = cli(ctx, &args.unwrap(), None);
         if !ok {
@@ -980,7 +980,7 @@ pub fn summarise_regen(results: &BTreeMap<String, Value>) -> Value {
                     }
                 }
                 for field in ["rules", "description"] {
-                    let key = format!("{}_identical", field);
+                    let key = format!("{field}_identical");
                     if let Some(v) = r.get(&key) {
                         bump(
                             &mut counts,
@@ -1022,7 +1022,7 @@ pub fn summarise_regen(results: &BTreeMap<String, Value>) -> Value {
                     "canonical_description",
                     "canonical_description_sha256",
                 ] {
-                    let key = format!("{}_identical", field);
+                    let key = format!("{field}_identical");
                     if let Some(v) = r.get(&key) {
                         if !v.truthy() {
                             mismatches.push(crate::json::obj(vec![
@@ -1163,7 +1163,7 @@ pub fn compare_scores(
             } else {
                 causes.join(",")
             };
-            return format!("explained:{}", c);
+            return format!("explained:{c}");
         }
     }
     "UNEXPLAINED".into()
@@ -1319,7 +1319,7 @@ pub fn rescore_spatial(
         }
         let task = tasks
             .get(tid)
-            .ok_or_else(|| format!("task id {} not in battery", tid))?;
+            .ok_or_else(|| format!("task id {tid} not in battery"))?;
         let (cur, as_rec, causes) = score_spatial(ctx, task, &reply)?;
         let mut cls = compare_scores(rec, &cur, as_rec.as_ref(), &causes);
         if cls == "UNEXPLAINED" {
@@ -1438,7 +1438,7 @@ pub fn rescore_extension_files(
     for (tid, rec) in &scored_sorted {
         let task = tasks
             .get(tid)
-            .ok_or_else(|| format!("task id {} not in tasks file", tid))?;
+            .ok_or_else(|| format!("task id {tid} not in tasks file"))?;
         let mut reply = rec
             .get("reply_verbatim")
             .or_else(|| rec.get("answer"))
@@ -1583,7 +1583,7 @@ pub fn rescore_read_sol(ctx: &Ctx, run_file: &str) -> Result<Value, String> {
             .split('-')
             .nth(1)
             .and_then(|s| s.parse().ok())
-            .ok_or_else(|| format!("bad READ id {}", id))?;
+            .ok_or_else(|| format!("bad READ id {id}"))?;
         let (cur, err) = score_read(
             ctx,
             rec.get("family").and_then(|v| v.as_str()).unwrap_or(""),
@@ -1651,14 +1651,14 @@ pub fn rescore_read_sol(ctx: &Ctx, run_file: &str) -> Result<Value, String> {
 const SEAL_DOMAIN: &str = "mizan-integrity-seal-v1";
 
 fn seal_leaf(category: &str, value: &Value) -> [u8; 32] {
-    let mut data = format!("{}\0{}\0leaf\0", SEAL_DOMAIN, category).into_bytes();
+    let mut data = format!("{SEAL_DOMAIN}\0{category}\0leaf\0").into_bytes();
     data.extend(value.canonical_bytes_flavor(crate::json::Flavor::SmallTools));
     sha256(&data)
 }
 
 pub fn merkle_root(category: &str, leaves: &[Value]) -> String {
     if leaves.is_empty() {
-        return sha256_hex(format!("{}\0{}\0empty", SEAL_DOMAIN, category).as_bytes());
+        return sha256_hex(format!("{SEAL_DOMAIN}\0{category}\0empty").as_bytes());
     }
     let mut level: Vec<Vec<u8>> = leaves
         .iter()
@@ -1667,7 +1667,7 @@ pub fn merkle_root(category: &str, leaves: &[Value]) -> String {
     while level.len() > 1 {
         let mut nxt = Vec::new();
         for i in (0..level.len()).step_by(2) {
-            let mut data = format!("{}\0{}\0node\0", SEAL_DOMAIN, category).into_bytes();
+            let mut data = format!("{SEAL_DOMAIN}\0{category}\0node\0").into_bytes();
             data.extend(&level[i]);
             if i + 1 < level.len() {
                 data.extend(&level[i + 1]);
@@ -1676,7 +1676,7 @@ pub fn merkle_root(category: &str, leaves: &[Value]) -> String {
         }
         level = nxt;
     }
-    level[0].iter().map(|b| format!("{:02x}", b)).collect()
+    level[0].iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn raw_rows(data: &[u8], path: &str) -> Result<Vec<Value>, String> {
@@ -1717,20 +1717,17 @@ fn raw_rows(data: &[u8], path: &str) -> Result<Vec<Value>, String> {
 fn chained_rows(data: &[u8], path: &str) -> Result<(Vec<Value>, String), String> {
     let mut rows = raw_rows(data, path).map_err(|e| {
         format!(
-            "{}: not clean JSONL rows ({}); a truncated or corrupt run file fails closed, it is never sealed or verified as-is",
-            path, e
+            "{path}: not clean JSONL rows ({e}); a truncated or corrupt run file fails closed, it is never sealed or verified as-is"
         )
     })?;
-    let mut chain = sha256_hex(format!("{}\0run-seal\0genesis\0{}", SEAL_DOMAIN, path).as_bytes());
+    let mut chain = sha256_hex(format!("{SEAL_DOMAIN}\0run-seal\0genesis\0{path}").as_bytes());
     for entry in rows.iter_mut() {
         let row_sha = entry
             .get("row_sha256")
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string();
-        chain = sha256_hex(
-            format!("{}\0run-seal\0row\0{}\0{}", SEAL_DOMAIN, chain, row_sha).as_bytes(),
-        );
+        chain = sha256_hex(format!("{SEAL_DOMAIN}\0run-seal\0row\0{chain}\0{row_sha}").as_bytes());
         entry.set("chain_sha256", Value::Str(chain.clone()));
     }
     Ok((rows, chain))
@@ -1784,7 +1781,7 @@ fn normalize_segments(segments: &Value, rows: &[Value], path: &str) -> Result<Ve
     for segment in normalized.iter_mut() {
         let end = segment.get("row_end").and_then(|v| v.as_f64()).unwrap() as usize;
         let head = if end == 0 {
-            sha256_hex(format!("{}\0run-seal\0genesis\0{}", SEAL_DOMAIN, path).as_bytes())
+            sha256_hex(format!("{SEAL_DOMAIN}\0run-seal\0genesis\0{path}").as_bytes())
         } else {
             rows[end - 1]
                 .get("chain_sha256")
@@ -1905,7 +1902,7 @@ pub fn verify_run_seal(
     if let Some(expected) = expected_path {
         let basename = expected.rsplit('/').next().unwrap_or(expected);
         if !(path == expected || (!path.contains('/') && path == basename)) {
-            return Err(format!("run seal is for '{}', not '{}'", path, expected));
+            return Err(format!("run seal is for '{path}', not '{expected}'"));
         }
     }
     let expected_file = crate::json::obj(vec![
@@ -1915,15 +1912,13 @@ pub fn verify_run_seal(
     ]);
     if seal.get("file") != Some(&expected_file) {
         return Err(format!(
-            "run seal: {} digest/size differs from the sealed original; a consistent reply+score edit is still an edit",
-            path
+            "run seal: {path} digest/size differs from the sealed original; a consistent reply+score edit is still an edit"
         ));
     }
     let (rows, chain_head) = chained_rows(data, path)?;
     if seal.get("rows") != Some(&Value::Arr(rows.clone())) {
         return Err(format!(
-            "run seal: {} rows do not re-derive (row edited, deleted, inserted, or reordered)",
-            path
+            "run seal: {path} rows do not re-derive (row edited, deleted, inserted, or reordered)"
         ));
     }
     if seal.get("row_count").and_then(|v| v.as_f64()) != Some(rows.len() as f64) {
@@ -2375,10 +2370,10 @@ pub fn tamper_tests(ctx: &Ctx) -> Result<Value, String> {
     );
     let honest = regen_extension_task(ctx, &saved);
     let mut bad_ideal_task = saved.clone();
-    bad_ideal_task.set("ideal", Value::Str(format!("{}X", g_ideal)));
+    bad_ideal_task.set("ideal", Value::Str(format!("{g_ideal}X")));
     bad_ideal_task.set(
         "ideal_sha256",
-        Value::Str(sha256_text(&format!("{}X", g_ideal))),
+        Value::Str(sha256_text(&format!("{g_ideal}X"))),
     );
     let bad_ideal = regen_extension_task(ctx, &bad_ideal_task);
     let mut bad_spec_task = saved.clone();
@@ -2580,11 +2575,11 @@ pub fn main_report(ctx: &Ctx) -> Result<Value, String> {
     );
     for model in ["sol", "deepseek1214", "astra"] {
         rescoring.set(
-            &format!("final_rust_{}", model),
+            &format!("final_rust_{model}"),
             rescore_spatial(
                 ctx,
                 "final-rust-battery-20261218.json",
-                &format!("final-rust-{}-20261218.jsonl", model),
+                &format!("final-rust-{model}-20261218.jsonl"),
                 "reply_verbatim",
                 None,
             )?,
@@ -2612,22 +2607,22 @@ pub fn main_report(ctx: &Ctx) -> Result<Value, String> {
     );
     for model in ["muse", "deepseek1214", "sol"] {
         rescoring.set(
-            &format!("noise_ladder_{}", model),
+            &format!("noise_ladder_{model}"),
             rescore_extension(
                 ctx,
                 "noise-ladder-tasks-20261218.json",
-                &format!("noise-ladder-{}-20261218.jsonl", model),
+                &format!("noise-ladder-{model}-20261218.jsonl"),
                 false,
             )?,
         );
     }
     for model in ["muse", "deepseek1214"] {
         rescoring.set(
-            &format!("distort_ladder_{}", model),
+            &format!("distort_ladder_{model}"),
             rescore_extension(
                 ctx,
                 "distort-ladder-tasks-20261218.json",
-                &format!("distort-ladder-{}-20261218.jsonl", model),
+                &format!("distort-ladder-{model}-20261218.jsonl"),
                 false,
             )?,
         );
@@ -2647,7 +2642,7 @@ pub fn main_report(ctx: &Ctx) -> Result<Value, String> {
             if let Some(disc) = section.get("discrepancies").and_then(|d| d.as_obj()) {
                 for (tid, d) in disc {
                     if d.get("class").and_then(|v| v.as_str()) == Some("UNEXPLAINED") {
-                        unexplained.push(format!("{}:{}", name, tid));
+                        unexplained.push(format!("{name}:{tid}"));
                     }
                 }
             }

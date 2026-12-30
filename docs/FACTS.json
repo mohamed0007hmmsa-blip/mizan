@@ -30,13 +30,13 @@
   "mizan-tools-shared"
  ],
  "rust_files": 238,
- "rust_lines": 402112,
- "rust_functions": 9191,
- "rust_declared_test_marker_lines": 1938,
+ "rust_lines": 408667,
+ "rust_functions": 9212,
+ "rust_declared_test_marker_lines": 1953,
  "lean_files": 163,
- "lean_lines": 116407,
- "lean_theorems": 6041,
- "lean_print_axioms": 5216,
+ "lean_lines": 116457,
+ "lean_theorems": 6043,
+ "lean_print_axioms": 5218,
  "proof_cards": 238,
  "direct_external_dependencies": {
   "proptest": "{ version = \"1\", default-features = false, features = [\"std\", \"handle-panics\"] }"

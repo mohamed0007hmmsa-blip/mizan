@@ -53,7 +53,7 @@ pub fn verify_manifest(root: &Path, manifest_path: &Path) -> Value {
             Err(e) => {
                 return crate::json::obj(vec![
                     ("ok", Value::Bool(false)),
-                    ("error", Value::Str(format!("manifest unreadable: {}", e))),
+                    ("error", Value::Str(format!("manifest unreadable: {e}"))),
                     ("files", Value::Obj(Vec::new())),
                 ])
             }
@@ -70,7 +70,7 @@ pub fn verify_manifest(root: &Path, manifest_path: &Path) -> Value {
             };
             return crate::json::obj(vec![
                 ("ok", Value::Bool(false)),
-                ("error", Value::Str(format!("manifest unreadable: {}", msg))),
+                ("error", Value::Str(format!("manifest unreadable: {msg}"))),
                 ("files", Value::Obj(Vec::new())),
             ]);
         }

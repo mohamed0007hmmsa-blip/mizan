@@ -9,7 +9,7 @@ and how do I re-verify it?*
 ## Layout (division / filtering standard)
 
 - Canonical theorem bodies live **once** in `../lean/` (163 files,
-  6,041 theorems, 116,407 lines, 5,216 `#print axioms` lines at the
+  6,043 theorems, 116,457 lines, 5,218 `#print axioms` lines at the
   2026-12-29 recount; `lean/count.sh`). They are never copied beside
   code; copies drift and silently become false.
 - Every Rust file (238 files / 238 manifest entries at 2026-12-29,
@@ -115,7 +115,7 @@ the gate enforces this. Lean mirrors the debt (`RedCounterexamples.lean`
 
 ## Proof-corpus gaps (audit 2026-12-20; counts updated 2026-12-29)
 
-- `#print axioms` lines are 5,216 against 6,041 theorems
+- `#print axioms` lines are 5,218 against 6,043 theorems
   (2026-12-29 recount), so the in-file `sorryAx` grep alone cannot
   see every theorem; the axiom gate
   (`check_axiom_gate`, wired in CI) prints axioms for every

@@ -40,7 +40,7 @@ fn main() {
                 i += 1;
             }
             other => {
-                eprintln!("unknown argument: {}", other);
+                eprintln!("unknown argument: {other}");
                 std::process::exit(2);
             }
         }
@@ -69,7 +69,7 @@ fn main() {
                 return;
             }
             Err(e) => {
-                eprintln!("error: {}", e);
+                eprintln!("error: {e}");
                 std::process::exit(1);
             }
         }

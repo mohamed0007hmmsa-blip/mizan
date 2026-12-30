@@ -192,7 +192,7 @@ pub fn load_scored(path: &Path) -> Result<(Vec<(Value, f64, f64)>, Value), Strin
             Some(x) if x.truthy() => x.clone(),
             _ => r.get("task_id").cloned().unwrap_or(Value::Null),
         };
-        let tid = format!("{:?}", tid_val);
+        let tid = format!("{tid_val:?}");
         if seen.contains(&tid) {
             dup += 1;
             continue;
@@ -288,7 +288,7 @@ pub fn saved_analysis(root: &Path) -> Result<Value, String> {
                 "insert" => 1.0,
                 "substitute" => 2.0,
                 "chain-insert" => 3.0,
-                other => panic!("unknown distort mode {}", other),
+                other => panic!("unknown distort mode {other}"),
             };
             let rows: Vec<(f64, f64, f64)> = rs
                 .iter()
@@ -494,7 +494,7 @@ pub fn gen_extension(bin: &Path, name: &str, seed: i64, params: &[(String, Strin
         &seed.to_string(),
     ]);
     for (k, v) in params {
-        cmd.args(["--param", &format!("{}={}", k, v)]);
+        cmd.args(["--param", &format!("{k}={v}")]);
     }
     match cmd.output() {
         Ok(out) if out.status.success() => {
@@ -638,7 +638,7 @@ pub fn sweep(
                         // if a later ok lacks k -- mirrored by unwrap.
                         let mean = py_sum(ok.iter().map(|p| p.get(k).unwrap().as_f64().unwrap()))
                             / ok.len() as f64;
-                        agg.set(&format!("mean_{}", k), Value::Float(mean));
+                        agg.set(&format!("mean_{k}"), Value::Float(mean));
                     }
                 }
             }
@@ -745,7 +745,7 @@ pub fn fresh_analysis(bin: &Path) -> Value {
                         "--family",
                         fam,
                         "--size",
-                        &format!("{}x{}", size, size),
+                        &format!("{size}x{size}"),
                     ])
                     .output();
                 let d = match outp {
@@ -809,7 +809,7 @@ pub fn fresh_analysis(bin: &Path) -> Value {
                     for (k, _) in m {
                         let mean = py_sum(ps.iter().map(|p| p.get(k).unwrap().as_f64().unwrap()))
                             / ps.len() as f64;
-                        entry.set(&format!("mean_{}", k), Value::Float(mean));
+                        entry.set(&format!("mean_{k}"), Value::Float(mean));
                     }
                 }
                 per.set(&size.to_string(), entry);

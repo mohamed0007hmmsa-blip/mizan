@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "snapshot": "2026-12-29",
+ "snapshot": "2026-12-30",
  "canonical_lean": "lean/",
  "levels": {
   "direct-model": "Lean model closely mirrors algorithm; Rust correspondence tested, not extracted",
@@ -67,8 +67,8 @@
    "source": "crates/engine-audit/src/branch_validity.rs",
    "card": "crates/engine-audit/proof/src/branch_validity.md",
    "crate": "engine-audit",
-   "lines": 17515,
-   "sha256": "a13b910c396234ecb4d5ccb9cd3626868455fd9f5d216785f710eec30ec176ad",
+   "lines": 17562,
+   "sha256": "ad5e88c3970471b61496385f20b733151a23739f7d1dd2533f5461395ed25e9d",
    "level": "empirical-only",
    "lean": [],
    "capability": "Branch-validity leg of headline issuance (3042 lines, 32 inline tests): shipped-registry pointer-identity record must be Measured with declared component, named confounds each with own ablation evidence n>=200, chance source binding, Clopper-Pearson upper bound <=max(8%,chance+2pp), semantic-review attestation bound to validity_fingerprint, chance capped 4800bp, max 32 confounds/128-byte names (validity_leg/current_validity/recompute_chance_basis_points)",
@@ -323,8 +323,8 @@
    "source": "crates/engine-audit/src/stereotypy.rs",
    "card": "crates/engine-audit/proof/src/stereotypy.md",
    "crate": "engine-audit",
-   "lines": 1449,
-   "sha256": "cb4c2118885669abc5cc276bb77714b9d94679b2e7f8536b30cde10640259777",
+   "lines": 1447,
+   "sha256": "c69cd5774271387482c8dec2bad07554eca1c63d0f5ef3e2e5dc7a97a0f3f9f7",
    "level": "partial-model",
    "lean": [
     "DatasetStereotypyFortify.lean",
@@ -451,8 +451,8 @@
    "source": "crates/engine-cli/src/analysis.rs",
    "card": "crates/engine-cli/proof/src/analysis.md",
    "crate": "engine-cli",
-   "lines": 2338,
-   "sha256": "b3d02c6ad288bc83e890b5ba1ac88453a1d290465cfb2b8bc9dea03279302cde",
+   "lines": 2337,
+   "sha256": "66c47182065ba907072c3a18e4d3b6866ec290bce9867e66eff1a1a9dfd671db",
    "level": "partial-model",
    "lean": [
     "MeasurementAnalysis.lean",
@@ -498,8 +498,8 @@
    "source": "crates/engine-cli/src/binding.rs",
    "card": "crates/engine-cli/proof/src/binding.md",
    "crate": "engine-cli",
-   "lines": 1329,
-   "sha256": "c58d38907ff73dafae54f1f17296bcb95f416e041ec0da7e7cf8f9e6baeda20b",
+   "lines": 1319,
+   "sha256": "700e522850daae54082aefd7fd18317c5d86f737cf47adaf566c7ac63cd67946",
    "level": "empirical-only",
    "lean": [],
    "capability": "Schema-3 executor/scorer battery views: executor carries no seed/ideal/answer, binding hash cross-check, legacy schema-2 refused as executor and still scorable; crosslingual secret-mapped seeds + shuffled presentation",
@@ -515,7 +515,7 @@
    "card": "crates/engine-cli/proof/src/leaderboard.md",
    "crate": "engine-cli",
    "lines": 2220,
-   "sha256": "6235086c0e3591db450558e854480a387d0eaa8e0b0de5a104c2c20f8c20af17",
+   "sha256": "903fc859c26af5c72cd3cf367326247852bd7207309ce69929c7e6c18e106ec7",
    "level": "partial-model",
    "lean": [
     "Leaderboard.lean",
@@ -554,8 +554,8 @@
    "source": "crates/engine-cli/src/main.rs",
    "card": "crates/engine-cli/proof/src/main.md",
    "crate": "engine-cli",
-   "lines": 7527,
-   "sha256": "a29bb4605333a2846383c99ed13fc8eb4da34e9071a4cb78d999870e2c31e1a3",
+   "lines": 7530,
+   "sha256": "7ff6412872c3722f4c6e18e1384f4e33a463a094ea8f38f260dd7fe2a64f7814",
    "level": "partial-model",
    "lean": [
     "EmpiricalCliUi.lean"
@@ -637,7 +637,7 @@
    "card": "crates/engine-complexity/proof/examples/infer_kernel_pred_measure.md",
    "crate": "engine-complexity",
    "lines": 1054,
-   "sha256": "8b7b3073c4274781c78920b9da8c23a3454c85dfeaffdc394135cf9b7833fa80",
+   "sha256": "c913fcc6a9ee9da849633e5897276cfcb3affe2fed2a27c47365064c3a2e5f27",
    "level": "partial-model",
    "lean": [
     "EmpiricalMeasure.lean"
@@ -802,8 +802,8 @@
    "source": "crates/engine-complexity/src/agi_budget.rs",
    "card": "crates/engine-complexity/proof/src/agi_budget.md",
    "crate": "engine-complexity",
-   "lines": 1379,
-   "sha256": "a47df7d4610fb925ef06797135d5d44d2e979223988a5a053afe7c49b5d4637a",
+   "lines": 1380,
+   "sha256": "ed1760de1c3b28ca8bef5288e97da7d5b2f766ecf9586befbeacad4cd6d64f69",
    "level": "bounded-formal",
    "lean": [
     "AgiBudget.lean"
@@ -838,8 +838,8 @@
    "source": "crates/engine-complexity/src/agi_coupled.rs",
    "card": "crates/engine-complexity/proof/src/agi_coupled.md",
    "crate": "engine-complexity",
-   "lines": 2613,
-   "sha256": "2b577a88cddfdde75eaef0cd4257028e8acd68ba7f58f2e3298faa6e7a1dc47d",
+   "lines": 2615,
+   "sha256": "e1ca6467033dd4843a6d44555f528f7abf35af3dd61569dfb21521da20af8201",
    "level": "bounded-formal",
    "lean": [
     "AgiCoupled.lean"
@@ -856,8 +856,8 @@
    "source": "crates/engine-complexity/src/agi_coupled2.rs",
    "card": "crates/engine-complexity/proof/src/agi_coupled2.md",
    "crate": "engine-complexity",
-   "lines": 3235,
-   "sha256": "bedfe30e73dc9d6bf7006be452ca8ba966de3210c95a4a56c0f93a80e096e42d",
+   "lines": 3237,
+   "sha256": "ce2d0d6d564251543b7795b1cf09ee7b8cce721e417f0979d40d502bfb40db71",
    "level": "bounded-formal",
    "lean": [
     "AgiCoupled2.lean"
@@ -874,8 +874,8 @@
    "source": "crates/engine-complexity/src/agi_coupled3.rs",
    "card": "crates/engine-complexity/proof/src/agi_coupled3.md",
    "crate": "engine-complexity",
-   "lines": 3280,
-   "sha256": "97a83b2936454a237e6f18cb353efc20da64ac0dff3471aacf114ecc07d24eb9",
+   "lines": 3279,
+   "sha256": "f7d2f4d56d2879f826e7c8192d8aa12380dd1d2962e868894977ff20189ec682",
    "level": "bounded-formal",
    "lean": [
     "AgiCoupled3.lean"
@@ -892,8 +892,8 @@
    "source": "crates/engine-complexity/src/agi_coupled4.rs",
    "card": "crates/engine-complexity/proof/src/agi_coupled4.md",
    "crate": "engine-complexity",
-   "lines": 3411,
-   "sha256": "574671f34424d3d8c24158d8dd4c276796c7747029aca97648d3c457d9cf8d77",
+   "lines": 3413,
+   "sha256": "ea6e06892732af4036d363c6ca4a8ab04bbe7b3e174e29136bdbcd84f149a79e",
    "level": "bounded-formal",
    "lean": [
     "AgiCoupled4.lean"
@@ -910,8 +910,8 @@
    "source": "crates/engine-complexity/src/agi_coupled5.rs",
    "card": "crates/engine-complexity/proof/src/agi_coupled5.md",
    "crate": "engine-complexity",
-   "lines": 3480,
-   "sha256": "82ff32189b1869f337a09afba03861abf8b6cd86925d2ba989506401c5fa69df",
+   "lines": 3486,
+   "sha256": "c6dada08e3f7ab0d483ff56fa250a5386651d4ed5a65da258ad24031086a2bba",
    "level": "bounded-formal",
    "lean": [
     "AgiCoupled5.lean"
@@ -928,8 +928,8 @@
    "source": "crates/engine-complexity/src/agi_fullwork.rs",
    "card": "crates/engine-complexity/proof/src/agi_fullwork.md",
    "crate": "engine-complexity",
-   "lines": 2476,
-   "sha256": "d24304874f7cdadfe1450aece455233e3a8e1f3fbde1dcfbac8f6dd575f9360e",
+   "lines": 2477,
+   "sha256": "76b6d2bb712e185f091524b5dfa71bcb05c5725add9ae23e205f45280ec78bff",
    "level": "bounded-formal",
    "lean": [
     "AgiFullwork.lean"
@@ -946,8 +946,8 @@
    "source": "crates/engine-complexity/src/agi_graded.rs",
    "card": "crates/engine-complexity/proof/src/agi_graded.md",
    "crate": "engine-complexity",
-   "lines": 759,
-   "sha256": "8195706d2e02e3a9d572648ceb767e293528a28ce9d3060a7425118b1b502eff",
+   "lines": 760,
+   "sha256": "9796fea4a5f5b85f82590ef562fd235629c7a88af60f65029e8b256a47bf4682",
    "level": "bounded-formal",
    "lean": [
     "AgiGraded.lean"
@@ -964,8 +964,8 @@
    "source": "crates/engine-complexity/src/agi_mitm.rs",
    "card": "crates/engine-complexity/proof/src/agi_mitm.md",
    "crate": "engine-complexity",
-   "lines": 2657,
-   "sha256": "f1866090cc075317cf83f432725bce76fd752d2b249c9a22e3ea6fc2845a563c",
+   "lines": 2658,
+   "sha256": "07b042d2e5aba099de89fd81428350563f1a18d8c180faaf536a1be57683a005",
    "level": "bounded-formal",
    "lean": [
     "AgiMitm.lean"
@@ -983,7 +983,7 @@
    "card": "crates/engine-complexity/proof/src/agi_necessity.md",
    "crate": "engine-complexity",
    "lines": 2838,
-   "sha256": "6bf3a2326dabecce51401a2c50be23b45971d5e75577259aa4757b9c96cf4522",
+   "sha256": "c281b6f17adf64799568ce495d9dd0882f269fb379f292758d3d981de697f65f",
    "level": "bounded-formal",
    "lean": [
     "AgiNecessity.lean"
@@ -1000,8 +1000,8 @@
    "source": "crates/engine-complexity/src/agi_parsework.rs",
    "card": "crates/engine-complexity/proof/src/agi_parsework.md",
    "crate": "engine-complexity",
-   "lines": 3642,
-   "sha256": "f8ea6490b3d82a38a6c41039316b04c0b63fea5107032f7b3d9dc17cf12e9512",
+   "lines": 3643,
+   "sha256": "af5b710e6dce3e52f4a2b3d6a0ac99b5b346b2f5844a11af6504b179da170a55",
    "level": "bounded-formal",
    "lean": [
     "AgiParsework.lean"
@@ -1018,8 +1018,8 @@
    "source": "crates/engine-complexity/src/agi_thinwork.rs",
    "card": "crates/engine-complexity/proof/src/agi_thinwork.md",
    "crate": "engine-complexity",
-   "lines": 3497,
-   "sha256": "f5834820e7b9532471bf44fdffc516fdffdbf1d55531692bfb345dd4ed78f255",
+   "lines": 3498,
+   "sha256": "8037e216c454148b192b15daa2f41680a13d77c0ddc183a4f089f05c5b6dd9fc",
    "level": "bounded-formal",
    "lean": [
     "AgiThinwork.lean"
@@ -1036,8 +1036,8 @@
    "source": "crates/engine-complexity/src/agi_thinwork2.rs",
    "card": "crates/engine-complexity/proof/src/agi_thinwork2.md",
    "crate": "engine-complexity",
-   "lines": 506,
-   "sha256": "2e75b905e7f2d5d447605b8d7b880782d74788627357a4a9665344aef8e88ebe",
+   "lines": 507,
+   "sha256": "8f000c57c89e87c95905d026913bc0eb1fe3ca03b5cbe9223a2d5b31cf887cc9",
    "level": "bounded-formal",
    "lean": [
     "AgiThinwork2.lean"
@@ -1055,7 +1055,7 @@
    "card": "crates/engine-complexity/proof/src/algebraic_cert_v11.md",
    "crate": "engine-complexity",
    "lines": 2217,
-   "sha256": "ef52ac18fa8ab2a2c731f0abf14042ba7c8ea9c2733b36aa45059f0e809ea182",
+   "sha256": "e76dadc5b9fb4b04dc0450bb7c54cad13d50cc7436bfab2cde60258848c2ccff",
    "level": "bounded-formal",
    "lean": [
     "AlgebraicCertV11.lean"
@@ -1092,8 +1092,8 @@
    "source": "crates/engine-complexity/src/complexity.rs",
    "card": "crates/engine-complexity/proof/src/complexity.md",
    "crate": "engine-complexity",
-   "lines": 6169,
-   "sha256": "f10e191046f41b092ed1d61e83120b864de27ae3ffa86dbe45957477575ef005",
+   "lines": 6168,
+   "sha256": "faff5bc0966eeffcfc7621054c8b0f2607ee347590c995746d8acab39b81a893",
    "level": "partial-model",
    "lean": [
     "ComplexityMechanisms.lean",
@@ -1113,8 +1113,8 @@
    "source": "crates/engine-complexity/src/composite_lock_v10.rs",
    "card": "crates/engine-complexity/proof/src/composite_lock_v10.md",
    "crate": "engine-complexity",
-   "lines": 4609,
-   "sha256": "9d03ae7d024b0e9db2a140d223b3d2f2a960c2f8babb89f51dc68915d4788050",
+   "lines": 4741,
+   "sha256": "1e11e6a3074acf62666d794c3e3d0c3ac5bddbfd0b825020286897db29348c9d",
    "level": "bounded-formal",
    "lean": [
     "CompositeLockV10.lean"
@@ -1153,8 +1153,8 @@
    "source": "crates/engine-complexity/src/difficulty_asymmetry.rs",
    "card": "crates/engine-complexity/proof/src/difficulty_asymmetry.md",
    "crate": "engine-complexity",
-   "lines": 3014,
-   "sha256": "291133ccb9bbb474b3fb14c0688ff6c09a0c0570e2f6432d3a380218e532e8e5",
+   "lines": 3013,
+   "sha256": "4e35905cb9d93c861863afde4a6fe4a6a0953e9cf6bea2069db82e5e8f615906",
    "level": "bounded-formal",
    "lean": [
     "DifficultyAsymmetry.lean"
@@ -1172,7 +1172,7 @@
    "card": "crates/engine-complexity/proof/src/difficulty_floor_v3.md",
    "crate": "engine-complexity",
    "lines": 1046,
-   "sha256": "d4e226517a97ef64f02f8f61dc9b677d6c5fe24a868731b41874b6ca4a3b06b1",
+   "sha256": "ac09bb0e37afaf97968b90b67640a9e58619c59f96d27d12ba0d5e82d5ad570b",
    "level": "empirical-only",
    "lean": [],
    "capability": "HS/PERM size-floor measurement: smallest n in {16,20,24} withstanding named cheap attacks (WalkSAT/pair-flip/annealing/swap/insertion etc.) at 30n budget, locked monotone decision rule, reusing difficulty_asymmetry generation",
@@ -1188,7 +1188,7 @@
    "card": "crates/engine-complexity/proof/src/diversity.md",
    "crate": "engine-complexity",
    "lines": 2280,
-   "sha256": "308eeac0445a27a6abcd5006e3e3156c4ce580b2596f4801527eae612436a1a1",
+   "sha256": "36ed6d90f0373c03f7c0f739dbe1b544219a5eb728470d755dcd94ff799a8271",
    "level": "partial-model",
    "lean": [
     "DiverseGeneration.lean",
@@ -1251,7 +1251,7 @@
    "card": "crates/engine-complexity/proof/src/exact_cover_planning.md",
    "crate": "engine-complexity",
    "lines": 1581,
-   "sha256": "9366366b79b308a38668abc9465e18cab2c59ce9d2fd50231c1b1b080baad615",
+   "sha256": "3076f72dc98074402fc85aac5f009673f77c122e49e6e716097dd8c6cb42fd92",
    "level": "bounded-formal",
    "lean": [
     "ExactCoverPlanning.lean"
@@ -1269,7 +1269,7 @@
    "card": "crates/engine-complexity/proof/src/graph_iso_v8.md",
    "crate": "engine-complexity",
    "lines": 2695,
-   "sha256": "5fddd3c2c39edd42894a40041e4ae38eb3c53cbbfe1cd9a9135397ba04a3fa20",
+   "sha256": "9c3379af0f3632eca750af674a2326fde90a499833721ac62786385efdf37a7d",
    "level": "bounded-formal",
    "lean": [
     "GraphIsoV8.lean"
@@ -1466,8 +1466,8 @@
    "source": "crates/engine-complexity/src/mq_hfe_v13.rs",
    "card": "crates/engine-complexity/proof/src/mq_hfe_v13.md",
    "crate": "engine-complexity",
-   "lines": 3039,
-   "sha256": "be2bfbb27499dd13e0d498c7d73119928e044e4924b9b92f4f1c412693428983",
+   "lines": 3108,
+   "sha256": "0126c6d941eac3e72461cac9019e92e842fea3dc4133e7615e69863b586329cd",
    "level": "bounded-formal",
    "lean": [
     "MqHfeV13.lean"
@@ -1527,7 +1527,7 @@
    "card": "crates/engine-complexity/proof/src/rule_induct_v7.md",
    "crate": "engine-complexity",
    "lines": 1797,
-   "sha256": "0f96fc3f7f9d279e68e3fb85005e94ba25be99b4f8c12bb86b778783060f9395",
+   "sha256": "7a7c862d9c61dcab1171161ebaa149379f7db0931ebe7a674e7ff4320b64eec8",
    "level": "bounded-formal",
    "lean": [
     "RuleInductV7.lean"
@@ -1545,7 +1545,7 @@
    "card": "crates/engine-complexity/proof/src/seq_erase_v4.md",
    "crate": "engine-complexity",
    "lines": 1715,
-   "sha256": "b8b53e68a8b1543eea57156cd6d195c20b6a03864e5d03c2a2be70af7bd764f0",
+   "sha256": "e42924061511b6d906ab49d9116ed2c6dd6b41098b23ef53216fd0a3e30f93d9",
    "level": "bounded-formal",
    "lean": [
     "SeqEraseV4.lean"
@@ -1586,7 +1586,7 @@
    "card": "crates/engine-complexity/proof/src/syndrome_decoding_v9.md",
    "crate": "engine-complexity",
    "lines": 2388,
-   "sha256": "4354940981c98a02dc2320ca86a4b9508651acd0fdbe570faa0c276d6fd2ccba",
+   "sha256": "be2324a0c1c58d49acda9c4285511a6a67f41fbc01f21de0b47f06e4bf976b4b",
    "level": "bounded-formal",
    "lean": [
     "SyndromeDecodingV9.lean"
@@ -1604,7 +1604,7 @@
    "card": "crates/engine-complexity/proof/src/syndrome_witness.md",
    "crate": "engine-complexity",
    "lines": 1888,
-   "sha256": "f2f088fb161195fcb1d11c15bb72c3b5bc55948d6f4f60795991455781811406",
+   "sha256": "1558ec1e4fba007bf7da05288777e2f4bbb8e9a8707506e39d8dcd4e3b44c628",
    "level": "partial-model",
    "lean": [
     "SyndromeWitness.lean"
@@ -1813,8 +1813,8 @@
    "source": "crates/engine-core/src/pyset.rs",
    "card": "crates/engine-core/proof/src/pyset.md",
    "crate": "engine-core",
-   "lines": 499,
-   "sha256": "3a3872f410fa96b4eaa0c922b94eb688eb4f8d22dbb2a361ff2bbc914f849f1f",
+   "lines": 497,
+   "sha256": "ca6a6f21ce8a291c93e483c31c0a9697bc5247f5988b9bf10091e987a918914b",
    "level": "direct-model",
    "lean": [
     "SeedDistinctness.lean",
@@ -1939,8 +1939,8 @@
    "source": "crates/engine-extensions/src/extension.rs",
    "card": "crates/engine-extensions/proof/src/extension.md",
    "crate": "engine-extensions",
-   "lines": 2336,
-   "sha256": "619c60afadaf99afa90e2efc5bc5c3eea47ebbf512762fb3bb4b5c1717b565ba",
+   "lines": 2338,
+   "sha256": "36ae38013e150fb7efc998a432ee8011376811f9d98abb9f5e5e68ba3d89bf1d",
    "level": "partial-model",
    "lean": [
     "GeneralWitnessKernel.lean",
@@ -1963,8 +1963,8 @@
    "source": "crates/engine-extensions/src/extension_gate.rs",
    "card": "crates/engine-extensions/proof/src/extension_gate.md",
    "crate": "engine-extensions",
-   "lines": 3616,
-   "sha256": "cd408754b0759c2067aa55a9f5b4a8f33d15f97e0acc188af5a7dd79565bf01c",
+   "lines": 3622,
+   "sha256": "eb9f3eca9bb3dcc6633260e2eb53af25d0fc2e8781558ebc6b68cde211de471b",
    "level": "partial-model",
    "lean": [
     "UniqueAdmission.lean",
@@ -2008,8 +2008,8 @@
    "source": "crates/engine-extensions/src/general.rs",
    "card": "crates/engine-extensions/proof/src/general.md",
    "crate": "engine-extensions",
-   "lines": 7619,
-   "sha256": "dd255f29b657c1daed1519a26d71c9e224127e51e2fd0c82ee107aa9dedde072",
+   "lines": 8353,
+   "sha256": "a914a17841d44488479d4ff51890669d0332a5345fd75686415d4d144928e9bc",
    "level": "partial-model",
    "lean": [
     "GeneralWitnessKernel.lean"
@@ -2028,8 +2028,8 @@
    "source": "crates/engine-extensions/src/glyph.rs",
    "card": "crates/engine-extensions/proof/src/glyph.md",
    "crate": "engine-extensions",
-   "lines": 1667,
-   "sha256": "76546a3ea05d6001dbf6410264c2d8c693759f412441d949c67d7b8fa5662116",
+   "lines": 1668,
+   "sha256": "7d3c28cb32e185eea7335e85dc2864cb5646ca68c5a8b4d2c7d4f7759b05a89d",
    "level": "partial-model",
    "lean": [
     "GlyphDirect.lean",
@@ -2073,8 +2073,8 @@
    "source": "crates/engine-extensions/src/lang_v4.rs",
    "card": "crates/engine-extensions/proof/src/lang_v4.md",
    "crate": "engine-extensions",
-   "lines": 3913,
-   "sha256": "a21912e13b0b3fc9bee5e650c764078f00c079e6ff6f5f23c805232da39ef2c6",
+   "lines": 4026,
+   "sha256": "f1116d36c5ffc4f829cf3e14898c896f65dadaf9d7209f5e7e16c28a1964dff0",
    "level": "empirical-only",
    "lean": [],
    "capability": "Language-branch v5 redesign (2026-12-28) replacing v4 semantics under legacy registered names (noise-channel-v4, mixed-language-v4, crosslingual-invariance-v4, noise-distort-letter-v4): meaning-dependent composition — fresh operator definitions as small natural-language programs (base rule + exception/negation/quantifier scope + quantified adjustment + optional negated contrast/distractor, shuffled clauses), shuffled-sentence discourse with ordinal/relational application order, negated decoys; certificate re-checks from prompt only that semantic features are active. Named gate baselines: component-blind phrase table, keyword-slot positional, base-only, mention-order, negation-blind, v4 partial-ignore/MAP/copy/constant. All four diagnostic, headline=false. File grew 2287->3913 lines; card's 'v4 fresh lexicon/composed ops' describes the killed design (component-blind parser scored 400/400)",
@@ -2130,7 +2130,7 @@
    "card": "crates/engine-extensions/proof/src/mosaic.md",
    "crate": "engine-extensions",
    "lines": 5249,
-   "sha256": "9d6f2310358caae387272cbe8bc0c4fd2d6efb99117367f40963d76162c265e8",
+   "sha256": "c77881eae632c75f51c4e820e2cf985db8f28da4fd2f6675885a10ad08c5e58e",
    "level": "partial-model",
    "lean": [
     "MosaicExplosion.lean",
@@ -2151,7 +2151,7 @@
    "card": "crates/engine-extensions/proof/src/nested.md",
    "crate": "engine-extensions",
    "lines": 2741,
-   "sha256": "a91fedff46c66a761d838b21dbbdbe3d46fda47ee55cacbbf7525835d6e8a758",
+   "sha256": "e90aaf5e358e8e75d360a5b15a1396b092c2a96e4885257aee451373f48979ee",
    "level": "partial-model",
    "lean": [
     "NestedAttack.lean",
@@ -2192,8 +2192,8 @@
    "source": "crates/engine-extensions/src/relational.rs",
    "card": "crates/engine-extensions/proof/src/relational.md",
    "crate": "engine-extensions",
-   "lines": 7321,
-   "sha256": "418b92c292518f7bf0223641a6f342aa5fbddbb6afdeff5e176a911a60e11dd3",
+   "lines": 7339,
+   "sha256": "9d736a732f8a3fd2593dcbd6b7ed29502d6a984080eaa42be4bb0bd125a7ff1e",
    "level": "partial-model",
    "lean": [
     "RelationalRules.lean",
@@ -2207,7 +2207,7 @@
     "sh lean/build.sh",
     "cargo run --locked -p mizan-gates-a --bin check_proof_map"
    ],
-   "functions": 126,
+   "functions": 125,
    "declared_test_marker_lines": 37
   },
   {
@@ -2360,8 +2360,8 @@
    "source": "crates/engine-text/src/compositional.rs",
    "card": "crates/engine-text/proof/src/compositional.md",
    "crate": "engine-text",
-   "lines": 3287,
-   "sha256": "13ec42df6b1279c537bd01f17d9288705e6d1e7d5f1c773850680a37266d597e",
+   "lines": 3289,
+   "sha256": "7724e1cc5e007ca6435fcf34b7757d9457f32abeea5939e16b42500901910bed",
    "level": "partial-model",
    "lean": [
     "Infinitude.lean",
@@ -2404,8 +2404,8 @@
    "source": "crates/engine-text/src/description.rs",
    "card": "crates/engine-text/proof/src/description.md",
    "crate": "engine-text",
-   "lines": 1437,
-   "sha256": "a666ed08e27e5338de8a2f2c14c1989864627fb83af645b7ff12c1ab1c859086",
+   "lines": 1436,
+   "sha256": "17336ab7959c3fd915501d481dcf162e3515b1ef9a63da066923ca555cca7d2d",
    "level": "partial-model",
    "lean": [
     "DescriptionEconomy.lean",
@@ -2425,8 +2425,8 @@
    "source": "crates/engine-text/src/dsl.rs",
    "card": "crates/engine-text/proof/src/dsl.md",
    "crate": "engine-text",
-   "lines": 3557,
-   "sha256": "b97996ef70ee037038f3e8d4a2a55e0c745bd8aa088a06adcb34056cb21eb13d",
+   "lines": 3556,
+   "sha256": "ed08921de040eb7500920308b40b3744d5c19a65244b97826c0054247007a6a1",
    "level": "partial-model",
    "lean": [
     "DescriptionDSL.lean"
@@ -2445,8 +2445,8 @@
    "source": "crates/engine-text/src/lib.rs",
    "card": "crates/engine-text/proof/src/lib.md",
    "crate": "engine-text",
-   "lines": 28,
-   "sha256": "e2249f0d30c08bb2930c7f4a45a229f444d039c5a4b4cea16080dfe7b5ce7a16",
+   "lines": 29,
+   "sha256": "d5ef5c01bdf2af53b89e36c4a0cc6c6e33cae949211f3e0f247d15e1ccb97176",
    "level": "interface-only",
    "lean": [],
    "capability": "Crate boundary/responsibility documentation; no independent theorem",
@@ -2568,7 +2568,7 @@
    "card": "crates/engine-uniqueness/proof/src/propagate.md",
    "crate": "engine-uniqueness",
    "lines": 2657,
-   "sha256": "7229204cb899d9c25e715aad673e80bc3fba6d605a19a66f29332bc4c58b71ed",
+   "sha256": "516b6766e7d49a4d85cf865d9331284351edc49fe9a2ea7783ee4fa758e38cfe",
    "level": "partial-model",
    "lean": [
     "Propagation.lean",
@@ -2712,8 +2712,8 @@
    "source": "crates/engine-verify/tests/parser_correspondence.rs",
    "card": "crates/engine-verify/proof/tests/parser_correspondence.md",
    "crate": "engine-verify",
-   "lines": 686,
-   "sha256": "67c4c150cebc8acbaf5a71a19de240508fe4527a2ce6bb35fb9f331f36ece9b9",
+   "lines": 698,
+   "sha256": "e364cce841929b48f409b11a4a9e335dcb7e1867ac27ca6137a95cf384c3ad74",
    "level": "partial-model",
    "lean": [
     "ParserCorrespondenceFortify2.lean"
@@ -2976,15 +2976,18 @@
    "source": "crates/mizan-atlas-tools/src/atlas_fragment12.rs",
    "card": "crates/mizan-atlas-tools/proof/src/atlas_fragment12.md",
    "crate": "mizan-atlas-tools",
-   "lines": 4804,
-   "sha256": "77973259e5219579594f184badff998465f267136e457779fb933db6bbff8edf",
+   "lines": 5081,
+   "sha256": "30165643b66ce5bbbffa9b372078e60f931d20e1aa61d8c7e12696b2c01baab9",
    "level": "empirical-only",
-   "lean": [],
+   "lean": [
+    "AtlasSelfBind.lean"
+   ],
    "capability": "Atlas-general root12 decidable-fragment F12 credit authority (mapped 2026-12-29): conjunctive credit conditions, loud unknown/out-of-fragment, credits_spent always 0, headline pass 0/11 fail 11/11 refused beside every claim",
    "gap": "No Lean mirror claimed for this segment; executable tests/audits only, enumeration completeness not proven beyond enumerated candidates (declared in its scope string); level empirical-only, not upgraded by mapping",
    "verify": [
     "cargo test -p mizan-atlas-tools",
-    "cargo run --locked -p mizan-gates-a --bin check_proof_map"
+    "cargo run --locked -p mizan-gates-a --bin check_proof_map",
+    "cargo run --locked -p mizan-gates-a --bin check_atlas_selfbind"
    ],
    "functions": 94,
    "declared_test_marker_lines": 8
@@ -3013,8 +3016,8 @@
    "source": "crates/mizan-atlas-tools/src/atlas_general_gate.rs",
    "card": "crates/mizan-atlas-tools/proof/src/atlas_general_gate.md",
    "crate": "mizan-atlas-tools",
-   "lines": 34085,
-   "sha256": "15e1b10b5f59d00b80ce2de97c3c175c8fa51543df09c49df5e35e899dc24ff8",
+   "lines": 34806,
+   "sha256": "6fda394325a1ecdb67c6feb5a57f5f844ba229df9875b49a3abc948bf7b56474",
    "level": "empirical-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -3026,8 +3029,8 @@
     "cargo run --locked -p mizan-gates-a --bin check_proof_map",
     "cargo run --locked -p mizan-gates-a --bin check_atlas_selfbind"
    ],
-   "functions": 433,
-   "declared_test_marker_lines": 31
+   "functions": 439,
+   "declared_test_marker_lines": 30
   },
   {
    "source": "crates/mizan-atlas-tools/src/atlas_graph.rs",
@@ -3191,8 +3194,8 @@
    "source": "crates/mizan-atlas-tools/src/bin/atlas_general_gate.rs",
    "card": "crates/mizan-atlas-tools/proof/src/bin/atlas_general_gate.md",
    "crate": "mizan-atlas-tools",
-   "lines": 1634,
-   "sha256": "6b3c37e5db650ae1ced2f231b2adbddba87f78875406ae92fee8d862fd94c74b",
+   "lines": 1660,
+   "sha256": "c8dadbe55283d532f3e8c3a906e42b7c818a1fa562e5dc22c4f63c7c33c5c4be",
    "level": "interface-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -3311,8 +3314,8 @@
    "source": "crates/mizan-atlas-tools/src/json.rs",
    "card": "crates/mizan-atlas-tools/proof/src/json.md",
    "crate": "mizan-atlas-tools",
-   "lines": 616,
-   "sha256": "f3c0ff70451b09ee925257603fecca5dc9cc395c8248469113fe562aa816c1fb",
+   "lines": 613,
+   "sha256": "46679ce71fcd323d4fb1dd41c7144e3e9d5fc19514619f995f5c250599e03e2a",
    "level": "interface-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -3331,8 +3334,8 @@
    "source": "crates/mizan-atlas-tools/src/lib.rs",
    "card": "crates/mizan-atlas-tools/proof/src/lib.md",
    "crate": "mizan-atlas-tools",
-   "lines": 63,
-   "sha256": "c99834cb4b0d7c6e6be779d7311cdbfbdac05ffa96c9c3f600415d20c48c3961",
+   "lines": 99,
+   "sha256": "4532dc4f8f96a8f56b03f022cfb2707df42cbe9ff111ba4f0c10a13a44c6bfa8",
    "level": "interface-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -3351,8 +3354,8 @@
    "source": "crates/mizan-atlas-tools/src/py.rs",
    "card": "crates/mizan-atlas-tools/proof/src/py.md",
    "crate": "mizan-atlas-tools",
-   "lines": 735,
-   "sha256": "48bd1f795853a864fada5f371881b132f7e9f3029e5620aeeb388505a3e93465",
+   "lines": 2456,
+   "sha256": "727c4c04bbd75de63ce874eb4a215c297f00da866ae612af14f44d4990dfeefe",
    "level": "interface-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -3392,7 +3395,7 @@
    "card": "crates/mizan-atlas-tools/proof/tests/atlas_behavioral_binding.md",
    "crate": "mizan-atlas-tools",
    "lines": 3041,
-   "sha256": "da7375a384772707125e5360518447929d4ab61172a90036a6c927390d8c636e",
+   "sha256": "0185f6ee18073bca18369cd48e049683f08f4e81f8198d7895b14c62a6ccb401",
    "level": "empirical-only",
    "lean": [
     "AtlasBehavioralBinding.lean",
@@ -3433,14 +3436,17 @@
    "card": "crates/mizan-atlas-tools/proof/tests/atlas_depth16_targets.md",
    "crate": "mizan-atlas-tools",
    "lines": 83,
-   "sha256": "4998d567cf82103c2cf8f786b161e441e4bf5a13eea23f86ffe158882dcd3eea",
+   "sha256": "a5947217f10c7ef0f643a44b0f292e4d291c0e8a814aba1b9388a0583a8722fb",
    "level": "empirical-only",
-   "lean": [],
+   "lean": [
+    "AtlasSelfBind.lean"
+   ],
    "capability": "Co-authored targeted tests rung atlasdepth16 (mapped 2026-12-29): one direct-call test per selected uncovered target with concrete expected literal; header records B3 fails honestly, nothing counted progress",
    "gap": "Tests only; no theorem claim; selection pool supplied 3 targets against 68 required per header",
    "verify": [
     "cargo test -p mizan-atlas-tools",
-    "cargo run --locked -p mizan-gates-a --bin check_proof_map"
+    "cargo run --locked -p mizan-gates-a --bin check_proof_map",
+    "cargo run --locked -p mizan-gates-a --bin check_atlas_selfbind"
    ],
    "functions": 3,
    "declared_test_marker_lines": 3
@@ -3449,8 +3455,8 @@
    "source": "crates/mizan-atlas-tools/tests/atlas_general_gate_cli.rs",
    "card": "crates/mizan-atlas-tools/proof/tests/atlas_general_gate_cli.md",
    "crate": "mizan-atlas-tools",
-   "lines": 505,
-   "sha256": "bb6e9a33d404ae1ce3357054be2af049a98e96f413a447e975deedd8b6a92141",
+   "lines": 538,
+   "sha256": "c3869632a6e837cf7cd73ea691fb4231971e7de5abd0f7e42f343bf95cbc6f5b",
    "level": "empirical-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -3469,8 +3475,8 @@
    "source": "crates/mizan-atlas-tools/tests/atlas_general_gate_oracle.rs",
    "card": "crates/mizan-atlas-tools/proof/tests/atlas_general_gate_oracle.md",
    "crate": "mizan-atlas-tools",
-   "lines": 5634,
-   "sha256": "c6bf418faa74cb379fb61ec061aa99534a7919c7b9ffc3e1f8857c73a3b41a36",
+   "lines": 6539,
+   "sha256": "b2a8fee5f8d78d55ddd446dafe7f0314c1318e0f6e57ee1f10a9ed8ba76394d7",
    "level": "empirical-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -3489,8 +3495,8 @@
    "source": "crates/mizan-atlas-tools/tests/atlas_obligations.rs",
    "card": "crates/mizan-atlas-tools/proof/tests/atlas_obligations.md",
    "crate": "mizan-atlas-tools",
-   "lines": 1122,
-   "sha256": "d63e067d104c221aeed20931396e6baa7c19b627a0dd8e2c603fc88f95603aac",
+   "lines": 1368,
+   "sha256": "1862f37718fa8388cc95149dbf4c296f749992a8be24de3174014c5d839fc4c8",
    "level": "empirical-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -3502,15 +3508,15 @@
     "cargo run --locked -p mizan-gates-a --bin check_proof_map",
     "cargo run --locked -p mizan-gates-a --bin check_atlas_selfbind"
    ],
-   "functions": 67,
-   "declared_test_marker_lines": 54
+   "functions": 84,
+   "declared_test_marker_lines": 70
   },
   {
    "source": "crates/mizan-atlas-tools/tests/atlas_obligations_lib.rs",
    "card": "crates/mizan-atlas-tools/proof/tests/atlas_obligations_lib.md",
    "crate": "mizan-atlas-tools",
-   "lines": 135,
-   "sha256": "3971c2a0b31e23808d37d25bde454e6eec4e67734ba77a5080220eeb00b7ee03",
+   "lines": 136,
+   "sha256": "43acb68b9d84464727fe3eb01afe3060dce302eeec2e82706a9e8bce20268fa0",
    "level": "empirical-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -3529,8 +3535,8 @@
    "source": "crates/mizan-atlas-tools/tests/atlas_obligations_rung2.rs",
    "card": "crates/mizan-atlas-tools/proof/tests/atlas_obligations_rung2.md",
    "crate": "mizan-atlas-tools",
-   "lines": 3151,
-   "sha256": "a2aac442e0d2d9c03ff4bf9dd91f41cf9d194d26ef27d803e38660870ff5a643",
+   "lines": 3272,
+   "sha256": "87456ca7e62d5274d3f9eccb4d23558939134f05b5e2581edd1421e24ba9cbfc",
    "level": "empirical-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -3549,8 +3555,8 @@
    "source": "crates/mizan-atlas-tools/tests/atlas_partition_binding.rs",
    "card": "crates/mizan-atlas-tools/proof/tests/atlas_partition_binding.md",
    "crate": "mizan-atlas-tools",
-   "lines": 17392,
-   "sha256": "c7e02843038bfba4bb997059f3b2466bb94fa27d2ada8b382dc7c18ab921bed6",
+   "lines": 17388,
+   "sha256": "b7b344b0134c89384ae3dcfae60ab457393bb61ab643820d2fd9416c19fd2e34",
    "level": "empirical-only",
    "lean": [
     "AtlasPartitionBinding.lean",
@@ -3589,8 +3595,8 @@
    "source": "crates/mizan-atlas-tools/tests/atlas_scoped_binding.rs",
    "card": "crates/mizan-atlas-tools/proof/tests/atlas_scoped_binding.md",
    "crate": "mizan-atlas-tools",
-   "lines": 1913,
-   "sha256": "5878c581fbdb9379ef9bda4e224f054b78efd3ce61b0ef7e96dbaeb8fca42fee",
+   "lines": 3166,
+   "sha256": "0128e6b62f5ef03fef723cd8208a6afdc36c699de98f36bc9179f2075a79935e",
    "level": "empirical-only",
    "lean": [
     "AtlasScopedBinding.lean",
@@ -3631,7 +3637,7 @@
    "card": "crates/mizan-gates-a/proof/src/axiom_gate.md",
    "crate": "mizan-gates-a",
    "lines": 1293,
-   "sha256": "eb2ff056e917eb00b4b485ccb71918cab2ada4869b813161b867c722b8e30860",
+   "sha256": "e4977176235777bb0d858441adce8220173a0e3d32c627d51d23c1ce405a40db",
    "level": "empirical-only",
    "lean": [],
    "capability": "Checker-hole axiom gate: generated #print axioms for every extracted declaration, fail-closed on sorryAx/undeclared axiom/native_decide outside exact allowlist; full corpus 7885/7885 PASS 2026-12-26",
@@ -3646,8 +3652,8 @@
    "source": "crates/mizan-gates-a/src/bin/atlas_snapshot_bind.rs",
    "card": "crates/mizan-gates-a/proof/src/bin/atlas_snapshot_bind.md",
    "crate": "mizan-gates-a",
-   "lines": 4190,
-   "sha256": "b25d83ca25a3b56f2599a6dd1cd1e438647e3e4761bc2329d30a3cc1fabc1f72",
+   "lines": 4191,
+   "sha256": "c01cc4b2c444c68b4adccd5d7554c4dbebf59b5bc6ef9968371cf63627e7bda2",
    "level": "empirical-only",
    "lean": [],
    "capability": "Atlas snapshot binding tool (rungs atlasdepth14/15, 2026-12-29): content-addressed immutable snapshot of the locked 42-file bound set (36 denominator segments plus 6 bound artifacts), verify and integrate-check against a named fingerprint with tamper/drift classes refused by name, deterministic obligation-candidate generation from snapshot bytes only with call-graph-guided test selection (distance 1 or 2 through a unique-leaf intermediate, duplicate leaves never guessed, up to one planted mutation per enumerated class per fn), and verify-flips mechanically deriving the counted flip set from candidate/flip records and per-leg output files, refusing forged-id, survivor-as-counted, equivalent-mutant, renamed-duplicate, unflipped, compile-error-as-fail, cap-exceeded, duplicate-record, hash-mismatch and baseline-excluded-counted records by name; std-only, fail-closed, external_anchor null pending Mohamed, headline pass 0/11 fail 11/11 refused",
@@ -3663,8 +3669,8 @@
    "source": "crates/mizan-gates-a/src/bin/check_atlas_selfbind.rs",
    "card": "crates/mizan-gates-a/proof/src/bin/check_atlas_selfbind.md",
    "crate": "mizan-gates-a",
-   "lines": 2703,
-   "sha256": "3bf472955d44ba57d5975123d791d3ab34aaaef1ac298cdbe790d5d2b6c0e8ef",
+   "lines": 2707,
+   "sha256": "8b0a4c3fe651b99e1a7bb5c4c974a257a41ea01d19b5897face33145edbbd261",
    "level": "interface-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -3698,8 +3704,8 @@
    "source": "crates/mizan-gates-a/src/bin/check_organization.rs",
    "card": "crates/mizan-gates-a/proof/src/bin/check_organization.md",
    "crate": "mizan-gates-a",
-   "lines": 1212,
-   "sha256": "11b545ddaaa63ef95bba40a1a81b89aa4f4a3532acb15eaa44a2be8ff5b4c5c1",
+   "lines": 1215,
+   "sha256": "d2012706bdec80245665c6b662218ce66d430e237ff0b598307f9c2359d089bf",
    "level": "interface-only",
    "lean": [],
    "capability": "Rust conversion of check_proof_map and check_organization gates; differential-tested vs Python original",
@@ -3715,8 +3721,8 @@
    "source": "crates/mizan-gates-a/src/bin/check_proof_map.rs",
    "card": "crates/mizan-gates-a/proof/src/bin/check_proof_map.md",
    "crate": "mizan-gates-a",
-   "lines": 4906,
-   "sha256": "a483728e84438c9cb2d82336fecc8805a7a1482fbb6a868e570dde0798192e75",
+   "lines": 4922,
+   "sha256": "f438fe82728f44cffced384366c6edb0192c477514789acb61e1ff8d93810df8",
    "level": "empirical-only",
    "lean": [],
    "capability": "Proof-map gate over proof-map/proof-map.json, now including strict whole-manifest schema (unknown/missing/duplicate/wrong-typed keys at top/levels/entry level named FAILs without masking, legacy tests key, schema pinned to integer token 1), card-path containment, declared #[test] marker-line counts, test-denominator lock and stale-hash detection (this review's 29 stale entries). File grew 2261->2991 lines since card; 2026-12-29: semantic mapping enumerates atlas_fragment12.rs and atlas_depth16_targets.rs as empirical-only with no Lean claim",
@@ -3749,8 +3755,8 @@
    "source": "crates/mizan-gates-a/tests/atlas_obligations.rs",
    "card": "crates/mizan-gates-a/proof/tests/atlas_obligations.md",
    "crate": "mizan-gates-a",
-   "lines": 410,
-   "sha256": "46b6a5f04652420b21c22816b3264c7174f7f50b2a67be1bc13360721571d1b9",
+   "lines": 412,
+   "sha256": "200e015cc27bc509b62973571ebe41970a1117dc2343e6a1f815d80a560f303b",
    "level": "empirical-only",
    "lean": [],
    "capability": "7 rung-1 behavioral obligation tests for Atlas segments 34-36 plus registry mapping check, registered in atlas-obligations.json; reproduce_atlas source compiled via shims",
@@ -3781,8 +3787,8 @@
    "source": "crates/mizan-gates-a/tests/atlas_snapshot_bind.rs",
    "card": "crates/mizan-gates-a/proof/tests/atlas_snapshot_bind.md",
    "crate": "mizan-gates-a",
-   "lines": 738,
-   "sha256": "c3f8a404e8a3978b39ef7f0e30368973795edba7caa40676b8bcd062706e9064",
+   "lines": 783,
+   "sha256": "63823b1a56a7ee8196b071d4136cb21fc949bc6499fcf9906eeea3ec71614869",
    "level": "empirical-only",
    "lean": [],
    "capability": "Integration tests for atlas_snapshot_bind on a synthetic 42-file bound set: honest create/verify/integrate-check, every tamper class refused by name (byte flip, missing, extra, symlink, manifest edit, writable, fingerprint rename, hardlink), drift/missing/symlink live files refused and enumerated, forged external_anchor and shrunk registry refused at create, deterministic call-graph generation byte-identical across runs, and verify-flips honest counted derivation plus forged-record classes refused by name (survivor-as-counted, compile-error-as-fail, unflipped, hash-mismatch, output-hash-mismatch, unknown-id, duplicate-record, renamed-duplicate, forged-id, baseline-excluded-counted); headline pass 0/11 fail 11/11 refused",
@@ -3846,8 +3852,8 @@
    "source": "crates/mizan-gates-a/tests/silent_green.rs",
    "card": "crates/mizan-gates-a/proof/tests/silent_green.md",
    "crate": "mizan-gates-a",
-   "lines": 1857,
-   "sha256": "52d437ffa6726bcb164ed3fcd1246eb927e3c6f77ed404f24b4fba54ce086a44",
+   "lines": 1884,
+   "sha256": "e71419869339e3ddb82eabb737225562cfca9d589c3cc8f12d73399990557105",
    "level": "empirical-only",
    "lean": [],
    "capability": "52 tests: silent-green registry gate scanning .rs under crates/ only, fails loudly on named forms only (short-reason ignore attributes, empty/print-only bodies, unregistered skips etc. per header)",
@@ -3862,8 +3868,8 @@
    "source": "crates/mizan-publish-tools/src/audit.rs",
    "card": "crates/mizan-publish-tools/proof/src/audit.md",
    "crate": "mizan-publish-tools",
-   "lines": 655,
-   "sha256": "c73d8a797838529d34cc5f1e9c4e9cf0d4767a7d5f72e7e8b1fb815dd87d5913",
+   "lines": 660,
+   "sha256": "8deb3de6bab51a4c81bf8c59d40ae44ea796d1aabea7df2b5771a8925612977c",
    "level": "empirical-only",
    "lean": [],
    "capability": "Publish audit library: port of audit_claims audit()/compute_facts() (path publish_corrections calls before any write), incl. declared #[test] marker-line counting with named residuals; differential-tested vs Python original. File grew 553->655 lines",
@@ -4171,7 +4177,7 @@
    "card": "crates/mizan-small-tools/proof/src/bin/bayes_calibration_check.md",
    "crate": "mizan-small-tools",
    "lines": 26,
-   "sha256": "a31e20b47a715b9767f5af5affd8c6578cb9863ad54c05e5c5c39b9ad10b7d8f",
+   "sha256": "6d6a6b0f5945f179b7c128c8471e71c3ed4b7d3ec3b040fb508d8e776f0bbd75",
    "level": "interface-only",
    "lean": [],
    "capability": "Small Python tools converted to Rust (next31); differential vs Python, one declared float last-digit case",
@@ -4188,7 +4194,7 @@
    "card": "crates/mizan-small-tools/proof/src/bin/difficulty_calibration.md",
    "crate": "mizan-small-tools",
    "lines": 57,
-   "sha256": "58af258701ae041e6931a2be313a26cf50c1e7dddf1d4ac8244e79bbe9396283",
+   "sha256": "afd5080ed5f7cc3190fe37743f93032cd5c117cee41870edd11cc7b1e5f7de8b",
    "level": "interface-only",
    "lean": [],
    "capability": "Small Python tools converted to Rust (next31); differential vs Python, one declared float last-digit case",
@@ -4205,7 +4211,7 @@
    "card": "crates/mizan-small-tools/proof/src/bin/independent_reproduction.md",
    "crate": "mizan-small-tools",
    "lines": 52,
-   "sha256": "83d40db690a7d3e4f984fd8e690910407c19c7143dfe557c6cd16f3703f701b5",
+   "sha256": "7281a398b796d020dad67534d65f5b7507d25b746c087d6e37553c45b86baac1",
    "level": "interface-only",
    "lean": [],
    "capability": "Small Python tools converted to Rust (next31); differential vs Python, one declared float last-digit case",
@@ -4222,7 +4228,7 @@
    "card": "crates/mizan-small-tools/proof/src/bin/infer_calibration_check.md",
    "crate": "mizan-small-tools",
    "lines": 28,
-   "sha256": "cbfbe89acb96ad9a00cfecb9544ca98572c88b136f0c13adbdc2eec2178667c5",
+   "sha256": "119f4eb7dc38380ff774a958d83b10cebaf621e966d25017d09558fe1d12d472",
    "level": "interface-only",
    "lean": [],
    "capability": "Small Python tools converted to Rust (next31); differential vs Python, one declared float last-digit case",
@@ -4239,7 +4245,7 @@
    "card": "crates/mizan-small-tools/proof/src/bin/k_remaining_local_audit.md",
    "crate": "mizan-small-tools",
    "lines": 38,
-   "sha256": "f40964b5e14d23213f76bf62c1f5fcc2f6ecd0892cc7159055529d2add1d1655",
+   "sha256": "7b21d0138a55162e328310e0dd112fcf7c6129ea4a01cb639dcdf0150afb14d8",
    "level": "interface-only",
    "lean": [],
    "capability": "Small Python tools converted to Rust (next31); differential vs Python, one declared float last-digit case",
@@ -4255,8 +4261,8 @@
    "source": "crates/mizan-small-tools/src/bin/read_leg.rs",
    "card": "crates/mizan-small-tools/proof/src/bin/read_leg.md",
    "crate": "mizan-small-tools",
-   "lines": 204,
-   "sha256": "ea1253e2128b6fe2a02299a72b294b4644a8cd9870495337ad25ae6a2f016cd7",
+   "lines": 201,
+   "sha256": "cde5b2cbb0b4d2f03e8f8cc0dd95a95ec904ebda2d8bc64128a9f2db5211f477",
    "level": "interface-only",
    "lean": [],
    "capability": "READ leg for independent reproduction via Rust engine crates (next31)",
@@ -4273,7 +4279,7 @@
    "card": "crates/mizan-small-tools/proof/src/bin/reproduce_atlas.md",
    "crate": "mizan-small-tools",
    "lines": 128,
-   "sha256": "47725582f89a46c942f0a0031bb2daa457ba108233395e2871ee2ef85dde5909",
+   "sha256": "c7af458bcbed68f0200013ddca8ce72c30dfd515d40600942e02a5e918712fef",
    "level": "interface-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -4310,7 +4316,7 @@
    "card": "crates/mizan-small-tools/proof/src/difficulty.md",
    "crate": "mizan-small-tools",
    "lines": 847,
-   "sha256": "c318e738de0deb720fb5aa66c0fb462117ad7ae52836358e6e29b114ab0eeb9e",
+   "sha256": "1a3d757d48a4b212617cfc9eff5f3a257987a5df7cd14dded33d6537fbe6189b",
    "level": "interface-only",
    "lean": [],
    "capability": "Small Python tools converted to Rust (next31); differential vs Python, one declared float last-digit case",
@@ -4326,8 +4332,8 @@
    "source": "crates/mizan-small-tools/src/independent.rs",
    "card": "crates/mizan-small-tools/proof/src/independent.md",
    "crate": "mizan-small-tools",
-   "lines": 2670,
-   "sha256": "09a8542479452c7aa3286cb6613af9b50e77b0e3e92f3458d40a014cb4fa468e",
+   "lines": 2665,
+   "sha256": "ef2f69dd6fa4d31adba6577fc172eeeb20eb0bd76f0836f63f8b7dd87506e330",
    "level": "interface-only",
    "lean": [],
    "capability": "Small Python tools converted to Rust (next31); differential vs Python, one declared float last-digit case",
@@ -4361,7 +4367,7 @@
    "card": "crates/mizan-small-tools/proof/src/k_audit.md",
    "crate": "mizan-small-tools",
    "lines": 673,
-   "sha256": "9089ddd50a3b0dd8cbd5fd15dd7f1f9a3c509d1367d8c4761cf6f25e7d894a0b",
+   "sha256": "5d3b3bf470aff3d9c4530e763f5d42a5876c6c6dedeca38306e16db29d253337",
    "level": "interface-only",
    "lean": [],
    "capability": "Small Python tools converted to Rust (next31); differential vs Python, one declared float last-digit case",
@@ -4395,7 +4401,7 @@
    "card": "crates/mizan-small-tools/proof/src/reproduce_atlas.md",
    "crate": "mizan-small-tools",
    "lines": 305,
-   "sha256": "d74f5c67825f36bfd95ac699171ef3e70404b6e293788ea792dabd66b1e9c604",
+   "sha256": "6ebb92b5ce00a3ccc2505799387ab7b3830b0d9e1371126e785a8b0003d81846",
    "level": "interface-only",
    "lean": [
     "AtlasSelfBind.lean"
@@ -4414,8 +4420,8 @@
    "source": "crates/mizan-small-tools/tests/ported.rs",
    "card": "crates/mizan-small-tools/proof/tests/ported.md",
    "crate": "mizan-small-tools",
-   "lines": 1004,
-   "sha256": "8f6cf0e3a849b43a67d56086ace8d8f7bdfa0337b1e7c7e11e5bede3a9258dbf",
+   "lines": 995,
+   "sha256": "6972ac99ef7ae1529db327390d99610098eb3fe18691bba6cc23e665395a874f",
    "level": "empirical-only",
    "lean": [],
    "capability": "Small Python tools converted to Rust (next31); differential vs Python, one declared float last-digit case",
@@ -4432,7 +4438,7 @@
    "card": "crates/mizan-tools-shared/proof/src/argparse.md",
    "crate": "mizan-tools-shared",
    "lines": 1036,
-   "sha256": "1613c8adcd41edea007998cb0cd0887bfe142b9d9fe0a115f7158b3e06f5cc99",
+   "sha256": "71d9796d2a4e42b30e084818f62aef988983e6b1bc49f3dca06f5d939247ebb6",
    "level": "interface-only",
    "lean": [],
    "capability": "Shared tool helpers unified (next31 dedup); differential 8055/8055 vs five crate copies",
@@ -4483,7 +4489,7 @@
    "card": "crates/mizan-tools-shared/proof/src/json.md",
    "crate": "mizan-tools-shared",
    "lines": 1624,
-   "sha256": "1463b7cac5d7d583df7608c84e7f092d26b4c8481ba34032de8d2d0402f21d88",
+   "sha256": "7668f08f5cc78ad44f61be5a21291f2c3e3a2d39dc168f10e28f4a0fa44778fe",
    "level": "interface-only",
    "lean": [],
    "capability": "Shared tool helpers unified (next31 dedup); differential 8055/8055 vs five crate copies",
@@ -4533,8 +4539,8 @@
    "source": "crates/mizan-tools-shared/src/regex/mod.rs",
    "card": "crates/mizan-tools-shared/proof/src/regex/mod.md",
    "crate": "mizan-tools-shared",
-   "lines": 1755,
-   "sha256": "3cf5f0a970c8fe3f44f62adb9ec464c8c79ef2782398e728fc5bcb90b1fd7f28",
+   "lines": 1751,
+   "sha256": "77eb71aab2f999672f48717c14633cb488ba4094c8ae461ae137cb8027229b83",
    "level": "empirical-only",
    "lean": [],
    "capability": "Shared backtracking regex engine with Python re semantics (leftmost-first alternation, greedy quantifiers, ^/$ multiline, \\b, character classes, capturing/non-capturing groups), now with fullmatch, find_count, find_iter/for_each_match variants and an explicit-stack matcher (silent-green rung 6 cliff fix). File grew 1216->1755 lines since card",
@@ -4543,15 +4549,15 @@
     "cargo test -p mizan-tools-shared",
     "cargo run --locked -p mizan-gates-a --bin check_proof_map"
    ],
-   "functions": 58,
+   "functions": 57,
    "declared_test_marker_lines": 4
   },
   {
    "source": "crates/mizan-tools-shared/src/regex/publish_state_set.rs",
    "card": "crates/mizan-tools-shared/proof/src/regex/publish_state_set.md",
    "crate": "mizan-tools-shared",
-   "lines": 540,
-   "sha256": "d82ebb8c23c814b93f4f3fb6abcd653d273120992d56811160c4ba48c185b562",
+   "lines": 541,
+   "sha256": "bb0c81ab2eecf09e6496a77f1706ce935b33f354c994c3ae61c422b4eb07aa15",
    "level": "interface-only",
    "lean": [],
    "capability": "Shared tool helpers unified (next31 dedup); differential 8055/8055 vs five crate copies",

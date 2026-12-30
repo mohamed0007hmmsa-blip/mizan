@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-small-tools/src/bin/k_remaining_local_audit.rs` (38 lines, 1 functions, 0 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-small-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `f40964b5e14d23213f76bf62c1f5fcc2f6ecd0892cc7159055529d2add1d1655`
+- **Source SHA-256 at classification:** `7b21d0138a55162e328310e0dd112fcf7c6129ea4a01cb639dcdf0150afb14d8`
 
 ## Canonical Lean file(s)
 

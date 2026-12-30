@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-tools-shared/src/json.rs` (1624 lines, 82 functions, 0 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-tools-shared`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `1463b7cac5d7d583df7608c84e7f092d26b4c8481ba34032de8d2d0402f21d88`
+- **Source SHA-256 at classification:** `7668f08f5cc78ad44f61be5a21291f2c3e3a2d39dc168f10e28f4a0fa44778fe`
 
 ## Canonical Lean file(s)
 

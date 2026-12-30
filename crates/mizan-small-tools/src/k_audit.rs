@@ -21,7 +21,7 @@ fn contains(hay: &str, needle: &str) -> bool {
 /// Pattern `a[-_ ]b` style: prefix, one of -_ or space, suffix.
 fn sep_contains(hay: &str, prefix: &str, suffix: &str) -> bool {
     for sep in ['-', '_', ' '] {
-        if hay.contains(&format!("{}{}{}", prefix, sep, suffix)) {
+        if hay.contains(&format!("{prefix}{sep}{suffix}")) {
             return true;
         }
     }
@@ -201,7 +201,7 @@ pub fn overlap_report(run_dir: &Path, names: &[(&str, &str)]) -> Value {
 
 pub fn struct_fields(source: &str, struct_name: &str) -> Vec<String> {
     // re.search(rf"pub struct {name} \{{(.*?)\n\}}", source, re.S)
-    let needle = format!("pub struct {} {{", struct_name);
+    let needle = format!("pub struct {struct_name} {{");
     let start = match source.find(&needle) {
         Some(i) => i + needle.len(),
         None => return Vec::new(),

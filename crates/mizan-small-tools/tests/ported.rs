@@ -46,10 +46,7 @@ fn approx(v: &Value, want: f64, places: i32) {
     let got = v.as_f64().unwrap();
     assert!(
         (got - want).abs() < 0.5 * 10f64.powi(-places),
-        "got {} want {} ({} places)",
-        got,
-        want,
-        places
+        "got {got} want {want} ({places} places)"
     );
 }
 fn int(v: &Value) -> i64 {
@@ -243,7 +240,7 @@ fn difficulty_noise_ladder_counts() {
         "runs/noise-ladder-sol-20261218.jsonl",
     ] {
         let (_, counts) = load_scored(&root().join(rel)).unwrap();
-        assert_eq!(int(counts.get("scored_deduped").unwrap()), 40, "{}", rel);
+        assert_eq!(int(counts.get("scored_deduped").unwrap()), 40, "{rel}");
     }
 }
 
@@ -513,26 +510,22 @@ fn ir_semantic_spec_regenerates_from_saved_inputs() {
         assert_eq!(
             r.get("status").unwrap().as_str(),
             Some("regenerated"),
-            "{}",
-            tid
+            "{tid}"
         );
         assert_eq!(
             r.get("ideal_identical").unwrap(),
             &Value::Bool(true),
-            "{}",
-            tid
+            "{tid}"
         );
         assert_eq!(
             r.get("prompt_identical").unwrap(),
             &Value::Bool(true),
-            "{}",
-            tid
+            "{tid}"
         );
         assert_eq!(
             r.get("answer_text_identical").unwrap(),
             &Value::Bool(true),
-            "{}",
-            tid
+            "{tid}"
         );
         let prompt = task.get("prompt").unwrap().as_str().unwrap();
         assert!(!prompt.contains("semantic_spec"));
@@ -577,8 +570,7 @@ fn ir_semantic_spec_wrong_missing_invalid_inputs() {
         assert_eq!(
             r.get("status").unwrap().as_str(),
             Some("refused-by-current-gate"),
-            "{}",
-            spec
+            "{spec}"
         );
     }
 }
@@ -850,8 +842,7 @@ fn ir_extension_missing_fields_labelled_not_passed() {
                 .unwrap()
                 .as_str(),
             Some("non-regenerable-from-task-file"),
-            "{}",
-            key
+            "{key}"
         );
     }
     let mut bad = saved.clone();
@@ -946,7 +937,7 @@ fn ir_read_canonical_saved_and_verified() {
         assert!(!prompt.contains(field));
     }
     let mut t = saved.clone();
-    t.set("canonical_description", Value::Str(format!("{}X", canon)));
+    t.set("canonical_description", Value::Str(format!("{canon}X")));
     assert_eq!(
         regen_read_task(&ctx, &t)
             .get("canonical_description_identical")
