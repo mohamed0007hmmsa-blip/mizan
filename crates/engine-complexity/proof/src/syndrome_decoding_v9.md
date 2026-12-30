@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/src/syndrome_decoding_v9.rs` (2388 lines, 61 functions, 5 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `bounded-formal` — Bounded harness/model evidence; rerun required
-- **Source SHA-256 at classification:** `4354940981c98a02dc2320ca86a4b9508651acd0fdbe570faa0c276d6fd2ccba`
+- **Source SHA-256 at classification:** `be2324a0c1c58d49acda9c4285511a6a67f41fbc01f21de0b47f06e4bf976b4b`
 
 ## Canonical Lean file(s)
 

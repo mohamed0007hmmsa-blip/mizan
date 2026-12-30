@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-audit/src/stereotypy.rs` (1449 lines, 51 functions, 9 declared #[test] marker lines at snapshot (not a test count, not a bound))
+- **Segment:** `crates/engine-audit/src/stereotypy.rs` (1447 lines, 51 functions, 9 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-audit`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `cb4c2118885669abc5cc276bb77714b9d94679b2e7f8536b30cde10640259777`
+- **Source SHA-256 at classification:** `c69cd5774271387482c8dec2bad07554eca1c63d0f5ef3e2e5dc7a97a0f3f9f7`
 
 ## Canonical Lean file(s)
 

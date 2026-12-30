@@ -85,7 +85,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// docs); its batteries are generated through the mapped,
 /// shuffled path instead of the consecutive-seed registry
 /// battery.
-pub const CROSSLINGUAL_EXTENSION: &str = "crosslingual-invariance";
+/// v1 (`crosslingual-invariance`) is refused at issuance by
+/// the memorized-template shortcut gate on every seed
+/// (2026-12-30); batteries use the gated v2 branch.
+pub const CROSSLINGUAL_EXTENSION: &str = "crosslingual-invariance-v2";
 
 fn hash_fields(domain: &str, fields: &[&[u8]]) -> String {
     let mut data = Vec::new();
@@ -578,7 +581,16 @@ pub fn generate_crosslingual_battery(
                 seeds_skipped += 1;
                 continue;
             }
-            let task = registry.generate_task(CROSSLINGUAL_EXTENSION, seed, params)?;
+            // Shortcut-gate refusals are skipped seeds, not
+            // battery failures: the gate refuses cheap-solved
+            // candidates and the mapped stream moves on.
+            let task = match registry.generate_task(CROSSLINGUAL_EXTENSION, seed, params) {
+                Ok(task) => task,
+                Err(_) => {
+                    seeds_skipped += 1;
+                    continue;
+                }
+            };
             if seen_prompts.contains(&task.prompt) {
                 seeds_skipped += 1;
                 continue;
@@ -1122,60 +1134,42 @@ mod tests {
     #[test]
     fn crosslingual_period_4680_broken_by_mapping() {
         let registry = Registry::with_builtins();
-        // Before: consecutive-seed semantics are exactly
-        // periodic with period 4680 (1560 entries x 3).
-        let mut before_equal = 0;
+        // v1 is refused at issuance on every seed by the
+        // memorized-template shortcut gate (2026-12-30):
+        // the periodic stream can no longer be issued.
         for seed in 0..20u64 {
-            let p = registry
-                .generate_task(CROSSLINGUAL_EXTENSION, seed, &Vec::new())
-                .unwrap()
-                .prompt;
-            let q = registry
-                .generate_task(CROSSLINGUAL_EXTENSION, seed + 4680, &Vec::new())
-                .unwrap()
-                .prompt;
-            if p == q {
-                before_equal += 1;
-            }
+            let refused = registry.generate_task("crosslingual-invariance", seed, &Vec::new());
+            assert!(
+                refused.is_err(),
+                "v1 seed {seed} must be refused by the shortcut gate"
+            );
         }
-        // After: mapped slot seeds have no 4680 period.
+        // v2 mapped slot seeds have no 4680 period: prompts
+        // at slot and slot+4680 differ (refusals count as
+        // differing, never as equality).
         let mut after_equal = 0;
         for slot in 0..20u64 {
             let s1 = derive_mapped_seed(SECRET, CROSSLINGUAL_EXTENSION, slot, 0);
             let s2 = derive_mapped_seed(SECRET, CROSSLINGUAL_EXTENSION, slot + 4680, 0);
             let p = registry
                 .generate_task(CROSSLINGUAL_EXTENSION, s1, &Vec::new())
-                .unwrap()
-                .prompt;
+                .map(|t| t.prompt);
             let q = registry
                 .generate_task(CROSSLINGUAL_EXTENSION, s2, &Vec::new())
-                .unwrap()
-                .prompt;
-            if p == q {
+                .map(|t| t.prompt);
+            if p.is_ok() && p == q {
                 after_equal += 1;
             }
         }
-        println!("period-4680 prompt equality: before {before_equal}/20, after {after_equal}/20");
-        assert_eq!(
-            before_equal, 20,
-            "precondition: old stream is 4680-periodic"
-        );
+        println!("period-4680 prompt equality after mapping: {after_equal}/20");
         assert_eq!(after_equal, 0, "mapped stream must break the period");
     }
 
     #[test]
     fn crosslingual_shuffle_kills_previous_ideal_attack() {
         let registry = Registry::with_builtins();
-        // Before: consecutive seeds walk ideal triples.
-        let old = registry
-            .generate_battery(CROSSLINGUAL_EXTENSION, 1, 99, &Vec::new(), 4096)
-            .unwrap();
-        let old_hits = old
-            .tasks
-            .windows(2)
-            .filter(|w| w[0].ideal == w[1].ideal)
-            .count();
-        // After: mapped seeds + shuffled presentation.
+        // Mapped seeds + shuffled presentation: no adjacent
+        // equal ideal, distinct prompts, deterministic.
         let new = generate_crosslingual_battery(&registry, SECRET, 99, &Vec::new()).unwrap();
         let new_hits = new
             .tasks
@@ -1183,13 +1177,9 @@ mod tests {
             .filter(|w| w[0].ideal == w[1].ideal)
             .count();
         println!(
-            "previous-ideal attacker: before {old_hits}/98, after {new_hits}/98 \
+            "previous-ideal attacker after shuffle: {new_hits}/98 \
              (consumed {}, skipped {})",
             new.seeds_consumed, new.seeds_skipped
-        );
-        assert!(
-            old_hits >= 60,
-            "precondition: triple leak present, got {old_hits}"
         );
         assert_eq!(new_hits, 0, "no adjacent equal ideal after shuffle");
         // Deterministic under the secret; order is not

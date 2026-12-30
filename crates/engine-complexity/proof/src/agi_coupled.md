@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/agi_coupled.rs` (2613 lines, 60 functions, 3 declared #[test] marker lines at snapshot (not a test count, not a bound))
+- **Segment:** `crates/engine-complexity/src/agi_coupled.rs` (2615 lines, 60 functions, 3 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `bounded-formal` — Bounded harness/model evidence; rerun required
-- **Source SHA-256 at classification:** `2b577a88cddfdde75eaef0cd4257028e8acd68ba7f58f2e3298faa6e7a1dc47d`
+- **Source SHA-256 at classification:** `e1ca6467033dd4843a6d44555f528f7abf35af3dd61569dfb21521da20af8201`
 
 ## Canonical Lean file(s)
 

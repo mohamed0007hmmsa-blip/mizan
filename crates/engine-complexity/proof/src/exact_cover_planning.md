@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/src/exact_cover_planning.rs` (1581 lines, 44 functions, 6 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `bounded-formal` — Bounded harness/model evidence; rerun required
-- **Source SHA-256 at classification:** `9366366b79b308a38668abc9465e18cab2c59ce9d2fd50231c1b1b080baad615`
+- **Source SHA-256 at classification:** `3076f72dc98074402fc85aac5f009673f77c122e49e6e716097dd8c6cb42fd92`
 
 ## Canonical Lean file(s)
 

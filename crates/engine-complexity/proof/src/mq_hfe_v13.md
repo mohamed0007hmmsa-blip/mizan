@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/mq_hfe_v13.rs` (3039 lines, 88 functions, 6 declared #[test] marker lines at snapshot (not a test count, not a bound))
+- **Segment:** `crates/engine-complexity/src/mq_hfe_v13.rs` (3108 lines, 88 functions, 6 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `bounded-formal` — Bounded harness/model evidence; rerun required
-- **Source SHA-256 at classification:** `be2bfbb27499dd13e0d498c7d73119928e044e4924b9b92f4f1c412693428983`
+- **Source SHA-256 at classification:** `0126c6d941eac3e72461cac9019e92e842fea3dc4133e7615e69863b586329cd`
 
 ## Canonical Lean file(s)
 

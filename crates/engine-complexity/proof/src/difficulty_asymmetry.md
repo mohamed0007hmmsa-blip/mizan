@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/difficulty_asymmetry.rs` (3014 lines, 82 functions, 17 declared #[test] marker lines at snapshot (not a test count, not a bound))
+- **Segment:** `crates/engine-complexity/src/difficulty_asymmetry.rs` (3013 lines, 82 functions, 17 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `bounded-formal` — Bounded harness/model evidence; rerun required
-- **Source SHA-256 at classification:** `291133ccb9bbb474b3fb14c0688ff6c09a0c0570e2f6432d3a380218e532e8e5`
+- **Source SHA-256 at classification:** `4e35905cb9d93c861863afde4a6fe4a6a0953e9cf6bea2069db82e5e8f615906`
 
 ## Canonical Lean file(s)
 

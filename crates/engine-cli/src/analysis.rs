@@ -920,8 +920,7 @@ fn read_pareto_json(rows: &[Row]) -> String {
         .count();
     if eligible.is_empty() {
         return format!(
-            "{{\"status\":\"no_data\",\"reason\":\"no verdict=1 READ rows with model_length and economy\",\"gated_n\":0,\"excluded_incorrect\":{},\"excluded_missing_lengths\":{},\"frontier\":[]}}",
-            excluded_incorrect, excluded_missing
+            "{{\"status\":\"no_data\",\"reason\":\"no verdict=1 READ rows with model_length and economy\",\"gated_n\":0,\"excluded_incorrect\":{excluded_incorrect},\"excluded_missing_lengths\":{excluded_missing},\"frontier\":[]}}"
         );
     }
     // Nondominated under (minimise model_length, maximise

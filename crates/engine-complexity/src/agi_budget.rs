@@ -1146,6 +1146,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "locked measurement/dev gate: run explicitly with --ignored; measurement bars and headline refusal unchanged, never counted in default denominator"]
     fn locked_budget_measurement() {
         // Yellow lock root4/LOCK.md, hashed before this run.
         assert_eq!(

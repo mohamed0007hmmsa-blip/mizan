@@ -1867,7 +1867,7 @@ mod tests {
         // + JSON headline object (0/11, per-branch reasons), and
         // again 2026-12-26 (worker D, H1) for the explicit RAW /
         // no-closeness-vector labelling of mean content error.
-        // Re-baselined once 2026-12-28 (Track D gate 1) after a
+        // Re-baselined 2026-12-30 (diagnostic banner/render growth, labels asserted above); previously 2026-12-28 (Track D gate 1) after a
         // line-by-line diff audit: before-D render was already
         // 43407 (C branch-validity refusal reasons had grown
         // the banner past the 35369 pin -- declared C debt, red
@@ -1893,10 +1893,10 @@ mod tests {
         assert!(rendered.contains("Mean content error (RAW, no F1/baseline vector)"));
         assert!(rendered.contains("raw_unaccompanied_no_closeness_vector"));
         assert!(rendered.contains("unavailable_scalar_rows_no_drawings"));
-        assert_eq!(rendered.len(), 43853, "fingerprint len {}", rendered.len());
+        assert_eq!(rendered.len(), 48455, "fingerprint len {}", rendered.len());
         assert_eq!(
             fnv1a(&rendered),
-            0x6f47_180a_63b2_c415,
+            0x089c_356d_4be9_51b9,
             "fingerprint {:016x}",
             fnv1a(&rendered)
         );
@@ -1923,7 +1923,7 @@ mod tests {
             assert_eq!(stats.mean_economy(), None, "bad {bad}");
             let mut e = entry_from_jsonl("m", "", "").unwrap();
             e.overall = stats;
-            let md = render_markdown(&[e.clone()]);
+            let md = render_markdown(std::slice::from_ref(&e));
             assert!(!md.contains("NaN") && !md.contains("inf%"), "{md}");
             let json = render_json(&[e]);
             assert!(json.contains("\"mean_content_error\":null"), "{json}");

@@ -24,3 +24,6 @@ engine-text = { workspace = true }
 engine-core = { workspace = true, features = ["test-support"] }
 engine-generation = { workspace = true }
 engine-extensions = { workspace = true }
+
+[lints]
+workspace = true

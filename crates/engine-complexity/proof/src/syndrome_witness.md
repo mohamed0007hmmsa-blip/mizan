@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/src/syndrome_witness.rs` (1888 lines, 72 functions, 18 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `f2f088fb161195fcb1d11c15bb72c3b5bc55948d6f4f60795991455781811406`
+- **Source SHA-256 at classification:** `1558ec1e4fba007bf7da05288777e2f4bbb8e9a8707506e39d8dcd4e3b44c628`
 
 ## Canonical Lean file(s)
 

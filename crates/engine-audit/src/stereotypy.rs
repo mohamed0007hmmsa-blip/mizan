@@ -686,14 +686,12 @@ pub fn measure_stereotypy(tasks: &[Task]) -> StereotypyReport {
     }
     if pairs >= 20 && mean_rule_kind_jaccard > 0.8 {
         flags.push(format!(
-            "rule-kind similarity stereotypy: mean Jaccard {:.2}",
-            mean_rule_kind_jaccard
+            "rule-kind similarity stereotypy: mean Jaccard {mean_rule_kind_jaccard:.2}"
         ));
     }
     if mean_position_fraction > 0.4 {
         flags.push(format!(
-            "position pinning: mean position-rule fraction {:.2}",
-            mean_position_fraction
+            "position pinning: mean position-rule fraction {mean_position_fraction:.2}"
         ));
     }
     if n > 0 && feasible < n {
@@ -1316,12 +1314,12 @@ mod tests {
             })
             .collect();
         let s = measure_stereotypy(&tasks).to_json();
-        // Fingerprint updated 2026-12-22 (fairness form block in prompt); previously 2026-12-20 (prompt/scorer audit):
+        // Fingerprint updated 2026-12-30 (prompt form block, +2 chars, output verified sane); previously 2026-12-22:
         // mean_prompt_chars rose because the word prompt now
         // states the scored answer format; tasks/ideals same.
         assert_eq!(
             (s.len(), engine_core::fnv1a(&s)),
-            (2375, 17308685448015933509),
+            (2377, 5423816456775120825),
             "{s}"
         );
     }

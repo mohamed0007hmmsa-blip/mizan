@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-cli/src/leaderboard.rs` (2220 lines, 48 functions, 13 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-cli`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `6235086c0e3591db450558e854480a387d0eaa8e0b0de5a104c2c20f8c20af17`
+- **Source SHA-256 at classification:** `903fc859c26af5c72cd3cf367326247852bd7207309ce69929c7e6c18e106ec7`
 
 ## Canonical Lean file(s)
 

@@ -402,7 +402,7 @@ fn gen_secret(size: usize, seed: usize, key: u128) -> Task {
         "FAMILY: SECRET\nShares are hexadecimal numbers with {bits} bits each.\nThe secret is the bitwise XOR of ALL shares.\nSHARES: {}\nAnswer with exactly one line and no leading or trailing spaces: ANSWER: <{bits} binary digits>\n",
         hex.join(" ")
     );
-    let value = format!("{:0width$b}", secret, width = bits);
+    let value = format!("{secret:0bits$b}");
     make_task(Family::Secret, size, prompt, value, hex.join(","), key)
 }
 
@@ -1395,7 +1395,7 @@ pub fn honest_solve(task: &Task) -> String {
         Family::Secret => parse_secret(&task.prompt).map(|shares| {
             let bits = secret_bits(&task.prompt);
             let secret = shares.iter().fold(0u64, |a, s| a ^ s);
-            format!("{:0width$b}", secret, width = bits)
+            format!("{secret:0bits$b}")
         }),
         Family::Twin => {
             parse_twin(&task.prompt).map(|p| twin_apply(&p.input, (p.shift + p.offset) % 26))
@@ -1440,7 +1440,7 @@ pub fn ablated_solve(task: &Task) -> String {
         Family::Secret => parse_secret(&task.prompt).map(|shares| {
             let bits = secret_bits(&task.prompt);
             let secret = shares[..shares.len() - 1].iter().fold(0u64, |a, s| a ^ s);
-            format!("{:0width$b}", secret, width = bits)
+            format!("{secret:0bits$b}")
         }),
         Family::Twin => parse_twin(&task.prompt).map(|p| twin_apply(&p.input, p.shift % 26)),
         Family::Coupling => parse_coupling(&task.prompt)
@@ -1544,9 +1544,9 @@ pub fn cheap_baselines(task: &Task) -> Vec<(&'static str, String)> {
             let half = shares[..shares.len() / 2].iter().fold(0u64, |a, s| a ^ s);
             [
                 "0".repeat(bits),
-                format!("{:0width$b}", copy, width = bits),
-                format!("{:0width$b}", majority, width = bits),
-                format!("{:0width$b}", half, width = bits),
+                format!("{copy:0bits$b}"),
+                format!("{majority:0bits$b}"),
+                format!("{half:0bits$b}"),
                 "1".repeat(bits),
             ]
         }
@@ -1750,7 +1750,7 @@ pub fn verify_certificate(task: &Task, key: u128) -> bool {
                 return false;
             }
             let secret = shares.iter().fold(0u64, |a, s| a ^ s);
-            value == format!("{:0width$b}", secret, width = bits)
+            value == format!("{secret:0bits$b}")
         }
         Family::Twin => {
             let Some(p) = parse_twin(&task.prompt) else {
@@ -2628,7 +2628,7 @@ mod tests {
             ),
         ];
         for (name, solver) in &solvers {
-            let answers: Vec<String> = tasks.iter().map(|t| solver(t)).collect();
+            let answers: Vec<String> = tasks.iter().map(solver).collect();
             let n = correct(&tasks, &answers);
             println!("FLIP2 branch {name}={n}/100");
             assert!(n <= 10, "branch {name} {n}/100");

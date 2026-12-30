@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/examples/infer_kernel_pred_measure.rs` (1054 lines, 27 functions, 1 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `partial-model` — Lean proves governing conditions/bounds; concrete Rust behavior partly tested
-- **Source SHA-256 at classification:** `8b7b3073c4274781c78920b9da8c23a3454c85dfeaffdc394135cf9b7833fa80`
+- **Source SHA-256 at classification:** `c913fcc6a9ee9da849633e5897276cfcb3affe2fed2a27c47365064c3a2e5f27`
 
 ## Canonical Lean file(s)
 

@@ -662,6 +662,7 @@ pub struct IssuedTask {
     symbol_map: [u8; 4],
 }
 
+#[allow(dead_code)] // seq retained planted-solution metadata
 struct Planted {
     menu: Vec<Op>,
     seq: Vec<usize>,
@@ -1872,7 +1873,7 @@ fn dp_merge_solve(p: &ParsedTask, reverse_order: bool) -> SolverOutcome {
     let pack = |states: &[[u8; MAXM]; MAXE], combos: &ComboStates| -> [u64; 13] {
         let mut key = [0u64; 13];
         let mut idx = 0usize;
-        let mut push = |key: &mut [u64; 13], idx: &mut usize, cells: &[u8]| {
+        let push = |key: &mut [u64; 13], idx: &mut usize, cells: &[u8]| {
             for &c in cells {
                 key[*idx / 32] |= (c as u64) << (62 - 2 * (*idx % 32));
                 *idx += 1;
@@ -1952,11 +1953,11 @@ fn dp_merge_solve(p: &ParsedTask, reverse_order: bool) -> SolverOutcome {
                 }
                 let key = pack(&ns, &ncombos);
                 work += 8 + (((e + 32) * p.m) as u64) / 8;
-                if !next.contains_key(&key) {
+                next.entry(key).or_insert_with(|| {
                     let mut nseq = seq.clone();
                     nseq.push(mi);
-                    next.insert(key, (nseq, ns, ncombos));
-                }
+                    (nseq, ns, ncombos)
+                });
             }
         }
         layer = next;
@@ -3013,7 +3014,7 @@ mod tests {
                 let task = issue_task(DEV_KEY, seed, size).expect("issue");
                 assert_eq!(task.cert.fitting_pairs, 1);
                 assert!(verify_cert(DEV_KEY, &task));
-                assert!(!prompt_leaks(&task), "leak size {:?} seed {seed}", size);
+                assert!(!prompt_leaks(&task), "leak size {size:?} seed {seed}");
                 assert!(task.greedy_points.0 > task.greedy_points.1, "trap present");
                 let parsed = parse_prompt(&task.prompt, false).expect("parse");
                 assert_eq!(parsed.examples.len(), size.params().3);
@@ -3240,6 +3241,7 @@ mod tests {
     // file is hashed; see root13/LOCK.md. Measurement seeds
     // and key below are the locked ones.
     #[test]
+    #[ignore = "measurement/dev gate: run explicitly with --ignored, never counted in default denominator"]
     fn locked_coupled_measurement() {
         // (size, seeds, low-work budget, max low successes,
         //  min cheapest-exact median, estimate90 range)

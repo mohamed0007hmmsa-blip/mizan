@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-audit/src/branch_validity.rs` (17515 lines, 241 functions, 60 declared #[test] marker lines at snapshot (not a test count, not a bound))
+- **Segment:** `crates/engine-audit/src/branch_validity.rs` (17562 lines, 241 functions, 60 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-audit`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `a13b910c396234ecb4d5ccb9cd3626868455fd9f5d216785f710eec30ec176ad`
+- **Source SHA-256 at classification:** `ad5e88c3970471b61496385f20b733151a23739f7d1dd2533f5461395ed25e9d`
 
 ## Canonical Lean file(s)
 

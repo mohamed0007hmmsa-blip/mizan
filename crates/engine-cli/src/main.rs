@@ -1335,8 +1335,7 @@ fn cmd_adaptive(args: &[String]) -> Result<String, String> {
         .join(",");
     let report = state.to_json();
     Ok(format!(
-        "{{\"probed_levels\":[{}],\"report\":{}}}",
-        probed_json, report
+        "{{\"probed_levels\":[{probed_json}],\"report\":{report}}}"
     ))
 }
 
@@ -5238,12 +5237,12 @@ mod tests {
             "extension",
             "gen",
             "--name",
-            "noise-channel",
+            "noise-channel-v4",
             "--seed",
             "7",
         ]))
         .expect("certified gen succeeds");
-        assert!(out.contains("\"extension\": \"noise-channel\""), "{out}");
+        assert!(out.contains("\"extension\": \"noise-channel-v4\""), "{out}");
         assert!(out.contains("\"unique\": true"), "{out}");
     }
 
@@ -5265,10 +5264,10 @@ mod tests {
     fn extension_score_certified_ideal_passes_and_tampered_task_is_refused() {
         let registry = Registry::with_builtins();
         let task = registry
-            .generate_task("noise-channel", 7, &Vec::new())
+            .generate_task("noise-channel-v4", 7, &Vec::new())
             .expect("certified task");
         let ideal = task.ideal.clone();
-        let out = score_certified_extension_task(&registry, "noise-channel", &task, &ideal)
+        let out = score_certified_extension_task(&registry, "noise-channel-v4", &task, &ideal)
             .expect("certified score succeeds");
         assert!(out.contains("\"verdict\": 1"), "{out}");
 
@@ -5276,9 +5275,13 @@ mod tests {
         // registry certifies (and refuses) before scoring.
         let mut tampered = task;
         tampered.ideal = format!("{ideal} tampered");
-        let err =
-            score_certified_extension_task(&registry, "noise-channel", &tampered, &tampered.ideal)
-                .expect_err("tampered task must be refused, not scored");
+        let err = score_certified_extension_task(
+            &registry,
+            "noise-channel-v4",
+            &tampered,
+            &tampered.ideal,
+        )
+        .expect_err("tampered task must be refused, not scored");
         assert!(err.contains("refused admission"), "{err}");
     }
 
@@ -5288,7 +5291,7 @@ mod tests {
             "extension",
             "battery",
             "--name",
-            "noise-channel",
+            "noise-channel-v4",
             "--count",
             "2",
             "--seed-start",
@@ -5413,7 +5416,7 @@ mod tests {
                 "extension",
                 "gen",
                 "--name",
-                "noise-channel",
+                "noise-channel-v4",
                 "--seed",
                 "7",
                 "--bogus",
@@ -5422,7 +5425,7 @@ mod tests {
                 "extension",
                 "gen",
                 "--name",
-                "noise-channel",
+                "noise-channel-v4",
                 "--seed",
                 "7",
                 "--param",
@@ -5432,7 +5435,7 @@ mod tests {
                 "extension",
                 "gen",
                 "--name",
-                "noise-channel",
+                "noise-channel-v4",
                 "--seed",
                 "7",
                 "--param",
@@ -5451,7 +5454,7 @@ mod tests {
                 "extension",
                 "battery",
                 "--name",
-                "noise-channel",
+                "noise-channel-v4",
                 "--count",
                 "999999999",
             ],
@@ -5692,7 +5695,7 @@ mod tests {
             "extension",
             "battery",
             "--name",
-            "crosslingual-invariance",
+            "crosslingual-invariance-v2",
             "--count",
             "30",
             "--seed-start",
@@ -5712,7 +5715,7 @@ mod tests {
             "extension",
             "battery",
             "--name",
-            "crosslingual-invariance",
+            "crosslingual-invariance-v2",
             "--count",
             "30",
             "--seed-start",
@@ -5737,7 +5740,7 @@ mod tests {
             "extension",
             "gen",
             "--name",
-            "crosslingual-invariance",
+            "crosslingual-invariance-v2",
             "--seed",
             "42",
             "--view",
@@ -5763,7 +5766,7 @@ mod tests {
             "extension",
             "battery",
             "--name",
-            "crosslingual-invariance",
+            "crosslingual-invariance-v2",
             "--count",
             "6",
             "--seed-start",
@@ -5776,7 +5779,7 @@ mod tests {
             "extension",
             "battery",
             "--name",
-            "crosslingual-invariance",
+            "crosslingual-invariance-v2",
             "--count",
             "6",
             "--seed-start",

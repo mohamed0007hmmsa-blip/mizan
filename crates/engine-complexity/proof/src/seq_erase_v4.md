@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/src/seq_erase_v4.rs` (1715 lines, 51 functions, 8 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `bounded-formal` — Bounded harness/model evidence; rerun required
-- **Source SHA-256 at classification:** `b8b53e68a8b1543eea57156cd6d195c20b6a03864e5d03c2a2be70af7bd764f0`
+- **Source SHA-256 at classification:** `e42924061511b6d906ab49d9116ed2c6dd6b41098b23ef53216fd0a3e30f93d9`
 
 ## Canonical Lean file(s)
 

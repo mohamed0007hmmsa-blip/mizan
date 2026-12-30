@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/src/algebraic_cert_v11.rs` (2217 lines, 57 functions, 5 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `bounded-formal` — Bounded harness/model evidence; rerun required
-- **Source SHA-256 at classification:** `ef52ac18fa8ab2a2c731f0abf14042ba7c8ea9c2733b36aa45059f0e809ea182`
+- **Source SHA-256 at classification:** `e76dadc5b9fb4b04dc0450bb7c54cad13d50cc7436bfab2cde60258848c2ccff`
 
 ## Canonical Lean file(s)
 

@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/src/rule_induct_v7.rs` (1797 lines, 52 functions, 7 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `bounded-formal` — Bounded harness/model evidence; rerun required
-- **Source SHA-256 at classification:** `0f96fc3f7f9d279e68e3fb85005e94ba25be99b4f8c12bb86b778783060f9395`
+- **Source SHA-256 at classification:** `7a7c862d9c61dcab1171161ebaa149379f7db0931ebe7a674e7ff4320b64eec8`
 
 ## Canonical Lean file(s)
 

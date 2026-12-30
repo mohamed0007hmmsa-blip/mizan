@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/src/graph_iso_v8.rs` (2695 lines, 63 functions, 5 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `bounded-formal` — Bounded harness/model evidence; rerun required
-- **Source SHA-256 at classification:** `5fddd3c2c39edd42894a40041e4ae38eb3c53cbbfe1cd9a9135397ba04a3fa20`
+- **Source SHA-256 at classification:** `9c3379af0f3632eca750af674a2326fde90a499833721ac62786385efdf37a7d`
 
 ## Canonical Lean file(s)
 

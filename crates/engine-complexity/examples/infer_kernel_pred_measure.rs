@@ -855,7 +855,7 @@ fn main() {
             lo = lo.min(u);
             hi = hi.max(u);
         }
-        println!("splitmix_first_uniform_range_cell00={:.4}..{:.4}", lo, hi);
+        println!("splitmix_first_uniform_range_cell00={lo:.4}..{hi:.4}");
     }
     println!(
         "pool_candidates={} grammar_hypotheses={} single_hypotheses={} reference={}",

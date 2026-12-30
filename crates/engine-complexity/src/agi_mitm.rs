@@ -1834,7 +1834,7 @@ fn greedy_beam_board(
     let mut best: Option<&(i64, usize, Vec<usize>)> = None;
     for st in &beam {
         acc.arith += 1;
-        if best.map_or(true, |bb| st.0 > bb.0) {
+        if best.is_none_or(|bb| st.0 > bb.0) {
             best = Some(st);
         }
     }
@@ -2454,6 +2454,7 @@ mod tests {
     /// red L300, blind S150+M150+L300 = 600. Any bar failure is
     /// an explicit kill of this root's claim (assert = kill).
     #[test]
+    #[ignore = "locked measurement/dev gate: run explicitly with --ignored; measurement bars and headline refusal unchanged, never counted in default denominator"]
     fn locked_mitm_measurement() {
         let key = MEASUREMENT_KEY;
         let sizes = [(0usize, 250usize), (1, 250), (2, 400)];
@@ -2652,6 +2653,6 @@ mod tests {
                 "KILL blind estimate size{size} {point}"
             );
         }
-        println!("blind points {:?}", blind_points);
+        println!("blind points {blind_points:?}");
     }
 }

@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/src/agi_necessity.rs` (2838 lines, 84 functions, 17 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `bounded-formal` — Bounded harness/model evidence; rerun required
-- **Source SHA-256 at classification:** `6bf3a2326dabecce51401a2c50be23b45971d5e75577259aa4757b9c96cf4522`
+- **Source SHA-256 at classification:** `c281b6f17adf64799568ce495d9dd0882f269fb379f292758d3d981de697f65f`
 
 ## Canonical Lean file(s)
 

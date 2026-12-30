@@ -6,7 +6,7 @@
 - **Segment:** `crates/engine-complexity/src/difficulty_floor_v3.rs` (1046 lines, 27 functions, 6 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `d4e226517a97ef64f02f8f61dc9b677d6c5fe24a868731b41874b6ca4a3b06b1`
+- **Source SHA-256 at classification:** `ac09bb0e37afaf97968b90b67640a9e58619c59f96d27d12ba0d5e82d5ad570b`
 
 ## Canonical Lean file(s)
 

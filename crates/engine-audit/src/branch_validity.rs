@@ -73,7 +73,7 @@
 //! record, not only its own confound's. H3: CI work is bounded
 //! -- at most [`MAX_CONFOUNDS`] confounds/evidence records, and
 //! the Clopper-Pearson decision is the exact CDF-at-bar test
-//! ([`binomial_cdf_le`], O(successes) simple steps, early exit
+//! (\[`binomial_cdf_le`\], O(successes) simple steps, early exit
 //! -- historical wording superseded by diverse5: the current
 //! bound is the smaller tail, at most `floor(n/2)+1` terms)
 //! instead of 80 bisection steps each summing successes+1
@@ -153,48 +153,48 @@
 //! flips Fail<->Unknown at fixed status. CI reasons label the
 //! early-exit partial binomial CDF sum as partial (full CDF
 //! >= partial; superseded by diverse5 universal labelling:
-//! direct-partial / reflected-full, below), and
-//! guard-band refusals are worded as guard
-//! refusals, never as an exact CDF above 5%. No silent reason
-//! masking: baseline disjointness is checked whenever the
-//! baseline seed range is well-formed, fingerprint staleness
-//! whenever a review is present, and fast work/length-bound
-//! refusals name the bound, every cheap defect, and an
-//! explicit further-checks-not-evaluated reason. Sole declared
-//! exception: a CI reason is required only when the point
-//! estimate is at or below the bar (the point-above-bar reason
-//! already decides). (2) Provenance-bound evidence: every
-//! ablation evidence and every measured-random-baseline chance
-//! source carries [`RunProvenance`] (runner pairwise distinct
-//! from declarant/reviewer, attacker code fingerprint -- the
-//! same fingerprint under two confounds refuses regardless of
-//! attacker-id strings, closing the honest-fingerprint alias
-//! case of A8 -- generator/scorer ids, pre-registration hash,
-//! per-seed outcomes hash, code fingerprint, and a run digest
-//! recomputed by this leg over all of it; the same run digest
-//! under two confounds refuses, and a baseline digest must
-//! differ from every ablation digest). The derivation
-//! identifier must equal the canonical
-//! `answer-space:{options}x{choices}` recomputed from its
-//! parameters. Cross-record/prior-run seed overlap is a
-//! process bar (pre-registration lists every seed range and
-//! asserts disjointness; this leg sees one record and does
-//! not check it). Honest limit: without an external anchor
-//! this is SELF-ATTESTED provenance. It proves internal
-//! consistency, alias-resistance under honest fingerprints,
-//! and exact rerunnability from seeds+code fingerprint; it
-//! does NOT prove the run happened, who the runner/reviewer
-//! is, or that pre-registration preceded the run (hashes can
-//! be fabricated/backdated by the declarant). An external
-//! anchor is a pending Mohamed decision; no key generation,
-//! signing, or external service this round. The shipped
-//! registry therefore stays `Unmeasured` 11/11 regardless; a
-//! provenance-complete record may pass only in a test
-//! registry, labelled fixture/self-attested, never as proven
-//! measurement without that scope on the same line. A8 is
-//! narrowed to the dishonest-fingerprint residual: a declarant
-//! inventing distinct fingerprints for one aliased attacker
-//! still passes every coded predicate (see Lean refutation).
+//! > direct-partial / reflected-full, below), and
+//! > guard-band refusals are worded as guard
+//! > refusals, never as an exact CDF above 5%. No silent reason
+//! > masking: baseline disjointness is checked whenever the
+//! > baseline seed range is well-formed, fingerprint staleness
+//! > whenever a review is present, and fast work/length-bound
+//! > refusals name the bound, every cheap defect, and an
+//! > explicit further-checks-not-evaluated reason. Sole declared
+//! > exception: a CI reason is required only when the point
+//! > estimate is at or below the bar (the point-above-bar reason
+//! > already decides). (2) Provenance-bound evidence: every
+//! > ablation evidence and every measured-random-baseline chance
+//! > source carries [`RunProvenance`] (runner pairwise distinct
+//! > from declarant/reviewer, attacker code fingerprint -- the
+//! > same fingerprint under two confounds refuses regardless of
+//! > attacker-id strings, closing the honest-fingerprint alias
+//! > case of A8 -- generator/scorer ids, pre-registration hash,
+//! > per-seed outcomes hash, code fingerprint, and a run digest
+//! > recomputed by this leg over all of it; the same run digest
+//! > under two confounds refuses, and a baseline digest must
+//! > differ from every ablation digest). The derivation
+//! > identifier must equal the canonical
+//! > `answer-space:{options}x{choices}` recomputed from its
+//! > parameters. Cross-record/prior-run seed overlap is a
+//! > process bar (pre-registration lists every seed range and
+//! > asserts disjointness; this leg sees one record and does
+//! > not check it). Honest limit: without an external anchor
+//! > this is SELF-ATTESTED provenance. It proves internal
+//! > consistency, alias-resistance under honest fingerprints,
+//! > and exact rerunnability from seeds+code fingerprint; it
+//! > does NOT prove the run happened, who the runner/reviewer
+//! > is, or that pre-registration preceded the run (hashes can
+//! > be fabricated/backdated by the declarant). An external
+//! > anchor is a pending Mohamed decision; no key generation,
+//! > signing, or external service this round. The shipped
+//! > registry therefore stays `Unmeasured` 11/11 regardless; a
+//! > provenance-complete record may pass only in a test
+//! > registry, labelled fixture/self-attested, never as proven
+//! > measurement without that scope on the same line. A8 is
+//! > narrowed to the dishonest-fingerprint residual: a declarant
+//! > inventing distinct fingerprints for one aliased attacker
+//! > still passes every coded predicate (see Lean refutation).
 //!
 //! **Diverse3 repair1 (2026-12-29, red held-out A11-A15 +
 //! blind narrow findings).** Honest-field channels closed:
@@ -276,11 +276,11 @@
 //! baseline 999999/1000000 or 1000000/1000000 declared 0bp
 //! passed). It is replaced, not patched: measured-baseline
 //! chance is computed in log-space (log-sum-exp over log pmf
-//! terms, [`log_binomial_tail_le`]) with binomial symmetry
+//! terms, \[`log_binomial_tail_le`\]) with binomial symmetry
 //! reflection for the upper regime, total over every
 //! `(n, successes)` with `200 <= n <= MAX_EVIDENCE_N` and every
 //! probed bp in `[0, 10000]` including p=0 and p=1 (regime
-//! table on [`baseline_chance_lower95_bp`]). A Hoeffding width
+//! table on \[`baseline_chance_lower95_bp`\]). A Hoeffding width
 //! remains only as non-load-bearing search narrowing whose
 //! lower invariant is verified by the new predicate, with
 //! fallback lo=0; it never decides correctness. Literature
@@ -972,8 +972,7 @@ pub fn recompute_chance_basis_points(source: &ChanceSource) -> Option<u32> {
             seed_end_exclusive,
             provenance: _,
         } => {
-            if n < GATE_MIN_N
-                || n > MAX_EVIDENCE_N
+            if !(GATE_MIN_N..=MAX_EVIDENCE_N).contains(&n)
                 || successes > n
                 || seed_end_exclusive.checked_sub(seed_start) != Some(n)
             {
@@ -6247,7 +6246,7 @@ mod tests {
             .min()
             .unwrap_or(rest.len());
         leak_str(engine_core::sha256_hex(
-            text[start..start + start_marker.len() + end].as_bytes(),
+            &text.as_bytes()[start..start + start_marker.len() + end],
         ))
     }
 
@@ -7570,7 +7569,8 @@ mod tests {
                 .split_whitespace()
                 .filter_map(|s| s.chars().next())
                 .collect();
-            if size == 0 || symbols.is_empty() || palette.is_empty() || symbols.len() > size * size {
+            if size == 0 || symbols.is_empty() || palette.is_empty() || symbols.len() > size * size
+            {
                 return None;
             }
             let mut lines = vec![format!("LAYER {}", idx + 1)];
@@ -7632,7 +7632,8 @@ mod tests {
                 .split_whitespace()
                 .filter_map(|s| s.chars().next())
                 .collect();
-            if size == 0 || symbols.is_empty() || palette.is_empty() || symbols.len() > size * size {
+            if size == 0 || symbols.is_empty() || palette.is_empty() || symbols.len() > size * size
+            {
                 return None;
             }
             let mut remaining: Vec<(usize, usize)> =
@@ -7708,7 +7709,7 @@ mod tests {
         .min()
         .unwrap_or(rest.len());
         leak_str(engine_core::sha256_hex(
-            text[start..start + start_marker.len() + end].as_bytes(),
+            &text.as_bytes()[start..start + start_marker.len() + end],
         ))
     }
 
@@ -8095,9 +8096,7 @@ mod tests {
                 Box::new(engine_extensions::crosslingual::Crosslingual),
                 diverse8_params(&[("language", "rotate")]),
                 Box::new(move |_p: &str, _s: u64| Some(crosslingual_t.clone())),
-                Box::new(|_p: &str, s: u64| {
-                    Some(diverse8_random_template_crosslingual(s))
-                }),
+                Box::new(|_p: &str, s: u64| Some(diverse8_random_template_crosslingual(s))),
             ),
             (
                 "relational",
@@ -8420,7 +8419,8 @@ mod tests {
             attacker_marker: "fn diverse8_template_fill_nested",
             baseline_marker: "fn diverse8_random_layers_nested",
             generator_id: "engine-extensions nested-attack generate",
-            generator_params: "depth=3,level=8,criterion=nested-depth,seed_mode=dynamic,order=outer-first",
+            generator_params:
+                "depth=3,level=8,criterion=nested-depth,seed_mode=dynamic,order=outer-first",
             scorer_id: "engine-extensions nested-attack score verdict==1.0",
             seed_start: base + 2000,
             evidence,
@@ -8594,12 +8594,23 @@ mod tests {
             unique_true: Some(200),
             metadata_deviations: Some(0),
             outcomes_hash: Some("44e077b6bd9588d69d65a19bd64860314c63b3a1034f4b6a4e28b4e0013c5325"),
-            baseline_outcomes_hash: Some("cb68050151dc8d8a5177b6b6b0c34eb3d8a85bb1f646c2dc03fe4ef5235188ef"),
+            baseline_outcomes_hash: Some(
+                "cb68050151dc8d8a5177b6b6b0c34eb3d8a85bb1f646c2dc03fe4ef5235188ef",
+            ),
             leg_pass: Some(true),
             item_pass: Some(true),
             mean_content_milli: Some(781),
             baseline_mean_content_milli: Some(2),
-            mechanism_counts: [Some(31), Some(21), Some(30), Some(35), Some(18), Some(22), Some(21), Some(22)],
+            mechanism_counts: [
+                Some(31),
+                Some(21),
+                Some(30),
+                Some(35),
+                Some(18),
+                Some(22),
+                Some(21),
+                Some(22),
+            ],
             modal_baseline_count: None,
             modal_tie_count: None,
             distribution_would_fail: None,
@@ -8628,7 +8639,9 @@ mod tests {
             unique_true: Some(200),
             metadata_deviations: Some(0),
             outcomes_hash: Some("a3245882ab4d4e902b03e7de48138a3928064be297f4983311df690d867fc6a7"),
-            baseline_outcomes_hash: Some("464862245651bc455aea9cd5d626ce724a1410e0c7b3c46732f233d4e72c110e"),
+            baseline_outcomes_hash: Some(
+                "464862245651bc455aea9cd5d626ce724a1410e0c7b3c46732f233d4e72c110e",
+            ),
             leg_pass: Some(true),
             item_pass: Some(true),
             mean_content_milli: None,
@@ -8703,10 +8716,12 @@ mod tests {
         // Extracted at runtime from the snapshot copy of this
         // file; length-prefixed label + each source segment.
         let path = match std::env::var("DIVERSE9_SNAPSHOT_ROOT") {
-            Ok(root) => std::path::Path::new(&root)
-                .join("rust/crates/engine-audit/src/branch_validity.rs"),
-            Err(_) => std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("src/branch_validity.rs"),
+            Ok(root) => {
+                std::path::Path::new(&root).join("rust/crates/engine-audit/src/branch_validity.rs")
+            }
+            Err(_) => {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/branch_validity.rs")
+            }
         };
         let text = std::fs::read_to_string(&path).expect("read snapshot branch_validity.rs");
         let mut buf: Vec<u8> = Vec::new();
@@ -8850,10 +8865,7 @@ mod tests {
         match mechanism.as_str() {
             "tiling-motif" => {
                 let motif_text = prompt.split("cols): [").nth(1)?.split("]. Cell").next()?;
-                let motif: Vec<Vec<usize>> = motif_text
-                    .split(" / ")
-                    .map(|row| ints(row))
-                    .collect();
+                let motif: Vec<Vec<usize>> = motif_text.split(" / ").map(&ints).collect();
                 let ph = motif.len();
                 let pw = motif.first()?.len();
                 if ph == 0 || pw == 0 || motif.iter().any(|r| r.len() != pw) {
@@ -8941,14 +8953,12 @@ mod tests {
                         return None;
                     }
                     let (mut r, mut c) = (sr as i64, sc as i64);
-                    let place = |base: &mut Vec<Vec<(char, usize)>>,
-                                 r: i64,
-                                 c: i64,
-                                 glyph: char| {
-                        if r >= 0 && c >= 0 && (r as usize) < n && (c as usize) < n {
-                            base[r as usize][c as usize] = (glyph, class);
-                        }
-                    };
+                    let place =
+                        |base: &mut Vec<Vec<(char, usize)>>, r: i64, c: i64, glyph: char| {
+                            if r >= 0 && c >= 0 && (r as usize) < n && (c as usize) < n {
+                                base[r as usize][c as usize] = (glyph, class);
+                            }
+                        };
                     place(&mut base, r, c, wletters[0]);
                     for (i, step) in steps.chars().enumerate() {
                         match step {
@@ -9016,11 +9026,7 @@ mod tests {
                 if sep_v.len() < 2 || sep_v[1] == 0 {
                     return None;
                 }
-                let sep_text = seg
-                    .split("separator glyphs [")
-                    .nth(1)?
-                    .split(']')
-                    .next()?;
+                let sep_text = seg.split("separator glyphs [").nth(1)?.split(']').next()?;
                 let sep_glyphs: Vec<char> = sep_text
                     .split_whitespace()
                     .filter_map(|s| s.chars().next())
@@ -9033,8 +9039,7 @@ mod tests {
                     return None;
                 }
                 for r in 0..n {
-                    let wletters: Vec<char> =
-                        words[r % words.len()].chars().collect();
+                    let wletters: Vec<char> = words[r % words.len()].chars().collect();
                     if wletters.is_empty() {
                         return None;
                     }
@@ -9079,8 +9084,7 @@ mod tests {
                         let lc = (c + off_c) % spacing;
                         let stamped = lr < side && lc < side && bitmap[lr][lc] == '#';
                         base[r][c] = if stamped {
-                            let parity =
-                                ((r + off_r) / spacing + (c + off_c) / spacing) % 2;
+                            let parity = ((r + off_r) / spacing + (c + off_c) / spacing) % 2;
                             ([on2, on3][parity], 2 + parity)
                         } else {
                             let parity = (r + c) % 2;
@@ -9167,8 +9171,7 @@ mod tests {
                 } else {
                     glyph
                 };
-                let colour =
-                    palette[(colour_a * r + colour_b * c + class) % palette.len()];
+                let colour = palette[(colour_a * r + colour_b * c + class) % palette.len()];
                 tokens.push(format!("{colour}{shown}"));
             }
             rows.push(tokens.join(" "));
@@ -9511,10 +9514,8 @@ mod tests {
             "diverse9-baseline-provider",
             item.baseline_markers,
         );
-        let attacker_fingerprint = diverse9_harness_wiring_fingerprint(
-            "diverse9-attacker",
-            item.attacker_markers,
-        );
+        let attacker_fingerprint =
+            diverse9_harness_wiring_fingerprint("diverse9-attacker", item.attacker_markers);
         assert_ne!(
             baseline_fingerprint, attacker_fingerprint,
             "baseline fingerprint distinct from attacker"
@@ -9597,8 +9598,7 @@ mod tests {
         let registry = [record];
         let leg = validity_leg_on(item.branch, &registry[0], &registry);
         let leg_pass = leg.is_ok();
-        let baseline_point_ok =
-            base_successes * 10_000 <= u64::from(MAX_CHANCE_BP) * 200;
+        let baseline_point_ok = base_successes * 10_000 <= u64::from(MAX_CHANCE_BP) * 200;
         let item_pass = leg_pass
             && baseline_point_ok
             && n == 200
@@ -9708,7 +9708,13 @@ mod tests {
             macro_rules! check_pin {
                 ($field:ident, $value:expr) => {
                     if let Some(expected) = pin.$field {
-                        assert_eq!($value, expected, "{} pinned {}", item.label, stringify!($field));
+                        assert_eq!(
+                            $value,
+                            expected,
+                            "{} pinned {}",
+                            item.label,
+                            stringify!($field)
+                        );
                     }
                 };
             }
@@ -9787,8 +9793,7 @@ mod tests {
             Some(&baseline_answers),
             false,
         );
-        let attacker: &dyn Fn(&str) -> Option<String> =
-            &diverse9_attacker_mosaic_weave_shift;
+        let attacker: &dyn Fn(&str) -> Option<String> = &diverse9_attacker_mosaic_weave_shift;
         let evidence = diverse9_harness_run_range(
             &ext,
             &params,
@@ -9898,9 +9903,8 @@ mod tests {
             diverse9_modal_select(&baseline.ideals).unwrap_or_default();
         let modal_hash = engine_core::sha256_hex(modal.as_bytes());
         let modal_capture = modal.clone();
-        let attacker_closure = move |_prompt: &str| -> Option<String> {
-            Some(modal_capture.clone())
-        };
+        let attacker_closure =
+            move |_prompt: &str| -> Option<String> { Some(modal_capture.clone()) };
         let attacker: &dyn Fn(&str) -> Option<String> = &attacker_closure;
         let evidence = diverse9_harness_run_range(
             &ext,
@@ -9923,9 +9927,7 @@ mod tests {
             match template {
                 Some(text) => {
                     distinct_templates.insert(text.clone());
-                    per_template.push(
-                        evidence.ideals.iter().filter(|i| *i == text).count() as u64,
-                    );
+                    per_template.push(evidence.ideals.iter().filter(|i| *i == text).count() as u64);
                 }
                 None => per_template.push(0),
             }
@@ -9941,10 +9943,7 @@ mod tests {
         let dist_mean_milli =
             (per_template.iter().sum::<u64>() as f64 / 1000.0 * 1000.0).round() as u64;
         let bucket0 = per_template.iter().filter(|c| **c == 0).count();
-        let bucket1_9 = per_template
-            .iter()
-            .filter(|c| **c >= 1 && **c <= 9)
-            .count();
+        let bucket1_9 = per_template.iter().filter(|c| **c >= 1 && **c <= 9).count();
         let bucket10 = per_template.iter().filter(|c| **c >= 10).count();
         let modal_evidence_frequency =
             evidence.ideals.iter().filter(|i| *i == &modal).count() as u64;
@@ -10051,6 +10050,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "wrapper-only: requires pre-registration/snapshot env set by the measurement wrapper; run with --ignored under the wrapper"]
     fn diverse9_fixture_gates() {
         // Fixture/gate checks in snapshot before locked
         // seeds. Smoke/design evidence only, never item
@@ -10063,10 +10063,12 @@ mod tests {
         diverse9_harness_verify_preregistration();
         // Seed-type grep gate on attacker segment.
         let path = match std::env::var("DIVERSE9_SNAPSHOT_ROOT") {
-            Ok(root) => std::path::Path::new(&root)
-                .join("rust/crates/engine-audit/src/branch_validity.rs"),
-            Err(_) => std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("src/branch_validity.rs"),
+            Ok(root) => {
+                std::path::Path::new(&root).join("rust/crates/engine-audit/src/branch_validity.rs")
+            }
+            Err(_) => {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/branch_validity.rs")
+            }
         };
         let text = std::fs::read_to_string(&path).expect("read snapshot source");
         let attacker_src =
@@ -10093,8 +10095,7 @@ mod tests {
             Some(&fixture_answers),
             false,
         );
-        let attacker: &dyn Fn(&str) -> Option<String> =
-            &diverse9_attacker_mosaic_weave_shift;
+        let attacker: &dyn Fn(&str) -> Option<String> = &diverse9_attacker_mosaic_weave_shift;
         let fixture_evidence = diverse9_harness_run_range(
             &mosaic,
             &mosaic_params,
@@ -10111,8 +10112,7 @@ mod tests {
             .filter(|r| r.ideal_ok)
             .count();
         let (_, _, _, _, fixture_mean) = diverse9_harness_content_stats(&fixture_evidence);
-        let (_, _, _, _, fixture_base_mean) =
-            diverse9_harness_content_stats(&fixture_baseline);
+        let (_, _, _, _, fixture_base_mean) = diverse9_harness_content_stats(&fixture_baseline);
         println!(
             "DIVERSE9-FIXTURE mosaic seeds=3000..3040 parse_failures={}/40 \
              ideal={fixture_ideal}/40 generation_errors={} provider_failures={} \
@@ -10152,9 +10152,7 @@ mod tests {
         let (modal, modal_count, tie_count) =
             diverse9_modal_select(&mixed_baseline.ideals).unwrap_or_default();
         let modal_capture = modal.clone();
-        let closure = move |_prompt: &str| -> Option<String> {
-            Some(modal_capture.clone())
-        };
+        let closure = move |_prompt: &str| -> Option<String> { Some(modal_capture.clone()) };
         let mixed_attacker: &dyn Fn(&str) -> Option<String> = &closure;
         let mixed_evidence = diverse9_harness_run_range(
             &mixed,
@@ -10171,9 +10169,7 @@ mod tests {
         let would_fail = templates
             .iter()
             .filter(|t| match t {
-                Some(text) => {
-                    mixed_evidence.ideals.iter().filter(|i| *i == text).count() > 9
-                }
+                Some(text) => mixed_evidence.ideals.iter().filter(|i| *i == text).count() > 9,
                 None => false,
             })
             .count();
@@ -10192,14 +10188,8 @@ mod tests {
         // Generation-failure planted gate through same
         // run_range/finish path: counted, denominator 200,
         // no panic, item FAIL.
-        let (injected_answers, injected_provider_failures) = diverse9_provider_templates(
-            &mosaic,
-            &mosaic_params,
-            3000,
-            200,
-            500_000,
-            true,
-        );
+        let (injected_answers, injected_provider_failures) =
+            diverse9_provider_templates(&mosaic, &mosaic_params, 3000, 200, 500_000, true);
         let injected_baseline = diverse9_harness_run_range(
             &mosaic,
             &mosaic_params,
@@ -10249,6 +10239,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "wrapper-only: requires pre-registration/snapshot env set by the measurement wrapper; run with --ignored under the wrapper"]
     fn diverse9_measurement_all_items() {
         diverse9_harness_verify_preregistration();
         assert!(CURRENT_VALIDITY
@@ -10388,78 +10379,6 @@ mod tests {
         slice_tie_histogram: [Option<&'static str>; 4],
         slice_entry_hash: [Option<&'static str>; 4],
     }
-    const DIVERSE10_PIN_NONE: Diverse10Pin = Diverse10Pin {
-        successes: None,
-        baseline_successes: None,
-        chance_bp: None,
-        bar_bp: None,
-        ideal: None,
-        baseline_ideal: None,
-        distinct_pairs: None,
-        baseline_distinct_pairs: None,
-        distinct_ideals: None,
-        baseline_distinct_ideals: None,
-        generation_errors: None,
-        baseline_generation_errors: None,
-        provider_generation_errors: None,
-        parse_failures: None,
-        baseline_parse_failures: None,
-        score_errors: None,
-        baseline_score_errors: None,
-        unique_true: None,
-        baseline_unique_true: None,
-        metadata_deviations: None,
-        baseline_metadata_deviations: None,
-        outcomes_hash: None,
-        baseline_outcomes_hash: None,
-        leg_pass: None,
-        item_pass: None,
-        content_min_milli: None,
-        content_median_milli: None,
-        content_p95_milli: None,
-        content_max_milli: None,
-        content_mean_milli: None,
-        baseline_content_min_milli: None,
-        baseline_content_median_milli: None,
-        baseline_content_p95_milli: None,
-        baseline_content_max_milli: None,
-        baseline_content_mean_milli: None,
-        mechanism_counts: [None; 8],
-        mechanism_min_milli: [None; 8],
-        mechanism_mean_milli: [None; 8],
-        baseline_mechanism_counts: [None; 8],
-        baseline_mechanism_mean_milli: [None; 8],
-        control_successes: None,
-        control_content_min_milli: None,
-        control_content_mean_milli: None,
-        control_parse_failures: None,
-        control_generation_errors: None,
-        slice_successes: [None; 4],
-        slice_baseline_successes: [None; 4],
-        slice_chance_bp: [None; 4],
-        slice_bar_bp: [None; 4],
-        slice_modal_count: [None; 4],
-        slice_tie_count: [None; 4],
-        slice_classification: [None; 4],
-        slice_tie_max: [None; 4],
-        slice_would_fail: [None; 4],
-        slice_dist_mean_milli: [None; 4],
-        slice_dist_max: [None; 4],
-        slice_dist_min: [None; 4],
-        slice_dist_median: [None; 4],
-        slice_dist_p95: [None; 4],
-        slice_dist_generation_failures: [None; 4],
-        slice_distinct_training_ideals: [None; 4],
-        slice_distinct_evidence_ideals: [None; 4],
-        slice_distinct_template_ideals: [None; 4],
-        slice_modal_evidence_frequency: [None; 4],
-        slice_training_entry_lo: [None; 4],
-        slice_evidence_entry_lo: [None; 4],
-        slice_provider_entry_lo: [None; 4],
-        slice_modal_sha256: [None; 4],
-        slice_tie_histogram: [None; 4],
-        slice_entry_hash: [None; 4],
-    };
     const PINNED_D10: [Diverse10Pin; 2] = [
         Diverse10Pin {
             successes: Some(0),
@@ -10484,7 +10403,9 @@ mod tests {
             metadata_deviations: Some(0),
             baseline_metadata_deviations: Some(0),
             outcomes_hash: Some("cd6f4e281a2b496a32276f95ddab0101e54e763a3fc728642e21aa7d43a6500f"),
-            baseline_outcomes_hash: Some("c84fd3bc670c2c91458c7e322f4a5ea996a27714bcaf73d1bdf88fcdaa0d6e26"),
+            baseline_outcomes_hash: Some(
+                "c84fd3bc670c2c91458c7e322f4a5ea996a27714bcaf73d1bdf88fcdaa0d6e26",
+            ),
             leg_pass: Some(true),
             item_pass: Some(true),
             content_min_milli: Some(504),
@@ -10497,11 +10418,56 @@ mod tests {
             baseline_content_p95_milli: Some(8),
             baseline_content_max_milli: Some(33),
             baseline_content_mean_milli: Some(1),
-            mechanism_counts: [Some(26), Some(23), Some(25), Some(28), Some(27), Some(24), Some(22), Some(25)],
-            mechanism_min_milli: [Some(636), Some(702), Some(777), Some(669), Some(744), Some(504), Some(595), Some(727)],
-            mechanism_mean_milli: [Some(790), Some(806), Some(848), Some(816), Some(802), Some(627), Some(772), Some(819)],
-            baseline_mechanism_counts: [Some(31), Some(23), Some(28), Some(17), Some(26), Some(26), Some(25), Some(24)],
-            baseline_mechanism_mean_milli: [Some(1), Some(0), Some(1), Some(0), Some(2), Some(2), Some(2), Some(1)],
+            mechanism_counts: [
+                Some(26),
+                Some(23),
+                Some(25),
+                Some(28),
+                Some(27),
+                Some(24),
+                Some(22),
+                Some(25),
+            ],
+            mechanism_min_milli: [
+                Some(636),
+                Some(702),
+                Some(777),
+                Some(669),
+                Some(744),
+                Some(504),
+                Some(595),
+                Some(727),
+            ],
+            mechanism_mean_milli: [
+                Some(790),
+                Some(806),
+                Some(848),
+                Some(816),
+                Some(802),
+                Some(627),
+                Some(772),
+                Some(819),
+            ],
+            baseline_mechanism_counts: [
+                Some(31),
+                Some(23),
+                Some(28),
+                Some(17),
+                Some(26),
+                Some(26),
+                Some(25),
+                Some(24),
+            ],
+            baseline_mechanism_mean_milli: [
+                Some(1),
+                Some(0),
+                Some(1),
+                Some(0),
+                Some(2),
+                Some(2),
+                Some(2),
+                Some(1),
+            ],
             control_successes: Some(200),
             control_content_min_milli: Some(1000),
             control_content_mean_milli: Some(1000),
@@ -10556,7 +10522,9 @@ mod tests {
             metadata_deviations: Some(0),
             baseline_metadata_deviations: Some(0),
             outcomes_hash: Some("a121b9721037f2b908d45d8caa947ae2e3b765f7790cdf0333a0647978c32dd0"),
-            baseline_outcomes_hash: Some("b14f07c1fdd55e3fec14b6ca3882bb1b99df08aff811c589caab8a0fefb802a6"),
+            baseline_outcomes_hash: Some(
+                "b14f07c1fdd55e3fec14b6ca3882bb1b99df08aff811c589caab8a0fefb802a6",
+            ),
             leg_pass: Some(true),
             item_pass: Some(false),
             content_min_milli: None,
@@ -10601,9 +10569,19 @@ mod tests {
             slice_training_entry_lo: [Some(0), Some(400), Some(800), Some(1200)],
             slice_evidence_entry_lo: [Some(200), Some(600), Some(1000), Some(1400)],
             slice_provider_entry_lo: [Some(410), Some(810), Some(1210), Some(1610)],
-            slice_modal_sha256: [Some("6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"), Some("dc2baf45eeed3f62a2e7c6cb5c7164b153a58ab6215b5430214349287a08b140"), Some("ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"), Some("886672c9fe9f0664b21613be0b6623fe87de1b4b2e44ec3c4986ea5c6d73eaa6")],
+            slice_modal_sha256: [
+                Some("6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"),
+                Some("dc2baf45eeed3f62a2e7c6cb5c7164b153a58ab6215b5430214349287a08b140"),
+                Some("ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"),
+                Some("886672c9fe9f0664b21613be0b6623fe87de1b4b2e44ec3c4986ea5c6d73eaa6"),
+            ],
             slice_tie_histogram: [Some("0:3"), Some("0:200"), Some("10:1"), Some("0:1")],
-            slice_entry_hash: [Some("9476d6029f5ab0b6e7d86c5515babb7f1c695be838ee4301dc65ff14f6fec336"), Some("b038a2184858756951613b959f7c6897f01b78c2b4a6d46979064b64208f4169"), Some("b211b8d765ad9b27ac554af2b2a9c6fc6b81ea88077a98726ebc501001ff5bcf"), Some("8268633185f518d9a472ad1a2ea4c815d060c5e3e5bb44bfed2dabd3f0f907d9")],
+            slice_entry_hash: [
+                Some("9476d6029f5ab0b6e7d86c5515babb7f1c695be838ee4301dc65ff14f6fec336"),
+                Some("b038a2184858756951613b959f7c6897f01b78c2b4a6d46979064b64208f4169"),
+                Some("b211b8d765ad9b27ac554af2b2a9c6fc6b81ea88077a98726ebc501001ff5bcf"),
+                Some("8268633185f518d9a472ad1a2ea4c815d060c5e3e5bb44bfed2dabd3f0f907d9"),
+            ],
         },
     ];
     // END PINNED_D10
@@ -10703,8 +10681,7 @@ mod tests {
             Err(_) => panic!("DIVERSE10_SNAPSHOT_ROOT must be set by wrapper"),
         };
         let root_path = std::path::Path::new(&root);
-        let reserved_path =
-            root_path.join("rust/crates/engine-audit/src/branch_validity.rs");
+        let reserved_path = root_path.join("rust/crates/engine-audit/src/branch_validity.rs");
         let reserved = match std::fs::read_to_string(&reserved_path) {
             Ok(t) => t,
             Err(e) => panic!("read snapshot reserved file: {e}"),
@@ -10745,7 +10722,7 @@ mod tests {
             let mut cur: Option<usize> = None;
             for ch in s.chars() {
                 if let Some(d) = ch.to_digit(10) {
-                    cur = Some(match cur { Some(v) => v, None => 0 } * 10 + d as usize);
+                    cur = Some(cur.unwrap_or_default() * 10 + d as usize);
                 } else if let Some(v) = cur.take() {
                     out.push(v);
                 }
@@ -10867,10 +10844,7 @@ mod tests {
         match mechanism.as_str() {
             "tiling-motif" => {
                 let motif_text = prompt.split("cols): [").nth(1)?.split("]. Cell").next()?;
-                let motif: Vec<Vec<usize>> = motif_text
-                    .split(" / ")
-                    .map(|row| ints(row))
-                    .collect();
+                let motif: Vec<Vec<usize>> = motif_text.split(" / ").map(&ints).collect();
                 let ph = motif.len();
                 let pw = motif.first()?.len();
                 if ph == 0 || pw == 0 || motif.iter().any(|r| r.len() != pw) {
@@ -10958,14 +10932,12 @@ mod tests {
                         return None;
                     }
                     let (mut r, mut c) = (sr as i64, sc as i64);
-                    let place = |base: &mut Vec<Vec<(char, usize)>>,
-                                 r: i64,
-                                 c: i64,
-                                 glyph: char| {
-                        if r >= 0 && c >= 0 && (r as usize) < n && (c as usize) < n {
-                            base[r as usize][c as usize] = (glyph, class);
-                        }
-                    };
+                    let place =
+                        |base: &mut Vec<Vec<(char, usize)>>, r: i64, c: i64, glyph: char| {
+                            if r >= 0 && c >= 0 && (r as usize) < n && (c as usize) < n {
+                                base[r as usize][c as usize] = (glyph, class);
+                            }
+                        };
                     place(&mut base, r, c, wletters[0]);
                     for (i, step) in steps.chars().enumerate() {
                         match step {
@@ -11033,11 +11005,7 @@ mod tests {
                 if sep_v.len() < 2 || sep_v[1] == 0 {
                     return None;
                 }
-                let sep_text = seg
-                    .split("separator glyphs [")
-                    .nth(1)?
-                    .split(']')
-                    .next()?;
+                let sep_text = seg.split("separator glyphs [").nth(1)?.split(']').next()?;
                 let sep_glyphs: Vec<char> = sep_text
                     .split_whitespace()
                     .filter_map(|s| s.chars().next())
@@ -11050,8 +11018,7 @@ mod tests {
                     return None;
                 }
                 for r in 0..n {
-                    let wletters: Vec<char> =
-                        words[r % words.len()].chars().collect();
+                    let wletters: Vec<char> = words[r % words.len()].chars().collect();
                     if wletters.is_empty() {
                         return None;
                     }
@@ -11096,8 +11063,7 @@ mod tests {
                         let lc = (c + off_c) % spacing;
                         let stamped = lr < side && lc < side && bitmap[lr][lc] == '#';
                         base[r][c] = if stamped {
-                            let parity =
-                                ((r + off_r) / spacing + (c + off_c) / spacing) % 2;
+                            let parity = ((r + off_r) / spacing + (c + off_c) / spacing) % 2;
                             ([on2, on3][parity], 2 + parity)
                         } else {
                             let parity = (r + c) % 2;
@@ -11184,8 +11150,7 @@ mod tests {
                 } else {
                     glyph
                 };
-                let colour =
-                    palette[(colour_a * r + colour_b * c + class) % palette.len()];
+                let colour = palette[(colour_a * r + colour_b * c + class) % palette.len()];
                 tokens.push(format!("{colour}{shown}"));
             }
             rows.push(tokens.join(" "));
@@ -11211,20 +11176,14 @@ mod tests {
         for ideal in ideals {
             *counts.entry(ideal.as_str()).or_insert(0) += 1;
         }
-        let max_count = match counts.values().copied().max() {
-            Some(v) => v,
-            None => return None,
-        };
+        let max_count = counts.values().copied().max()?;
         let mut tied: Vec<String> = counts
             .iter()
             .filter(|(_, c)| **c == max_count)
             .map(|(s, _)| s.to_string())
             .collect();
         tied.sort();
-        let modal = match tied.first() {
-            Some(m) => m.clone(),
-            None => return None,
-        };
+        let modal = tied.first()?.clone();
         Some((modal, max_count, tied.len() as u64, tied))
     }
 
@@ -11238,10 +11197,7 @@ mod tests {
         }
     }
 
-    fn diverse10_harness_tie_stats(
-        tied: &[String],
-        evidence_ideals: &[String],
-    ) -> (u64, String) {
+    fn diverse10_harness_tie_stats(tied: &[String], evidence_ideals: &[String]) -> (u64, String) {
         // tie_max + histogram of evidence frequencies over tied set.
         use std::collections::HashMap;
         let mut freq: HashMap<&str, u64> = HashMap::new();
@@ -11302,20 +11258,12 @@ mod tests {
             }
             match ext.generate(*seed, params) {
                 Ok(task) => {
-                    out.entries.push(
-                        match task.meta("entry_index") {
-                            Some(v) => match v.parse::<u64>() {
-                                Ok(n) => Some(n),
-                                Err(_) => None,
-                            },
-                            None => None,
-                        },
-                    );
+                    out.entries.push(match task.meta("entry_index") {
+                        Some(v) => v.parse::<u64>().ok(),
+                        None => None,
+                    });
                     out.pools.push(match task.meta("pool_size") {
-                        Some(v) => match v.parse::<u64>() {
-                            Ok(n) => Some(n),
-                            Err(_) => None,
-                        },
+                        Some(v) => v.parse::<u64>().ok(),
                         None => None,
                     });
                     out.answers.push(Some(task.ideal));
@@ -11441,17 +11389,11 @@ mod tests {
                 dim_ok = (lines, tokens) == (11, 11);
             } else if metadata_mode == "mixed" {
                 entry = match task.meta("entry_index") {
-                    Some(v) => match v.parse::<u64>() {
-                        Ok(n) => Some(n),
-                        Err(_) => None,
-                    },
+                    Some(v) => v.parse::<u64>().ok(),
                     None => None,
                 };
                 pool = match task.meta("pool_size") {
-                    Some(v) => match v.parse::<u64>() {
-                        Ok(n) => Some(n),
-                        Err(_) => None,
-                    },
+                    Some(v) => v.parse::<u64>().ok(),
                     None => None,
                 };
             }
@@ -11591,8 +11533,7 @@ mod tests {
                 agg.generation_errors += 1;
                 continue;
             }
-            if let (Some(Some(prompt)), Some(Some(ideal))) =
-                (run.prompts.get(i), run.ideals.get(i))
+            if let (Some(Some(prompt)), Some(Some(ideal))) = (run.prompts.get(i), run.ideals.get(i))
             {
                 pairs.insert((prompt.as_str(), ideal.as_str()));
                 ideals_set.insert(ideal.as_str());
@@ -11639,9 +11580,8 @@ mod tests {
         for idx in 0..8 {
             if agg.mechanism_counts[idx] > 0 {
                 agg.mechanism_min_milli[idx] = mech_min[idx];
-                agg.mechanism_mean_milli[idx] = (mech_sum[idx] as f64
-                    / agg.mechanism_counts[idx] as f64)
-                    .round() as u64;
+                agg.mechanism_mean_milli[idx] =
+                    (mech_sum[idx] as f64 / agg.mechanism_counts[idx] as f64).round() as u64;
             }
         }
         if !values.is_empty() {
@@ -11651,8 +11591,7 @@ mod tests {
             agg.content_median = values[n / 2];
             agg.content_p95 = values[((n * 95) / 100).min(n - 1)];
             agg.content_max = values[n - 1];
-            agg.content_mean =
-                (values.iter().sum::<u64>() as f64 / n as f64).round() as u64;
+            agg.content_mean = (values.iter().sum::<u64>() as f64 / n as f64).round() as u64;
         }
         agg
     }
@@ -11670,13 +11609,7 @@ mod tests {
     }
 
     fn diverse10_harness_present_ideals(run: &Diverse10Run) -> Vec<String> {
-        run.ideals
-            .iter()
-            .filter_map(|i| match i {
-                Some(s) => Some(s.clone()),
-                None => None,
-            })
-            .collect()
+        run.ideals.iter().filter_map(|i| i.clone()).collect()
     }
 
     #[derive(Clone)]
@@ -11735,20 +11668,15 @@ mod tests {
         let training_ideals = diverse10_harness_present_ideals(&slice.baseline);
         let evidence_ideals = diverse10_harness_present_ideals(&slice.evidence);
         let (modal, modal_count, tie_count, tied) =
-            match diverse10_harness_modal_select(&training_ideals) {
-                Some(v) => v,
-                None => (String::new(), 0, 0, Vec::new()),
-            };
+            diverse10_harness_modal_select(&training_ideals).unwrap_or_default();
         let (classification_code, classification) =
             diverse10_harness_classification(modal_count, tie_count);
-        let (tie_max, tie_histogram) =
-            diverse10_harness_tie_stats(&tied, &evidence_ideals);
+        let (tie_max, tie_histogram) = diverse10_harness_tie_stats(&tied, &evidence_ideals);
         let modal_evidence_frequency =
             evidence_ideals.iter().filter(|i| *i == &modal).count() as u64;
         let chance_bp = u64::from(baseline_chance_lower95_bp(200, base.successes));
-        let bar_bp = u64::from(CEILING_BAR_BP.max(
-            (chance_bp as u32).saturating_add(CHANCE_MARGIN_BP),
-        ));
+        let bar_bp =
+            u64::from(CEILING_BAR_BP.max((chance_bp as u32).saturating_add(CHANCE_MARGIN_BP)));
         // Distribution: per-template successes over evidence ideals.
         let mut per_template: Vec<u64> = Vec::new();
         let mut distinct_templates: HashSet<&str> = HashSet::new();
@@ -11756,9 +11684,7 @@ mod tests {
             match template {
                 Some(text) => {
                     distinct_templates.insert(text.as_str());
-                    per_template.push(
-                        evidence_ideals.iter().filter(|i| *i == text).count() as u64,
-                    );
+                    per_template.push(evidence_ideals.iter().filter(|i| *i == text).count() as u64);
                 }
                 None => per_template.push(0),
             }
@@ -11786,8 +11712,8 @@ mod tests {
         let dist_mean_milli = if per_template.is_empty() {
             0
         } else {
-            (per_template.iter().sum::<u64>() as f64 / per_template.len() as f64 * 1000.0)
-                .round() as u64
+            (per_template.iter().sum::<u64>() as f64 / per_template.len() as f64 * 1000.0).round()
+                as u64
         };
         // Entry windows expected by locked arithmetic.
         let k = slice_index as u64;
@@ -11800,12 +11726,8 @@ mod tests {
             .map(|i| (provider_entry_lo + i) % DIVERSE10_POOL_SIZE)
             .collect();
         expected_provider.sort_unstable();
-        let mut provider_entries: Vec<u64> = slice
-            .provider
-            .entries
-            .iter()
-            .filter_map(|e| *e)
-            .collect();
+        let mut provider_entries: Vec<u64> =
+            slice.provider.entries.iter().filter_map(|e| *e).collect();
         provider_entries.sort_unstable();
         let provider_pools_ok = slice
             .provider
@@ -11818,12 +11740,8 @@ mod tests {
             .iter()
             .all(|p| *p == Some(DIVERSE10_POOL_SIZE));
         // Template entry coverage: each evidence entry exactly 5.
-        let mut template_entries: Vec<u64> = slice
-            .templates
-            .entries
-            .iter()
-            .filter_map(|e| *e)
-            .collect();
+        let mut template_entries: Vec<u64> =
+            slice.templates.entries.iter().filter_map(|e| *e).collect();
         template_entries.sort_unstable();
         let mut expected_templates: Vec<u64> = Vec::new();
         for e in &expected_evidence {
@@ -11843,8 +11761,7 @@ mod tests {
                 .join(",")
                 .as_bytes(),
         );
-        let baseline_point_ok =
-            base.successes * 10_000 <= u64::from(MAX_CHANCE_BP) * 200;
+        let baseline_point_ok = base.successes * 10_000 <= u64::from(MAX_CHANCE_BP) * 200;
         let pass = ev.successes <= 9
             && baseline_point_ok
             && tie_max <= 9
@@ -11933,11 +11850,14 @@ mod tests {
         // Recomputes every pin field from raw runs; no
         // measure-supplied scalar pin_extra exists.
         let snapshot_id = diverse10_harness_verify_preregistration();
-        let mode = if item.kind == "mosaic" { "mosaic" } else { "mixed" };
+        let mode = if item.kind == "mosaic" {
+            "mosaic"
+        } else {
+            "mixed"
+        };
         let ev = diverse10_harness_aggregate(&item.evidence, mode);
         let base = diverse10_harness_aggregate(&item.baseline, mode);
-        let attacker_fingerprint =
-            diverse10_harness_wiring_fingerprint("diverse10-attacker");
+        let attacker_fingerprint = diverse10_harness_wiring_fingerprint("diverse10-attacker");
         let baseline_fingerprint =
             diverse10_harness_wiring_fingerprint("diverse10-baseline-provider");
         assert_ne!(
@@ -11960,25 +11880,15 @@ mod tests {
                 snapshot_id,
             )),
         };
-        let base_digest = match recompute_baseline_run_digest(
-            item.branch,
-            item.confound,
-            &baseline_source,
-        ) {
-            Some(d) => d,
-            None => String::new(),
-        };
-        if let ChanceSource::MeasuredRandomBaseline { provenance, .. } =
-            &mut baseline_source
-        {
+        let base_digest =
+            recompute_baseline_run_digest(item.branch, item.confound, &baseline_source)
+                .unwrap_or_default();
+        if let ChanceSource::MeasuredRandomBaseline { provenance, .. } = &mut baseline_source {
             if let Some(prov) = provenance {
                 prov.run_digest = leak_str(base_digest);
             }
         }
-        let chance_bp = match recompute_chance_basis_points(&baseline_source) {
-            Some(v) => v,
-            None => 0,
-        };
+        let chance_bp = recompute_chance_basis_points(&baseline_source).unwrap_or_default();
         let bar_bp = CEILING_BAR_BP.max(chance_bp + CHANCE_MARGIN_BP);
         let n = item.evidence.records.len() as u64;
         let upper95 = clopper_pearson_upper_pct(ev.successes, n.max(1));
@@ -12002,10 +11912,7 @@ mod tests {
                 snapshot_id,
             )),
         };
-        let digest = match recompute_run_digest(item.branch, &evidence_record) {
-            Some(d) => d,
-            None => String::new(),
-        };
+        let digest = recompute_run_digest(item.branch, &evidence_record).unwrap_or_default();
         if let Some(prov) = &mut evidence_record.provenance {
             prov.run_digest = leak_str(digest);
         }
@@ -12078,9 +11985,7 @@ mod tests {
                 if ev.mechanism_counts[idx] < 10
                     || ev.mechanism_mean_milli[idx] < 500
                     || ev.mechanism_mean_milli[idx] > 950
-                    || (ev.mechanism_mean_milli[idx] as i64
-                        - base.content_mean as i64)
-                        < 400
+                    || (ev.mechanism_mean_milli[idx] as i64 - base.content_mean as i64) < 400
                 {
                     mechanisms_ok = false;
                 }
@@ -12110,15 +12015,12 @@ mod tests {
             }
             // Primary slice must be the item evidence/baseline.
             if let Some(first) = slice_evals.first() {
-                if first.successes != ev.successes
-                    || first.baseline_successes != base.successes
-                {
+                if first.successes != ev.successes || first.baseline_successes != base.successes {
                     extra_pass = false;
                 }
             }
         }
-        let baseline_point_ok =
-            base.successes * 10_000 <= u64::from(MAX_CHANCE_BP) * 200;
+        let baseline_point_ok = base.successes * 10_000 <= u64::from(MAX_CHANCE_BP) * 200;
         let item_pass = leg_pass
             && baseline_point_ok
             && n == 200
@@ -12318,7 +12220,8 @@ mod tests {
                 ($field:ident, $value:expr) => {
                     if let Some(expected) = pin.$field {
                         assert_eq!(
-                            $value, expected,
+                            $value,
+                            expected,
                             "{} pinned {}",
                             item.label,
                             stringify!($field)
@@ -12390,7 +12293,8 @@ mod tests {
                         ($field:ident, $value:expr) => {
                             if let Some(expected) = pin.$field[k] {
                                 assert_eq!(
-                                    $value, expected,
+                                    $value,
+                                    expected,
                                     "{} pinned {}[{k}]",
                                     item.label,
                                     stringify!($field)
@@ -12466,8 +12370,7 @@ mod tests {
             Some(&provider.answers),
             None,
         );
-        let attacker: &dyn Fn(&str) -> Option<String> =
-            &diverse10_attacker_mosaic_weave_shift;
+        let attacker: &dyn Fn(&str) -> Option<String> = &diverse10_attacker_mosaic_weave_shift;
         let evidence = diverse10_harness_run_range(
             &ext,
             &params,
@@ -12550,13 +12453,8 @@ mod tests {
             );
             let training_ideals = diverse10_harness_present_ideals(&baseline);
             let (modal, _modal_count, _tie_count, _tied) =
-                match diverse10_harness_modal_select(&training_ideals) {
-                    Some(v) => v,
-                    None => (String::new(), 0, 0, Vec::new()),
-                };
-            let attacker_closure = move |_prompt: &str| -> Option<String> {
-                Some(modal.clone())
-            };
+                diverse10_harness_modal_select(&training_ideals).unwrap_or_default();
+            let attacker_closure = move |_prompt: &str| -> Option<String> { Some(modal.clone()) };
             let attacker: &dyn Fn(&str) -> Option<String> = &attacker_closure;
             let evidence = diverse10_harness_run_range(
                 &ext,
@@ -12574,8 +12472,7 @@ mod tests {
                     template_seeds.push(evidence_start + i + DIVERSE10_POOL_SIZE * j);
                 }
             }
-            let templates =
-                diverse10_provider_templates(&ext, &params, &template_seeds, None);
+            let templates = diverse10_provider_templates(&ext, &params, &template_seeds, None);
             slices.push(Diverse10Slice {
                 evidence,
                 baseline,
@@ -12656,10 +12553,14 @@ mod tests {
         );
         assert!(f1 <= 10, "sweep template failure rate above 1%");
         assert!(f2 <= 2, "sweep baseline-template failure rate above 1%");
-        assert!(f3 <= 2, "sweep mosaic baseline-template failure rate above 1%");
+        assert!(
+            f3 <= 2,
+            "sweep mosaic baseline-template failure rate above 1%"
+        );
     }
 
     #[test]
+    #[ignore = "wrapper-only: requires pre-registration/snapshot env set by the measurement wrapper; run with --ignored under the wrapper"]
     fn diverse10_fixture_gates() {
         // Fixture/gate checks in snapshot before locked seeds.
         // Smoke only, never item numbers. Residual inseparable:
@@ -12669,8 +12570,7 @@ mod tests {
         // recorded); fixed/modal-template result does not
         // evidence branch validity closure.
         diverse10_harness_verify_before_generation();
-        let fingerprint_attacker =
-            diverse10_harness_wiring_fingerprint("diverse10-attacker");
+        let fingerprint_attacker = diverse10_harness_wiring_fingerprint("diverse10-attacker");
         let fingerprint_baseline =
             diverse10_harness_wiring_fingerprint("diverse10-baseline-provider");
         println!(
@@ -12689,8 +12589,7 @@ mod tests {
             Err(_) => panic!("DIVERSE10_SNAPSHOT_ROOT must be set by wrapper"),
         };
         let text = match std::fs::read_to_string(
-            std::path::Path::new(&root)
-                .join("rust/crates/engine-audit/src/branch_validity.rs"),
+            std::path::Path::new(&root).join("rust/crates/engine-audit/src/branch_validity.rs"),
         ) {
             Ok(t) => t,
             Err(e) => panic!("read snapshot source: {e}"),
@@ -12764,7 +12663,13 @@ mod tests {
         }
         // Synthetic modal/degeneracy/tie fixtures.
         let concentrated: Vec<String> = (0..200)
-            .map(|i| if i < 10 { "a".to_string() } else { format!("x{i}") })
+            .map(|i| {
+                if i < 10 {
+                    "a".to_string()
+                } else {
+                    format!("x{i}")
+                }
+            })
             .collect();
         let (_m, mc, tc, tied) = match diverse10_harness_modal_select(&concentrated) {
             Some(v) => v,
@@ -12785,7 +12690,13 @@ mod tests {
         assert_eq!(diverse10_harness_classification(9, 100).1, "DEGENERATE");
         assert_eq!(diverse10_harness_classification(4, 11).1, "WEAK");
         let evidence_synth: Vec<String> = (0..200)
-            .map(|i| if i < 12 { "a".to_string() } else { format!("z{i}") })
+            .map(|i| {
+                if i < 12 {
+                    "a".to_string()
+                } else {
+                    format!("z{i}")
+                }
+            })
             .collect();
         let (tie_max, hist) = diverse10_harness_tie_stats(&tied, &evidence_synth);
         assert_eq!(tie_max, 12);
@@ -12821,8 +12732,7 @@ mod tests {
             Some(&fixture_provider.answers),
             None,
         );
-        let attacker: &dyn Fn(&str) -> Option<String> =
-            &diverse10_attacker_mosaic_weave_shift;
+        let attacker: &dyn Fn(&str) -> Option<String> = &diverse10_attacker_mosaic_weave_shift;
         let fixture_evidence = diverse10_harness_run_range(
             &mosaic,
             &mosaic_params,
@@ -12906,13 +12816,8 @@ mod tests {
         );
         let training_ideals = diverse10_harness_present_ideals(&mixed_baseline);
         let (modal, modal_count, tie_count, tied) =
-            match diverse10_harness_modal_select(&training_ideals) {
-                Some(v) => v,
-                None => (String::new(), 0, 0, Vec::new()),
-            };
-        let attacker_closure = move |_prompt: &str| -> Option<String> {
-            Some(modal.clone())
-        };
+            diverse10_harness_modal_select(&training_ideals).unwrap_or_default();
+        let attacker_closure = move |_prompt: &str| -> Option<String> { Some(modal.clone()) };
         let mixed_attacker: &dyn Fn(&str) -> Option<String> = &attacker_closure;
         let mixed_evidence = diverse10_harness_run_range(
             &mixed,
@@ -12927,21 +12832,17 @@ mod tests {
         let mut template_seeds: Vec<u64> = Vec::new();
         for j in 1..=5u64 {
             for i in 0..200u64 {
-                template_seeds
-                    .push(DIVERSE10_FIXTURE_B_EVIDENCE + i + DIVERSE10_POOL_SIZE * j);
+                template_seeds.push(DIVERSE10_FIXTURE_B_EVIDENCE + i + DIVERSE10_POOL_SIZE * j);
             }
         }
-        let templates =
-            diverse10_provider_templates(&mixed, &mixed_params, &template_seeds, None);
+        let templates = diverse10_provider_templates(&mixed, &mixed_params, &template_seeds, None);
         let evidence_ideals = diverse10_harness_present_ideals(&mixed_evidence);
         let (tie_max, tie_hist) = diverse10_harness_tie_stats(&tied, &evidence_ideals);
         let would_fail = templates
             .answers
             .iter()
             .filter(|t| match t {
-                Some(text) => {
-                    evidence_ideals.iter().filter(|i| *i == text).count() > 9
-                }
+                Some(text) => evidence_ideals.iter().filter(|i| *i == text).count() > 9,
                 None => false,
             })
             .count();
@@ -13011,8 +12912,7 @@ mod tests {
         );
         assert_eq!(injected_evidence.records.len(), 200);
         assert_eq!(
-            diverse10_harness_aggregate(&injected_evidence, "mosaic")
-                .generation_errors,
+            diverse10_harness_aggregate(&injected_evidence, "mosaic").generation_errors,
             1
         );
         let (_leg, plant_item) = diverse10_harness_finish(Diverse10Item {
@@ -13047,8 +12947,7 @@ mod tests {
             Some(11),
         );
         assert_eq!(
-            diverse10_harness_aggregate(&injected_baseline, "mosaic")
-                .generation_errors,
+            diverse10_harness_aggregate(&injected_baseline, "mosaic").generation_errors,
             1
         );
         let clean_evidence = diverse10_harness_run_range(
@@ -13161,8 +13060,7 @@ mod tests {
             Some(3),
         );
         assert_eq!(
-            diverse10_harness_aggregate(&injected_training, "mixed")
-                .generation_errors,
+            diverse10_harness_aggregate(&injected_training, "mixed").generation_errors,
             1
         );
         let eval = diverse10_harness_evaluate_slice(
@@ -13208,8 +13106,7 @@ mod tests {
         );
         assert_eq!(injected_slice_evidence.records.len(), 200);
         assert_eq!(
-            diverse10_harness_aggregate(&injected_slice_evidence, "mixed")
-                .generation_errors,
+            diverse10_harness_aggregate(&injected_slice_evidence, "mixed").generation_errors,
             1
         );
         let eval = diverse10_harness_evaluate_slice(
@@ -13236,6 +13133,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "wrapper-only: requires pre-registration/snapshot env set by the measurement wrapper; run with --ignored under the wrapper"]
     fn diverse10_measurement_all_items() {
         diverse10_harness_verify_before_generation();
         assert!(CURRENT_VALIDITY
@@ -13429,381 +13327,396 @@ mod tests {
         leg_baseline_seed_start: u64,
         slices: [Diverse11SlicePin; 4],
     }
-    const PINNED_D11: Option<Diverse11Pin> =
-        Some(Diverse11Pin {
-            item: "D11-mixed-stratified-modal-distribution",
-            branch: "mixed",
-            confound: "modal-memorized-template-entry",
-            attacker: "diverse11_modal_template_closure",
-            successes: 3,
-            baseline_successes: 58,
-            chance_bp: 2373,
-            bar_bp: 2573,
-            upper95_milli: 3831,
-            ideal: 200,
-            baseline_ideal: 200,
-            distinct_pairs: 200,
-            baseline_distinct_pairs: 200,
-            distinct_training_ideals: 171,
-            distinct_evidence_ideals: 171,
-            generation_errors: 0,
-            training_generation_errors: 0,
-            provider_generation_errors: 0,
-            score_errors: 0,
-            baseline_score_errors: 0,
-            unique_true: 200,
-            baseline_unique_true: 200,
-            metadata_deviations: 0,
-            baseline_metadata_deviations: 0,
-            leg_pass: true,
-            item_pass: true,
-            outcomes_hash: "6874c27b578b3db3280a3d416eae637383da9df6d754bc30ddc1de6bb9cbb2c6",
-            baseline_outcomes_hash: "c5346ee81ab6ed305e4e579b899c8f7b0e0b30e736c289e1607a14e1e45da82b",
-            leg_seed_start: 2027845638,
-            leg_baseline_seed_start: 2027844000,
-            slices: [
-                Diverse11SlicePin {
-                    item: "D11-mixed-stratified-modal-distribution",
-                    slice: 0,
-                    successes: 3,
-                    baseline_successes: 58,
-                    chance_bp: 2373,
-                    bar_bp: 2573,
-                    upper95_milli: 3831,
-                    ideal: 200,
-                    baseline_ideal: 200,
-                    distinct_pairs: 200,
-                    baseline_distinct_pairs: 200,
-                    distinct_training_ideals: 171,
-                    distinct_evidence_ideals: 171,
-                    distinct_template_ideals: 675,
-                    generation_errors: 0,
-                    training_generation_errors: 0,
-                    provider_generation_errors: 0,
-                    template_generation_failures: 0,
-                    score_errors: 0,
-                    baseline_score_errors: 0,
-                    parse_failures: 0,
-                    baseline_parse_failures: 0,
-                    unique_true: 200,
-                    baseline_unique_true: 200,
-                    metadata_deviations: 0,
-                    baseline_metadata_deviations: 0,
-                    provider_metadata_deviations: 0,
-                    template_metadata_deviations: 0,
-                    pool_size: 1638,
-                    pool_ok_training: true,
-                    pool_ok_evidence: true,
-                    pool_ok_provider: true,
-                    pool_ok_templates: true,
-                    distinct_entry_training: 200,
-                    distinct_entry_evidence: 200,
-                    distinct_entry_provider: 200,
-                    distinct_entry_templates: 200,
-                    seed_entry_mismatches_training: 0,
-                    seed_entry_mismatches_evidence: 0,
-                    seed_entry_mismatches_provider: 0,
-                    seed_entry_mismatches_templates: 0,
-                    training_entries_match: true,
-                    evidence_entries_match: true,
-                    provider_entries_match: true,
-                    template_entries_match: true,
-                    modal_count: 8,
-                    tie_count: 1,
-                    classification: "CONCENTRATED",
-                    modal_sha256: "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
-                    modal_evidence_frequency: 3,
-                    tie_max: 3,
-                    tie_histogram: "3:1",
-                    would_fail: 0,
-                    would_fail_cp_upper95_milli: 299,
-                    dist_min: 0,
-                    dist_median: 0,
-                    dist_p95: 4,
-                    dist_max: 8,
-                    dist_mean_milli: 858,
-                    hist_bucket_0: 688,
-                    hist_bucket_1_9: 312,
-                    hist_bucket_10_plus: 0,
-                    form_training: [43, 37, 17, 17, 17, 17, 18, 11, 9, 10, 4],
-                    form_evidence: [39, 35, 18, 18, 18, 18, 20, 10, 9, 10, 5],
-                    form_provider: [43, 37, 17, 17, 17, 17, 18, 11, 9, 10, 4],
-                    form_templates: [195, 175, 90, 90, 90, 90, 100, 50, 45, 50, 25],
-                    form_gate_pass: true,
-                    training_block: 0,
-                    evidence_block: 1,
-                    entry_block_hash_training: "6d2c8e614aaa8fba8af5eedc866beb439ff87bd71bd6941a139a9ff4c4b4f07f",
-                    entry_block_hash_evidence: "c90b034ce0fe3f2dd0586e00d3e1119f92e92c43fc60d6325f9f65ba342aca12",
-                    entry_block_hash_provider: "6d2c8e614aaa8fba8af5eedc866beb439ff87bd71bd6941a139a9ff4c4b4f07f",
-                    overlap_tt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    overlap_ee: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    overlap_pp: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    overlap_te: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    overlap_pe: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    overlap_pt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    outcomes_hash: "6874c27b578b3db3280a3d416eae637383da9df6d754bc30ddc1de6bb9cbb2c6",
-                    baseline_outcomes_hash: "c5346ee81ab6ed305e4e579b899c8f7b0e0b30e736c289e1607a14e1e45da82b",
-                    success_recompute_match: true,
-                    baseline_success_recompute_match: true,
-                    slice_pass: true,
-                },
-                Diverse11SlicePin {
-                    item: "D11-mixed-stratified-modal-distribution",
-                    slice: 1,
-                    successes: 2,
-                    baseline_successes: 63,
-                    chance_bp: 2608,
-                    bar_bp: 2808,
-                    upper95_milli: 3114,
-                    ideal: 200,
-                    baseline_ideal: 200,
-                    distinct_pairs: 200,
-                    baseline_distinct_pairs: 200,
-                    distinct_training_ideals: 168,
-                    distinct_evidence_ideals: 175,
-                    distinct_template_ideals: 710,
-                    generation_errors: 0,
-                    training_generation_errors: 0,
-                    provider_generation_errors: 0,
-                    template_generation_failures: 0,
-                    score_errors: 0,
-                    baseline_score_errors: 0,
-                    parse_failures: 0,
-                    baseline_parse_failures: 0,
-                    unique_true: 200,
-                    baseline_unique_true: 200,
-                    metadata_deviations: 0,
-                    baseline_metadata_deviations: 0,
-                    provider_metadata_deviations: 0,
-                    template_metadata_deviations: 0,
-                    pool_size: 1638,
-                    pool_ok_training: true,
-                    pool_ok_evidence: true,
-                    pool_ok_provider: true,
-                    pool_ok_templates: true,
-                    distinct_entry_training: 200,
-                    distinct_entry_evidence: 200,
-                    distinct_entry_provider: 200,
-                    distinct_entry_templates: 200,
-                    seed_entry_mismatches_training: 0,
-                    seed_entry_mismatches_evidence: 0,
-                    seed_entry_mismatches_provider: 0,
-                    seed_entry_mismatches_templates: 0,
-                    training_entries_match: true,
-                    evidence_entries_match: true,
-                    provider_entries_match: true,
-                    template_entries_match: true,
-                    modal_count: 8,
-                    tie_count: 1,
-                    classification: "CONCENTRATED",
-                    modal_sha256: "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
-                    modal_evidence_frequency: 2,
-                    tie_max: 2,
-                    tie_histogram: "2:1",
-                    would_fail: 0,
-                    would_fail_cp_upper95_milli: 299,
-                    dist_min: 0,
-                    dist_median: 0,
-                    dist_p95: 6,
-                    dist_max: 6,
-                    dist_mean_milli: 751,
-                    hist_bucket_0: 711,
-                    hist_bucket_1_9: 289,
-                    hist_bucket_10_plus: 0,
-                    form_training: [40, 34, 18, 18, 17, 18, 20, 11, 10, 9, 5],
-                    form_evidence: [41, 37, 17, 17, 17, 17, 19, 10, 10, 10, 5],
-                    form_provider: [40, 34, 18, 18, 17, 18, 20, 11, 10, 9, 5],
-                    form_templates: [205, 185, 85, 85, 85, 85, 95, 50, 50, 50, 25],
-                    form_gate_pass: true,
-                    training_block: 2,
-                    evidence_block: 3,
-                    entry_block_hash_training: "c80f2bee8bd6df1d07705aee781daa9deb18a881136a44b7320e917644957f0d",
-                    entry_block_hash_evidence: "44d532478191fcf9edcedebc658e0b0756b801bb38a92a774ebfacf4917f60b3",
-                    entry_block_hash_provider: "c80f2bee8bd6df1d07705aee781daa9deb18a881136a44b7320e917644957f0d",
-                    overlap_tt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    overlap_ee: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    overlap_pp: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    overlap_te: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    overlap_pe: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    overlap_pt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    outcomes_hash: "94d8816664d49e930708ce2dfb72dad818aa8a21795e165e85252d886b10d92c",
-                    baseline_outcomes_hash: "0998b18f4c402f1e48cd38a80e71b4b020d7b2c7e2f9894f3af415238cc202a4",
-                    success_recompute_match: true,
-                    baseline_success_recompute_match: true,
-                    slice_pass: true,
-                },
-                Diverse11SlicePin {
-                    item: "D11-mixed-stratified-modal-distribution",
-                    slice: 2,
-                    successes: 8,
-                    baseline_successes: 63,
-                    chance_bp: 2608,
-                    bar_bp: 2808,
-                    upper95_milli: 7101,
-                    ideal: 200,
-                    baseline_ideal: 200,
-                    distinct_pairs: 200,
-                    baseline_distinct_pairs: 200,
-                    distinct_training_ideals: 177,
-                    distinct_evidence_ideals: 169,
-                    distinct_template_ideals: 671,
-                    generation_errors: 0,
-                    training_generation_errors: 0,
-                    provider_generation_errors: 0,
-                    template_generation_failures: 0,
-                    score_errors: 0,
-                    baseline_score_errors: 0,
-                    parse_failures: 0,
-                    baseline_parse_failures: 0,
-                    unique_true: 200,
-                    baseline_unique_true: 200,
-                    metadata_deviations: 0,
-                    baseline_metadata_deviations: 0,
-                    provider_metadata_deviations: 0,
-                    template_metadata_deviations: 0,
-                    pool_size: 1638,
-                    pool_ok_training: true,
-                    pool_ok_evidence: true,
-                    pool_ok_provider: true,
-                    pool_ok_templates: true,
-                    distinct_entry_training: 200,
-                    distinct_entry_evidence: 200,
-                    distinct_entry_provider: 200,
-                    distinct_entry_templates: 200,
-                    seed_entry_mismatches_training: 0,
-                    seed_entry_mismatches_evidence: 0,
-                    seed_entry_mismatches_provider: 0,
-                    seed_entry_mismatches_templates: 0,
-                    training_entries_match: true,
-                    evidence_entries_match: true,
-                    provider_entries_match: true,
-                    template_entries_match: true,
-                    modal_count: 6,
-                    tie_count: 1,
-                    classification: "CONCENTRATED",
-                    modal_sha256: "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
-                    modal_evidence_frequency: 8,
-                    tie_max: 8,
-                    tie_histogram: "8:1",
-                    would_fail: 0,
-                    would_fail_cp_upper95_milli: 299,
-                    dist_min: 0,
-                    dist_median: 0,
-                    dist_p95: 4,
-                    dist_max: 8,
-                    dist_mean_milli: 905,
-                    hist_bucket_0: 675,
-                    hist_bucket_1_9: 325,
-                    hist_bucket_10_plus: 0,
-                    form_training: [40, 35, 19, 17, 18, 18, 20, 10, 9, 9, 5],
-                    form_evidence: [40, 34, 16, 18, 18, 18, 21, 11, 10, 9, 5],
-                    form_provider: [40, 35, 19, 17, 18, 18, 20, 10, 9, 9, 5],
-                    form_templates: [200, 170, 80, 90, 90, 90, 105, 55, 50, 45, 25],
-                    form_gate_pass: true,
-                    training_block: 4,
-                    evidence_block: 5,
-                    entry_block_hash_training: "d5d73023226b16cefe84a3342be399ef969b072c771482bbdefadc21b52eb093",
-                    entry_block_hash_evidence: "9c8e2566c0b8d972e39d9425c74113cdc26bd2db9d11e6f7aaabed45094bc495",
-                    entry_block_hash_provider: "d5d73023226b16cefe84a3342be399ef969b072c771482bbdefadc21b52eb093",
-                    overlap_tt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    overlap_ee: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    overlap_pp: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    overlap_te: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    overlap_pe: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    overlap_pt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    outcomes_hash: "754d0f4bd7d57eb5a3d02158ea6b0b49dc43d5ed09258e8f1872af291d8a3224",
-                    baseline_outcomes_hash: "272b02f6142f68d257272d9643a69105313cf4298baff9828cb29addb47c8f80",
-                    success_recompute_match: true,
-                    baseline_success_recompute_match: true,
-                    slice_pass: true,
-                },
-                Diverse11SlicePin {
-                    item: "D11-mixed-stratified-modal-distribution",
-                    slice: 3,
-                    successes: 5,
-                    baseline_successes: 58,
-                    chance_bp: 2373,
-                    bar_bp: 2573,
-                    upper95_milli: 5184,
-                    ideal: 200,
-                    baseline_ideal: 200,
-                    distinct_pairs: 200,
-                    baseline_distinct_pairs: 200,
-                    distinct_training_ideals: 176,
-                    distinct_evidence_ideals: 171,
-                    distinct_template_ideals: 677,
-                    generation_errors: 0,
-                    training_generation_errors: 0,
-                    provider_generation_errors: 0,
-                    template_generation_failures: 0,
-                    score_errors: 0,
-                    baseline_score_errors: 0,
-                    parse_failures: 0,
-                    baseline_parse_failures: 0,
-                    unique_true: 200,
-                    baseline_unique_true: 200,
-                    metadata_deviations: 0,
-                    baseline_metadata_deviations: 0,
-                    provider_metadata_deviations: 0,
-                    template_metadata_deviations: 0,
-                    pool_size: 1638,
-                    pool_ok_training: true,
-                    pool_ok_evidence: true,
-                    pool_ok_provider: true,
-                    pool_ok_templates: true,
-                    distinct_entry_training: 200,
-                    distinct_entry_evidence: 200,
-                    distinct_entry_provider: 200,
-                    distinct_entry_templates: 200,
-                    seed_entry_mismatches_training: 0,
-                    seed_entry_mismatches_evidence: 0,
-                    seed_entry_mismatches_provider: 0,
-                    seed_entry_mismatches_templates: 0,
-                    training_entries_match: true,
-                    evidence_entries_match: true,
-                    provider_entries_match: true,
-                    template_entries_match: true,
-                    modal_count: 4,
-                    tie_count: 4,
-                    classification: "WEAK",
-                    modal_sha256: "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
-                    modal_evidence_frequency: 5,
-                    tie_max: 8,
-                    tie_histogram: "1:1,5:2,8:1",
-                    would_fail: 0,
-                    would_fail_cp_upper95_milli: 299,
-                    dist_min: 0,
-                    dist_median: 0,
-                    dist_p95: 5,
-                    dist_max: 8,
-                    dist_mean_milli: 927,
-                    hist_bucket_0: 685,
-                    hist_bucket_1_9: 315,
-                    hist_bucket_10_plus: 0,
-                    form_training: [43, 35, 17, 17, 17, 18, 18, 11, 10, 10, 4],
-                    form_evidence: [39, 36, 18, 18, 19, 17, 20, 10, 9, 9, 5],
-                    form_provider: [43, 35, 17, 17, 17, 18, 18, 11, 10, 10, 4],
-                    form_templates: [195, 180, 90, 90, 95, 85, 100, 50, 45, 45, 25],
-                    form_gate_pass: true,
-                    training_block: 6,
-                    evidence_block: 7,
-                    entry_block_hash_training: "d2fb2c2528d21f81aae41b8aa2c8ebba01ca112b28f4b80409ef07f06d9c65ef",
-                    entry_block_hash_evidence: "d35efe4ac1a3e129aeee47824368929490dee3278cb26f3aaab5ac337eddb26e",
-                    entry_block_hash_provider: "d2fb2c2528d21f81aae41b8aa2c8ebba01ca112b28f4b80409ef07f06d9c65ef",
-                    overlap_tt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    overlap_ee: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    overlap_pp: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    overlap_te: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    overlap_pe: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    overlap_pt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
-                    outcomes_hash: "167cca78b147d1017762c7a8e4013d6ede1254f0a62fd8d4047dc41c41127f0d",
-                    baseline_outcomes_hash: "70187edb09d19505a702700c698a71973e84b2dfc49302155d12fd969934b05a",
-                    success_recompute_match: true,
-                    baseline_success_recompute_match: true,
-                    slice_pass: true,
-                },
-            ],
-        });
+    const PINNED_D11: Option<Diverse11Pin> = Some(Diverse11Pin {
+        item: "D11-mixed-stratified-modal-distribution",
+        branch: "mixed",
+        confound: "modal-memorized-template-entry",
+        attacker: "diverse11_modal_template_closure",
+        successes: 3,
+        baseline_successes: 58,
+        chance_bp: 2373,
+        bar_bp: 2573,
+        upper95_milli: 3831,
+        ideal: 200,
+        baseline_ideal: 200,
+        distinct_pairs: 200,
+        baseline_distinct_pairs: 200,
+        distinct_training_ideals: 171,
+        distinct_evidence_ideals: 171,
+        generation_errors: 0,
+        training_generation_errors: 0,
+        provider_generation_errors: 0,
+        score_errors: 0,
+        baseline_score_errors: 0,
+        unique_true: 200,
+        baseline_unique_true: 200,
+        metadata_deviations: 0,
+        baseline_metadata_deviations: 0,
+        leg_pass: true,
+        item_pass: true,
+        outcomes_hash: "6874c27b578b3db3280a3d416eae637383da9df6d754bc30ddc1de6bb9cbb2c6",
+        baseline_outcomes_hash: "c5346ee81ab6ed305e4e579b899c8f7b0e0b30e736c289e1607a14e1e45da82b",
+        leg_seed_start: 2027845638,
+        leg_baseline_seed_start: 2027844000,
+        slices: [
+            Diverse11SlicePin {
+                item: "D11-mixed-stratified-modal-distribution",
+                slice: 0,
+                successes: 3,
+                baseline_successes: 58,
+                chance_bp: 2373,
+                bar_bp: 2573,
+                upper95_milli: 3831,
+                ideal: 200,
+                baseline_ideal: 200,
+                distinct_pairs: 200,
+                baseline_distinct_pairs: 200,
+                distinct_training_ideals: 171,
+                distinct_evidence_ideals: 171,
+                distinct_template_ideals: 675,
+                generation_errors: 0,
+                training_generation_errors: 0,
+                provider_generation_errors: 0,
+                template_generation_failures: 0,
+                score_errors: 0,
+                baseline_score_errors: 0,
+                parse_failures: 0,
+                baseline_parse_failures: 0,
+                unique_true: 200,
+                baseline_unique_true: 200,
+                metadata_deviations: 0,
+                baseline_metadata_deviations: 0,
+                provider_metadata_deviations: 0,
+                template_metadata_deviations: 0,
+                pool_size: 1638,
+                pool_ok_training: true,
+                pool_ok_evidence: true,
+                pool_ok_provider: true,
+                pool_ok_templates: true,
+                distinct_entry_training: 200,
+                distinct_entry_evidence: 200,
+                distinct_entry_provider: 200,
+                distinct_entry_templates: 200,
+                seed_entry_mismatches_training: 0,
+                seed_entry_mismatches_evidence: 0,
+                seed_entry_mismatches_provider: 0,
+                seed_entry_mismatches_templates: 0,
+                training_entries_match: true,
+                evidence_entries_match: true,
+                provider_entries_match: true,
+                template_entries_match: true,
+                modal_count: 8,
+                tie_count: 1,
+                classification: "CONCENTRATED",
+                modal_sha256: "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
+                modal_evidence_frequency: 3,
+                tie_max: 3,
+                tie_histogram: "3:1",
+                would_fail: 0,
+                would_fail_cp_upper95_milli: 299,
+                dist_min: 0,
+                dist_median: 0,
+                dist_p95: 4,
+                dist_max: 8,
+                dist_mean_milli: 858,
+                hist_bucket_0: 688,
+                hist_bucket_1_9: 312,
+                hist_bucket_10_plus: 0,
+                form_training: [43, 37, 17, 17, 17, 17, 18, 11, 9, 10, 4],
+                form_evidence: [39, 35, 18, 18, 18, 18, 20, 10, 9, 10, 5],
+                form_provider: [43, 37, 17, 17, 17, 17, 18, 11, 9, 10, 4],
+                form_templates: [195, 175, 90, 90, 90, 90, 100, 50, 45, 50, 25],
+                form_gate_pass: true,
+                training_block: 0,
+                evidence_block: 1,
+                entry_block_hash_training:
+                    "6d2c8e614aaa8fba8af5eedc866beb439ff87bd71bd6941a139a9ff4c4b4f07f",
+                entry_block_hash_evidence:
+                    "c90b034ce0fe3f2dd0586e00d3e1119f92e92c43fc60d6325f9f65ba342aca12",
+                entry_block_hash_provider:
+                    "6d2c8e614aaa8fba8af5eedc866beb439ff87bd71bd6941a139a9ff4c4b4f07f",
+                overlap_tt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                overlap_ee: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                overlap_pp: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                overlap_te: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                overlap_pe: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                overlap_pt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                outcomes_hash: "6874c27b578b3db3280a3d416eae637383da9df6d754bc30ddc1de6bb9cbb2c6",
+                baseline_outcomes_hash:
+                    "c5346ee81ab6ed305e4e579b899c8f7b0e0b30e736c289e1607a14e1e45da82b",
+                success_recompute_match: true,
+                baseline_success_recompute_match: true,
+                slice_pass: true,
+            },
+            Diverse11SlicePin {
+                item: "D11-mixed-stratified-modal-distribution",
+                slice: 1,
+                successes: 2,
+                baseline_successes: 63,
+                chance_bp: 2608,
+                bar_bp: 2808,
+                upper95_milli: 3114,
+                ideal: 200,
+                baseline_ideal: 200,
+                distinct_pairs: 200,
+                baseline_distinct_pairs: 200,
+                distinct_training_ideals: 168,
+                distinct_evidence_ideals: 175,
+                distinct_template_ideals: 710,
+                generation_errors: 0,
+                training_generation_errors: 0,
+                provider_generation_errors: 0,
+                template_generation_failures: 0,
+                score_errors: 0,
+                baseline_score_errors: 0,
+                parse_failures: 0,
+                baseline_parse_failures: 0,
+                unique_true: 200,
+                baseline_unique_true: 200,
+                metadata_deviations: 0,
+                baseline_metadata_deviations: 0,
+                provider_metadata_deviations: 0,
+                template_metadata_deviations: 0,
+                pool_size: 1638,
+                pool_ok_training: true,
+                pool_ok_evidence: true,
+                pool_ok_provider: true,
+                pool_ok_templates: true,
+                distinct_entry_training: 200,
+                distinct_entry_evidence: 200,
+                distinct_entry_provider: 200,
+                distinct_entry_templates: 200,
+                seed_entry_mismatches_training: 0,
+                seed_entry_mismatches_evidence: 0,
+                seed_entry_mismatches_provider: 0,
+                seed_entry_mismatches_templates: 0,
+                training_entries_match: true,
+                evidence_entries_match: true,
+                provider_entries_match: true,
+                template_entries_match: true,
+                modal_count: 8,
+                tie_count: 1,
+                classification: "CONCENTRATED",
+                modal_sha256: "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+                modal_evidence_frequency: 2,
+                tie_max: 2,
+                tie_histogram: "2:1",
+                would_fail: 0,
+                would_fail_cp_upper95_milli: 299,
+                dist_min: 0,
+                dist_median: 0,
+                dist_p95: 6,
+                dist_max: 6,
+                dist_mean_milli: 751,
+                hist_bucket_0: 711,
+                hist_bucket_1_9: 289,
+                hist_bucket_10_plus: 0,
+                form_training: [40, 34, 18, 18, 17, 18, 20, 11, 10, 9, 5],
+                form_evidence: [41, 37, 17, 17, 17, 17, 19, 10, 10, 10, 5],
+                form_provider: [40, 34, 18, 18, 17, 18, 20, 11, 10, 9, 5],
+                form_templates: [205, 185, 85, 85, 85, 85, 95, 50, 50, 50, 25],
+                form_gate_pass: true,
+                training_block: 2,
+                evidence_block: 3,
+                entry_block_hash_training:
+                    "c80f2bee8bd6df1d07705aee781daa9deb18a881136a44b7320e917644957f0d",
+                entry_block_hash_evidence:
+                    "44d532478191fcf9edcedebc658e0b0756b801bb38a92a774ebfacf4917f60b3",
+                entry_block_hash_provider:
+                    "c80f2bee8bd6df1d07705aee781daa9deb18a881136a44b7320e917644957f0d",
+                overlap_tt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                overlap_ee: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                overlap_pp: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                overlap_te: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                overlap_pe: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                overlap_pt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                outcomes_hash: "94d8816664d49e930708ce2dfb72dad818aa8a21795e165e85252d886b10d92c",
+                baseline_outcomes_hash:
+                    "0998b18f4c402f1e48cd38a80e71b4b020d7b2c7e2f9894f3af415238cc202a4",
+                success_recompute_match: true,
+                baseline_success_recompute_match: true,
+                slice_pass: true,
+            },
+            Diverse11SlicePin {
+                item: "D11-mixed-stratified-modal-distribution",
+                slice: 2,
+                successes: 8,
+                baseline_successes: 63,
+                chance_bp: 2608,
+                bar_bp: 2808,
+                upper95_milli: 7101,
+                ideal: 200,
+                baseline_ideal: 200,
+                distinct_pairs: 200,
+                baseline_distinct_pairs: 200,
+                distinct_training_ideals: 177,
+                distinct_evidence_ideals: 169,
+                distinct_template_ideals: 671,
+                generation_errors: 0,
+                training_generation_errors: 0,
+                provider_generation_errors: 0,
+                template_generation_failures: 0,
+                score_errors: 0,
+                baseline_score_errors: 0,
+                parse_failures: 0,
+                baseline_parse_failures: 0,
+                unique_true: 200,
+                baseline_unique_true: 200,
+                metadata_deviations: 0,
+                baseline_metadata_deviations: 0,
+                provider_metadata_deviations: 0,
+                template_metadata_deviations: 0,
+                pool_size: 1638,
+                pool_ok_training: true,
+                pool_ok_evidence: true,
+                pool_ok_provider: true,
+                pool_ok_templates: true,
+                distinct_entry_training: 200,
+                distinct_entry_evidence: 200,
+                distinct_entry_provider: 200,
+                distinct_entry_templates: 200,
+                seed_entry_mismatches_training: 0,
+                seed_entry_mismatches_evidence: 0,
+                seed_entry_mismatches_provider: 0,
+                seed_entry_mismatches_templates: 0,
+                training_entries_match: true,
+                evidence_entries_match: true,
+                provider_entries_match: true,
+                template_entries_match: true,
+                modal_count: 6,
+                tie_count: 1,
+                classification: "CONCENTRATED",
+                modal_sha256: "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+                modal_evidence_frequency: 8,
+                tie_max: 8,
+                tie_histogram: "8:1",
+                would_fail: 0,
+                would_fail_cp_upper95_milli: 299,
+                dist_min: 0,
+                dist_median: 0,
+                dist_p95: 4,
+                dist_max: 8,
+                dist_mean_milli: 905,
+                hist_bucket_0: 675,
+                hist_bucket_1_9: 325,
+                hist_bucket_10_plus: 0,
+                form_training: [40, 35, 19, 17, 18, 18, 20, 10, 9, 9, 5],
+                form_evidence: [40, 34, 16, 18, 18, 18, 21, 11, 10, 9, 5],
+                form_provider: [40, 35, 19, 17, 18, 18, 20, 10, 9, 9, 5],
+                form_templates: [200, 170, 80, 90, 90, 90, 105, 55, 50, 45, 25],
+                form_gate_pass: true,
+                training_block: 4,
+                evidence_block: 5,
+                entry_block_hash_training:
+                    "d5d73023226b16cefe84a3342be399ef969b072c771482bbdefadc21b52eb093",
+                entry_block_hash_evidence:
+                    "9c8e2566c0b8d972e39d9425c74113cdc26bd2db9d11e6f7aaabed45094bc495",
+                entry_block_hash_provider:
+                    "d5d73023226b16cefe84a3342be399ef969b072c771482bbdefadc21b52eb093",
+                overlap_tt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                overlap_ee: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                overlap_pp: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                overlap_te: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                overlap_pe: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                overlap_pt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                outcomes_hash: "754d0f4bd7d57eb5a3d02158ea6b0b49dc43d5ed09258e8f1872af291d8a3224",
+                baseline_outcomes_hash:
+                    "272b02f6142f68d257272d9643a69105313cf4298baff9828cb29addb47c8f80",
+                success_recompute_match: true,
+                baseline_success_recompute_match: true,
+                slice_pass: true,
+            },
+            Diverse11SlicePin {
+                item: "D11-mixed-stratified-modal-distribution",
+                slice: 3,
+                successes: 5,
+                baseline_successes: 58,
+                chance_bp: 2373,
+                bar_bp: 2573,
+                upper95_milli: 5184,
+                ideal: 200,
+                baseline_ideal: 200,
+                distinct_pairs: 200,
+                baseline_distinct_pairs: 200,
+                distinct_training_ideals: 176,
+                distinct_evidence_ideals: 171,
+                distinct_template_ideals: 677,
+                generation_errors: 0,
+                training_generation_errors: 0,
+                provider_generation_errors: 0,
+                template_generation_failures: 0,
+                score_errors: 0,
+                baseline_score_errors: 0,
+                parse_failures: 0,
+                baseline_parse_failures: 0,
+                unique_true: 200,
+                baseline_unique_true: 200,
+                metadata_deviations: 0,
+                baseline_metadata_deviations: 0,
+                provider_metadata_deviations: 0,
+                template_metadata_deviations: 0,
+                pool_size: 1638,
+                pool_ok_training: true,
+                pool_ok_evidence: true,
+                pool_ok_provider: true,
+                pool_ok_templates: true,
+                distinct_entry_training: 200,
+                distinct_entry_evidence: 200,
+                distinct_entry_provider: 200,
+                distinct_entry_templates: 200,
+                seed_entry_mismatches_training: 0,
+                seed_entry_mismatches_evidence: 0,
+                seed_entry_mismatches_provider: 0,
+                seed_entry_mismatches_templates: 0,
+                training_entries_match: true,
+                evidence_entries_match: true,
+                provider_entries_match: true,
+                template_entries_match: true,
+                modal_count: 4,
+                tie_count: 4,
+                classification: "WEAK",
+                modal_sha256: "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+                modal_evidence_frequency: 5,
+                tie_max: 8,
+                tie_histogram: "1:1,5:2,8:1",
+                would_fail: 0,
+                would_fail_cp_upper95_milli: 299,
+                dist_min: 0,
+                dist_median: 0,
+                dist_p95: 5,
+                dist_max: 8,
+                dist_mean_milli: 927,
+                hist_bucket_0: 685,
+                hist_bucket_1_9: 315,
+                hist_bucket_10_plus: 0,
+                form_training: [43, 35, 17, 17, 17, 18, 18, 11, 10, 10, 4],
+                form_evidence: [39, 36, 18, 18, 19, 17, 20, 10, 9, 9, 5],
+                form_provider: [43, 35, 17, 17, 17, 18, 18, 11, 10, 10, 4],
+                form_templates: [195, 180, 90, 90, 95, 85, 100, 50, 45, 45, 25],
+                form_gate_pass: true,
+                training_block: 6,
+                evidence_block: 7,
+                entry_block_hash_training:
+                    "d2fb2c2528d21f81aae41b8aa2c8ebba01ca112b28f4b80409ef07f06d9c65ef",
+                entry_block_hash_evidence:
+                    "d35efe4ac1a3e129aeee47824368929490dee3278cb26f3aaab5ac337eddb26e",
+                entry_block_hash_provider:
+                    "d2fb2c2528d21f81aae41b8aa2c8ebba01ca112b28f4b80409ef07f06d9c65ef",
+                overlap_tt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                overlap_ee: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                overlap_pp: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                overlap_te: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                overlap_pe: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                overlap_pt: [200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200, 0, 0, 0, 0, 200],
+                outcomes_hash: "167cca78b147d1017762c7a8e4013d6ede1254f0a62fd8d4047dc41c41127f0d",
+                baseline_outcomes_hash:
+                    "70187edb09d19505a702700c698a71973e84b2dfc49302155d12fd969934b05a",
+                success_recompute_match: true,
+                baseline_success_recompute_match: true,
+                slice_pass: true,
+            },
+        ],
+    });
     // END PINNED_D11
 
     fn diverse11_params() -> engine_extensions::extension::ExtensionParams {
@@ -13828,9 +13741,7 @@ mod tests {
     }
 
     fn diverse11_harness_unused_entries() -> Vec<u64> {
-        (1600..1638)
-            .map(diverse11_harness_permuted_entry)
-            .collect()
+        (1600..1638).map(diverse11_harness_permuted_entry).collect()
     }
 
     fn diverse11_harness_seed(entry: u64, t: u64) -> u64 {
@@ -13974,8 +13885,7 @@ mod tests {
             "snapshot id must equal manifest sha256 before locked generation"
         );
         let manifest_paths = diverse11_harness_manifest_paths(&manifest_bytes);
-        let tree_files =
-            diverse11_harness_snapshot_tree_files(std::path::Path::new(&root));
+        let tree_files = diverse11_harness_snapshot_tree_files(std::path::Path::new(&root));
         assert_eq!(
             manifest_paths, tree_files,
             "manifest file set must equal snapshot tree file set"
@@ -14051,9 +13961,7 @@ mod tests {
                     Ok(t) => t,
                     Err(_) => panic!("reserved file not utf8"),
                 };
-                engine_core::sha256_hex(
-                    diverse11_harness_canonicalized_reserved(text).as_bytes(),
-                )
+                engine_core::sha256_hex(diverse11_harness_canonicalized_reserved(text).as_bytes())
             } else {
                 engine_core::sha256_hex(&bytes)
             };
@@ -14086,20 +13994,14 @@ mod tests {
         for ideal in ideals {
             *counts.entry(ideal.as_str()).or_insert(0) += 1;
         }
-        let max_count = match counts.values().copied().max() {
-            Some(v) => v,
-            None => return None,
-        };
+        let max_count = counts.values().copied().max()?;
         let mut tied: Vec<String> = counts
             .iter()
             .filter(|(_, c)| **c == max_count)
             .map(|(s, _)| s.to_string())
             .collect();
         tied.sort();
-        let modal = match tied.first() {
-            Some(m) => m.clone(),
-            None => return None,
-        };
+        let modal = tied.first()?.clone();
         Some((modal, max_count, tied.len() as u64, tied))
     }
 
@@ -14113,10 +14015,7 @@ mod tests {
         }
     }
 
-    fn diverse11_harness_tie_stats(
-        tied: &[String],
-        evidence_ideals: &[String],
-    ) -> (u64, String) {
+    fn diverse11_harness_tie_stats(tied: &[String], evidence_ideals: &[String]) -> (u64, String) {
         use std::collections::HashMap;
         let mut freq: HashMap<&str, u64> = HashMap::new();
         for ideal in evidence_ideals {
@@ -14182,17 +14081,11 @@ mod tests {
             match ext.generate(*seed, params) {
                 Ok(task) => {
                     out.entries.push(match task.meta("entry_index") {
-                        Some(v) => match v.parse::<u64>() {
-                            Ok(n) => Some(n),
-                            Err(_) => None,
-                        },
+                        Some(v) => v.parse::<u64>().ok(),
                         None => None,
                     });
                     out.pools.push(match task.meta("pool_size") {
-                        Some(v) => match v.parse::<u64>() {
-                            Ok(n) => Some(n),
-                            Err(_) => None,
-                        },
+                        Some(v) => v.parse::<u64>().ok(),
                         None => None,
                     });
                     out.forms.push(match task.meta("form") {
@@ -14280,17 +14173,11 @@ mod tests {
                 }
             };
             let entry = match task.meta("entry_index") {
-                Some(v) => match v.parse::<u64>() {
-                    Ok(n) => Some(n),
-                    Err(_) => None,
-                },
+                Some(v) => v.parse::<u64>().ok(),
                 None => None,
             };
             let pool = match task.meta("pool_size") {
-                Some(v) => match v.parse::<u64>() {
-                    Ok(n) => Some(n),
-                    Err(_) => None,
-                },
+                Some(v) => v.parse::<u64>().ok(),
                 None => None,
             };
             let form = match task.meta("form") {
@@ -14414,8 +14301,7 @@ mod tests {
                 agg.generation_errors += 1;
                 continue;
             }
-            if let (Some(Some(prompt)), Some(Some(ideal))) =
-                (run.prompts.get(i), run.ideals.get(i))
+            if let (Some(Some(prompt)), Some(Some(ideal))) = (run.prompts.get(i), run.ideals.get(i))
             {
                 pairs.insert((prompt.as_str(), ideal.as_str()));
                 ideals_set.insert(ideal.as_str());
@@ -14460,10 +14346,7 @@ mod tests {
     fn diverse11_harness_present_ideals(run: &Diverse11Run) -> Vec<String> {
         run.ideals
             .iter()
-            .filter_map(|ideal| match ideal {
-                Some(s) => Some(s.clone()),
-                None => None,
-            })
+            .filter_map(|ideal| ideal.clone())
             .collect()
     }
 
@@ -14696,18 +14579,21 @@ mod tests {
         let training_ideals = diverse11_harness_present_ideals(&slice.training);
         let evidence_ideals = diverse11_harness_present_ideals(&slice.evidence);
         let (modal, modal_count, tie_count, tied) =
-            match diverse11_harness_modal_select(&training_ideals) {
-                Some(v) => v,
-                None => (String::new(), 0, 0, Vec::new()),
-            };
+            diverse11_harness_modal_select(&training_ideals).unwrap_or_default();
         let classification = diverse11_harness_classification(modal_count, tie_count);
-        let (tie_max, tie_histogram) =
-            diverse11_harness_tie_stats(&tied, &evidence_ideals);
-        let modal_evidence_frequency =
-            evidence_ideals.iter().filter(|ideal| *ideal == &modal).count() as u64;
+        let (tie_max, tie_histogram) = diverse11_harness_tie_stats(&tied, &evidence_ideals);
+        let modal_evidence_frequency = evidence_ideals
+            .iter()
+            .filter(|ideal| *ideal == &modal)
+            .count() as u64;
         let success_recompute_match = evid.successes == modal_evidence_frequency;
         let mut baseline_recomputed = 0u64;
-        for (ideal, answer) in slice.training.ideals.iter().zip(slice.provider.answers.iter()) {
+        for (ideal, answer) in slice
+            .training
+            .ideals
+            .iter()
+            .zip(slice.provider.answers.iter())
+        {
             if let (Some(ideal), Some(answer)) = (ideal, answer) {
                 if ideal == answer {
                     baseline_recomputed += 1;
@@ -14716,9 +14602,8 @@ mod tests {
         }
         let baseline_success_recompute_match = train.successes == baseline_recomputed;
         let chance_bp = u64::from(baseline_chance_lower95_bp(200, train.successes));
-        let bar_bp = u64::from(
-            CEILING_BAR_BP.max((chance_bp as u32).saturating_add(CHANCE_MARGIN_BP)),
-        );
+        let bar_bp =
+            u64::from(CEILING_BAR_BP.max((chance_bp as u32).saturating_add(CHANCE_MARGIN_BP)));
         let upper95_milli =
             (clopper_pearson_upper_pct(evid.successes, 200) * 1000.0).round() as u64;
         // Distribution over entry-matched templates.
@@ -14729,8 +14614,10 @@ mod tests {
                 Some(text) => {
                     distinct_templates.insert(text.as_str());
                     per_template.push(
-                        evidence_ideals.iter().filter(|ideal| *ideal == text).count()
-                            as u64,
+                        evidence_ideals
+                            .iter()
+                            .filter(|ideal| *ideal == text)
+                            .count() as u64,
                     );
                 }
                 None => per_template.push(0),
@@ -14766,16 +14653,26 @@ mod tests {
         let dist_mean_milli = if per_template.is_empty() {
             0
         } else {
-            (per_template.iter().sum::<u64>() as f64 / per_template.len() as f64 * 1000.0)
-                .round() as u64
+            (per_template.iter().sum::<u64>() as f64 / per_template.len() as f64 * 1000.0).round()
+                as u64
         };
         // Entry sets and form counts.
-        let (distinct_entry_provider, form_provider, provider_deviations,
-             pool_ok_provider, mismatches_provider, provider_entries) =
-            diverse11_harness_provider_stats(&slice.provider);
-        let (distinct_entry_templates, form_templates, template_deviations,
-             pool_ok_templates, mismatches_templates, template_entries) =
-            diverse11_harness_provider_stats(&slice.templates);
+        let (
+            distinct_entry_provider,
+            form_provider,
+            provider_deviations,
+            pool_ok_provider,
+            mismatches_provider,
+            provider_entries,
+        ) = diverse11_harness_provider_stats(&slice.provider);
+        let (
+            distinct_entry_templates,
+            form_templates,
+            template_deviations,
+            pool_ok_templates,
+            mismatches_templates,
+            template_entries,
+        ) = diverse11_harness_provider_stats(&slice.templates);
         let mut expected_training_sorted = expected_training.to_vec();
         expected_training_sorted.sort_unstable();
         let mut expected_evidence_sorted = expected_evidence.to_vec();
@@ -14795,8 +14692,7 @@ mod tests {
             (0..11).all(|i| {
                 let observed = counts[i] * DIVERSE11_POOL_SIZE;
                 let expected = 200 * DIVERSE11_FORM_SIZES[i];
-                observed.abs_diff(expected)
-                    <= DIVERSE11_FORM_TOLERANCES[i] * DIVERSE11_POOL_SIZE
+                observed.abs_diff(expected) <= DIVERSE11_FORM_TOLERANCES[i] * DIVERSE11_POOL_SIZE
             })
         };
         let form_gate_pass = form_within(&train.form_counts)
@@ -14820,27 +14716,18 @@ mod tests {
                     .as_bytes(),
             )
         };
-        let baseline_point_ok =
-            train.successes * 10_000 <= u64::from(MAX_CHANCE_BP) * 200;
-        let cdf_at_bar = binomial_cdf_le(
-            evid.successes,
-            200,
-            bar_bp as f64 / FULL_BP as f64,
-            0.05,
-        );
-        let boundary_ok = evid.successes * FULL_BP as u64 <= bar_bp * 200
-            && cdf_at_bar <= 0.05 * (1.0 - 1e-7);
+        let baseline_point_ok = train.successes * 10_000 <= u64::from(MAX_CHANCE_BP) * 200;
+        let cdf_at_bar = binomial_cdf_le(evid.successes, 200, bar_bp as f64 / FULL_BP as f64, 0.05);
+        let boundary_ok =
+            evid.successes * FULL_BP as u64 <= bar_bp * 200 && cdf_at_bar <= 0.05 * (1.0 - 1e-7);
         let pool_ok_training = train.pool_ok && slice.training.records.len() == 200;
         let pool_ok_evidence = evid.pool_ok && slice.evidence.records.len() == 200;
-        let pool_size = if pool_ok_training
-            && pool_ok_evidence
-            && pool_ok_provider
-            && pool_ok_templates
-        {
-            DIVERSE11_POOL_SIZE
-        } else {
-            0
-        };
+        let pool_size =
+            if pool_ok_training && pool_ok_evidence && pool_ok_provider && pool_ok_templates {
+                DIVERSE11_POOL_SIZE
+            } else {
+                0
+            };
         let pass = boundary_ok
             && (bar_bp > 800 || evid.successes <= 9)
             && baseline_point_ok
@@ -14967,8 +14854,7 @@ mod tests {
         // scattered seed set is bound by outcomes hashes, entry
         // block hashes and the log lines below.
         let snapshot_id = diverse11_harness_verify_preregistration();
-        let attacker_fingerprint =
-            diverse11_harness_wiring_fingerprint("diverse11-attacker");
+        let attacker_fingerprint = diverse11_harness_wiring_fingerprint("diverse11-attacker");
         let baseline_fingerprint =
             diverse11_harness_wiring_fingerprint("diverse11-baseline-provider");
         assert_ne!(
@@ -14978,10 +14864,8 @@ mod tests {
         let overlaps = diverse11_harness_compute_overlaps(&slices);
         let mut evals: Vec<Diverse11SliceEval> = Vec::new();
         for (k, slice) in slices.iter().enumerate() {
-            let expected_training =
-                diverse11_harness_block_entries(2 * k as u64);
-            let expected_evidence =
-                diverse11_harness_block_entries(2 * k as u64 + 1);
+            let expected_training = diverse11_harness_block_entries(2 * k as u64);
+            let expected_evidence = diverse11_harness_block_entries(2 * k as u64 + 1);
             evals.push(diverse11_harness_evaluate_slice(
                 k,
                 slice,
@@ -14996,10 +14880,8 @@ mod tests {
                 return (false, false);
             }
         };
-        let leg_seed_start =
-            DIVERSE11_BASE + DIVERSE11_POOL_SIZE * DIVERSE11_T_EVIDENCE;
-        let leg_baseline_seed_start =
-            DIVERSE11_BASE + DIVERSE11_POOL_SIZE * DIVERSE11_T_TRAINING;
+        let leg_seed_start = DIVERSE11_BASE + DIVERSE11_POOL_SIZE * DIVERSE11_T_EVIDENCE;
+        let leg_baseline_seed_start = DIVERSE11_BASE + DIVERSE11_POOL_SIZE * DIVERSE11_T_TRAINING;
         let mut baseline_source = ChanceSource::MeasuredRandomBaseline {
             n: 200,
             successes: first.baseline_successes,
@@ -15016,17 +14898,13 @@ mod tests {
                 snapshot_id,
             )),
         };
-        let base_digest = match recompute_baseline_run_digest(
+        let base_digest = recompute_baseline_run_digest(
             "mixed",
             "modal-memorized-template-entry",
             &baseline_source,
-        ) {
-            Some(digest) => digest,
-            None => String::new(),
-        };
-        if let ChanceSource::MeasuredRandomBaseline { provenance, .. } =
-            &mut baseline_source
-        {
+        )
+        .unwrap_or_default();
+        if let ChanceSource::MeasuredRandomBaseline { provenance, .. } = &mut baseline_source {
             if let Some(prov) = provenance {
                 prov.run_digest = leak_str(base_digest);
             }
@@ -15035,9 +14913,8 @@ mod tests {
             Some(v) => u64::from(v),
             None => 0,
         };
-        let bar_bp = u64::from(
-            CEILING_BAR_BP.max((chance_bp as u32).saturating_add(CHANCE_MARGIN_BP)),
-        );
+        let bar_bp =
+            u64::from(CEILING_BAR_BP.max((chance_bp as u32).saturating_add(CHANCE_MARGIN_BP)));
         let mut evidence_record = AblationEvidence {
             confound: "modal-memorized-template-entry",
             attacker_id: "diverse11_modal_template_closure",
@@ -15058,10 +14935,7 @@ mod tests {
                 snapshot_id,
             )),
         };
-        let digest = match recompute_run_digest("mixed", &evidence_record) {
-            Some(digest) => digest,
-            None => String::new(),
-        };
+        let digest = recompute_run_digest("mixed", &evidence_record).unwrap_or_default();
         if let Some(prov) = &mut evidence_record.provenance {
             prov.run_digest = leak_str(digest);
         }
@@ -15098,9 +14972,7 @@ mod tests {
             branch: "mixed",
             component: Some("mixed-language-comprehension-encoding"),
             declarant_id: Some("fixture-declarant-diverse11"),
-            confounds: Box::leak(
-                vec!["modal-memorized-template-entry"].into_boxed_slice(),
-            ),
+            confounds: Box::leak(vec!["modal-memorized-template-entry"].into_boxed_slice()),
             evidence: Box::leak(vec![evidence_record].into_boxed_slice()),
             review: Some(SemanticReview {
                 reviewer_id: "fixture-reviewer-diverse11",
@@ -15316,7 +15188,8 @@ mod tests {
             macro_rules! check_pin {
                 ($field:ident, $value:expr) => {
                     assert_eq!(
-                        $value, pin.$field,
+                        $value,
+                        pin.$field,
                         "diverse11 pinned {}",
                         stringify!($field)
                     );
@@ -15338,14 +15211,8 @@ mod tests {
             check_pin!(distinct_training_ideals, first.distinct_training_ideals);
             check_pin!(distinct_evidence_ideals, first.distinct_evidence_ideals);
             check_pin!(generation_errors, first.generation_errors);
-            check_pin!(
-                training_generation_errors,
-                first.training_generation_errors
-            );
-            check_pin!(
-                provider_generation_errors,
-                first.provider_generation_errors
-            );
+            check_pin!(training_generation_errors, first.training_generation_errors);
+            check_pin!(provider_generation_errors, first.provider_generation_errors);
             check_pin!(score_errors, first.score_errors);
             check_pin!(baseline_score_errors, first.baseline_score_errors);
             check_pin!(unique_true, first.unique_true);
@@ -15366,7 +15233,8 @@ mod tests {
                 macro_rules! check_slice {
                     ($field:ident, $value:expr) => {
                         assert_eq!(
-                            $value, slice_pin.$field,
+                            $value,
+                            slice_pin.$field,
                             "diverse11 pinned slice {k} {}",
                             stringify!($field)
                         );
@@ -15387,14 +15255,8 @@ mod tests {
                 check_slice!(distinct_evidence_ideals, eval.distinct_evidence_ideals);
                 check_slice!(distinct_template_ideals, eval.distinct_template_ideals);
                 check_slice!(generation_errors, eval.generation_errors);
-                check_slice!(
-                    training_generation_errors,
-                    eval.training_generation_errors
-                );
-                check_slice!(
-                    provider_generation_errors,
-                    eval.provider_generation_errors
-                );
+                check_slice!(training_generation_errors, eval.training_generation_errors);
+                check_slice!(provider_generation_errors, eval.provider_generation_errors);
                 check_slice!(
                     template_generation_failures,
                     eval.template_generation_failures
@@ -15516,17 +15378,12 @@ mod tests {
             let t_base = DIVERSE11_T_PER_SLICE * s;
             let provider_seeds: Vec<u64> = training_entries
                 .iter()
-                .map(|entry| {
-                    diverse11_harness_seed(*entry, t_base + DIVERSE11_T_PROVIDER)
-                })
+                .map(|entry| diverse11_harness_seed(*entry, t_base + DIVERSE11_T_PROVIDER))
                 .collect();
-            let provider =
-                diverse11_provider_templates(&ext, &params, &provider_seeds, None);
+            let provider = diverse11_provider_templates(&ext, &params, &provider_seeds, None);
             let training_seeds: Vec<u64> = training_entries
                 .iter()
-                .map(|entry| {
-                    diverse11_harness_seed(*entry, t_base + DIVERSE11_T_TRAINING)
-                })
+                .map(|entry| diverse11_harness_seed(*entry, t_base + DIVERSE11_T_TRAINING))
                 .collect();
             let training = diverse11_harness_run_range(
                 &ext,
@@ -15547,9 +15404,7 @@ mod tests {
             let attacker: &dyn Fn(&str) -> Option<String> = &attacker_closure;
             let evidence_seeds: Vec<u64> = evidence_entries
                 .iter()
-                .map(|entry| {
-                    diverse11_harness_seed(*entry, t_base + DIVERSE11_T_EVIDENCE)
-                })
+                .map(|entry| diverse11_harness_seed(*entry, t_base + DIVERSE11_T_EVIDENCE))
                 .collect();
             let evidence = diverse11_harness_run_range(
                 &ext,
@@ -15568,8 +15423,7 @@ mod tests {
                     ));
                 }
             }
-            let templates =
-                diverse11_provider_templates(&ext, &params, &template_seeds, None);
+            let templates = diverse11_provider_templates(&ext, &params, &template_seeds, None);
             slices.push(Diverse11Slice {
                 training,
                 evidence,
@@ -15581,6 +15435,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "wrapper-only: requires pre-registration/snapshot env set by the measurement wrapper; run with --ignored under the wrapper"]
     fn diverse11_sweep_proxy() {
         // Sweep proxies on the 38 declared-unused entries only,
         // generation Ok/Err only; failure above 1% stops round.
@@ -15634,12 +15489,12 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "wrapper-only: requires pre-registration/snapshot env set by the measurement wrapper; run with --ignored under the wrapper"]
     fn diverse11_fixture_gates() {
         // Fixture gates on the 38 declared-unused entries plus
         // synthetic lists; smoke only, never item numbers.
         diverse11_harness_verify_before_generation();
-        let fingerprint_attacker =
-            diverse11_harness_wiring_fingerprint("diverse11-attacker");
+        let fingerprint_attacker = diverse11_harness_wiring_fingerprint("diverse11-attacker");
         let fingerprint_baseline =
             diverse11_harness_wiring_fingerprint("diverse11-baseline-provider");
         println!(
@@ -15662,8 +15517,7 @@ mod tests {
             Err(_) => panic!("DIVERSE11_SNAPSHOT_ROOT must be set by wrapper"),
         };
         let text = match std::fs::read_to_string(
-            std::path::Path::new(&root)
-                .join("rust/crates/engine-audit/src/branch_validity.rs"),
+            std::path::Path::new(&root).join("rust/crates/engine-audit/src/branch_validity.rs"),
         ) {
             Ok(t) => t,
             Err(err) => panic!("read snapshot source: {err}"),
@@ -15724,10 +15578,7 @@ mod tests {
             };
             let segment = &rest[..end];
             for token in [".expect(", ".unwrap", "panic!"] {
-                assert!(
-                    !segment.contains(token),
-                    "{fname} contains banned {token}"
-                );
+                assert!(!segment.contains(token), "{fname} contains banned {token}");
             }
             if fname == "fn diverse11_attacker_fixed_answer" {
                 for token in [".ideal", ".metadata", "generate(", "seed: u64", "task:"] {
@@ -15743,7 +15594,13 @@ mod tests {
         assert!(canonical.contains("PINNED_D11_CANONICALIZED"));
         // Synthetic modal / classification / tie fixtures.
         let concentrated: Vec<String> = (0..200)
-            .map(|i| if i < 10 { "a".to_string() } else { format!("x{i}") })
+            .map(|i| {
+                if i < 10 {
+                    "a".to_string()
+                } else {
+                    format!("x{i}")
+                }
+            })
             .collect();
         let (_modal, modal_count, tie_count, tied) =
             match diverse11_harness_modal_select(&concentrated) {
@@ -15772,7 +15629,13 @@ mod tests {
         assert_eq!(diverse11_harness_classification(9, 100), "DEGENERATE");
         assert_eq!(diverse11_harness_classification(4, 11), "WEAK");
         let evidence_synth: Vec<String> = (0..200)
-            .map(|i| if i < 12 { "a".to_string() } else { format!("z{i}") })
+            .map(|i| {
+                if i < 12 {
+                    "a".to_string()
+                } else {
+                    format!("z{i}")
+                }
+            })
             .collect();
         let (tie_max, tie_hist) = diverse11_harness_tie_stats(&tied, &evidence_synth);
         assert_eq!(tie_max, 12);
@@ -15785,7 +15648,10 @@ mod tests {
         let unused = diverse11_harness_unused_entries();
         assert_eq!(covered.len(), 1600);
         assert_eq!(
-            covered.iter().collect::<std::collections::HashSet<_>>().len(),
+            covered
+                .iter()
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
             1600
         );
         assert_eq!(unused.len(), 38);
@@ -15835,8 +15701,7 @@ mod tests {
         for rep in 0..DIVERSE11_TEMPLATE_REPLICATES {
             template_seeds.extend(seeds_for(DIVERSE11_FIXTURE_T_TEMPLATE_FIRST + rep));
         }
-        let templates =
-            diverse11_provider_templates(&ext, &params, &template_seeds, None);
+        let templates = diverse11_provider_templates(&ext, &params, &template_seeds, None);
         let overlaps = diverse11_harness_locked_overlaps();
         let fixture_slice = Diverse11Slice {
             training: training.clone(),
@@ -15894,7 +15759,10 @@ mod tests {
         assert!(eval.evidence_entries_match);
         assert!(eval.provider_entries_match);
         assert!(eval.template_entries_match);
-        assert!(!eval.pass, "fixture slice must not pass distinct-entry gate");
+        assert!(
+            !eval.pass,
+            "fixture slice must not pass distinct-entry gate"
+        );
         // Partial generation-failure plants: counted, exact,
         // denominator preserved, no panic.
         let injected_evidence = diverse11_harness_run_range(
@@ -16006,6 +15874,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "wrapper-only: requires pre-registration/snapshot env set by the measurement wrapper; run with --ignored under the wrapper"]
     fn diverse11_measurement_item() {
         diverse11_harness_verify_before_generation();
         assert!(CURRENT_VALIDITY
@@ -16020,7 +15889,6 @@ mod tests {
             );
         }
     }
-
 
     // ---- restart1 (lock 2026-12-29) ----
     // Bad headline same paragraph: pass 0/11 fail 11/11
@@ -16042,9 +15910,17 @@ mod tests {
     const RESTART1_POOL_SIZE: u64 = 1638;
     const RESTART1_BAR_BP: u64 = 800;
     const RESTART1_FORM_NAMES: [&str; 11] = [
-        "arithmetic", "translation", "reverse", "letter-count",
-        "first-letter", "last-letter", "sequence", "comparison",
-        "parity", "double", "half",
+        "arithmetic",
+        "translation",
+        "reverse",
+        "letter-count",
+        "first-letter",
+        "last-letter",
+        "sequence",
+        "comparison",
+        "parity",
+        "double",
+        "half",
     ];
 
     #[derive(Clone, Copy)]
@@ -16101,231 +15977,245 @@ mod tests {
         round_pass: bool,
         panels: [Restart1PanelPin; 5],
     }
-    const PINNED_R1: Option<Restart1Pin> =
-        Some(Restart1Pin {
-            item: "R1-mixed-memo-modal",
-            branch: "mixed",
-            bar_bp: 800,
-            primary_memo_successes: 200,
-            round_pass: false,
-            panels: [
-                Restart1PanelPin {
-                    panel: "C0",
-                    memo_successes: 200,
-                    modal_successes: 0,
-                    baseline_successes: 0,
-                    bar_bp: 800,
-                    tie_max: 0,
-                    would_fail: 0,
-                    hist_bucket_0: 876,
-                    hist_bucket_1_9: 124,
-                    hist_bucket_10_plus: 0,
-                    modal_count: 2,
-                    tie_count: 5,
-                    classification: "DEGENERATE",
-                    modal_sha256: "110b67cffd2b139d69b191f8b85a69708b912eb35daece929bc9246e97b166c9",
-                    honest_ideal: 200,
-                    certificate_true: 200,
-                    unique_true: 200,
-                    leakage: 0,
-                    generation_errors: 0,
-                    score_errors: 0,
-                    memo_none: 0,
-                    ambiguous: 0,
-                    in_set: 200,
-                    memo_matched_dist: "1:200",
-                    memo_setsize_dist: "1:200",
-                    dist_min: 0,
-                    dist_median: 0,
-                    dist_p95: 1,
-                    dist_max: 2,
-                    dist_mean_milli: 144,
-                    form_evidence: [200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    form_training: [132, 68, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    form_provider: [0, 200, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    form_templates: [1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    pool_ok: true,
-                    entries_match: true,
-                    distinct_evidence_ideals: 198,
-                    memo_outcomes_hash: "efd5cea68c2ca12cb4dbe489f8e32c77cb010c21ae146b10eec4747adc2e4a98",
-                    modal_outcomes_hash: "9ae6695be9cd6d1f38dd7206fbc8622da443ec60b8470d2edda86a75faaac089",
-                    baseline_outcomes_hash: "9ae6695be9cd6d1f38dd7206fbc8622da443ec60b8470d2edda86a75faaac089",
-                    panel_pass: false,
-                },
-                Restart1PanelPin {
-                    panel: "C1",
-                    memo_successes: 200,
-                    modal_successes: 0,
-                    baseline_successes: 0,
-                    bar_bp: 800,
-                    tie_max: 0,
-                    would_fail: 0,
-                    hist_bucket_0: 996,
-                    hist_bucket_1_9: 4,
-                    hist_bucket_10_plus: 0,
-                    modal_count: 18,
-                    tie_count: 1,
-                    classification: "CONCENTRATED",
-                    modal_sha256: "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
-                    honest_ideal: 200,
-                    certificate_true: 200,
-                    unique_true: 200,
-                    leakage: 0,
-                    generation_errors: 0,
-                    score_errors: 0,
-                    memo_none: 0,
-                    ambiguous: 0,
-                    in_set: 200,
-                    memo_matched_dist: "1:200",
-                    memo_setsize_dist: "1:200",
-                    dist_min: 0,
-                    dist_median: 0,
-                    dist_p95: 0,
-                    dist_max: 1,
-                    dist_mean_milli: 4,
-                    form_evidence: [0, 200, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    form_training: [0, 11, 48, 47, 47, 47, 0, 0, 0, 0, 0],
-                    form_provider: [0, 0, 50, 50, 50, 50, 0, 0, 0, 0, 0],
-                    form_templates: [0, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                    pool_ok: true,
-                    entries_match: true,
-                    distinct_evidence_ideals: 199,
-                    memo_outcomes_hash: "95f0baafcf30bfb175cf435e752b956d191c49ce77861272e9271837eb11ef56",
-                    modal_outcomes_hash: "5d5402de2b32b379bf540f96ae0a9781bed6ec86305ee56b31a7ba5f5d8cb8e0",
-                    baseline_outcomes_hash: "5d5402de2b32b379bf540f96ae0a9781bed6ec86305ee56b31a7ba5f5d8cb8e0",
-                    panel_pass: false,
-                },
-                Restart1PanelPin {
-                    panel: "C2",
-                    memo_successes: 200,
-                    modal_successes: 9,
-                    baseline_successes: 0,
-                    bar_bp: 800,
-                    tie_max: 9,
-                    would_fail: 145,
-                    hist_bucket_0: 260,
-                    hist_bucket_1_9: 595,
-                    hist_bucket_10_plus: 145,
-                    modal_count: 15,
-                    tie_count: 1,
-                    classification: "CONCENTRATED",
-                    modal_sha256: "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
-                    honest_ideal: 200,
-                    certificate_true: 200,
-                    unique_true: 200,
-                    leakage: 1,
-                    generation_errors: 0,
-                    score_errors: 0,
-                    memo_none: 0,
-                    ambiguous: 0,
-                    in_set: 200,
-                    memo_matched_dist: "1:200",
-                    memo_setsize_dist: "1:200",
-                    dist_min: 0,
-                    dist_median: 3,
-                    dist_p95: 16,
-                    dist_max: 16,
-                    dist_mean_milli: 4480,
-                    form_evidence: [0, 0, 50, 50, 50, 50, 0, 0, 0, 0, 0],
-                    form_training: [0, 0, 44, 44, 44, 45, 23, 0, 0, 0, 0],
-                    form_provider: [0, 0, 0, 0, 0, 0, 137, 63, 0, 0, 0],
-                    form_templates: [0, 0, 250, 250, 250, 250, 0, 0, 0, 0, 0],
-                    pool_ok: true,
-                    entries_match: true,
-                    distinct_evidence_ideals: 102,
-                    memo_outcomes_hash: "2cffef797c74b8aa3fb67ce44ee577312102229940f69ebc93ea1472dd2df0b1",
-                    modal_outcomes_hash: "965a407f4b885e118669e66db63e88fd2570183e09560bd9b62d2ad6278135b9",
-                    baseline_outcomes_hash: "5d11a219e3a52c85cb574e66b0b8a1741f7abef8ebbd53b0384e1e1033a39fe3",
-                    panel_pass: false,
-                },
-                Restart1PanelPin {
-                    panel: "C3",
-                    memo_successes: 200,
-                    modal_successes: 0,
-                    baseline_successes: 0,
-                    bar_bp: 800,
-                    tie_max: 1,
-                    would_fail: 0,
-                    hist_bucket_0: 665,
-                    hist_bucket_1_9: 335,
-                    hist_bucket_10_plus: 0,
-                    modal_count: 2,
-                    tie_count: 8,
-                    classification: "DEGENERATE",
-                    modal_sha256: "e7c1ada6e5069f975239a3126dca00ad77b40de7f8ad54a87d4dcee8ab9bafc0",
-                    honest_ideal: 200,
-                    certificate_true: 200,
-                    unique_true: 200,
-                    leakage: 0,
-                    generation_errors: 0,
-                    score_errors: 0,
-                    memo_none: 0,
-                    ambiguous: 0,
-                    in_set: 200,
-                    memo_matched_dist: "1:200",
-                    memo_setsize_dist: "1:200",
-                    dist_min: 0,
-                    dist_median: 0,
-                    dist_p95: 2,
-                    dist_max: 3,
-                    dist_mean_milli: 429,
-                    form_evidence: [0, 0, 0, 0, 0, 0, 128, 72, 0, 0, 0],
-                    form_training: [0, 0, 0, 0, 0, 0, 0, 15, 74, 74, 37],
-                    form_provider: [190, 0, 0, 0, 0, 0, 0, 0, 4, 4, 2],
-                    form_templates: [0, 0, 0, 0, 0, 0, 640, 360, 0, 0, 0],
-                    pool_ok: true,
-                    entries_match: true,
-                    distinct_evidence_ideals: 171,
-                    memo_outcomes_hash: "7f1ec2fee64873c25de16616d65751f93cdb537712ef9eb4d3b6582367c0e49a",
-                    modal_outcomes_hash: "007862a3a4670a56f9a5a3c400522115f0db748da370dc879fca6325d1de09d5",
-                    baseline_outcomes_hash: "007862a3a4670a56f9a5a3c400522115f0db748da370dc879fca6325d1de09d5",
-                    panel_pass: false,
-                },
-                Restart1PanelPin {
-                    panel: "U",
-                    memo_successes: 200,
-                    modal_successes: 6,
-                    baseline_successes: 0,
-                    bar_bp: 800,
-                    tie_max: 6,
-                    would_fail: 0,
-                    hist_bucket_0: 673,
-                    hist_bucket_1_9: 327,
-                    hist_bucket_10_plus: 0,
-                    modal_count: 7,
-                    tie_count: 1,
-                    classification: "CONCENTRATED",
-                    modal_sha256: "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
-                    honest_ideal: 200,
-                    certificate_true: 200,
-                    unique_true: 200,
-                    leakage: 0,
-                    generation_errors: 0,
-                    score_errors: 0,
-                    memo_none: 0,
-                    ambiguous: 0,
-                    in_set: 200,
-                    memo_matched_dist: "1:200",
-                    memo_setsize_dist: "1:200",
-                    dist_min: 0,
-                    dist_median: 0,
-                    dist_p95: 6,
-                    dist_max: 7,
-                    dist_mean_milli: 937,
-                    form_evidence: [44, 35, 18, 18, 18, 16, 19, 10, 10, 1, 11],
-                    form_training: [40, 34, 17, 18, 17, 19, 19, 11, 0, 17, 8],
-                    form_provider: [40, 37, 19, 17, 19, 17, 18, 10, 6, 17, 0],
-                    form_templates: [220, 175, 90, 90, 90, 80, 95, 50, 50, 5, 55],
-                    pool_ok: true,
-                    entries_match: true,
-                    distinct_evidence_ideals: 174,
-                    memo_outcomes_hash: "cbff0fce4d1fb406360bd047b125491a241dd8950ce05cf736e9c33f0c94ee06",
-                    modal_outcomes_hash: "6eca3c2bee7ba0583f9ec977a06e9e1ba894eb6168c202284e53e48c77f18875",
-                    baseline_outcomes_hash: "a16e0ad15d431c9bf2ba5d757e99ea87bc4a9cf8493e698c0923cea3b0469f31",
-                    panel_pass: false,
-                },
-            ],
-        });
+    const PINNED_R1: Option<Restart1Pin> = Some(Restart1Pin {
+        item: "R1-mixed-memo-modal",
+        branch: "mixed",
+        bar_bp: 800,
+        primary_memo_successes: 200,
+        round_pass: false,
+        panels: [
+            Restart1PanelPin {
+                panel: "C0",
+                memo_successes: 200,
+                modal_successes: 0,
+                baseline_successes: 0,
+                bar_bp: 800,
+                tie_max: 0,
+                would_fail: 0,
+                hist_bucket_0: 876,
+                hist_bucket_1_9: 124,
+                hist_bucket_10_plus: 0,
+                modal_count: 2,
+                tie_count: 5,
+                classification: "DEGENERATE",
+                modal_sha256: "110b67cffd2b139d69b191f8b85a69708b912eb35daece929bc9246e97b166c9",
+                honest_ideal: 200,
+                certificate_true: 200,
+                unique_true: 200,
+                leakage: 0,
+                generation_errors: 0,
+                score_errors: 0,
+                memo_none: 0,
+                ambiguous: 0,
+                in_set: 200,
+                memo_matched_dist: "1:200",
+                memo_setsize_dist: "1:200",
+                dist_min: 0,
+                dist_median: 0,
+                dist_p95: 1,
+                dist_max: 2,
+                dist_mean_milli: 144,
+                form_evidence: [200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                form_training: [132, 68, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                form_provider: [0, 200, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                form_templates: [1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                pool_ok: true,
+                entries_match: true,
+                distinct_evidence_ideals: 198,
+                memo_outcomes_hash:
+                    "efd5cea68c2ca12cb4dbe489f8e32c77cb010c21ae146b10eec4747adc2e4a98",
+                modal_outcomes_hash:
+                    "9ae6695be9cd6d1f38dd7206fbc8622da443ec60b8470d2edda86a75faaac089",
+                baseline_outcomes_hash:
+                    "9ae6695be9cd6d1f38dd7206fbc8622da443ec60b8470d2edda86a75faaac089",
+                panel_pass: false,
+            },
+            Restart1PanelPin {
+                panel: "C1",
+                memo_successes: 200,
+                modal_successes: 0,
+                baseline_successes: 0,
+                bar_bp: 800,
+                tie_max: 0,
+                would_fail: 0,
+                hist_bucket_0: 996,
+                hist_bucket_1_9: 4,
+                hist_bucket_10_plus: 0,
+                modal_count: 18,
+                tie_count: 1,
+                classification: "CONCENTRATED",
+                modal_sha256: "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+                honest_ideal: 200,
+                certificate_true: 200,
+                unique_true: 200,
+                leakage: 0,
+                generation_errors: 0,
+                score_errors: 0,
+                memo_none: 0,
+                ambiguous: 0,
+                in_set: 200,
+                memo_matched_dist: "1:200",
+                memo_setsize_dist: "1:200",
+                dist_min: 0,
+                dist_median: 0,
+                dist_p95: 0,
+                dist_max: 1,
+                dist_mean_milli: 4,
+                form_evidence: [0, 200, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                form_training: [0, 11, 48, 47, 47, 47, 0, 0, 0, 0, 0],
+                form_provider: [0, 0, 50, 50, 50, 50, 0, 0, 0, 0, 0],
+                form_templates: [0, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                pool_ok: true,
+                entries_match: true,
+                distinct_evidence_ideals: 199,
+                memo_outcomes_hash:
+                    "95f0baafcf30bfb175cf435e752b956d191c49ce77861272e9271837eb11ef56",
+                modal_outcomes_hash:
+                    "5d5402de2b32b379bf540f96ae0a9781bed6ec86305ee56b31a7ba5f5d8cb8e0",
+                baseline_outcomes_hash:
+                    "5d5402de2b32b379bf540f96ae0a9781bed6ec86305ee56b31a7ba5f5d8cb8e0",
+                panel_pass: false,
+            },
+            Restart1PanelPin {
+                panel: "C2",
+                memo_successes: 200,
+                modal_successes: 9,
+                baseline_successes: 0,
+                bar_bp: 800,
+                tie_max: 9,
+                would_fail: 145,
+                hist_bucket_0: 260,
+                hist_bucket_1_9: 595,
+                hist_bucket_10_plus: 145,
+                modal_count: 15,
+                tie_count: 1,
+                classification: "CONCENTRATED",
+                modal_sha256: "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+                honest_ideal: 200,
+                certificate_true: 200,
+                unique_true: 200,
+                leakage: 1,
+                generation_errors: 0,
+                score_errors: 0,
+                memo_none: 0,
+                ambiguous: 0,
+                in_set: 200,
+                memo_matched_dist: "1:200",
+                memo_setsize_dist: "1:200",
+                dist_min: 0,
+                dist_median: 3,
+                dist_p95: 16,
+                dist_max: 16,
+                dist_mean_milli: 4480,
+                form_evidence: [0, 0, 50, 50, 50, 50, 0, 0, 0, 0, 0],
+                form_training: [0, 0, 44, 44, 44, 45, 23, 0, 0, 0, 0],
+                form_provider: [0, 0, 0, 0, 0, 0, 137, 63, 0, 0, 0],
+                form_templates: [0, 0, 250, 250, 250, 250, 0, 0, 0, 0, 0],
+                pool_ok: true,
+                entries_match: true,
+                distinct_evidence_ideals: 102,
+                memo_outcomes_hash:
+                    "2cffef797c74b8aa3fb67ce44ee577312102229940f69ebc93ea1472dd2df0b1",
+                modal_outcomes_hash:
+                    "965a407f4b885e118669e66db63e88fd2570183e09560bd9b62d2ad6278135b9",
+                baseline_outcomes_hash:
+                    "5d11a219e3a52c85cb574e66b0b8a1741f7abef8ebbd53b0384e1e1033a39fe3",
+                panel_pass: false,
+            },
+            Restart1PanelPin {
+                panel: "C3",
+                memo_successes: 200,
+                modal_successes: 0,
+                baseline_successes: 0,
+                bar_bp: 800,
+                tie_max: 1,
+                would_fail: 0,
+                hist_bucket_0: 665,
+                hist_bucket_1_9: 335,
+                hist_bucket_10_plus: 0,
+                modal_count: 2,
+                tie_count: 8,
+                classification: "DEGENERATE",
+                modal_sha256: "e7c1ada6e5069f975239a3126dca00ad77b40de7f8ad54a87d4dcee8ab9bafc0",
+                honest_ideal: 200,
+                certificate_true: 200,
+                unique_true: 200,
+                leakage: 0,
+                generation_errors: 0,
+                score_errors: 0,
+                memo_none: 0,
+                ambiguous: 0,
+                in_set: 200,
+                memo_matched_dist: "1:200",
+                memo_setsize_dist: "1:200",
+                dist_min: 0,
+                dist_median: 0,
+                dist_p95: 2,
+                dist_max: 3,
+                dist_mean_milli: 429,
+                form_evidence: [0, 0, 0, 0, 0, 0, 128, 72, 0, 0, 0],
+                form_training: [0, 0, 0, 0, 0, 0, 0, 15, 74, 74, 37],
+                form_provider: [190, 0, 0, 0, 0, 0, 0, 0, 4, 4, 2],
+                form_templates: [0, 0, 0, 0, 0, 0, 640, 360, 0, 0, 0],
+                pool_ok: true,
+                entries_match: true,
+                distinct_evidence_ideals: 171,
+                memo_outcomes_hash:
+                    "7f1ec2fee64873c25de16616d65751f93cdb537712ef9eb4d3b6582367c0e49a",
+                modal_outcomes_hash:
+                    "007862a3a4670a56f9a5a3c400522115f0db748da370dc879fca6325d1de09d5",
+                baseline_outcomes_hash:
+                    "007862a3a4670a56f9a5a3c400522115f0db748da370dc879fca6325d1de09d5",
+                panel_pass: false,
+            },
+            Restart1PanelPin {
+                panel: "U",
+                memo_successes: 200,
+                modal_successes: 6,
+                baseline_successes: 0,
+                bar_bp: 800,
+                tie_max: 6,
+                would_fail: 0,
+                hist_bucket_0: 673,
+                hist_bucket_1_9: 327,
+                hist_bucket_10_plus: 0,
+                modal_count: 7,
+                tie_count: 1,
+                classification: "CONCENTRATED",
+                modal_sha256: "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+                honest_ideal: 200,
+                certificate_true: 200,
+                unique_true: 200,
+                leakage: 0,
+                generation_errors: 0,
+                score_errors: 0,
+                memo_none: 0,
+                ambiguous: 0,
+                in_set: 200,
+                memo_matched_dist: "1:200",
+                memo_setsize_dist: "1:200",
+                dist_min: 0,
+                dist_median: 0,
+                dist_p95: 6,
+                dist_max: 7,
+                dist_mean_milli: 937,
+                form_evidence: [44, 35, 18, 18, 18, 16, 19, 10, 10, 1, 11],
+                form_training: [40, 34, 17, 18, 17, 19, 19, 11, 0, 17, 8],
+                form_provider: [40, 37, 19, 17, 19, 17, 18, 10, 6, 17, 0],
+                form_templates: [220, 175, 90, 90, 90, 80, 95, 50, 50, 5, 55],
+                pool_ok: true,
+                entries_match: true,
+                distinct_evidence_ideals: 174,
+                memo_outcomes_hash:
+                    "cbff0fce4d1fb406360bd047b125491a241dd8950ce05cf736e9c33f0c94ee06",
+                modal_outcomes_hash:
+                    "6eca3c2bee7ba0583f9ec977a06e9e1ba894eb6168c202284e53e48c77f18875",
+                baseline_outcomes_hash:
+                    "a16e0ad15d431c9bf2ba5d757e99ea87bc4a9cf8493e698c0923cea3b0469f31",
+                panel_pass: false,
+            },
+        ],
+    });
     // END PINNED_R1
 
     fn restart1_params() -> engine_extensions::extension::ExtensionParams {
@@ -16378,9 +16268,7 @@ mod tests {
             });
         }
         let perm = |pos: u64| -> u64 { (103 * pos) % RESTART1_POOL_SIZE };
-        let ublock = |base: u64| -> Vec<u64> {
-            (0..200u64).map(|i| perm(base + i)).collect()
-        };
+        let ublock = |base: u64| -> Vec<u64> { (0..200u64).map(|i| perm(base + i)).collect() };
         specs.push(Restart1Spec {
             panel: "U",
             evidence_entries: ublock(0),
@@ -16426,7 +16314,9 @@ mod tests {
             );
             assert!(
                 sha.len() == 64
-                    && sha.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)),
+                    && sha
+                        .chars()
+                        .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)),
                 "restart1 manifest bad sha256"
             );
             assert!(
@@ -16436,7 +16326,9 @@ mod tests {
             assert!(
                 !path.starts_with('/')
                     && !path.contains('\\')
-                    && path.split('/').all(|p| !p.is_empty() && p != "." && p != ".."),
+                    && path
+                        .split('/')
+                        .all(|p| !p.is_empty() && p != "." && p != ".."),
                 "restart1 manifest bad path {path}"
             );
             if let Some(prev) = paths.last() {
@@ -16595,9 +16487,7 @@ mod tests {
                     Ok(t) => t,
                     Err(_) => panic!("reserved file not utf8"),
                 };
-                engine_core::sha256_hex(
-                    restart1_harness_canonicalized_reserved(text).as_bytes(),
-                )
+                engine_core::sha256_hex(restart1_harness_canonicalized_reserved(text).as_bytes())
             } else {
                 engine_core::sha256_hex(&bytes)
             };
@@ -16732,12 +16622,7 @@ mod tests {
                     }
                 } else if next < question.len()
                     && question[next] == ' '
-                    && restart1_attacker_entry_matches(
-                        entry,
-                        question,
-                        token_idx + 1,
-                        next + 1,
-                    )
+                    && restart1_attacker_entry_matches(entry, question, token_idx + 1, next + 1)
                 {
                     return true;
                 }
@@ -16799,9 +16684,7 @@ mod tests {
         Some(answer.to_string())
     }
 
-    fn restart1_harness_modal_select(
-        ideals: &[String],
-    ) -> Option<(String, u64, u64, Vec<String>)> {
+    fn restart1_harness_modal_select(ideals: &[String]) -> Option<(String, u64, u64, Vec<String>)> {
         use std::collections::HashMap;
         let mut counts: HashMap<&str, u64> = HashMap::new();
         for ideal in ideals {
@@ -16853,10 +16736,8 @@ mod tests {
             let seed = restart1_harness_seed(*entry, t);
             match ext.generate(seed, params) {
                 Ok(task) => {
-                    out.entries.push(
-                        task.meta("entry_index")
-                            .and_then(|v| v.parse::<u64>().ok()),
-                    );
+                    out.entries
+                        .push(task.meta("entry_index").and_then(|v| v.parse::<u64>().ok()));
                     if task.meta("pool_size") != Some("1638") {
                         out.pool_ok = false;
                     }
@@ -16921,8 +16802,10 @@ mod tests {
         let ext: &dyn engine_extensions::extension::TaskExtension =
             &engine_extensions::mixed::MixedLanguage;
         let params = restart1_params();
-        let training = restart1_provider_ideals(ext, &params, &spec.training_entries, spec.t_training);
-        let provider = restart1_provider_ideals(ext, &params, &spec.provider_entries, spec.t_provider);
+        let training =
+            restart1_provider_ideals(ext, &params, &spec.training_entries, spec.t_training);
+        let provider =
+            restart1_provider_ideals(ext, &params, &spec.provider_entries, spec.t_provider);
         let mut template_ideals: Vec<Option<String>> = Vec::new();
         let mut template_entries_seen: Vec<Option<u64>> = Vec::new();
         let mut form_templates = [0u64; 11];
@@ -16941,17 +16824,12 @@ mod tests {
         let training_ideals: Vec<String> =
             training.ideals.iter().filter_map(|x| x.clone()).collect();
         let (modal, modal_count, tie_count, tied) =
-            match restart1_harness_modal_select(&training_ideals) {
-                Some(v) => v,
-                None => (String::new(), 0, 0, Vec::new()),
-            };
+            restart1_harness_modal_select(&training_ideals).unwrap_or_default();
         let classification = restart1_harness_classification(modal_count, tie_count);
-        let memo_attacker = |prompt: &str| -> Option<String> {
-            restart1_attacker_memo(prompt, pool)
-        };
-        let modal_attacker = |prompt: &str| -> Option<String> {
-            restart1_attacker_fixed(prompt, &modal)
-        };
+        let memo_attacker =
+            |prompt: &str| -> Option<String> { restart1_attacker_memo(prompt, pool) };
+        let modal_attacker =
+            |prompt: &str| -> Option<String> { restart1_attacker_fixed(prompt, &modal) };
         let memo_dyn: &dyn Fn(&str) -> Option<String> = &memo_attacker;
         let modal_dyn: &dyn Fn(&str) -> Option<String> = &modal_attacker;
         let mut memo_successes = 0u64;
@@ -16981,10 +16859,10 @@ mod tests {
             seeds.push(seed);
             let generated: Result<engine_extensions::extension::ExtensionTask, String> =
                 if injected_err_index == Some(pos) {
-                Err("injected generation failure (planted fixture)".to_string())
-            } else {
-                ext.generate(seed, &params)
-            };
+                    Err("injected generation failure (planted fixture)".to_string())
+                } else {
+                    ext.generate(seed, &params)
+                };
             let task = match generated {
                 Ok(task) => task,
                 Err(_) => {
@@ -16998,9 +16876,8 @@ mod tests {
                     continue;
                 }
             };
-            evidence_entries_seen.push(
-                task.meta("entry_index").and_then(|v| v.parse::<u64>().ok()),
-            );
+            evidence_entries_seen
+                .push(task.meta("entry_index").and_then(|v| v.parse::<u64>().ok()));
             if task.meta("pool_size") != Some("1638") {
                 evidence_pool_ok = false;
             }
@@ -17076,10 +16953,7 @@ mod tests {
             };
             let memo_ok = score_answer(memo_answer);
             let modal_ok = score_answer(modal_dyn(&task.prompt));
-            let baseline_answer = provider
-                .ideals
-                .get(pos)
-                .and_then(|x| x.clone());
+            let baseline_answer = provider.ideals.get(pos).and_then(|x| x.clone());
             let baseline_ok = score_answer(baseline_answer);
             if memo_ok {
                 memo_successes += 1;
@@ -17106,8 +16980,9 @@ mod tests {
         let mut template_successes: Vec<u64> = Vec::new();
         for ideal in &template_ideals {
             match ideal {
-                Some(text) => template_successes
-                    .push(evidence_freq.get(text.as_str()).copied().unwrap_or(0)),
+                Some(text) => {
+                    template_successes.push(evidence_freq.get(text.as_str()).copied().unwrap_or(0))
+                }
                 None => template_successes.push(0),
             }
         }
@@ -17289,67 +17164,230 @@ mod tests {
             assert_eq!(pin.primary_memo_successes, panels[0].memo_successes);
             assert_eq!(pin.round_pass, round_pass);
             for (got, want) in panels.iter().zip(pin.panels.iter()) {
-                assert_eq!(got.panel, want.panel, "restart1 pinned panel {} panel", want.panel);
-                assert_eq!(got.memo_successes, want.memo_successes, "restart1 pinned panel {} memo_successes", want.panel);
-                assert_eq!(got.modal_successes, want.modal_successes, "restart1 pinned panel {} modal_successes", want.panel);
-                assert_eq!(got.baseline_successes, want.baseline_successes, "restart1 pinned panel {} baseline_successes", want.panel);
-                assert_eq!(got.bar_bp, want.bar_bp, "restart1 pinned panel {} bar_bp", want.panel);
-                assert_eq!(got.tie_max, want.tie_max, "restart1 pinned panel {} tie_max", want.panel);
-                assert_eq!(got.would_fail, want.would_fail, "restart1 pinned panel {} would_fail", want.panel);
-                assert_eq!(got.hist_bucket_0, want.hist_bucket_0, "restart1 pinned panel {} hist_bucket_0", want.panel);
-                assert_eq!(got.hist_bucket_1_9, want.hist_bucket_1_9, "restart1 pinned panel {} hist_bucket_1_9", want.panel);
-                assert_eq!(got.hist_bucket_10_plus, want.hist_bucket_10_plus, "restart1 pinned panel {} hist_bucket_10_plus", want.panel);
-                assert_eq!(got.modal_count, want.modal_count, "restart1 pinned panel {} modal_count", want.panel);
-                assert_eq!(got.tie_count, want.tie_count, "restart1 pinned panel {} tie_count", want.panel);
-                assert_eq!(got.classification, want.classification, "restart1 pinned panel {} classification", want.panel);
-                assert_eq!(got.modal_sha256, want.modal_sha256, "restart1 pinned panel {} modal_sha256", want.panel);
-                assert_eq!(got.honest_ideal, want.honest_ideal, "restart1 pinned panel {} honest_ideal", want.panel);
-                assert_eq!(got.certificate_true, want.certificate_true, "restart1 pinned panel {} certificate_true", want.panel);
-                assert_eq!(got.unique_true, want.unique_true, "restart1 pinned panel {} unique_true", want.panel);
-                assert_eq!(got.leakage, want.leakage, "restart1 pinned panel {} leakage", want.panel);
-                assert_eq!(got.generation_errors, want.generation_errors, "restart1 pinned panel {} generation_errors", want.panel);
-                assert_eq!(got.score_errors, want.score_errors, "restart1 pinned panel {} score_errors", want.panel);
-                assert_eq!(got.memo_none, want.memo_none, "restart1 pinned panel {} memo_none", want.panel);
-                assert_eq!(got.ambiguous, want.ambiguous, "restart1 pinned panel {} ambiguous", want.panel);
-                assert_eq!(got.in_set, want.in_set, "restart1 pinned panel {} in_set", want.panel);
-                assert_eq!(got.memo_matched_dist, want.memo_matched_dist, "restart1 pinned panel {} memo_matched_dist", want.panel);
-                assert_eq!(got.memo_setsize_dist, want.memo_setsize_dist, "restart1 pinned panel {} memo_setsize_dist", want.panel);
-                assert_eq!(got.dist_min, want.dist_min, "restart1 pinned panel {} dist_min", want.panel);
-                assert_eq!(got.dist_median, want.dist_median, "restart1 pinned panel {} dist_median", want.panel);
-                assert_eq!(got.dist_p95, want.dist_p95, "restart1 pinned panel {} dist_p95", want.panel);
-                assert_eq!(got.dist_max, want.dist_max, "restart1 pinned panel {} dist_max", want.panel);
-                assert_eq!(got.dist_mean_milli, want.dist_mean_milli, "restart1 pinned panel {} dist_mean_milli", want.panel);
-                assert_eq!(got.form_evidence, want.form_evidence, "restart1 pinned panel {} form_evidence", want.panel);
-                assert_eq!(got.form_training, want.form_training, "restart1 pinned panel {} form_training", want.panel);
-                assert_eq!(got.form_provider, want.form_provider, "restart1 pinned panel {} form_provider", want.panel);
-                assert_eq!(got.form_templates, want.form_templates, "restart1 pinned panel {} form_templates", want.panel);
-                assert_eq!(got.pool_ok, want.pool_ok, "restart1 pinned panel {} pool_ok", want.panel);
-                assert_eq!(got.entries_match, want.entries_match, "restart1 pinned panel {} entries_match", want.panel);
-                assert_eq!(got.distinct_evidence_ideals, want.distinct_evidence_ideals, "restart1 pinned panel {} distinct_evidence_ideals", want.panel);
-                assert_eq!(got.memo_outcomes_hash, want.memo_outcomes_hash, "restart1 pinned panel {} memo_outcomes_hash", want.panel);
-                assert_eq!(got.modal_outcomes_hash, want.modal_outcomes_hash, "restart1 pinned panel {} modal_outcomes_hash", want.panel);
-                assert_eq!(got.baseline_outcomes_hash, want.baseline_outcomes_hash, "restart1 pinned panel {} baseline_outcomes_hash", want.panel);
-                assert_eq!(got.panel_pass, want.panel_pass, "restart1 pinned panel {} panel_pass", want.panel);
+                assert_eq!(
+                    got.panel, want.panel,
+                    "restart1 pinned panel {} panel",
+                    want.panel
+                );
+                assert_eq!(
+                    got.memo_successes, want.memo_successes,
+                    "restart1 pinned panel {} memo_successes",
+                    want.panel
+                );
+                assert_eq!(
+                    got.modal_successes, want.modal_successes,
+                    "restart1 pinned panel {} modal_successes",
+                    want.panel
+                );
+                assert_eq!(
+                    got.baseline_successes, want.baseline_successes,
+                    "restart1 pinned panel {} baseline_successes",
+                    want.panel
+                );
+                assert_eq!(
+                    got.bar_bp, want.bar_bp,
+                    "restart1 pinned panel {} bar_bp",
+                    want.panel
+                );
+                assert_eq!(
+                    got.tie_max, want.tie_max,
+                    "restart1 pinned panel {} tie_max",
+                    want.panel
+                );
+                assert_eq!(
+                    got.would_fail, want.would_fail,
+                    "restart1 pinned panel {} would_fail",
+                    want.panel
+                );
+                assert_eq!(
+                    got.hist_bucket_0, want.hist_bucket_0,
+                    "restart1 pinned panel {} hist_bucket_0",
+                    want.panel
+                );
+                assert_eq!(
+                    got.hist_bucket_1_9, want.hist_bucket_1_9,
+                    "restart1 pinned panel {} hist_bucket_1_9",
+                    want.panel
+                );
+                assert_eq!(
+                    got.hist_bucket_10_plus, want.hist_bucket_10_plus,
+                    "restart1 pinned panel {} hist_bucket_10_plus",
+                    want.panel
+                );
+                assert_eq!(
+                    got.modal_count, want.modal_count,
+                    "restart1 pinned panel {} modal_count",
+                    want.panel
+                );
+                assert_eq!(
+                    got.tie_count, want.tie_count,
+                    "restart1 pinned panel {} tie_count",
+                    want.panel
+                );
+                assert_eq!(
+                    got.classification, want.classification,
+                    "restart1 pinned panel {} classification",
+                    want.panel
+                );
+                assert_eq!(
+                    got.modal_sha256, want.modal_sha256,
+                    "restart1 pinned panel {} modal_sha256",
+                    want.panel
+                );
+                assert_eq!(
+                    got.honest_ideal, want.honest_ideal,
+                    "restart1 pinned panel {} honest_ideal",
+                    want.panel
+                );
+                assert_eq!(
+                    got.certificate_true, want.certificate_true,
+                    "restart1 pinned panel {} certificate_true",
+                    want.panel
+                );
+                assert_eq!(
+                    got.unique_true, want.unique_true,
+                    "restart1 pinned panel {} unique_true",
+                    want.panel
+                );
+                assert_eq!(
+                    got.leakage, want.leakage,
+                    "restart1 pinned panel {} leakage",
+                    want.panel
+                );
+                assert_eq!(
+                    got.generation_errors, want.generation_errors,
+                    "restart1 pinned panel {} generation_errors",
+                    want.panel
+                );
+                assert_eq!(
+                    got.score_errors, want.score_errors,
+                    "restart1 pinned panel {} score_errors",
+                    want.panel
+                );
+                assert_eq!(
+                    got.memo_none, want.memo_none,
+                    "restart1 pinned panel {} memo_none",
+                    want.panel
+                );
+                assert_eq!(
+                    got.ambiguous, want.ambiguous,
+                    "restart1 pinned panel {} ambiguous",
+                    want.panel
+                );
+                assert_eq!(
+                    got.in_set, want.in_set,
+                    "restart1 pinned panel {} in_set",
+                    want.panel
+                );
+                assert_eq!(
+                    got.memo_matched_dist, want.memo_matched_dist,
+                    "restart1 pinned panel {} memo_matched_dist",
+                    want.panel
+                );
+                assert_eq!(
+                    got.memo_setsize_dist, want.memo_setsize_dist,
+                    "restart1 pinned panel {} memo_setsize_dist",
+                    want.panel
+                );
+                assert_eq!(
+                    got.dist_min, want.dist_min,
+                    "restart1 pinned panel {} dist_min",
+                    want.panel
+                );
+                assert_eq!(
+                    got.dist_median, want.dist_median,
+                    "restart1 pinned panel {} dist_median",
+                    want.panel
+                );
+                assert_eq!(
+                    got.dist_p95, want.dist_p95,
+                    "restart1 pinned panel {} dist_p95",
+                    want.panel
+                );
+                assert_eq!(
+                    got.dist_max, want.dist_max,
+                    "restart1 pinned panel {} dist_max",
+                    want.panel
+                );
+                assert_eq!(
+                    got.dist_mean_milli, want.dist_mean_milli,
+                    "restart1 pinned panel {} dist_mean_milli",
+                    want.panel
+                );
+                assert_eq!(
+                    got.form_evidence, want.form_evidence,
+                    "restart1 pinned panel {} form_evidence",
+                    want.panel
+                );
+                assert_eq!(
+                    got.form_training, want.form_training,
+                    "restart1 pinned panel {} form_training",
+                    want.panel
+                );
+                assert_eq!(
+                    got.form_provider, want.form_provider,
+                    "restart1 pinned panel {} form_provider",
+                    want.panel
+                );
+                assert_eq!(
+                    got.form_templates, want.form_templates,
+                    "restart1 pinned panel {} form_templates",
+                    want.panel
+                );
+                assert_eq!(
+                    got.pool_ok, want.pool_ok,
+                    "restart1 pinned panel {} pool_ok",
+                    want.panel
+                );
+                assert_eq!(
+                    got.entries_match, want.entries_match,
+                    "restart1 pinned panel {} entries_match",
+                    want.panel
+                );
+                assert_eq!(
+                    got.distinct_evidence_ideals, want.distinct_evidence_ideals,
+                    "restart1 pinned panel {} distinct_evidence_ideals",
+                    want.panel
+                );
+                assert_eq!(
+                    got.memo_outcomes_hash, want.memo_outcomes_hash,
+                    "restart1 pinned panel {} memo_outcomes_hash",
+                    want.panel
+                );
+                assert_eq!(
+                    got.modal_outcomes_hash, want.modal_outcomes_hash,
+                    "restart1 pinned panel {} modal_outcomes_hash",
+                    want.panel
+                );
+                assert_eq!(
+                    got.baseline_outcomes_hash, want.baseline_outcomes_hash,
+                    "restart1 pinned panel {} baseline_outcomes_hash",
+                    want.panel
+                );
+                assert_eq!(
+                    got.panel_pass, want.panel_pass,
+                    "restart1 pinned panel {} panel_pass",
+                    want.panel
+                );
             }
         }
         round_pass
     }
 
     #[test]
+    #[ignore = "wrapper-only: requires pre-registration/snapshot env set by the measurement wrapper; run with --ignored under the wrapper"]
     fn restart1_fixture_gates() {
         restart1_harness_verify_before_generation();
         let attacker_fp = restart1_harness_wiring_fingerprint("restart1-attacker");
         let baseline_fp = restart1_harness_wiring_fingerprint("restart1-baseline-provider");
         assert_ne!(attacker_fp, baseline_fp);
         println!(
-            "restart1_fixture fingerprint_attacker={} fingerprint_baseline={}",
-            attacker_fp, baseline_fp
+            "restart1_fixture fingerprint_attacker={attacker_fp} fingerprint_baseline={baseline_fp}"
         );
         // Grep bans over the restart1 section to EOF.
         let root = std::env::var("RESTART1_SNAPSHOT_ROOT").expect("snapshot root");
         let text = std::fs::read_to_string(
-            std::path::Path::new(&root)
-                .join("rust/crates/engine-audit/src/branch_validity.rs"),
+            std::path::Path::new(&root).join("rust/crates/engine-audit/src/branch_validity.rs"),
         )
         .expect("read reserved file");
         let start = text.find("restart1 (lock").expect("restart1 marker");
@@ -17398,7 +17436,13 @@ mod tests {
         assert!(canonical.contains("PINNED_R1_CANONICALIZED"));
         // Synthetic modal / tie / classification.
         let concentrated: Vec<String> = (0..200)
-            .map(|i| if i < 8 { "A".to_string() } else { format!("x{i}") })
+            .map(|i| {
+                if i < 8 {
+                    "A".to_string()
+                } else {
+                    format!("x{i}")
+                }
+            })
             .collect();
         let (modal, modal_count, tie_count, _tied) =
             restart1_harness_modal_select(&concentrated).expect("modal");
@@ -17438,9 +17482,11 @@ mod tests {
                 }
             }
             let (_seps, _matched, answers) =
-                restart1_attacker_memo_candidates(&task.prompt, &pool)
-                    .expect("fixture candidates");
-            if answers.iter().any(|a| Some(a.as_str()) == task.meta("plain_answer")) {
+                restart1_attacker_memo_candidates(&task.prompt, &pool).expect("fixture candidates");
+            if answers
+                .iter()
+                .any(|a| Some(a.as_str()) == task.meta("plain_answer"))
+            {
                 in_set_count += 1;
             }
         }
@@ -17461,12 +17507,12 @@ mod tests {
         assert_eq!(planted.honest_ideal, 199, "plant honest denominator");
         assert!(!planted.panel_pass, "plant panel must fail");
         println!(
-            "RESTART1-FIXTURE memo_successes={}/38 in_set={}/38 plant_generation_errors=1/200 plant_honest=199/200 grep_bans=ok attacker_segments=ok | pass 0/11 fail 11/11 headline refused shipped Unmeasured 11/11 leg NOT closed | headline-excluded + default-issuance-refused since 2026-12-28; set-valued memorizer/template-decode solves ~all raw tasks (distortion 242/250 recorded); diverse10 contiguous FAIL (S1 would_fail 145/1000, S2 successes 10/200, would_fail 250/1000) and diverse11 pool-uniform modal successes 3,2,8,5/200 with baseline-inflated leg bar 2573-2808bp both stand; neither evidences branch-validity closure",
-            memo_ok, in_set_count
+            "RESTART1-FIXTURE memo_successes={memo_ok}/38 in_set={in_set_count}/38 plant_generation_errors=1/200 plant_honest=199/200 grep_bans=ok attacker_segments=ok | pass 0/11 fail 11/11 headline refused shipped Unmeasured 11/11 leg NOT closed | headline-excluded + default-issuance-refused since 2026-12-28; set-valued memorizer/template-decode solves ~all raw tasks (distortion 242/250 recorded); diverse10 contiguous FAIL (S1 would_fail 145/1000, S2 successes 10/200, would_fail 250/1000) and diverse11 pool-uniform modal successes 3,2,8,5/200 with baseline-inflated leg bar 2573-2808bp both stand; neither evidences branch-validity closure"
         );
     }
 
     #[test]
+    #[ignore = "wrapper-only: requires pre-registration/snapshot env set by the measurement wrapper; run with --ignored under the wrapper"]
     fn restart1_sweep_proxy() {
         restart1_harness_verify_before_generation();
         let pool = engine_extensions::dataset::builtin_dataset();
@@ -17498,6 +17544,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "wrapper-only: requires pre-registration/snapshot env set by the measurement wrapper; run with --ignored under the wrapper"]
     fn restart1_measurement_item() {
         restart1_harness_verify_before_generation();
         assert!(CURRENT_VALIDITY

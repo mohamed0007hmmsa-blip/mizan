@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/engine-complexity/src/composite_lock_v10.rs` (4609 lines, 107 functions, 5 declared #[test] marker lines at snapshot (not a test count, not a bound))
+- **Segment:** `crates/engine-complexity/src/composite_lock_v10.rs` (4741 lines, 107 functions, 5 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `engine-complexity`
 - **Correspondence level:** `bounded-formal` — Bounded harness/model evidence; rerun required
-- **Source SHA-256 at classification:** `9d03ae7d024b0e9db2a140d223b3d2f2a960c2f8babb89f51dc68915d4788050`
+- **Source SHA-256 at classification:** `1e11e6a3074acf62666d794c3e3d0c3ac5bddbfd0b825020286897db29348c9d`
 
 ## Canonical Lean file(s)
 

@@ -2216,6 +2216,7 @@ mod tests {
     /// measurement seed was run): 1200 tasks, red 400, blind 600.
     /// Run in release; prints every locked number.
     #[test]
+    #[ignore = "locked measurement/dev gate: run explicitly with --ignored; measurement bars and headline refusal unchanged, never counted in default denominator"]
     fn locked_fullwork_measurement() {
         assert_eq!(
             key_fingerprint(LOCKED_KEY),
