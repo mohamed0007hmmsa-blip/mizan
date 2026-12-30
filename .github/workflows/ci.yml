@@ -19,14 +19,24 @@ env:
 
 jobs:
   rust:
-    name: Rust (fmt, clippy, build, test, doc)
+    name: Rust ${{ matrix.toolchain }} (fmt, clippy, build, test, doc)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # 1.88.0 is the declared minimum/compatibility toolchain;
+        # 1.101.0 is the latest stable primary check. Same source,
+        # same Mizan version; a warning on either fails the job.
+        toolchain: ["1.88.0", "1.101.0"]
+    env:
+      RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.88.0
+      - uses: dtolnay/rust-toolchain@master
         with:
-          components: rustfmt, clippy
+          toolchain: ${{ matrix.toolchain }}
+          components: rustfmt, clippy, llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
       - name: Format check
         run: cargo fmt --all -- --check
@@ -104,7 +114,9 @@ jobs:
   traceability:
     name: Traceability gates (proof-map, premise, organization, claims)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Atlas general gate scans the whole crates tree in release
+    # mode; measured ~35s locally after optimization (2026-12-30).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.88.0
@@ -117,17 +129,18 @@ jobs:
         run: cargo build --locked -p mizan-gates-a -p gates-b
       - name: Proof-map gate (every Rust segment mapped, cards fresh)
         run: cargo run --locked -p mizan-gates-a --bin check_proof_map
-      # Atlas self-binding (2026-12-27; 26 segments 2026-12-28 lock
-      # v1): registry, explanation and lean/AtlasSelfBind.lean must
-      # equal deterministic regeneration from the live tree for the
-      # 26 named denominator segments (23 mizan-atlas-tools +
-      # reproduce_atlas x2 in mizan-small-tools + the gate segment
-      # itself), 178 registered behavioral obligations validated (at least 4 per segment, at least 8 in big segments, distinct body-named target fn 92 of 663), and
+      # Atlas self-binding: registry, explanation and
+      # lean/AtlasSelfBind.lean must equal deterministic
+      # regeneration from the live tree for the 38 named
+      # denominator segments, 282 registered behavioral
+      # obligations validated (at least 4 per segment, at
+      # least 8 in big segments, distinct body-named target
+      # fn 139 of 1840), and
       # the append-only anchor chain verified fail-closed.
       # Model-level binding plus sampled obligations plus local
       # anchor, not Rust=Lean; no silent skip. Behavioral
       # obligations execute in the workspace test job above.
-      - name: Atlas self-binding gate (26 segments, model-level + obligations + local anchor)
+      - name: Atlas self-binding gate (38 segments, model-level + obligations + local anchor)
         run: cargo run --locked -p mizan-gates-a --bin check_atlas_selfbind
       - name: Atlas anchor check (hash chain, fail-closed)
         run: cargo run --locked -p mizan-gates-a --bin check_atlas_selfbind -- --anchor-check
@@ -151,7 +164,7 @@ jobs:
       # [--axiom-report REPORT]` when a claim is made.
       - name: No-jump corpus extraction
         run: cargo run --locked -p gates-b --bin check_no_jump -- extract --lean-dir lean
-      # Atlas general gate (pattern v8, yellow lock + amendment
+      # Atlas general gate (pattern v21, yellow lock + amendment
       # 2026-12-28): Rust parser silent-green scan, other
       # languages lexical, denominator manifest over every
       # regular file under crates except the target/ artifact
@@ -163,10 +176,11 @@ jobs:
       # resisted (declared).
       - name: Atlas general gate (declared root crates, pinned)
         run: >
-          cargo run --locked -p mizan-atlas-tools --bin atlas_general_gate --
+          cargo run --release --locked -p mizan-atlas-tools --bin atlas_general_gate --
           --root crates
-          --anchor 0f77a3af8bbcffcf8e6d657f380d9a70c6ef0965f9b38459c1ada07adbabedfc
-          --fingerprint 4f4c48c180056098d2381f2692323ef1657c4eb57808cbc849482e0184b0165e
+          --anchor e02c1d28906d60af2dd58213c1755f4ac3cbd5d0c9c2ce2f3214dfaee0190f05
+          --fingerprint af58143e908441e5b5f2cce47871dbf2486c8952118b018b577b8b5fbb0ecdc8
+          --findings-pin 972451cc22dfcd575f06e939d3d972f0bfc9b754da76f87645861955edd6ac1e
           --macro-pin 'crates/engine-verify/tests/proptest_scoring.rs::proptest![prop_coherent_exact_ideal_penalty_zero,prop_raw_contradictory_never_exact_never_perfect,prop_score_violations_invariants]'
           --macro-pin 'crates/engine-verify/tests/proptest_scoring.rs::proptest![prop_monotonicity_worsening_never_helps]'
           --macro-pin 'crates/engine-verify/tests/proptest_scoring.rs::proptest![prop_exact_ideal_characterisation]'
