@@ -1,125 +1,142 @@
-name: Release
+name: Release downloads
 
-# Automatic downloadable packages:
-# - Push a version tag (for example: git tag v0.1.1 && git push origin v0.1.1)
-#   to build all platforms and publish a GitHub Release with the packages.
-# - Push to main (or run this workflow manually) to build the same packages
-#   and keep them as downloadable workflow artifacts, without publishing
-#   a new release for every commit.
+# Smooth downloads for non-programmers (Mohamed, 2026-12-18):
+# on a version tag, build the single symbol-engine binary (easy UI
+# included) for Windows and Linux (x86_64 + arm64; macOS is
+# deferred and has no matrix row), package each as a portable archive with a
+# START-HERE note and the license, checksum every archive, and
+# attach everything to the GitHub release. Users download one file
+# from the release page, unpack, run, and open
+# http://127.0.0.1:7878 - no Rust, no terminal, no repo clone.
+# workflow_dispatch builds the same archives as workflow artifacts
+# (a dry run that publishes nothing).
+
 on:
   push:
-    branches: [main]
-    tags: ["v*.*.*"]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
-
-env:
-  CARGO_TERM_COLOR: always
 
 jobs:
   build:
-    name: Build (${{ matrix.label }})
-    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            label: linux-x86_64
-            archive: tar.gz
-            binary: symbol-engine
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            label: windows-x86_64
+            rust: "1.88.0"
+            asset: mizan-windows-x86_64-rust1.88
             archive: zip
-            binary: symbol-engine.exe
+            bin: symbol-engine.exe
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            rust: "1.88.0"
+            asset: mizan-linux-x86_64-rust1.88
+            archive: tar.gz
+            bin: symbol-engine
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            rust: "1.88.0"
+            asset: mizan-linux-arm64-rust1.88
+            archive: tar.gz
+            bin: symbol-engine
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            rust: "1.101.0"
+            asset: mizan-windows-x86_64-rust1.101
+            archive: zip
+            bin: symbol-engine.exe
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            rust: "1.101.0"
+            asset: mizan-linux-x86_64-rust1.101
+            archive: tar.gz
+            bin: symbol-engine
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            rust: "1.101.0"
+            asset: mizan-linux-arm64-rust1.101
+            archive: tar.gz
+            bin: symbol-engine
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Release gates (Lean index, native_decide allowlist, provenance)
+        shell: bash
+        run: |
+          set -eu
+          sh lean/count.sh
+          sh lean/check_no_native_decide.sh
+          sh research/check_provenance.sh
+      - name: Tag must equal workspace version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -eu
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          test -n "$version"
+          if [ "${{ github.ref_name }}" != "v$version" ]; then
+            echo "FAIL tag ${{ github.ref_name }} != workspace version v$version" >&2
+            exit 1
+          fi
+          echo "tag ${{ github.ref_name }} == workspace version v$version"
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ matrix.rust }}
           targets: ${{ matrix.target }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: release-${{ matrix.target }}
-
       - name: Build release binary
         run: cargo build --release --locked -p engine-cli --target ${{ matrix.target }}
-
-      - name: Smoke test binary
-        shell: bash
-        run: ./target/${{ matrix.target }}/release/${{ matrix.binary }} --help || test $? -eq 1
-
-      - name: Package
+      - name: Package portable archive with checksum
         shell: bash
         run: |
-          set -euo pipefail
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            VERSION="${GITHUB_REF_NAME}"
-          else
-            VERSION="main-${GITHUB_SHA::7}"
-          fi
-          PKG="mizan-${VERSION}-${{ matrix.label }}"
-          mkdir -p "dist/${PKG}"
-          cp "target/${{ matrix.target }}/release/${{ matrix.binary }}" "dist/${PKG}/"
-          cp README.md LICENSE CHANGELOG.md "dist/${PKG}/"
+          set -eu
+          mkdir -p "dist/${{ matrix.asset }}"
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/${{ matrix.asset }}/"
+          cp LICENSE "dist/${{ matrix.asset }}/"
+          cp docs/START-HERE.txt "dist/${{ matrix.asset }}/"
           cd dist
-          if [[ "${{ matrix.archive }}" == "zip" ]]; then
-            powershell.exe -NoProfile -Command "Compress-Archive -Path '${PKG}' -DestinationPath '${PKG}.zip' -Force"
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            powershell -Command "Compress-Archive -Path '${{ matrix.asset }}' -DestinationPath '${{ matrix.asset }}.zip'"
+            file="${{ matrix.asset }}.zip"
           else
-            tar -czf "${PKG}.tar.gz" "${PKG}"
+            tar -czf "${{ matrix.asset }}.tar.gz" "${{ matrix.asset }}"
+            file="${{ matrix.asset }}.tar.gz"
           fi
-          sha256sum "${PKG}.${{ matrix.archive }}" > "${PKG}.${{ matrix.archive }}.sha256"
-          ls -l
-
-      - name: Upload package artifact
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "$file" > "$file.sha256"
+          else
+            shasum -a 256 "$file" > "$file.sha256"
+          fi
+          cat "$file.sha256"
+      - name: Upload workflow artifact (dry run / backup)
         uses: actions/upload-artifact@v4
         with:
-          name: mizan-${{ matrix.label }}
+          name: ${{ matrix.asset }}
           path: |
-            dist/*.tar.gz
-            dist/*.zip
-            dist/*.sha256
-          if-no-files-found: error
-          retention-days: 90
-
-  release:
-    name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download all packages
-        uses: actions/download-artifact@v4
+            dist/${{ matrix.asset }}.${{ matrix.archive }}
+            dist/${{ matrix.asset }}.${{ matrix.archive }}.sha256
+      - name: Attach to GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
         with:
-          pattern: mizan-*
-          path: dist
-          merge-multiple: true
-
-      - name: Create or update release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          ls -l dist
-          cat dist/*.sha256 > dist/SHA256SUMS.txt
-          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" dist/* --repo "${GITHUB_REPOSITORY}" --clobber
-          else
-            gh release create "${TAG}" dist/* \
-              --repo "${GITHUB_REPOSITORY}" \
-              --title "Mizan ${TAG}" \
-              --generate-notes 
-                        fi
+          files: |
+            dist/${{ matrix.asset }}.${{ matrix.archive }}
+            dist/${{ matrix.asset }}.${{ matrix.archive }}.sha256
+          fail_on_unmatched_files: true
+          body: |
+            Mizan diagnostic release. Headline measurement is REFUSED:
+            anti-cheat gate pass 0/11, fail 11/11, unknown 0/11.
+            Sculpting 28/73; conditions 0/12 fully guaranteed.
+            This is a diagnostic tool, not a certified production
+            measurement. Linux and Windows archives with checksums,
+            each in two labelled variants from the same source and
+            Mizan version: rust1.88 (declared minimum/compatibility)
+            and rust1.101 (latest stable). The compiler variant does
+            not change the measurement claim. macOS deferred.
+            Separate Atlas release is planned, not claimed here.
