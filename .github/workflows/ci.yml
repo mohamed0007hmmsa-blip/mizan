@@ -19,9 +19,9 @@ env:
 
 jobs:
   rust:
-    name: Rust ${{ matrix.toolchain }} (fmt, clippy, build, test, doc)
+    name: Rust ${{ matrix.toolchain }} (fmt, clippy, build, doc, doctests)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -38,46 +38,82 @@ jobs:
           toolchain: ${{ matrix.toolchain }}
           components: rustfmt, clippy, llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-${{ matrix.toolchain }}
       - name: Format check
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Build
-        run: cargo build --workspace --locked
-      - name: Test
-        # Declared skips only: no Lean / no saved runs in this job.
-        # Skipped tests are excluded from pass claims (silent-green
-        # gate); the lean job runs axiom tests for real below.
-        env:
-          MIZAN_ALLOW_DECLARED_SKIPS: "1"
-        run: |
-          cargo test --workspace --locked -- --nocapture 2>&1 | tee /tmp/test.log
-          skips=$(grep -c "SKIP declared" /tmp/test.log || true)
-          echo "DECLARED SKIPS (excluded from pass claims): $skips (expected 27 = 14 saved-runs + 13 lean)"
-          test "$skips" -eq 27
+        run: cargo build --workspace --all-targets --locked
       - name: Documentation
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --workspace --no-deps --locked
-
-  rust-direct:
-    name: Rust direct tests and fuzz/property batteries
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.88.0
-      - uses: Swatinem/rust-cache@v2
-      - name: Build workspace and examples
-        run: cargo build --workspace --all-targets --locked
-      - name: Direct Rust tests (incl. proptest/fuzz harnesses)
+      - name: Doctests (release profile; same denominator)
         env:
           MIZAN_ALLOW_DECLARED_SKIPS: "1"
+        run: cargo test --workspace --doc --release --locked
+
+  # Full test denominator, sharded for wall-clock only. Every
+  # workspace package runs exactly once per toolchain across the
+  # shards below (audit-main + audit-long partition engine-audit;
+  # rest excludes only the four separately-sharded packages).
+  # Release profile is used because debug execution of the
+  # measurement batteries exceeded the 45/60-minute job limits
+  # in CI #262; no test is removed or silently skipped. The four
+  # long diverse measurement tests run in audit-long, not hidden.
+  test:
+    name: Test Rust ${{ matrix.toolchain }} / ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.shard == 'audit-long' && 120 || 60 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: ["1.88.0", "1.101.0"]
+        shard: [audit-main, audit-long, extensions, complexity, atlas, rest]
+    env:
+      RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
+      MIZAN_ALLOW_DECLARED_SKIPS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.toolchain }}
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test-${{ matrix.toolchain }}-${{ matrix.shard }}
+      - name: Run shard (all targets, release profile)
+        shell: bash
         run: |
-          cargo test --workspace --all-targets --locked -- --nocapture 2>&1 | tee /tmp/test.log
+          set -o pipefail
+          case "${{ matrix.shard }}" in
+            audit-main)
+              cargo test --release --locked -p engine-audit --all-targets -- --nocapture                 --skip diverse3_measurement_m1_m6                 --skip diverse4_reproducibility_r1_r6                 --skip diverse4_measurement_m1prime_m6prime                 --skip diverse8_measurement_all_items 2>&1 | tee /tmp/test.log
+              expected_skips=0 ;;
+            audit-long)
+              cargo test --release --locked -p engine-audit --lib -- --nocapture --exact                 diverse3_measurement_m1_m6                 diverse4_reproducibility_r1_r6                 diverse4_measurement_m1prime_m6prime                 branch_validity::tests::diverse8_measurement_all_items 2>&1 | tee /tmp/test.log
+              expected_skips=0 ;;
+            extensions)
+              cargo test --release --locked -p engine-extensions --all-targets -- --nocapture 2>&1 | tee /tmp/test.log
+              expected_skips=0 ;;
+            complexity)
+              cargo test --release --locked -p engine-complexity --all-targets -- --nocapture 2>&1 | tee /tmp/test.log
+              expected_skips=0 ;;
+            atlas)
+              cargo test --release --locked -p mizan-atlas-tools --all-targets -- --nocapture 2>&1 | tee /tmp/test.log
+              expected_skips=0 ;;
+            rest)
+              cargo test --release --locked --workspace --all-targets                 --exclude engine-audit --exclude engine-extensions                 --exclude engine-complexity --exclude mizan-atlas-tools                 -- --nocapture 2>&1 | tee /tmp/test.log
+              # Declared skips only: 14 saved-runs + 13 lean,
+              # excluded from pass claims; lean job runs axiom
+              # tests for real. Total across shards = 27.
+              expected_skips=27 ;;
+          esac
           skips=$(grep -c "SKIP declared" /tmp/test.log || true)
-          echo "DECLARED SKIPS (excluded from pass claims): $skips (expected 27)"
-          test "$skips" -eq 27
+          echo "DECLARED SKIPS shard=${{ matrix.shard }}: $skips (expected $expected_skips)"
+          test "$skips" -eq "$expected_skips"
 
   lean:
     name: Lean proofs (pinned toolchain)
@@ -178,7 +214,7 @@ jobs:
         run: >
           cargo run --release --locked -p mizan-atlas-tools --bin atlas_general_gate --
           --root crates
-          --anchor e02c1d28906d60af2dd58213c1755f4ac3cbd5d0c9c2ce2f3214dfaee0190f05
+          --anchor 0650294786492f895afa9cbfb712f425456e4bc8280d281881af56662b9220bc
           --fingerprint af58143e908441e5b5f2cce47871dbf2486c8952118b018b577b8b5fbb0ecdc8
           --findings-pin 972451cc22dfcd575f06e939d3d972f0bfc9b754da76f87645861955edd6ac1e
           --macro-pin 'crates/engine-verify/tests/proptest_scoring.rs::proptest![prop_coherent_exact_ideal_penalty_zero,prop_raw_contradictory_never_exact_never_perfect,prop_score_violations_invariants]'
