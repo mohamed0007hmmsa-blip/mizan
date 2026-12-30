@@ -286,6 +286,21 @@
       "segments": 38,
       "root": "d097136b27b1172db48291fcbf54d6a1fa5593bf272a087cbb739996934ae76c",
       "external_anchor": null
+    },
+    {
+      "seq": 20,
+      "prev_root": "d097136b27b1172db48291fcbf54d6a1fa5593bf272a087cbb739996934ae76c",
+      "registry_sha256": "c0cbf7947d9404cb909e45c36ad81d67ec17b748789529c05a3fb41c7efd00f7",
+      "explanation_sha256": "9dc30f07ae448892164421614475ed963b83f8ec84b2b1babcf693fe0e42c1ec",
+      "lean_sha256": "8d240218c69feb13975a2d0aa53d138b2af69876a652b512c80bb2efe62cbae3",
+      "proof_map_projection_sha256": "2a3becb7939fc1b9730c4a11ee58ac1d1a4b9c4d104c1f516c9021b54a015dce",
+      "sources_root": "74e92cc7d849c0618352ed5aea2be2f23c561b494bff966c1dddbf283bc72dd0",
+      "cards_root": "c777910bf6356a1b0c53497e8c64ad48909fdc59ddab4cb7f1ce4a18b8615d86",
+      "gate_source_sha256": "8b0a4c3fe651b99e1a7bb5c4c974a257a41ea01d19b5897face33145edbbd261",
+      "obligations_sha256": "7ecca79783a38af103db80609456ff6763b3c17ab12344e4e64b77f844cd36c4",
+      "segments": 38,
+      "root": "de6d78f180aa1f769f09a97aba5cb6e78d60e06edf6e9a65964412193e014213",
+      "external_anchor": null
     }
   ]
 }

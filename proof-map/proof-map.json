@@ -3254,8 +3254,8 @@
    "source": "crates/mizan-atlas-tools/src/bin/gen_code_map.rs",
    "card": "crates/mizan-atlas-tools/proof/src/bin/gen_code_map.md",
    "crate": "mizan-atlas-tools",
-   "lines": 796,
-   "sha256": "3dda0aba82f893b47b1537e3c8641ae1ca53adf016c94da0585c3b4dc155f674",
+   "lines": 815,
+   "sha256": "bd7f66aceac317c9a93d9db43d9bc01842bf0d116fa55ef961d6ad59dacdc5c5",
    "level": "interface-only",
    "lean": [
     "AtlasSelfBind.lean"

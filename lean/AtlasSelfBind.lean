@@ -444,8 +444,8 @@ theorem atlas_selfbind_src_bin_code_atlas_valid :
 def binding_src_bin_gen_code_map : Binding where
   segment := "src_bin_gen_code_map"
   source := "crates/mizan-atlas-tools/src/bin/gen_code_map.rs"
-  sha256 := "3dda0aba82f893b47b1537e3c8641ae1ca53adf016c94da0585c3b4dc155f674"
-  cardSha256 := "dc0908df3bd74c0af35bfdf4c5b9e25451f72bf4cf22787fef7cbaef13b01974"
+  sha256 := "bd7f66aceac317c9a93d9db43d9bc01842bf0d116fa55ef961d6ad59dacdc5c5"
+  cardSha256 := "dae0639c01327a2a81bc75af3e53906829f7274bf69c72880adc7c6dec8796b3"
   level := "interface-only"
   theoremName := "atlas_selfbind_src_bin_gen_code_map_valid"
   items := ["const:HTML_TEMPLATE", "fn:root_dir", "fn:cargo_bin_dir", "fn:run", "fn:stdout", "fn:stderr", "fn:which", "fn:is_executable", "fn:tool_version", "fn:count_lines", "fn:read_text", "struct:Module", "struct:Crate", "fn:strip_ansi", "fn:find_engine_refs", "fn:word_char", "fn:match_engine_at", "fn:find_prefix_refs", "fn:main", "fn:write_file"]
@@ -455,14 +455,14 @@ def binding_src_bin_gen_code_map : Binding where
   proofMapLean := ["AtlasSelfBind.lean"]
   pre := "Caller supplies inputs in the shapes this segment's public interface accepts; no stronger precondition is proven here."
   post := "Rust conversion of atlas_remote_diff, gen_code_map, code_atlas core subset; differential-tested vs Python original"
-  effects := "Syntactic occurrences in source text (may include comments, strings and tests; not an effect proof and not effect completeness): std::fs/fs:: = 13, std::process/process:: = 20, std::env/env:: = 14, Command:: = 1. No effect-freedom claim."
+  effects := "Syntactic occurrences in source text (may include comments, strings and tests; not an effect proof and not effect completeness): std::fs/fs:: = 13, std::process/process:: = 20, std::env/env:: = 16, Command:: = 1. No effect-freedom claim."
   panic := "Syntactic occurrences in source text (may include comments, strings and tests): .unwrap( = 0, .expect( = 0, panic!( = 0, todo!/unimplemented! = 0. Not proven panic-free; no panic-freedom claim."
   gap := "No Lean model; equivalence evidence is differential testing only, shared Python-semantics helpers duplicated across tool crates pending dedup; Atlas self-binding in lean/AtlasSelfBind.lean is model-level fingerprint/contract/extracted-item/explanation binding only, not a Lean model of this segment's behavior and not Rust=Lean, no external anchor"
-  contractSha256 := "92f36efd0f177d935b1ede2874024b23a1156800a38b0b66ebfefdc4bd9af274"
+  contractSha256 := "d4b4a8ec21a863c8e51561222bd346ddda27e762d9632deb0b197044253fbc5f"
   obligationCount := 7
 
 theorem atlas_selfbind_src_bin_gen_code_map_valid :
-    Valid binding_src_bin_gen_code_map "3dda0aba82f893b47b1537e3c8641ae1ca53adf016c94da0585c3b4dc155f674" "atlas_selfbind_src_bin_gen_code_map_valid" 17 20 := by
+    Valid binding_src_bin_gen_code_map "bd7f66aceac317c9a93d9db43d9bc01842bf0d116fa55ef961d6ad59dacdc5c5" "atlas_selfbind_src_bin_gen_code_map_valid" 17 20 := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide
 
 def binding_src_globmatch : Binding where

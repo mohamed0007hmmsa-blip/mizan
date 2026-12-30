@@ -26,12 +26,19 @@ fn root_dir() -> PathBuf {
 }
 
 fn cargo_bin_dir() -> String {
-    py::expanduser("~/workspace/.cargo/bin")
+    // Respect the caller's Cargo home (CI and clean machines do
+    // not have this project's old ~/workspace/.cargo layout).
+    if let Ok(home) = std::env::var("CARGO_HOME") {
+        if !home.is_empty() {
+            return format!("{home}/bin");
+        }
+    }
+    py::expanduser("~/.cargo/bin")
 }
 
-/// Python run(): env PATH prepended with ~/.cargo/bin (here
-/// ~/workspace/.cargo/bin as written in the script), RUSTUP_HOME /
-/// CARGO_HOME setdefault.
+/// run(): env PATH prepended with $CARGO_HOME/bin (default
+/// ~/.cargo/bin); RUSTUP_HOME / CARGO_HOME are inherited when
+/// set and otherwise default to the standard home locations.
 fn run(cmd: &[String], cwd: &Path) -> Output {
     let path_env = std::env::var("PATH").unwrap_or_default();
     let mut command = Command::new(&cmd[0]);
@@ -40,10 +47,10 @@ fn run(cmd: &[String], cwd: &Path) -> Output {
         .current_dir(cwd)
         .env("PATH", format!("{}:{}", cargo_bin_dir(), path_env));
     if std::env::var_os("RUSTUP_HOME").is_none() {
-        command.env("RUSTUP_HOME", py::expanduser("~/workspace/.rustup"));
+        command.env("RUSTUP_HOME", py::expanduser("~/.rustup"));
     }
     if std::env::var_os("CARGO_HOME").is_none() {
-        command.env("CARGO_HOME", py::expanduser("~/workspace/.cargo"));
+        command.env("CARGO_HOME", py::expanduser("~/.cargo"));
     }
     match command.output() {
         Ok(o) => o,
@@ -608,12 +615,24 @@ fn main() {
             "cargo-modules: NOT INSTALLED (module list is from cargo metadata targets + src/*.rs)"
                 .into(),
         );
-        write_file(
-            &docs.join("module-tree.txt"),
-            &format!(
-                "# cargo-modules not installed on {stamp}; not faked.\n# Install: cargo install --locked cargo-modules\n"
-            ),
-        );
+        // Honest fallback: cargo-modules structure is not
+        // faked, but the crate/module inventory already derived
+        // from cargo metadata + src files is still emitted so
+        // clean CI machines get a useful, deterministic map.
+        let mut chunks: Vec<String> = vec![format!(
+            "# cargo-modules not installed on {stamp}; structure not faked.\n# Install: cargo install --locked cargo-modules\n# Fallback inventory from cargo metadata targets + src/*.rs:\n"
+        )];
+        for crate_ in &crates {
+            chunks.push(format!("\n## {}\n", crate_.name));
+            if crate_.modules.is_empty() {
+                chunks.push("(no modules found)\n".to_string());
+            } else {
+                for module in &crate_.modules {
+                    chunks.push(format!("- {} ({})\n", module.name, module.path));
+                }
+            }
+        }
+        write_file(&docs.join("module-tree.txt"), &chunks.join(""));
     }
 
     let p = run(
