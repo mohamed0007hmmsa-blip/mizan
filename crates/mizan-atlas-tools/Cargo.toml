@@ -32,3 +32,6 @@ name = "atlas_general_gate"
 path = "src/bin/atlas_general_gate.rs"
 
 [dependencies]
+
+[lints]
+workspace = true

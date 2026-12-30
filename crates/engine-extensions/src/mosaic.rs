@@ -3014,10 +3014,10 @@ pub fn shortcut_audit(task: &ExtensionTask) -> Result<Vec<ShortcutResult>, Strin
 /// not joint capability, so issuance redraws past it (see
 /// `Mosaic::core`) and the audit label records leaks=0.
 /// Attacks: ignore-weave (mechanism+colour, no phrase
-/// overlay), ignore-colour (mechanism+weave, palette[0]),
-/// mechanism-only (base glyphs, palette[0]), phrase-only
+/// overlay), ignore-colour (mechanism+weave, palette\[0\]),
+/// mechanism-only (base glyphs, palette\[0\]), phrase-only
 /// (phrase letters cycling, colour law), template-fill
-/// (palette[0]+first phrase letter everywhere).
+/// (palette\[0\]+first phrase letter everywhere).
 pub fn partial_law_attacks(core: &CoreTask) -> Vec<(&'static str, String)> {
     let recipe = &core.recipe;
     let base = base_layer_validated(recipe);

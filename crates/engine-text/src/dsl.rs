@@ -1319,8 +1319,8 @@ fn max_rect_cover_mask(m: &Mask) -> Vec<String> {
         let mut ps = vec![vec![0usize; w + 1]; h + 1];
         for y in 0..h {
             for x in 0..w {
-                ps[y + 1][x + 1] = ps[y][x + 1] + ps[y + 1][x] - ps[y][x]
-                    + usize::from(m[y][x] && !covered[y][x]);
+                ps[y + 1][x + 1] =
+                    ps[y][x + 1] + ps[y + 1][x] - ps[y][x] + usize::from(m[y][x] && !covered[y][x]);
             }
         }
         let rect_sum = |x0: usize, y0: usize, x1: usize, y1: usize| {
@@ -1735,17 +1735,17 @@ fn mask_of_value(grid: &Grid, v: &Cell) -> Mask {
 /// tasks against the previous dumb class, whose greedy
 /// dictionary had no circle/ring/steps entries at all.
 fn subset_dictionary(w: usize, h: usize) -> std::rc::Rc<Vec<(String, Vec<u64>)>> {
+    type DictionaryCache = std::cell::RefCell<
+        std::collections::HashMap<(usize, usize), std::rc::Rc<Vec<(String, Vec<u64>)>>>,
+    >;
     thread_local! {
-        static CACHE: std::cell::RefCell<
-            std::collections::HashMap<(usize, usize), std::rc::Rc<Vec<(String, Vec<u64>)>>>,
-        > = std::cell::RefCell::new(std::collections::HashMap::new());
+        static CACHE: DictionaryCache = std::cell::RefCell::new(std::collections::HashMap::new());
     }
     if let Some(v) = CACHE.with(|c| c.borrow().get(&(w, h)).cloned()) {
         return v;
     }
     let words = (w * h).div_ceil(64);
-    let mut by_mask: std::collections::HashMap<Vec<u64>, String> =
-        std::collections::HashMap::new();
+    let mut by_mask: std::collections::HashMap<Vec<u64>, String> = std::collections::HashMap::new();
     // Masks computed directly with the evaluator's exact
     // semantics (frame/parity/bands/circle/ring formulas and
     // steps L-segments via line_cells); every candidate text
@@ -1793,9 +1793,8 @@ fn subset_dictionary(w: usize, h: usize) -> std::rc::Rc<Vec<(String, Vec<u64>)>>
     for cy in 0..h as i64 {
         for cx in 0..w as i64 {
             for r in 1..=w.max(h) as i64 {
-                let circle = bits_of(&|x, y| {
-                    (x as i64 - cx).pow(2) + (y as i64 - cy).pow(2) <= r * r
-                });
+                let circle =
+                    bits_of(&|x, y| (x as i64 - cx).pow(2) + (y as i64 - cy).pow(2) <= r * r);
                 push_mask(format!("circle({cx},{cy},{r})"), circle);
                 let inner = (r - 1).max(0);
                 let ring = bits_of(&|x, y| {
@@ -1808,15 +1807,26 @@ fn subset_dictionary(w: usize, h: usize) -> std::rc::Rc<Vec<(String, Vec<u64>)>>
     }
     for y0 in 0..h as i64 {
         for x0 in 0..w as i64 {
-            for (dx, dy) in [(1i64, 1i64), (1, -1), (-1, 1), (-1, -1), (2, 1), (1, 2), (2, -1), (1, -2)] {
+            for (dx, dy) in [
+                (1i64, 1i64),
+                (1, -1),
+                (-1, 1),
+                (-1, -1),
+                (2, 1),
+                (1, 2),
+                (2, -1),
+                (1, -2),
+            ] {
                 for n in 2..=w.max(h) as i64 {
                     let mut bits = vec![0u64; words];
                     for k in 0..n {
                         let (x, y) = (x0 + k * dx, y0 + k * dy);
-                        for (lx, ly) in line_cells(x, y, x + dx, y)
-                            .into_iter()
-                            .chain(line_cells(x + dx, y, x + dx, y + dy))
-                        {
+                        for (lx, ly) in line_cells(x, y, x + dx, y).into_iter().chain(line_cells(
+                            x + dx,
+                            y,
+                            x + dx,
+                            y + dy,
+                        )) {
                             if lx >= 0 && ly >= 0 && (lx as usize) < w && (ly as usize) < h {
                                 let i = ly as usize * w + lx as usize;
                                 bits[i / 64] |= 1u64 << (i % 64);
@@ -1828,8 +1838,10 @@ fn subset_dictionary(w: usize, h: usize) -> std::rc::Rc<Vec<(String, Vec<u64>)>>
             }
         }
     }
-    let dict: Vec<(String, Vec<u64>)> =
-        by_mask.into_iter().map(|(bits, expr)| (expr, bits)).collect();
+    let dict: Vec<(String, Vec<u64>)> = by_mask
+        .into_iter()
+        .map(|(bits, expr)| (expr, bits))
+        .collect();
     let rc = std::rc::Rc::new(dict);
     CACHE.with(|c| c.borrow_mut().insert((w, h), rc.clone()));
     rc
@@ -1952,11 +1964,7 @@ fn mechanical_candidates(grid: &Grid) -> Vec<String> {
                         .collect();
                     let regs = max_rect_cover_mask(&m);
                     if !regs.is_empty() {
-                        lines.push(format!(
-                            "PAINT {} {}",
-                            union_balanced(&regs),
-                            val_text(v)
-                        ));
+                        lines.push(format!("PAINT {} {}", union_balanced(&regs), val_text(v)));
                     }
                 }
                 lines.push(format!("TILE {px} {py}"));
@@ -1994,19 +2002,11 @@ fn mechanical_candidates(grid: &Grid) -> Vec<String> {
                         continue;
                     }
                     let m: Mask = (0..h)
-                        .map(|y| {
-                            (0..w)
-                                .map(|x| in_half(x, y) && &grid[y][x] == v)
-                                .collect()
-                        })
+                        .map(|y| (0..w).map(|x| in_half(x, y) && &grid[y][x] == v).collect())
                         .collect();
                     let regs = max_rect_cover_mask(&m);
                     if !regs.is_empty() {
-                        lines.push(format!(
-                            "PAINT {} {}",
-                            union_balanced(&regs),
-                            val_text(v)
-                        ));
+                        lines.push(format!("PAINT {} {}", union_balanced(&regs), val_text(v)));
                     }
                 }
                 lines.push(cmd.into());
@@ -2053,8 +2053,7 @@ fn mechanical_candidates(grid: &Grid) -> Vec<String> {
     // Every base with FILL, plus a no-fill pass painting the
     // non-empty values (a bare PAINT union spelling is 7
     // chars shorter than FILL . + the same PAINT).
-    let subset_bases: Vec<Option<&Cell>> =
-        values.iter().map(Some).chain([None]).collect();
+    let subset_bases: Vec<Option<&Cell>> = values.iter().map(Some).chain([None]).collect();
     for base in subset_bases {
         for max_rect in [true, false] {
             let mut lines: Vec<String> = match base {
@@ -2081,11 +2080,7 @@ fn mechanical_candidates(grid: &Grid) -> Vec<String> {
                         if cells < 3 {
                             continue;
                         }
-                        if bits
-                            .iter()
-                            .zip(remaining.iter())
-                            .any(|(b, r)| b & !r != 0)
-                        {
+                        if bits.iter().zip(remaining.iter()).any(|(b, r)| b & !r != 0) {
                             continue;
                         }
                         let score = cells as f64 / name.len() as f64;
@@ -3401,10 +3396,7 @@ mod tests {
     fn read_dumb_class_covers_mechanical_spellings_locked() {
         let mut drawings: Vec<Drawing> = Vec::new();
         // Near-tile with deviations.
-        for (px, py, w, h, dev) in [
-            (3usize, 3usize, 9usize, 9usize, 1usize),
-            (2, 3, 10, 9, 2),
-        ] {
+        for (px, py, w, h, dev) in [(3usize, 3usize, 9usize, 9usize, 1usize), (2, 3, 10, 9, 2)] {
             let mut next = rng(0x71e5 ^ (px * 131 + py * 17 + w) as u64);
             let tile: Vec<Vec<bool>> = (0..py)
                 .map(|_| (0..px).map(|_| next() % 2 == 0).collect())
@@ -3473,15 +3465,19 @@ mod tests {
             drawings.push(Drawing::try_from_cells(w, h, blocks).unwrap());
         }
         let (mut disc, mut honest_gated) = (0usize, 0usize);
-        let (mut tile_mirror_gated, mut dict_gated, mut algebra_gated, mut mech_gated, mut best_gated) =
-            (0usize, 0usize, 0usize, 0usize, 0usize);
+        let (
+            mut tile_mirror_gated,
+            mut dict_gated,
+            mut algebra_gated,
+            mut mech_gated,
+            mut best_gated,
+        ) = (0usize, 0usize, 0usize, 0usize, 0usize);
         let mut dumb_above_mechanical = 0usize;
         for d in &drawings {
             let grid = grid_of(d);
             let reference = encode_optimal(d).unwrap();
             let dumb = read_dumb_transcription_len(d);
-            let discriminating =
-                reference.length.saturating_mul(100) < dumb.saturating_mul(99);
+            let discriminating = reference.length.saturating_mul(100) < dumb.saturating_mul(99);
             if discriminating {
                 disc += 1;
                 let econ = read_economy(true, reference.length, reference.length);
@@ -3552,6 +3548,9 @@ mod tests {
         assert_eq!(mech_gated, 0, "mechanical candidates gated");
         assert_eq!(best_gated, 0, "best-of-all dumb gated");
         assert!(disc > 0, "no discriminating tasks left");
-        assert_eq!(honest_gated, disc, "honest reference must gate on discriminating tasks");
+        assert_eq!(
+            honest_gated, disc,
+            "honest reference must gate on discriminating tasks"
+        );
     }
 }

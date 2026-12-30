@@ -13,3 +13,6 @@ keywords.workspace = true
 
 [dependencies]
 engine-core = { workspace = true }
+
+[lints]
+workspace = true

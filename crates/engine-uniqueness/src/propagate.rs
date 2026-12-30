@@ -1099,7 +1099,7 @@ impl Propagator {
                 label,
             } => {
                 let mut changed = false;
-                for idx in 0..self.domains.len() {
+                for (idx, cell_neighbours) in neighbours.iter().enumerate() {
                     // Python fetches dom when the loop reaches idx
                     // (later cells see earlier removals); mutations
                     // during this cell's processing do not refresh
@@ -1109,7 +1109,7 @@ impl Propagator {
                         dom.and_not(first_mask).is_empty() && dom.intersects(first_mask);
                     if *ban {
                         if must_first {
-                            for nb in &neighbours[idx] {
+                            for nb in cell_neighbours {
                                 if self.domains[*nb].intersects(second_mask) {
                                     changed |= self.remove(*nb, second_mask, label)?;
                                 }
@@ -1118,7 +1118,7 @@ impl Propagator {
                         let mut bad_first = Mask::zero(self.words);
                         for bit_pos in dom.and(first_mask).iter_bits() {
                             let bit = Mask::bit(bit_pos, self.words);
-                            for nb in &neighbours[idx] {
+                            for nb in cell_neighbours {
                                 let ndom = &self.domains[*nb];
                                 if ndom.and_not(second_mask).is_empty()
                                     && ndom.intersects(second_mask)
@@ -1132,7 +1132,7 @@ impl Propagator {
                             changed |= self.remove(idx, &bad_first, label)?;
                         }
                     } else {
-                        let can_second: Vec<usize> = neighbours[idx]
+                        let can_second: Vec<usize> = cell_neighbours
                             .iter()
                             .copied()
                             .filter(|nb| self.domains[*nb].intersects(second_mask))

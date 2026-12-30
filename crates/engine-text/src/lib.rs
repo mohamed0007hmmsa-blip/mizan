@@ -22,6 +22,7 @@ pub mod axes;
 pub mod compositional;
 pub mod custom;
 pub mod description;
+#[allow(clippy::needless_range_loop)] // grid coordinates index multiple grids
 pub mod dsl;
 pub mod prompt_ast;
 pub mod semantic;

@@ -6,7 +6,7 @@
 - **Segment:** `crates/mizan-atlas-tools/tests/atlas_behavioral_binding.rs` (3041 lines, 33 functions, 11 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-atlas-tools`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `da7375a384772707125e5360518447929d4ab61172a90036a6c927390d8c636e`
+- **Source SHA-256 at classification:** `0185f6ee18073bca18369cd48e049683f08f4e81f8198d7895b14c62a6ccb401`
 
 ## Canonical Lean file(s)
 

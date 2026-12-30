@@ -1264,10 +1264,9 @@ mod tests {
             for line in section.lines() {
                 let toks: Vec<&str> = line.trim().split(' ').collect();
                 if toks.len() == 20
-                    && toks.iter().all(|t| {
-                        t.chars().count() == 1
-                            && (t.chars().next().unwrap() as u32) > 127
-                    })
+                    && toks
+                        .iter()
+                        .all(|t| t.chars().count() == 1 && (t.chars().next().unwrap() as u32) > 127)
                 {
                     codebook.extend(toks.iter().map(|t| t.chars().next().unwrap()));
                 }
@@ -2030,6 +2029,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "locked measurement/dev gate: run explicitly with --ignored; measurement bars and headline refusal unchanged, never counted in default denominator"]
     fn blue_b_nested_locked_measurement() {
         // Direct product generator in parallel (deterministic
         // per seed): registry issuance adds fairness rendering

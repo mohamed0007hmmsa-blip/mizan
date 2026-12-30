@@ -17,3 +17,6 @@ engine-rules = { workspace = true }
 engine-verify = { workspace = true }
 engine-uniqueness = { workspace = true }
 engine-text = { workspace = true }
+
+[lints]
+workspace = true

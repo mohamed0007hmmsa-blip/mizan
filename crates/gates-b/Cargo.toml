@@ -33,3 +33,6 @@ path = "src/bin/check_never_again.rs"
 [[bin]]
 name = "check_no_jump"
 path = "src/bin/check_no_jump.rs"
+
+[lints]
+workspace = true

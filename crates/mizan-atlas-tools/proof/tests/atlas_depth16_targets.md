@@ -6,11 +6,11 @@
 - **Segment:** `crates/mizan-atlas-tools/tests/atlas_depth16_targets.rs` (83 lines, 3 functions, 3 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-atlas-tools`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `4998d567cf82103c2cf8f786b161e441e4bf5a13eea23f86ffe158882dcd3eea`
+- **Source SHA-256 at classification:** `a5947217f10c7ef0f643a44b0f292e4d291c0e8a814aba1b9388a0583a8722fb`
 
 ## Canonical Lean file(s)
 
-- None. This segment makes no Lean theorem claim.
+- [`lean/AtlasSelfBind.lean`](../../../../lean/AtlasSelfBind.lean)
 
 ## Capability covered
 
@@ -30,6 +30,7 @@ equivalence/fuzz checks, and re-verification at admission boundaries.
 ```sh
   cargo test -p mizan-atlas-tools
   cargo run --locked -p mizan-gates-a --bin check_proof_map
+  cargo run --locked -p mizan-gates-a --bin check_atlas_selfbind
 ```
 
 If the source hash changes, the `check_proof_map` gate fails. Re-read the segment,

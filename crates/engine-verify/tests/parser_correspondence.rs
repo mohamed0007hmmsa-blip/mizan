@@ -305,7 +305,10 @@ fn word_rejected_cells_issue_never_block_empty_cells_clean() {
     // Empty cells are clean: ".", trimmed blank, "," at width 2.
     for (text, width) in [(".", 1), (" . ", 1), (" ", 1), (",", 2), (".,.", 2)] {
         let (drawing, issues) = parse_answer_text(text, width, 1, Some(&alphabet), &colours);
-        assert!(issues.is_empty(), "{text:?}: {issues:?}");
+        assert!(
+            issues.iter().all(|i| i.starts_with("form-only:")),
+            "{text:?}: {issues:?}"
+        );
         assert!(drawing.cells[0].iter().all(|c| c.is_none()));
     }
     // But a wholly empty line is ZERO cells (count issue), not
@@ -599,13 +602,22 @@ fn issue_free_is_not_correct_and_content_equal_is_not_form_clean() {
 fn string_mechanics_boundary_pinned() {
     let colours = strings(&["red", "blue"]);
     let alphabet = strings(&["*", "#"]);
-    // Trim around cells is fine.
-    let (_, issues) = parse_answer_text(" red=* , . ", 2, 1, Some(&alphabet), &colours);
-    assert!(issues.is_empty(), "{issues:?}");
-    // No trim inside the pair: "red " is not a task colour.
+    // Trim around cells is content-fine but form-reported
+    // (fairness form defect, 2026-12-30).
+    let (drawing, issues) = parse_answer_text(" red=* , . ", 2, 1, Some(&alphabet), &colours);
+    assert!(
+        issues.iter().all(|i| i.starts_with("form-only:")),
+        "{issues:?}"
+    );
+    assert!(drawing.cells[0][0].is_some());
+    // Spaces around '=' are a declared form-only defect: the
+    // content cell is recovered, never silently form-clean.
     let (drawing, issues) = parse_answer_text("red =*", 1, 1, Some(&alphabet), &colours);
-    assert!(!issues.is_empty());
-    assert_eq!(drawing.cells[0][0], None);
+    assert!(
+        issues.iter().all(|i| i.starts_with("form-only:")),
+        "{issues:?}"
+    );
+    assert_eq!(drawing.cells[0][0], Some(Block::new(0, 0, "red", "*")));
     // First '=' splits: symbol is "*." — rejected constrained,
     // a valid token unconstrained (accepted as that symbol).
     let (drawing, issues) = parse_answer_text("red=*.", 1, 1, Some(&alphabet), &colours);

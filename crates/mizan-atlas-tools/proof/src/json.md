@@ -3,10 +3,10 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/mizan-atlas-tools/src/json.rs` (616 lines, 26 functions, 1 declared #[test] marker lines at snapshot (not a test count, not a bound))
+- **Segment:** `crates/mizan-atlas-tools/src/json.rs` (613 lines, 26 functions, 1 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-atlas-tools`
 - **Correspondence level:** `interface-only` — Boundary/documentation segment; child modules carry cards
-- **Source SHA-256 at classification:** `f3c0ff70451b09ee925257603fecca5dc9cc395c8248469113fe562aa816c1fb`
+- **Source SHA-256 at classification:** `46679ce71fcd323d4fb1dd41c7144e3e9d5fc19514619f995f5c250599e03e2a`
 
 ## Canonical Lean file(s)
 

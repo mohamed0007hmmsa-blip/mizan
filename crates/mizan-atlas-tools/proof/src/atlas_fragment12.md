@@ -3,14 +3,14 @@
 > Adjacent index card, generated from `proof-map/proof-map.json`.
 > Canonical proofs live once in `lean/`; do not copy theorem bodies here.
 
-- **Segment:** `crates/mizan-atlas-tools/src/atlas_fragment12.rs` (4804 lines, 94 functions, 8 declared #[test] marker lines at snapshot (not a test count, not a bound))
+- **Segment:** `crates/mizan-atlas-tools/src/atlas_fragment12.rs` (5081 lines, 94 functions, 8 declared #[test] marker lines at snapshot (not a test count, not a bound))
 - **Crate:** `mizan-atlas-tools`
 - **Correspondence level:** `empirical-only` — Executable tests/audits only; no theorem claim
-- **Source SHA-256 at classification:** `77973259e5219579594f184badff998465f267136e457779fb933db6bbff8edf`
+- **Source SHA-256 at classification:** `30165643b66ce5bbbffa9b372078e60f931d20e1aa61d8c7e12696b2c01baab9`
 
 ## Canonical Lean file(s)
 
-- None. This segment makes no Lean theorem claim.
+- [`lean/AtlasSelfBind.lean`](../../../../lean/AtlasSelfBind.lean)
 
 ## Capability covered
 
@@ -30,6 +30,7 @@ equivalence/fuzz checks, and re-verification at admission boundaries.
 ```sh
   cargo test -p mizan-atlas-tools
   cargo run --locked -p mizan-gates-a --bin check_proof_map
+  cargo run --locked -p mizan-gates-a --bin check_atlas_selfbind
 ```
 
 If the source hash changes, the `check_proof_map` gate fails. Re-read the segment,

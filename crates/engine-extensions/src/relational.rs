@@ -814,8 +814,7 @@ impl ColourLaw {
         // no per-coefficient digits anywhere. Manual/test
         // laws outside the issuance support keep their
         // legacy formula text (never issued).
-        let positions: Vec<Option<usize>> =
-            self.coeff.iter().map(|&v| coeff_position(v)).collect();
+        let positions: Vec<Option<usize>> = self.coeff.iter().map(|&v| coeff_position(v)).collect();
         if positions.iter().all(|p| p.is_some()) {
             let g: Vec<char> = positions
                 .iter()
@@ -1051,29 +1050,6 @@ fn coeff_position(value: usize) -> Option<usize> {
     } else {
         None
     }
-}
-
-/// Historical retry1 helper, kept test-only so the retry1
-/// design test still checks its own (superseded) arithmetic:
-/// true iff no digit transform of the stated 2-digit value
-/// -- reversal, digit sum, digit product, first digit,
-/// last digit -- is congruent to it mod the palette.
-#[cfg(test)]
-fn coeff_digit_transform_safe(value: usize, n: usize) -> bool {
-    if n == 0 {
-        return false;
-    }
-    let text = value.to_string();
-    let digits: Vec<usize> = text.chars().map(|ch| ch as usize - '0' as usize).collect();
-    let reversal: usize = text.chars().rev().collect::<String>().parse().unwrap_or(0);
-    let transforms = [
-        reversal,
-        digits.iter().sum(),
-        digits.iter().product(),
-        digits[0],
-        digits[digits.len() - 1],
-    ];
-    transforms.iter().all(|&t| t % n != value % n)
 }
 
 fn colour_coeff_nondegenerate(coeff: [usize; 4], n: usize) -> bool {
@@ -3090,7 +3066,7 @@ fn derive_constraints(
         Constraint::AllowedSides(..) => 5,
         _ => 6,
     };
-    pool.sort_by_key(|c| priority(c));
+    pool.sort_by_key(priority);
     // Joint core: one random spanning tree per axis, with
     // edges omitted in joint mode so neither axis (and not
     // the core as a whole) determines the placement alone.
@@ -4501,7 +4477,7 @@ pub fn memorization_measurement(
                     let mut out = MemorizationMeasurement::default();
                     for &seed in chunk {
                         let task = extension.generate(seed, params)?;
-                        let built = build(seed, &options)?;
+                        let built = build(seed, options)?;
                         // Honest strict: scorer verdict on the ideal (exact
                         // equality contract, exercised in module tests).
                         if task.ideal == built.ideal(&options.mode) {
@@ -6563,7 +6539,7 @@ mod tests {
         let mut leak = 0usize;
         // (label, successes) for every fixed guess class.
         let mut guesses: Vec<(String, usize)> = Vec::new();
-        let mut guess_idx = |label: String, guesses: &mut Vec<(String, usize)>| -> usize {
+        let guess_idx = |label: String, guesses: &mut Vec<(String, usize)>| -> usize {
             if let Some(i) = guesses.iter().position(|(l, _)| *l == label) {
                 i
             } else {
@@ -6620,13 +6596,16 @@ mod tests {
             let glyph_coeff = |marker: &str| -> Option<usize> {
                 let before = formula.split(marker).next()?;
                 let g = before.chars().last()?;
-                let pos = crate::general::ROOTB_CODEBOOK.chars().position(|c| c == g)?;
+                let pos = crate::general::ROOTB_CODEBOOK
+                    .chars()
+                    .position(|c| c == g)?;
                 Some((REL_BASE + REL_STEP * pos as i64) as usize)
             };
             let stated: [usize; 4] = if glyph_coeff("*row").is_some()
-                && formula.split("*row").next().is_some_and(|b| {
-                    b.chars().last().is_some_and(|c| !c.is_ascii_digit())
-                })
+                && formula
+                    .split("*row")
+                    .next()
+                    .is_some_and(|b| b.chars().last().is_some_and(|c| !c.is_ascii_digit()))
             {
                 [
                     glyph_coeff("*row").unwrap(),
@@ -6642,23 +6621,25 @@ mod tests {
                         (REL_BASE + REL_STEP * pos as i64) as usize
                     },
                 ]
-            } else { match formula.as_str() {
-                "(row + column)" => [1, 1, 0, 0],
-                "(row + symbol index)" => [1, 0, 1, 0],
-                "(column + symbol index)" => [0, 1, 1, 0],
-                "(2*row + column + symbol index)" => [2, 1, 1, 0],
-                "(row + 2*column + 3*symbol index)" => [1, 2, 3, 0],
-                other => {
-                    // "(A*row + B*column + C*symbol index + D)"
-                    let nums: Vec<usize> = other
-                        .split(|ch: char| !ch.is_ascii_digit())
-                        .filter(|s| !s.is_empty())
-                        .map(|s| s.parse().unwrap())
-                        .collect();
-                    assert_eq!(nums.len(), 4, "unparsed colour formula {other:?}");
-                    [nums[0], nums[1], nums[2], nums[3]]
+            } else {
+                match formula.as_str() {
+                    "(row + column)" => [1, 1, 0, 0],
+                    "(row + symbol index)" => [1, 0, 1, 0],
+                    "(column + symbol index)" => [0, 1, 1, 0],
+                    "(2*row + column + symbol index)" => [2, 1, 1, 0],
+                    "(row + 2*column + 3*symbol index)" => [1, 2, 3, 0],
+                    other => {
+                        // "(A*row + B*column + C*symbol index + D)"
+                        let nums: Vec<usize> = other
+                            .split(|ch: char| !ch.is_ascii_digit())
+                            .filter(|s| !s.is_empty())
+                            .map(|s| s.parse().unwrap())
+                            .collect();
+                        assert_eq!(nums.len(), 4, "unparsed colour formula {other:?}");
+                        [nums[0], nums[1], nums[2], nums[3]]
+                    }
                 }
-            } };
+            };
             let size: usize = task.meta("size").unwrap().parse().unwrap();
             // Honest positions from the ideal board (the red3
             // attacker does honest propagation; positions are
@@ -6787,7 +6768,9 @@ mod tests {
         let glyph_coeff = |marker: &str| -> Option<usize> {
             let before = formula.split(marker).next()?;
             let g = before.chars().last()?;
-            let pos = crate::general::ROOTB_CODEBOOK.chars().position(|c| c == g)?;
+            let pos = crate::general::ROOTB_CODEBOOK
+                .chars()
+                .position(|c| c == g)?;
             Some((REL_BASE + REL_STEP * pos as i64) as usize)
         };
         let stated: [usize; 4] = if glyph_coeff("*row").is_some()
@@ -6980,18 +6963,38 @@ mod tests {
                 let [a, b, c, d] = stated.map(|x| x % n);
                 let neg = |x: usize| (n - x) % n;
                 let transforms: [[usize; 4]; 32] = [
-                    [0, b, c, d], [a, 0, c, d], [a, b, 0, d], [a, b, c, 0],
-                    [b, a, c, d], [c, b, a, d], [a, c, b, d], [d, b, c, a],
-                    [a, d, c, b], [a, b, d, c], [neg(a), b, c, d], [a, neg(b), c, d],
-                    [a, b, neg(c), d], [a, b, c, neg(d)], [a, b, c, (d + a) % n],
-                    [a, b, c, (d + b) % n], [a, b, c, (d + c) % n],
-                    [a, b, c, (d + a + b) % n], [a, b, c, (d + a + c) % n],
-                    [a, b, c, (d + b + c) % n], [a, b, c, (d + a + b + c) % n],
-                    [(a + 1) % n, b, c, d], [a, (b + 1) % n, c, d],
-                    [a, b, (c + 1) % n, d], [a, b, c, (d + 1) % n],
-                    [neg(neg(a) + 1), b, c, d], [a, neg(neg(b) + 1), c, d],
-                    [a, b, neg(neg(c) + 1), d], [a, b, c, neg(neg(d) + 1)],
-                    [(2 * a) % n, b, c, d], [a, (2 * b) % n, c, d], [a, b, (2 * c) % n, d],
+                    [0, b, c, d],
+                    [a, 0, c, d],
+                    [a, b, 0, d],
+                    [a, b, c, 0],
+                    [b, a, c, d],
+                    [c, b, a, d],
+                    [a, c, b, d],
+                    [d, b, c, a],
+                    [a, d, c, b],
+                    [a, b, d, c],
+                    [neg(a), b, c, d],
+                    [a, neg(b), c, d],
+                    [a, b, neg(c), d],
+                    [a, b, c, neg(d)],
+                    [a, b, c, (d + a) % n],
+                    [a, b, c, (d + b) % n],
+                    [a, b, c, (d + c) % n],
+                    [a, b, c, (d + a + b) % n],
+                    [a, b, c, (d + a + c) % n],
+                    [a, b, c, (d + b + c) % n],
+                    [a, b, c, (d + a + b + c) % n],
+                    [(a + 1) % n, b, c, d],
+                    [a, (b + 1) % n, c, d],
+                    [a, b, (c + 1) % n, d],
+                    [a, b, c, (d + 1) % n],
+                    [neg(neg(a) + 1), b, c, d],
+                    [a, neg(neg(b) + 1), c, d],
+                    [a, b, neg(neg(c) + 1), d],
+                    [a, b, c, neg(neg(d) + 1)],
+                    [(2 * a) % n, b, c, d],
+                    [a, (2 * b) % n, c, d],
+                    [a, b, (2 * c) % n, d],
                 ];
                 // Render with a misread tuple on honest positions.
                 let size: usize = task.meta("size").unwrap().parse().unwrap();
@@ -7065,9 +7068,8 @@ mod tests {
                     train_counts[j][stated[j] % 41] += 1;
                 }
             }
-            let modal: [usize; 4] = std::array::from_fn(|j| {
-                (0..41).max_by_key(|&r| train_counts[j][r]).unwrap()
-            });
+            let modal: [usize; 4] =
+                std::array::from_fn(|j| (0..41).max_by_key(|&r| train_counts[j][r]).unwrap());
             let (mut issued, mut honest, mut headline_false, mut leak) = (0, 0, 0, 0);
             let mut modal_hits = [0usize; 4];
             let mut rep_hits = [[0usize; 16]; 4];
@@ -7151,7 +7153,6 @@ mod tests {
         }
     }
 
-
     /// Restored colour-gate-rank test (the original was lost
     /// in the relational truncation incident; reconstructed
     /// suite only): at a prime palette, a different affine
@@ -7184,9 +7185,11 @@ mod tests {
                             if [a, b, cc, d] == stated {
                                 continue;
                             }
-                            if positions.iter().enumerate().all(|(s, &(r, c))| {
-                                (a * r + b * c + cc * s + d) % p == want[s]
-                            }) {
+                            if positions
+                                .iter()
+                                .enumerate()
+                                .all(|(s, &(r, c))| (a * r + b * c + cc * s + d) % p == want[s])
+                            {
                                 alternative = true;
                             }
                         }
@@ -7239,7 +7242,10 @@ mod tests {
                     continue;
                 }
                 for c in 1..41usize {
-                    if c == a || c == b || (a + c) % 41 == 0 || (b + c) % 41 == 0
+                    if c == a
+                        || c == b
+                        || (a + c) % 41 == 0
+                        || (b + c) % 41 == 0
                         || (a + b + c) % 41 == 0
                     {
                         continue;
@@ -7285,10 +7291,22 @@ mod tests {
         );
         assert!(pct(h3_expected) <= 5.5);
         let rep_names = [
-            "neighbour+1", "neighbour-1", "neighbour+2", "neighbour-2",
-            "neighbour+10", "neighbour-10", "neighbour+L", "neighbour-L",
-            "wrap+1", "wrap-1", "wrap+2", "wrap-2",
-            "reverse-codebook", "reverse-within-block", "block-reversal", "transpose",
+            "neighbour+1",
+            "neighbour-1",
+            "neighbour+2",
+            "neighbour-2",
+            "neighbour+10",
+            "neighbour-10",
+            "neighbour+L",
+            "neighbour-L",
+            "wrap+1",
+            "wrap-1",
+            "wrap+2",
+            "wrap-2",
+            "reverse-codebook",
+            "reverse-within-block",
+            "block-reversal",
+            "transpose",
         ];
         for (ti, name) in rep_names.iter().enumerate() {
             let mod_equal: Vec<usize> = support

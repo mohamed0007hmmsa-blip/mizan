@@ -15,3 +15,6 @@ keywords.workspace = true
 engine-core = { workspace = true }
 engine-rules = { workspace = true }
 engine-verify = { workspace = true }
+
+[lints]
+workspace = true

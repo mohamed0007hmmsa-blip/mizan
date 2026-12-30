@@ -1053,7 +1053,7 @@ fn relation_holds(parts: &[PlacedPart]) -> Vec<String> {
             }
             if let Some(anchor) = p.anchor {
                 let a = parts[anchor as usize].bbox;
-                if !(y0 > a.3) {
+                if y0 <= a.3 {
                     bad.push(format!("part {}: framed block not below anchor", p.index));
                 }
             }
@@ -3116,9 +3116,11 @@ mod tests {
         let mut word = PartSpec::new("word");
         word.text = Some("STAR".into());
         word.width = Some(999);
-        assert!(generate_compositional_custom(&[word.clone()], 0, &opts)
-            .unwrap_err()
-            .contains("does not take width"));
+        assert!(
+            generate_compositional_custom(std::slice::from_ref(&word), 0, &opts)
+                .unwrap_err()
+                .contains("does not take width")
+        );
         word.width = None;
         for bad in [
             CompositionalOptions {
@@ -3135,7 +3137,7 @@ mod tests {
                 ..opts.clone()
             },
         ] {
-            assert!(generate_compositional_custom(&[word.clone()], 0, &bad).is_err());
+            assert!(generate_compositional_custom(std::slice::from_ref(&word), 0, &bad).is_err());
             assert!(generate_compositional_task(0, &bad).is_err());
         }
         // n_parts bounds the seed generator (custom takes an

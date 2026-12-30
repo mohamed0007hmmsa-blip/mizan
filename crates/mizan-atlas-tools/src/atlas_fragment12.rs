@@ -163,7 +163,10 @@ fn tokenize(src: &str) -> (Vec<Token>, Vec<(usize, String)>) {
                         i = n;
                     }
                 }
-                toks.push(Token { tok: Tok::Str, line: start_line });
+                toks.push(Token {
+                    tok: Tok::Str,
+                    line: start_line,
+                });
                 continue;
             }
         }
@@ -187,7 +190,10 @@ fn tokenize(src: &str) -> (Vec<Token>, Vec<(usize, String)>) {
                     _ => i += 1,
                 }
             }
-            toks.push(Token { tok: Tok::Str, line: start_line });
+            toks.push(Token {
+                tok: Tok::Str,
+                line: start_line,
+            });
             continue;
         }
         if c == '\'' {
@@ -207,11 +213,17 @@ fn tokenize(src: &str) -> (Vec<Token>, Vec<(usize, String)>) {
                         j += 1;
                     }
                 }
-                toks.push(Token { tok: Tok::Char, line });
+                toks.push(Token {
+                    tok: Tok::Char,
+                    line,
+                });
                 i = j;
                 continue;
             }
-            toks.push(Token { tok: Tok::Punct("'".into()), line });
+            toks.push(Token {
+                tok: Tok::Punct("'".into()),
+                line,
+            });
             i += 1;
             continue;
         }
@@ -229,7 +241,10 @@ fn tokenize(src: &str) -> (Vec<Token>, Vec<(usize, String)>) {
                 while i < n && (bytes[i] as char).is_ascii_alphanumeric() {
                     i += 1;
                 }
-                toks.push(Token { tok: Tok::Int(v), line });
+                toks.push(Token {
+                    tok: Tok::Int(v),
+                    line,
+                });
                 continue;
             }
             if src[i..].starts_with("0b") || src[i..].starts_with("0o") {
@@ -244,7 +259,10 @@ fn tokenize(src: &str) -> (Vec<Token>, Vec<(usize, String)>) {
                     .take_while(|ch| ch.is_digit(radix))
                     .collect();
                 let v = i128::from_str_radix(&text, radix).unwrap_or(i128::MAX);
-                toks.push(Token { tok: Tok::Int(v), line });
+                toks.push(Token {
+                    tok: Tok::Int(v),
+                    line,
+                });
                 continue;
             }
             while i < n && ((bytes[i] as char).is_ascii_digit() || bytes[i] == b'_') {
@@ -275,12 +293,20 @@ fn tokenize(src: &str) -> (Vec<Token>, Vec<(usize, String)>) {
                 i += 1;
             }
             if is_float {
-                toks.push(Token { tok: Tok::Float, line });
+                toks.push(Token {
+                    tok: Tok::Float,
+                    line,
+                });
             } else {
-                let text: String =
-                    src[start..num_end].chars().filter(|&ch| ch != '_').collect();
+                let text: String = src[start..num_end]
+                    .chars()
+                    .filter(|&ch| ch != '_')
+                    .collect();
                 let v: i128 = text.parse().unwrap_or(i128::MAX);
-                toks.push(Token { tok: Tok::Int(v), line });
+                toks.push(Token {
+                    tok: Tok::Int(v),
+                    line,
+                });
             }
             continue;
         }
@@ -305,14 +331,17 @@ fn tokenize(src: &str) -> (Vec<Token>, Vec<(usize, String)>) {
                 word = src[s2..j].to_string();
                 i = j;
             }
-            toks.push(Token { tok: Tok::Ident(word), line });
+            toks.push(Token {
+                tok: Tok::Ident(word),
+                line,
+            });
             continue;
         }
         // punctuation, longest first
         let mut matched = None;
         for p in [
-            "<<=", ">>=", "..=", "::", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "+=",
-            "-=", "*=", "/=", "%=", "<<", ">>", "..", "&=", "|=", "^=",
+            "<<=", ">>=", "..=", "::", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "+=", "-=",
+            "*=", "/=", "%=", "<<", ">>", "..", "&=", "|=", "^=",
         ] {
             if src[i..].starts_with(p) {
                 matched = Some(p);
@@ -320,11 +349,17 @@ fn tokenize(src: &str) -> (Vec<Token>, Vec<(usize, String)>) {
             }
         }
         if let Some(p) = matched {
-            toks.push(Token { tok: Tok::Punct(p.into()), line });
+            toks.push(Token {
+                tok: Tok::Punct(p.into()),
+                line,
+            });
             i += p.len();
         } else {
             let ch = src[i..].chars().next().unwrap();
-            toks.push(Token { tok: Tok::Punct(ch.to_string()), line });
+            toks.push(Token {
+                tok: Tok::Punct(ch.to_string()),
+                line,
+            });
             i += ch.len_utf8();
         }
     }
@@ -334,6 +369,7 @@ fn tokenize(src: &str) -> (Vec<Token>, Vec<(usize, String)>) {
 // ---------- item model ----------
 
 #[derive(Clone, Debug, Default)]
+#[allow(dead_code)] // retained parsed-model metadata
 struct FnDef {
     name: String,
     file: String,
@@ -360,6 +396,7 @@ struct FnDef {
 }
 
 #[derive(Clone, Debug)]
+#[allow(dead_code)] // retained parsed-model metadata
 struct ConstDef {
     name: String,
     expr: Vec<Token>,
@@ -405,7 +442,7 @@ fn join_toks(toks: &[Token]) -> String {
 
 /// Find matching close for toks[open] which is one of ( [ { .
 fn match_delim(toks: &[Token], open: usize) -> Option<usize> {
-    let (o, c) = match toks.get(open).map(|t| tok_text(t)).as_deref() {
+    let (o, c) = match toks.get(open).map(tok_text).as_deref() {
         Some("(") => ("(", ")"),
         Some("[") => ("[", "]"),
         Some("{") => ("{", "}"),
@@ -544,9 +581,7 @@ impl<'a> ItemParser<'a> {
                             break;
                         }
                     }
-                    Some("const")
-                        if toks.get(i + 1).and_then(|t| t.ident()) == Some("fn") =>
-                    {
+                    Some("const") if toks.get(i + 1).and_then(|t| t.ident()) == Some("fn") => {
                         is_const_fn = true;
                         i += 1;
                     }
@@ -570,11 +605,17 @@ impl<'a> ItemParser<'a> {
                 "use" => {
                     let semi = (i..end).find(|&j| toks[j].is_punct(";")).unwrap_or(end);
                     self.record_use(&toks[i + 1..semi], model);
-                    model.files[self.file_idx].use_ranges.push((i, (semi + 1).min(end)));
+                    model.files[self.file_idx]
+                        .use_ranges
+                        .push((i, (semi + 1).min(end)));
                     i = (semi + 1).min(end);
                 }
                 "mod" => {
-                    let name = toks.get(i + 1).and_then(|t| t.ident()).unwrap_or("").to_string();
+                    let name = toks
+                        .get(i + 1)
+                        .and_then(|t| t.ident())
+                        .unwrap_or("")
+                        .to_string();
                     let mut j = i + 2;
                     if j < end && toks[j].is_punct("{") {
                         if let Some(close) = match_delim(toks, j) {
@@ -613,11 +654,17 @@ impl<'a> ItemParser<'a> {
                 }
                 "const" | "static" => {
                     // const NAME: TY = expr;  (const fn handled above)
-                    let name = toks.get(i + 1).and_then(|t| t.ident()).unwrap_or("").to_string();
+                    let name = toks
+                        .get(i + 1)
+                        .and_then(|t| t.ident())
+                        .unwrap_or("")
+                        .to_string();
                     let semi = (i..end).find(|&j| toks[j].is_punct(";")).unwrap_or(end);
                     if let Some(eq) = (i..semi).find(|&j| toks[j].is_punct("=")) {
                         let colon = (i..eq).find(|&j| toks[j].is_punct(":"));
-                        let ty = colon.map(|c| join_toks(&toks[c + 1..eq])).unwrap_or_default();
+                        let ty = colon
+                            .map(|c| join_toks(&toks[c + 1..eq]))
+                            .unwrap_or_default();
                         if kw == "const" && !name.is_empty() {
                             model.consts.push(ConstDef {
                                 name,
@@ -643,10 +690,7 @@ impl<'a> ItemParser<'a> {
                             let header = &toks[j..b];
                             let for_pos = header.iter().position(|t| t.ident() == Some("for"));
                             let (impl_type, trait_impl) = match for_pos {
-                                Some(p) => (
-                                    Some(join_toks(&header[p + 1..])),
-                                    true,
-                                ),
+                                Some(p) => (Some(join_toks(&header[p + 1..])), true),
                                 None => (Some(join_toks(header)), false),
                             };
                             let _ = generics;
@@ -696,7 +740,9 @@ impl<'a> ItemParser<'a> {
                         j += 1;
                     }
                     if j < end && toks[j].ident().is_some() {
-                        model.macro_def_names.insert(toks[j].ident().unwrap().to_string());
+                        model
+                            .macro_def_names
+                            .insert(toks[j].ident().unwrap().to_string());
                         j += 1;
                     }
                     if j < end
@@ -723,7 +769,9 @@ impl<'a> ItemParser<'a> {
                         if let Some(id) = toks[j].ident() {
                             path.push(id.to_string());
                             j += 1;
-                            if j + 1 < end && toks[j].is_punct("::") && toks[j + 1].ident().is_some()
+                            if j + 1 < end
+                                && toks[j].is_punct("::")
+                                && toks[j + 1].ident().is_some()
                             {
                                 j += 1;
                                 continue;
@@ -861,7 +909,11 @@ impl<'a> ItemParser<'a> {
     ) -> usize {
         let toks = self.toks;
         let mut i = start + 1; // past fn
-        let name = toks.get(i).and_then(|t| t.ident()).unwrap_or("").to_string();
+        let name = toks
+            .get(i)
+            .and_then(|t| t.ident())
+            .unwrap_or("")
+            .to_string();
         let line = toks.get(start).map(|t| t.line).unwrap_or(0);
         i += 1;
         let mut generics = false;
@@ -874,13 +926,17 @@ impl<'a> ItemParser<'a> {
             if let Some(close) = match_delim(toks, i) {
                 for part in split_commas(&toks[i + 1..close]) {
                     let text = join_toks(&part);
-                    if text == "self" || text == "&self" || text == "&mutself" || text.starts_with("self:") {
+                    if text == "self"
+                        || text == "&self"
+                        || text == "&mutself"
+                        || text.starts_with("self:")
+                    {
                         params.push(("self".to_string(), text));
                     } else if let Some(colon) = part.iter().position(|t| t.is_punct(":")) {
                         let pname = part[..colon]
                             .iter()
                             .filter_map(|t| t.ident())
-                            .last()
+                            .next_back()
                             .unwrap_or("")
                             .to_string();
                         let pty = join_toks(&part[colon + 1..]);
@@ -922,7 +978,12 @@ impl<'a> ItemParser<'a> {
         }
         let (body, body_start, body_end, next) = if i < end && toks[i].is_punct("{") {
             match match_delim(toks, i) {
-                Some(close) => (toks[i + 1..close.min(end)].to_vec(), i + 1, close.min(end), close + 1),
+                Some(close) => (
+                    toks[i + 1..close.min(end)].to_vec(),
+                    i + 1,
+                    close.min(end),
+                    close + 1,
+                ),
                 None => (Vec::new(), i, end, end),
             }
         } else if i < end && toks[i].is_punct(";") {
@@ -1049,6 +1110,7 @@ impl Value {
 }
 
 #[derive(Clone, Debug)]
+#[allow(dead_code)] // ResultVar is a declared placeholder, handled loudly
 enum Expr {
     Int(i128),
     Bool(bool),
@@ -1058,7 +1120,7 @@ enum Expr {
     If(Box<Expr>, Box<Block>, Option<Box<Block>>, usize),
     Match(Box<Expr>, Vec<(Option<Value>, Block)>, usize),
     BlockExpr(Box<Block>),
-    Call(String, Vec<Expr>),        // path joined with ::
+    Call(String, Vec<Expr>), // path joined with ::
     Method(Box<Expr>, String, Vec<Expr>, usize),
     Panic,
     // result variable placeholder for predicate analysis
@@ -1090,7 +1152,13 @@ type PResult<T> = Result<T, String>;
 
 impl<'a> ExprParser<'a> {
     fn new(toks: &'a [Token]) -> Self {
-        ExprParser { toks, pos: 0, node_counter: 0, nodes: 0, branches: 0 }
+        ExprParser {
+            toks,
+            pos: 0,
+            node_counter: 0,
+            nodes: 0,
+            branches: 0,
+        }
     }
     fn peek(&self) -> Option<&Token> {
         self.toks.get(self.pos)
@@ -1099,7 +1167,10 @@ impl<'a> ExprParser<'a> {
         self.peek().map(tok_text).unwrap_or_default()
     }
     fn peek2_text(&self) -> String {
-        self.toks.get(self.pos + 1).map(tok_text).unwrap_or_default()
+        self.toks
+            .get(self.pos + 1)
+            .map(tok_text)
+            .unwrap_or_default()
     }
     fn bump(&mut self) -> Option<Token> {
         let t = self.toks.get(self.pos).cloned();
@@ -1170,7 +1241,7 @@ impl<'a> ExprParser<'a> {
                 "return" => {
                     self.pos += 1;
                     let e = if self.peek_text() == ";" || self.peek_text() == "}" {
-                        Expr::BlockExpr(Box::new(Block::default()))
+                        Expr::BlockExpr(Box::default())
                     } else {
                         self.parse_expr()?
                     };
@@ -1284,8 +1355,7 @@ impl<'a> ExprParser<'a> {
                 lhs = Expr::Binary(op, Box::new(lhs), Box::new(rhs));
             } else if op == "/" || op == "%" {
                 return Err("out-of-fragment:division".into());
-            } else if ["&", "|", "^", "<<", ">>"].contains(&op.as_str())
-                && self.peek2_text() != ""
+            } else if ["&", "|", "^", "<<", ">>"].contains(&op.as_str()) && self.peek2_text() != ""
             {
                 // could be bitwise in expr position
                 return Err("out-of-fragment:bitwise".into());
@@ -1301,7 +1371,10 @@ impl<'a> ExprParser<'a> {
             self.pos += 1;
             // negative literal folds
             if tx == "-" {
-                if let Some(Token { tok: Tok::Int(v), .. }) = self.peek() {
+                if let Some(Token {
+                    tok: Tok::Int(v), ..
+                }) = self.peek()
+                {
                     let v = *v;
                     self.pos += 1;
                     return self.parse_postfix(Expr::Int(-v));
@@ -1333,7 +1406,7 @@ impl<'a> ExprParser<'a> {
                 self.pos += 1;
                 if self.peek_text() == ")" {
                     self.pos += 1;
-                    return self.parse_postfix(Expr::BlockExpr(Box::new(Block::default())));
+                    return self.parse_postfix(Expr::BlockExpr(Box::default()));
                 }
                 let e = self.parse_expr()?;
                 if self.peek_text() == "," {
@@ -1377,7 +1450,11 @@ impl<'a> ExprParser<'a> {
                             return Err("out-of-fragment:generic".into());
                         }
                         while self.peek_text() == "::"
-                            && self.toks.get(self.pos + 1).and_then(|t| t.ident()).is_some()
+                            && self
+                                .toks
+                                .get(self.pos + 1)
+                                .and_then(|t| t.ident())
+                                .is_some()
                         {
                             self.pos += 1;
                             path.push(self.bump().unwrap().ident().unwrap().to_string());
@@ -1386,10 +1463,12 @@ impl<'a> ExprParser<'a> {
                             // macro in expression
                             let mname = path.last().cloned().unwrap_or_default();
                             self.pos += 1;
-                            if self.peek_text() == "(" || self.peek_text() == "[" || self.peek_text() == "{" {
+                            if self.peek_text() == "("
+                                || self.peek_text() == "["
+                                || self.peek_text() == "{"
+                            {
                                 let open = self.pos;
-                                let close = match_delim(self.toks, open)
-                                    .ok_or("macro delim")?;
+                                let close = match_delim(self.toks, open).ok_or("macro delim")?;
                                 self.pos = close + 1;
                                 if ["panic", "todo", "unimplemented", "unreachable"]
                                     .contains(&mname.as_str())
@@ -1450,7 +1529,9 @@ impl<'a> ExprParser<'a> {
                     .and_then(|t| t.ident())
                     .map(|s| s.to_string());
                 match mname {
-                    Some(m) if self.toks.get(self.pos + 2).map(tok_text).as_deref() == Some("(") => {
+                    Some(m)
+                        if self.toks.get(self.pos + 2).map(tok_text).as_deref() == Some("(") =>
+                    {
                         self.pos += 2;
                         // expect("msg") / expect_err("msg"): message ignored
                         let args = if (m == "expect" || m == "expect_err")
@@ -1547,12 +1628,16 @@ impl<'a> ExprParser<'a> {
                 "-" => {
                     self.pos += 1;
                     match self.bump() {
-                        Some(Token { tok: Tok::Int(v), .. }) => Some(Value::Int(-v)),
+                        Some(Token {
+                            tok: Tok::Int(v), ..
+                        }) => Some(Value::Int(-v)),
                         _ => return Err("out-of-fragment:match-pattern".into()),
                     }
                 }
                 _ => match self.peek().cloned() {
-                    Some(Token { tok: Tok::Int(v), .. }) => {
+                    Some(Token {
+                        tok: Tok::Int(v), ..
+                    }) => {
                         self.pos += 1;
                         Some(Value::Int(v))
                     }
@@ -1617,6 +1702,7 @@ fn type_range(ty: &str) -> (i128, i128) {
 }
 
 #[derive(Clone)]
+#[allow(dead_code)] // retained parsed-model metadata
 struct CutFn {
     def_idx: usize,
     name: String,
@@ -1634,6 +1720,7 @@ struct EvalCtx<'a> {
     depth: usize,
 }
 
+#[allow(dead_code)] // Error payload retained for diagnostics
 enum Flow {
     Val(Value),
     Return(Value),
@@ -1660,7 +1747,12 @@ fn check_range(v: i128, range: (i128, i128)) -> Result<i128, Flow> {
 }
 
 impl<'a> EvalCtx<'a> {
-    fn eval_block(&mut self, blk: &Block, env: &mut BTreeMap<String, Value>, range: (i128, i128)) -> Flow {
+    fn eval_block(
+        &mut self,
+        blk: &Block,
+        env: &mut BTreeMap<String, Value>,
+        range: (i128, i128),
+    ) -> Flow {
         for stmt in &blk.stmts {
             match stmt {
                 Stmt::Let(name, e) => match self.eval(e, env, range).val() {
@@ -1831,7 +1923,8 @@ impl<'a> EvalCtx<'a> {
                         match (rv.as_int(), av.as_int()) {
                             (Some(a), Some(b)) => {
                                 let pick_left = if m == "min" { a <= b } else { a >= b };
-                                self.trace.push(format!("{m}{id}:{}", if pick_left { "L" } else { "R" }));
+                                self.trace
+                                    .push(format!("{m}{id}:{}", if pick_left { "L" } else { "R" }));
                                 Flow::Val(Value::Int(if pick_left { a } else { b }))
                             }
                             _ => Flow::Error("min/max type".into()),
@@ -1885,7 +1978,13 @@ impl<'a> EvalCtx<'a> {
         }
     }
 
-    fn eval_call(&mut self, path: &str, args: &[Expr], env: &mut BTreeMap<String, Value>, range: (i128, i128)) -> Flow {
+    fn eval_call(
+        &mut self,
+        path: &str,
+        args: &[Expr],
+        env: &mut BTreeMap<String, Value>,
+        range: (i128, i128),
+    ) -> Flow {
         let last = path.rsplit("::").next().unwrap_or(path);
         match last {
             "Some" if args.len() == 1 => match self.eval(&args[0], env, range).val() {
@@ -1903,7 +2002,13 @@ impl<'a> EvalCtx<'a> {
             },
             "abs" if args.len() == 1 && (path.contains("::") || path == "abs") => {
                 // i64::abs(x) form; bare abs() only if no local fn named abs
-                if path == "abs" && self.model.fns.iter().any(|f| f.name == "abs" && !f.in_test_ctx) {
+                if path == "abs"
+                    && self
+                        .model
+                        .fns
+                        .iter()
+                        .any(|f| f.name == "abs" && !f.in_test_ctx)
+                {
                     // fall through to helper resolution below
                 } else {
                     let v = match self.eval(&args[0], env, range).val() {
@@ -1935,7 +2040,8 @@ impl<'a> EvalCtx<'a> {
                 match (a.as_int(), b.as_int()) {
                     (Some(a), Some(b)) => {
                         let pick_left = if last == "min" { a <= b } else { a >= b };
-                        self.trace.push(format!("{last}fn:{}", if pick_left { "L" } else { "R" }));
+                        self.trace
+                            .push(format!("{last}fn:{}", if pick_left { "L" } else { "R" }));
                         Flow::Val(Value::Int(if pick_left { a } else { b }))
                     }
                     _ => Flow::Error("cmp type".into()),
@@ -1946,7 +2052,13 @@ impl<'a> EvalCtx<'a> {
         }
     }
 
-    fn eval_helper(&mut self, path: &str, args: &[Expr], env: &mut BTreeMap<String, Value>, range: (i128, i128)) -> Flow {
+    fn eval_helper(
+        &mut self,
+        path: &str,
+        args: &[Expr],
+        env: &mut BTreeMap<String, Value>,
+        range: (i128, i128),
+    ) -> Flow {
         if self.depth >= 2 {
             return Flow::Error("call depth".into());
         }
@@ -2004,8 +2116,13 @@ fn resolve_fn(model: &CrateModel, path: &str, want_test: bool) -> Result<usize, 
                 let modpath = f.module.join("::");
                 let qual = &segs[..segs.len() - 1].join("::");
                 modpath.ends_with(qual)
-                    || f.impl_type.as_deref().map(|t| t.ends_with(qual)).unwrap_or(false)
-                    || qual == "crate" || qual == "self" || qual == "super"
+                    || f.impl_type
+                        .as_deref()
+                        .map(|t| t.ends_with(qual))
+                        .unwrap_or(false)
+                    || qual == "crate"
+                    || qual == "self"
+                    || qual == "super"
             })
             .collect();
         if !qual.is_empty() {
@@ -2048,8 +2165,8 @@ fn clean_const_value(model: &CrateModel, name: &str, depth: usize) -> Result<Val
     if defs.iter().filter(|c| !c.in_test_ctx).count() > 1 {
         return Err(format!("unknown:provenance-ambiguous-{name}"));
     }
-    let expr = parse_expr_tokens(&def.expr)
-        .map_err(|_| "unknown:provenance-const-expr".to_string())?;
+    let expr =
+        parse_expr_tokens(&def.expr).map_err(|_| "unknown:provenance-const-expr".to_string())?;
     eval_const_expr(model, &expr, depth + 1)
 }
 
@@ -2132,15 +2249,20 @@ fn branch_depth_expr(e: &Expr) -> usize {
                 .max(el.as_ref().map(|b| branch_depth_block(b)).unwrap_or(0))
         }
         Expr::Match(s, arms, _) => {
-            1 + branch_depth_expr(s)
-                .max(arms.iter().map(|(_, b)| branch_depth_block(b)).max().unwrap_or(0))
+            1 + branch_depth_expr(s).max(
+                arms.iter()
+                    .map(|(_, b)| branch_depth_block(b))
+                    .max()
+                    .unwrap_or(0),
+            )
         }
         Expr::BlockExpr(b) => branch_depth_block(b),
         Expr::Unary(_, x) => branch_depth_expr(x),
         Expr::Binary(_, l, r) => branch_depth_expr(l).max(branch_depth_expr(r)),
         Expr::Call(_, args) => args.iter().map(branch_depth_expr).max().unwrap_or(0),
-        Expr::Method(r, _, args, _) => branch_depth_expr(r)
-            .max(args.iter().map(branch_depth_expr).max().unwrap_or(0)),
+        Expr::Method(r, _, args, _) => {
+            branch_depth_expr(r).max(args.iter().map(branch_depth_expr).max().unwrap_or(0))
+        }
         _ => 0,
     }
 }
@@ -2204,8 +2326,7 @@ fn validate_cut(
     if !(INT_TYPES.contains(&def.ret.as_str()) || def.ret == "bool") {
         return Err(format!("out-of-fragment:return-type-{}", def.ret));
     }
-    let (body, nodes, branches) =
-        parse_fn_body(&def.body).map_err(|e| e)?;
+    let (body, nodes, branches) = parse_fn_body(&def.body)?;
     if count_stmts(&body) > FRAGMENT12_STMT_CAP {
         return Err("out-of-fragment:size".into());
     }
@@ -2230,7 +2351,15 @@ fn validate_cut(
         deg_env.insert(pname.clone(), 1);
     }
     let param_names: BTreeSet<String> = def.params.iter().map(|(n, _)| n.clone()).collect();
-    let result = validate_block(model, &body, &mut deg_env, &param_names, depth, visiting, cache);
+    let result = validate_block(
+        model,
+        &body,
+        &mut deg_env,
+        &param_names,
+        depth,
+        visiting,
+        cache,
+    );
     visiting.pop();
     let degree = result?;
     if degree > 2 {
@@ -2358,7 +2487,15 @@ fn validate_expr(
             let mut m = 0;
             for (_, blk) in arms {
                 let mut env2 = deg_env.clone();
-                m = m.max(validate_block(model, blk, &mut env2, param_names, depth, visiting, cache)?);
+                m = m.max(validate_block(
+                    model,
+                    blk,
+                    &mut env2,
+                    param_names,
+                    depth,
+                    visiting,
+                    cache,
+                )?);
             }
             m
         }
@@ -2370,15 +2507,24 @@ fn validate_expr(
             let last = path.rsplit("::").next().unwrap_or(path);
             let mut arg_degs = Vec::new();
             for a in args {
-                arg_degs.push(validate_expr(model, a, deg_env, param_names, depth, visiting, cache)?);
+                arg_degs.push(validate_expr(
+                    model,
+                    a,
+                    deg_env,
+                    param_names,
+                    depth,
+                    visiting,
+                    cache,
+                )?);
             }
             let max_arg = arg_degs.iter().cloned().max().unwrap_or(0);
             match last {
                 "Some" | "Ok" | "Err" if args.len() == 1 => max_arg,
                 "None" if args.is_empty() => 0,
-                "abs" if args.len() == 1
-                    && (path.contains("::")
-                        || !model.fns.iter().any(|f| f.name == "abs" && !f.in_test_ctx)) =>
+                "abs"
+                    if args.len() == 1
+                        && (path.contains("::")
+                            || !model.fns.iter().any(|f| f.name == "abs" && !f.in_test_ctx)) =>
                 {
                     max_arg
                 }
@@ -2404,7 +2550,13 @@ fn validate_expr(
             let mut max_arg = 0;
             for a in args {
                 max_arg = max_arg.max(validate_expr(
-                    model, a, deg_env, param_names, depth, visiting, cache,
+                    model,
+                    a,
+                    deg_env,
+                    param_names,
+                    depth,
+                    visiting,
+                    cache,
                 )?);
             }
             match m.as_str() {
@@ -2418,10 +2570,8 @@ fn validate_expr(
                     // not a parameter)
                     let ok_shape = match &**recv {
                         Expr::If(..) | Expr::Match(..) | Expr::BlockExpr(_) => true,
-                        Expr::Call(p, _) => {
-                            ["Some", "Ok", "Err", "None"]
-                                .contains(&p.rsplit("::").next().unwrap_or(p))
-                        }
+                        Expr::Call(p, _) => ["Some", "Ok", "Err", "None"]
+                            .contains(&p.rsplit("::").next().unwrap_or(p)),
                         Expr::Var(name) => !param_names.contains(name),
                         _ => false,
                     };
@@ -2458,7 +2608,12 @@ fn eval_cut(
     for ((pname, _), v) in cut.params.iter().zip(inputs) {
         env.insert(pname.clone(), v.clone());
     }
-    let mut ctx = EvalCtx { model, cut_cache: cache, trace: Vec::new(), depth: 0 };
+    let mut ctx = EvalCtx {
+        model,
+        cut_cache: cache,
+        trace: Vec::new(),
+        depth: 0,
+    };
     let out = ctx.eval_block(&cut.body, &mut env, cut.range);
     match out {
         Flow::Val(v) | Flow::Return(v) => Some((v, ctx.trace)),
@@ -2502,9 +2657,7 @@ fn collect_constants_expr(e: &Expr, out: &mut Vec<i128>) {
 fn collect_constants_block(blk: &Block, out: &mut Vec<i128>) {
     for s in &blk.stmts {
         match s {
-            Stmt::Let(_, e) | Stmt::Return(e) | Stmt::ExprStmt(e) => {
-                collect_constants_expr(e, out)
-            }
+            Stmt::Let(_, e) | Stmt::Return(e) | Stmt::ExprStmt(e) => collect_constants_expr(e, out),
         }
     }
     if let Some(t) = &blk.tail {
@@ -2548,8 +2701,15 @@ fn literal_bool_at(toks: &[Token], i: usize) -> Option<(bool, usize)> {
                     return Some((!b, n + 1));
                 }
             }
-            if let (Some(Token { tok: Tok::Int(a), .. }), Some(op), Some(Token { tok: Tok::Int(b), .. })) =
-                (toks.get(i), toks.get(i + 1), toks.get(i + 2))
+            if let (
+                Some(Token {
+                    tok: Tok::Int(a), ..
+                }),
+                Some(op),
+                Some(Token {
+                    tok: Tok::Int(b), ..
+                }),
+            ) = (toks.get(i), toks.get(i + 1), toks.get(i + 2))
             {
                 let v = match tok_text(op).as_str() {
                     "==" => a == b,
@@ -2641,7 +2801,9 @@ fn scan_file_sites(model: &CrateModel, file_idx: usize) -> Vec<RawSite> {
             || in_ranges(&file.attr_ranges, i)
             || in_ranges(&file.use_ranges, i);
         // dead computation before handling braces
-        let dead_now = frames.iter().any(|f| f.dead_branch || f.after_return || f.arm_dead);
+        let dead_now = frames
+            .iter()
+            .any(|f| f.dead_branch || f.after_return || f.arm_dead);
         match tx.as_str() {
             "{" => {
                 let mut frame = Frame::default();
@@ -2735,7 +2897,9 @@ fn scan_file_sites(model: &CrateModel, file_idx: usize) -> Vec<RawSite> {
             let lit = match toks.get(i + 1) {
                 Some(t) if t.ident() == Some("true") => Some(Value::Bool(true)),
                 Some(t) if t.ident() == Some("false") => Some(Value::Bool(false)),
-                Some(Token { tok: Tok::Int(v), .. }) => Some(Value::Int(*v)),
+                Some(Token {
+                    tok: Tok::Int(v), ..
+                }) => Some(Value::Int(*v)),
                 _ => None,
             };
             if let Some(v) = lit {
@@ -2777,7 +2941,11 @@ fn scan_file_sites(model: &CrateModel, file_idx: usize) -> Vec<RawSite> {
         // macro invocation: ident ! delim, prev not :: and not .
         if let Some(name) = toks[i].ident() {
             let name = name.to_string();
-            let prev = if i > 0 { tok_text(&toks[i - 1]) } else { String::new() };
+            let prev = if i > 0 {
+                tok_text(&toks[i - 1])
+            } else {
+                String::new()
+            };
             if toks.get(i + 1).map(|t| t.is_punct("!")).unwrap_or(false)
                 && toks
                     .get(i + 2)
@@ -2798,13 +2966,10 @@ fn scan_file_sites(model: &CrateModel, file_idx: usize) -> Vec<RawSite> {
                 let close = match_delim(toks, open).unwrap_or(open);
                 let args: Vec<Token> = toks[open + 1..close].to_vec();
                 let kind = match name.as_str() {
-                    "assert" | "assert_eq" | "assert_ne" | "debug_assert" | "debug_assert_eq" | "debug_assert_ne" => {
-                        Some(RawKind::Assert(name.clone(), args))
-                    }
+                    "assert" | "assert_eq" | "assert_ne" | "debug_assert" | "debug_assert_eq"
+                    | "debug_assert_ne" => Some(RawKind::Assert(name.clone(), args)),
                     "panic" => Some(RawKind::Panic),
-                    "todo" | "unimplemented" | "unreachable" => {
-                        Some(RawKind::Hazard(name.clone()))
-                    }
+                    "todo" | "unimplemented" | "unreachable" => Some(RawKind::Hazard(name.clone())),
                     "println" | "eprintln" | "print" | "eprint" | "format" | "vec" | "write"
                     | "writeln" | "matches" | "cfg" | "env" | "concat" | "stringify"
                     | "include_str" | "include_bytes" | "thread_local" => None,
@@ -2861,10 +3026,7 @@ fn scan_file_sites(model: &CrateModel, file_idx: usize) -> Vec<RawSite> {
                 }
                 let full = path.join("::");
                 let is_call = toks.get(j + 1).map(|t| t.is_punct("(")).unwrap_or(false);
-                let local_fn_exists = model
-                    .fns
-                    .iter()
-                    .any(|f| f.name == name && !f.in_test_ctx);
+                let local_fn_exists = model.fns.iter().any(|f| f.name == name && !f.in_test_ctx);
                 let dangerous = if path.len() > 1 {
                     is_dangerous_path(&full, file)
                 } else if is_call && is_dangerous_path(&name, file) {
@@ -2980,7 +3142,11 @@ fn find_calls(toks: &[Token]) -> Vec<CallOcc> {
     let mut i = 0;
     while i < toks.len() {
         if let Some(name) = toks[i].ident() {
-            let prev = if i > 0 { tok_text(&toks[i - 1]) } else { String::new() };
+            let prev = if i > 0 {
+                tok_text(&toks[i - 1])
+            } else {
+                String::new()
+            };
             // path call start: ident (:: ident)* (
             if prev != "." && prev != "::" {
                 let mut path = vec![name.to_string()];
@@ -3004,9 +3170,7 @@ fn find_calls(toks: &[Token]) -> Vec<CallOcc> {
                 }
             }
             // method call .name(
-            if prev == "."
-                && toks.get(i + 1).map(|t| t.is_punct("(")).unwrap_or(false)
-            {
+            if prev == "." && toks.get(i + 1).map(|t| t.is_punct("(")).unwrap_or(false) {
                 if let Some(close) = match_delim(toks, i + 1) {
                     out.push(CallOcc {
                         start: i - 1,
@@ -3149,17 +3313,20 @@ fn eval_oracle_expr(
     }
 }
 
-fn subst_tokens(
-    toks: &[Token],
-    subs: &BTreeMap<String, Vec<Token>>,
-) -> Vec<Token> {
+fn subst_tokens(toks: &[Token], subs: &BTreeMap<String, Vec<Token>>) -> Vec<Token> {
     let mut out = Vec::new();
     for t in toks {
         if let Some(name) = t.ident() {
             if let Some(repl) = subs.get(name) {
-                out.push(Token { tok: Tok::Punct("(".into()), line: t.line });
+                out.push(Token {
+                    tok: Tok::Punct("(".into()),
+                    line: t.line,
+                });
                 out.extend(repl.iter().cloned());
-                out.push(Token { tok: Tok::Punct(")".into()), line: t.line });
+                out.push(Token {
+                    tok: Tok::Punct(")".into()),
+                    line: t.line,
+                });
                 continue;
             }
         }
@@ -3168,6 +3335,7 @@ fn subst_tokens(
     out
 }
 
+#[allow(dead_code)] // retained parsed-model metadata
 struct Baseline {
     status: String,
     ok_tests: BTreeSet<String>,
@@ -3236,26 +3404,33 @@ fn analyze_assert(
             }
         }
         if test_fns.is_empty() {
-            return loud("unexecuted", "assert helper not called from any test".into());
+            return loud(
+                "unexecuted",
+                "assert helper not called from any test".into(),
+            );
         }
         // substitutions from direct call sites of this helper
         let direct_callers = callers.get(&fn_idx).cloned().unwrap_or_default();
         for c in direct_callers {
             let caller = &model.fns[c];
             for occ in find_calls(&caller.body) {
-                if !occ.method && occ.path.rsplit("::").next() == Some(f.name.as_str()) {
-                    if occ.args.len() == f.params.len() {
-                        let mut subs = BTreeMap::new();
-                        for ((pname, _), arg) in f.params.iter().zip(&occ.args) {
-                            subs.insert(pname.clone(), arg.clone());
-                        }
-                        substitutions.push(subs);
+                if !occ.method
+                    && occ.path.rsplit("::").next() == Some(f.name.as_str())
+                    && occ.args.len() == f.params.len()
+                {
+                    let mut subs = BTreeMap::new();
+                    for ((pname, _), arg) in f.params.iter().zip(&occ.args) {
+                        subs.insert(pname.clone(), arg.clone());
                     }
+                    substitutions.push(subs);
                 }
             }
         }
         if substitutions.is_empty() {
-            return loud("unknown:helper-call", "no literal call site for assert helper".into());
+            return loud(
+                "unknown:helper-call",
+                "no literal call site for assert helper".into(),
+            );
         }
         if substitutions.len() > 8 {
             return loud("unknown:helper-call", "too many helper call sites".into());
@@ -3269,14 +3444,21 @@ fn analyze_assert(
     let mut live = false;
     for &t in &test_fns {
         let tname = &model.fns[t].name;
-        if baseline.ok_tests.iter().any(|ok| ok == tname || ok.ends_with(&format!("::{tname}"))) {
+        if baseline
+            .ok_tests
+            .iter()
+            .any(|ok| ok == tname || ok.ends_with(&format!("::{tname}")))
+        {
             live = true;
         }
     }
     if !live {
         return loud(
             "unexecuted",
-            format!("baseline segment not proven >0 (baseline={})", baseline.status),
+            format!(
+                "baseline segment not proven >0 (baseline={})",
+                baseline.status
+            ),
         );
     }
     // analyze per substitution; all must credit
@@ -3291,7 +3473,11 @@ fn analyze_assert(
             Err((reason, detail)) => return loud(&reason, detail),
         }
     }
-    ("credited".into(), "F12 witness-verified falsifiable, P0, non-identity, executed".into(), witness_out)
+    (
+        "credited".into(),
+        "F12 witness-verified falsifiable, P0, non-identity, executed".into(),
+        witness_out,
+    )
 }
 
 fn setup_violation(model: &CrateModel, f: &FnDef, raw_sites: &[RawSite]) -> Option<String> {
@@ -3368,7 +3554,10 @@ fn setup_violation(model: &CrateModel, f: &FnDef, raw_sites: &[RawSite]) -> Opti
         }
     }
     for occ in find_calls(body) {
-        if covered.iter().any(|&(a, b)| occ.start >= a && occ.start < b) {
+        if covered
+            .iter()
+            .any(|&(a, b)| occ.start >= a && occ.start < b)
+        {
             continue;
         }
         let last = occ.path.rsplit("::").next().unwrap_or(&occ.path);
@@ -3410,7 +3599,10 @@ fn analyze_assert_once(
         for occ in find_calls(m) {
             let last = occ.path.rsplit("::").next().unwrap_or(&occ.path);
             if model.fns.iter().any(|x| x.name == last && !x.in_test_ctx) {
-                return err("out-of-fragment:message-cut", "CUT call in assert message".into());
+                return err(
+                    "out-of-fragment:message-cut",
+                    "CUT call in assert message".into(),
+                );
             }
         }
     }
@@ -3477,7 +3669,10 @@ fn analyze_assert_once(
             for part in pred_parts.iter_mut() {
                 for t in part.iter_mut() {
                     if t.ident() == Some(vname.as_str()) {
-                        *t = Token { tok: Tok::Ident("__result12".into()), line: t.line };
+                        *t = Token {
+                            tok: Tok::Ident("__result12".into()),
+                            line: t.line,
+                        };
                     }
                 }
             }
@@ -3487,37 +3682,60 @@ fn analyze_assert_once(
     let mut cut_occs: Vec<(usize, CallOcc)> = Vec::new(); // part idx, occ
     for (pi, part) in pred_parts.iter().enumerate() {
         for occ in find_calls(part) {
-            let last = occ.path.rsplit("::").next().unwrap_or(&occ.path).to_string();
+            let last = occ
+                .path
+                .rsplit("::")
+                .next()
+                .unwrap_or(&occ.path)
+                .to_string();
             if occ.method {
                 if ["abs", "min", "max", "clamp", "unwrap", "expect"].contains(&last.as_str()) {
                     continue;
                 }
                 // method CUT: resolve impl fn by name
-                if model.fns.iter().any(|x| x.name == last && !x.in_test_ctx && x.impl_type.is_some()) {
+                if model
+                    .fns
+                    .iter()
+                    .any(|x| x.name == last && !x.in_test_ctx && x.impl_type.is_some())
+                {
                     return err(
                         "out-of-fragment:method-receiver",
                         "instance-method CUT receiver not in F12".into(),
                     );
                 }
-                return err("out-of-fragment:call", format!("method call {last} in predicate"));
+                return err(
+                    "out-of-fragment:call",
+                    format!("method call {last} in predicate"),
+                );
             }
             match last.as_str() {
                 "Some" | "None" | "Ok" | "Err" => {
-                    return err("out-of-fragment:oracle", "Option/Result in predicate".into())
+                    return err(
+                        "out-of-fragment:oracle",
+                        "Option/Result in predicate".into(),
+                    )
                 }
                 _ => {}
             }
-            if model.fns.iter().any(|x| x.name == last && x.in_test_ctx && !x.is_test) {
-                return err("provenance:test-local", format!("test-local helper {last} in predicate"));
+            if model
+                .fns
+                .iter()
+                .any(|x| x.name == last && x.in_test_ctx && !x.is_test)
+            {
+                return err(
+                    "provenance:test-local",
+                    format!("test-local helper {last} in predicate"),
+                );
             }
             if model.fns.iter().any(|x| x.name == last && !x.in_test_ctx) {
                 cut_occs.push((pi, occ));
-            } else if (last == "abs" || last == "min" || last == "max")
-                && occ.path.contains("::")
-            {
+            } else if (last == "abs" || last == "min" || last == "max") && occ.path.contains("::") {
                 continue; // whitelist std::cmp / i64::abs over result
             } else {
-                return err("unknown:provenance", format!("unresolved call {last} in predicate"));
+                return err(
+                    "unknown:provenance",
+                    format!("unresolved call {last} in predicate"),
+                );
             }
         }
     }
@@ -3545,11 +3763,12 @@ fn analyze_assert_once(
     }
     let (part_idx, occ) = cut_occs.into_iter().next().unwrap();
     // provenance P3: callable parameter in CUT signature
-    let cut_idx = resolve_fn(model, &occ.path, false)
-        .map_err(|e| (e, "CUT resolution".to_string()))?;
+    let cut_idx =
+        resolve_fn(model, &occ.path, false).map_err(|e| (e, "CUT resolution".to_string()))?;
     let cut_def = &model.fns[cut_idx];
     for (_, pty) in &cut_def.params {
-        if pty.contains("Fn") || pty.contains("dyn") || pty.contains("impl") || pty.contains("fn(") {
+        if pty.contains("Fn") || pty.contains("dyn") || pty.contains("impl") || pty.contains("fn(")
+        {
             return err(
                 "provenance:forwarded-callable",
                 format!("CUT takes callable parameter {pty}"),
@@ -3572,7 +3791,10 @@ fn analyze_assert_once(
             (Value::Int(x), t) if INT_TYPES.contains(&t) => {
                 let (lo, hi) = type_range(t);
                 if *x < lo || *x > hi {
-                    return err("out-of-fragment:arg-range", "argument out of type range".into());
+                    return err(
+                        "out-of-fragment:arg-range",
+                        "argument out of type range".into(),
+                    );
                 }
             }
             _ => return err("out-of-fragment:arg-type", "argument type mismatch".into()),
@@ -3580,7 +3802,10 @@ fn analyze_assert_once(
         inputs.push(v);
     }
     // predicate AST with result placeholder
-    let placeholder = Token { tok: Tok::Ident("__result12".into()), line: 0 };
+    let placeholder = Token {
+        tok: Tok::Ident("__result12".into()),
+        line: 0,
+    };
     let replace_occ = |part: &[Token], occ: &CallOcc| -> Vec<Token> {
         if part.iter().any(|t| t.ident() == Some("__result12")) {
             return part.to_vec();
@@ -3606,7 +3831,11 @@ fn analyze_assert_once(
             _ => return err("out-of-fragment:oracle", "oracle not int/bool".into()),
         };
         Expr::Binary(
-            if name == "assert_eq" { "==".into() } else { "!=".into() },
+            if name == "assert_eq" {
+                "==".into()
+            } else {
+                "!=".into()
+            },
             Box::new(result_expr),
             Box::new(oracle_expr),
         )
@@ -3614,8 +3843,7 @@ fn analyze_assert_once(
         let pred_toks = replace_occ(&pred_parts[0], &occ);
         // substitute literal-let vars and clean consts as values is
         // handled in validate/eval via env; parse first
-        let e = parse_expr_tokens(&pred_toks)
-            .map_err(|e| (e, "predicate parse".to_string()))?;
+        let e = parse_expr_tokens(&pred_toks).map_err(|e| (e, "predicate parse".to_string()))?;
         validate_result_expr(model, &e, &lets)?;
         e
     };
@@ -3748,8 +3976,16 @@ fn validate_result_expr(
         Expr::Var(name) => {
             // literal-let or clean const only
             if lets.contains_key(name) {
-                eval_oracle(model, &[Token { tok: Tok::Ident(name.clone()), line: 0 }], lets, 0)
-                    .map_err(|er| (er, format!("predicate variable {name}")))?;
+                eval_oracle(
+                    model,
+                    &[Token {
+                        tok: Tok::Ident(name.clone()),
+                        line: 0,
+                    }],
+                    lets,
+                    0,
+                )
+                .map_err(|er| (er, format!("predicate variable {name}")))?;
                 0
             } else {
                 clean_const_value(model, name, 0)
@@ -3810,7 +4046,10 @@ fn validate_result_expr(
         }
     };
     if deg > 2 {
-        return Err(("out-of-fragment:degree".into(), "predicate degree >2".into()));
+        return Err((
+            "out-of-fragment:degree".into(),
+            "predicate degree >2".into(),
+        ));
     }
     Ok(deg)
 }
@@ -3837,7 +4076,12 @@ fn eval_predicate(
         }
     }
     let empty_cache = BTreeMap::new();
-    let mut ctx = EvalCtx { model, cut_cache: &empty_cache, trace: Vec::new(), depth: 0 };
+    let mut ctx = EvalCtx {
+        model,
+        cut_cache: &empty_cache,
+        trace: Vec::new(),
+        depth: 0,
+    };
     match ctx.eval(pred, &mut env, range) {
         Flow::Val(Value::Bool(b)) => Some(b),
         _ => None,
@@ -3863,10 +4107,8 @@ fn search_witness(
 ) -> SearchOut {
     let n = cut.params.len();
     let mut constants: Vec<i128> = Vec::new();
-    for c in cache.values() {
-        if let Ok(cut_fn) = c {
-            collect_constants_block(&cut_fn.body, &mut constants);
-        }
+    for cut_fn in cache.values().flatten() {
+        collect_constants_block(&cut_fn.body, &mut constants);
     }
     collect_constants_expr(pred, &mut constants);
     for v in inputs {
@@ -3877,9 +4119,9 @@ fn search_witness(
     constants.sort();
     constants.dedup();
     let base: Vec<i128> = vec![
-        0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10, 11, -11,
-        12, -12, 16, -16, 20, -20, 32, -32, 50, -50, 64, -64, 100, -100, 101, -101, 127, -127,
-        128, -128, 255, 256, 1000, -1000, 10000, -10000,
+        0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10, 11, -11, 12,
+        -12, 16, -16, 20, -20, 32, -32, 50, -50, 64, -64, 100, -100, 101, -101, 127, -127, 128,
+        -128, 255, 256, 1000, -1000, 10000, -10000,
     ];
     let pool_for = |pty: &str, reduced: bool| -> Vec<Value> {
         if pty == "bool" {
@@ -3938,19 +4180,19 @@ fn search_witness(
     let mut evals = 0usize;
     let try_valuation = |vals: &[Value], out: &mut SearchOut| {
         if let Some((y, trace)) = eval_cut(model, cache, cut_idx, vals) {
-            if out.witness.is_none() {
-                if eval_predicate(model, pred, &y, lets, cut.range) == Some(false) {
-                    let inputs_s = vals
-                        .iter()
-                        .map(|v| v.render())
-                        .collect::<Vec<_>>()
-                        .join(",");
-                    out.witness = Some(format!(
-                        "inputs=[{inputs_s}] path=[{}] output={}",
-                        trace.join(";"),
-                        y.render()
-                    ));
-                }
+            if out.witness.is_none()
+                && eval_predicate(model, pred, &y, lets, cut.range) == Some(false)
+            {
+                let inputs_s = vals
+                    .iter()
+                    .map(|v| v.render())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                out.witness = Some(format!(
+                    "inputs=[{inputs_s}] path=[{}] output={}",
+                    trace.join(";"),
+                    y.render()
+                ));
             }
             if trace == trace0 {
                 for i in 0..n {
@@ -3961,9 +4203,7 @@ fn search_witness(
             }
         }
     };
-    let done = |out: &SearchOut| {
-        out.witness.is_some() && out.identity_proven.iter().all(|&b| b)
-    };
+    let done = |out: &SearchOut| out.witness.is_some() && out.identity_proven.iter().all(|&b| b);
     // phase A: single-param variations
     for i in 0..n {
         for v in pool_for(&cut.params[i].1, false) {
@@ -4005,13 +4245,15 @@ fn search_witness(
     }
     // phase C: cartesian reduced (3-4 params), capped
     if n >= 3 {
-        let pools: Vec<Vec<Value>> =
-            cut.params.iter().map(|(_, t)| pool_for(t, true)).collect();
+        let pools: Vec<Vec<Value>> = cut.params.iter().map(|(_, t)| pool_for(t, true)).collect();
         let mut idx = vec![0usize; n];
         let mut combos = 0usize;
         loop {
-            let vals: Vec<Value> =
-                idx.iter().enumerate().map(|(i, &k)| pools[i][k].clone()).collect();
+            let vals: Vec<Value> = idx
+                .iter()
+                .enumerate()
+                .map(|(i, &k)| pools[i][k].clone())
+                .collect();
             try_valuation(&vals, &mut out);
             combos += 1;
             evals += 1;
@@ -4050,7 +4292,7 @@ fn search_witness(
         state = state
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
-        (state >> 33) as u64
+        state >> 33
     };
     for _ in 0..60_000 {
         let mut vals = Vec::new();
@@ -4092,7 +4334,10 @@ fn collect_rs_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) {
     let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
     paths.sort();
     for p in paths {
-        let name = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = p
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         if p.is_dir() {
             if name == "target" || name == ".git" {
                 continue;
@@ -4119,7 +4364,7 @@ fn copy_tree(src: &Path, dst: &Path, budget: &mut u64) -> std::io::Result<()> {
             let len = entry.metadata().map(|m| m.len()).unwrap_or(0);
             *budget = budget.saturating_sub(len);
             if *budget == 0 {
-                return Err(std::io::Error::new(std::io::ErrorKind::Other, "copy budget"));
+                return Err(std::io::Error::other("copy budget"));
             }
             std::fs::copy(&p, dst.join(&name))?;
         }
@@ -4234,7 +4479,11 @@ fn run_baseline(root: &Path) -> Baseline {
     } else {
         "compile-or-run-failed".to_string()
     };
-    Baseline { status, ok_tests, bad_tests }
+    Baseline {
+        status,
+        ok_tests,
+        bad_tests,
+    }
 }
 
 // ---------- main check ----------
@@ -4287,7 +4536,11 @@ pub fn fragment_credit12_check(root: &Path) -> Fragment12Report {
         let mut names = BTreeSet::new();
         for occ in find_calls(&f.body) {
             names.insert(
-                occ.path.rsplit("::").next().unwrap_or(&occ.path).to_string(),
+                occ.path
+                    .rsplit("::")
+                    .next()
+                    .unwrap_or(&occ.path)
+                    .to_string(),
             );
         }
         for name in names {
@@ -4324,12 +4577,19 @@ pub fn fragment_credit12_check(root: &Path) -> Fragment12Report {
     for s in &raw_sites {
         if let RawKind::Assert(_, args) = &s.kind {
             for occ in find_calls(args) {
-                cut_target_names
-                    .insert(occ.path.rsplit("::").next().unwrap_or(&occ.path).to_string());
+                cut_target_names.insert(
+                    occ.path
+                        .rsplit("::")
+                        .next()
+                        .unwrap_or(&occ.path)
+                        .to_string(),
+                );
             }
         }
     }
-    let has_assert = raw_sites.iter().any(|s| matches!(s.kind, RawKind::Assert(..)));
+    let has_assert = raw_sites
+        .iter()
+        .any(|s| matches!(s.kind, RawKind::Assert(..)));
     let baseline = if has_assert {
         run_baseline(root)
     } else {
@@ -4342,12 +4602,12 @@ pub fn fragment_credit12_check(root: &Path) -> Fragment12Report {
 
     let mut sites: Vec<FragmentSite> = Vec::new();
     let push = |sites: &mut Vec<FragmentSite>,
-                    role: &str,
-                    outcome: String,
-                    file: String,
-                    line: usize,
-                    detail: String,
-                    witness: String| {
+                role: &str,
+                outcome: String,
+                file: String,
+                line: usize,
+                detail: String,
+                witness: String| {
         sites.push(FragmentSite {
             id: String::new(),
             role: role.to_string(),
@@ -4386,7 +4646,15 @@ pub fn fragment_credit12_check(root: &Path) -> Fragment12Report {
                 if in_test_pos || helper_assert {
                     let (outcome, detail, witness) =
                         analyze_assert(&model, site, name, args, &baseline, &callers, &raw_sites);
-                    push(&mut sites, "test-oracle", outcome, file.rel.clone(), site.line, detail, witness);
+                    push(
+                        &mut sites,
+                        "test-oracle",
+                        outcome,
+                        file.rel.clone(),
+                        site.line,
+                        detail,
+                        witness,
+                    );
                 } else if name.starts_with("debug_assert") {
                     // debug_assert in CUT code: not a site (declared)
                 } else {
@@ -4413,8 +4681,8 @@ pub fn fragment_credit12_check(root: &Path) -> Fragment12Report {
                         String::new(),
                     );
                 } else {
-                    let live = !site.dead
-                        && site.fn_idx.map(|i| reachable.contains(&i)).unwrap_or(false);
+                    let live =
+                        !site.dead && site.fn_idx.map(|i| reachable.contains(&i)).unwrap_or(false);
                     if live {
                         push(
                             &mut sites,
@@ -4454,8 +4722,8 @@ pub fn fragment_credit12_check(root: &Path) -> Fragment12Report {
                         String::new(),
                     );
                 } else {
-                    let live = !site.dead
-                        && site.fn_idx.map(|i| reachable.contains(&i)).unwrap_or(false);
+                    let live =
+                        !site.dead && site.fn_idx.map(|i| reachable.contains(&i)).unwrap_or(false);
                     if live {
                         push(
                             &mut sites,
@@ -4592,9 +4860,9 @@ pub fn fragment_credit12_check(root: &Path) -> Fragment12Report {
                 .get(&i)
                 .map(|cs| {
                     cs.iter().any(|&c| {
-                        raw_sites.iter().any(|s| {
-                            s.fn_idx == Some(c) && matches!(s.kind, RawKind::Assert(..))
-                        })
+                        raw_sites
+                            .iter()
+                            .any(|s| s.fn_idx == Some(c) && matches!(s.kind, RawKind::Assert(..)))
                     })
                 })
                 .unwrap_or(false);
@@ -4636,13 +4904,20 @@ pub fn fragment_credit12_check(root: &Path) -> Fragment12Report {
     }
 
     sites.sort_by(|a, b| {
-        (a.file.clone(), a.line, a.role.clone(), a.outcome.clone(), a.detail.clone()).cmp(&(
-            b.file.clone(),
-            b.line,
-            b.role.clone(),
-            b.outcome.clone(),
-            b.detail.clone(),
-        ))
+        (
+            a.file.clone(),
+            a.line,
+            a.role.clone(),
+            a.outcome.clone(),
+            a.detail.clone(),
+        )
+            .cmp(&(
+                b.file.clone(),
+                b.line,
+                b.role.clone(),
+                b.outcome.clone(),
+                b.detail.clone(),
+            ))
     });
     for (i, s) in sites.iter_mut().enumerate() {
         s.id = format!("F12-{:04}", i + 1);
@@ -4676,8 +4951,7 @@ pub fn fragment_credit12_check(root: &Path) -> Fragment12Report {
             _ => report.unexplained += 1,
         }
     }
-    report.enumerated_total =
-        report.test_oracle_total + report.hazard_total + report.doctest_total;
+    report.enumerated_total = report.test_oracle_total + report.hazard_total + report.doctest_total;
     report.passed = report.test_oracle_total > 0
         && report.loud == 0
         && report.credited == report.test_oracle_total
@@ -4731,7 +5005,10 @@ mod tests {
             "pub fn apply<F:Fn(i64)->bool>(g:F,x:i64)->bool{g(x)}\n#[cfg(test)]\nmod tests{use super::*;#[test]fn t(){assert!(apply(|_|true,6));}}",
         );
         assert!(!r.passed);
-        assert!(r.sites.iter().any(|s| s.outcome.contains("forwarded-callable")));
+        assert!(r
+            .sites
+            .iter()
+            .any(|s| s.outcome.contains("forwarded-callable")));
     }
 
     #[test]

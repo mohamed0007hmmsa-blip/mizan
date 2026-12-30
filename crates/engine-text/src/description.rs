@@ -1255,8 +1255,7 @@ mod tests {
         // Subset region-dictionary spelling (circle + steps
         // union, red's dictionary class) must not gate either:
         // the dumb length covers that search.
-        let dict_spelling =
-            "SIZE 13 13\nPAINT union(circle(4,4,3),steps(8,8,1,1,4)) red *\nEND";
+        let dict_spelling = "SIZE 13 13\nPAINT union(circle(4,4,3),steps(8,8,1,1,4)) red *\nEND";
         let ideal = crate::dsl::regenerate_read(dict_spelling).unwrap();
         let task = mk_task("read-dict-spelling", 13, 13, ideal);
         let s = score_read_ruler_v2(&task, dict_spelling);
@@ -1270,8 +1269,8 @@ mod tests {
         assert!(!s.gated, "dictionary spelling gated: {s:?}");
         // Honest exact rule (bands period 7, outside the
         // mechanical dictionary's period range) still gates.
-        let ideal = crate::dsl::regenerate_read("SIZE 21 13\nPAINT bands(x,7,0) red *\nEND")
-            .unwrap();
+        let ideal =
+            crate::dsl::regenerate_read("SIZE 21 13\nPAINT bands(x,7,0) red *\nEND").unwrap();
         let task = mk_task("read-honest-bands", 21, 13, ideal);
         let s = score_read_ruler_v2(&task, "SIZE 21 13\nPAINT bands(x,7,0) red *\nEND");
         assert!(s.correct && s.discriminating && s.gated, "{s:?}");

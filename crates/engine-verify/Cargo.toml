@@ -15,8 +15,8 @@ keywords.workspace = true
 # src/kani_proofs.rs; declare it so normal builds do not warn
 # about an unexpected cfg. Kani itself is an external tool
 # (cargo install kani-verifier), not a crate dependency.
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+[lints]
+workspace = true
 
 [dependencies]
 engine-core = { workspace = true }
