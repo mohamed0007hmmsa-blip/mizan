@@ -84,6 +84,25 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: test-${{ matrix.toolchain }}-${{ matrix.shard }}
+      # LOCK4 finite-domain oracle tables (~35 MB) are generated,
+      # never committed: published generators under
+      # crates/mizan-atlas-tools/tests/fixtures/lock4-oracle assert
+      # Python exactly 3.12.3 / unicodedata 15.0.0 (oracle identity)
+      # and the test pins every table SHA-256, so drift fails loud.
+      # Test-oracle tooling only; no runtime Python dependency.
+      - name: Generate LOCK4 oracle tables (atlas shard)
+        if: matrix.shard == 'atlas'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.3"
+      - name: Run LOCK4 oracle generators (atlas shard)
+        if: matrix.shard == 'atlas'
+        shell: bash
+        run: |
+          export LOCK4_ORACLE_OUT="$RUNNER_TEMP/lock4-oracle"
+          python3 crates/mizan-atlas-tools/tests/fixtures/lock4-oracle/blue3/gen_scoped_tables.py
+          python3 crates/mizan-atlas-tools/tests/fixtures/lock4-oracle/blue4/gen_lock4_tables.py
+          echo "MIZAN_SCOPED_TABLES=$LOCK4_ORACLE_OUT/blue4/tables" >> "$GITHUB_ENV"
       - name: Run shard (all targets, release profile)
         shell: bash
         run: |
@@ -214,9 +233,9 @@ jobs:
         run: >
           cargo run --release --locked -p mizan-atlas-tools --bin atlas_general_gate --
           --root crates
-          --anchor 0650294786492f895afa9cbfb712f425456e4bc8280d281881af56662b9220bc
+          --anchor 997c379b5acd8cced0f33ed3359ba74d9922db1383960de1ec88d632c7255a04
           --fingerprint af58143e908441e5b5f2cce47871dbf2486c8952118b018b577b8b5fbb0ecdc8
-          --findings-pin 972451cc22dfcd575f06e939d3d972f0bfc9b754da76f87645861955edd6ac1e
+          --findings-pin 7ff3975bc3154489192a3fa36b177c2dfca7273f22660192c4bb9e63ee8a4b91
           --macro-pin 'crates/engine-verify/tests/proptest_scoring.rs::proptest![prop_coherent_exact_ideal_penalty_zero,prop_raw_contradictory_never_exact_never_perfect,prop_score_violations_invariants]'
           --macro-pin 'crates/engine-verify/tests/proptest_scoring.rs::proptest![prop_monotonicity_worsening_never_helps]'
           --macro-pin 'crates/engine-verify/tests/proptest_scoring.rs::proptest![prop_exact_ideal_characterisation]'
