@@ -2660,8 +2660,8 @@ Extracted items (83, of which fn 30, scope: line-anchored syntactic extraction, 
 - fn abb11_repr_partition
 - fn abb12_cross_hash_json_partition
 
-Segment tests_atlas_scoped_binding (crates/mizan-atlas-tools/tests/atlas_scoped_binding.rs, crate mizan-atlas-tools, 3166 lines, sha256 0128e6b62f5ef03fef723cd8208a6afdc36c699de98f36bc9179f2075a79935e).
-Proof card: crates/mizan-atlas-tools/proof/tests/atlas_scoped_binding.md (sha256 f795e0cf326f01b5426613c938beed573e994f0272d52b7f69790ec59795a3a2).
+Segment tests_atlas_scoped_binding (crates/mizan-atlas-tools/tests/atlas_scoped_binding.rs, crate mizan-atlas-tools, 3173 lines, sha256 40b9fc8d924783c41bc9618325ab1465df04c0353fc66e20c75516169f3bc311).
+Proof card: crates/mizan-atlas-tools/proof/tests/atlas_scoped_binding.md (sha256 31d45a3e57c1d6b207a51dd6fc5c49133dbe58df3490b71b627dc592cf7eed53).
 Level in proof-map: empirical-only; lean links in proof-map: [AtlasScopedBinding.lean, AtlasSelfBind.lean].
 Contract pre: Caller supplies inputs in the shapes this segment's public interface accepts; no stronger precondition is proven here.
 Contract post: 12 LOCK4 finite-domain exhaustive differential tests over D' (ABB-01..12 minus out-of-i64 magnitude, depth>128, unpaired surrogates) plus i64 boundaries, duplicate-key and dual float-rendering oracles; Lean counterpart verified compiling 2026-12-28 (exit 0, 68 theorems, no sorryAx) proving domain cardinality/enumeration completeness/non-widening refutations only; rung10 expansion 2026-12-28: denominator item 33 of 36 in Atlas self-binding (model-level binding plus sampled behavioral obligations in atlas-obligations.json)

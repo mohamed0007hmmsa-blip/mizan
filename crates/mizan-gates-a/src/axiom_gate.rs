@@ -423,8 +423,19 @@ const KINDS: [&str; 7] = [
 ];
 
 enum Frame {
-    Ns { own: String, prefix: String },
-    Section { name: Option<String> },
+    Ns {
+        own: String,
+        prefix: String,
+    },
+    Section {
+        name: Option<String>,
+    },
+    /// `mutual ... end` block: the bare `end` closes the mutual
+    /// block, NOT the enclosing namespace (CI #264: the first
+    /// mutual block in AtlasBehavioralBinding.lean popped the
+    /// namespace frame, so the remaining 93 declarations were
+    /// extracted unqualified and their generated prints missed).
+    Mutual,
 }
 
 /// Extract declarations. Returns (decls, anon_instances, print_lines).
@@ -481,6 +492,10 @@ pub fn extract_decls(src: &str) -> (Vec<Decl>, usize, usize) {
                 continue;
             }
         }
+        if word_at(&chars, pos, "mutual") && skip_ws(&chars, pos + 6) == chars.len() {
+            frames.push(Frame::Mutual);
+            continue;
+        }
         if word_at(&chars, pos, "end") {
             let p2 = skip_ws(&chars, pos + 3);
             if p2 == chars.len() {
@@ -503,6 +518,7 @@ pub fn extract_decls(src: &str) -> (Vec<Decl>, usize, usize) {
                                 || prefix.ends_with(&format!(".{target}"))
                         }
                         Frame::Section { name } => name.as_deref() == Some(target.as_str()),
+                        Frame::Mutual => false,
                     }) {
                         frames.truncate(idx);
                     }

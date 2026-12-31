@@ -83,6 +83,27 @@ fn honest_clean_passes() {
 }
 
 #[test]
+fn honest_mutual_block_keeps_namespace() {
+    // CI #264 regression: `mutual ... end` inside a namespace
+    // must not pop the namespace frame; declarations after the
+    // block stay qualified (AtlasBehavioralBinding.lean lost 93).
+    let Some(r) = run(
+        &[(
+            "Mutual.lean",
+            "namespace MutualFix\nmutual\ndef even : Nat → Bool\n  | 0 => true\n  | n + 1 => odd n\n\
+             def odd : Nat → Bool\n  | 0 => false\n  | n + 1 => even n\nend\n\
+             theorem after_mutual : even 0 = true := rfl\nend MutualFix\n",
+        )],
+        EMPTY,
+    ) else {
+        return;
+    };
+    assert!(r.pass(), "violations: {:?}", kinds(&r));
+    let t = r.totals();
+    assert_eq!(t["generated_prints"], t["print_results_matched"]);
+}
+
+#[test]
 fn planted_unprinted_sorry_rejected() {
     // The checker hole itself: sorry in a theorem nobody prints.
     let Some(r) = run(

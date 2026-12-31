@@ -900,8 +900,8 @@ theorem atlas_selfbind_tests_atlas_partition_binding_valid :
 def binding_tests_atlas_scoped_binding : Binding where
   segment := "tests_atlas_scoped_binding"
   source := "crates/mizan-atlas-tools/tests/atlas_scoped_binding.rs"
-  sha256 := "0128e6b62f5ef03fef723cd8208a6afdc36c699de98f36bc9179f2075a79935e"
-  cardSha256 := "f795e0cf326f01b5426613c938beed573e994f0272d52b7f69790ec59795a3a2"
+  sha256 := "40b9fc8d924783c41bc9618325ab1465df04c0353fc66e20c75516169f3bc311"
+  cardSha256 := "31d45a3e57c1d6b207a51dd6fc5c49133dbe58df3490b71b627dc592cf7eed53"
   level := "empirical-only"
   theoremName := "atlas_selfbind_tests_atlas_scoped_binding_valid"
   items := ["static:SUBDOMAINS", "static:ABB_07I_FORM0_ENSURE1_CHUNKS", "static:ABB_07I_FORM0_ENSURE0_CHUNKS", "static:ABB_07I_FORM1_ENSURE1_CHUNKS", "static:ABB_07I_FORM1_ENSURE0_CHUNKS", "static:ABB_09I_FORM0_CHUNKS", "static:ABB_09I_FORM1_CHUNKS", "static:ABB10II_EXCEPTIONS_SHA256", "fn:tables_dir", "fn:read_table", "fn:read_lines", "fn:bit", "fn:hex_decode", "fn:hex_encode", "struct:Sha256", "const:K256", "fn:new", "fn:block", "fn:update", "fn:hexdigest", "fn:sha256_hex_local", "struct:IdHash", "fn:new", "fn:add", "fn:finish", "struct:Diffs", "fn:new", "fn:case", "fn:finish", "fn:scalars", "fn:strings_upto", "fn:id_str", "fn:enc_list", "fn:ser_value", "fn:hash_content", "fn:abb_hash", "fn:abb01_sha256_finite_domain", "fn:abb02_sha1_finite_domain", "fn:fnmatch_cross", "fn:abb03_fnmatch_literal_finite_domain", "fn:abb04_fnmatch_star_finite_domain", "const:NAMED32", "fn:abb05_names", "fn:abb05_fnmatch_classes_finite_domain", "struct:ParseChecker", "fn:new", "fn:case", "fn:finish", "fn:mantissa_digits", "fn:abb06_parse_finite_domain", "fn:is_array", "fn:struct_text", "fn:nested", "fn:alternating", "fn:canonical_escape", "const:KEYS20", "fn:abb07_dumps_finite_domain", "fn:abb08_py_float_finite_domain", "fn:abb09_splitlines_finite_domain", "fn:abb10_lower_finite_domain", "fn:abb11_repr_finite_domain", "fn:cross_value", "fn:leaf", "fn:build", "fn:abb12_cross_finite_domain"]
@@ -918,7 +918,7 @@ def binding_tests_atlas_scoped_binding : Binding where
   obligationCount := 8
 
 theorem atlas_selfbind_tests_atlas_scoped_binding_valid :
-    Valid binding_tests_atlas_scoped_binding "0128e6b62f5ef03fef723cd8208a6afdc36c699de98f36bc9179f2075a79935e" "atlas_selfbind_tests_atlas_scoped_binding_valid" 50 65 := by
+    Valid binding_tests_atlas_scoped_binding "40b9fc8d924783c41bc9618325ab1465df04c0353fc66e20c75516169f3bc311" "atlas_selfbind_tests_atlas_scoped_binding_valid" 50 65 := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide
 
 def binding_src_atlas_fragment12 : Binding where

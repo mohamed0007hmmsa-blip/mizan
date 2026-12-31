@@ -3595,8 +3595,8 @@
    "source": "crates/mizan-atlas-tools/tests/atlas_scoped_binding.rs",
    "card": "crates/mizan-atlas-tools/proof/tests/atlas_scoped_binding.md",
    "crate": "mizan-atlas-tools",
-   "lines": 3166,
-   "sha256": "0128e6b62f5ef03fef723cd8208a6afdc36c699de98f36bc9179f2075a79935e",
+   "lines": 3173,
+   "sha256": "40b9fc8d924783c41bc9618325ab1465df04c0353fc66e20c75516169f3bc311",
    "level": "empirical-only",
    "lean": [
     "AtlasScopedBinding.lean",
@@ -3636,8 +3636,8 @@
    "source": "crates/mizan-gates-a/src/axiom_gate.rs",
    "card": "crates/mizan-gates-a/proof/src/axiom_gate.md",
    "crate": "mizan-gates-a",
-   "lines": 1293,
-   "sha256": "e4977176235777bb0d858441adce8220173a0e3d32c627d51d23c1ce405a40db",
+   "lines": 1309,
+   "sha256": "80cf6925284d1ace4c163de66ca9d350def048e5c479e6bfc180cb245f36a8a6",
    "level": "empirical-only",
    "lean": [],
    "capability": "Checker-hole axiom gate: generated #print axioms for every extracted declaration, fail-closed on sorryAx/undeclared axiom/native_decide outside exact allowlist; full corpus 7885/7885 PASS 2026-12-26",
@@ -3803,8 +3803,8 @@
    "source": "crates/mizan-gates-a/tests/axiom_gate.rs",
    "card": "crates/mizan-gates-a/proof/tests/axiom_gate.md",
    "crate": "mizan-gates-a",
-   "lines": 358,
-   "sha256": "9cd66f14d8e92966dfcea2da9bcbb290c18c50d54b08c24bd9cfe569246a964b",
+   "lines": 379,
+   "sha256": "1d1db97d5abf7cb8dca30ff24a9f5b2f3e1f0572215922afeb80f7198e021ad2",
    "level": "empirical-only",
    "lean": [],
    "capability": "Planted-fault axiom-gate tests with real Lean: unprinted/transitive sorry, custom/unused axiom, unlisted native_decide, Unicode/char-quote evasion; silent-green gate (2026-12-28): missing Lean binary FAILS LOUDLY instead of silently skipping",
@@ -3812,8 +3812,8 @@
    "verify": [
     "cargo test -p mizan-gates-a"
    ],
-   "functions": 19,
-   "declared_test_marker_lines": 16
+   "functions": 20,
+   "declared_test_marker_lines": 17
   },
   {
    "source": "crates/mizan-gates-a/tests/denominator_lock.rs",

@@ -30,9 +30,9 @@
   "mizan-tools-shared"
  ],
  "rust_files": 238,
- "rust_lines": 408686,
- "rust_functions": 9212,
- "rust_declared_test_marker_lines": 1953,
+ "rust_lines": 408730,
+ "rust_functions": 9213,
+ "rust_declared_test_marker_lines": 1954,
  "lean_files": 163,
  "lean_lines": 116457,
  "lean_theorems": 6043,

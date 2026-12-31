@@ -17,9 +17,11 @@
 //! 963,033/1,112,064 single-scalar diffs stand), exponent-form
 //! py_float outside 1e-4 <= |f| < 1e16 (unbound), or Rust = Lean.
 //!
-//! Oracle: Python 3.12.3 / unicodedata 15.0.0 reference tables under
-//! blue4/tables (generator blue4/gen_lock4_tables.py; unchanged
-//! subdomains copied byte-for-byte from blue3 after hash check).
+//! Oracle: Python 3.12.3 / unicodedata 15.0.0 reference tables,
+//! generated (never committed) by the published generators in
+//! tests/fixtures/lock4-oracle/{blue3,blue4} (unchanged subdomains
+//! copied byte-for-byte from blue3 after hash check); table hashes
+//! pinned below, so oracle drift fails loudly (CI #264).
 //! No shipped
 //! function appears in any expected-output path. Parse results are
 //! compared through the test-local structural serializer `ser_value`
@@ -1136,8 +1138,13 @@ fn tables_dir() -> PathBuf {
     if let Ok(d) = std::env::var("MIZAN_SCOPED_TABLES") {
         return PathBuf::from(d);
     }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../../mizan-expert-grade-20261228-1027/blue4/tables")
+    // CI #264: tables are generated from the published oracle
+    // generators (tests/fixtures/lock4-oracle, Python 3.12.3
+    // reference), never committed and never read from an
+    // unpublished workspace directory. Default: tables generated
+    // beside the generators; MIZAN_SCOPED_TABLES overrides (CI
+    // generates into a scratch tree). Missing = loud failure.
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lock4-oracle/blue4/tables")
 }
 
 fn read_table(file: &str) -> Vec<u8> {

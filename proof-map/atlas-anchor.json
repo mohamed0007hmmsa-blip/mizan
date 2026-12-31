@@ -301,6 +301,36 @@
       "segments": 38,
       "root": "de6d78f180aa1f769f09a97aba5cb6e78d60e06edf6e9a65964412193e014213",
       "external_anchor": null
+    },
+    {
+      "seq": 21,
+      "prev_root": "de6d78f180aa1f769f09a97aba5cb6e78d60e06edf6e9a65964412193e014213",
+      "registry_sha256": "12ff207459452f708477d9981276d99f5631c0eaab33b67355d61de0b641c7f6",
+      "explanation_sha256": "10b4bcf1c3a86c42b21b7094f75e0f3b76d3c0b8ac46df75a8fd5453c6a0d748",
+      "lean_sha256": "a6be5b2361fe845e77b72b35ff4134ef3956966b80e7b67bb6f73a1350e23627",
+      "proof_map_projection_sha256": "d66750192f9efd31249e98aa0db0521031207ffc164a4cf544fdf3b87a68c8c6",
+      "sources_root": "199802599971de53154b3fcb39815eaa63a37d0ff70b3a1e3060fc365727b4ab",
+      "cards_root": "ec33a92c3732def2c9b14f5f47f99dc0a2ade29a88944b3aaa98dbb9cf9892c4",
+      "gate_source_sha256": "8b0a4c3fe651b99e1a7bb5c4c974a257a41ea01d19b5897face33145edbbd261",
+      "obligations_sha256": "7ecca79783a38af103db80609456ff6763b3c17ab12344e4e64b77f844cd36c4",
+      "segments": 38,
+      "root": "fdc0d5331e2a98092611468949aa3ff46b8f5e8f818c5f69087d36a67ec02d37",
+      "external_anchor": null
+    },
+    {
+      "seq": 22,
+      "prev_root": "fdc0d5331e2a98092611468949aa3ff46b8f5e8f818c5f69087d36a67ec02d37",
+      "registry_sha256": "68f4da316884dc667cf1519ef1603ad75d8080734ba8cf7becfbb1d536f7c42e",
+      "explanation_sha256": "7c6b37b25592539ab04a3f88b94268b84984a5145da67441272a70cdf6383eff",
+      "lean_sha256": "c3c97d978db2e18eb3b0f2816dc6efaa0261faadf88f8c5b712d3d0758ae1ba9",
+      "proof_map_projection_sha256": "8bf09f2adf0774ef351fe39bcfe305842ad52d7ba45d93440bbd289ac0686214",
+      "sources_root": "5cebb7578c71d9fc9aab2697f061fd9e525eed7d7318819e584bf645ffb36209",
+      "cards_root": "6fe32063cb7fee8732c220ce12e28ba9fab4754ee9353cdf1afa72a9995dcb85",
+      "gate_source_sha256": "8b0a4c3fe651b99e1a7bb5c4c974a257a41ea01d19b5897face33145edbbd261",
+      "obligations_sha256": "7ecca79783a38af103db80609456ff6763b3c17ab12344e4e64b77f844cd36c4",
+      "segments": 38,
+      "root": "a45a442163e7589526463e1b301a0922380e64250b148cf2180357cb9e00cce1",
+      "external_anchor": null
     }
   ]
 }

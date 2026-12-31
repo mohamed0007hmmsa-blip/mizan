@@ -1,4 +1,4 @@
-# test-denominator-lock v3 (2026-12-30, CI-repair re-lock; named diff in round EXECUTION, coordinator approval recorded there)
+# test-denominator-lock v3 (2026-12-30, CI264 re-lock: +1 honest_mutual_block_keeps_namespace regression, named diff in round EXECUTION, coordinator approval recorded there)
 # quiet-window: 2026-12-28T15:28:47Z..2026-12-28T15:50:47Z UTC
 # scope: 18/18 workspace members, workspace order: engine-core, engine-rules, engine-verify, engine-uniqueness, engine-text, engine-generation, engine-audit, engine-complexity, engine-extensions, engine-cli, mizan-publish-tools, mizan-atlas-tools, mizan-seal-incident, gates-b, mizan-gates-a, mizan-tools-shared, mizan-small-tools, mizan-runner-core
 # id format: <package>|<target>|<test-path>; target is lib, bin:main,
@@ -18,8 +18,8 @@
 # doctests: excluded, uncounted
 # excluded by name: doctests, non-default features, non-linux cfg-gated
 #   tests, RUSTFLAGS/env-generated tests. Windows is a separate lock.
-# count: 1950
-# sha256: 25fd536d1de51aed06a732f311b36fa9d8afdd095fb5a7591dc153207881c9bb
+# count: 1951
+# sha256: 01b750e4c6d1c795f1b0c29035eaeee796bf4564f90a327d7d4498f6026e4652
 #   (sha256 over the identifier lines below, one per line, trailing newline)
 # quiet-count: 155
 # quiet-sha256: 7b1637f02e2bae1358fa7b36f13e047bb44f285a7dc64dab045142bff600e4d0
@@ -39,7 +39,7 @@
 # package-count: mizan-atlas-tools 450
 # package-count: mizan-seal-incident 19
 # package-count: gates-b 34
-# package-count: mizan-gates-a 116
+# package-count: mizan-gates-a 117
 # package-count: mizan-tools-shared 16
 # package-count: mizan-small-tools 30
 # package-count: mizan-runner-core 10
@@ -1950,6 +1950,7 @@ mizan-gates-a|test:atlas_snapshot_bind|tamper_classes_refused_named
 mizan-gates-a|test:atlas_snapshot_bind|verify_flips_honest_and_forged_classes_refused
 mizan-gates-a|test:axiom_gate|extraction_counts_namespace_and_anon
 mizan-gates-a|test:axiom_gate|honest_clean_passes
+mizan-gates-a|test:axiom_gate|honest_mutual_block_keeps_namespace
 mizan-gates-a|test:axiom_gate|named_section_end_keeps_namespace
 mizan-gates-a|test:axiom_gate|planted_char_quote_hiding_rejected
 mizan-gates-a|test:axiom_gate|planted_custom_axiom_rejected
