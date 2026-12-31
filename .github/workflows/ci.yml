@@ -65,7 +65,11 @@ jobs:
   # long diverse measurement tests run in audit-long, not hidden.
   test:
     name: Test Rust ${{ matrix.toolchain }} / ${{ matrix.shard }}
-    runs-on: ubuntu-latest
+    # Atlas shard pins ubuntu-24.04: the LOCK4 oracle identity is
+    # Python exactly 3.12.3 / unicodedata 15.0.0, and setup-python
+    # has no 3.12.3 build for Ubuntu 26.04 (ubuntu-latest, CI #266).
+    # Other shards keep ubuntu-latest.
+    runs-on: ${{ matrix.shard == 'atlas' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: ${{ matrix.shard == 'audit-long' && 120 || 60 }}
     strategy:
       fail-fast: false
@@ -125,12 +129,19 @@ jobs:
               expected_skips=0 ;;
             rest)
               cargo test --release --locked --workspace --all-targets                 --exclude engine-audit --exclude engine-extensions                 --exclude engine-complexity --exclude mizan-atlas-tools                 -- --nocapture 2>&1 | tee /tmp/test.log
-              # Declared skips only: 14 saved-runs + 13 lean,
+              # Declared skips only: 14 saved-runs + 14 lean,
               # excluded from pass claims; lean job runs axiom
-              # tests for real. Total across shards = 27.
-              expected_skips=27 ;;
+              # tests for real. The 14th lean skip is the CI #264
+              # regression honest_mutual_block_keeps_namespace
+              # (denominator 1951 includes it; CI #266 counted
+              # 28 against the stale expectation 27). Total
+              # across shards = 28.
+              expected_skips=28 ;;
           esac
-          skips=$(grep -c "SKIP declared" /tmp/test.log || true)
+          # Count occurrences, not lines: parallel test output can
+          # merge a SKIP line with another test's result line.
+          skips=$(grep -o "SKIP declared" /tmp/test.log | wc -l || true)
+          skips=${skips//[[:space:]]/}
           echo "DECLARED SKIPS shard=${{ matrix.shard }}: $skips (expected $expected_skips)"
           test "$skips" -eq "$expected_skips"
 
